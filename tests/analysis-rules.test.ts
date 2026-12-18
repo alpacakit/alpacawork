@@ -7,6 +7,9 @@ import { buckets, calendar, makeHead } from '@alpacawork/backend/test-dist/analy
 import { clocks, conversationKey, firstLaunch, lastEndedAt, laterInstructionsFrom, launchOf, prLinks, reviewRounds, shareOf, summarizeTaskLog, taskOutcome, unitMarks, userJudgments, userQuestions, userWaits,
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
+import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
+import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
+import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { DailyUsage, warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
@@ -273,7 +276,7 @@ test('waiting snapshots share the clocks, keep a continuous wait across kinds an
     event('stop', 'reported', 11 * day, { toState: 'stopped' }),
   ];
   const ask = (id: string, from: number, accept: boolean, to: number | null = null) =>
-    ({ id, from: at(from), to, accept, answered: false, replacedBy: null, replacedAt: null, parts: null, recommends: [] });
+    ({ id, from: at(from), to, accept, answered: false, replacedBy: null, parts: null, recommends: [] });
   const own = [ask('accept', 0, true, at(day))], children = [ask('question', day / 2, false)];
   const waits = userWaits(log, own, children, epoch);
   assert.equal(waitAt(waits, at(0))?.kind, 'review');
@@ -441,7 +444,7 @@ test('a wait is split by where the user was: away after 30 idle minutes, else th
 
 test('clues count answers by item, replaced questions and labeled instructions, most frequent kind first', () => {
   const question = (fields: object) => ({ id: 'q', from: 0, to: 1, answered: true, accept: false,
-    replacedBy: null, replacedAt: null, parts: null, recommends: [true, false], ...fields });
+    replacedBy: null, parts: null, recommends: [true, false], ...fields });
   const unit = { asked: [
     question({ parts: { source: 'user', words: false, items: [
       { n: 1, kind: 'choice', choice: 1, recommended: true, words: false }, { n: 2, kind: 'unmatched', words: true }] } }),
@@ -473,7 +476,8 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const approved = event('approved', 'review_approved', 60, { fromState: 'waiting', toState: 'done' });
   const log = [initial, start, asked, withdrawn, fix, submit, approved];
   const outcome = taskOutcome(log, 'done', initial.at, userQuestions(log));
-  assert.deepEqual([outcome.passed, outcome.instructions.instructionsAtReview, userQuestions(log)[0]!.replacedBy], [false, 1, fix.id]);
+  assert.deepEqual([outcome.passed, outcome.instructions.instructionsAtReview, userQuestions(log)[0]!.replacedBy], [false, 1, null]);
+  assert.equal(userQuestions(log)[0]!.instructionResponse?.id, fix.id);
   // A question asked before the request is neither a round nor rework.
   const early = { ...asked, at: stamp(-5) };
   assert.equal(taskOutcome([early, initial, start, submit, approved], 'done', initial.at, userQuestions([early])).submits, 1);
@@ -501,7 +505,7 @@ test('a replacing instruction after acceptance, a send-back label, an instructio
   const fix = event('fix', 'request_accepted', 40, { fromState: 'done', answers: asked.id });
   const log = [initial, asked, withdrawn, approved, fix];
   const [question] = userQuestions(log);
-  assert.deepEqual([question!.replacedAt, question!.recommends], [epoch + 40, [false]]);
+  assert.deepEqual([question!.instructionResponse?.at, question!.recommends], [epoch + 40, [false]]);
   assert.deepEqual(Object.values(taskOutcome(log, 'done', initial.at, [question!]).instructions), [0, 0, 1, 0]);
   const before = event('before', 'request_accepted', 0, { fromState: 'todo' });
   const sendBack = judged(event('back', 'review_sent_back', 50), { code: 'fix', cause: 'shortfall', aspects: ['speed'], of: null });
@@ -623,4 +627,77 @@ test('waitsOfResult reports canonical settled state from splitWaits and caches o
     split: { away: 0, otherTasks: 0, thisTask: 10 * minute },
     settled: true,
   });
+});
+
+test('first acceptance separates merge follow-ups, explicit send-backs and question corrections', async () => {
+  const asker = { kind: 'placement', placementId: 'synthetic' } as const;
+  const initial = event('initial', 'request_accepted', 0, { toState: 'doing' });
+  const submit = (id: string, at: number) => event(id, 'reported', at, { actor: asker, fromState: 'doing', toState: 'waiting' });
+  const back = (id: string, at: number) => event(id, 'review_sent_back', at, { fromState: 'waiting', toState: 'doing' });
+  const accepted = event('accepted', 'review_approved', 120, { fromState: 'waiting', toState: 'done' });
+  const ask = (id: string, at: number, kind: 'accept' | 'choose') => event(id, 'asked', at, {
+    actor: asker, askedTo: null, decide: [{
+      decide_kind: kind, decide_question: 'Take the result?', decide_choices: [{ decide_choice: 'Yes', decide_choice_recommended: 'Ready' }],
+    }],
+  });
+  const answer = (id: string, at: number, questionId: string, source: 'user' | 'relay', matched: boolean) =>
+    event(id, 'answered', at, { questionId, answerParts: { source, words: false,
+      items: [matched ? { n: 1, kind: 'choice', words: false, choice: 1, recommended: true } : { n: 1, kind: 'unmatched', words: false }] } });
+  const fix: Parameters<typeof judged>[1] = { code: 'fix', cause: 'shortfall', aspects: [], of: null };
+  const run = (id: string, from: number, to: number, tokens: number) => ({
+    id, agent: 'example', model: null, effort: null, task: 'T1', provider: 'example', session: null,
+    live: false, started: epoch + from, ended: epoch + to, tokens: { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 }, tallyEligible: false,
+  });
+  const unit = (id: string, log: TaskLog[], launches: ReturnType<typeof run>[] = [], child: TaskLog[] = []) => {
+    const node: TaskNode = { internal: id, id, title: id, parent: 'P1', project: 'P1', kind: 'task',
+      lifecycle: 'active', requested: true, state: 'done', hold: false, created: initial.at };
+    const childId = id + '-child';
+    return unitFacts(node, [id, childId], new Map([[id, summarizeTaskLog(log)], [childId, summarizeTaskLog(child)]]),
+      new Map(), null, launches, new Map(), []);
+  };
+  const merge = unit('T1', [initial, ask('approve-merge', 2, 'accept'), answer('yes', 4, 'approve-merge', 'user', true),
+    submit('ready', 70), event('merge', 'request_accepted', 90, { fromState: 'waiting' }), accepted]);
+  const twice = unit('T2', [
+    initial, ask('replace', 10, 'choose'), submit('first-report', 20), back('back-1', 30),
+    event('withdrawn', 'question_withdrawn', 30, { questionId: 'replace', originCauseId: 'back-1' }),
+    submit('second-report', 50), back('back-2', 60), submit('last-report', 100), accepted, back('post-acceptance', 130),
+  ], [
+    run('R1', 0, 20, 10), run('R2', 30, 50, 25), run('R3', 35, 65, 15), run('R4', 60, 90, 40),
+    run('R5', 120, 130, 100),
+  ], [ask('relay', 14, 'accept'), judged(answer('redo', 18, 'relay', 'relay', false), fix)]);
+  const once = unit('T3', [
+    initial, submit('report', 20), back('back', 40), ask('removed', 70, 'choose'),
+    event('withdrawn', 'question_withdrawn', 80, { questionId: 'removed' }),
+    event('follow-up', 'request_accepted', 90, { answers: 'removed' }), accepted,
+  ], [run('R6', 41, 51, 20)]);
+  const corrected = unit('T4', [initial, ask('revise', 10, 'accept'),
+    judged(answer('fix', 20, 'revise', 'user', true), fix), submit('report', 70), accepted]);
+  const zeroQuestion = unit('T5', [initial, submit('report', 20), accepted]);
+
+  const day = '2026-03-08', head = makeHead(null, 'UTC', day, day, { from: day, to: day });
+  const units = [merge, twice, once, corrected, zeroQuestion].map(value => ({ unit: value, day }));
+  const facts: AnalysisFacts = { nodes: new Map(), units: new Map(), rootOf: new Map(), usageRootOf: new Map(),
+    first: new Set(), activity: () => [] };
+  const core = (await coreMetrics(head, units, facts, epoch + 120, new Slices())).counts.value;
+  assert.deepEqual([core.accepted, core.withoutChoiceOrCorrection, core.corrected, core.sentBack, core.withoutQuestionsOneSubmission],
+    [5, 2, 1, 2, 1]);
+  assert.deepEqual([core.tokens.first.total, core.tokens.later.total, core.tokens.total.total], [30, 80, 110]);
+  const rework = await reworkMetrics(head, units, new Slices());
+  const { sendBacks, questions, recommendations } = rework;
+  assert.deepEqual([sendBacks.all.tasks, sendBacks.all.events, sendBacks.afterAcceptance, sendBacks.buckets.noResubmission.tasks],
+    [2, 3, 1, 1]);
+  assert.deepEqual([sendBacks.multiple.tokens.total, sendBacks.multiple.aiMs.total, sendBacks.multipleTokenShare.value,
+    sendBacks.all.tokens.perTask, sendBacks.all.aiMs.total], [80, 50, 0.8, 50, 60]);
+  assert.deepEqual([rework.daily[0]!.sentBackOnce, rework.daily[0]!.sentBackMultiple], [1, 1]);
+  assert.deepEqual([questions.closed, questions.normal, questions.replaced.questions, questions.withdrawn], [5, 1, 1, 1]);
+  assert.deepEqual(questions.corrected, { questions: 2, tasks: 2, direct: 1, relayed: 1, unknownSource: 0, accept: 2, choose: 0 });
+  assert.deepEqual(questions.response, { count: 3, medianMs: 4, within30Minutes: 3, within30MinutesMedianMs: 4 });
+  assert.deepEqual([recommendations.identified.numerator, recommendations.identified.denominator,
+    recommendations.all.denominator, recommendations.unidentified], [2, 2, 3, 1]);
+
+  const following = '2026-03-09', windowHead = makeHead(null, 'UTC', following, day, { from: following, to: following });
+  const rolling = await coreMetrics(windowHead, [
+    { unit: merge, day }, { unit: zeroQuestion, day }, { unit: corrected, day: following },
+  ], facts, epoch + 120, new Slices());
+  assert.deepEqual(rolling.daily[0]!.rolling7.withoutCorrection, { numerator: 2, denominator: 3, value: 2 / 3 });
 });

@@ -1,3 +1,5 @@
+import { coreMetrics } from './core-metrics.js';
+import { reworkMetrics } from './rework-metrics.js';
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -12,7 +14,7 @@ import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, ana
 import { authorize, type Caller } from '../control/authorize.js';
 import { Kept, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
-import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
+import { FactsCache, finishedClock, roundsOf, summedRoundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
 import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
@@ -110,10 +112,11 @@ function acceptedTotals(units: readonly CountedUnit[], waits: Waits): { accepted
     const waitResult = waits(unit);
     if (!waitResult.settled) settled = false;
     clues.add(unit, waitResult.split);
-    roundsOf(unit, 0).forEach((round, index) => {
-      const sum = index ? rounds.later : rounds.first;
-      sum.ms += round.to - round.from; sum.tokens += round.tokens;
-    });
+    const unitRounds = summedRoundsOf(unit);
+    for (const key of ['first', 'later'] as const) {
+      rounds[key].ms += unitRounds[key].ms;
+      rounds[key].tokens += unitRounds[key].tokens;
+    }
   }
   return {
     accepted: { leadMedianMs: median(leads), submits, questions, deliverablePrs, time, ...clues.clues(), noQuestions, passedNoQuestions, rounds },
@@ -625,6 +628,14 @@ class ScopedAnalysis {
     return { counts: base.counts, accepted: base.accepted, judgments: base.judgments, ...snapshot };
   }
 
+  core(input: AnalysisTasksInput, slices: Slices) {
+    return coreMetrics(this.head(input), this.datedUnits, this.facts, this.now, slices);
+  }
+
+  rework(input: AnalysisTasksInput, slices: Slices) {
+    return reworkMetrics(this.head(input), this.datedUnits, slices);
+  }
+
   async tasks(input: AnalysisTasksInput, slices: Slices): Promise<Omit<AnalysisTasksView, 'activeWork'>> {
     // The record's days, none while nothing is recorded (`ever` is null then, as for any span without a record).
     const head = this.head(input), view = this.view!, lifetime = head.firstDay === null ? null : this.head({}).period;
@@ -1079,6 +1090,12 @@ export class AnalysisReader {
   }
   usage(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.usage(input, slices));
+  }
+  tasksCore(input: AnalysisTasksInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.core(input, slices));
+  }
+  tasksRework(input: AnalysisTasksInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.rework(input, slices));
   }
   tasksBreakdown(input: AnalysisTasksInput, caller: Caller) { return this.scoped(input, caller, 'scope', async view => view.tasksBreakdown(input)); }
   usageBreakdown(input: AnalysisUsageInput, caller: Caller) {

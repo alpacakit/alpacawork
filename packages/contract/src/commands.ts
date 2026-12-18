@@ -12,7 +12,7 @@ import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
-  analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
+  analysisTasksViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
 import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -420,8 +420,8 @@ const definitions = {
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone'),
-  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance, tokens and time; rework: send-backs, questions and recommendations'),
+  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
     text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),

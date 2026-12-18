@@ -11,7 +11,7 @@ import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, 
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
-import { analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -203,6 +203,23 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.deepEqual(points.map(point => point.judgments), [
         { answers: 1, accepts: 1, sendBacks: 0, stops: 0 }, { answers: 0, accepts: 1, sendBacks: 0, stops: 0 },
       ]);
+      await t.test('core and rework projections use the same acceptance cohort and six preceding calendar days', async () => {
+        const selection = { from: '2026-09-26', to: '2026-10-02', timeZone: 'UTC' };
+        const core = analysisTasksCoreViewSchema.parse(await read('tasks', { ...selection, view: 'core' }));
+        const legacy = daily.series!.points.find(point => point.from === selection.from)!.accepted;
+        assert.equal(core.counts.value.accepted, 1);
+        assert.equal(core.counts.value.time.aiMs.total, legacy.time.ai);
+        assert.deepEqual([core.counts.value.tokens.first.total, core.counts.value.tokens.later.total],
+          [legacy.rounds.first.tokens, legacy.rounds.later.tokens]);
+        assert.deepEqual(core.daily.map(({ accepted, rolling7 }) => [accepted, rolling7.withoutChoiceOrCorrection.denominator]),
+          [[1, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 1]]);
+        assert.equal(core.daily[0]!.rolling7.withoutChoiceOrCorrection.value, 0.5);
+        assert.equal(core.daily[6]!.rolling7.withoutChoiceOrCorrection.value, 1);
+        const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
+        assert.equal(rework.sendBacks.accepted, core.counts.value.accepted);
+        assert.equal(rework.questions.closed, 0);
+        assert.deepEqual(rework.daily.map(({ accepted }) => accepted), core.daily.map(({ accepted }) => accepted));
+      });
       const judgments = await read<AnalysisUnitList>('list', { ...base, set: 'judged' });
       assert.deepEqual(judgments.rows.map(({ id, value }) => [id, value]), [['T2', 2], ['T3', 1]]);
       const localDay = { from: '2026-09-24', to: '2026-09-24', timeZone: 'America/New_York' };

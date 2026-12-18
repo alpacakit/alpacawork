@@ -73,8 +73,11 @@ function validateAlone(input: { view?: string | undefined; by?: string | undefin
 }
 export const analysisTasksInput = z.strictObject({
   ...scope, ...dates.shape, bucket: analysisBucketSchema.optional(), by: analysisTaskBySchema.optional(),
-  view: z.literal('breakdown').optional(),
-}).superRefine(validateDates).superRefine(validateAlone);
+  view: z.enum(['breakdown', 'core', 'rework']).optional(),
+}).superRefine(validateDates).superRefine(validateAlone).superRefine((input, ctx) => {
+  if ((input.view === 'core' || input.view === 'rework') && (input.by || input.bucket))
+    ctx.addIssue({ code: 'custom', path: ['view'], message: 'Core and rework views already return daily series' });
+});
 export const analysisUsageInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema.optional(), by: analysisUsageBySchema.optional(),
   view: analysisUsageProjectionSchema.optional(),
@@ -311,6 +314,59 @@ export const analysisTasksViewSchema = z.strictObject({
    */
   unfinished: z.strictObject({ tasks: count, time: z.strictObject({ review: count, answer: count }), waits }),
 });
+const fraction = z.strictObject({ numerator: count, denominator: count, value: measurement.nullable() });
+const average = z.strictObject({ total: count, perTask: measurement.nullable() });
+const coreTrend = z.strictObject({
+  withoutCorrection: fraction, withoutChoiceOrCorrection: fraction,
+  firstTokensPerTask: fraction, laterTokensPerTask: fraction, tokensPerTask: fraction,
+});
+/** Core measurements all use the same first-accepted task cohort. Child work belongs to its analysis unit. */
+const coreTotals = z.strictObject({
+  accepted: count, stopped: count,
+  withoutChoiceOrCorrection: count, withChoiceWithoutCorrection: count, corrected: count, sentBack: count,
+  withoutQuestionsOneSubmission: count,
+  withoutCorrectionRate: fraction, withoutChoiceOrCorrectionRate: fraction,
+  tokens: z.strictObject({ first: average, later: average, total: average }),
+  time: z.strictObject({ aiMs: average, thisTaskWaitMs: average, awayWaitMs: count, otherTasksWaitMs: count }),
+});
+export const analysisTasksCoreViewSchema = z.strictObject({
+  head: analysisHeadSchema, counts: pair(coreTotals),
+  daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
+});
+export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
+
+export const analysisSendBackBuckets = [
+  'oneSubmission', 'multipleSubmissions', 'once', 'twice', 'threeOrMore', 'noSubmission', 'noResubmission',
+] as const;
+export type AnalysisSendBackBucket = typeof analysisSendBackBuckets[number];
+const sendBackCost = z.strictObject({
+  tasks: count, events: count, tokens: average, aiMs: average, elapsedMedianMs: measurement.nullable(),
+});
+const questionCounts = z.strictObject({
+  closed: count, open: count,
+  corrected: z.strictObject({ questions: count, tasks: count, direct: count, relayed: count, unknownSource: count, accept: count, choose: count }),
+  normal: count, replaced: z.strictObject({ questions: count, tasks: count }), withdrawn: count,
+  response: z.strictObject({ count, medianMs: measurement.nullable(), within30Minutes: count, within30MinutesMedianMs: measurement.nullable() }),
+});
+const recommendationRates = z.strictObject({ identified: fraction, all: fraction, unidentified: count });
+export const analysisTasksReworkViewSchema = z.strictObject({
+  head: analysisHeadSchema,
+  sendBacks: z.strictObject({
+    accepted: count, all: sendBackCost, multiple: sendBackCost,
+    multipleTokenShare: fraction, multipleAiShare: fraction,
+    afterAcceptance: count,
+    buckets: z.record(z.enum(analysisSendBackBuckets), sendBackCost),
+  }),
+  decisions: decisions.shape.by,
+  questions: questionCounts, recommendations: recommendationRates,
+  daily: z.array(z.strictObject({
+    day: analysisDaySchema, accepted: count,
+    sentBackOnce: count, sentBackMultiple: count,
+    questions: questionCounts, recommendations: recommendationRates, rolling7: recommendationRates,
+  })),
+});
+export type AnalysisTasksReworkView = z.infer<typeof analysisTasksReworkViewSchema>;
+
 export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,

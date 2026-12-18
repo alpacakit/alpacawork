@@ -380,8 +380,16 @@ const implementations = {
   ...taskCommands,
   ...checklistCommands,
   ...deliverableCommands,
-  'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
-    : context.analysis!.tasks(input, requireCaller(context), (allows, slices) => answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices))) },
+  'analysis/tasks': { run: (_root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    switch (input.view) {
+      case 'breakdown': return analysis.tasksBreakdown(input, caller);
+      case 'core': return analysis.tasksCore(input, caller);
+      case 'rework': return analysis.tasksRework(input, caller);
+      default: return analysis.tasks(input, caller, (allows, slices) =>
+        answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices)));
+    }
+  } },
   'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
     : context.analysis!.usage(input, requireCaller(context)) },
   'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },

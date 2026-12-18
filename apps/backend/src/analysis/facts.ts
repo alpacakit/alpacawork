@@ -5,7 +5,7 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
-import { clocks, conversationKey, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
+import { clocks, conversationKey, EMPTY_TASK_HISTORY, isCorrection, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
   type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
@@ -18,7 +18,7 @@ export type TaskNode = {
 export type Unit = {
   node: TaskNode; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
   childQuestions: UserQuestion[]; questions: number;
-  judgments: Judgment[];
+  judgments: Judgment[]; correctedBeforeAcceptance: boolean;
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
   asked: UserQuestion[]; answers: number; workers: number; children: number;
   deliverablePrs: Set<string>;
@@ -178,10 +178,13 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
   const ended = outcome.finishedAt ?? outcome.doneAt;
   const from = Date.parse(outcome.requestedAt), to = ended ? Date.parse(ended) : null;
   const questions = [...ownQuestions, ...childQuestions].filter(question => question.from >= from && (to === null || question.from <= to));
+  const correctedBeforeAcceptance = outcome.acceptedAt !== null && laterHistories.some(history =>
+    history.decisions.some(decision => decision.at >= from && decision.at <= to! && decision.by === 'user'
+      && decision.id !== own.later.initial?.id && isCorrection(decision.taken.code)));
   const workers = new Set(memberIds);
   // The placement row remembers its final role. Its history retains member assignments before a promotion.
   for (const placementId of own.memberPlacements) workers.add(placementId);
-  return { node, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
+  return { node, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, correctedBeforeAcceptance, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1,
     deliverablePrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }
@@ -223,6 +226,27 @@ export function roundsOf(unit: Unit, now: number): Round[] {
   const rounds = reviewRounds(unit.log, unit.asked, unit.launches, Date.parse(unit.outcome.requestedAt), ended ? Date.parse(ended) : now);
   if (ended) endedRounds.set(unit, rounds);
   return rounds;
+}
+
+const roundTotals = new WeakMap<Unit, ReturnType<typeof summarizeRounds>>();
+function summarizeRounds(rounds: readonly Round[]) {
+  const first = { ms: 0, tokens: 0 }, later = { ms: 0, tokens: 0 };
+  rounds.forEach((round, index) => {
+    const sum = index === 0 ? first : later;
+    sum.ms += round.to - round.from;
+    sum.tokens += round.tokens;
+  });
+  return { first, later };
+}
+
+/** Totals of an ended task's first review round and all following rounds. */
+export function summedRoundsOf(unit: Unit) {
+  let totals = roundTotals.get(unit);
+  if (!totals) {
+    totals = summarizeRounds(roundsOf(unit, 0));
+    roundTotals.set(unit, totals);
+  }
+  return totals;
 }
 
 /**

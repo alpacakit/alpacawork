@@ -1,11 +1,12 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import { decisionAt } from '../control/result-decisions.js';
 import { decisionEntries } from '../control/recorded-verdicts.js';
 import type { AnalysisJudgment, AnalysisUnitValues, AnalysisWaitKind } from '@alpacawork/contract/analysis';
 import { isReviewMark, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
-import { asksToAccept, questionsOf } from '@alpacawork/raw/questions';
+import { asksToAccept, questionReplacement, questionsOf } from '@alpacawork/raw/questions';
 import type { AnswerParts, TakenReason } from '@alpacawork/raw';
 
 export type Interval = { from: number; to: number };
@@ -58,18 +59,21 @@ export type AnalysisLogEntry = Pick<
 >;
 
 const instruction = (entry: AnalysisLogEntry) => entry.kind === 'request_accepted' && !entry.answers && speaksForUser(entry.actor);
-const sendBack = (entry: AnalysisLogEntry) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
+export const sendBack = (entry: AnalysisLogEntry) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
 const accepts = (entry: AnalysisLogEntry) => entry.toState === 'done' && entry.fromState !== 'done' &&
   speaksForUser(entry.actor) && (entry.kind === 'review_approved' ||
     entry.kind === 'reported' && (entry.stage ? entry.stage.action === 'report_done' : entry.fromState !== 'held'));
 
-/**
- * A question to the user, read for analysis: when it was open, whether the user answered it, whether it asked to take a
- * result as it is (`accept`, the asker's decide_kind; false for a question asked before that was recorded), the user's instruction that withdrew it in place of an answer, and how the answer read item by item.
- */
+type InstructionResponse = { id: string; at: number };
+export const isCorrection = (code: string | undefined) => code === 'fix' || code === 'redo';
+
+/** A question to the user and the recorded facts about how it closed. */
 export type UserQuestion = {
   id: string; from: number; to: number | null; answered: boolean; accept: boolean;
-  replacedBy: string | null; replacedAt: number | null; parts: AnswerParts | null;
+  replacedBy: string | null; parts: AnswerParts | null;
+  /** A user's instruction in place of an answer, including a late reply naming a withdrawn question. */
+  instructionResponse?: InstructionResponse;
+  correction?: boolean;
   /** Item by item (in order, from 1), whether the asker recommended one of its choices. */
   recommends: boolean[];
 };
@@ -78,30 +82,29 @@ export function questionKind(decide: readonly Readonly<Record<string, unknown>>[
   return { accept: asksToAccept(decide) };
 }
 
-/**
- * Every question to the user, in log order. A withdrawn question was replaced by the user's instruction that came in
- * place of its answer: the instruction whose arrival withdrew it, or one sent later naming it (`task answer`
- * on the closed question).
- */
 export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
-  const instructions = new Map(log.filter(instruction).map(entry => [entry.id, entry] as const));
-  const naming = new Map<string, TaskLog>();
-  for (const entry of log)
-    if (entry.kind === 'request_accepted' && entry.answers && speaksForUser(entry.actor) && !naming.has(entry.answers))
-      naming.set(entry.answers, entry);
-  return questionsOf(log).flatMap(({ asked, closing }) => {
+  const requests = new Map<string, TaskLog>(), replies = new Map<string, TaskLog>();
+  for (const entry of log) {
+    if (isRequestLog(entry.kind)) requests.set(entry.id, entry);
+    if (entry.kind === 'request_accepted' && entry.answers && speaksForUser(entry.actor) && !replies.has(entry.answers))
+      replies.set(entry.answers, entry);
+  }
+  return questionsOf(log).flatMap(question => {
+    const { asked, closing } = question;
     if (asked.askedTo !== null) return [];
-    const replacing = closing?.kind !== 'question_withdrawn' ? undefined
-      : closing.originCauseId !== undefined && instructions.get(closing.originCauseId) || naming.get(asked.id);
+    const replacement = questionReplacement(closing, id => requests.get(id));
+    const response = closing?.kind !== 'question_withdrawn' ? undefined
+      : replacement && instruction(replacement) ? replacement : replies.get(asked.id);
+    const answered = closing?.kind === 'answered' && speaksForUser(closing.actor);
     return [{
-    id: asked.id, from: Date.parse(asked.at), to: closing === null ? null : Date.parse(closing.at),
-    answered: closing?.kind === 'answered' && speaksForUser(closing.actor), ...questionKind(asked.decide),
-    replacedBy: replacing?.id ?? null, replacedAt: replacing ? Date.parse(replacing.at) : null,
-    parts: closing?.kind === 'answered' ? closing.answerParts ?? null : null,
-    // Recommended as the question's own check and the answer's record read it: a recommendation with words.
-    recommends: asked.decide.map(item => Array.isArray(item.decide_choices) && item.decide_choices.some(choice =>
-      !!choice && typeof choice === 'object' && !!String((choice as Record<string, unknown>).decide_choice_recommended ?? '').trim())),
-  }];
+      id: asked.id, from: Date.parse(asked.at), to: closing === null ? null : Date.parse(closing.at),
+      answered, ...questionKind(asked.decide), replacedBy: replacement?.id ?? null,
+      ...(response && { instructionResponse: { id: response.id, at: Date.parse(response.at) } }),
+      ...(answered && isCorrection(decisionAt(closing)?.taken.code) && { correction: true }),
+      parts: closing?.kind === 'answered' ? closing.answerParts ?? null : null,
+      recommends: asked.decide.map(item => Array.isArray(item.decide_choices) && item.decide_choices.some(choice =>
+        !!choice && typeof choice === 'object' && !!String((choice as Record<string, unknown>).decide_choice_recommended ?? '').trim())),
+    }];
   });
 }
 
@@ -111,7 +114,7 @@ export type Judgment = { kind: AnalysisJudgment; at: number };
 export function userJudgments(log: readonly TaskLog[], questions: readonly UserQuestion[]): Judgment[] {
   const judgments: Judgment[] = [];
   for (const question of questions) {
-    const at = question.answered ? question.to : question.replacedAt;
+    const at = question.answered ? question.to : question.instructionResponse?.at ?? null;
     if (at !== null) judgments.push({ kind: 'answers', at });
   }
   for (const entry of log) {
@@ -159,11 +162,11 @@ export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseSta
   // The questions asked while the unit was open, as its question count and its clocks read them.
   const open = questions.filter(question => question.from >= requestTime && question.from <= finishTime);
   const rounds = open.filter(question => question.accept);
-  const replaced = rounds.filter(question => question.replacedBy !== null);
+  const responses = rounds.flatMap(question => question.instructionResponse ?? []);
   // Each replacing instruction counts once, wherever under the unit it was given: at review, or after acceptance when
   // it came after the acceptance.
   const acceptTime = acceptedAt === null ? Infinity : Date.parse(acceptedAt);
-  const replacing = new Map(replaced.map(question => [question.replacedBy!, question.replacedAt! > acceptTime]));
+  const replacing = new Map(responses.map(({ id, at }) => [id, at > acceptTime]));
   let nextTransition: AnalysisLogEntry | undefined;
   const instructions = { sendBacks: 0, instructionsAtReview: 0, instructionsAfterAccept: 0, instructionsDuringWork: 0 };
   /** The records counted as rework, each once: the counts above are their numbers by kind. */
@@ -187,7 +190,7 @@ export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseSta
   }
   const passed = acceptedAt !== null && reviews <= 1 &&
     !instructions.sendBacks && !instructions.instructionsAtReview && !instructions.instructionsAfterAccept;
-  return { requestedAt, acceptedAt, stoppedAt, doneAt, finishedAt, passed, submits: reviews + rounds.length,
+  return { requestedAt, acceptedAt, acceptedIndex, stoppedAt, doneAt, finishedAt, passed, submits: reviews + rounds.length,
     instructions, rework,
     leadMs: acceptedAt === null ? null : Math.max(0, Date.parse(acceptedAt) - Date.parse(requestedAt)),
     outcome: acceptedAt ? passed ? 'passed' as const : 'reworked' as const : stoppedAt ? 'stopped' as const
@@ -376,6 +379,15 @@ function* clockParts(log: readonly AnalysisLogEntry[], own: readonly UserQuestio
   }
 }
 
+/** AI time in the tail of the same wall clock used for the accepted task's total. */
+export function aiTimeAfter(log: readonly AnalysisLogEntry[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
+  runs: readonly Launch[], from: number, to: number, after: number) {
+  let ms = 0;
+  for (const part of clockParts(log, own, descendants, runs, from, to, to))
+    if (part.part === 'ai' && part.to > after) ms += part.to - Math.max(part.from, after);
+  return ms;
+}
+
 export function clocks(log: readonly AnalysisLogEntry[], own: readonly UserQuestion[], descendants: readonly UserQuestion[],
   runs: readonly Launch[], from: number, to: number, now: number) {
   const time = emptyClock(), band: AnalysisUnitValues['band'] = [], waits: Interval[] = [];
@@ -428,7 +440,7 @@ export function reviewRounds(log: readonly AnalysisLogEntry[], questions: readon
     closes.push(leaving ? Date.parse(leaving.at) : to);
   });
   for (const question of questions)
-    if (question.accept && question.from >= from && question.from <= to) closes.push(question.replacedAt ?? question.to ?? to);
+    if (question.accept && question.from >= from && question.from <= to) closes.push(question.instructionResponse?.at ?? question.to ?? to);
   // The last round runs on to the end: what follows the last review's answer (the acceptance) is part of it.
   const ends = [...new Set(closes.map(at => Math.min(to, Math.max(from, at))))].sort((a, b) => a - b);
   if (ends.length) ends[ends.length - 1] = to; else ends.push(to);
