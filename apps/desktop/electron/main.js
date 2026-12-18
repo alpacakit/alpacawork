@@ -665,6 +665,7 @@ function desktopUpdateMenuItem(text) {
 }
 
 async function start() {
+  // Packaged builds use the icon in the app bundle. Override the stock Electron Dock icon in development.
   if (!app.isPackaged) app.dock?.setIcon(appIcon);
   desktopPreferences = openDesktopPreferences(join(app.getPath('userData'), 'desktop-preferences.json'), systemLocale(), preferencesFault);
   nativeTheme.themeSource = desktopPreferences.appearance.theme;
