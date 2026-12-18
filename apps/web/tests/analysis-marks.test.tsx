@@ -11,7 +11,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
 import { AnalysisView } from "../src/features/analysis/AnalysisView";
 import { PLACEHOLDER_WAIT_MS } from "../src/components/ui/skeleton";
-import { FRESH_AFTER_MS } from "../src/features/analysis/data";
+import { AnalysisLiveProvider, FRESH_AFTER_MS } from "../src/features/analysis/data";
 import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
 import { giveFocusBack, openerChain } from "../src/lib/focus-return";
@@ -325,7 +325,11 @@ test("a list's next page stands as rows while it is read, and one that could not
     return new Promise<Response>(resolve => { page = body => resolve(new Response(JSON.stringify(body ?? { error: { code: "unavailable", message: "x", retry: "later" } }), { status: body ? 200 : 503 })); });
   });
   const place = { ...analysisHome(), list: { set: "finished" as const, value: null, group: null, member: null } };
-  const view = render(<TestWorkspace data={screenData()}><AnalysisLayers place={place} project={null} days={null} mode="sheet" /></TestWorkspace>);
+  const view = render(
+    <TestWorkspace data={screenData()}>
+      <AnalysisLiveProvider><AnalysisLayers place={place} project={null} days={null} mode="sheet" /></AnalysisLiveProvider>
+    </TestWorkspace>,
+  );
   await vi.waitFor(() => expect(view.container.querySelectorAll("[data-analysis-layer] li")).toHaveLength(100));
   await act(async () => view.getByRole("button", { name: /残り/ }).click());
   // Asked for: its rows' places stand where they will come, not nothing.
