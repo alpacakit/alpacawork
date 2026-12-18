@@ -204,14 +204,20 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const frame = embedded ? `${divider} text-xs` : "mt-2 overflow-clip rounded-md bg-work-frame text-xs";
   const openSurface = inTray ? "border-t border-rule" : "bg-work-frame";
   const tallies = tallyOf(rows);
+  const title = <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>;
+  const tally = tallies && <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+    <Tallies counts={tallies} said />
+  </span>;
   const header = (onToggle?: () => void, totals?: ReactNode) => (
     <TurnWorkHeader embedded={embedded} open={shown} onToggle={onToggle}>
-      <span className={embedded ? "history-footer-title" : "font-semibold text-ink"}>{t("turns.work")}</span>
-      {embedded && head.live && <span className="min-w-0 text-soft"><WorkingSince from={head.from} /></span>}
-      {tallies && <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-        <Tallies counts={tallies} said />
-      </span>}
-      {embedded ? figures && <span className="ms-auto min-w-0">{figures}</span> : totals}
+      {embedded ? <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+          {title}
+          {head.live && <span className="min-w-0 text-soft"><WorkingSince from={head.from} /></span>}
+          {tally}
+        </span>
+        {figures && <span className="min-w-0">{figures}</span>}
+      </span> : <>{title}{tally}{totals}</>}
     </TurnWorkHeader>
   );
   const embeddedFallback = (notice: ReactNode) => (

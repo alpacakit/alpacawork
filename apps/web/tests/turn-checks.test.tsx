@@ -183,6 +183,24 @@ test("a turn uses its pending question or review, closing result, or first reque
   expect(turnBoundaries([withoutResult, older]).at(-1)?.title).toBe("Add a receipt");
 });
 
+test("a turn opened by an answer uses the answer's heading", () => {
+  const page = historyPage({ answered: head(1, from, null) });
+  page.events = historyFixture([
+    { id: "answer", kind: "answer", at: from, answerText: "1-Use the original receipt\nKeep the existing date.", turn: { key: "answered", part: "ask" } },
+  ]);
+  expect(turnBoundaries([page])[0]).toMatchObject({ key: "answered", title: "Use the original receipt" });
+});
+
+test("the live History entry marks its turn as working even when its head is not live", () => {
+  const activeHead = head(1, from, to);
+  const page = historyPage({ active: activeHead, unreported: head(2, to, null) },
+    { key: "active", head: activeHead, work: {} });
+  expect(turnBoundaries([page]).map(({ key, live }) => ({ key, live }))).toEqual([
+    { key: "unreported", live: false },
+    { key: "active", live: true },
+  ]);
+});
+
 test("server TurnHead.to and TurnHead.number stay canonical even with unloaded gaps between pages", () => {
   // T1 (#1, 0..60) and T3 (#3, 120..null) are loaded while T2 (#2, 60..120) is missing.
   const pages = [historyPage({
