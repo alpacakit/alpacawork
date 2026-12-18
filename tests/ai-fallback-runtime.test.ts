@@ -1,3 +1,4 @@
+import { ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -917,6 +918,82 @@ function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string,
     tx.update({ ...run, state: 'running', started_at: at });
     tx.finish({ ...run, state: 'failed', reason: 'exit', started_at: at, ended_at: at,
       availability: { cause: hold.cause ?? 'session_limit' } }, { state: 'missing', text: null });
+  });
+}
+
+for (const fixed of [false, true]) {
+  test(`two held work models ${fixed ? 'stop at the fixed order' : 'give way to the workspace order'}`, async t => {
+    const h = await setup(t);
+    h.pauseProjection();
+    const task = seedFixtureTask(h.root, h.taskId, 'Build the change');
+    const placement = await assignResponsible(h.root, task, 'claude');
+    const project = new TaskRepository(h.root, h.store.connection).projectFor(task.id);
+    const settings = readAgentsSettings(h.root);
+    assert.ok(settings.ok);
+    const rules = new ModelRules(h.store.connection, settings.config);
+    const work = 'Build';
+    const workKey = { kind: 'order' as const, project, role: 'owner' as const, work, target: null };
+    const stamp = { expectedVersion: 0, expectedActiveVersion: null, reason: 'Use two work models' };
+    const workOrder: AiStackPrefix = [
+      { agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
+    ];
+    if (fixed) workOrder.push('stop');
+    const versions = h.store.write(() => rules.set([
+      { ...stamp, key: { kind: 'policy', project }, content: { works: [work], exclude: [], efforts: [] } },
+      { ...stamp, key: modelRootKey('*'), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
+        exclude: [], preferTo: [] } },
+      { ...stamp, key: workKey, content: { prefix: workOrder, exclude: [], preferTo: [] } },
+    ])).rows;
+
+    const person = { kind: 'human' } as const;
+    const admitted = await new TaskRequestService(h.root).request({
+      task: task.id, work, opId: randomUUID(), body: JSON.stringify({ sessionLimit: true, output: 'Built the change' }),
+      expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision,
+    }, person, person);
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+    const runId = admitted.outcome.request.runId;
+    assert.equal(h.store.get(runId)?.launch.values.model, 'sonnet');
+    holdAi(h, 'claude', { cause: 'model_limit', values: { model: 'sonnet' } });
+    holdAi(h, 'claude', { cause: 'model_limit', values: { model: 'opus' } });
+    const live = new ModelRules(h.store.connection, settings.config);
+    const preview = live.preview({ project, key: workKey }, h.path);
+    assert.deepEqual(preview.availability.candidates.slice(0, 2).map(row => [row.status, row.reason]), [
+      ['held', 'model_limit'], ['held', 'model_limit'],
+    ]);
+    assert.ok(preview.availability.candidates[0]?.heldUntil);
+    assert.equal(preview.workVersion, versions[2]?.activeVersion);
+    assert.equal(preview.availability.first?.agent ?? null, fixed ? null : 'codex');
+    assert.equal(preview.availability.first?.effective.effort ?? null, fixed ? null : 'low');
+    assert.deepEqual(live.list({ project, role: 'owner', work, available: true }, h.path).rows, []);
+
+    const requestId = h.store.get(runId)!.requestId;
+    const modelPick = () => h.store.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(requestId)?.model_pick;
+    const before = modelPick();
+    await h.tick();
+    const importer = new RunEventImporter(h.store);
+    const first = await until(() => {
+      importer.pass([runId]);
+      const run = h.store.get(runId);
+      return run && ['failed', 'succeeded'].includes(run.state) ? run : undefined;
+    }, 'the planned run finishes after the holds are recorded');
+    if (!fixed) {
+      assert.equal(first.state, 'succeeded');
+      assert.equal(first.agent, 'codex');
+      assert.equal(first.launch.values.effort, 'low');
+    } else {
+      assert.equal(first.state, 'failed');
+      assert.equal(first.agent, 'claude');
+      if (first.supersededBy) {
+        const next = first.supersededBy;
+        await h.tick();
+        await until(() => {
+          importer.pass([next]);
+          return h.store.get(next)?.state === 'failed';
+        }, 'the fixed order has exhausted its reserve');
+      }
+      assert.ok(h.store.read().filter(run => run.requestId === requestId).every(run => run.agent === 'claude'));
+    }
+    assert.equal(modelPick(), before);
   });
 }
 

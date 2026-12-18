@@ -12,8 +12,8 @@ After making a change, say what changed and name the tab and section, or the pro
 
 | What you want to change | Where it lives | How to change it |
 |---|---|---|
-| The AI an agent launches with when whoever placed it gave none, and what takes over | `aiStack` in `config.yaml` | `config set --config` with `limits` and `aiStack` together, or "Settings → AI → Task execution AI" on the screen |
-| The AI that answers messages from the input, and what takes over | `coordinatorAiStack` in `config.yaml` | `config set --config` with `limits` and `coordinatorAiStack` together, or "Settings → AI → Coordinator AI" on the screen |
+| The AI an agent launches with when whoever placed it gave none, and what takes over | Workspace task model rule | `model rules set --root`, or "Settings → AI → Task execution AI" on the screen |
+| The AI that answers messages from the input, and what takes over | Workspace coordinator model rule | `model rules set --root --role coordinator`, or "Settings → AI → Coordinator AI" on the screen |
 | The number of Runs running at once, time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
 | The AIs in use, the models and other values selectable in a request, launch options | `agents` in `config.yaml` | `config set --agents` with the full agents block, or "Settings → AI → Settings for each agent" on the screen |
 | The folder agents work in | The project's code location | `task update --task <P number> --cwd`, or the project's settings on the screen |
@@ -45,26 +45,22 @@ One set of personal settings is shared by all devices connected to the server. R
 
 `push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.
 
-## AI stacks
+## AI orders
 
-```yaml
-aiStack:
-  - { agent: claude, values: { model: opus, effort: medium } }
-  - { agent: codex, values: {} }
-coordinatorAiStack:
-  - { agent: claude, values: { model: opus, effort: low } }
-  - { agent: codex, values: {} }
+In **Settings → AI**, edit the task or coordinator order. From the CLI, read the order and its version with `alpacawork model rules get --root`. For the coordinator add `--role coordinator` to both the read and the write.
+
+```sh
+alpacawork model rules set --root \
+  --ai-stack '[{"agent":"claude","values":{"model":"opus","effort":"medium"}},{"agent":"codex"}]' \
+  --expected-version <latestVersion> --expected-active-version <activeVersion> \
+  --reason "Set the workspace task order"
 ```
 
-Each stack starts with its configured rows for enabled agents. alpacawork then adds the other enabled agents in the same order as the agent cards in Settings. The standard profiles come first, in this order: Claude, Codex, Antigravity, Grok, Copilot, Pi Agent, and OpenCode. Other profiles follow the order of the `agents` block. The first row is the default. The next row takes over on a usage limit or capacity stop. If the last row stops, the request ends. For tasks, an explicit `stop` in a request or placement's own AI order ends the list at that point.
+For a new order use `--expected-version 0 --expected-active-version null`. Otherwise use the numbers returned in the row. Leave `[]` to complete the entire order from the enabled agents, or put `"stop"` last to limit launches to the rows listed. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 
-Automatically added rows use the agent's starting values. For the coordinator they prefer `low` when the starting model supports it. When a launch omits model or effort, the agent resolves that choice itself. With no enabled configured row in `coordinatorAiStack`, its order starts with the task stack's first agent.
+`config get` also shows the two saved orders and version stamps. Executables, offered models and launch parameters are still set in the `agents` section. To find project rules, use `model rules list`. To see the first candidate that can start now, use `model rules preview` with the task or project and its work type.
 
-Coordinator stack changes apply when the next message is accepted. The coordinator checks the rows in order, skips duplicate launches, and skips rows whose latest run in this conversation hit a usage or capacity limit. If every row hit a limit, it checks again from the top. Only rows below the chosen row can take over.
-
-`config get` returns each saved stack with the values its rows use. Automatically added rows are derived from the agent settings, so they stay out of `config.yaml` and `config get` until explicitly configured. Include either stack in the YAML passed to `config set --config` along with the full limits. Omitting a stack from the edit leaves it as saved. Use `[]` to clear the configured rows and use the automatic order.
-
-When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in `aiStack` and the latter in `coordinatorAiStack`. Keep the existing order unless the user asks to change it. A Go usage limit ends the OpenCode run without switching to another AI.
+When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the workspace task order and the latter in the coordinator order. Keep the existing order unless the user asks to change it.
 
 ## Run limits (limits)
 

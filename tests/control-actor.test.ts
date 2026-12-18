@@ -399,7 +399,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'config.set', call: post('/api/commands/config/set', { config: stringify({ limits: settings.limits }),
       agents: settings.agentsText, expectedConfigHash: STALE }), allow: proxies },
     { act: 'model.rules.write', call: post('/api/commands/model/rules/set', {
-      root: true, aiStack: [], expectedVersion: 100, expectedActive: 'none', reason: 'Replace the root order',
+      root: true, aiStack: [], expectedVersion: 100, expectedActiveVersion: null, reason: 'Replace the root order',
     }), allow: proxies },
     // These two change what they stop: the first allowed stop ends the queued Run, a later one finds none.
     { act: 'run.stop', call: { ...post('/api/commands/run/stop', { run: h.stops.C }, true), allowed: [200, 404] }, allow: ['A', ...proxies],

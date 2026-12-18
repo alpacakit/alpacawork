@@ -1,6 +1,6 @@
-import { modelRuleEditSchema, modelRuleKeySchema, type ModelRuleKey } from '@alpacawork/contract';
+import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { readAgentsSettings } from './agents-settings.js';
-import { ModelRules, modelPickInputs, modelRootKey } from './control/model-rules.js';
+import { ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
@@ -224,21 +224,12 @@ function requireActor(context: Context): TaskActor {
   return context.actor;
 }
 
-function modelCommandKey(input: { key?: ModelRuleKey; root?: boolean; role?: string }): ModelRuleKey {
-  if (input.root && !input.key && (input.role === undefined || input.role === '*' || input.role === 'coordinator'))
-    return modelRootKey(input.role === 'coordinator' ? 'coordinator' : '*');
-  if (input.key && !input.root && input.role === undefined) return input.key;
-  throw new Problem(PROBLEM_CODE.invalidInput, 'Use a rule --key or --root with an optional coordinator role');
+function modelQueryJson(value: string | undefined, flag: string): unknown {
+  if (value === undefined) return undefined;
+  try { return JSON.parse(value); }
+  catch { throw new Problem(PROBLEM_CODE.invalidInput, `--${flag} must be valid JSON`); }
 }
-function modelActiveFlag(input: { expectedActive?: string; expectedActiveVersion?: number | null }): number | null {
-  if (input.expectedActiveVersion !== undefined && input.expectedActive === undefined) return input.expectedActiveVersion;
-  if (input.expectedActive !== undefined && input.expectedActiveVersion === undefined) {
-    if (input.expectedActive === 'none') return null;
-    const id = Number(input.expectedActive);
-    if (Number.isSafeInteger(id) && id > 0) return id;
-  }
-  throw new Problem(PROBLEM_CODE.invalidInput, 'Pass the expected effective version ID or none with --expected-active');
-}
+
 function modelRules(root: string, db: DatabaseSync) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
@@ -947,42 +938,47 @@ export const taskCommands = {
     act: input => ({ action: { name: 'field.delete' }, task: null, quote: input.quote }),
     run: async (root, input) => deleteField(root, input.field),
   },
-  'model/rules/get': {
+  'model/rules/list': {
     run: (root, input, context) => readControl(root, db => {
       const caller = requireCaller(context);
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
-      let selectedKey: ModelRuleKey | undefined;
-      if (input.key !== undefined) {
-        let value: unknown;
-        try { value = JSON.parse(input.key); }
-        catch { throw new Problem(PROBLEM_CODE.invalidInput, '--key must be a JSON rule key'); }
-        selectedKey = parseInput(modelRuleKeySchema, value);
-      }
-      const key = input.root || selectedKey || input.role ? modelCommandKey({ ...input, key: selectedKey }) : undefined;
-      if (key && input.project) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a project or a rule key');
-      const askedProject = key ? key.project : input.project;
-      if (askedProject) authorize(db, caller, { name: 'task.read' }, { task: askedProject, quote: null });
-      return modelRules(root, db).get({ version: input.version, key, project: input.project ?? readScope ?? undefined });
+      if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
+      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined });
+    }),
+  },
+  'model/rules/get': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+      const key = input.key === undefined ? undefined : parseInput(modelRuleKeySchema, modelQueryJson(input.key, 'key'));
+      const project = key?.project ?? input.project;
+      if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
+      const rules = modelRules(root, db);
+      return rules.get(rules.commandKey({ ...input, key }), input.version);
+    }),
+  },
+  'model/rules/preview': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      const subject = input.task ?? input.project;
+      if (!subject || input.task && input.project) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose --task or --project');
+      authorize(db, caller, { name: 'task.read' }, { task: subject, quote: null });
+      const project = new TaskRepository(root, db).projectFor(subject);
+      const selection = parseInput(modelRulesPreviewLaunchSchema, {
+        exclude: modelQueryJson(input.exclude, 'exclude'), policyCandidates: modelQueryJson(input.policyCandidates, 'policy-candidates'),
+        aiStack: modelQueryJson(input.aiStack, 'ai-stack'), selected: modelQueryJson(input.selected, 'selected'),
+      });
+      const rules = modelRules(root, db);
+      const key = rules.keyFor(input.task, project, input.role ?? 'owner', { work: input.work, item: input.item });
+      return rules.preview({ project, key, input: modelPickInputs({ ...selection, work: input.work, item: input.item }), prefix: selection.aiStack,
+        selected: selection.selected, requestSelected: selection.selected, userNamed: true });
     }),
   },
   'model/rules/set': {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      let changes = input.changes;
-      if (changes) {
-        if (Object.keys(input).some(key => key !== 'changes' && input[key as keyof typeof input] !== undefined))
-          throw new Problem(PROBLEM_CODE.invalidInput, 'Pass a model rule batch on its own');
-      } else {
-        const key = modelCommandKey(input);
-        const rootEdit = input.aiStack !== undefined && input.root;
-        if (input.aiStack !== undefined && (!rootEdit || input.content !== undefined))
-          throw new Problem(PROBLEM_CODE.invalidInput, 'Use --ai-stack with --root and without --content');
-        changes = [parseInput(modelRuleEditSchema, { key, ...(rootEdit ? { prefix: input.aiStack } : { content: input.content }), reason: input.reason, origin: input.origin,
-          expectedVersion: input.expectedVersion, expectedActiveVersion: modelActiveFlag(input), until: input.until,
-          trial: input.trial, replaceTemporary: input.replaceTemporary })];
-      }
-      const result = rules.set(changes, operationId(context));
+      const result = rules.set(rules.commandEdits(input), operationId(context));
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),
@@ -990,8 +986,8 @@ export const taskCommands = {
   'model/rules/restore': {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
-      const result = modelRules(root, db).restore({ ...input, key: modelCommandKey(input),
-        expectedActiveVersion: modelActiveFlag(input) }, operationId(context));
+      const rules = modelRules(root, db);
+      const result = rules.restore({ ...input, key: rules.commandKey(input) }, operationId(context));
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),

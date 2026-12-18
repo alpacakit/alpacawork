@@ -9,7 +9,7 @@ import { ModelRules, modelPickInputs, placementModelInputs } from './model-rules
 
 /** Resolve the matrix at admission. A request's choice never changes the next request's starting row. */
 export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placement: StoredPlacement,
-  input: Pick<RequestInput, 'taskId' | 'review' | 'work' | 'check' | 'exclude' | 'policyCandidates' | 'aiStack' | 'selected'>, project: string, head: RunRecord | null, runs: readonly RunRecord[],
+  input: Pick<RequestInput, 'taskId' | 'review' | 'work' | 'item' | 'exclude' | 'policyCandidates' | 'aiStack' | 'selected'>, project: string, head: RunRecord | null, runs: readonly RunRecord[],
   options: { userNamed: boolean; automation: boolean; initial?: Selection }) {
   const rules = new ModelRules(db, config);
   const { saved, prefix } = placementModelInputs(db, placement.id);

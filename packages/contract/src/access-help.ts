@@ -69,10 +69,9 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
-  'model rules.get': [
-    { label: 'Read workspace roots or list applicable rules', action: { name: 'task.list' } },
-    ...readUp,
-  ],
+  'model rules.list': [{ label: 'List visible model rules', action: { name: 'task.list' } }, ...readUp],
+  'model rules.get': [{ label: 'Read workspace roots', action: { name: 'task.list' } }, ...readUp],
+  'model rules.preview': readUp,
   'model rules.set': [{ label: 'Append rule versions', action: { name: 'model.rules.write' } }],
   'model rules.restore': [{ label: 'Restore an earlier version', action: { name: 'model.rules.write' } }],
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,

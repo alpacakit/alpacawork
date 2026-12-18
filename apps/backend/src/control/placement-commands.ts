@@ -44,11 +44,8 @@ export class PlacementCommands {
     const settings = readAgentsSettings(this.root);
     if (!settings.ok) throw settings.error;
     const placed = placementReason(input, actor, { given: givesLaunchValues(input), asked: true });
-    if (!input.aiStack && input.profileKey && !Object.hasOwn(settings.config.agents, input.profileKey))
-      throw new Problem(PROBLEM_CODE.invalidInput, 'Placement requires a configured launch profile', undefined,
-        { reason: { kind: 'responsible_placement_requires_configured_launch_profile' },
-          issues: [{ path: 'profile', code: 'unknown_profile', message: 'A configured launch profile is required' }] });
     const rules = new ModelRules(db, settings.config);
+    if (!input.aiStack && input.profileKey) rules.requireProfile(input.profileKey);
     const key = rules.keyFor(input.taskId, project, role, input);
     const userNamed = placed?.code === 'user' || actor.kind === 'human' || actor.kind === 'automation';
     const pick: PlacementModelPick = { project, key, profile: input.profileKey ?? null, userNamed, input: modelPickInputs(input) };

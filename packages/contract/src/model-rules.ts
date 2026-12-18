@@ -2,15 +2,17 @@ import { z } from 'zod';
 import { aiStackPrefixSchema, aiRowSchema, modelOrderPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
 import { checkPathSchema } from './checklists.js';
-import { projectIdSchema } from './fields.js';
+import { projectIdSchema, taskIdSchema } from './fields.js';
 
 const title = z.string().trim().min(1).max(200).regex(/^[^\r\n]+$/);
 const work = title.refine(value => value !== '*', 'Choose a work type or omit it');
-const check = z.string().regex(/^C[1-9]\d*$/);
+const item = z.string().regex(/^C[1-9]\d*$/);
 const catalogCheck = z.string().regex(/^K[1-9]\d*$/);
 const version = z.number().int().positive();
 const activeId = version.nullable();
 export const modelRuleRoleSchema = z.enum(['owner', 'make', 'review', 'coordinator']);
+const orderRole = modelRuleRoleSchema.or(z.literal('*'));
+const ruleKind = z.enum(['order', 'policy']);
 export const modelEffortLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
 const modelEffort = z.enum(modelEffortLevels);
 const checkTarget = z.strictObject({ kind: z.literal('check'), project: projectIdSchema.nullable(), check: catalogCheck, folder: checkPathSchema });
@@ -20,7 +22,7 @@ export const modelWorkKeySchema = z.strictObject({ role: modelRuleRoleSchema, wo
 const project = projectIdSchema.nullable();
 export const modelRuleKeySchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('policy'), project }),
-  z.strictObject({ kind: z.literal('order'), project, role: modelRuleRoleSchema.or(z.literal('*')),
+  z.strictObject({ kind: z.literal('order'), project, role: orderRole,
     work: work.nullable(), target: modelRuleTargetSchema.nullable() }),
 ]).superRefine((key, ctx) => {
   if (key.kind !== 'order') return;
@@ -43,7 +45,7 @@ export const modelRulePolicySchema = z.strictObject({
 });
 const policyCandidate = z.strictObject({ source: projectIdSchema, project: projectIdSchema, key: modelWorkKeySchema, prefix: aiStackPrefixSchema });
 export const modelPickShape = {
-  work: work.optional(), check: check.optional(), exclude: z.array(modelExclusionSchema).optional(),
+  work: work.optional(), item: item.optional(), exclude: z.array(modelExclusionSchema).optional(),
   policyCandidates: z.array(policyCandidate).optional(),
 };
 export const modelPickInputSchema = z.strictObject(modelPickShape);
@@ -63,7 +65,6 @@ export const modelRuleViewSchema = modelRuleStampSchema.extend({
   expiry: z.enum(['active', 'ending', 'expired']).nullable(),
   unavailable: z.array(candidateRejection), reviewTarget: z.boolean(),
 });
-const activeFlag = z.string().regex(/^(none|[1-9]\d*)$/);
 const editStamp = { expectedVersion: z.number().int().nonnegative(), expectedActiveVersion: activeId };
 const writeState = { until: instant.optional(), trial: modelRuleTrialSchema.optional(), replaceTemporary: z.boolean().optional() };
 const editFields = { key: modelRuleKeySchema, ...editStamp, ...writeState, reason: title, origin: z.enum(['user', 'approved']).optional() };
@@ -71,25 +72,39 @@ export const modelRuleEditSchema = z.union([
   z.strictObject({ ...editFields, content: z.union([modelRuleOrderSchema, modelRulePolicySchema]) }),
   z.strictObject({ ...editFields, prefix: modelOrderPrefixSchema }),
 ]);
-export const modelRulesGetInput = z.strictObject({
-  project: projectIdSchema.optional(), key: z.string().min(1).optional(), version: version.optional(),
-  root: z.boolean().optional(), role: modelRuleRoleSchema.or(z.literal('*')).optional(),
+const ruleKeyFields = {
+  key: modelRuleKeySchema.optional(), root: z.boolean().optional(), project: projectIdSchema.optional(),
+  kind: ruleKind.optional(), role: orderRole.optional(), work: work.or(z.literal('*')).optional(),
+  folder: checkPathSchema.optional(), check: catalogCheck.optional(),
+};
+export const modelRulesListInput = z.strictObject({
+  project: projectIdSchema.optional(), kind: ruleKind.optional(), role: orderRole.optional(),
+  work: work.or(z.literal('*')).optional(), text: z.string().trim().min(1).optional(), available: z.boolean().optional(),
+});
+const jsonQuery = z.string().min(1).optional();
+export const modelRulesGetInput = z.strictObject({ ...ruleKeyFields, key: jsonQuery, version: version.optional() });
+export const modelRulesPreviewLaunchSchema = modelPickInputSchema.pick({ exclude: true, policyCandidates: true }).extend({
+  aiStack: aiStackPrefixSchema.optional(), selected: selectionSchema.optional(),
+});
+export const modelRulesPreviewInput = z.strictObject({
+  task: taskIdSchema.optional(), project: projectIdSchema.optional(), role: modelRuleRoleSchema.optional(),
+  work: modelPickShape.work, item: modelPickShape.item,
+  exclude: jsonQuery, policyCandidates: jsonQuery, aiStack: jsonQuery, selected: jsonQuery,
 });
 export const modelRulesSetInput = z.strictObject({
   changes: z.array(modelRuleEditSchema).min(1).max(100).optional(),
-  root: z.boolean().optional(), role: modelRuleRoleSchema.or(z.literal('*')).optional(),
-  key: modelRuleKeySchema.optional(), content: z.union([modelRuleOrderSchema, modelRulePolicySchema]).optional(),
-  aiStack: modelOrderPrefixSchema.optional(), reason: title.optional(),
-  expectedVersion: editStamp.expectedVersion.optional(), expectedActiveVersion: activeId.optional(), expectedActive: activeFlag.optional(), ...writeState,
+  ...ruleKeyFields, content: z.union([modelRuleOrderSchema, modelRulePolicySchema]).optional(),
+  aiStack: modelOrderPrefixSchema.optional(), exclude: modelRuleOrderSchema.shape.exclude.removeDefault().optional(),
+  preferTo: modelRuleOrderSchema.shape.preferTo.removeDefault().optional(),
+  works: modelRulePolicySchema.shape.works.removeDefault().optional(), efforts: modelRulePolicySchema.shape.efforts.removeDefault().optional(),
+  reason: title.optional(), expectedVersion: editStamp.expectedVersion.optional(), expectedActiveVersion: activeId.optional(), ...writeState,
   origin: z.enum(['user', 'approved']).optional(),
 });
 export const modelRulesRestoreInput = z.strictObject({
-  key: modelRuleKeySchema.optional(), root: z.boolean().optional(), role: modelRuleRoleSchema.or(z.literal('*')).optional(),
-  expectedVersion: editStamp.expectedVersion, expectedActiveVersion: activeId.optional(), expectedActive: activeFlag.optional(),
-  to: version, reason: title, replaceTemporary: z.boolean().optional(),
+  ...ruleKeyFields, ...editStamp, to: version, reason: title, replaceTemporary: z.boolean().optional(),
 });
 export const modelRulesResultSchema = z.strictObject({
-  rows: z.array(modelRuleViewSchema), version: ruleVersion.optional(),
+  rows: z.array(modelRuleViewSchema),
   hidden: z.array(modelRuleKeySchema).optional(), changeId: z.string().optional(),
 });
 
@@ -121,6 +136,23 @@ export const requestModelPickSchema = z.strictObject({
     })]),
   }),
 });
+const availableLaunch = z.strictObject({ agent: z.string(), effective: selectionSchema });
+const launchStatus = availableLaunch.extend({
+  status: z.enum(['available', 'held', 'unavailable']), heldUntil: instant.optional(), reason: z.string().optional(),
+});
+const modelAvailability = z.strictObject({
+  first: availableLaunch.nullable(), candidates: z.array(launchStatus), invalid: z.array(pickExclusion),
+});
+const inspectedRule = modelRuleViewSchema.extend({ availability: modelAvailability.nullable() });
+export const modelRulesReadResultSchema = z.strictObject({
+  rows: z.array(inspectedRule), version: ruleVersion.optional(),
+});
+export const modelRulesPreviewResultSchema = requestModelPickSchema.extend({ availability: modelAvailability });
+export type ModelRuleSelector = z.infer<z.ZodObject<typeof ruleKeyFields>>;
+export type ModelRuleSetInput = z.infer<typeof modelRulesSetInput>;
+export type ModelRuleListInput = z.infer<typeof modelRulesListInput>;
+export type ModelAvailability = z.infer<typeof modelAvailability>;
+
 export type ModelWorkKey = z.infer<typeof modelWorkKeySchema>;
 export type ModelRuleKey = z.infer<typeof modelRuleKeySchema>;
 export type ModelRuleOrder = z.infer<typeof modelRuleOrderSchema>;

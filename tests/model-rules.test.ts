@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settin
 import { ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { assignResponsible, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 import { call, callerWorkspace } from './coordinator-caller.fixture.ts';
 
 const at = '2026-12-20T00:00:00.000Z';
@@ -35,25 +36,29 @@ const edit = (key: ModelRuleKey, content: ModelRuleOrder | ModelRulePolicy) => (
   key, content, expectedVersion: 0, expectedActiveVersion: null, reason: 'Set fixture work order',
 });
 
+function addCatalogItem(db: DatabaseSync, task: string, folder: string) {
+  const parent = db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id!;
+  const id = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task)!.id);
+  const revision = Number(db.prepare(`INSERT INTO check_catalog_events(project_task_id,entry,kind,definition,at,actor)
+    VALUES (?,'K1','added',?,?,'{"kind":"human"}')`).run(parent,
+      JSON.stringify({ path: folder, text: 'Check the behavior', when: 'When making changes', pass: 'The command works', how: 'self', from: [] }), at).lastInsertRowid);
+  appendChecklistEvent(db, id, { kind: 'added', item: 1, at, run: null, because: null,
+    detail: { text: 'Check the behavior', pass: 'The command works', how: 'self', path: null,
+      source: { kind: 'catalog', check: 'K1', project: 'P1', revision } } });
+}
+
 test('a child wildcard hides the parent check, and only approval of every policy source moves the work row before policy', t => {
   const { root, project, model, add, store } = fixture(t);
   const task = seedFixtureTask(root, project, 'Implement the change');
   const folder = 'Quality/Code', target = { kind: 'check' as const, project: 'P1', check: 'K1', folder };
-  store.write(db => {
-    const parent = db.prepare("SELECT id FROM tasks WHERE external_id='P1'").get()!.id!;
-    const id = String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task.id)!.id);
-    const revision = Number(db.prepare(`INSERT INTO check_catalog_events(project_task_id,entry,kind,definition,at,actor)
-      VALUES (?,'K1','added',?,?,'{"kind":"human"}')`).run(parent,
-        JSON.stringify({ path: folder, text: 'Check the behavior', when: 'When making changes', pass: 'The command works', how: 'self', from: [] }), at).lastInsertRowid);
-    appendChecklistEvent(db, id, { kind: 'added', item: 1, at, run: null, because: null,
-      detail: { text: 'Check the behavior', pass: 'The command works', how: 'self', path: null,
-        source: { kind: 'catalog', check: 'K1', project: 'P1', revision } } });
-  });
-  assert.throws(() => model().keyFor(task.id, project, 'owner', { check: 'C1' }), /requires --work/);
+  store.write(db => addCatalogItem(db, task.id, folder));
+  assert.throws(() => model().keyFor(task.id, project, 'owner', { item: 'C1' }), /requires --work/);
   assert.throws(() => model().keyFor(task.id, project, 'owner', { work: 'Unknown' }), (error: any) =>
     error.detail.works.length === 6 && error.detail.works.includes('実装'));
-  const key = model().keyFor(task.id, project, 'owner', { work: '実装', check: 'C1' });
+  const key = model().keyFor(task.id, project, 'owner', { work: '実装', item: 'C1' });
   assert.deepEqual(key, { ...owner, target });
+  assert.deepEqual(model().commandKey({ project, role: 'owner', work: owner.work!, check: 'K1' }), ruleKey(project, key));
+  assert.throws(() => model().commandKey({ project, role: 'owner', work: owner.work!, folder, check: 'K1' }), /Choose one/);
   const parent = ruleKey('P1', key);
   const deeper = { ...parent, target: { kind: 'folder', folder: `${folder}/Runtime` } } as const;
   const other = { ...parent, target: { kind: 'folder', folder: 'Operations' } } as const;
@@ -99,15 +104,23 @@ test('a project Run can read the ancestor rule version listed by the CLI and is 
       edit(key, { prefix: [spare], preferTo: [], exclude: [] }))));
   } finally { store.close(); }
   const url = await w.start();
-  const get = (...args: string[]) => call(url, ['model', 'rules', 'get', ...args], held.env);
-  const listed = await get('--project', parent.project);
+  const run = (verb: string, ...args: string[]) => call(url, ['model', 'rules', verb, ...args], held.env);
+  const listed = await run('list', '--project', parent.project, '--role', 'owner', '--text', 'SET FIXTURE');
   const listedParent = listed.rows.find((row: { key: ModelRuleKey }) => row.key.project === parent.project);
   assert.deepEqual(listedParent?.key, parent);
-  const readVersion = await get('--key', JSON.stringify(listedParent.key), '--version', '1');
+  const readVersion = await run('get', '--key', JSON.stringify(listedParent.key), '--version', '1');
   assert.equal(readVersion.version.id, listedParent.activeVersion);
-  assert.deepEqual((await get('--root')).rows[0].key, modelRootKey('*'));
-  await assert.rejects(get('--project', other), { code: 'forbidden' });
-  await assert.rejects(get('--key', JSON.stringify(sibling), '--version', '1'), { code: 'forbidden' });
+  const root = (await run('get', '--root')).rows[0];
+  assert.deepEqual(root.key, modelRootKey('*'));
+  assert.equal(root.activeVersion, null);
+  assert.ok(root.availability.first);
+  const preview = await run('preview', '--task', task.id, '--work', owner.work!);
+  assert.equal(preview.workVersion, listedParent.activeVersion);
+  assert.match(preview.summary, /\[work\]/);
+  assert.equal(preview.candidates[0].effective.model, spare.values.model);
+  await assert.rejects(run('list', '--project', other), { code: 'forbidden' });
+  await assert.rejects(run('get', '--key', JSON.stringify(sibling), '--version', '1'), { code: 'forbidden' });
+  await assert.rejects(run('preview', '--project', other), { code: 'forbidden' });
 });
 
 test('coordinator selection applies exclusions from its own root order', t => {
@@ -163,7 +176,7 @@ test('a work row without a model uses the workspace root to validate and resolve
     edit(key, { prefix: [{ agent: 'claude' }, 'stop'], exclude: [], preferTo: [] }),
   ]);
   const rules = model(at, settings);
-  const listed = rules.get({}).rows;
+  const listed = rules.list({}).rows;
   assert.deepEqual(listed.find(row => row.key.project === project && row.key.kind === 'order')?.unavailable, []);
   assert.equal(listed.filter(row => row.key.kind === 'order' && row.key.project === null).length, 1);
   assert.deepEqual(rules.select({ project, key: owner }).rows, [effort]);
@@ -245,12 +258,116 @@ test('expiry is evaluated at read time, and a stale effective version rejects th
   assert.throws(() => add([edit({ kind: 'policy', project }, { works: ['検証'], efforts: [], exclude: [] }),
     { ...update, expectedActiveVersion: temporary[0]!.activeVersion }], expiredAt), /changed; reload/);
   assert.equal(expired.view({ kind: 'policy', project }).latestVersion, 0);
-  // A prior version can be restored even after its profile is removed, and temporary preference is deliberately cleared.
-  const restored = store.write(() => model(expiredAt, configure('agents: {pi: {}}')).restore({
+  const restored = store.write(() => expired.restore({
     key, expectedVersion: 2, expectedActiveVersion: normal.activeVersion, to: 2, reason: 'Restore the prior order',
   })).rows[0]!;
   assert.equal(restored.active?.state, 'normal');
   assert.deepEqual(restored.active?.content, { prefix: [effort], exclude: [], preferTo: [] });
-  assert.equal(restored.unavailable[0]?.agent, 'claude');
   assert.throws(() => store.connection.exec('UPDATE model_rule_versions SET reason=reason'), /immutable/);
+});
+
+test('named invalid models and profiles report the configured choices without falling back', t => {
+  const { model } = fixture(t);
+  const rules = model();
+  const input = { project: null, key: { ...owner, work: null } };
+  assert.throws(() => rules.select({ ...input, userNamed: true, prefix: [{ agent: 'claude', values: { model: 'missing' } }] }),
+    (error: any) => error.code === 'invalid_input' && error.detail.key === 'model' && error.detail.candidates.includes('opus'));
+  assert.throws(() => rules.select({ ...input, placement: { prefix: null, profile: 'missing', userNamed: true, input: {} } }),
+    (error: any) => error.code === 'invalid_input' && error.detail.agents.includes('claude'));
+});
+
+test('a history read checks the requested version, and a failed restore leaves the active order unchanged', t => {
+  const { root, project, model, add, store } = fixture(t);
+  const key = ruleKey(project, owner);
+  const first = add([edit(key, { prefix: [say, 'stop'], exclude: [], preferTo: [] })]).rows[0]!;
+  const second = add([{ ...edit(key, { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),
+    expectedVersion: 1, expectedActiveVersion: first.activeVersion }]).rows[0]!;
+  const removedModel = model(at, configure('agents: {claude: {params: {model: [opus]}}, codex: {}}'));
+  assert.deepEqual(removedModel.get(key).rows[0]?.unavailable, []);
+  const earlier = removedModel.get(key, 1);
+  assert.equal(earlier.version?.id, first.activeVersion);
+  assert.equal(earlier.rows[0]?.activeVersion, second.activeVersion);
+  assert.equal(earlier.rows[0]?.unavailable[0]?.agent, 'claude');
+  assert.equal(earlier.rows[0]?.availability?.first, null);
+  const restore = { key, expectedVersion: 2, expectedActiveVersion: second.activeVersion, to: 1, reason: 'Restore work order' };
+  assert.throws(() => store.write(() => removedModel.restore(restore)), /unavailable launch candidates/);
+  const missingCommand = model(at, configure(JSON.stringify({ agents: { claude: { command: join(root, 'missing') }, codex: {} } })));
+  assert.equal(missingCommand.get(key, 1).rows[0]?.availability?.candidates[0]?.status, 'unavailable');
+  assert.throws(() => store.write(() => missingCommand.restore(restore)), /no eligible launch candidates/);
+  const disabled = model(at, configure('agents: {claude: {enabled: false}, codex: {}}'));
+  assert.throws(() => store.write(() => disabled.restore(restore)), /no eligible launch candidates/);
+  assert.equal(disabled.view(key).activeVersion, second.activeVersion);
+
+  const mixed = add([{ ...edit(key, { prefix: [say, spare, 'stop'], exclude: [], preferTo: [] }),
+    expectedVersion: 2, expectedActiveVersion: second.activeVersion }]).rows[0]!;
+  assert.equal(store.write(() => disabled.restore({ ...restore, expectedVersion: 3, expectedActiveVersion: mixed.activeVersion, to: 3 }))
+    .rows[0]?.unavailable[0]?.agent, 'claude');
+  assert.equal(disabled.select({ project, key: owner }).rows[0]?.agent, 'codex');
+});
+
+test('work selection reaches the workspace order when no row matches or all its choices are excluded, up to stop', t => {
+  const { project, model, add } = fixture(t);
+  const key = ruleKey(project, owner);
+  const rules = model();
+  const select = () => rules.select({ project, key: owner, requireCandidate: false });
+  add([edit(modelRootKey('*'), { prefix: [spare, 'stop'], exclude: [], preferTo: [] })]);
+  assert.deepEqual(select().record.candidates.map(row => row.source), ['root']);
+  assert.match(select().summary, /\[root\].*no matching work row/);
+
+  const content = { prefix: [say, effort], exclude: [{ agent: 'claude' }], preferTo: [] };
+  const doomed = add([edit(key, content)]).rows[0]!;
+  assert.deepEqual(select().rows.map(row => row.agent), ['codex']);
+  assert.match(select().summary, /no eligible work candidate/);
+  add([{ ...edit(key, { ...content, prefix: [...content.prefix, 'stop'] }),
+    expectedVersion: 1, expectedActiveVersion: doomed.activeVersion }]);
+  assert.deepEqual(select().rows, []);
+});
+
+test('individual CLI options edit and restore work rules, record policy precedence, and reject mixed input', async t => {
+  const w = callerWorkspace(t);
+  const task = seedFixtureTask(w.root, w.project, 'Build the feature');
+  const store = new ControlStore(w.root);
+  try { store.write(db => addCatalogItem(db, task.id, 'Quality/Code')); }
+  finally { store.close(); }
+  const url = await w.start();
+  const cli = (verb: string, ...args: string[]) => call(url, ['model', 'rules', verb, ...args]);
+  await cli('set', '--project', w.project, '--works', 'Build,Write',
+    '--efforts', '[{"agent":"codex","model":"gpt-6.2-sol","effort":"high"}]',
+    '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Register project work');
+  const flags = ['--project', w.project, '--role', 'owner', '--work', 'Build'];
+  const create = ['--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Use a project order'];
+  const first = await cli('set', ...flags, '--ai-stack', JSON.stringify([spare]), '--prefer-to', w.project, ...create);
+  const policy = { source: w.project, project: w.project, key: { ...owner, work: 'Build' }, prefix: [say] };
+  const preview = await cli('preview', '--project', w.project, '--work', 'Build', '--policy-candidates', JSON.stringify([policy]));
+  assert.equal(preview.candidates[0].source, 'preferred_work');
+  assert.match(preview.summary, /\[preferred_work\]/);
+  assert.equal(preview.candidates[0].effective.effort, 'high');
+  assert.equal(preview.availability.candidates[0].agent, spare.agent);
+  const version = String(first.rows[0].activeVersion);
+  const updated = await cli('set', ...flags, '--exclude', '[{"agent":"claude"}]',
+    '--expected-version', '1', '--expected-active-version', version, '--reason', 'Limit the reserve');
+  assert.deepEqual(updated.rows[0].active.content.prefix, [spare]);
+  assert.deepEqual((await cli('get', ...flags, '--version', '1')).version.content.exclude, []);
+  const restored = await cli('restore', ...flags, '--to', '1', '--expected-version', '2',
+    '--expected-active-version', String(updated.rows[0].activeVersion), '--reason', 'Restore the first order');
+  assert.deepEqual(restored.rows[0].active.content.preferTo, [w.project]);
+  await assert.rejects(cli('set', ...flags, '--key', JSON.stringify(first.rows[0].key), '--ai-stack', '[]', ...create), /--key on its own/);
+  await assert.rejects(cli('set', ...flags, '--content', JSON.stringify(first.rows[0].active.content), '--exclude', '[]', ...create), /individual content options/);
+  await assert.rejects(cli('get', '--project', w.project), /identify one rule/);
+  const withItem = ['--task', task.id, '--work', 'Build', '--item', 'C1'];
+  const assign = ['agent', 'assign', ...withItem, '--role', 'responsible', '--expected-task-hash', currentTaskHash(w.root, task.id)];
+  await assert.rejects(call(url, [...assign, '--profile', 'missing']), (error: any) =>
+    error.code === 'invalid_input' && error.detail.agents.includes(spare.agent));
+  const { agent: { placement } } = await call(url, assign);
+  const catalog = await cli('get', ...flags, '--check', 'K1');
+  assert.equal(catalog.rows[0].key.target.check, 'K1');
+  assert.deepEqual((await cli('preview', ...withItem)).key.target, catalog.rows[0].key.target);
+  const { rows: available } = await cli('list', '--project', w.project, '--available');
+  assert.ok(available.some((row: any) => row.activeVersion === restored.rows[0].activeVersion));
+  assert.ok(available.every((row: any) => row.availability.first));
+  await assert.rejects(call(url, ['task', 'request', ...withItem, '--expected-task-hash', currentTaskHash(w.root, task.id),
+    '--expected-placement-revision', String(placement.revision), '--instruction-file', '-', '--ai-stack',
+    '[{"agent":"claude","values":{"model":"missing"}}]'], {}, 'Build the feature'),
+    (error: any) => error.code === 'invalid_input' && error.detail.candidates.includes('opus'));
+
 });

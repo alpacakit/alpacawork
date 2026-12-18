@@ -1,4 +1,5 @@
-import { modelRulesGetInput, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
+import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
+  modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
 import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
   checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
@@ -248,18 +249,22 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
 ];
 const pickOptions = [
   text('work', 'Work type listed in the model rules'),
-  text('check', 'Main checklist item for the work, such as C1. Requires --work.'),
+  text('item', 'Main checklist item for the work, such as C1. Requires --work.'),
   json('exclude', 'Launch choices to exclude as a JSON array'),
   json('policyCandidates', 'Policy orders with their source project and work scope as a JSON array'),
 ];
+const ruleProject = text('project', 'Project ID');
+const ruleRole = text('role', 'Role: owner, make, review, coordinator or *');
+const ruleKind = text('kind', 'Rule kind: order or policy');
+const ruleWork = text('work', 'Work type, or * for all work');
 const ruleKeyOptions = [
-  json('key', 'Rule key as JSON'), boolean('root', 'Use a workspace root order'),
-  text('role', 'With --root, coordinator or * (task runs)'),
+  boolean('root', 'Use the workspace task order, or the coordinator order with --role coordinator'),
+  ruleProject, ruleRole, ruleWork, ruleKind,
+  text('folder', 'Full catalog folder path for a work rule'), text('check', 'Catalog check ID for a work rule, such as K1'),
 ];
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
-  text('expectedActive', 'Effective version ID from model rules get, or none'),
-  { ...number('expectedActiveVersion', 'Effective version ID or null', { nullable: true }), apiOnly: true as const },
+  number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
   text('reason', 'One line on why the rule changed'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
@@ -695,7 +700,8 @@ const definitions = {
     'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',
     'If you have decided to use the result as delivered, choose adopted. If you are still deciding, choose continue.',
     'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
-    'AI actors provide --placed-as when using --selected or --ai-stack.',
+    'AI actors provide --placed-as with a launch choice. Use --policy-candidates with --placed-as policy for project policy. ' +
+      'Use --ai-stack or --selected with --placed-as user or exception for a direct choice.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
     'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
       'including when a custom resume command cannot pass the new values.',
@@ -788,8 +794,9 @@ const definitions = {
     number('expectedPlacementRevision', 'Revision of the responsible placement it replaces'),
     number('expectedResponsibleRevision', 'Current responsible revision'), ...pickOptions, ...placementOptions, quote, sourceRequest,
   ], { rules: agentAssignRules, output: taskPlacementResultSchema, help: help(
-    'An AI actor gives with --ai-stack the agent, model and effort that the user\'s words or the project policy name for this work, ' +
-      'and omits it when they name none. Values not given come from the server\'s AI order for tasks.', ...placementMeanings) }),
+    'Pass project policy choices with --policy-candidates and --placed-as policy, so a work rule can take precedence. ' +
+      'Use --ai-stack or --selected with --placed-as user for an explicit user choice, or with --placed-as exception for a one-off exception. ' +
+      'When no choice is given, the model rules select the launch.', ...placementMeanings) }),
   'agent/handover': command('write', 'Transfer responsibility to an active placement; it learns the Task\'s state and open work',
     agentHandoverInput, [taskId, text('agent', 'Placement ID'), expectedTaskHash, placementRevision, ...placementOptions, quote, sourceRequest],
     { output: taskPlacementResultSchema, help: help(...placementMeanings) }),
@@ -871,17 +878,28 @@ const definitions = {
       output: fieldDeleteResultSchema, help: help('A default field, or one a project or another field still uses, is refused.') }),
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
-  'model/rules/get': command('read', 'Read model rules and effective versions', modelRulesGetInput,
-    [text('key', 'Rule key as JSON'), ...ruleKeyOptions.slice(1), text('project', 'Project whose rules and inherited rules to read'),
-      number('version', 'An earlier version of the named row')], { output: modelRulesResultSchema }),
+  'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
+    [ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, update reasons, agents or models'),
+      boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
+  'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
+    [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row')], { output: modelRulesReadResultSchema }),
+  'model/rules/preview': command('read', 'See which model and effort can start for a given task or project', modelRulesPreviewInput,
+    [taskId, ruleProject, text('role', 'Role: owner (default), make, review or coordinator'),
+      ...pickOptions.map(option => ({ ...option, kind: 'text' as const })),
+      text('aiStack', 'Direct AI order as JSON, with an optional final stop'), text('selected', 'Launch values as a JSON object to apply to the first candidate')],
+    { output: modelRulesPreviewResultSchema }),
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
-    [...ruleKeyOptions, ...modelWriteOptions, json('content', 'Rule content as JSON'),
-      json('aiStack', 'Explicit root order as JSON, with optional final stop'),
+    [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
+      json('aiStack', 'Explicit order as JSON, with an optional final stop'),
+      json('exclude', 'Launch choices to exclude as a JSON array'),
+      list('preferTo', 'Projects whose policy candidates this work rule may precede'),
+      list('works', 'Work types registered by this policy'), json('efforts', 'Default effort by agent and model as a JSON array'),
       text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
-    { output: modelRulesResultSchema }),
+    { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
+      'Omitted content options keep the base version’s values. Use --changes on its own for a batch.') }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
-    [...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
+    [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),

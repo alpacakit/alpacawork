@@ -59,7 +59,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     } finally { store.close(); }
     for (const [order, role] of [[aiStack, '*'], [coordinatorAiStack, 'coordinator']] as const) {
       const write = ['model', 'rules', 'set', '--root', '--role', role, '--ai-stack', JSON.stringify(order),
-        '--expected-version', '0', '--expected-active', 'none', '--reason', 'Change workspace order', '--op-id', randomUUID()];
+        '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Change workspace order', '--op-id', randomUUID()];
       const result = await call(url, write, env);
       assert.equal(result.rows[0].active.version, 1);
       assert.deepEqual(await call(url, write, env), result, 'retry replays the same model version');
@@ -68,7 +68,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       assert.equal(listed.rows[0].active.id, active.id);
       if (role === '*') {
         const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '1',
-          '--expected-active', String(active.id), '--reason', 'Restore workspace order'], env);
+          '--expected-active-version', String(active.id), '--reason', 'Restore workspace order'], env);
         assert.equal(restored.rows[0].active.version, 2);
         assert.deepEqual(restored.rows[0].active.content.prefix, order);
       }
@@ -99,8 +99,8 @@ test('responsible and member Runs cannot save configuration, even with a current
     assert.equal(JSON.parse(result.stderr).error.code, 'forbidden');
     assert.equal(JSON.parse(result.stderr).error.detail.action, 'config.set');
     for (const args of [
-      ['set', '--ai-stack', '[]', '--expected-version', '0', '--expected-active', 'none'],
-      ['restore', '--to', '1', '--expected-version', '1', '--expected-active', '1'],
+      ['set', '--ai-stack', '[]', '--expected-version', '0', '--expected-active-version', 'null'],
+      ['restore', '--to', '1', '--expected-version', '1', '--expected-active-version', '1'],
     ]) {
       const rejected = await run(url, ['model', 'rules', args[0]!, '--root', '--reason', 'Edit workspace order', ...args.slice(1)], held.env);
       assert.equal(JSON.parse(rejected.stderr).error.code, 'forbidden', rejected.stderr);

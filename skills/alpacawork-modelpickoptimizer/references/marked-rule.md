@@ -6,8 +6,8 @@ A rule with a trial mark is a lighter setting the user approved for observation.
 
 Keep the ordinary review for this work. The trial reviewer is for the experiment before the user agrees to a lighter rule.
 
-1. Pass those settings in `--ai-stack` on `agent assign`, with `--placed-as policy`. The placement supplies the settings for later requests.
-2. Pass the same `--ai-stack` on the first `task request` to that placement, with `--placed-as lighter`. The request records the mark on the job.
+1. Pass those settings in `--policy-candidates` on `agent assign`, with `--placed-as policy`. Include the source project and the work key.
+2. For a one-off trial launch, pass the trial order in `--ai-stack` on `task request` with `--placed-as exception` and a `--placed-note` identifying the trial.
 3. For follow-up requests to the same placement, use its stored settings. Record what you did with the previous result using `--decision` as usual.
 
 If a result under the marked rule needs a change of approach, a large part redone, or a missed requirement addressed, add one line to your task report. Include the rule, task and concrete problem. This applies to follow-up requests as well.

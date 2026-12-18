@@ -2,18 +2,21 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, modelEffortLevels,
-  modelRuleKeySchema, modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema, placementModelPickSchema,
+  AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
+  modelEffortLevels, selectionOffer,
+  modelRuleEditSchema, modelRuleKeySchema, modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
+  type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
   type ModelRuleOrder, type ModelRuleOrigin, type ModelRulePolicy, type ModelRuleState, type ModelRuleTrial,
   type ModelRuleVersion, type ModelRuleView, type ModelWorkKey, type PlacementModelPick, type RequestModelPick, type Selection,
 } from '@alpacawork/contract';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import type { AgentsSettings } from '../agents-settings.js';
 import { aiLaunchIdentity, completeRootRows, expandRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
 import { taskChecklistEvents } from './checklist-events.js';
 import { projectsAbove } from './task-store.js';
+import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
 
 type SqlRow = Record<string, SQLOutputValue>;
 type SelectedCandidate = RequestModelPick['candidates'][number];
@@ -116,8 +119,10 @@ type SolveInput = {
 };
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
+type RulePatch = Partial<ModelRuleOrder & ModelRulePolicy>;
+type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { prefix: AiStackPrefix }>, 'prefix'> & { patch: RulePatch });
 type ViewCache = {
-  efforts: Map<string | null, ModelRulePolicy['efforts']>;
+  policies: Map<string | null, ModelRuleVersion[]>;
   catalogs: Map<string, ReturnType<typeof catalogView>>;
 };
 
@@ -173,11 +178,15 @@ export class ModelRules {
     return rows.map(decodeVersion);
   }
 
-  private policies(project: string | null) {
-    return this.chain(project).flatMap(scope => {
+  private policies(project: string | null, cache?: ViewCache) {
+    const saved = cache?.policies.get(project);
+    if (saved) return saved;
+    const policies = this.chain(project).flatMap(scope => {
       const policy = this.effective(this.find({ kind: 'policy', project: scope }));
       return policy ? [policy] : [];
     });
+    cache?.policies.set(project, policies);
+    return policies;
   }
 
   private inherited(policies: ModelRuleVersion[]): ModelRulePolicy {
@@ -192,24 +201,81 @@ export class ModelRules {
     return { works: [...works], efforts: [...efforts.values()], exclude: [] };
   }
 
-  keyFor(task: string, project: string, role: ModelWorkKey['role'], input: ModelPickInputs,
+  private validateWork(work: string, works: readonly string[]) {
+    if (!works.includes(work)) throw invalid(`Unknown work type: ${work}`, { works });
+  }
+
+  keyFor(task: string | undefined, project: string | null, role: ModelWorkKey['role'], input: ModelPickInputs,
     standing?: Pick<PlacementModelPick, 'key' | 'input'>): ModelWorkKey {
-    const { work, check } = input.work !== undefined || input.check !== undefined ? input : standing?.input ?? {};
-    if (check !== undefined && work === undefined) throw invalid('--check requires --work');
-    const works = this.inherited(this.policies(project)).works;
-    if (work !== undefined && !works.includes(work)) throw invalid(`Unknown work type: ${work}`, { works });
-    if (check === undefined) return { role, work: work ?? null, target: null };
-    const added = taskChecklistEvents(this.db, task, checklistNumber(check)).find(event => event.kind === 'added');
+    const { work, item } = input.work !== undefined || input.item !== undefined ? input : standing?.input ?? {};
+    if (item !== undefined && work === undefined) throw invalid('--item requires --work');
+    if (work !== undefined) this.validateWork(work, this.inherited(this.policies(role === 'coordinator' ? null : project)).works);
+    if (item === undefined) return { role, work: work ?? null, target: null };
+    if (task === undefined) throw invalid('--item requires --task');
+    const added = taskChecklistEvents(this.db, task, checklistNumber(item)).find(event => event.kind === 'added');
     if (!added || added.detail.source?.kind !== 'catalog')
-      throw invalid(`Checklist item ${check} has no reusable check`, { check });
+      throw invalid(`Checklist item ${item} has no reusable check`, { item });
     const source = added.detail.source;
     const definition = this.db.prepare(`SELECT json_extract(definition, '$.path') AS path FROM check_catalog_events c
       LEFT JOIN tasks p ON p.id=c.project_task_id
       WHERE c.entry=? AND p.external_id IS ? AND c.seq<=?
         AND c.kind IN ('added','promoted','changed') ORDER BY c.seq DESC LIMIT 1`).get(source.check, source.project, source.revision);
     const folder = added.detail.path ?? definition?.path;
-    if (typeof folder !== 'string' || !folder) throw invalid(`Checklist item ${check} has no folder`, { check });
+    if (typeof folder !== 'string' || !folder) throw invalid(`Checklist item ${item} has no folder`, { item });
     return { role, work: work!, target: { kind: 'check', project: source.project, check: source.check, folder } };
+  }
+
+  /** The same selector identifies rows for full JSON edits and for individual command options. */
+  commandKey({ key, root, project, kind, role, work, folder, check }: ModelRuleSelector): ModelRuleKey {
+    if (key) {
+      if (root !== undefined || [project, kind, role, work, folder, check].some(value => value !== undefined))
+        throw invalid('Use --key on its own to identify a model rule');
+      return key;
+    }
+    if (root) {
+      if ([project, work, folder, check].some(value => value !== undefined) || kind === 'policy' ||
+          (role !== undefined && role !== '*' && role !== 'coordinator'))
+        throw invalid('Use --root with an optional coordinator role');
+      return modelRootKey(role === 'coordinator' ? 'coordinator' : '*');
+    }
+    if (kind === 'policy') {
+      if ([role, work, folder, check].some(value => value !== undefined))
+        throw invalid('A policy rule has no role, work or target');
+      return { kind, project: project ?? null };
+    }
+    if (!project || !role) throw invalid('Use --root, --kind policy, --project with --role, or --key to identify one rule');
+    if (folder && check) throw invalid('Choose one of --folder and --check');
+    let target: OrderKey['target'] = folder ? { kind: 'folder', folder } : null;
+    if (check) {
+      const definition = catalogView(this.db, catalogProjects(this.db, project)).registrations.get(check);
+      if (!definition) throw invalid(`Catalog check ${check} is not visible in the project`, { project, check });
+      target = { kind: 'check', check: definition.id, project: definition.project, folder: definition.path };
+    }
+    return parseInput(modelRuleKeySchema, { kind: 'order', project, role, work: work === '*' ? null : work ?? null, target });
+  }
+
+  commandEdits(input: ModelRuleSetInput): RuleEdit[] {
+    const { changes, content, aiStack, preferTo, exclude, works, efforts, ...options } = input;
+    if (changes) {
+      if (Object.entries(input).some(([key, value]) => key !== 'changes' && value !== undefined))
+        throw invalid('Pass a model rule batch on its own');
+      return changes;
+    }
+    const { root, key: explicitKey, project, kind, role, work, folder, check, ...edit } = options;
+    const orderOptions = aiStack !== undefined || preferTo !== undefined;
+    const policyOptions = works !== undefined || efforts !== undefined;
+    const inferredKind = kind ?? (policyOptions && !explicitKey ? 'policy' : undefined);
+    const key = this.commandKey({ key: explicitKey, root, project, kind: inferredKind, role, work, folder, check });
+    if (content !== undefined) {
+      if (orderOptions || policyOptions || exclude !== undefined) throw invalid('Use --content or individual content options');
+      return [parseInput(modelRuleEditSchema, { ...edit, key, content })];
+    }
+    if (!orderOptions && !policyOptions && exclude === undefined) throw invalid('Pass model rule content to save');
+    if (key.kind === 'order' ? policyOptions : orderOptions) throw invalid('The content options must match the rule kind');
+    const parsed = parseInput(modelRuleEditSchema, { ...edit, key, content: key.kind === 'order' ? EMPTY_ORDER : EMPTY_POLICY });
+    const patch = Object.fromEntries(Object.entries({ prefix: aiStack, preferTo, exclude, works, efforts })
+      .filter(([, value]) => value !== undefined));
+    return [{ ...parsed, patch }];
   }
 
   private workRow(project: string | null, key: ModelWorkKey) {
@@ -228,18 +294,22 @@ export class ModelRules {
     return { active: null, expired };
   }
 
-  select({ project, key, input = {}, prefix, placement, selected, requestSelected, selectedNamed, userNamed = false, automation = false,
-    requireCandidate = true, preparingPlacement = false }: SolveInput) {
+  select(input: SolveInput) {
+    return this.solve(input);
+  }
+
+  private solve({ project, key, input = {}, prefix, placement, selected, requestSelected, selectedNamed, userNamed = false, automation = false,
+    requireCandidate = true, preparingPlacement = false }: SolveInput, focus?: ModelRuleVersion, cache?: ViewCache) {
     const coordinator = key.role === 'coordinator';
     const placing = placement && !('provenance' in placement) ? placement : undefined;
     const rootLast = this.find(modelRootKey(coordinator ? 'coordinator' : '*'));
-    const root = this.effective(rootLast);
-    const match = this.workRow(project, key);
+    const root = focus?.key.project === null ? focus : this.effective(rootLast);
+    const match = focus ? { active: focus.key.project === null ? null : focus, expired: [] } : this.workRow(project, key);
     const work = match.active;
     const order = orderOf(work), rootOrder = orderOf(root);
-    const policyRows = this.policies(project);
+    const policyRows = this.policies(coordinator ? null : project, cache);
     const { efforts, works } = this.inherited(policyRows);
-    if (key.work !== null && !works.includes(key.work)) throw invalid(`Unknown work type: ${key.work}`, { works });
+    if (!focus && key.work !== null) this.validateWork(key.work, works);
     const requestPolicies = candidatesOf(input, key, project), placementPolicies = candidatesOf(placing?.input ?? {}, key, project);
     const chain = this.chain(project);
     for (const candidate of [...input.policyCandidates ?? [], ...placementPolicies]) {
@@ -277,6 +347,7 @@ export class ModelRules {
         return resolveAiRow(this.config, row, { rows, efforts });
       } catch (error) {
         if (!expectedSelectionError(error)) throw error;
+        if (source.named) throw this.invalidLaunch(row.agent, error);
         unavailable(row, source, rank, error);
       }
     };
@@ -291,7 +362,7 @@ export class ModelRules {
       const resolved = resolve(row, source, rank, false);
       if (resolved) consider(resolved, source, rank);
     });
-    if (!taskPrefixes.some(entry => entry.prefix.includes('stop'))) {
+    if ((!focus || focus.key.project === null) && !taskPrefixes.some(entry => entry.prefix.includes('stop'))) {
       const explicit: AiRow[] = [];
       expandRows([], [{ prefix: rootOrder.prefix, source: rootSource }], (row, source, rank) => {
         const resolved = resolve(row, source, rank, true);
@@ -324,7 +395,7 @@ export class ModelRules {
       try { row = resolveAiRow(this.config, { ...leading.row, values }, { rows: defaults, efforts, coordinator }); }
       catch (error) {
         if (!expectedSelectionError(error)) throw error;
-        throw invalid(error.message, error instanceof InvalidAgentSelection ? { candidates: error.candidates, key: error.key } : undefined);
+        throw this.invalidLaunch(leading.row.agent, error);
       }
       const candidate: Candidate = { ...leading, row, source: { ...leading.source, named: leading.source.named || (selectedNamed ?? userNamed) }, beforeOverlay: leading.source };
       const removed = rejection(this.config, candidate, key.work, filters);
@@ -362,6 +433,9 @@ export class ModelRules {
     const title = `${key.role} × ${key.work ?? '*'}${key.target ? ' × ' + key.target.check : ''}`;
     const version = chosen ? ` v${chosen.version}` : '';
     const firstSource = first?.source === 'selected' ? first.beforeOverlay.source : first?.source;
+    let source: string | undefined = first?.source;
+    if (source === 'request_policy' || source === 'placement_policy') source = 'policy';
+    if (source !== 'selected' && first?.named) source = record.inputs.automation ? 'automation' : 'user';
     const fallback = (firstSource === 'root' || firstSource === 'completion')
       ? record.workVersion === null ? ' (root: no matching work row)' : ' (root: no eligible work candidate)' : '';
     const expiry = chosen?.expiresAt ? ` · ${this.ending(chosen) ? 'ending soon, until' : 'until'} ${chosen.expiresAt}` : '';
@@ -370,31 +444,42 @@ export class ModelRules {
     const row = rule ? ` · ${rule.project ?? 'workspace'}/${rule.role}/${rule.work ?? '*'}${rule.target
       ? '/' + (rule.target.kind === 'check' ? rule.target.check : rule.target.folder) : ''}` : '';
     const restores = expired.map(({ expired, active }) => `v${expired.version} expired → ${active ? 'v' + active.version : 'next matching row'}`).join(', ');
-    return `${title}${version} → ${first ? label(first) : 'no eligible candidate'}${following[0] ? ', fallback ' + label(following[0]) : ''}${fallback}${row}${expiry}${trial}${restores ? ' · ' + restores : ''}`;
+    return `${title}${version} → ${first ? `${label(first)} [${source}]` : 'no eligible candidate'}${following[0] ? ', fallback ' + label(following[0]) : ''}${fallback}${row}${expiry}${trial}${restores ? ' · ' + restores : ''}`;
   }
 
   private ending(version: ModelRuleVersion) {
     return Date.parse(version.expiresAt!) - Date.parse(this.now) <= 86_400_000;
   }
 
-  private unavailable(version: ModelRuleVersion | null, cache?: ViewCache) {
-    if (!version || version.key.kind !== 'order') return [];
-    const order = orderOf(version);
-    const { project } = version.key;
-    const root = project === null ? EMPTY_ORDER : orderOf(this.effective(this.find(modelRootKey('*'))));
-    const rows = lookupRows(order, root);
-    let efforts = cache?.efforts.get(project);
-    if (!efforts) {
-      efforts = this.inherited(this.policies(project)).efforts;
-      cache?.efforts.set(project, efforts);
-    }
-    return explicitRows(order.prefix).flatMap(row => {
-      try { resolveAiRow(this.config, row, { rows, efforts }); return []; }
-      catch (error) {
-        if (!expectedSelectionError(error)) throw error;
-        return [{ agent: row.agent, reason: error.message }];
-      }
-    });
+  private launchChoices(agent: string) {
+    const setting = Object.hasOwn(this.config.agents, agent) ? this.config.agents[agent] : undefined;
+    const agents = Object.entries(this.config.agents).filter(([, config]) => config.enabled !== false).map(([name]) => name);
+    const choices = setting && setting.enabled !== false ? selectionOffer(compileAgentSetting(agent, setting)).choices : [];
+    return { agent, agents, choices };
+  }
+
+  requireProfile(agent: string) {
+    if (Object.hasOwn(this.config.agents, agent)) return;
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Placement requires a configured launch profile', this.launchChoices(agent),
+      { reason: { kind: 'responsible_placement_requires_configured_launch_profile' },
+        issues: [{ path: 'profile', code: 'unknown_profile', message: 'A configured launch profile is required' }] });
+  }
+
+  private invalidLaunch(agent: string, error: Error) {
+    const detail = error instanceof InvalidAgentSelection ? { key: error.key, candidates: error.candidates }
+      : error instanceof SelectionRequired ? { problems: error.problems } : {};
+    return invalid(error.message, { ...detail, ...this.launchChoices(agent) });
+  }
+
+  private ruleSelection(version: ModelRuleVersion, cache?: ViewCache) {
+    if (version.key.kind !== 'order') return null;
+    const { project, role, work, target } = version.key;
+    return this.solve({ project, key: { role: role === '*' ? 'owner' : role, work,
+      target: target?.kind === 'check' ? target : null }, requireCandidate: false }, version, cache);
+  }
+
+  private rejectedRows(pick: RequestModelPick) {
+    return pick.excluded.filter(row => row.excludedBy.source === 'unavailable');
   }
 
   private targetNeedsReview(key: ModelRuleKey, cache?: ViewCache) {
@@ -411,26 +496,90 @@ export class ModelRules {
   }
 
   view(key: ModelRuleKey): ModelRuleView {
-    return this.rowView(key, this.find(key));
+    return this.rowView(key, this.find(key)).view;
   }
 
-  private rowView(key: ModelRuleKey, latest: ModelRuleVersion | null, cache?: ViewCache): ModelRuleView {
+  private rowView(key: ModelRuleKey, latest: ModelRuleVersion | null, cache?: ViewCache, historical?: ModelRuleVersion) {
     const active = this.effective(latest);
+    const checked = historical ?? active;
+    const selection = checked && this.ruleSelection(checked, cache);
     const expiry = latest?.expiresAt ? latest.expiresAt <= this.now ? 'expired' : this.ending(latest) ? 'ending' : 'active' : null;
-    return { key, latestVersion: latest?.version ?? 0, activeVersion: active?.id ?? null, latest, active, expiry,
-      unavailable: this.unavailable(active, cache), reviewTarget: this.targetNeedsReview(key, cache) };
+    const unavailable = selection ? this.rejectedRows(selection.record).filter(row => row.source !== 'completion')
+      .map(({ agent, reason }) => ({ agent, reason })) : [];
+    const view: ModelRuleView = { key, latestVersion: latest?.version ?? 0, activeVersion: active?.id ?? null, latest, active, expiry,
+      unavailable, reviewTarget: this.targetNeedsReview(key, cache) };
+    return { view, selection };
   }
 
-  get(input: { project?: string; key?: ModelRuleKey; version?: number }) {
-    if (input.key) {
-      const version = input.version === undefined ? null : this.find(input.key, input.version);
-      if (input.version !== undefined && !version) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist');
-      return { rows: [this.view(input.key)], ...(version ? { version } : {}) };
+  private availability(result: ReturnType<ModelRules['select']>, path: string, holds: readonly AiHold[]): ModelAvailability {
+    const { rows, record } = result;
+    const role = record.key.role === 'coordinator' ? 'coordinator' : 'owner';
+    const candidates = rows.map((row, index): ModelAvailability['candidates'][number] => {
+      const { agent, effective } = record.candidates[index]!;
+      const launch = checkAiStart(this.config, { role, launch: { path } }, row);
+      if (launch.reason !== undefined) return { agent, effective, status: 'unavailable', reason: launch.reason };
+      const hold = heldAi(holds, row);
+      return hold ? { agent, effective, status: 'held', heldUntil: new Date(hold.until).toISOString(), reason: hold.availability.cause }
+        : { agent, effective, status: 'available' };
+    });
+    const first = candidates.find(row => row.status === 'available');
+    return { candidates, first: first ? { agent: first.agent, effective: first.effective } : null, invalid: this.rejectedRows(record) };
+  }
+
+  private inspect({ view, selection }: ReturnType<ModelRules['rowView']>, path: string, holds: readonly AiHold[]) {
+    const { key } = view;
+    const implicitRoot = !selection && key.kind === 'order' && key.project === null
+      ? this.select({ project: null, key: taskKey(key.role === 'coordinator' ? 'coordinator' : 'owner'), requireCandidate: false })
+      : null;
+    const result = selection ?? implicitRoot;
+    const availability = result ? this.availability(result, path, holds)
+      : key.kind === 'order' ? { first: null, candidates: [], invalid: [] } : null;
+    return { ...view, availability };
+  }
+
+  get(key: ModelRuleKey, number?: number, path = process.env.PATH ?? '') {
+    const latest = this.find(key);
+    const version = number === undefined ? undefined : this.find(key, number);
+    if (version === null) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist');
+    const row = this.rowView(key, latest, undefined, version);
+    return { rows: [this.inspect(row, path, aiHolds(this.db, Date.parse(this.now)))], ...(version ? { version } : {}) };
+  }
+
+  list({ project, work, role, kind, text, available }: ModelRuleListInput, path = process.env.PATH ?? '') {
+    if (project !== undefined) catalogProjects(this.db, project);
+    const scopes = project ? this.chain(project) : allCatalogProjects(this.db).map(scope => scope.id);
+    const cache: ViewCache = { policies: new Map(), catalogs: new Map() };
+    const holds = aiHolds(this.db, Date.parse(this.now));
+    const query = text?.toLowerCase();
+    const rows = scopes.flatMap(scope => this.latestIn(scope)).filter(({ key }) =>
+      (kind === undefined || key.kind === kind) &&
+      (role === undefined || key.kind === 'order' && key.role === role) &&
+      (work === undefined || key.kind === 'order' && (key.work ?? '*') === work))
+      .map(row => this.rowView(row.key, row, cache))
+      .filter(row => query === undefined || this.searchTerms(row).some(term => term.toLowerCase().includes(query)))
+      .map(row => this.inspect(row, path, holds))
+      .filter(row => !available || row.availability?.first);
+    return { rows };
+  }
+
+  private searchTerms({ view, selection }: ReturnType<ModelRules['rowView']>): string[] {
+    const version = view.active ?? view.latest;
+    if (!version) return [];
+    const { key } = view;
+    const terms = [version.reason, view.latest?.reason ?? ''];
+    if (key.kind === 'policy') {
+      const { works, efforts } = policyOf(version);
+      return [...terms, ...works, ...efforts.flatMap(entry => [entry.agent, entry.model])];
     }
-    if (input.version !== undefined) throw invalid('A version requires a rule key');
-    const scopes = input.project ? this.chain(input.project) : allCatalogProjects(this.db).map(scope => scope.id);
-    const cache: ViewCache = { efforts: new Map(), catalogs: new Map() };
-    return { rows: scopes.flatMap(scope => this.latestIn(scope).map(row => this.rowView(row.key, row, cache))) };
+    terms.push(key.work ?? '*', key.target?.folder ?? '', key.target?.kind === 'check' ? key.target.check : '');
+    for (const row of explicitRows(orderOf(version).prefix)) terms.push(row.agent, row.values?.model ?? '');
+    for (const row of selection?.record.candidates ?? []) terms.push(row.agent, row.effective.model ?? '');
+    return terms;
+  }
+
+  preview(input: SolveInput, path = process.env.PATH ?? '') {
+    const result = this.select({ ...input, requireCandidate: false });
+    return { ...result.record, availability: this.availability(result, path, aiHolds(this.db, Date.parse(this.now))) };
   }
 
   private assertWritable(edit: Pick<ModelRuleEdit, 'key' | 'expectedVersion' | 'expectedActiveVersion' | 'replaceTemporary'>) {
@@ -438,9 +587,9 @@ export class ModelRules {
     const latest = this.find(edit.key);
     const active = this.effective(latest);
     if ((latest?.version ?? 0) !== edit.expectedVersion || (active?.id ?? null) !== edit.expectedActiveVersion)
-      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', this.rowView(edit.key, latest));
+      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', this.rowView(edit.key, latest).view);
     if (active && active.state !== 'normal' && !edit.replaceTemporary)
-      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', this.rowView(edit.key, latest));
+      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', this.rowView(edit.key, latest).view);
     return latest;
   }
 
@@ -449,7 +598,7 @@ export class ModelRules {
     return latest.returnVersion === null ? null : this.find(latest.key, latest.returnVersion);
   }
 
-  private insert(edit: ModelRuleEdit, latest: ModelRuleVersion | null, changeId: string, restoring = false) {
+  private insert(edit: RuleEdit, latest: ModelRuleVersion | null, changeId: string, restoring = false) {
     const key = edit.key;
     if (key.project !== null) catalogProjects(this.db, key.project);
     if (edit.until !== undefined && !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(edit.until))
@@ -474,10 +623,13 @@ export class ModelRules {
       return parsed.data;
     };
     let input: unknown;
-    if ('prefix' in edit) {
+    const base = until && key.kind === 'order' ? this.effective(latest) : normal;
+    if ('patch' in edit) {
+      input = { ...(key.kind === 'order' ? orderOf(base) : policyOf(base)), ...edit.patch };
+    } else if ('prefix' in edit) {
       if (key.kind !== 'order' || key.project !== null || key.work !== null || !['*', 'coordinator'].includes(key.role))
         throw invalid('A prefix edit requires a workspace root');
-      input = { ...orderOf(until ? this.effective(latest) : normal), prefix: edit.prefix };
+      input = { ...orderOf(base), prefix: edit.prefix };
     } else input = edit.content;
     let content: ModelRuleOrder | ModelRulePolicy;
     if (key.kind === 'policy') {
@@ -486,8 +638,7 @@ export class ModelRules {
     } else {
       const order = parse(modelRuleOrderSchema, input);
       const chain = this.chain(key.project);
-      if (key.work !== null && !this.inherited(this.policies(key.project)).works.includes(key.work))
-        throw invalid(`Unknown work type: ${key.work}`, { works: this.inherited(this.policies(key.project)).works });
+      if (key.work !== null) this.validateWork(key.work, this.inherited(this.policies(key.project)).works);
       if (key.project !== null && !order.prefix.length) throw invalid('A work row requires an order');
       if (order.preferTo.some(project => key.work === null || key.project === null || !chain.includes(project)))
         throw invalid('Only a specific work row may precede policy from its project or ancestors');
@@ -499,14 +650,20 @@ export class ModelRules {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...keyOf(key), (latest?.version ?? 0) + 1,
       JSON.stringify(content), state, until, until ? normal?.version ?? null : null, edit.trial ? JSON.stringify(edit.trial) : null,
       edit.origin ?? 'user', edit.reason, changeId, this.now);
-    const row = this.view(key);
+    const latestInserted = this.find(key);
+    const { view: row, selection } = this.rowView(key, latestInserted);
     if (row.activeVersion !== Number(lastInsertRowid)) throw new Error('Inserted model rule did not become active');
-    const rejected = row.unavailable.filter(candidate => this.config.agents[candidate.agent]?.enabled !== false);
-    if (!restoring && rejected.length) throw invalid('The order includes unavailable launch candidates', rejected);
+    const rejected = row.unavailable.filter(({ agent }) =>
+      !Object.hasOwn(this.config.agents, agent) || this.config.agents[agent]?.enabled !== false);
+    if (rejected.length) throw invalid('The order includes unavailable launch candidates', rejected);
+    if (restoring && selection) {
+      const availability = this.availability(selection, process.env.PATH ?? '', []);
+      if (!availability.first) throw invalid('The restored order has no eligible launch candidates', { availability });
+    }
     return row;
   }
 
-  set(changes: ModelRuleEdit[], changeId: string = randomUUID()) {
+  set(changes: RuleEdit[], changeId: string = randomUUID()) {
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const latest = changes.map(edit => this.assertWritable(edit));
@@ -550,8 +707,8 @@ export function placementModelInputs(db: DatabaseSync, placement: string) {
 }
 
 /** Only the rule inputs become part of the frozen request or placement. */
-export function modelPickInputs({ work, check, exclude, policyCandidates }: ModelPickInputs): ModelPickInputs {
-  return { ...(work === undefined ? {} : { work }), ...(check === undefined ? {} : { check }),
+export function modelPickInputs({ work, item, exclude, policyCandidates }: ModelPickInputs): ModelPickInputs {
+  return { ...(work === undefined ? {} : { work }), ...(item === undefined ? {} : { item }),
     ...(exclude === undefined ? {} : { exclude }), ...(policyCandidates === undefined ? {} : { policyCandidates }) };
 }
 
