@@ -147,10 +147,13 @@ export const resources = {
     const query = analysisQuery(input);
     return queryOptions({
       queryKey: ['analysis-view', root, name, query] as const,
-      queryFn: ({ client, queryKey, signal }) => readResource<T>(client, queryKey, async () => {
-        const codec = await analysisCodecsModule.load().then(mod => mod.resolveAnalysisViewCodec(queryKey));
-        if (!codec) throw new Error(`No analysis codec for ${name} view`);
-        return api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, codec as z.ZodType<T>, signal);
+      queryFn: ({ client, queryKey, signal }) => readResource<T>(client, queryKey, () => {
+        const codec = analysisCodecsModule.load().then(mod => {
+          const schema = mod.resolveAnalysisViewCodec(queryKey);
+          if (!schema) throw new Error(`No analysis codec for ${name} view`);
+          return schema as z.ZodType<T>;
+        });
+        return api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, codec, signal);
       }),
       placeholderData: keepPreviousData,
       staleTime: Infinity,

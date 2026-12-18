@@ -18,6 +18,7 @@ import {
   useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
+import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import {
   analysisSurfaces, analysisValues, belowLayer, readAnalysis, readAnalysisPage, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
@@ -257,6 +258,25 @@ function makeClient() {
   return client;
 }
 const output = (view: ReturnType<typeof render>, name: string) => view.container.querySelector(`[data-value="${name}"]`)?.textContent;
+
+test("the first analysis request starts while its response codec is loading", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  const stub = stubAnalysisFetch();
+  const codecs = await import("../src/features/analysis/codecs");
+  let releaseCodec!: (module: typeof codecs) => void;
+  const loading = new Promise<typeof codecs>(resolve => { releaseCodec = resolve; });
+  vi.spyOn(analysisCodecsModule, "load").mockReturnValue(loading);
+  const data = screenData();
+  const { surface } = setup(data);
+  const view = render(surface(data, { span: { period: "7d" } }));
+  try {
+    await waitFor(() => expect(stub.asks.some(ask => ask.view === "core")).toBe(true));
+    expect(output(view, "core")).toBe("empty");
+  } finally {
+    releaseCodec(codecs);
+  }
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+});
 
 test("only layer 1 is read first; layers 2-4 wait for the viewport and check/drill-down wait for selection", async () => {
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
