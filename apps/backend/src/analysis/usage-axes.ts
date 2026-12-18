@@ -43,7 +43,7 @@ export function modelKeyOf(name: string, effort: string | null) {
   return found;
 }
 
-export const tallyFields = { skill: 'skills', tool: 'tools', mcp: 'mcp' } as const;
+const tallyFields = { skill: 'skills', tool: 'tools', mcp: 'mcp' } as const;
 
 /** Calls of a tool or MCP tool, and one use per skill in each Run. */
 export function tallyCalls(tally: Tally, by: AnalysisTallyBy, name?: string) {

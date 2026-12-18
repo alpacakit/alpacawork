@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import { tokenStep } from "@/domain/tokens";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -107,8 +107,8 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
     return { values, top, label: lineLabel(kinds[key] as "tokens" | "hours" | "times", top), faint: (i: number) => !steady(i) }; };
   // Launches filtered to a model or an effort are not the launches of the tasks finished: no line over them.
   const overlays = taskPoints ? { tokens: overlay("tokens"), runMs: overlay("runMs"), launches: launches.shownFiltered ? undefined : overlay("launches") } : null;
-  const shares = points.map(point => wastedShare(point.counts));
-  const percentages = shares.map(value => value === null ? null : value * 100);
+  const shares = useMemo(() => points.map(point => wastedShare(point.counts)), [points]);
+  const percentages = useMemo(() => shares.map(value => value === null ? null : value * 100), [shares]);
   const shareTop = Math.max(1, Math.min(100, lineTop(percentages, () => true, inSpan)));
   const shareLine = { name: t("line.wastedShare"), color: WASTED_TREND };
   const shareOverlay = { values: percentages, top: shareTop, label: `${numberText(shareTop)}%`, color: shareLine.color };
@@ -164,7 +164,7 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
   const spanPerTokens = perEntry("tokens");
   const spanShare = { ...shareLine, value: lineValue(share(currentShare)),
     gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> };
-  const openDay = (list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to }, filter: list.filter ?? null });
+  const openDay = useCallback((list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to }, filter: list.filter ?? null }), [open]);
   const rows = <ChartGroup bins={points} span={days} today={today} bucket={bucket} rows={say} open={openDay}>
     <div key={binsKey(points)}>
       {/* Each row's number is a lead's above: the span before is said there, not again here. */}

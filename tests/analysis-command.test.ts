@@ -871,6 +871,67 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.deepEqual([(await counted(reader)).counts.value.newConversations,
           (await wholly<AnalysisUsageView>(counted)).counts.value.newConversations], [3, 3]);
       });
+
+      await t.test('cached task series and ever totals match a fresh read across periods, open today bins, and day rollover', async t => {
+        // Warm cache across multiple periods and buckets without clearing the module-level ScopeView cache in between,
+        // read a second time from the warm cache, then compare against a fresh AnalysisReader.
+        const queries = [
+          { period: '7d', bucket: 'day', timeZone: 'UTC' },
+          { period: '28d', bucket: 'day', timeZone: 'UTC' },
+          { period: 'all', bucket: 'day', timeZone: 'UTC' },
+          { period: 'all', bucket: 'week', timeZone: 'UTC' },
+        ] as const;
+        for (const query of queries) await reader.tasks(query, actor);
+        const cachedReads = [];
+        for (const query of queries) cachedReads.push(await reader.tasks(query, actor));
+        for (let i = 0; i < queries.length; i++) {
+          const query = queries[i]!;
+          assert.deepEqual(cachedReads[i], await wholly(view => view.tasks(query, actor)), `${query.period}/${query.bucket}`);
+        }
+        // An open waiting task on today's bin must never freeze today's waiting snapshot or age bucket as `now` advances
+        // within the same day (or rolls over to the next day) without any DB mutation.
+        const day1 = '2026-10-05';
+        const waitStart = Date.parse(`${day1}T01:00:00.000Z`);
+        const sameDayEarly = Date.parse('2026-10-06T00:05:00.000Z'); // waited 23h05m -> under1Day
+        const sameDayLate = Date.parse('2026-10-06T02:00:00.000Z');  // waited 25h00m -> from1To3Days (same UTC day!)
+        const laterDay = Date.parse('2026-10-08T02:00:00.000Z');     // waited 73h00m -> from3To7Days (day rolled over)
+        const query = { period: '7d', bucket: 'day', timeZone: 'UTC' } as const;
+        t.mock.timers.enable({ apis: ['Date'], now: waitStart - 60_000 });
+        try {
+          const { tasks: [openWait] } = await new ControlTaskCommands(root, actor).create({
+            parentId: project, userRequested: true, tasks: [{ title: 'Open waiting task for today bin' }],
+          });
+          const openId = openWait!.id;
+          patchTask(root, openId, {
+            state: 'waiting',
+            logs: [
+              { id: randomUUID(), kind: 'linked', at: new Date(waitStart - 30_000).toISOString(), actor, fromState: 'todo', toState: 'doing', title: null, description: null },
+              { id: randomUUID(), kind: 'reported', at: new Date(waitStart).toISOString(), actor, fromState: 'doing', toState: 'waiting', title: 'Submit', description: null },
+            ],
+          });
+          store.write(() => touch(store.connection, { kind: 'task', id: openId }));
+          t.mock.timers.setTime(sameDayEarly);
+          const atEarly = await reader.tasks(query, actor);
+          // Do NOT call `wholly()` between `atEarly` and `atSameDayLater`, because `wholly()` creates a new FactsCache
+          // which resets the module-level ScopeView cache and would mask a broken `point.to < head.today` guard.
+          t.mock.timers.setTime(sameDayLate);
+          const atSameDayLater = await reader.tasks(query, actor);
+          assert.ok(atSameDayLater.unfinished.time.review > atEarly.unfinished.time.review);
+          assert.ok(atSameDayLater.series!.points.at(-1)!.waitAges.from1To3Days > atEarly.series!.points.at(-1)!.waitAges.from1To3Days);
+          // Roll over to a later day on the same warm reader so the previous today bin becomes a closed past bin.
+          t.mock.timers.setTime(laterDay);
+          const atLaterDay = await reader.tasks(query, actor);
+          assert.ok(atLaterDay.waitAges.value.from3To7Days > atEarly.waitAges.value.from3To7Days);
+          // Now verify parity against fresh readers at each timestamp.
+          assert.deepEqual(atLaterDay, await wholly(view => view.tasks(query, actor)));
+          t.mock.timers.setTime(sameDayLate);
+          assert.deepEqual(atSameDayLater, await wholly(view => view.tasks(query, actor)));
+          t.mock.timers.setTime(sameDayEarly);
+          assert.deepEqual(atEarly, await wholly(view => view.tasks(query, actor)));
+        } finally {
+          t.mock.timers.reset();
+        }
+      });
     } finally { store.close(); reader.close(); tables(); changes.close(); }
   } finally {
     if (original) {

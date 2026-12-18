@@ -11,18 +11,18 @@ export const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
  */
 const QUARTER = 900_000;
 const ZONES_KEPT = 8;
-const zones = new Map<string, { format: (time: number) => string; days: Map<number, string> }>();
+const zones = new Map<string, { format: (time: number) => string; days: Map<number, string>; ends: Map<string, number> }>();
 export function calendar(timeZone: string) {
   let zone = zones.get(timeZone);
   if (zone) zones.delete(timeZone);
   else {
     const formatter = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-    zone = { format: time => formatter.format(time), days: new Map() };
+    zone = { format: time => formatter.format(time), days: new Map(), ends: new Map() };
     if (zones.size >= ZONES_KEPT) zones.delete(zones.keys().next().value!);
   }
   zones.set(timeZone, zone);
-  const { format, days } = zone;
-  return (time: number) => {
+  const { format, days, ends } = zone;
+  const date = (time: number) => {
     const quarter = Math.floor(time / QUARTER);
     const kept = days.get(quarter);
     if (kept !== undefined) return kept;
@@ -30,10 +30,14 @@ export function calendar(timeZone: string) {
     if (day === format(quarter * QUARTER) && day === format(quarter * QUARTER + QUARTER - 1)) days.set(quarter, day);
     return day;
   };
+  date.ends = ends;
+  return date;
 }
 
 /** Last millisecond of a closed civil day in the same zone used to date the record. */
 export function endOfDay(day: string, date: ReturnType<typeof calendar>) {
+  const kept = date.ends.get(day);
+  if (kept !== undefined) return kept;
   const midnight = Date.parse(day);
   // Start after every possible local end of this day. Search back by quarter hours so even a
   // day that repeats around midnight uses its final end; the last quarter gives the exact boundary.
@@ -45,6 +49,7 @@ export function endOfDay(day: string, date: ReturnType<typeof calendar>) {
     if (date(at) > day) after = at;
     else before = at;
   }
+  date.ends.set(day, before);
   return before;
 }
 
