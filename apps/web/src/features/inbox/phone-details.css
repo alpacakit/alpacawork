@@ -642,14 +642,13 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
   inline-size: var(--inbox-list-icon);
   block-size: var(--inbox-list-icon);
 }
-[data-phone-tabs-reopen-name] {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 [data-phone-tabs-count] {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-inline-size: var(--inbox-ctrl-xs-h);
+  block-size: var(--inbox-ctrl-xs-h);
   margin-inline-start: var(--inbox-sp-0);
   padding-inline: var(--inbox-sp-1);
   border-radius: var(--inbox-r-full);

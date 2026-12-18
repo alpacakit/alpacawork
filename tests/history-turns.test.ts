@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { answerPicks, compareHistoryEvents, requestHeading, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -315,21 +315,34 @@ test('a grandchild launch and a new tally invalidate only the work that can chan
   assert.deepEqual(line?.mcp, [{ name: 'docs', calls: 4 }]);
   rmSync(join(folder, RUN_FILES.tally));
   assert.deepEqual((await history.work(point(v4), 'T2', ['q2'], cache)).turns.q2, work.q2, 'the completed tally is held');
-  // The figures are another version once a Run they count ended and once its tally is here, not as one starts.
+  // The figures change once a witnessed Run starts, once it ends, and once its tally arrives.
   const figures = [v1, v2, v3, v4].map(records => history.read(point(records), 'T2').figures!);
   assert.equal(new Set(figures.map(each => each.self)).size, 1);
-  assert.equal(figures[0]!.subtree, figures[1]!.subtree);
+  assert.notEqual(figures[0]!.subtree, figures[1]!.subtree);
   assert.notEqual(figures[1]!.subtree, figures[2]!.subtree);
   assert.notEqual(figures[2]!.subtree, figures[3]!.subtree);
+  const liveSubtree = taskRunStatsSchema.parse(await historyRunStats(v2, 'T2', 'subtree', cache));
+  assert.equal(liveSubtree.runs, 4);
+  assert.deepEqual(liveSubtree.runningSince, [Date.parse(at(13))]);
+  assert.equal(liveSubtree.tokens, null);
+  assert.equal(liveSubtree.tokensUnknown, 3);
+  assert.equal(liveSubtree.usesUnknown, 3);
   const own = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'self', cache));
   const subtree = taskRunStatsSchema.parse(await historyRunStats(v4, 'T2', 'subtree', cache));
   assert.equal(own.runs, 2);
+  assert.equal(own.tokens, null);
+  assert.deepEqual(own.runningSince, []);
   assert.equal(subtree.runs, 4);
+  assert.equal(subtree.tokens, null);
+  assert.deepEqual(subtree.runningSince, []);
   assert.equal(subtree.tokensUnknown, 4);
   assert.equal(subtree.usesUnknown, 3);
   assert.deepEqual(subtree.skills, [{ name: 'inspect', calls: 1 }]);
   assert.deepEqual(subtree.mcp, [{ name: 'docs', calls: 4 }]);
-  assert.deepEqual(subtree.models.find(row => row.role === 'childMember')?.words, ['Done? Check the grandchild first.']);
+  const childMemberRow = subtree.models.find(row => row.role === 'childMember');
+  assert.deepEqual(childMemberRow?.words, ['Done? Check the grandchild first.']);
+  assert.equal(childMemberRow?.tokens, null);
+  assert.equal(childMemberRow?.output, null);
   const marked = { ...child, task: { ...child.task, meta: { ...child.task.meta, log: [decision('recorded-later', 28, 'q4', 'adopted')] } } };
   const v5 = new Records(true, 5, v3.run('R4') as RunRecord);
   v5.bundles.set('T3', marked);
@@ -943,7 +956,7 @@ test('a checklist relates requests by their receiving run and answers by their q
   assert.deepEqual(Object.keys(result.runs), ['R2']);
 });
 
-test('a checklist timeline counts each ended Run\'s tokens and leaves unfinished or unrecorded usage empty', async t => {
+test('a checklist result shares its Run’s token counts and conversation events with its timeline', async t => {
   const root = mkdtempSync(join(tmpdir(), 'checklist-tokens-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const counters = (input: number, cacheRead: number, cacheWrite: number, output: number) => ({ input, cacheRead, cacheWrite, output });
@@ -954,18 +967,31 @@ test('a checklist timeline counts each ended Run\'s tokens and leaves unfinished
     checklist: [
       { kind: 'added' as const, seq: 1, item: 1, at: at(0), run: null, because: null,
         detail: { text: 'Tokens', pass: 'Counted', how: 'self' as const, path: null, source: { kind: 'none' as const } } },
-      verdict(2, 'R1', 'ng'), verdict(3, 'R2', 'ok'), verdict(4, 'R3', 'ng'), verdict(5, 'R4', 'ok'),
+      verdict(2, 'R1', 'ng'), verdict(3, 'R2', 'ok'), verdict(4, 'R3', 'ng'), verdict(5, 'R4', 'ok'), verdict(6, 'R5', 'ok'),
     ],
     runs: [
-      run('R1', 'T2', 'owner', 'first', 1, 5, { usage: { conversation: null, run: counters(100, 200, 300, 400), includesEarlier: false } }),
+      run('R1', 'T2', 'owner', 'first', 1, 5, { usage: { conversation: null, run: counters(100, 200, 300, 400), includesEarlier: false },
+        compactions: [{ at: at(2), beforeTokens: 800, afterTokens: 200, windowTokens: null }] }),
       run('R2', 'T2', 'owner', 'second', 2, 6, { state: 'running', ended_at: null,
         usage: { conversation: null, run: counters(50, 50, 0, 50), includesEarlier: false } }),
-      run('R3', 'T2', 'owner', 'third', 3, 7),
+      run('R3', 'T2', 'owner', 'third', 3, 7, { resumes: 'R1' }),
       run('R4', 'T2', 'owner', 'fourth', 4, 8, { usage: { conversation: null, run: counters(10, 20, 30, 40), includesEarlier: true } }),
+      run('R5', 'T2', 'owner', 'fifth', 5, 9, { pids: { manager: 100, agent: null },
+        usage: { conversation: null, run: counters(10, 20, 30, 40), includesEarlier: false } }),
     ] };
   const result = await checklistTimeline(frame(new FakeRecords([bundle('P1'), current])), 'T2', 'C1', root, new ProjectedHistory());
-  assert.deepEqual(Object.fromEntries(Object.entries(result.runs as Record<string, { tokens: number | null }>).map(([id, context]) => [id, context.tokens])),
-    { R1: 1000, R2: null, R3: null, R4: null });
+  const contexts = Object.entries<ChecklistRunContext>(result.runs);
+  assert.deepEqual(Object.fromEntries(contexts.map(([id, context]) => [id, context.tokens])),
+    { R1: 1000, R2: null, R3: null, R4: null, R5: null });
+  assert.deepEqual(result.runs.R1?.conversation, { startedNew: false, compactions: 1 });
+  assert.deepEqual(result.runs.R2?.conversation, { startedNew: true, compactions: 0 });
+  assert.deepEqual(result.runs.R3?.conversation, { startedNew: false, compactions: 0 });
+  for (const [id, context] of contexts) {
+    const events = result.entries.filter(event => event.kind === 'conversation' && event.run === id)
+      .map(event => event.kind === 'conversation' ? event.change : null);
+    assert.equal(context.conversation?.startedNew, events.includes('new'));
+    assert.equal(context.conversation?.compactions, events.filter(change => change === 'compacted').length);
+  }
 });
 
 test('a History reply marks only the latest deliverable version available in its turn', () => {
@@ -1022,4 +1048,76 @@ test('TurnHead.number keeps the canonical 1-based turn index across paged Histor
   assert.equal(older.turns.t1?.number, 1);
   assert.equal(older.turns.t2?.number, 2);
   assert.equal(older.live?.head.number, count);
+});
+
+test('historyRunStats matches canonical sumUsage across live, needs_review, unknown-token and subtree Runs', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'history-run-stats-parity-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const tokensA = { input: 100, output: 40, cacheRead: 200, cacheWrite: 60 };
+  const tokensB = { input: 50, output: 10, cacheRead: 0, cacheWrite: 25 };
+  const r1 = { ...run('R1', 'T2', 'owner', 'q1', 1, 6, { usage: { conversation: null, run: tokensA, includesEarlier: false } }), resultHead: 'Done with owner work.' };
+  const r2 = { ...run('R2', 'T2', 'worker', 'q2', 7, 10, { state: 'needs_review', ended_at: null }), resultHead: 'Worker review result.' };
+  const r3 = run('R3', 'T2', 'owner', 'q3', 11, 12, { state: 'running', ended_at: null });
+  const r4 = run('R4', 'T2', 'owner', 'q4', 12, 13, { state: 'queued', started_at: null, ended_at: null, pids: { manager: null, agent: null } });
+  const r5 = { ...run('R5', 'T3', 'child', 'q5', 2, 5, { usage: { conversation: null, run: tokensB, includesEarlier: false } }), resultHead: 'Child finished.' };
+  const r6 = run('R6', 'T3', 'child-worker', 'q6', 6, 9, { state: 'running', ended_at: null });
+  const task = {
+    ...bundle('T2', 'P1'),
+    placements: [place('T2', 'owner'), place('T2', 'worker')],
+    requests: [
+      request('q1', 'T2', 'owner', 1, human, 'R1'),
+      request('q2', 'T2', 'worker', 7, owner, 'R2'),
+      request('q3', 'T2', 'owner', 11, human, 'R3'),
+      request('q4', 'T2', 'owner', 12, human, 'R4'),
+    ],
+    runs: [r1, r2, r3, r4],
+  };
+  const child = {
+    ...bundle('T3', 'T2'),
+    placements: [place('T3', 'child'), place('T3', 'child-worker')],
+    requests: [
+      request('q5', 'T3', 'child', 2, owner, 'R5'),
+      request('q6', 'T3', 'child-worker', 6, { kind: 'placement', placementId: 'child' }, 'R6'),
+    ],
+    runs: [r5, r6],
+  };
+  const bodyReads: string[][] = [];
+  class SpyRecords extends FakeRecords {
+    override requestBodies(ids: readonly string[]) {
+      bodyReads.push([...ids].sort());
+      return super.requestBodies(ids);
+    }
+  }
+  const records = new SpyRecords([bundle('P1'), task, child]);
+  const cache = new RunTallyCache(root);
+
+  const selfStats = taskRunStatsSchema.parse(await historyRunStats(records, 'T2', 'self', cache));
+  assert.deepEqual(bodyReads.at(-1), ['q2', 'q3'], 'skips owner runs with resultHead (q1) and non-contributing queued runs (q4)');
+  const selfCanonical = sumUsage([r1, r2, r3, r4].map(runUsageSource), null);
+  const selfStarts = runningSinceOf([r1, r2, r3, r4].map(r => runUsage(runUsageSource(r))));
+  assert.equal(selfStats.runs, selfCanonical.runs);
+  assert.equal(selfStats.ms, selfCanonical.runMs);
+  assert.deepEqual(selfStats.tokens, selfCanonical.tokens);
+  assert.equal(selfStats.tokensUnknown, selfCanonical.tokensUnknown);
+  assert.deepEqual(selfStats.runningSince, selfStarts);
+  assert.equal(selfStats.usesUnknown, 2, 'only non-live witnessed runs (R1, R2) count toward usesUnknown');
+
+  const subtreeStats = taskRunStatsSchema.parse(await historyRunStats(records, 'T2', 'subtree', cache));
+  assert.deepEqual(bodyReads.at(-1), ['q2', 'q3', 'q6'], 'skips child owner run with resultHead (q5) as well');
+  const allRuns = [r1, r2, r3, r4, r5, r6];
+  const subtreeCanonical = sumUsage(allRuns.map(runUsageSource), null);
+  const subtreeStarts = runningSinceOf(allRuns.map(r => runUsage(runUsageSource(r))));
+  assert.equal(subtreeStats.runs, subtreeCanonical.runs);
+  assert.equal(subtreeStats.ms, subtreeCanonical.runMs);
+  assert.deepEqual(subtreeStats.tokens, subtreeCanonical.tokens);
+  assert.equal(subtreeStats.tokensUnknown, subtreeCanonical.tokensUnknown);
+  assert.deepEqual(subtreeStats.runningSince, subtreeStarts);
+  assert.equal(subtreeStats.usesUnknown, 3, 'non-live witnessed runs across subtree (R1, R2, R5)');
+  assert.equal(subtreeStats.models.reduce((sum, m) => sum + m.ms, 0), subtreeStats.ms);
+  assert.deepEqual(
+    subtreeStats.models.flatMap(m => m.runningSince).sort((a, b) => a - b),
+    subtreeStats.runningSince,
+  );
+  assert.ok(subtreeStats.models.some(m => m.role === 'member'));
+  assert.ok(subtreeStats.models.some(m => m.role === 'childMember' && m.tokens === null && m.runningSince.length === 1));
 });

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { SettingsBody } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { queryClient } from "../src/data/query-client";
 import { screenData, TestWorkspace } from "./fixtures";
@@ -10,7 +10,7 @@ vi.mock("../src/data/mobile-access", () => ({ useMobileAccess: () => ({
   data: { status: "serving", publicUrl: null }, isPending: false, isError: false,
 }) }));
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); });
+afterEach(() => { cleanup(); useDialogStore.getState().close(); queryClient.clear(); });
 
 let coarse = false;
 let listeners: Set<() => void>;
@@ -29,7 +29,8 @@ const active = () => screen.getByRole("tab", { selected: true }).textContent;
 
 test("a remembered phone guide on coarse input opens the first tab with no guide entry or body", () => {
   coarse = true;
-  render(<TestWorkspace><SettingsBody initialTab="apps" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "apps" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(screen.queryByRole("tab", { name: "App & phone" })).toBeNull();
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   expect(active()).toBe("AI");
@@ -37,7 +38,8 @@ test("a remembered phone guide on coarse input opens the first tab with no guide
 });
 
 test("changing the primary pointer replaces an open guide and does not resurrect it on PC or reopening", () => {
-  const view = render(<TestWorkspace><SettingsBody initialTab="apps" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "apps" });
+  const view = render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(document.querySelector("[data-app-guide]")).toBeTruthy();
   changePointer(true);
   expect(active()).toBe("AI");
@@ -48,30 +50,34 @@ test("changing the primary pointer replaces an open guide and does not resurrect
   expect(useDialogStore.getState().settingsTab).toBe("ai");
   view.unmount();
   expect(listeners.size).toBe(0);
-  render(<TestWorkspace><SettingsBody initialTab={useDialogStore.getState().settingsTab} /></TestWorkspace>);
+  useDialogStore.getState().close();
+  useDialogStore.getState().open("settings");
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(active()).toBe("AI");
 });
 
 test("later tab requests follow availability and retain the server draft", () => {
   coarse = true;
   const data = screenData();
-  const view = render(<TestWorkspace data={data}><SettingsBody initialTab="ai" request={1} /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  render(<TestWorkspace data={data}><SettingsBody /></TestWorkspace>);
   const draft = document.querySelector('[role="tabpanel"][data-state="active"]');
   expect(active()).toBe("AI");
-  view.rerender(<TestWorkspace data={data}><SettingsBody initialTab="apps" request={2} /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "apps" }));
   expect(active()).toBe("AI");
   expect(document.querySelector("[data-app-guide]")).toBeNull();
-  view.rerender(<TestWorkspace data={data}><SettingsBody initialTab="notifications" request={3} /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "notifications" }));
   expect(active()).toBe("Notifications");
   expect(draft?.isConnected).toBe(true);
   changePointer(false);
-  view.rerender(<TestWorkspace data={data}><SettingsBody initialTab="apps" request={4} /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "apps" }));
   expect(active()).toBe("App & phone");
   expect(document.querySelector("[data-app-guide]")).toBeTruthy();
 });
 
 test("a change in input preserves another selected tab", () => {
-  render(<TestWorkspace><SettingsBody initialTab="notifications" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "notifications" });
+  render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   changePointer(true);
   expect(active()).toBe("Notifications");
   changePointer(false);

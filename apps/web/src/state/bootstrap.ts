@@ -14,7 +14,7 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -401,14 +401,14 @@ export function useUrlBootstrap() {
     };
     showAt = showLink;
     // What the reader shows: its task, or the address it waits for (a bound intent given meanwhile acts on that).
-    const detach = attachScreen({ change, show, shown: () => readerShows(useViewStore.getState()) });
+    const detach = attachScreen({ change, show, shown: () => storedReaderAddress(useViewStore.getState()) });
     // A place noted on the step left and not yet kept is that step's, not the one shown now's, even where both show the
     // same place. The page's own steps keep it first (`stepBack`, `change`).
     const offPersonMove = onPersonMove(noteReaderPlace);
     return () => { live = false; resume?.stop(); detach(); offPersonMove(); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
   }, []);
   // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
-  const opened = useViewStore(readerShows);
+  const opened = useViewStore(storedReaderAddress);
   const openedRow = useTask(opened);
   const readable = useReaderTask(opened);
   const view = useQuery({ ...resources.taskView(root, opened ?? ""), enabled: false }).data;

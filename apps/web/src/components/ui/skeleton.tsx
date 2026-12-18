@@ -219,29 +219,50 @@ const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
   </div>
 );
 
+/** Shared analysis layout classes so the live views and their loading placeholders keep the same tracks and spacing. */
+export const ANALYSIS_LEADS = "grid grid-cols-4 gap-x-6 narrow:grid-cols-2 narrow:gap-x-3 [&>*:nth-child(n+3)]:narrow:mt-5";
+export const ANALYSIS_CHART_HEAD = "mt-14 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 narrow:mt-10";
+export const ANALYSIS_GRID = "grid grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)] gap-x-6 @max-5xl:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] narrow:block";
+export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
+
 /**
- * The analysis as it stands: its four numbers across the top (two by two on a phone), then under a rule how it is
- * counted and the step of time, then each row's name and number on the left and its chart on the right (under them on a phone), the charts as tall
- * as the look draws them (`charts`: their heights on a computer and on a phone), and the calendar of finished tasks
- * under the first row's numbers where the look has one (`calendar`).
+ * Coarse analysis placeholder: four lead metric blocks (two by two on mobile), the chart header row, and rows showing
+ * where each heading and chart sits without individual bars or calendar cells.
  */
-function AnalysisFace({ charts, calendar = false }: { charts: readonly (readonly [string, string])[]; calendar?: boolean }) {
+function AnalysisFace({ charts, calendar = false, changeStrip = false, firstAxis = true }: {
+  charts: readonly (readonly [string, string])[];
+  calendar?: boolean;
+  changeStrip?: boolean;
+  firstAxis?: boolean;
+}) {
   return <div>
-    <div className="grid grid-cols-4 gap-x-6 narrow:grid-cols-2 narrow:gap-x-3 [&>*:nth-child(n+3)]:narrow:mt-5">
+    <div className={ANALYSIS_LEADS}>
       {[0, 1, 2, 3].map(at => <div key={at} className="min-w-0">
-        <Bar className="mt-1 h-3 w-24" />
-        <div className="flex h-[45px] items-center narrow:h-[33px]"><Bar className="h-8 w-28 narrow:h-6 narrow:w-20" /></div>
-        <Bar className="mt-1 h-2.5 w-36 narrow:w-28" /><Bar className="mt-2 h-2.5 w-24" />
+        <div className="flex h-5 items-center"><Bar className="h-3.5 w-20" /></div>
+        <div className="mt-1 flex h-11 items-center narrow:h-8.5"><Bar className="h-7 w-24 narrow:h-5.5 narrow:w-18" /></div>
+        <div className="mt-2 flex h-4 items-center"><Bar className="h-2.5 w-28 narrow:w-20" /></div>
       </div>)}
     </div>
-    <div className="mt-8 flex h-7 items-center justify-between border-t border-rule pt-4 box-content"><Bar className="h-3.5 w-16" /><Bar className="h-4 w-44" /></div>
-    {charts.map(([wide, phone], row) => <div key={row} className={cn("grid grid-cols-12 gap-x-6 border-t border-rule py-4 narrow:block narrow:py-3.5", row === 0 && "border-t-0")}>
-      <div className="col-span-3 min-w-0 space-y-2.5">
-        <Bar className="h-3 w-24" /><Bar className="h-5 w-20" />
-        {row < 2 && [0, 1, 2].map(line => <Bar key={line} className={cn("h-3.5", length(line + row))} />)}
-        {calendar && row === 0 && <Bar className="!mt-6 h-36 w-64 max-w-full rounded-xs" />}
+    <div className={ANALYSIS_CHART_HEAD}>
+      <Bar className="h-3.5 w-16" />
+      <Bar className="h-7 w-40 rounded-md" />
+    </div>
+    {charts.map(([wide, phone], row) => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW, row === 0 && "border-t-0")}>
+      <div className="col-start-1 min-w-0">
+        <div className="flex h-5 items-center"><Bar className="h-3.5 w-24" /></div>
+        <div className="mt-1 flex h-7 items-center"><Bar className="h-5 w-16" /></div>
+        {row < 2 && <div className="mt-3 space-y-2">
+          <Bar className="h-3 w-36 max-w-4/5" />
+          <Bar className="h-3 w-28 max-w-3/5" />
+        </div>}
+        {calendar && row === 0 && <Bar className="mt-6 h-28 w-44 max-w-full rounded-md narrow:mt-4 narrow:h-24" />}
       </div>
-      <div className="col-span-9 min-w-0 pt-5 narrow:mt-3 narrow:pt-0"><Bar className={cn("w-full rounded-xs", wide, phone)} /></div>
+      <div className={cn("col-start-2 min-w-0 narrow:mt-3", row === 0 && firstAxis && "pb-6")}>
+        {changeStrip && row === 0 && <div className="mb-2 flex h-9 items-center"><Bar className="h-3 w-36" /></div>}
+        <div className="pt-4 narrow:pt-4.5">
+          <Bar className={cn("w-full rounded-md", wide, phone)} />
+        </div>
+      </div>
     </div>)}
   </div>;
 }
@@ -256,8 +277,8 @@ function AnalysisListRow({ row }: { row: number }) {
 /** The shape of each region that waits for data, as it will stand once drawn; not every element, only where the blocks go. */
 const SHAPES = {
   // The analysis of tasks, and of the AI's use: the same top, their own charts.
-  analysisTasks: () => <AnalysisFace calendar charts={[["h-76", "narrow:h-32"], ["h-30", "narrow:h-22"], ["h-16", "narrow:h-13"], ["h-16", "narrow:h-13"], ["h-16", "narrow:h-13"]]} />,
-  analysisUsage: () => <AnalysisFace charts={[["h-22", "narrow:h-18"], ["h-30", "narrow:h-22"], ["h-20", "narrow:h-16"], ["h-20", "narrow:h-16"]]} />,
+  analysisTasks: () => <AnalysisFace calendar changeStrip charts={[["h-76", "narrow:h-32"], ["h-30", "narrow:h-22"], ["h-30", "narrow:h-22"], ["h-30", "narrow:h-22"]]} />,
+  analysisUsage: () => <AnalysisFace charts={[["h-22", "narrow:h-18"], ["h-56", "narrow:h-22"], ["h-20", "narrow:h-16"], ["h-30", "narrow:h-24"]]} />,
   // The tasks behind a number: its days, its title, then its rows under their column names.
   analysisList: () => <div className="mt-1">
     <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />
@@ -377,10 +398,16 @@ const SHAPES = {
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
   embeddedWorkLine: () => <TurnWorkLine embedded />,
-  // The Task's figures on its Stats page: the choice of what they count, its two totals, then its models a row each.
+  // The Task's figures on its Stats page: scope toggle, totals, token breakdown box, then models a row each.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>
-    <Bar className="mt-2.5 h-3 w-16" /><Bar className="mt-9 mb-2 h-4 w-28" />
+    <Bar className="mt-2.5 h-3 w-16" />
+    <div className="mt-5 rounded-lg border border-rule bg-well px-3.5 py-3">
+      <Bar className="h-3.5 w-24" />
+      <Bar className="mt-2.5 h-1.5 w-full rounded-full" />
+      <div className="mt-2.5 flex flex-col gap-1.5">{[0, 1, 2, 3].map(part => <div key={part} className="flex items-center gap-2"><Bar className="size-2 flex-none rounded-xs" /><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-16" /></div>)}</div>
+    </div>
+    <Bar className="mt-6 mb-2 h-3.5 w-28" />
     {[0, 1, 2].map(row => <div key={row} className={cn("py-3 pe-6", row && "border-t border-rule")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
       <div className="mt-1.5 flex h-4 items-center"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-12" /></div><Bar className="mt-2.5 h-0.5 w-full rounded-full" /></div>)}</div>,
   // The Task's checklist on its Context page: a line for each check, its mark then its words.

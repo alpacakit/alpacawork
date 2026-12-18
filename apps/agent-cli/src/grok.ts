@@ -190,6 +190,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       // Through the turn's own emit, so a compaction's turn says nothing of its tools.
       emitToolStart({ emit: value => this.emit(active, value) }, 'command_execution', event.toolCallId, event.toolName, event.rawInput);
     } else if (event.type === 'tool_call_update' && (event.status === 'completed' || event.status === 'failed')) {
+      this.begin(active);
       if (typeof event.toolCallId === 'string') active.openSpawns.delete(event.toolCallId);
       const output = event.rawOutput, data = usageRecord(output);
       const content = Array.isArray(event.content) ? event.content.map(part => usageRecord(part).content) : [];

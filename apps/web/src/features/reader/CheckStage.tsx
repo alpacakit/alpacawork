@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, type ChecklistRunContext, type TaskChecklistView } from "@alpacawork/contract";
+import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { runModelLabel } from "@/domain/agent-label";
-import { AgentLabel } from "@/features/people/AgentLabel";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
-import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
@@ -15,7 +12,6 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
-import { tokenText } from "@/domain/tokens";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { cn } from "@/lib/utils";
@@ -27,12 +23,12 @@ import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
 import { COLUMN, STAGE_HISTORY_SPLIT } from "./reading-column";
+import { RUN_WORK_COLUMNS, RunWorkMetaRows } from "./RunWorkMeta";
 import { useChecklistTimeline } from "./turns/ChecklistTimeline";
 import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
 import { ResultSkills } from "./turns/ResultSkills";
 import { TurnWordsScope } from "./turns/task-facts";
-import { useTurnWords } from "./turns/turn-words";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -50,10 +46,14 @@ export function CheckStage({
   target,
   checklistItem: propChecklistItem,
   projectId,
+  presentation = "pane",
+  showTitle = presentation !== "panel",
 }: {
   target: ChecklistViewerTarget & { item: string };
   checklistItem?: ChecklistItem | null;
   projectId?: string;
+  presentation?: "pane" | "panel";
+  showTitle?: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -222,41 +222,48 @@ export function CheckStage({
       })
     : undefined;
 
-  const useDesktopSplit = !narrow;
+  const inPanel = presentation === "panel";
+  const useDesktopSplit = !narrow && !inPanel;
   const wide = !!activeSubject;
+  const showHeader = showTitle || hasHistory;
+  const displayStatus = shownStatus ?? status;
 
   return (
     <div data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally. */}
-      <header className="flex-none border-b border-line bg-lit px-(--inbox-pad-read) py-2.5 narrow:px-(--inbox-sp-3)">
-        <div className="flex min-h-9 items-center gap-(--inbox-sp-2)">
-          <span className="flex shrink-0 items-center">
-            {status === "ok" || status === "ng" ? (
-              <VerdictSquare kind={status} />
-            ) : (
-              <Icon name={CHECK_MARK[status]} className={cn("size-4", CHECK_TONE[status])} />
-            )}
-          </span>
-          <h2 data-stage-title="" className="m-0 min-w-0 flex-1 truncate text-base font-semibold text-ink narrow:text-sm">
-            {title}
-          </h2>
-
-          {hasHistory && (
-            <Button
-              variant="quiet"
-              data-stage-toggle=""
-              data-check-history-toggle=""
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen(prev => !prev)}
-              className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
-            >
-              <Icon name="history" className="size-3.5" />
-              <span>{t("entries.history")}</span>
-              <span className="tabular-nums text-muted">{verdicts.length}</span>
-            </Button>
+      {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
+          When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
+      {showHeader && (
+        <header
+          data-check-header=""
+          className={cn(
+            "flex-none border-b border-line bg-lit px-(--inbox-pad-read) narrow:px-(--inbox-sp-3)",
+            showTitle ? "py-2.5" : "py-1.5",
           )}
-        </div>
-      </header>
+        >
+          <div className={cn("flex items-center gap-(--inbox-sp-2)", showTitle && "min-h-9")}>
+            {showTitle && (
+              <h2 className="m-0 min-w-0 flex-1 text-base font-semibold text-ink wrap-anywhere narrow:text-sm">
+                {title}
+              </h2>
+            )}
+
+            {hasHistory && (
+              <Button
+                variant="quiet"
+                data-stage-toggle=""
+                data-check-history-toggle=""
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen(prev => !prev)}
+                className="ms-auto min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
+              >
+                <Icon name="history" className="size-3.5" />
+                <span>{t("entries.history")}</span>
+                <span className="tabular-nums text-muted">{verdicts.length}</span>
+              </Button>
+            )}
+          </div>
+        </header>
+      )}
 
       {/* Content area: desktop split rail + detail, mobile inline history + detail (same grammar as VersionJournal) */}
       <div
@@ -375,31 +382,33 @@ export function CheckStage({
             ) : activeEntry ? (
               <>
                 {/* Active verdict header */}
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                  <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
-                    <VerdictSquare kind={activeEntry.verdict.kind} />
-                    <span className={CHECK_TONE[activeEntry.verdict.kind]}>
-                      {t("turns.checklist.timeline.nthResult", {
-                        n: activeEntry.round,
-                        what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                      })}
+                <div data-check-verdict-row="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+                      <VerdictSquare kind={activeEntry.verdict.kind} />
+                      <span className={CHECK_TONE[activeEntry.verdict.kind]}>
+                        {t("turns.checklist.timeline.nthResult", {
+                          n: activeEntry.round,
+                          what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                        })}
+                      </span>
                     </span>
-                  </span>
-                  <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
-                    {formatLogTime(activeEntry.verdict.at, i18n.language)}
-                  </time>
-                  {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                    <Tag
-                      className={cn(
-                        "whitespace-nowrap",
-                        pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
-                      )}
-                    >
-                      {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
-                    </Tag>
-                  )}
+                    <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                      {formatLogTime(activeEntry.verdict.at, i18n.language)}
+                    </time>
+                    {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
+                      <Tag
+                        className={cn(
+                          "whitespace-nowrap",
+                          pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
+                        )}
+                      >
+                        {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
+                      </Tag>
+                    )}
+                  </div>
                   {activeSubjects.length === 1 && activeSubject && (
-                    <span className="ml-auto truncate text-xs text-muted">
+                    <span className="min-w-0 truncate text-xs text-muted">
                       {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
                     </span>
                   )}
@@ -459,13 +468,20 @@ export function CheckStage({
                 )}
               </>
             ) : (
-              <Message tone="empty" size="line" title={t(`turns.checklist.status.${shownStatus ?? status}`)} />
+              <div data-check-status-row={displayStatus} className="flex items-center gap-1.5 text-sm font-semibold">
+                {displayStatus === "ok" || displayStatus === "ng" ? (
+                  <VerdictSquare kind={displayStatus} />
+                ) : (
+                  <Icon name={CHECK_MARK[displayStatus]} aria-hidden="true" className={cn("size-4 shrink-0", CHECK_TONE[displayStatus])} />
+                )}
+                <span className={CHECK_TONE[displayStatus]}>{t(`turns.checklist.status.${displayStatus}`)}</span>
+              </div>
             )}
 
             {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
             {checklistItem && (
               <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
-                <SummaryGrid className="my-2 grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-(--inbox-sp-3) gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]">
+                <SummaryGrid className={cn("my-2", RUN_WORK_COLUMNS)}>
                   <dt>{t("turns.checklist.pass")}</dt>
                   <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                   {checklistItem.reason && (
@@ -477,7 +493,7 @@ export function CheckStage({
                   <dt>{t("turns.checklist.howLabel")}</dt>
                   <dd><CheckVerification check={checklistItem} t={t} /></dd>
                   <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
-                  {activeRun && <TurnWordsScope><CheckRunMeta run={activeRun} /></TurnWordsScope>}
+                  {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} /></TurnWordsScope>}
                 </SummaryGrid>
                 {!switching && !!activeEntry && !!activeRunId && timelineRead.isError && (
                   <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
@@ -490,24 +506,6 @@ export function CheckStage({
       </div>
     </div>
   );
-}
-
-/** The AI that sent the shown result, and how long and with how many tokens its Run worked. */
-function CheckRunMeta({ run }: { run: ChecklistRunContext }) {
-  const { t, length } = useTurnWords();
-  const working = run.endedAt === null;
-  const ms = run.endedAt !== null && run.startedAt !== null
-    ? Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt)) : null;
-  const time = working ? t("turns.checklist.working") : ms === null ? t("turns.checklist.notRecorded") : length(ms);
-  const tokens = working ? t("turns.checklist.working") : run.tokens === null ? t("turns.checklist.notRecorded") : tokenText(run.tokens);
-  return <>
-    <dt>{t("turns.checklist.agent")}</dt>
-    <dd className="min-w-0 text-ink"><AgentLabel data-check-run-agent label={runModelLabel(run)} agent={run.agent} /></dd>
-    <dt>{t("turns.checklist.workTime")}</dt>
-    <dd className="tabular-nums text-ink">{time}</dd>
-    <dt>{t("turns.checklist.tokens")}</dt>
-    <dd className="tabular-nums text-ink">{tokens}</dd>
-  </>;
 }
 
 type CheckVerdict = ReturnType<(typeof checkItemHistory)["parse"]>["verdicts"][number];
@@ -600,9 +598,10 @@ function buildCheckSubjectOverlay({
         ? ngAreasForLabel
         : undefined,
     textHighlight: activeTextEvidence,
-    onOpenDeliverable: () =>
+    onOpenDeliverable: options =>
       openDeliverableFromCheck(taskId, activeSubject.deliverable, itemId, {
         version: activeSubject.version,
+        ...options,
         ...(canComparePairedNg && matchedNgSubject
           ? { mode: "compare", against: matchedNgSubject.version }
           : {}),

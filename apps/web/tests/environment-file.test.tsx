@@ -1,3 +1,4 @@
+import { useDialogStore } from "../src/state/dialog-store";
 /**
  * The server's environment file on the settings screen: where a key has to be written is named by its path, a restart
  * is asked for, and what the file did not do is said by line number, in both languages.
@@ -8,7 +9,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { adapterCatalog, DEFAULT_LIMITS, type EnvironmentFile } from "@alpacawork/contract";
 import { AgentSettings } from "../src/features/panels/AgentSettings";
 import { newAgentDraft } from "../src/features/panels/agent-settings-draft";
-import { SettingsBody } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { queryClient } from "../src/data/query-client";
 import { screenData, TestWorkspace, WithQueries } from "./fixtures";
 
@@ -30,7 +31,8 @@ async function openServer(file: EnvironmentFile, language: "en" | "ja") {
     if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
     throw new Error(`Unexpected settings request: ${String(url)}`);
   });
-  render(<TestWorkspace data={screenData()}><SettingsBody initialTab="ai" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  render(<TestWorkspace data={screenData()}><SettingsBody /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector("[data-environment-file]")).toBeTruthy());
   return { line: document.querySelector<HTMLElement>("[data-environment-file]")!, problems: document.querySelector<HTMLElement>("[data-environment-file-problems]") };
 }

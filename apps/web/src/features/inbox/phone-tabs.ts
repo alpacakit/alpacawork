@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { navigate } from "@/lib/history";
 import { closePhonePanel, type ViewerPosition } from "@/state/history-step";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { placeFor } from "./desk-layout";
 import { tabAddress, type InboxTab } from "./tab-kinds";
 
@@ -27,7 +27,7 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
 }));
 
 export function usePhonePanel() {
-  const task = useViewStore(shownInReader);
+  const task = useViewStore(storedReaderTask);
   const pane = useViewStore(state => state.reader.pane);
   const view = useViewStore(state => state.view);
   const path = useViewStore(state => state.filePath?.taskId === state.selected ? state.filePath?.path : undefined);
@@ -60,7 +60,7 @@ function select(task: string, tab: InboxTab) {
 
 export function activatePhoneTab(task: string, id: string) {
   navigate(() => {
-    if (shownInReader(useViewStore.getState()) !== task) return;
+    if (storedReaderTask(useViewStore.getState()) !== task) return;
     const tab = usePhoneTabs.getState().tasks[task]?.tabs.find(item => item.id === id);
     if (tab) select(task, tab);
   }, { bound: true });
@@ -68,7 +68,7 @@ export function activatePhoneTab(task: string, id: string) {
 
 export function closePhoneTab(task: string, id: string) {
   navigate(() => {
-    if (shownInReader(useViewStore.getState()) !== task) return;
+    if (storedReaderTask(useViewStore.getState()) !== task) return;
     const { tasks } = usePhoneTabs.getState();
     const open = tasks[task];
     const at = open?.tabs.findIndex(item => item.id === id) ?? -1;

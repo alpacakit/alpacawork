@@ -4,7 +4,7 @@ import { questionApplicable, questionSnapshot } from '../control/question-rules.
 
 import { answerPicks, type DeliverableVersionTurn, type FiguresVersions, type ReadRunRecord, type RunId, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, isRunEnded, isRunMoving, compactionCut, conversationChanges } from '@alpacawork/contract/run';
+import { carrierOf, isRunEnded, isRunMoving, compactionCut, recordedConversationChanges } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
@@ -315,8 +315,7 @@ function requireBundle<T>(records: RecordsReader, id: string, read: (records: Re
 
 /** How a Task's conversations went: all its changes counted, and the latest CONVERSATION_LIST_LIMIT listed by time. */
 function conversationsOf(log: readonly { id: string; title?: string | null }[], runs: readonly ReadRunRecord[]): TaskProjectedViewDTO['conversations'] {
-  const changes = nameConversationReports(conversationChanges(runs.map(run => ({ id: run.id, placementId: run.placementId, resumes: run.resumes,
-    state: run.state, startedAt: run.started_at, supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions }))), id => log.find(entry => entry.id === id)?.title);
+  const changes = nameConversationReports(recordedConversationChanges(runs), id => log.find(entry => entry.id === id)?.title);
   const cuts = changes.map(compactionCut).filter((cut): cut is number => cut !== null);
   return { anew: changes.filter(change => change.change === 'new').length, compacted: changes.filter(change => change.change === 'compacted').length,
     cutTokens: cuts.length ? cuts.reduce((total, cut) => total + cut, 0) : null,

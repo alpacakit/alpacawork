@@ -1,6 +1,8 @@
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import { useHeldHistoryMarks, useWorkspaceInfo } from "@/data/queries";
+import { turnResources, useKeptUp } from "@/data/turns";
 import { useToday } from "@/state/clock";
 import { FeedWords, Today } from "../feed-context";
 
@@ -13,7 +15,22 @@ export function useTaskMarks(taskId: string) {
   const root = useWorkspaceInfo(info => info.root);
   const marks = useHeldHistoryMarks(root, taskId);
   const said = (version: string | undefined) => marks.held ? version : marks.history && `history:${marks.history}`;
-  return { self: said(marks.self), subtree: said(marks.subtree) };
+  return { self: said(marks.self), subtree: said(marks.subtree), hasChildren: marks.hasChildren };
+}
+
+/**
+ * Single owner for reading and keeping `turnResources.stats` synchronized with History version marks.
+ * Every surface showing task stats (Stats tab and right-panel/phone summary card) reads through this hook.
+ */
+export function useTaskRunStats(taskId: string, scope: "self" | "subtree", enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  const marks = useTaskMarks(taskId);
+  const version = scope === "self" ? marks.self : marks.subtree;
+  const ready = version !== undefined;
+  const active = enabled && ready;
+  const query = useQuery({ ...turnResources.stats(root, taskId, scope, version ?? ""), enabled: active });
+  useKeptUp(query, query.data?.of, version, active);
+  return { query, ready, hasChildren: marks.hasChildren };
 }
 
 /** The words History's parts are drawn with (FeedWords): the reader's, the screen's and people's, in the reader's language. */

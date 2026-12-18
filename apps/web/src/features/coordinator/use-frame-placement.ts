@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { useCurrentReader } from "@/state/view-store";
 import { leastHeight } from "./foot";
 
 export const BETWEEN = 8;
@@ -48,7 +48,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
 }) {
   const { card, panel, entrance } = surfaces;
   // The selected task or automation (phone only: changing it can change the foot's controls or ground).
-  const selectedTask = useViewStore((state) => mode === "flow" ? null : shownInReader(state) ?? (state.automation ? `automation:${state.automation.id}` : null));
+  const selectedTask = useCurrentReader(reader => mode === "flow" ? null : reader.task ?? (reader.automation ? `automation:${reader.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
   // A phone's open conversation stands `below` px over the screen's foot, clear of the input, with `room` above that.
   const [footSize, setFootSize] = useState(() => ({ below: BETWEEN, room: innerHeight }));

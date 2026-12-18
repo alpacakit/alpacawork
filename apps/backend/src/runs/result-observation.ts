@@ -69,12 +69,17 @@ export function publishCompletion(journal: EventJournal, end: EndObservation): v
     session: end.session, measuredUsage: end.measuredUsage, usageEvidence, availability: end.availability, handoffSafe: end.handoffSafe, exit: end.exit, result,
     compaction: end.compaction });
 }
+export type ProcessCleanupOutcome = 'contained' | 'uncontained' | 'uncontained_residual';
 /**
  * Read how an agent ended, from what its manager saw and its output. The manager calls this when its agent
  * exits; a settle calls it for a lost manager's Run once the agent's process group is gone.
  */
 export function readEnd(ended: { outcome: Outcome;
-  observed: AdapterObservation; exit: AgentExit | null; measured: boolean; interrupted?: boolean }): EndObservation {
+  observed: AdapterObservation; exit: AgentExit | null; measured: boolean;
+  /** Whether alpacawork stopped the agent while it was running (a stop, timeout or command limit), not post-exit cleanup. */
+  interrupted?: boolean;
+  /** Whether post-exit cleanup isolated the whole Run (`contained`) or only its process group (`uncontained` / `uncontained_residual`). */
+  processCleanup?: ProcessCleanupOutcome }): EndObservation {
   let { outcome } = ended;
   const observed = ended.observed.outcome;
   let finalResult: FinalResult = absentResult(observed);
@@ -86,10 +91,13 @@ export function readEnd(ended: { outcome: Outcome;
   const agentFailed = ended.measured && outcome.state === 'failed' && (outcome.reason === 'exit' || outcome.reason === 'output') &&
     (ended.observed.failure !== undefined || ended.exit !== null && (ended.exit.code !== 0 || ended.exit.signal !== null));
   const availability = agentFailed ? failureAvailability(ended.observed.failure) : undefined;
+  // Without a whole-Run containment scope, post-exit cleanup cannot sweep processes a tool detached from the group.
+  const processesSettled = ended.processCleanup === undefined || ended.processCleanup === 'contained' ||
+    (ended.processCleanup === 'uncontained' && ended.observed.toolsUsed === false);
   // Another AI can take the request over only when nothing could be done twice: no tool call was cut off and no turn of
   // the Run finished its work. A process killed by a signal alpacawork did not send is still the AI's own end; a Run whose
   // manager was lost (no exit seen) is not handed over.
-  const handoffSafe = agentFailed && !ended.interrupted && ended.exit !== null &&
+  const handoffSafe = agentFailed && !ended.interrupted && processesSettled && ended.exit !== null &&
     ended.observed.toolsSettled === true && ended.observed.turnCompleted === false;
   return { outcome, finalResult, session: ended.observed.session, availability, usageEvidence: ended.observed.usageEvidence,
     ...(handoffSafe ? { handoffSafe: true as const } : {}),

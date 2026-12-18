@@ -389,6 +389,82 @@
     "unsupported": "Indisponível aqui. Abra a tela por HTTPS (no iPhone, adicione-a primeiro à Tela de Início)."
   },
   "settings": {
+    "ask": {
+      "label": "Exemplos",
+      "placeholder": "Peça ou consulte ajustes aqui quando quiser",
+      "ai": {
+        "setup": {
+          "label": "Consultar combinação de IA",
+          "words": "Faço principalmente design e implementação de código. Sugira uma combinação de IA coordenadora e de tarefas entre as disponíveis, explique o motivo e como a troca afeta todos no servidor."
+        },
+        "fallback": {
+          "label": "IA alternativa",
+          "words": "Caso a IA de tarefas atinja o limite de uso, sugira opções alternativas disponíveis e a ordem entre elas. Aplique a mudança depois que eu confirmar."
+        },
+        "specialist": {
+          "label": "Agente para tarefa específica",
+          "words": "Quero adicionar um agente para pesquisas rápidas. Sugira modelos disponíveis, para que cada um serve melhor e como isso afeta a ordem atual das IAs."
+        }
+      },
+      "snippets": {
+        "review": {
+          "label": "Padronizar pedido de revisão",
+          "words": "Crie o trecho `review` para pedidos de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
+        }
+      },
+      "notifications": {
+        "actionOnly": {
+          "label": "Só quando precisar agir",
+          "words": "Configure as notificações para me avisar apenas quando uma tarefa fizer uma pergunta, aguardar revisão ou precisar da minha resposta."
+        },
+        "quiet": {
+          "label": "Pausar à noite",
+          "words": "Pause as notificações todas as noites das 22:00 às 08:00 no meu horário local e me diga o que chega pela manhã."
+        },
+        "mobile": {
+          "label": "Notificações no celular",
+          "words": "As notificações chegam no computador, mas não no celular. Verifique os dispositivos registrados e explique passo a passo o que fazer no celular."
+        }
+      },
+      "general": {
+        "timeout": {
+          "label": "Rever limite de tempo",
+          "words": "Pesquisas longas às vezes atingem o tempo limite. Verifique as execuções interrompidas e o limite atual, e sugira um valor adequado para trabalho normal e pesquisas longas."
+        }
+      },
+      "host": {
+        "load": {
+          "label": "Carga e concorrência",
+          "words": "O computador fica lento quando várias tarefas rodam juntas. Veja o histórico de carga e as execuções nesses horários e diga se devo reduzir a concorrência ou checar outra coisa antes."
+        }
+      },
+      "project": {
+        "placeholder": "Peça ajustes · {{project}}",
+        "policy": {
+          "label": "Rascunho de política",
+          "words": "Revise o objetivo e a política atual de \"{{project}}\" ({{id}}), pergunte o que faltar e monte um rascunho sobre como conduzir o trabalho e quais ações exigem confirmação."
+        },
+        "field": {
+          "label": "Adicionar campo",
+          "words": "Quero adicionar um campo às tarefas de \"{{project}}\" ({{id}}) apenas para quando houver prazo. Verifique os campos atuais e sugira nome, orientação e posição."
+        },
+        "summary": {
+          "label": "Rever nome e resumo",
+          "words": "Veja as tarefas recentes de \"{{project}}\" ({{id}}) e sugira um nome e um resumo em uma frase para que alguém novo entenda logo o que pertence aqui."
+        }
+      },
+      "create": {
+        "placeholder": "Descreva o projeto a criar",
+        "fromGoal": {
+          "label": "Criar pelo objetivo",
+          "words": "Quero um projeto para organizar planejamento, notas e revisões de entrevistas com clientes. Verifique se sobrepõe projetos existentes e sugira nome, resumo e local."
+        },
+        "child": {
+          "label": "Criar subprojeto",
+          "words": "Crie \"Pesquisa com usuários\" dentro de \"Desenvolvimento de produto\", herdando a pasta de trabalho, e adicione as tarefas iniciais \"Escolher participantes\" e \"Montar roteiro\". Confirme antes se houver mais de um pai com esse nome."
+        }
+      }
+    },
     "desktopConnection": {
       "change": "Alterar",
       "label": "Conexão",
@@ -563,20 +639,53 @@
       "yamlExample": "Conteúdo a salvar (YAML)"
     },
     "skills": {
+      "bulk": {
+        "allFailed_one": "Não foi possível atualizar 1 skill",
+        "allFailed_many": "Não foi possível atualizar {{count}} skills",
+        "allFailed_other": "Não foi possível atualizar {{count}} skills",
+        "available_one": "1 skill pode ser atualizada",
+        "available_many": "{{count}} skills podem ser atualizadas",
+        "available_other": "{{count}} skills podem ser atualizadas",
+        "current": "Nenhuma atualização de skill disponível",
+        "partialFailed": "Atualização incompleta: {{done}} em dia, {{failed}} com falha",
+        "retryFailed_one": "Tentar novamente (1 com falha)",
+        "retryFailed_many": "Tentar novamente ({{count}} com falha)",
+        "retryFailed_other": "Tentar novamente ({{count}} com falha)",
+        "retryHint": {
+          "details": "Verifique os detalhes de cada skill com falha antes de tentar novamente.",
+          "network": "Verifique sua conexão de rede e tente novamente para concluir a atualização.",
+          "retry": "Tente novamente para concluir a atualização."
+        },
+        "updated_one": "1 skill atualizada",
+        "updated_many": "{{count}} skills atualizadas",
+        "updated_other": "{{count}} skills atualizadas",
+        "updating": "Atualizando skills ({{done}} / {{total}} concluídas)"
+      },
       "install": "Instalar",
       "installing": "Instalando",
       "retry": "Tentar novamente",
       "update": "Atualizar",
+      "updateAll": "Atualizar tudo",
+      "updateFailed": "Não foi possível atualizar. {{reason}}",
+      "updateFailedIncomplete": "A atualização foi interrompida e esta skill pode não funcionar corretamente até ser atualizada. {{reason}}",
+      "updateFailedRequest": "Não foi possível iniciar a atualização.",
+      "updateReason": {
+        "npm": "Verifique sua conexão de rede e tente novamente.",
+        "other": "Tente novamente.",
+        "timeout": "A atualização atingiu o tempo limite. Tente novamente."
+      },
       "updating": "Atualizando",
       "upToDate": "Atualizada",
       "versions": {
         "checking": "Verificando a mais recente…",
         "day": "versão de {{date}}",
+        "incomplete": "Atualização incompleta",
         "installed": "Instalada: {{version}}",
         "latest": "Mais recente: {{version}}",
         "unchecked": "Não foi possível verificar a mais recente",
-        "unknown": "desconhecida"
+        "unknownInstalled": "Versão instalada desconhecida (atualize para garantir a mais recente)"
       },
+      "waiting": "Aguardando",
       "withApp": "Atualizada com o alpacawork"
     },
     "snippets": {

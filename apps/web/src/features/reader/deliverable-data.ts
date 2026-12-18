@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { z } from "zod";
 import {
@@ -8,12 +8,12 @@ import {
   deliverableFrame,
   deliverableReadResult,
   deliverableSummary,
-  totalTokenCounters,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
 import { useWorkspaceInfo } from "@/data/queries";
-import { api, FILE_READ_BYTES } from "@/data/resources";
+import { readDemandPending } from "@/data/read-demand";
+import { api, FILE_READ_BYTES, readDeliverable } from "@/data/resources";
 import { deliverableMediumId } from "@/domain/markdown";
 import { decodeText } from "@/domain/text-bytes";
 import type { DeliverableMode } from "@/domain/viewer-target";
@@ -34,22 +34,33 @@ export type HistoryFilter = "all" | "verdict";
 const listSchema = z.array(deliverableSummary);
 const EMPTY_NEEDLES: readonly string[] = [];
 const deliverableChecksParams = (id: string) => ({ id, checks: "true", all: "true" });
+const frameTask = (frame: DeliverableFrameData | undefined) =>
+  typeof frame?.deliverable.task_id === "string" ? frame.deliverable.task_id : "";
 
 /** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
-export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>) {
+export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>, task = params.task ?? null) {
   const search = new URLSearchParams(params).toString();
+  const queryKey = ["deliverables", root, search, task] as const;
   return {
-    queryKey: ["deliverables", root, search, params.task ?? null] as const,
-    staleTime: params.version ? Infinity : 0,
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      api.request(commandRoute("deliverable/get") + "?" + search, schema, signal),
+    queryKey,
+    // Reopen from cache unless a task update still needs a read after the last response.
+    staleTime: params.from || params.check ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
+    queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
+      readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
   };
 }
 
-export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<string, string>, enabled = true) {
+export function useDeliverableRead<T>(
+  schema: z.ZodType<T>,
+  params: Record<string, string>,
+  enabled = true,
+  options?: { task?: string } & Pick<UseQueryOptions<T>, "staleTime" | "refetchInterval">,
+) {
   const root = useWorkspaceInfo(info => info.root);
+  const { task, ...freshness } = options ?? {};
   return useQuery({
-    ...deliverableReadOptions(root, schema, params),
+    ...deliverableReadOptions(root, schema, params, task),
+    ...freshness,
     enabled: enabled && !!root,
   });
 }
@@ -186,7 +197,7 @@ export function resolveCachedDeliverableSlides(
 
   const checks = derived.needsChecks
     ? queryClient.getQueryData<DeliverableChecksData>(
-      deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id)).queryKey,
+      deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(data)).queryKey,
     )
     : undefined;
   const review = versionEvidence(checks, ref.id, derived.current.number);
@@ -261,7 +272,7 @@ export function ensureDeliverableSlidesLoaded(
     if (compareQuery.pending) pending = true;
   }
   if (derived.needsChecks) {
-    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id)));
+    const checksQuery = ensureQuery(deliverableReadOptions(root, deliverableChecks, deliverableChecksParams(ref.id), frameTask(frameQuery.data)));
     if (checksQuery.pending) pending = true;
   }
   return pending;
@@ -271,9 +282,9 @@ export function ensureDeliverableSlidesLoaded(
 export function useDeliverableReviews(
   id: string,
   version: number | undefined,
-  { base, enabled = true }: { base?: number | null; enabled?: boolean } = {},
+  { task, base, enabled = true }: { task: string; base?: number | null; enabled?: boolean },
 ) {
-  const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled);
+  const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled && !!task, { task });
   const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
   const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined, "final"), [checks.data, id, base]);
   return { review, previous };
@@ -289,11 +300,12 @@ export function useDeliverableHistory(id: string, task: string, filter: HistoryF
     queryKey: ["deliverables", root, id + "/history", task, filter],
     initialPageParam: 0,
     enabled: !!root,
-    queryFn: ({ pageParam, signal }) => {
+    queryFn: ({ client, pageParam, queryKey, signal }) => {
       const search = new URLSearchParams({ id, versions: "true", limit: "200" });
       if (filter === "verdict") search.set("only", "verdict");
       if (pageParam) search.set("before", String(pageParam));
-      return api.request(commandRoute("deliverable/get") + "?" + search, historyPage, signal);
+      return readDeliverable(client, queryKey, signal, () =>
+        api.request(commandRoute("deliverable/get") + "?" + search, historyPage, signal));
     },
     getNextPageParam: page => (page.length === 200 && page.at(-1)!.number > 1 ? page.at(-1)!.number : undefined),
   });
@@ -350,7 +362,7 @@ export function useHighlightedLines(url: string, excerptUrl?: string | null) {
 }
 
 /**
- * Shared frame/comparison read and derived view/part/token state used by both DeliverableStage and DeliverableFrame.
+ * Shared frame/comparison read and derived view and part state for DeliverableStage and DeliverableFrame.
  */
 export function useDeliverableFrameState({
   id,
@@ -372,6 +384,11 @@ export function useDeliverableFrameState({
   const read = useDeliverableRead(
     deliverableFrame,
     version ? { id, version: String(version) } : { id },
+    true,
+    {
+      staleTime: query => (query.state.data?.run?.endedAt === null || readDemandPending(query)) ? 0 : Infinity,
+      refetchInterval: query => query.state.data?.run?.endedAt === null ? 30_000 : false,
+    },
   );
   const [held, setHeld] = useState<typeof read.data>(undefined);
   useEffect(() => {
@@ -405,18 +422,7 @@ export function useDeliverableFrameState({
       })
     : initial;
 
-  const taskId = typeof data?.deliverable.task_id === "string" ? data.deliverable.task_id : "";
-
-  const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
-  const tokens =
-    input?.run != null && cacheRead?.run != null && cacheWrite?.run != null && output?.run != null
-      ? totalTokenCounters({
-          input: input.run,
-          cacheRead: cacheRead.run,
-          cacheWrite: cacheWrite.run,
-          output: output.run,
-        })
-      : null;
+  const taskId = frameTask(data);
 
   return {
     read,
@@ -433,6 +439,5 @@ export function useDeliverableFrameState({
     isComparing: derived.view.mode === "compare",
     canCompare: derived.view.available.compare,
     taskId,
-    tokens,
   };
 }

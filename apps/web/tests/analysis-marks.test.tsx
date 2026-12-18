@@ -9,7 +9,8 @@ import { changesFor } from "../src/features/analysis/TasksLook";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
-import { FaceSkeleton } from "../src/features/analysis/FaceSkeleton";
+import { AnalysisView } from "../src/features/analysis/AnalysisView";
+import { PLACEHOLDER_WAIT_MS } from "../src/components/ui/skeleton";
 import { FRESH_AFTER_MS } from "../src/features/analysis/data";
 import { queryClient } from "../src/data/query-client";
 import { useViewStore } from "../src/state/view-store";
@@ -429,16 +430,25 @@ test("only the changes of the project and days the charts show are drawn on them
   expect(changesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
 });
 
-test("the face's stand-in asks the server for nothing, so the face's own answer is read first", async () => {
+test("loading the analysis face waits, shows a coarse placeholder without per-bar charts, and avoids secondary analysis reads", async () => {
+  vi.useFakeTimers();
   const asked: string[] = [];
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => { asked.push(String(input)); return new Response("{}", { status: 200 }); });
-  for (const look of ["tasks", "usage"] as const) {
-    const view = render(<TestWorkspace data={screenData()}><FaceSkeleton look={look} span={{ period: "7d" }} bucket="day" /></TestWorkspace>);
-    await vi.waitFor(() => expect(view.container.querySelector("[data-face-skeleton]")).not.toBeNull());
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    return new Promise<Response>(() => {});
+  });
+  for (const [look, shape] of [["tasks", "analysisTasks"], ["usage", "analysisUsage"]] as const) {
+    const view = render(<TestWorkspace data={screenData()}>
+      <AnalysisView place={analysisHome(look, { period: "7d" })} mode="embedded" />
+    </TestWorkspace>);
+    expect(view.container.querySelector(`[data-skeleton="${shape}"]`)).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
+    const skeleton = view.container.querySelector(`[data-skeleton="${shape}"]`);
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelector("[data-chart-row], [data-bin]")).toBeNull();
     view.unmount();
   }
-  expect(asked.filter(url => url.includes("analysis/"))).toEqual([]);
+  expect(asked.filter(url => url.includes("analysis/changes"))).toEqual([]);
 });
 
 test("the pointed day's band follows the pointer at once, even while the legend's day waits, and no chart's bars are drawn again for it", () => {

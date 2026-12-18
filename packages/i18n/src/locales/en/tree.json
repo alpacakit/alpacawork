@@ -144,8 +144,11 @@
       "input": "Input",
       "output": "Output",
       "scope": "Finished runs only.",
+      "total": "Total",
       "unknown_one": "{{count}} other run has no token count.",
-      "unknown_other": "{{count}} other runs have no token count."
+      "unknown_other": "{{count}} other runs have no token count.",
+      "unknownOnly_one": "{{count}} run has no token count.",
+      "unknownOnly_other": "{{count}} runs have no token count."
     },
     "turn": {
       "children": "Request limit",
@@ -162,6 +165,7 @@
     "work": {
       "heading": "Total agent working time",
       "hours": "{{hours}}h {{minutes}}m",
+      "includesRunning": "Includes active runs.",
       "minutes_one": "{{count}} min",
       "minutes_other": "{{count}} min",
       "own": "This task only",

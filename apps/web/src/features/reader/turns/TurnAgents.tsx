@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { adopted, askedOf, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
+import { flowRowSelected, flowRowTarget, type FlowProjection } from "@/domain/flow-participants";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import { useRowsMove } from "@/lib/motion";
@@ -12,7 +13,7 @@ import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
 import { keepPressedRow } from "../reading-position";
 import { TaskPeople } from "../working-context";
-import { EndWord, Said, SeatMark, SENT_BACK_INK, seatModelLabel, Uses, useTurnWords } from "./turn-words";
+import { EndWord, Said, SeatGlyph, SENT_BACK_INK, seatModelLabel, Uses, useTurnWords } from "./turn-words";
 
 const NOBODY: ReadonlyMap<string, readonly number[]> = new Map();
 /** The seats someone works on now, by when their Runs started. */
@@ -48,33 +49,50 @@ export const tallyOf = (rows: readonly Row[]) => rows.filter(row => row.counts).
 /** Which rows a list has: it moves when these change. */
 export const rowKeys = (rows: readonly Row[]) => rows.map(row => row.seat.key).join("\n");
 /**
- * A turn's agents, one line each and nothing to press: who, on what model, how their reports were taken, and how long
- * and how many tokens each took, in the columns the work's head names. Two or more end on their tokens together (`total`),
- * which the head no longer says once it is open; one says them on its own line. What each did is the work under the list.
+ * A turn's agents, one line each: who, on what model, how their reports were taken, and how long and how many tokens
+ * each took, in the columns the work's head names. Two or more end on their tokens together (`total`), which the head
+ * no longer says once it is open; one says them on its own line. Under a timeline, each row is the participant filter
+ * for that timeline; without one it is a quiet list with nothing to press. What each did is the work under the list.
  */
-const TurnSeats = memo(function TurnSeats({ rows, starts, total }: { rows: readonly Row[]; starts: ReadonlyMap<string, readonly number[]>; total: number | null }) {
+const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onSeatFilterChange, projection, interactive }: {
+  rows: readonly Row[]; starts: ReadonlyMap<string, readonly number[]>; total: number | null;
+  seatFilter: string | null; onSeatFilterChange: (seat: string | null) => void;
+  projection: FlowProjection; interactive: boolean;
+}) {
   const { t, role } = useTurnWords();
   const list = useRef<HTMLUListElement>(null);
   useRowsMove(list, rowKeys(rows));
-  return <ul ref={list} data-turn-seats className="m-0 flex list-none flex-col p-0">{rows.map(({ seat, counts }) => {
-    const model = seatModelLabel(seat);
-    return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key} className={SEAT_ROW}>
+  return <ul ref={list} data-turn-seats data-seat-filter={interactive && seatFilter !== null ? "" : undefined}
+    className="turn-seats m-0 flex list-none flex-col p-0">{rows.map(({ seat, counts }) => {
+    const model = seatModelLabel(seat), picked = interactive && flowRowSelected(projection, seatFilter, seat.key);
+    const target = flowRowTarget(projection, seat.key);
+    const seatName = seat.agents > 1 ? `${role(seat)}${t("turns.people", { count: seat.agents })}` : role(seat);
+    const content = <>
       {/* Where the model or how its reports were taken do not fit beside the name, they go whole to the line under it,
           cut only past that line's width. The counts are said in words: no column names them. The mark stands on the
           name's line, however many lines the rest takes. */}
-      <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh flex-none items-center"><SeatMark role={seat.role} /></span>
+      <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh w-3.5 flex-none items-center justify-center"><SeatGlyph role={seat.role} /></span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5"><span className="min-w-0 max-w-full truncate font-semibold text-ink">{role(seat)}</span>
           {/* A model boxed to its capitals is shorter than a line: wrapped alone, a zero-width letter keeps the line's height. */}
           <span data-filled={!!model || seat.agents > 1 || undefined} className="flex min-w-0 max-w-full items-baseline whitespace-nowrap text-soft data-filled:before:content-['\200b']">{model && <AgentLabel data-turn-seat-model label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
           {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2.5 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
       <span className={FIGURES}><span><SeatTime ms={seat.ms} since={starts.get(seat.key)} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span>
-      {/* The room the head's ∨ takes, so the figures stand under its columns' names. */}
-      <span aria-hidden className="w-3.5 flex-none" /></li>;
-    })}
+      {/* The room the head's ∨ takes, so the figures stand under its columns' names. Under a timeline, it carries the
+          close mark when picked and a quiet filter hint on hover when not, without changing the row's width. */}
+      <span aria-hidden className="flow-seat-action flex w-3.5 flex-none items-center justify-center">
+        {interactive && <Icon name={picked ? "close" : "filter"} className={`size-3.5 ${picked ? "" : "flow-seat-filter-hint"}`} />}
+      </span></>;
+    if (!interactive) return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key} className={SEAT_ROW}>{content}</li>;
+    return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key}>
+      <button type="button" aria-pressed={picked}
+        title={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: seatName })}
+        className={`${SEAT_ROW} flow-seat-row`}
+        onClick={() => onSeatFilterChange(picked ? null : target)}>{content}</button></li>;
+  })}
     {rows.length > 1 && total !== null && <li data-turn-seats-total className={SEAT_ROW}><span className="min-w-0 flex-1 text-soft">{t("turns.stats.total")}</span>
       <span className={FIGURES}><span /><span className="text-ink"><Rising value={total} say={tokenText} /></span></span><span aria-hidden className="w-3.5 flex-none" /></li>}</ul>;
 });
-const SEAT_ROW = "flex min-h-9 items-center gap-2 border-t border-rule px-[var(--card-px,var(--history-inset))] py-1.5";
+const SEAT_ROW = "flex min-h-9 narrow:min-h-11 items-center gap-2 border-t border-rule px-[var(--card-px,var(--history-inset))] py-1.5";
 
 const TALLIES = [["back", "reply", "var(--sent-back)", SENT_BACK_INK], ["failed", "error", "var(--error)", "var(--error)"], ["dropped", "close", "var(--stopped)", "var(--stopped)"], ["adopted", "check", "var(--done)", "var(--done)"]] as const;
 /** Counts by how they were taken: in words, or as a mark and a number whose words are read out. */
@@ -86,9 +104,14 @@ export function Tallies({ counts, said }: { counts: Counts; said?: boolean }) {
 }
 
 /** The same, and while some of them work the time still passing counts too. */
-export function LiveSeats({ live, work, rows }: { live: boolean; work: TurnWork; rows: readonly Row[] }) {
+export function LiveSeats({ live, work, rows, seatFilter, onSeatFilterChange, projection, interactive }: {
+  live: boolean; work: TurnWork; rows: readonly Row[];
+  seatFilter: string | null; onSeatFilterChange: (seat: string | null) => void;
+  projection: FlowProjection; interactive: boolean;
+}) {
   const people = useContext(TaskPeople), starts = useMemo(() => live ? liveStarts(work, people) : NOBODY, [live, work, people]);
-  return <TurnSeats rows={rows} starts={starts} total={work.tokens} />;
+  return <TurnSeats rows={rows} starts={starts} total={work.tokens} seatFilter={seatFilter} onSeatFilterChange={onSeatFilterChange}
+    projection={projection} interactive={interactive} />;
 }
 
 /** How long a seat worked, with the time still passing of whoever works on it now. */

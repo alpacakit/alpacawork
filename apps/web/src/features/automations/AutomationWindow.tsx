@@ -205,7 +205,7 @@ function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void
     <button type="button" data-automation-try aria-label={tryLabel} title={tryLabel} className={tool}
       onClick={event => { event.stopPropagation(); onTry(); }}>
       <Icon name="preview" className="size-4 flex-none" />
-      {labels && <span>{tryLabel}</span>}
+      {labels && <span className="cap-box">{tryLabel}</span>}
     </button>
   </>, slot);
 }

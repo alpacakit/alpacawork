@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +23,23 @@ import { coordinatorLaunchFor } from '@alpacawork/backend/test-dist/coordinator/
 import { assignResponsible, currentTaskHash, currentTaskLog, seedFixtureTask } from './helpers/control-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
-import { receipts, setup, until } from './runs-runtime.fixture.ts';
+import { alive, receipts, setup, until } from './runs-runtime.fixture.ts';
+
+const runtimeDir = `/run/user/${process.getuid?.()}`;
+const scopedEnv = { XDG_RUNTIME_DIR: runtimeDir, DBUS_SESSION_BUS_ADDRESS: `unix:path=${runtimeDir}/bus` };
+const userScopes = process.platform === 'linux' && spawnSync('systemd-run',
+  ['--user', '--scope', '--quiet', '--collect', '--', 'true'],
+  { env: { ...process.env, ...scopedEnv }, stdio: 'ignore', timeout: 5000 }).status === 0;
+const containedHost = process.platform === 'win32' || userScopes;
+
+function withScopeEnv(t: { after: (fn: () => void) => void }, scoped: boolean): void {
+  const before = { XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS };
+  t.after(() => {
+    for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  });
+  if (scoped) Object.assign(process.env, scopedEnv);
+  else { delete process.env.XDG_RUNTIME_DIR; delete process.env.DBUS_SESSION_BUS_ADDRESS; }
+}
 
 for (const failure of ['removed', 'not searchable'] as const) {
   test(`a task starts fresh when its old directory is ${failure}`, async t => {
@@ -616,7 +633,146 @@ test('a waiting worker whose resume cannot apply only an effort change records u
   assert.doesNotMatch(prompt, /moved to another AI/);
 });
 
-test('terminating a remaining tool process prevents an otherwise eligible fallback', async t => {
+test('a weekly limit after a completed tool call stops the remaining group process and completes on the next AI',
+  { skip: containedHost ? false : 'host containment scope is unavailable; contained cleanup fallback not exercised', timeout: 25_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  if (userScopes) withScopeEnv(t, true);
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, text: JSON.stringify({ activity: true, claudeGroup: true, claudeGate: h.gate('ready'), weeklyLimit: true }),
+      attachments: [] });
+    const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+    const child = await until(() => receipts(h.root).find(entry => entry.branch === 'child'), 'the agent leaves a process in its group');
+    h.release('ready');
+    const turn = await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'succeeded'),
+      'the turn completes on the next AI', 20_000);
+    const runs = h.store.read().filter(run => run.requestId === id);
+    assert.deepEqual(runs.map(run => run.agent), ['claude', 'codex']);
+    const first = runs[0]!, next = runs[1]!;
+    assert.ok(isCoordinatorRun(first) && isCoordinatorRun(next));
+    assert.equal(first.state, 'failed');
+    assert.equal(first.availability?.cause, 'weekly_limit');
+    assert.equal(first.supersededBy, next.id);
+    assert.equal(next.state, 'succeeded');
+    assert.equal(turn.answer, 'fake result');
+    await until(() => !alive(agent.pid) && !alive(child.pid), 'the remaining group process stops');
+  } finally { await app.close(); }
+});
+
+test('a weekly limit stops a detached process in the manager scope and completes on the next AI',
+  { skip: userScopes ? false : 'Linux user systemd is unavailable; real scope cleanup not exercised', timeout: 25_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
+  withScopeEnv(t, true);
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, text: JSON.stringify({ activity: true, claudeDetached: true, claudeGate: h.gate('ready'), weeklyLimit: true }),
+      attachments: [] });
+    const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+    const detached = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the detached process starts');
+    assert.notEqual(detached.pgid, agent.pgid, 'the detached process left the agent process group');
+    h.release('ready');
+    const turn = await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'succeeded'),
+      'the turn completes on the next AI', 20_000);
+    const runs = h.store.read().filter(run => run.requestId === id);
+    assert.deepEqual(runs.map(run => run.agent), ['claude', 'codex']);
+    const first = runs[0]!, next = runs[1]!;
+    assert.ok(isCoordinatorRun(first) && isCoordinatorRun(next));
+    assert.equal(first.state, 'failed');
+    assert.equal(first.availability?.cause, 'weekly_limit');
+    assert.equal(first.supersededBy, next.id);
+    assert.equal(next.state, 'succeeded');
+    assert.equal(turn.answer, 'fake result');
+    await until(() => !alive(agent.pid) && !alive(detached.pid), 'the scope cleanup stops the detached process');
+  } finally { await app.close(); }
+});
+
+for (const role of ['coordinator', 'task'] as const) {
+  test(`a weekly limit after a tool call leaving a detached process outside a contained scope does not hand off (${role})`,
+    { skip: process.platform === 'win32' ? 'Windows isolates every Run in a Job' : false, timeout: 25_000 }, async t => {
+    const h = await setup(t);
+    h.pauseProjection();
+    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+      aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+      coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+    }, { aliasDuplicateObjects: false }));
+    withScopeEnv(t, false);
+    const plan = JSON.stringify({ activity: true, claudeDetached: true, claudeGate: h.gate('ready'), weeklyLimit: true });
+    let requestId: string;
+    const conversation = new CoordinatorConversation(h.root), conversationId = conversation.read().id;
+    if (role === 'coordinator') {
+      requestId = randomUUID();
+      conversation.ask({ id: requestId, conversationId, attachments: [], text: plan });
+    } else {
+      const task = seedFixtureTask(h.root, h.taskId, 'Uncontained detached work');
+      const placement = await assignResponsible(h.root, task, 'claude');
+      const person = { kind: 'human' } as const;
+      const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: plan,
+        expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+      if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+      requestId = admitted.outcome.request.requestId;
+    }
+    const app = await startServer(h.root, 0);
+    let detachedPid: number | undefined;
+    try {
+      const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+      const detached = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the agent leaves a detached process');
+      detachedPid = detached.pid;
+      assert.notEqual(detached.pgid, agent.pgid, 'the detached process left the agent process group');
+      h.release('ready');
+      const failed = await until(() => h.store.read().find(run => run.requestId === requestId && run.state === 'failed'),
+        'the turn fails without handing off', 15_000);
+      assert.ok(isCoordinatorRun(failed) || isTaskRun(failed));
+      assert.equal(isCoordinatorRun(failed), role === 'coordinator');
+      assert.equal(failed.availability?.cause, 'weekly_limit');
+      assert.equal(failed.supersededBy, undefined);
+      assert.equal(h.store.read().filter(run => run.requestId === requestId).length, 1);
+      assert.equal(alive(detached.pid), true, 'the detached process is still alive outside a contained scope');
+    } finally {
+      if (detachedPid !== undefined) try { process.kill(detachedPid, 'SIGKILL'); } catch {}
+      await app.close();
+    }
+  });
+}
+
+test('a limit with an unfinished tool call does not hand off', { timeout: 25_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  if (userScopes) withScopeEnv(t, true);
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, attachments: [],
+      text: JSON.stringify({ activity: true, unfinishedTool: true, claudeGate: h.gate('ready'), sessionLimit: true }) });
+    const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+    h.release('ready');
+    const turn = await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'failed'),
+      'the exhausted turn ends', 15_000);
+    assert.equal(turn.status, 'failed');
+    const runs = h.store.read().filter(run => run.requestId === id);
+    assert.equal(runs.length, 1);
+    const first = runs[0]!;
+    assert.ok(isCoordinatorRun(first));
+    assert.equal(first.state, 'failed');
+    assert.equal(first.availability?.cause, 'session_limit');
+    assert.equal(first.supersededBy, undefined);
+    await until(() => !alive(agent.pid), 'the agent exits');
+  } finally { await app.close(); }
+});
+
+test('an explicit stop with a remaining tool process does not hand off', { timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
   writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
@@ -625,15 +781,74 @@ test('terminating a remaining tool process prevents an otherwise eligible fallba
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
   try {
-    conversation.ask({ id, conversationId, text: JSON.stringify({ group: true, gate: h.gate('ready'), sessionLimit: true }),
-      attachments: [] });
-    await until(() => receipts(h.root).some(entry => entry.branch === 'child'), 'the agent leaves a child process');
+    conversation.ask({ id, conversationId, text: JSON.stringify({ claudeGroup: true, claudeGate: h.gate('ready') }), attachments: [] });
+    const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+    const child = await until(() => receipts(h.root).find(entry => entry.branch === 'child'), 'the agent leaves a process in its group');
+    conversation.clear(conversationId);
+    const stopped = await until(() => h.store.read().find(run => run.requestId === id && run.state === 'cancelled'),
+      'the stopped turn ends', 15_000);
+    assert.ok(isCoordinatorRun(stopped));
+    assert.equal(stopped.reason, 'stopped');
+    assert.equal(stopped.supersededBy, undefined);
+    assert.equal(h.store.read().filter(run => run.requestId === id).length, 1);
+    await until(() => !alive(agent.pid) && !alive(child.pid), 'the remaining group process stops');
+  } finally { await app.close(); }
+});
+
+test('a command stopped by the coordinator limit prevents an otherwise eligible fallback', { timeout: 25_000 }, async t => {
+  const h = await setup(t, { coordinator_command_seconds: 1 });
+  h.pauseProjection();
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  if (userScopes) withScopeEnv(t, true);
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, attachments: [],
+      text: JSON.stringify({ sessionLimit: true, claudeDetached: true, claudeGate: h.gate('ready') }) });
+    await until(() => receipts(h.root).some(entry => entry.branch === 'agent'), 'the agent starts');
+    const command = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the agent starts a command in its own session');
+    await until(() => !alive(command.pid), 'the coordinator command limit stops the command', 8000);
     h.release('ready');
-    await until(() => conversation.read().turns.find(turn => turn.id === id)?.status === 'failed', 'the exhausted turn ends');
+    const turn = await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'failed'),
+      'the turn ends after its command was stopped', 15_000);
+    assert.equal(turn.status, 'failed');
     const runs = h.store.read().filter(run => run.requestId === id);
     assert.equal(runs.length, 1);
-    assert.equal(runs[0]?.availability?.cause, 'session_limit');
+    const first = runs[0]!;
+    assert.ok(isCoordinatorRun(first));
+    assert.equal(first.state, 'failed');
+    assert.equal(first.availability?.cause, 'session_limit');
+    assert.equal(first.supersededBy, undefined);
   } finally { await app.close(); }
+});
+
+test('the time limit stops a remaining process without handing off', { timeout: 25_000 }, async t => {
+  const h = await setup(t, { run_minutes: 0.02 });
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+  }, { aliasDuplicateObjects: false }));
+  const task = seedFixtureTask(h.root, h.taskId, 'Time-limited work');
+  const placement = await assignResponsible(h.root, task, 'claude');
+  const service = new TaskRequestService(h.root);
+  const person = { kind: 'human' } as const;
+  const clock = h.clock();
+  const admitted = await service.request({ task: task.id, opId: randomUUID(),
+    body: JSON.stringify({ claudeGroup: true, claudeGate: h.gate('ready') }),
+    expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+  if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+  const run = h.store.get(admitted.outcome.request.runId)!;
+  await h.tick();
+  const agent = await h.ready(run);
+  const child = await until(() => receipts(h.root).find(entry => entry.branch === 'child'), 'the agent leaves a process in its group');
+  await clock.advanceTo(1200);
+  const ended = await h.waitState(run, 'failed', 15_000);
+  assert.ok(isTaskRun(ended));
+  assert.equal(ended.reason, 'timeout');
+  assert.equal(ended.supersededBy, undefined);
+  assert.equal(h.store.read().filter(item => item.requestId === run.requestId).length, 1);
+  await until(() => !alive(agent.pid) && !alive(child.pid), 'the timed out group stops');
 });
 
 test('a queued coordinator message follows the replacement conversation using the coordinator stack', async t => {

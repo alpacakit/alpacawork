@@ -17,6 +17,11 @@ if (prompt === '/compact') {
   process.exit(0);
 }
 if (prompt === 'auth') { emit({ type: 'error', message: 'Not signed in. Run grok login or set XAI_API_KEY.' }); process.exit(1); }
+if (prompt === 'nameless-tool-end') {
+  emit({ type: 'tool_call_update', status: 'completed', rawOutput: 'done' });
+  emit({ type: 'error', message: 'Synthetic tool failure' });
+  process.exit(1);
+}
 if (prompt === 'preempt' || prompt === 'hold') {
   while (!existsSync(process.env.FAKE_GROK_RELEASE)) await delay(10);
 }

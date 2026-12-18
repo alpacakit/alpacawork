@@ -373,6 +373,82 @@
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
   },
   "settings": {
+    "ask": {
+      "label": "示例",
+      "placeholder": "随时在这里询问或修改任何设置",
+      "ai": {
+        "setup": {
+          "label": "咨询 AI 组合",
+          "words": "我平时以方案设计和代码实现为主。请从当前可用的 AI 中推荐协调员 AI 与任务执行 AI 的组合，说明理由，并告诉我切换后会对这台服务器上的所有人产生什么影响。"
+        },
+        "fallback": {
+          "label": "设置备选 AI",
+          "words": "为了防止任务执行 AI 达到用量上限，请从可用选项中推荐备选方案和接替顺序，等我确认后再应用。"
+        },
+        "specialist": {
+          "label": "新增专用智能体",
+          "words": "我想新增一个专门做快速调研的智能体。请从可用模型中推荐候选，说明各自适合的请求类型，以及是否会影响现有 AI 的优先级。"
+        }
+      },
+      "snippets": {
+        "review": {
+          "label": "保存评审模板",
+          "words": "请创建可用 `review` 呼出的评审请求快捷短语，保留对象和关注重点的占位符，并要求指出位置、影响和修改建议。如果同名键已存在，保存前先给我看差异。"
+        }
+      },
+      "notifications": {
+        "actionOnly": {
+          "label": "仅需处理时通知",
+          "words": "请统一调整通知条件，仅在任务提出问题、等待验收或需要我回复时发送通知。"
+        },
+        "quiet": {
+          "label": "夜间暂停通知",
+          "words": "请设置每天本地时间 22:00 至次日 08:00 暂停通知，并告诉我早上会收到哪些通知。"
+        },
+        "mobile": {
+          "label": "手机收不到通知",
+          "words": "电脑能收到通知，但手机收不到。请检查设备注册情况，并按步骤告诉我手机端需要怎么操作。"
+        }
+      },
+      "general": {
+        "timeout": {
+          "label": "调整运行时间上限",
+          "words": "较长的调研任务有时会超时。请查看最近中止的运行和当前时间上限，为日常任务和长调研提出合适的上限建议。"
+        }
+      },
+      "host": {
+        "load": {
+          "label": "负载与并发数",
+          "words": "同时运行多个任务时电脑会变卡。请结合负载历史和对应时段的运行情况，告诉我是否应降低并发数，或应先排查其他问题。"
+        }
+      },
+      "project": {
+        "placeholder": "请求修改设置 · {{project}}",
+        "policy": {
+          "label": "起草项目准则",
+          "words": "请查看“{{project}}”（{{id}}）的目标和现有项目准则，先向我询问缺失信息，再整理一份涵盖工作方式和需确认操作的准则草稿。"
+        },
+        "field": {
+          "label": "添加任务字段",
+          "words": "我想给“{{project}}”（{{id}}）的任务添加一个仅在有截止日期时填写的字段。请检查现有字段，提出字段名、填写说明和放置位置建议。"
+        },
+        "summary": {
+          "label": "优化名称与简介",
+          "words": "请结合“{{project}}”（{{id}}）最近的任务，提出更清晰的名称和一句话简介，让新来的人一眼明白这里负责什么。"
+        }
+      },
+      "create": {
+        "placeholder": "输入要创建的项目",
+        "fromGoal": {
+          "label": "按目标创建",
+          "words": "我想建一个整理客户访谈计划、记录和复盘的项目。请检查是否与现有项目重叠，并建议名称、简介和归属位置。"
+        },
+        "child": {
+          "label": "准备子项目",
+          "words": "请在“产品开发”下创建“用户调研”，继承父项目的工作目录，并添加初始任务“确定访谈对象”和“起草访谈提纲”。若有多个同名父项目，请先确认。"
+        }
+      }
+    },
     "desktopConnection": {
       "change": "更改",
       "label": "连接",
@@ -547,20 +623,45 @@
       "yamlExample": "保存内容（YAML）"
     },
     "skills": {
+      "bulk": {
+        "allFailed_other": "{{count}} 个技能更新失败",
+        "available_other": "有 {{count}} 个技能可更新",
+        "current": "没有可更新的技能",
+        "partialFailed": "已更新 {{done}} 个，{{failed}} 个失败",
+        "retryFailed_other": "重试失败的 {{count}} 个",
+        "retryHint": {
+          "details": "重试前请先查看各失败技能的详情。",
+          "network": "请检查网络连接，然后重试以完成更新。",
+          "retry": "请重试以完成更新。"
+        },
+        "updated_other": "已更新 {{count}} 个技能",
+        "updating": "正在更新技能（已完成 {{done}} / {{total}}）"
+      },
       "install": "安装",
       "installing": "正在安装",
       "retry": "重试",
       "update": "更新",
+      "updateAll": "全部更新",
+      "updateFailed": "无法更新。{{reason}}",
+      "updateFailedIncomplete": "更新中途中断，完成更新前此技能可能无法正常工作。{{reason}}",
+      "updateFailedRequest": "无法开始更新。",
+      "updateReason": {
+        "npm": "请检查网络连接，然后重试。",
+        "other": "请重试。",
+        "timeout": "更新超时。请重试。"
+      },
       "updating": "正在更新",
       "upToDate": "已是最新",
       "versions": {
         "checking": "正在检查最新版本…",
         "day": "{{date}} 更新",
+        "incomplete": "更新未完成",
         "installed": "已安装的版本 {{version}}",
         "latest": "最新 {{version}}",
         "unchecked": "无法检查最新版本",
-        "unknown": "未知"
+        "unknownInstalled": "当前版本未知（更新以获取最新）"
       },
+      "waiting": "等待中",
       "withApp": "随 alpacawork 一起更新"
     },
     "snippets": {

@@ -11,7 +11,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep } from "@/state/history-step";
-import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +19,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
+import { readerOpenedByPress, storedReaderAddress, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
@@ -50,7 +50,7 @@ import { useReaderReportPosition } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 import { useReaderRestoration } from "./reading-restoration";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadingLine } from "@/features/chrome/ProgressLine";
+import { TaskReadingLine } from "./TaskReadingLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
@@ -151,7 +151,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const box = useRef<HTMLElement>(null);
   const sheet = mode === "sheet";
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
-  const awaited = useViewStore(readerShows);
+  const awaited = useViewStore(storedReaderAddress);
   const follow = openTaskLink;
   // The same keyed panel survives moving through a task still being looked up.
   const shownTask = useRef(task);
@@ -484,18 +484,6 @@ function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean;
   useEffect(() => { if (shown && measuredTask) endTime('task', measuredTask); }, [shown, measuredTask]);
   return shown ? children : null;
 }
-
-/**
- * What an open task shows being read again (useTaskRefreshing: History's reads too on its pane), on the line along the
- * bottom edge of the task's head: the rule between what names the task and the tab it shows and that tab's content, on
- * every tab and every layout, as History's head has it. Place it last in that head, a positioned box. Its own component
- * so background fetch flips never redraw the surface around it.
- */
-export const TaskReadingLine = memo(function TaskReadingLine({ taskId, pane }: { taskId: string; pane: ReaderPane }) {
-  const root = useWorkspaceInfo((info) => info.root);
-  const refreshing = useTaskRefreshing(root, taskId, pane === "task");
-  return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
-});
 
 /**
  * The reader's sitting, kept beside what it draws: which questions it goes on through and what it reads ahead follow

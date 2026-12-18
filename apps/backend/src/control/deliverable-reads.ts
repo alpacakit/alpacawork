@@ -4,15 +4,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { fileKind } from '@alpacawork/contract';
+import { countedRunTokens, fileKind, type RunWorkSummary } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
-import { isAutomationRun, isTaskRun, type RuntimeRunRecord } from '@alpacawork/contract/run';
-import { reconcileRunUsage, runUsageEvidenceSchema } from '@alpacawork/contract/usage-observations';
+import { conversationChangesByRun, isTaskRun, recordedConversationChanges, runtimeRunRecordSchema, runRecordSchema, summarizeRunConversation } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { ControlStore } from '@alpacawork/db';
-import { readRunSummaryFacts } from '../analysis/run-summary-read.js';
-import { readTallyScope } from '../analysis/tally-scope.js';
 import { authorize, type Caller } from './authorize.js';
 import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersionResult } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
@@ -148,22 +145,20 @@ function verdictCounts(db: DatabaseSync, versions: number[], foldOf = itemFolds(
   return counts;
 }
 
-/** Usage and elapsed time belong to the entire Run, including any other versions it produced. */
-export function deliverableRunMetadata(root: string, db: DatabaseSync, runId: number) {
-  const row = db.prepare(`SELECT r.record,u.evidence,c.state AS compaction,
-    (SELECT count(*) FROM deliverable_versions WHERE run_id=r.id) AS versions
-    FROM runs r LEFT JOIN run_usage_observations u ON u.run_no=r.id
-    LEFT JOIN compactions c ON c.run_no=r.id WHERE r.id=?`).get(runId);
+/** Work facts belong to the Run that produced the version. */
+export function deliverableRunMetadata(db: DatabaseSync, runId: number): RunWorkSummary | null {
+  const row = db.prepare('SELECT record FROM runs WHERE id=?').get(runId);
   if (!row) return null;
-  const run = JSON.parse(String(row.record)) as RuntimeRunRecord;
-  const tally = isTaskRun(run) ? readRunSummaryFacts(root, run, readTallyScope(root)).tally : null;
-  const evidence = row.evidence === null ? { observations: [], issues: ['no_observations' as const] }
-    : runUsageEvidenceSchema.parse(JSON.parse(String(row.evidence)));
-  return { id: run.id, agent: run.agent, launch: launchModelAndEffort(run.launch), observedModel: tally?.model ?? null,
-    skills: tally ? Object.keys(tally.skills).sort() : null, started_at: run.started_at, ended_at: run.ended_at,
-    usage: reconcileRunUsage(evidence, run.usage), usageIssues: evidence.issues, versionCount: Number(row.versions),
-    compactions: isAutomationRun(run) ? [] : run.compactions ?? [], compactionState: row.compaction,
-    newConversation: isAutomationRun(run) ? null : run.newConversation ?? null };
+  const run = runtimeRunRecordSchema.parse(JSON.parse(String(row.record)));
+  let conversation: RunWorkSummary['conversation'] = null;
+  if (isTaskRun(run)) {
+    const placementRuns = db.prepare('SELECT id, record FROM runs WHERE placement_id=? ORDER BY id').all(run.placementId)
+      .map(row => Number(row.id) === runId ? run : runRecordSchema.parse(JSON.parse(String(row.record))));
+    const changes = recordedConversationChanges(placementRuns);
+    conversation = summarizeRunConversation(conversationChangesByRun(changes), run.id);
+  }
+  return { id: run.id, agent: run.agent, ...launchModelAndEffort(run.launch),
+    startedAt: run.started_at, endedAt: run.ended_at, tokens: countedRunTokens(run), conversation };
 }
 
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
@@ -194,7 +189,7 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
         JOIN checklist_events e ON e.seq=a.event_seq JOIN tasks t ON t.id=e.task_id WHERE a.version_id=? ORDER BY a.event_seq`).all(key),
       checkCount,
-      run: version.run_id === null ? null : deliverableRunMetadata(store.root, db, Number(version.run_id)) };
+      run: version.run_id === null ? null : deliverableRunMetadata(db, Number(version.run_id)) };
   });
 }
 

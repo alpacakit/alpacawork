@@ -7,7 +7,7 @@ import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { openDeskTab, reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
@@ -143,8 +143,8 @@ export function openInboxDeliverable(taskId: string | null | undefined, delivera
   openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
 }
 
-export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
-  openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId });
+export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView & OpenItemOptions) {
+  openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId }, undefined, options);
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
@@ -161,7 +161,7 @@ export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
 }
 
 export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
-  const task = shownInReader(useViewStore.getState()) ?? owner;
+  const task = storedReaderTask(useViewStore.getState()) ?? owner;
   openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
 }
 
@@ -186,14 +186,16 @@ export function pickInboxTarget(target: InboxNavTarget) {
     openAutomations();
     return;
   }
-  const view = useViewStore.getState();
-  const narrow = isNarrow();
-  if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
-  navigate(() => {
-    const current = useViewStore.getState();
-    if (current.automations || current.analysis) current.showAutomations(null);
-    current.setList("inbox");
+  leaveSettingsFace(() => {
+    const view = useViewStore.getState();
+    const narrow = isNarrow();
+    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
+    navigate(() => {
+      const current = useViewStore.getState();
+      if (current.automations || current.analysis) current.showAutomations(null);
+      current.setList("inbox");
+    });
+    foldConversation(narrow);
+    document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
   });
-  foldConversation(narrow);
-  document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

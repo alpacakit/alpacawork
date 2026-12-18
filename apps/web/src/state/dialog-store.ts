@@ -6,6 +6,9 @@ export type SettingsTab = "ai" | "snippets" | "skills" | "notifications" | "proj
 /** A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI). */
 export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
+/** A missing project creates one; null opens the picker and remembers its choice. */
+export type ProjectDialogTarget = { kind: "project"; project?: string | null; choice?: string; request: number };
+
 /**
  * The one thing open at a time: a modal dialog (settings,
  * diagnostics, the close confirmation of a run) or an input drawn in
@@ -19,7 +22,7 @@ export type OpenDialog =
    * A project's settings: Create project (`project` left out), or one project's (`null`: every project is shown, and
    * the dialog asks which).
    */
-  | { kind: "project"; project?: string | null }
+  | ProjectDialogTarget
   | ({ kind: "run" } & RunFormTarget)
   | OpenInput;
 
@@ -50,6 +53,7 @@ type DialogState = {
   open: (kind: "settings" | "diagnostics", options?: { tab?: SettingsTab; focus?: SettingsFocus }) => void;
   /** Create project with no `project`; a project's settings with its ID, or `null` to choose it there. */
   openProject: (project?: string | null) => void;
+  chooseProject: (project: string) => void;
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the nearest dialog behind the open one; with none behind, closes it. */
   back: () => void;
@@ -92,7 +96,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
     settingsTab: "ai",
     // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
     rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
-      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab } } : {} })),
+      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab, focus: undefined } } : {} })),
     openRun: (target) => openDialog({ kind: "run", ...target }),
     open: (kind, options) => {
       const { dialog, settingsTab } = get();
@@ -100,7 +104,13 @@ export const useDialogStore = create<DialogState>((set, get) => {
         kind, ...options, tab: options?.tab ?? settingsTab, request: (dialog?.kind === "settings" ? dialog.request ?? 0 : 0) + 1,
       } : { kind });
     },
-    openProject: (project) => openDialog(project === undefined ? { kind: "project" } : { kind: "project", project }),
+    openProject: (project) => {
+      const { dialog } = get();
+      openDialog({ kind: "project", project, request: (dialog?.kind === "project" ? dialog.request : 0) + 1 });
+    },
+    chooseProject: (project) => set(({ dialog }) =>
+      dialog?.kind === "project" && dialog.project === null && dialog.choice !== project
+        ? { dialog: { ...dialog, choice: project } } : {}),
     openInput: (input) => leaveDialog(() => set({ dialog: { kind: "input", ...input }, behind: [] })),
     back: () => leaveDialog(() => set((state) => ({ dialog: state.behind.at(-1) ?? null, behind: state.behind.slice(0, -1) }))),
     close: (afterClose) => leaveDialog(() => { set({ dialog: null, behind: [] }); afterClose?.(); }),
@@ -119,3 +129,15 @@ export const useDialogBack = (): (() => void) | undefined => {
   const back = useDialogStore((state) => state.back);
   return behind ? back : undefined;
 };
+
+export const SETTINGS_TITLE = { settings: "settings.title", project: "project.settingsTitle", create: "project.title" } as const;
+export type SettingsSurface = keyof typeof SETTINGS_TITLE;
+
+export function settingsSurfaceKind(dialog: OpenDialog | null): SettingsSurface | null {
+  if (dialog?.kind === "settings") return "settings";
+  if (dialog?.kind === "project") return dialog.project === undefined ? "create" : "project";
+  return null;
+}
+
+/** The wide workbench draws these openings in its right-hand column. */
+export const settingsFaceKind = (dialog: OpenDialog | null, narrow: boolean) => narrow ? null : settingsSurfaceKind(dialog);

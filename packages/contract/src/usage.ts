@@ -1,6 +1,6 @@
 /** Additive Run usage shared by CLI and browser views. */
 import type { ControlRunDTO } from './control-contract.js';
-import { TOKEN_COUNTER_KEYS, type ReadRunRecord, type TokenCounters } from './run-contract.js';
+import { isRunEnded, TOKEN_COUNTER_KEYS, type ReadRunRecord, type TokenCounters } from './run-contract.js';
 
 type TimedRun = Pick<ControlRunDTO, 'startedAt' | 'endedAt' | 'state'>;
 
@@ -46,6 +46,14 @@ export function addTokenCounters(total: TokenCounters | null, counts: TokenCount
 export const totalTokenCounters = ({ input, cacheRead, cacheWrite, output }: TokenCounters): number =>
   input + cacheRead + cacheWrite + output;
 
+/** The counted tokens of one ended Run, when its launch and independent usage were recorded. */
+export function countedRunTokens(run: Parameters<typeof runUsageSource>[0]): number | null {
+  if (!isRunEnded(run.state) || run.usage?.includesEarlier) return null;
+  const usage = runUsage(runUsageSource(run));
+  const tokens = usage ? runUsageTokens(usage) : null;
+  return tokens ? totalTokenCounters(tokens) : null;
+}
+
 export type UsageTotal = {
   runs: number;
   runMs: number;
@@ -71,4 +79,18 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
     else tokensUnknown++;
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
+}
+
+/** Start timestamps (epoch ms, ascending) of live Runs whose elapsed time is still accruing. */
+export function runningSinceOf(runs: Iterable<RunContribution | null>): number[] {
+  const starts: number[] = [];
+  for (const usage of runs) {
+    if (usage?.live) starts.push(usage.started);
+  }
+  return starts.sort((a, b) => a - b);
+}
+
+/** Combine recorded elapsed time with still-accruing live Runs at `now`. */
+export function liveWorkTimeMs(doneMs: number, runningSince: readonly number[], now: number): number {
+  return runningSince.reduce((total, since) => total + Math.max(0, now - since), doneMs);
 }

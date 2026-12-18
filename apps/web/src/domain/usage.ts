@@ -1,5 +1,5 @@
 /** Prepare own and subtree Run time for display clocks. */
-import { addTokenCounters, runUsage, sumUsage, type TokenCounters } from "@alpacawork/contract";
+import { addTokenCounters, liveWorkTimeMs, runningSinceOf, runUsage, sumUsage, type TokenCounters } from "@alpacawork/contract";
 import type { TaskIndex } from "./tasks";
 
 /** Recorded elapsed time plus the starts of live Runs; the display clock adds the time still passing. */
@@ -9,10 +9,7 @@ export function taskWorkTime(taskId: string, index: TaskIndex, runsByTask: Reado
   const task = index.byId.get(taskId);
   const runs = runsByTask.get(taskId) ?? [];
   const doneMs = task?.usage?.runMs ?? sumUsage(runs, null).runMs;
-  const runningSince = runs.flatMap(run => {
-    const usage = runUsage(run);
-    return usage?.live ? [usage.started] : [];
-  });
+  const runningSince = runningSinceOf(runs.map(runUsage));
   const below = task?.usageBelow;
   const belowRunningSince = (task?.runsBelow ?? []).map(([, from]) => from);
   return { own: { doneMs, runningSince },
@@ -20,7 +17,7 @@ export function taskWorkTime(taskId: string, index: TaskIndex, runsByTask: Reado
 }
 
 export function workTimeMs(time: WorkTime, now: number): number {
-  return time.runningSince.reduce((total, since) => total + Math.max(0, now - since), time.doneMs);
+  return liveWorkTimeMs(time.doneMs, time.runningSince, now);
 }
 
 type SavedUsage = { tokens: TokenCounters | null; tokensUnknown: number } | null | undefined;

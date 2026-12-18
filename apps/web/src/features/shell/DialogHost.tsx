@@ -1,4 +1,5 @@
-import { useDialogStore } from "@/state/dialog-store";
+import { SettingsFrame } from "@/features/panels/SettingsFrame";
+import { settingsSurfaceKind, useDialogStore } from "@/state/dialog-store";
 import {
   diagnosticsDialogSurface,
   projectDialogSurface,
@@ -11,25 +12,14 @@ const SettingsDialog = settingsDialogSurface.Surface;
 const DiagnosticsDialog = diagnosticsDialogSurface.Surface;
 const ProjectDialog = projectDialogSurface.Surface;
 
-/**
- * The one open dialog. Each dialog renders its
- * own `<Dialog open>` and closes with `useDialogStore.close`. Keyed so that
- * switching between two confirmations starts a fresh one. An input drawn in
- * place is not a dialog: the part of the screen it belongs to draws it.
- */
-export function DialogHost() {
-  const dialog = useDialogStore((state) => state.dialog);
-  if (!dialog) return null;
-  switch (dialog.kind) {
-    case "input":
-      return null;
-    case "run":
-      return <RunFormDialog key={dialog.runId} target={dialog} />;
-    case "settings":
-      return <SettingsDialog initialTab={dialog.tab} request={dialog.request} focus={dialog.focus} />;
-    case "diagnostics":
-      return <DiagnosticsDialog />;
-    case "project":
-      return <ProjectDialog key={dialog.project === undefined ? "new" : dialog.project ?? "all"} project={dialog.project} />;
-  }
+/** Draws the active opening in the host chosen by the workbench. Inline task inputs draw themselves. */
+export function DialogHost({ placement = "dialog" }: { placement?: "face" | "dialog" }) {
+  const dialog = useDialogStore(state => state.dialog);
+  const kind = settingsSurfaceKind(dialog);
+  if (kind) return <SettingsFrame kind={kind} placement={placement}>
+    {kind === "settings" ? <SettingsDialog /> : <ProjectDialog />}
+  </SettingsFrame>;
+  if (dialog?.kind === "run") return <RunFormDialog key={dialog.runId} target={dialog} />;
+  if (dialog?.kind === "diagnostics") return <DiagnosticsDialog />;
+  return null;
 }

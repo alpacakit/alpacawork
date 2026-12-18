@@ -328,7 +328,7 @@
     "noMatches": "Ningún elemento coincide",
     "openProject": "Ver en la lista",
     "openTask": "Abrir",
-    "placeholder": "Gestiona tareas y pide trabajo, todo desde aquí",
+    "placeholder": "Pide trabajo o cambios de ajustes aquí",
     "placeholderAutomation": "Instrucciones o preguntas para {{id}} (p. ej.: cambia el horario a las 8:30)",
     "placeholderAutomations": "Describe una automatización para crear o editar (p. ej.: crea una automatización para informar tareas pendientes de revisión cada mañana a las 9)",
     "placeholderContinue": "Envía más para continuar desde donde quedó",
@@ -542,7 +542,6 @@
       "history": "Historial",
       "historyUpdated": "Novedades en Historial",
       "close": "Cerrar {{name}}",
-      "waitingQuestion": "Pregunta",
       "checklistTab": "Detalle de revisión",
       "emptyCheck": "No se encontró el elemento",
       "reopen_many": "Volver a abrir {{name}} ({{count}} pestañas)"

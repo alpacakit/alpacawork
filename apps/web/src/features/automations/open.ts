@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { navigate } from "@/lib/history";
-import { useViewStore } from "@/state/view-store";
+import { leaveSettingsFace, useViewStore } from "@/state/view-store";
 import { automationPlace, automationsHome, type AutomationsPane } from "./place";
 
 /** Where the automations face was last left: coming back finds it so. */
@@ -49,8 +49,8 @@ export const openAutomationForEnable = (id: string) => {
 
 /** Switches to the automations face and opens one automation there in a single move. */
 export const openAutomationInFace = (id: string, pane?: "about" | "log" | "code", runNumber?: number) => {
-  navigate(() => {
+  leaveSettingsFace(() => navigate(() => {
     if (!useViewStore.getState().automations) useViewStore.getState().showAutomations(left);
     openAutomation(id, pane, runNumber);
-  });
+  }));
 };

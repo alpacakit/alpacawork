@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
+import { useCurrentReader } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { showHowReach, useShowHow } from "@/lib/show-how";
 import { notify } from "@/lib/notify";
@@ -153,7 +153,7 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
  */
 function useShowStep(entry: GuideEntry | null, standing: boolean) {
   const showing = useRef(false);
-  const card = useViewStore((state) => state.selected);
+  const card = useCurrentReader(reader => reader.task);
   const kind = entry?.show;
   const offered = useShowHow((state) => !!kind && !!state[kind]);
   // The standing it was played in: the step, on the card; none while no balloon with a motion stands.

@@ -169,19 +169,35 @@ export const taskTurnsSchema = z.object({ turns: z.record(turnKeySchema, turnWor
 /** Full request text of one turn job (`task/turns?job=...`, shared with `analysis/turns`). */
 export const analysisTurnTextSchema = z.strictObject({ source: z.enum(['user', 'request']), text: z.string().nullable() });
 
-/** The Task's figures over all its ended Runs, its own alone or with every Task under it. */
+/** The Task's figures over all launched Runs (ended and live), its own alone or with every Task under it. */
 export const taskRunStatsInput = z.object({ task: taskIdSchema, scope: z.enum(['self', 'subtree']) }).strict();
 const tokenCounts = z.object({ input: count, output: count, cacheRead: count, cacheWrite: count }).strict();
 export const taskRunStatsSchema = z.object({
-  ms: count, runs: count, tokens: tokenCounts, tokensUnknown: count,
-  /** Runs whose use of skills and MCP is not recorded. */
+  ms: count,
+  /** Start timestamps (epoch ms) of currently running Runs; the UI adds live elapsed time on top of `ms`. */
+  runningSince: z.array(count),
+  runs: count,
+  tokens: tokenCounts.nullable(),
+  tokensUnknown: count,
+  /** Non-live Runs whose use of skills and MCP is not recorded. */
   usesUnknown: count,
   /** Every Run counted, by who ran it: unlike a turn's lines, the figures of the subtree name a child's members apart. */
-  models: z.array(z.object({ role: z.enum(['owner', 'member', 'child', 'childMember']), agent: z.string(),
-    modelId: z.string().nullable(), effort: z.string().nullable(), runs: count, ms: count, output: count, tokens: count,
+  /** Ordered by descending token total (unrecorded last), then run count, then agent name. */
+  models: z.array(z.object({
+    role: z.enum(['owner', 'member', 'child', 'childMember']),
+    agent: z.string(),
+    modelId: z.string().nullable(),
+    effort: z.string().nullable(),
+    runs: count,
+    ms: count,
+    runningSince: z.array(count),
+    output: count.nullable(),
+    tokens: count.nullable(),
     /** What it was used for: each request's (a member's) or report's (an owner's) first words, newest first for an owner. */
-    words: z.array(z.string()) }).strict()),
-  skills: z.array(z.object({ name: z.string(), calls: count }).strict()), mcp: z.array(z.object({ name: z.string(), calls: count }).strict()),
+    words: z.array(z.string()),
+  }).strict()),
+  skills: z.array(z.object({ name: z.string(), calls: count }).strict()),
+  mcp: z.array(z.object({ name: z.string(), calls: count }).strict()),
 }).strict();
 
 /** The versions of a Task's figures: each changes whenever what `task/run-stats` answers for its scope may have. */

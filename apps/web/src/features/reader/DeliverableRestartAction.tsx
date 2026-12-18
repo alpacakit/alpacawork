@@ -50,11 +50,11 @@ export function DeliverableRestartAction({
     <Button
       variant="outline"
       data-deliverable-restart={`${deliverableId}@${version}`}
-      className="min-h-(--inbox-ctrl-h) px-2.5 text-xs narrow:min-h-11 narrow:w-full narrow:justify-center"
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-2.5 text-xs narrow:h-auto narrow:min-h-11 narrow:w-full narrow:justify-center"
       onClick={handleRestart}
     >
       <Icon name="reply" className="size-3.5" />
-      {t("deliverable.restart")}
+      <span className="cap-box">{t("deliverable.restart")}</span>
     </Button>
   );
 }
