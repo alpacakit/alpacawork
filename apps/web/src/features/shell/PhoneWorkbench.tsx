@@ -122,7 +122,7 @@ const PhoneCoordinatorSkeleton = memo(function PhoneCoordinatorSkeleton() {
     >
       <div className="mb-2 flex h-9 items-center">
         <div data-inbox-pill-skeleton className={COORDINATOR_PILL_FRAME}>
-          <SkeletonBar className="size-3.5 rounded-xs" />
+          <SkeletonBar className="size-4 rounded-xs" />
           <SkeletonBar className="h-3 w-16" />
         </div>
       </div>

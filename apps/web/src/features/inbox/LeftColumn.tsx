@@ -44,7 +44,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
-          <div aria-hidden="true" className="h-[calc(var(--inbox-ctrl-h)+var(--inbox-sp-2)*2)] flex-none" />
+          <div aria-hidden="true" className="h-(--inbox-fold-row-h) flex-none" />
         </div>
       </div>
 

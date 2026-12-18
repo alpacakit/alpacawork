@@ -649,7 +649,11 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
 }
 [data-phone-tabs-count] {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-inline-size: var(--inbox-ctrl-xs-h);
+  block-size: var(--inbox-ctrl-xs-h);
   margin-inline-start: var(--inbox-sp-0);
   padding-inline: var(--inbox-sp-1);
   border-radius: var(--inbox-r-full);

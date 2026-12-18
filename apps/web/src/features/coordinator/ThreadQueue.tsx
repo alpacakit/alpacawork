@@ -43,7 +43,7 @@ export function ThreadQueue({ area }: { area: RefObject<HTMLDivElement | null> }
         }}
         style={open ? { visibility: "hidden" } : undefined}
         className={cn(conversationTool, "pointer-events-auto whitespace-nowrap")}>
-        {label}<Icon name="up" className="size-3" />
+        <span className="cap-box">{label}</span><Icon name="up" className="size-3.5 flex-none" />
       </button>);
   return <>
     {control}
