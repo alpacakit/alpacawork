@@ -297,7 +297,7 @@ export const claudeAdapter: AgentAdapter = {
     const usageEvidence = calls?.finish(usageScan?.rejection ?? null);
     const result = completion as { result: string; is_error: boolean } | null;
     const base = { session: invocation.session, usage, usageEvidence, compaction: compaction.outcome,
-      ...(!rejection ? { toolsSettled: tools.complete, toolsUsed: tools.used, turnCompleted, ...failure ? { failure } : {} } : {}) };
+      ...(!rejection && invocation.session !== null ? { toolsSettled: tools.complete, toolsUsed: tools.used, turnCompleted, ...failure ? { failure } : {} } : {}) };
     const text = result?.result;
     const tooLarge = text !== undefined && Buffer.byteLength(text) > RUN_RESULT_LIMIT;
     if (exit.code !== 0 || exit.signal !== null) return { ...base, outcome: { state: 'failed', reason: 'exit',

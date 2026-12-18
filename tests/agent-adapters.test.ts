@@ -120,6 +120,72 @@ test('Codex overload cannot hand off an unfinished tool', t => {
   }
 });
 
+test('tool completion events without a non-empty ID mark tools as used and unsettled across adapters', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  const cases = [
+    {
+      name: 'claude missing tool_use_id',
+      adapter: adapters.claude,
+      rows: [
+        { type: 'system', subtype: 'init', session_id: 'session' },
+        { type: 'user', session_id: 'session', message: { content: [{ type: 'tool_result', content: 'ok' }] } },
+        { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'usage_limit_reached',
+          api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } }, message: { content: [] } },
+        { type: 'result', session_id: 'session', is_error: true, result: 'Weekly limit reached' },
+      ],
+    },
+    {
+      name: 'claude empty tool_use_id',
+      adapter: adapters.claude,
+      rows: [
+        { type: 'system', subtype: 'init', session_id: 'session' },
+        { type: 'user', session_id: 'session', message: { content: [{ type: 'tool_result', tool_use_id: '', content: 'ok' }] } },
+        { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'usage_limit_reached',
+          api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } }, message: { content: [] } },
+        { type: 'result', session_id: 'session', is_error: true, result: 'Weekly limit reached' },
+      ],
+    },
+    {
+      name: 'codex missing item id',
+      adapter: adapters.codex,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'item.completed', item: { type: 'command_execution', aggregatedOutput: 'ok', exitCode: 0 } },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+    {
+      name: 'codex empty item id',
+      adapter: adapters.codex,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'item.completed', item: { id: '', type: 'command_execution', aggregatedOutput: 'ok', exitCode: 0 } },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+    {
+      name: 'grok missing tool id',
+      adapter: adapters.grok,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'tool.completed', tool: 'command_execution', name: 'bash', result: 'ok', failed: false },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+  ];
+  for (const { name, adapter, rows } of cases) {
+    f.stream(...rows);
+    const observed = adapter.read(resume, f.folder, failed);
+    assert.equal(observed.toolsUsed, true, name);
+    assert.equal(observed.toolsSettled, false, name);
+    for (const processCleanup of ['contained', 'uncontained'] as const) {
+      const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true, processCleanup });
+      assert.equal(end.availability?.cause, 'weekly_limit', `${name} (${processCleanup})`);
+      assert.equal(end.handoffSafe, undefined, `${name} (${processCleanup})`);
+    }
+  }
+});
+
 test('any error the AI ends with goes to the next AI, unless a tool was cut off or alpacawork ended the Run', () => {
   const failed = { code: 1, signal: null }, error = { message: 'Something broke' };
   const observed = (fields: object) => ({ session: 'session', usage: null, compaction: null, toolsSettled: true, turnCompleted: false,

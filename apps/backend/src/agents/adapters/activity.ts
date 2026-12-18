@@ -22,11 +22,12 @@ export class ToolResults {
     for (const { id, kind } of events) {
       if (kind === 'tool_start') {
         this.any = true;
-        if (typeof id !== 'string' || this.pending.has(id)) this.unknown = true;
+        if (typeof id !== 'string' || !id || this.pending.has(id)) this.unknown = true;
         else this.pending.add(id);
-      } else if (kind === 'tool_end' && typeof id === 'string') {
+      } else if (kind === 'tool_end') {
         this.any = true;
-        this.pending.delete(id);
+        if (typeof id !== 'string' || !id) this.unknown = true;
+        else this.pending.delete(id);
       }
     }
   }
