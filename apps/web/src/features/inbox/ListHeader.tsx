@@ -28,9 +28,9 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   if (open) return <SearchLine scope={scope} />;
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
-      <HistoryButtons />
       {lead}
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />}
+      <HistoryButtons />
       {offline && <OfflineMark />}
       {ready && <LimitsMenu />}
       {trailing}
@@ -60,7 +60,6 @@ function SearchLine({ scope }: { scope: SearchScope }) {
         if (empty) dismissSearch(scope);
       }}
     >
-      <HistoryButtons />
       <SearchField scope={scope} className="min-w-0 flex-1" />
       <button
         type="button"

@@ -222,50 +222,33 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline-start: calc(var(--inbox-col-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
 }
 [data-history-buttons] {
-  --history-target: 27px;
-  position: relative;
-  border: 0;
-  width: calc(2 * var(--history-target));
-}
-[data-history-buttons]::before {
-  position: absolute;
-  z-index: -1;
-  content: "";
-  inset: 0;
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: inherit;
+  --history-target: 28px;
+  gap: 0;
 }
 [data-history-buttons] > button {
   display: grid;
   flex: none;
   place-items: center;
   inline-size: var(--history-target);
-  block-size: var(--history-target);
-  border-radius: inherit;
+  block-size: var(--inbox-ctrl-h);
+  border-radius: var(--inbox-r-sm);
   cursor: pointer;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-history-buttons] > button:not(:disabled):hover { background: var(--inbox-hover); color: var(--inbox-ink); }
-[data-history-buttons] > button:disabled { opacity: .36; cursor: default; }
+[data-history-buttons] > button:not(:disabled):active { background: var(--inbox-press); color: var(--inbox-ink); }
+[data-history-buttons] > button:disabled { opacity: .32; cursor: default; }
 [data-history-buttons] > button:focus-visible { outline-offset: -2px; }
-[data-history-buttons] > button + button { border-inline-start: var(--inbox-hair) solid var(--inbox-line); }
-[data-inbox="sheet"] [data-history-buttons] { --history-target: 44px; }
-[data-inbox="sheet"] [data-history-buttons]::before { inset-block: 6px; }
-[data-inbox="sheet"] [data-history-buttons] > button + button {
-  border: 0;
-  position: relative;
-}
-[data-inbox="sheet"] [data-history-buttons] > button + button::before {
-  content: "";
-  position: absolute;
-  inset-block: 6px;
-  inset-inline-start: 0;
-  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
-}
+[data-inbox="sheet"] [data-history-buttons] { --history-target: 34px; }
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
 [data-inbox-left-head] {
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
+}
+[data-inbox-left-head] [data-limits-trigger] {
+  height: var(--inbox-ctrl-h);
+  border-radius: var(--inbox-r-sm);
 }
 [data-inbox-left-head] [data-project-trigger] {
   margin: 0;
@@ -561,18 +544,39 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-ctrl-h: 44px;
-  height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
-  padding-inline: var(--inbox-gutter);
+  height: calc(var(--inbox-ctrl-h) + var(--inbox-sp-1));
+  padding-inline: var(--inbox-sp-2);
+  gap: var(--inbox-sp-0);
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-inbox="sheet"] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
+[data-inbox="sheet"] [data-inbox-left-head] [data-bar-menu-trigger] {
+  min-width: 40px;
+  width: 40px;
+  height: var(--inbox-ctrl-h);
+  margin-inline: 0;
+  border-radius: var(--inbox-r-sm);
+  color: var(--inbox-ink-2);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-project-trigger] {
+  padding-inline: var(--inbox-sp-1) var(--inbox-sp-2);
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-limits-trigger] {
+  min-width: 0;
+  height: var(--inbox-ctrl-h);
+  margin-inline: 0;
+}
+[data-inbox="sheet"] [data-inbox-left-head] [data-offline-mark] {
   min-width: var(--inbox-ctrl-h);
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
 }
-/* Phone inbox button: 44px touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
+/* Phone inbox button: 40×44 touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
+[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"] {
+  width: 40px;
+  height: var(--inbox-ctrl-h);
+}
 [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
 [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
   background: transparent;
