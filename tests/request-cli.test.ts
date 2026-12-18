@@ -90,6 +90,12 @@ function keepRunning(t: TestContext, root: string, runId: string) {
 }
 
 test('a named policy placement returns history and preserves a committed handover if history fails', async t => {
+  let failHistory = false;
+  const prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    if (failHistory && sql.includes('FROM result_decisions') && sql.includes('julianday(at)')) throw new Error('Rule history read failed');
+    return prepare.call(this, sql);
+  });
   const h = await setup(t, false), app = await h.start();
   const rule = 'Implementation', path = join(h.root, 'brief.txt');
   const stack = '[{"agent":"codex","values":{"model":"gpt-6.2-sol","effort":"high"}}]';
@@ -115,17 +121,13 @@ test('a named policy placement returns history and preserves a committed handove
   const member = people.createAndPlace({ taskId: h.task.id, profileKey: 'codex', responsible: false }).placement;
   people.close();
   const current = await new ControlTaskStore(h.root).get(task.id);
-  const prepare = DatabaseSync.prototype.prepare;
-  const historyFailure = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    if (sql.includes('FROM result_decisions') && sql.includes('julianday(at)')) throw new Error('Rule history read failed');
-    return prepare.call(this, sql);
-  });
+  failHistory = true;
   let handed;
   try {
     handed = await cliRun(app.url, ['agent', 'handover', '--task', task.id, '--agent', member.id,
       '--expected-task-hash', current.hash, '--expected-placement-revision', String(member.revision),
       '--placed-as', 'exception', '--placed-note', 'Use the existing placement.', '--placed-rule', rule]);
-  } finally { historyFailure.mock.restore(); }
+  } finally { failHistory = false; }
   assert.equal(handed.code, 0, handed.stderr);
   const handover = JSON.parse(handed.stdout);
   assert.equal(handover.ruleHistory, 'Rule history unavailable.');

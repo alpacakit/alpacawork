@@ -3,7 +3,7 @@ import { isReviewMark } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { addAnalysisDays, RULE_HISTORY_PERIOD, RULE_HISTORY_RECENT_DAYS, RULE_HISTORY_THRESHOLD,
   type AnalysisRulesInput, type AnalysisRulesView } from '@alpacawork/contract/analysis';
-import { compareRunIds, type RunRecord } from '@alpacawork/contract/run';
+import { compareRunIds, runIdOf, type RunRecord } from '@alpacawork/contract/run';
 import { DECISION_CODES, settlesResult, type TaskBaseState, type TaskLog } from '@alpacawork/raw';
 import { decisionEntries } from '../control/recorded-verdicts.js';
 import { taskLogs } from '../control/task-history.js';
@@ -110,8 +110,10 @@ function readRuns(db: DatabaseSync, ids: string[]) {
     FROM requests q JOIN returns t ON t.request_id=q.id
     WHERE q.task_id IN (SELECT value FROM json_each(?)) AND t.outcome IN ('succeeded','needs_review')
       AND t.boundary_run_id IS NOT NULL`).iterate(JSON.stringify(ids))) {
+    const run = runIdOf(row.run);
+    if (run === null) continue;
     const task = String(row.task), results = returned.get(task) ?? [];
-    results.push({ run: String(row.run), at: Date.parse(String(row.at)) });
+    results.push({ run, at: Date.parse(String(row.at)) });
     returned.set(task, results);
   }
   return { tasks, returned };
@@ -129,7 +131,7 @@ function decidedTasks(db: DatabaseSync, ids: string[], from: string, before: str
   for (const row of db.prepare(`WITH decisions AS (SELECT task_id, subject_run_id FROM result_decisions WHERE ${where})
     SELECT d.task_id, json_extract(r.record,'$.agent') AS agent, json_extract(r.record,'$.launch.adapter') AS adapter,
       json_extract(r.record,'$.launch.values') AS launchValues
-    FROM decisions d JOIN runs r ON r.id=CAST(substr(d.subject_run_id,2) AS INTEGER) AND r.task_id=d.task_id`).iterate(...params)) {
+    FROM decisions d JOIN runs r ON r.id=d.subject_run_id AND r.task_id=d.task_id`).iterate(...params)) {
     const task = String(row.task_id);
     if (matching.has(task)) continue;
     const { modelId, effort } = launchModelAndEffort({ adapter: row.adapter as string, values: JSON.parse(String(row.launchValues)) });

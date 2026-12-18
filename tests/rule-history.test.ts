@@ -68,7 +68,7 @@ function seed(db: DatabaseSync) {
     const report = options.owner ? add(target, 'rule-report-' + id, reportAt, {
       kind: 'reported', runId, fromState: 'doing', toState: options.direct ? 'waiting' : 'done',
     }) : null;
-    if (!options.owner) returned.run('rule-return-' + id, requestId, runId, reportAt);
+    if (!options.owner) returned.run('rule-return-' + id, requestId, id, reportAt);
     if (options.direct)
       add(target, 'rule-accepted-' + id, verdictAt, { kind: 'review_approved', actor: human, fromState: 'waiting', toState: 'done' });
     if (taken) {
