@@ -11,6 +11,7 @@ export const BETWEEN = 8;
  * row over it (--coordinator-foot, the list).
  */
 const FOOT_LENGTHS = ["--coordinator-dock", "--coordinator-foot"];
+const VIEWPORT_FOOT = "--coordinator-viewport-foot";
 
 /**
  * What stands at the foot as the coordinator's input, of the two that take each other's place reshaped: its one line,
@@ -51,8 +52,8 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
   // The selected task or automation (phone only: changing it can change the foot's controls or ground).
   const selectedTask = useCurrentReader(reader => mode === "flow" ? null : reader.task ?? (reader.automation ? `automation:${reader.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
-  // A phone's open conversation stands `below` px over the screen's foot, clear of the input, with `room` above that.
-  const [footSize, setFootSize] = useState(() => ({ below: BETWEEN, room: innerHeight }));
+  // The sheet keeps the room taken by the input separately from the portion of the viewport covered beneath it.
+  const [footSize, setFootSize] = useState(() => ({ below: BETWEEN, offset: 0, room: innerHeight }));
   // Folded, the conversation sinks away (`sink`) before it is taken away; opened again meanwhile, it stays and rises.
   const [shown, setShown] = useState(expanded);
   if (expanded && !shown) setShown(true);
@@ -94,6 +95,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
   const placeViewport = useEffectEvent(() => {
     const element = card.current, root = document.documentElement.style;
     if (!element || own) {
+      element?.style.removeProperty(VIEWPORT_FOOT);
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
       for (const name of FOOT_LENGTHS) root.removeProperty(name);
@@ -134,19 +136,21 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const visible = viewport && !pinchZoomed(window) ? viewport : null;
     const top = Math.max(ceiling, visible?.offsetTop ?? 0);
     const bottom = visible ? Math.min(layoutHeight, visible.offsetTop + visible.height) : layoutHeight;
-    setLength(element.style, "--coordinator-viewport-foot", layoutHeight - bottom);
+    const offset = layoutHeight - bottom;
+    setLength(element.style, VIEWPORT_FOOT, offset);
     fitInput(Math.max(0, bottom - top));
     const surface = footSurface(element);
     shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
     const box = element.getBoundingClientRect();
     const inputBox = laidOutAcross(surface?.element ?? element);
-    const foot = Math.max(0, Math.round(layoutHeight - box.top));
-    const panelBottom = foot + BETWEEN;
-    const room = Math.max(0, layoutHeight - top - panelBottom);
-    setFootSize(was => was.below === panelBottom && was.room === room ? was : { below: panelBottom, room });
+    const inputHeight = Math.max(0, Math.round(bottom - box.top));
+    const below = inputHeight + BETWEEN;
+    const room = Math.max(0, bottom - top - below);
+    setFootSize(was => was.below === below && was.offset === offset && was.room === room ? was : { below, offset, room });
+    const foot = offset + inputHeight;
     // Reserve room at the phone sheet's resting height, so dragging it never restyles the page behind it.
     const sheet = panel.current;
-    const over = expanded ? panelBottom + (Number(sheet?.dataset.sheetRest) || 0) : 0;
+    const over = expanded ? offset + below + (Number(sheet?.dataset.sheetRest) || 0) : 0;
     setLength(root, "--coordinator-dock", Math.max(foot + (expanded ? 0 : noticeRoom), over));
     // The list keeps room only for what always stands at the foot, the input and the row over it: the open conversation
     // lies over the list, which stays as it is laid out under it.
@@ -229,10 +233,14 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [mode, own, shown, expanded, selectedTask, ceiling]);
-  useEffect(() => () => {
+  useEffect(() => {
     if (mode !== "viewport") return;
-    cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
-    for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
+    const element = card.current;
+    return () => {
+      element?.style.removeProperty(VIEWPORT_FOOT);
+      cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
+      for (const name of FOOT_LENGTHS) document.documentElement.style.removeProperty(name);
+    };
   }, [mode]);
   return { shown, footSize };
 }

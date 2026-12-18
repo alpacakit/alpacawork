@@ -36,10 +36,12 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   await expect(page.locator('aside[data-reader-mode] [data-reader-task-id]')).toHaveText(end.task!);
 });
 
-test('the phone composer stays in reach when only the visual viewport shrinks or pans', async ({ page, runtime }) => {
+test('the phone composer and saved sheet height follow a visual viewport change', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('alpacawork.coordinatorExtent', '422'));
   await open(page, runtime);
+  await openCoordinator(page);
   await writeCoordinator(page);
   const input = page.locator('[data-one-input]');
   const send = page.locator('[data-ask-send]');
@@ -47,6 +49,9 @@ test('the phone composer stays in reach when only the visual viewport shrinks or
   await settled(page);
   await expect(send).toBeEnabled();
   const original = (await send.boundingBox())!.y;
+  const sheet = page.locator('[data-coordinator-panel]');
+  const sheetHeight = async () => (await sheet.boundingBox())!.height;
+  const savedHeight = await sheetHeight();
   // The simulated keyboard takes 330px without changing the phone layout's height.
   const moveViewport = (offsetTop: number, height: number, event: 'scroll' | 'resize') =>
     page.evaluate(({ offsetTop, height, event }) => {
@@ -64,10 +69,15 @@ test('the phone composer stays in reach when only the visual viewport shrinks or
 
   await moveViewport(0, 514, 'resize');
   await expectAtFoot(330);
+  await expect.poll(sheetHeight).toBeCloseTo(savedHeight, 0);
   await moveViewport(75, 514, 'scroll');
   await expectAtFoot(255);
+  await sheet.getByRole('separator').press('ArrowUp');
+  const resized = savedHeight + 24;
+  await expect.poll(sheetHeight).toBeCloseTo(resized, 0);
   await moveViewport(0, 844, 'resize');
   await expectAtFoot(0);
+  await expect.poll(sheetHeight).toBeCloseTo(resized, 0);
   await expect(input).toHaveText('Keep this draft within reach');
 });
 
