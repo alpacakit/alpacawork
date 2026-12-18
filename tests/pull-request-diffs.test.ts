@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { validTaskFileName } from '@alpacawork/contract/inputs';
 import { RECOVERY_PROTOCOL, INITIAL_RESTORE_ID } from '@alpacawork/contract/recovery';
 import { parseReportDiff } from '@alpacawork/contract/report-diff';
 import { prepareParts } from '../apps/cli/test-dist/deliverables.js';
@@ -60,7 +61,7 @@ test('a GitHub pull request captures its three-dot diff as one .diff file part c
   const url = 'https://github.com/acme/app/pull/42/files?diff=split#diff-example', input: Record<string, unknown> = {};
   const prepared = await prepareParts('deliverable/add', { pr: [url] }, input);
   assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), ['pr', 'view', 'https://github.com/acme/app/pull/42', '--json', 'baseRefOid,headRefOid']);
-  assert.deepEqual(input.parts, [{ kind: 'file', role: 'whole', label: 'pr', path: 'acme_app-pull-42.diff' }]);
+  assert.deepEqual(input.parts, [{ kind: 'file', role: 'whole', label: 'pr', path: 'acme/app/pull-42.diff' }]);
   assert.equal(prepared.files.length, 1);
   const text = Buffer.from(prepared.files[0]!).toString('utf8'), diff = parseReportDiff(text)!;
   assert.equal(diff.source.url, url);
@@ -69,7 +70,7 @@ test('a GitHub pull request captures its three-dot diff as one .diff file part c
   assert.deepEqual(diff.files.map(file => file.path), ['changed.md']);
   assert.match(diff.patch, /pull request change/);
   assert.doesNotMatch(diff.patch, /main-only/);
-  assert.deepEqual(prepared.diffs, [{ command: url, path: 'acme_app-pull-42.diff', files: 1, added: 1, deleted: 0, omitted: 0 }]);
+  assert.deepEqual(prepared.diffs, [{ command: url, path: 'acme/app/pull-42.diff', files: 1, added: 1, deleted: 0, omitted: 0 }]);
 });
 
 test('the stored diff path comes from the pull request and a clash falls back to the link part', async t => {
@@ -81,17 +82,19 @@ test('the stored diff path comes from the pull request and a clash falls back to
   const prepared = await prepareParts('deliverable/add', { file: [manual + '=manual'], pr: [url + '=../preview'] }, input);
   assert.deepEqual(input.parts, [
     { kind: 'file', role: 'whole', path: 'pr.diff', label: 'manual' },
-    { kind: 'file', role: 'whole', label: '../preview', path: 'acme_app-pull-42.diff' },
+    { kind: 'file', role: 'whole', label: '../preview', path: 'acme/app/pull-42.diff' },
   ]);
   assert.equal(prepared.files.length, 2);
   assert.equal(Buffer.from(prepared.files[0]!).toString(), 'manual diff\n');
   assert.equal(parseReportDiff(Buffer.from(prepared.files[1]!).toString())?.source.url, url);
 
-  const conflict = join(root, 'acme_app-pull-42.diff'); writeFileSync(conflict, 'conflict\n');
+  const conflict = 'acme/app/pull-42.diff';
+  mkdirSync(join(root, 'acme/app'), { recursive: true });
+  writeFileSync(join(root, conflict), 'conflict\n');
   const blockedInput: Record<string, unknown> = {};
   const blocked = await prepareParts('deliverable/add', { file: [conflict + '=manual'], pr: [url] }, blockedInput);
   assert.deepEqual(blockedInput.parts, [
-    { kind: 'file', role: 'whole', path: 'acme_app-pull-42.diff', label: 'manual' },
+    { kind: 'file', role: 'whole', path: 'acme/app/pull-42.diff', label: 'manual' },
     { kind: 'pr', role: 'whole', label: 'pr', ref: url },
   ]);
   assert.equal(blocked.files.length, 1);
@@ -103,16 +106,16 @@ test('the stored diff path comes from the pull request and a clash falls back to
   const changedInput: Record<string, unknown> = {};
   const changed = await prepareParts('deliverable/add', { changeFile: [conflict + '=cut@pr:0,1,1,1'], pr: [url] }, changedInput);
   assert.deepEqual(changedInput.parts, [
-    { path: 'acme_app-pull-42.diff', label: 'cut', source: { label: 'pr', area: [0, 1, 1, 1] }, kind: 'file', role: 'change' },
-    { kind: 'file', role: 'whole', label: 'pr', path: 'acme_app-pull-42.diff' },
+    { path: 'acme/app/pull-42.diff', label: 'cut', source: { label: 'pr', area: [0, 1, 1, 1] }, kind: 'file', role: 'change' },
+    { kind: 'file', role: 'whole', label: 'pr', path: 'acme/app/pull-42.diff' },
   ]);
   assert.equal(changed.files.length, 2);
-  assert.ok('path' in changed.diffs[0]! && changed.diffs[0]!.path === 'acme_app-pull-42.diff');
+  assert.ok('path' in changed.diffs[0]! && changed.diffs[0]!.path === 'acme/app/pull-42.diff');
 
   const pairInput: Record<string, unknown> = {};
   const pair = await prepareParts('deliverable/add', { pr: [url, url + '=second'] }, pairInput);
   assert.deepEqual(pairInput.parts, [
-    { kind: 'file', role: 'whole', label: 'pr', path: 'acme_app-pull-42.diff' },
+    { kind: 'file', role: 'whole', label: 'pr', path: 'acme/app/pull-42.diff' },
     { kind: 'pr', role: 'whole', label: 'second', ref: url },
   ]);
   assert.equal(pair.files.length, 1);
@@ -122,12 +125,14 @@ test('the stored diff path comes from the pull request and a clash falls back to
 
   const splitInput: Record<string, unknown> = {};
   await prepareParts('deliverable/add', { pr: [
-    'https://github.com/a-b/c/pull/42=first', 'https://github.com/a/b-c/pull/42=second',
+    'https://github.com/fixture_octo/app/pull/42=first', 'https://github.com/fixture/octo_app/pull/42=second',
   ] }, splitInput);
   assert.deepEqual(splitInput.parts, [
-    { kind: 'file', role: 'whole', label: 'first', path: 'a-b_c-pull-42.diff' },
-    { kind: 'file', role: 'whole', label: 'second', path: 'a_b-c-pull-42.diff' },
+    { kind: 'file', role: 'whole', label: 'first', path: 'fixture_octo/app/pull-42.diff' },
+    { kind: 'file', role: 'whole', label: 'second', path: 'fixture/octo_app/pull-42.diff' },
   ]);
+  assert.equal(validTaskFileName('fixture_octo/app/pull-42.diff'), true);
+  assert.equal(validTaskFileName('fixture/octo_app/pull-42.diff'), true);
 });
 
 test('a pull request that cannot be captured keeps its link part and reports why', async t => {
@@ -216,10 +221,10 @@ test('the CLI add reply carries the diff summary or failure reason and uploads t
 
   const ok = await run(url + '=../preview');
   assert.equal(ok.code, 0, ok.stderr);
-  assert.deepEqual(requests[0]?.input.parts, [{ kind: 'file', role: 'whole', label: '../preview', path: 'acme_app-pull-42.diff' }]);
+  assert.deepEqual(requests[0]?.input.parts, [{ kind: 'file', role: 'whole', label: '../preview', path: 'acme/app/pull-42.diff' }]);
   assert.equal(requests[0]?.files.length, 1);
   assert.equal(parseReportDiff(requests[0]!.files[0]!.toString('utf8'))?.source.url, url);
-  assert.deepEqual(JSON.parse(ok.stdout).diffs, [{ command: url, path: 'acme_app-pull-42.diff', files: 1, added: 1, deleted: 0, omitted: 0 }]);
+  assert.deepEqual(JSON.parse(ok.stdout).diffs, [{ command: url, path: 'acme/app/pull-42.diff', files: 1, added: 1, deleted: 0, omitted: 0 }]);
 
   process.env.FAKE_GH_MODE = 'fail';
   const failed = await run(url);

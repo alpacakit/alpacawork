@@ -27,7 +27,7 @@ function githubPullRequest(value: string): GithubPullRequest | null {
     if (!match) return null;
     const owner = match[1]!, repo = match[2]!, number = match[3]!;
     return { canonical: `https://github.com/${owner}/${repo}/pull/${number}`, number,
-      path: `${safeName(owner)}_${safeName(repo)}-pull-${number}.diff` };
+      path: `${safeName(owner)}/${safeName(repo)}/pull-${number}.diff` };
   } catch { return null; }
 }
 
