@@ -27,10 +27,12 @@ const SAVE_IDLE_LIMIT_MS = 1000;
 const SAVE_DELAY_MS = 250;
 /** The pace of saves while changes keep coming: after a save, the next waits as long as this rate takes for what it
  * wrote, up to SAVE_PACE_LIMIT_MS. A run at work changes the index about every second, and the index is written whole
- * (often hundreds of kB), so a busy workspace saves every few seconds instead of every second; small saves keep the
- * plain delay. Leaving the tab still saves at once. */
-const SAVE_BYTES_PER_SECOND = 100_000;
-const SAVE_PACE_LIMIT_MS = 5000;
+ * (often hundreds of kB), so a busy workspace saves its index about every half minute instead of every second; small
+ * saves keep the plain delay. The checkpoint only speeds the next start (the server corrects it), and leaving the tab
+ * still saves at once, so a crash loses at most that half minute of it. A 460 kB index at the old 5 s pace wrote
+ * about 400 MB an hour to disk while the app sat open. */
+const SAVE_BYTES_PER_SECOND = 15_000;
+const SAVE_PACE_LIMIT_MS = 30_000;
 const READ_OPEN_LIMIT_MS = 1000;
 const READ_MAX_PENDING_REFUSALS = 1024;
 export const READ_MAX_PENDING_REFUSAL_BYTES = 8 * 1024 * 1024;

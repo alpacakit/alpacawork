@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * The browser's history has one writer and one order: every change of what the URL shows is an intent given
  * here (`navigate`), and only this module writes a step (`pushStep`, `replaceStep`), moves to one (`traverse`, `goBack`)
@@ -11,8 +13,7 @@
  *   when the reader shows another task by then; one naming where to go (a row, a reference, a link, a search, a setting)
  *   always applies.
  * - What it changes is a step of its own or written over the current one as the screen decides (`change`), unless the
- *   intent says which (`write`): a link pressed is always a step of its own, the reader's Back with nothing behind
- *   it always writes over the current one.
+ *   intent specifies how to write it (`write`).
  * - The move is there at the popstate that finds the browser on its entry (its key, by the Navigation API), whether
  *   the move's `finished` came before it or not; `finished` only says when the browser gave the move up. A popstate
  *   anywhere else is a person's own Back or Forward: where it went stands, the move and the intents waiting on it are
@@ -23,8 +24,10 @@
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
-type NavigationEntry = { key: string; url: string | null; index?: number };
-type Navigation = {
+type NavigationEntry = { key: string };
+type Navigation = EventTarget & {
+  canGoBack: boolean;
+  canGoForward: boolean;
   currentEntry: NavigationEntry | null;
   entries: () => NavigationEntry[];
   traverseTo: (key: string) => { finished: Promise<unknown> };
@@ -36,21 +39,27 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
-export const currentStepIndex = () => navigationApi()?.currentEntry?.index;
-
-/** The actual preceding browser entry, when the browser exposes it to this page. */
-export function previousStep() {
+function subscribeReach(notify: () => void) {
   const navigation = navigationApi();
-  const entries = navigation?.entries() ?? [];
-  const at = entries.findIndex(entry => entry.key === navigation?.currentEntry?.key);
-  return at > 0 ? entries[at - 1] : undefined;
+  navigation?.addEventListener("currententrychange", notify);
+  return () => navigation?.removeEventListener("currententrychange", notify);
+}
+
+const canGoBack = () => navigationApi()?.canGoBack ?? true;
+const canGoForward = () => navigationApi()?.canGoForward ?? true;
+
+/** The same-origin back and forward entries the browser exposes to this page. */
+export function useHistoryReach() {
+  const back = useSyncExternalStore(subscribeReach, canGoBack, canGoBack);
+  const forward = useSyncExternalStore(subscribeReach, canGoForward, canGoForward);
+  return { back, forward };
 }
 
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
   change: (run: () => void, write?: Write) => void;
-  /** Shows the URL where the browser is, with the place it left when the page itself moved it. */
-  show: (from?: URL) => void;
+  /** Shows the browser's URL, with the source when the person moved Back or Forward. */
+  show: (source?: "history") => void;
   /**
    * What the reader shows (its task, or the address it waits for): until the browser's move there is shown (its
    * popstate), still what it stood on.
@@ -72,7 +81,7 @@ export const showScreen = () => screen?.show();
 /** How an intent's change is written: a step of its own, or over the current step. */
 export type Write = "step" | "over";
 type Intent = { run: () => void; on?: string | null; write?: Write };
-type Move = { target: string; source: string | null; from: URL; landed?: () => void; failed?: () => void };
+type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
 let move: Move | null = null;
 const waiting: Intent[] = [];
@@ -108,13 +117,14 @@ function drain() {
 }
 
 const LOCAL_STEP = "alpacaworkLocalStep";
-type LocalStep = { id: string; from: string | null };
+type LocalStep = { id: string; from: string | null; value?: unknown };
 let localStep: LocalStep | null = null;
 let shownAddress: string | undefined;
 let closingLocalStep = false;
 const localStepListeners = new Set<() => void>();
 
 export const currentLocalStep = () => localStep?.id ?? null;
+export const currentLocalStepValue = () => localStep?.value;
 export function subscribeLocalStep(listener: () => void) {
   localStepListeners.add(listener);
   return () => { localStepListeners.delete(listener); };
@@ -129,10 +139,10 @@ function showLocalStep() {
 }
 
 /** An overlay held by the current page occupies one browser entry at the same address. */
-export function openLocalStep(show: (id: string) => void) {
+export function openLocalStep(show: (id: string) => void, value?: unknown) {
   navigate(() => {
     listen();
-    const step = { id: crypto.randomUUID(), from: currentStepKey() };
+    const step = { id: crypto.randomUUID(), from: currentStepKey(), value };
     pushStep({ ...history.state, [LOCAL_STEP]: step }, location.href);
     show(step.id);
   }, { bound: true });
@@ -163,8 +173,9 @@ export function replaceStep(state: unknown, url: string | URL) {
   history.replaceState(state, "", url);
   showLocalStep();
 }
-/** The browser's own Back, asked for by the page (the reader's Back to the place it left). */
+/** The browser's native traversal, requested by the page. */
 export function goBack() { history.back(); }
+export function goForward() { history.forward(); }
 
 /**
  * Goes to the step `key` as the page's own move (a surface closing), then `landed` applies there: what is open for a
@@ -174,7 +185,7 @@ export function goBack() { history.back(); }
 export function traverse(key: string, landed?: () => void, failed?: () => void) {
   const navigation = navigationApi();
   if (move || !navigation?.entries().some((entry) => entry.key === key)) { failed?.(); return; }
-  const current: Move = move = { target: key, source: currentStepKey(), from: new URL(location.href), landed, failed };
+  const current: Move = move = { target: key, source: currentStepKey(), landed, failed };
   listen();
   navigation.traverseTo(key).finished.catch(() => {
     // Given up. Moved on meanwhile, the popstate says where to (a person's own move); still here, `failed` applies.
@@ -187,7 +198,7 @@ export function traverse(key: string, landed?: () => void, failed?: () => void) 
 
 function arrive(done: Move, pageMoved: boolean) {
   move = null;
-  if (pageMoved) screen?.show(done.from);
+  if (pageMoved) screen?.show();
   // The move's own outcome first (a URL opened straight on the surface written without it), then the intents given
   // meanwhile, in turn.
   if (done.landed) apply({ run: done.landed });
@@ -206,7 +217,7 @@ let listening = false;
 function listen() {
   if (listening) return;
   listening = true;
-  shownAddress = location.href;
+  showLocalStep();
   addEventListener("popstate", () => {
     const previous = localStep;
     const sameAddress = shownAddress === location.href;
@@ -217,7 +228,7 @@ function listen() {
     move = null;
     waiting.length = 0;
     if (local) return;
-    screen?.show();
+    screen?.show("history");
     for (const listener of [...personMoves]) listener();
   });
 }

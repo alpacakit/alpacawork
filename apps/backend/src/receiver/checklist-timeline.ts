@@ -7,7 +7,8 @@ import {
   type TaskChecklistTimeline,
 } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { conversationChanges } from '@alpacawork/contract/run';
+import { runUsage, runUsageSource, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
+import { conversationChanges, isRunEnded } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runStepIndexOf, type ObservedSkillStep } from '../runs/run-steps.js';
 import type { TaskActor } from '@alpacawork/raw';
@@ -28,6 +29,14 @@ function listedRecords<K extends TaskRecordPart>(frame: PublishedFrame, id: stri
 function runActor(run: Pick<ReadRunRecord, 'role' | 'agent' | 'launch'>): ChecklistTimelineActor {
   const { modelId, effort } = launchModelAndEffort(run.launch);
   return { role: run.role === 'owner' ? 'owner' : 'member', agent: run.agent, modelId, effort };
+}
+
+/** Tokens a Run used, counted as History counts them; unfinished or unrecorded usage has no total. */
+function runTokens(run: ReadRunRecord): number | null {
+  if (!isRunEnded(run.state) || run.usage?.includesEarlier) return null;
+  const usage = runUsage(runUsageSource(run));
+  const tokens = usage ? runUsageTokens(usage) : null;
+  return tokens ? totalTokenCounters(tokens) : null;
 }
 
 function compactPreview(text: string): string {
@@ -128,6 +137,7 @@ export async function checklistTimeline(
       startedAt: run.started_at,
       endedAt: run.ended_at,
       resumes: run.resumes ?? null,
+      tokens: runTokens(run),
     };
     if (run.started_at) {
       entries.push({

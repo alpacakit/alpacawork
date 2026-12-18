@@ -119,7 +119,7 @@ try {
         // The list: loading, the other tasks, a section folded and opened, a scroll. Every round loads the start address: the
         // URL keeps the task the last round left open, and the list opens that task's section, under the other tasks.
         await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-open-other]').count() > 0);
-        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-open-other]')), async () => await page.locator('[data-inbox-back-inbox]').count() > 0);
+        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-open-other]')), async () => await page.locator('[data-inbox-task-list="other"]').count() > 0);
         const fold = page.locator('[data-inbox-section] button[aria-expanded]').first();
         await run(`fold-close-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
         await run(`fold-open-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');

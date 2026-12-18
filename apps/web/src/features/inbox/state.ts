@@ -1,14 +1,15 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
+import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, leaveSettingsFace, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { reopenDeskTab } from "./desk-tabs";
+import { openDeskTab, reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -18,7 +19,7 @@ export function expandMobileSheetIfNarrow() {
   }
 }
 
-export type InboxListMode = "inbox" | "other";
+
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
 /** Right-column sections in the order the user judges a task. */
 export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
@@ -30,8 +31,6 @@ function itemTab(ref: TabRef<ItemKind>): InboxTab {
 }
 
 type InboxState = {
-  listMode: InboxListMode;
-  setListMode: (next: InboxListMode) => void;
   /** Per task and right-column section, the signature last seen; closed sections whose signature moved on show the dot. */
   seen: Record<string, Partial<Record<InboxSectionKey, string>>>;
   markSeen: (task: string, section: InboxSectionKey, signature: string) => void;
@@ -47,8 +46,6 @@ type InboxState = {
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
-  listMode: "inbox",
-  setListMode: (listMode) => set({ listMode }),
   seen: {},
   markSeen: (task, section, signature) =>
     set((state) =>
@@ -75,7 +72,15 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
+export type OpenItemOptions = { maximize?: boolean };
+
+function openItem(
+  taskId: string | null | undefined,
+  tab: InboxTab,
+  source: { itemId: string; deliverableId: string } | null = null,
+  paneOverride?: ReaderPane,
+  options?: OpenItemOptions,
+) {
   const narrow = isNarrow();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
@@ -83,10 +88,37 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
-  const reader = useViewStore.getState();
-  if (taskId && !narrow && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
-  if (view) reader.setView(view, pane);
-  else reader.setReaderPane(pane);
+  const maximize = !!options?.maximize && !narrow;
+  const target = (view: ReturnType<typeof useViewStore.getState>) => {
+    const open = view.reader.open && !!view.selected;
+    const task = open ? view.selected : taskId;
+    // The desk needs its task open first when no task is open, or when ⤢ comes from another face.
+    return { task, open, openFirst: !narrow && (!open || (maximize && faceOf(view) !== "use")) && !!task };
+  };
+  const openingTask = target(useViewStore.getState()).openFirst;
+  navigate(() => {
+    const current = useViewStore.getState();
+    const { task: deskTask, open: currentOpen, openFirst } = target(current);
+    if (openFirst && deskTask) {
+      current.openTask(deskTask, { reader: true, pane, leaveFace: true });
+      if (view) current.setView(view, pane);
+    } else {
+      if (deskTask && !narrow && !maximize && current.reader.pane === pane && current.view === view) {
+        reopenDeskTab(deskTask, tab.id);
+      }
+      if (view) current.setView(view, pane);
+      else current.setReaderPane(pane);
+    }
+    if (maximize && deskTask) {
+      const deskTab = tabFromView(deskTask, pane, view);
+      if (deskTab) {
+        openDeskTab(deskTask, deskTab, {
+          maximize: true,
+          sameTask: currentOpen && faceOf(current) === "use",
+        });
+      }
+    }
+  }, { bound: !openingTask });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -107,8 +139,8 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
   reader.openTaskFile(taskId, path);
 }
 
-export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView) {
-  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options));
+export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView & OpenItemOptions) {
+  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
@@ -126,6 +158,11 @@ export function openInboxAutomationRun(taskId: string, automationId: string, run
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
+}
+
+export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
+  const task = storedReaderTask(useViewStore.getState()) ?? owner;
+  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
@@ -152,9 +189,12 @@ export function pickInboxTarget(target: InboxNavTarget) {
   leaveSettingsFace(() => {
     const view = useViewStore.getState();
     const narrow = isNarrow();
-    if (view.automations || view.analysis) view.showAutomations(null);
-    else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
-    useInboxStore.getState().setListMode("inbox");
+    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
+    navigate(() => {
+      const current = useViewStore.getState();
+      if (current.automations || current.analysis) current.showAutomations(null);
+      current.setList("inbox");
+    });
     foldConversation(narrow);
     document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
   });

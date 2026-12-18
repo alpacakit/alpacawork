@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { documentUrl } from '@alpacawork/contract/documents';
 import { platform } from '@alpacawork/core';
 import { isUiLocale } from '@alpacawork/core/ui-language';
 
@@ -49,6 +50,5 @@ export function openDesktopPreferences(file, systemLanguage, log) {
 }
 
 export function serverGuide(language) {
-  const directory = isUiLocale(language) && language !== 'en' ? language + '/' : '';
-  return 'https://github.com/alpacakit/alpacawork/blob/main/docs/' + directory + 'server.md';
+  return documentUrl(isUiLocale(language) ? language : 'en', 'server.md');
 }

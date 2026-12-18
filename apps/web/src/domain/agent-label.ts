@@ -76,6 +76,12 @@ export function visibleAgentNames(fullNames: readonly string[], known: readonly 
 export const runAgentLabel = (run: Pick<LiveRunDTO, "agent" | "modelId" | "effort">): string =>
   agentLabel(run.modelId, run.effort, run.agent);
 
+/** One Run's label drawn alone: the model keeps its identity, so a narrow place cuts the name and keeps the effort. */
+export function runModelLabel(run: { agent: string; modelId?: string | null; effort?: string | null }): ModelLabel {
+  const named = agentModelName(run.modelId ?? null, run.effort ?? null, run.agent);
+  return modelLabel(named.full, [named]);
+}
+
 export function placementAgentLabel(placement: LivePlacementDTO, people: PeopleIndex): string {
   const latest = people.runsByPlacement.get(placement.id)?.at(-1);
   return latest ? runAgentLabel(latest) : agentLabel(null, null, placement.profileKey, false);

@@ -1,4 +1,4 @@
-/** Desktop follows documents in history. On a phone, the resource panel takes one history step. */
+/** Desktop follows documents in history. Phone resource switches also use the browser history. */
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
@@ -32,7 +32,7 @@ for(const phone of [false,true])test(`a document link A -> B follows the ${phone
  fireEvent.click(await documentLink('work/b.md'));await flush();
  expect(viewed()).toBe('T1/work/b.md');
  await go(-1);await flush();
- expect(viewed()).toBe(phone ? null : 'T1/a.md');
+ expect(viewed()).toBe('T1/a.md');
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
  if (phone) {
@@ -73,7 +73,7 @@ test('closing a phone panel keeps that task’s tabs available to reopen', async
  try {
   await openPhoneDocuments();
   openFile('a.md');
-  fireEvent.click(document.querySelector('[data-phone-panel-back]')!);
+  fireEvent.click(document.querySelector('[data-phone-panel-close]')!);
   await waitFor(() => expect(viewed()).toBeNull());
   await open('T2');
   expect(document.querySelector('[data-phone-tabs-reopen]')).toBeNull();
@@ -89,7 +89,7 @@ test('control: cross-branch task link keeps the list scope over reload',async()=
  history.replaceState(null,'','/?project=P100');mount();await flush();await open('T2');await open('T4');const before=nav();cleanup();useViewStore.setState(useViewStore.getInitialState());mount();await flush();expect(nav()).toEqual(before);
 });
 
-test("the phone check detail opens one catalog over its sheet, from the check's own task's project", async () => {
+test("the phone check opens a catalog tab for the source task’s project", async () => {
   const mobile = narrowScreen(true);
   try {
     const served = tree({ tasks: [dto({ id: "T1", title: "Reader task" }), dto({ id: "P200", kind: "project", title: "Other" })] });
@@ -102,14 +102,18 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     })).find(view => view.task.id === "T2")!;
     const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
     const checklist = (text: string, project: string): TaskChecklistView => ({ summary, senders: {}, groups: [{ path: null, summary, items: [{
-      id: "C1", text, pass: "Pass", how: "self", path: null, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
-      source: { kind: "catalog", check: "K7", project, revision: 1, catalogRevision: 1 },
+      id: "C1", text, pass: "Pass", how: "self", path: "Screens", version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
+      source: { kind: "catalog", check: project === "P200" ? "K7" : "K1", project, revision: 1, catalogRevision: 1 },
     }] }] });
     const seedCheck = (task: string, text: string, project: string) => {
       queryClient.setQueryData(resources.history(root, task).queryKey, { pages: [{ events: [], nextBefore: null, live: null, checklist: "1:" }], pageParams: [null] });
       queryClient.setQueryData(turnResources.checklist(root, task, "1:").queryKey, { of: "1:", checklist: checklist(text, project) });
     };
     const listedProjects: string[] = [];
+    let releaseCheck!: () => void;
+    const checkRead = new Promise<void>(resolve => { releaseCheck = resolve; });
+    const check = { id: "K7", path: "Screens", project: "P200", text: "Old check", when: "When" };
+    const requestedChecks: Array<{ project: string | null; check: string | null }> = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
       const url = new URL(typeof input === "string" ? input : input instanceof Request ? input.url : String(input), location.origin);
       if (url.pathname.endsWith("/task/view")) {
@@ -119,7 +123,15 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
       if (url.pathname.endsWith("checklist/list")) {
         const project = url.searchParams.get("project")!;
         listedProjects.push(project);
-        return Response.json({ projects: [], folders: [{ path: "Screens", when: "When", project, count: 1 }], checks: [], splitSuggested: false });
+        const inFolder = url.searchParams.get("under") === check.path;
+        const checks = project === check.project && inFolder ? [check] : [];
+        const folders = project === check.project && !inFolder ? [{ path: check.path, when: check.when, project, count: 1 }] : [];
+        return Response.json({ projects: [], folders, checks, splitSuggested: false });
+      }
+      if (url.pathname.endsWith("/checklist/get")) {
+        requestedChecks.push({ project: url.searchParams.get("project"), check: url.searchParams.get("check") });
+        await checkRead;
+        return Response.json({ check: { ...check, pass: "Pass", how: "self", sourceTasks: ["T2"], revision: 1, catalogRevision: 1 } });
       }
       if (url.pathname.endsWith("deliverable/get")) {
         const task = url.searchParams.get("task")!;
@@ -142,67 +154,41 @@ test("the phone check detail opens one catalog over its sheet, from the check's 
     act(() => useViewStore.getState().openTask("T1", { reader: true }));
     act(() => useViewStore.getState().setReaderSummary(true));
     await flush();
-    // The overview gear still opens the catalog in the reader when no item panel stands over it.
-    const gear = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-catalog-open]"); expect(el).not.toBeNull(); return el!; });
-    fireEvent.click(gear);
-    await waitFor(() => expect(catalog()).not.toBeNull());
-    expect(catalog()!.closest("[data-viewer-dock-sheet]")).toBeNull();
-    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    fireEvent.click(catalog()!.querySelector("button")!);
-    await waitFor(() => expect(catalog()).toBeNull());
-
-    // An unlisted task's check takes its project from that task's own read, reading its detail the first time.
-    seedCheck("T2", "Old check", "P200");
-    act(() => useViewStore.getState().setView("checklist:T2/C1", "task"));
-    await waitFor(() => expect(document.querySelector("[data-phone-panel]")).not.toBeNull());
-    await waitFor(() => expect(document.querySelector("[data-check-stage]")).not.toBeNull());
-    const sourceBtn = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-source-btn]"); expect(el).not.toBeNull(); return el!; });
-    expect(document.querySelector("[data-check-meta-source]")?.textContent).toContain("This project");
-    fireEvent.click(sourceBtn);
-    await waitFor(() => expect(catalog()).not.toBeNull());
-    expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    await waitFor(() => expect(listedProjects.at(-1)).toBe("P200"));
-    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).not.toBeNull();
-    fireEvent.click(catalog()!.querySelector("button")!);
-    await waitFor(() => expect(catalog()).toBeNull());
-    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).toBeNull();
-
-    // The overview gear opens in the sheet too while another task's panel is open, for the gear's project.
-    const backgroundGear = await waitFor(() => {
+    const activeCatalog = '[data-phone-panel-tabs] [data-inbox-tab="check-catalog"][data-active]';
+    const gear = await waitFor(() => {
       const el = document.querySelector<HTMLButtonElement>("[data-phone-details] [data-check-catalog-open]");
       expect(el).not.toBeNull();
       return el!;
     });
-    fireEvent.click(backgroundGear);
-    await waitFor(() => expect(catalog()).not.toBeNull());
-    expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    await waitFor(() => expect(listedProjects.at(-1)).toBe("P100"));
-    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).not.toBeNull();
-    fireEvent.click(catalog()!.querySelector("button")!);
-    await waitFor(() => expect(catalog()).toBeNull());
-    expect(document.querySelector("[data-phone-tab]")?.closest("[inert]")).toBeNull();
+    fireEvent.click(gear);
+    await waitFor(() => expect(catalog()?.closest('[data-phone-panel="check-catalog"]')).toBeTruthy());
+    expect(document.querySelector(activeCatalog)).not.toBeNull();
+    expect(listedProjects.at(-1)).toBe("P100");
+    fireEvent.click(document.querySelector(activeCatalog + " [data-inbox-tab-close]")!);
+    await waitFor(() => expect(viewed()).toBeNull());
 
-    // A check the reader's own task owns draws one catalog in the sheet too, not a second one behind it.
-    act(() => useViewStore.getState().setView("checklist:T1/C1", "task"));
-    await waitFor(() => expect(document.querySelector("[data-check-stage]")?.textContent).toContain("Reader check"));
-    const ownSource = await waitFor(() => { const el = document.querySelector<HTMLButtonElement>("[data-check-source-btn]"); expect(el).not.toBeNull(); return el!; });
-    fireEvent.click(ownSource);
-    await waitFor(() => expect(catalog()).not.toBeNull());
-    expect(catalog()!.closest("[data-viewer-dock-sheet]")).not.toBeNull();
+    // An unlisted task's check takes its project from that task's own read.
+    seedCheck("T2", "Old check", "P200");
+    act(() => useViewStore.getState().setView("checklist:T2/C1", "task"));
+    const sourceBtn = await waitFor(() => {
+      const el = document.querySelector<HTMLButtonElement>("[data-check-source-btn]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(document.querySelector("[data-check-registration]")?.textContent).toBe("Other");
+    fireEvent.click(sourceBtn);
+    await waitFor(() => {
+      expect(listedProjects.at(-1)).toBe("P200");
+      expect(requestedChecks).toContainEqual({ project: "P200", check: "K7" });
+      expect(catalog()?.querySelector('[data-check="K7"]')).not.toBeNull();
+    });
+    await act(async () => { releaseCheck(); });
+    await waitFor(() => expect(catalog()?.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
+    expect(document.querySelector(activeCatalog)).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-
-    // Closing the panel keeps its frame for a moment; the catalog opens once, in the reader behind it.
-    fireEvent.click(catalog()!.querySelector("button")!);
-    await waitFor(() => expect(catalog()).toBeNull());
-    act(() => useViewStore.getState().setView(null));
-    const closingGear = document.querySelector<HTMLButtonElement>("[data-phone-details] [data-check-catalog-open]")!;
-    await act(async () => { fireEvent.click(closingGear); await new Promise(r => setTimeout(r, 0)); });
-    expect(document.querySelector("[data-viewer-dock-sheet]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    expect(catalog()!.closest("[data-viewer-dock-sheet]")).toBeNull();
-    fireEvent.click(catalog()!.querySelector("button")!);
-    await waitFor(() => expect(catalog()).toBeNull());
+    expect(document.querySelector('[data-phone-panel-tabs] [data-inbox-tab="checklist"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");
+    fireEvent.click(document.querySelector(activeCatalog + " [data-inbox-tab-close]")!);
+    await waitFor(() => expect(viewed()).toBe("checklist:T2/C1"));
+    expect(document.querySelector("[data-check-stage]")?.textContent).toContain("Old check");
   } finally { mobile.restore(); }
 });

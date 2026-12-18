@@ -12,6 +12,8 @@
     "compareFailed": "无法加载与第 {{n}} 版的比较",
     "production": "创建信息",
     "open": "打开",
+    "openInTab": "在标签页中打开",
+    "openMaximized": "最大化打开",
     "shownInTab": "已在标签页打开",
     "latest": "最新：第 {{n}} 版",
     "added": "第 {{n}} 版新增",
@@ -72,27 +74,23 @@
     "recommended": "推荐"
   },
   "checkCatalog": {
-    "back": "返回",
     "count_other": "{{count}} 项",
     "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
     "noMatch": "没有包含这些文字的检查。",
-    "open": "查找共用检查",
+    "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",
     "search": "按文字筛选",
-    "sources": "来源任务",
+    "sources": "登记来源任务",
     "title": "检查列表",
     "unread": "无法读取检查",
     "when": "适用场景",
-    "howHere": "在本项目中：{{how}}",
-    "howHereCommand": "在本项目中，用以下命令检查",
     "scopeAll": "全部",
     "scopeGlobal": "全局",
     "scopeProject": "项目",
     "registration": "登记范围",
     "noFilterMatch": "没有符合这些条件的检查。",
-    "scopeCurrent": "本项目 · {{project}}",
-    "scopeParent": "父项目 · {{project}}",
-    "scopeAncestor": "上级项目 · {{project}}"
+    "scopeParent": "{{project}}（父项目）",
+    "scopeAncestor": "{{project}}（上级项目）"
   },
   "delimited": {
     "empty": "此文件为空。",
@@ -316,8 +314,22 @@
     "waitedTip": "在等待此任务的任务"
   },
   "overview": {
+    "contextHelpLabel": "关于上下文",
+    "contextHelpLead": "AI 会将任务的目标、方针和当前进展自动整理在这里，即使更换其他 AI 或模型，或重新开启对话，也能顺畅衔接工作。",
+    "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
+    "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
+    "contextHelpOwnerBody": "每次发送请求时，都会一并传入当时的内容。",
+    "contextHelpOwnerTitle": "此任务的负责人 AI",
+    "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",
+    "projectContextHelpLead": "项目的目的与规则都整理在这里，其下所有任务的 AI 都能基于同一前提开展工作，无需每次重复说明。",
+    "projectContextHelpWhatBody": "“项目简介”与“项目准则”",
+    "projectContextHelpWhatTitle": "传入内容",
+    "projectContextHelpWhenBody": "每当 AI 开始工作时，都会传入当时的内容。",
+    "projectContextHelpWhenTitle": "传入时机",
+    "projectContextHelpWhoBody": "此项目及下级项目中所有任务的 AI（负责人与成员）",
+    "projectContextHelpWhoTitle": "接收对象",
     "updatedAt": "更新于 {{time}}"
   },
   "reader": {
@@ -326,6 +338,8 @@
   },
   "readerHeader": {
     "back": "返回",
+    "forward": "前进",
+    "navigation": "历史记录导航",
     "close": "关闭详情",
     "closeShort": "关闭",
     "insert": "将 {{id}} 添加到输入框",
@@ -525,33 +539,37 @@
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
-      "follows": "遵循全局检查 {{check}}",
+      "follows": "沿用全局检查 {{check}}",
       "heading": "检查清单",
       "how": {
         "review": "其他 AI 审查",
         "self": "执行 AI 自检",
         "test": "测试运行"
       },
-      "howHere": "在本项目中：{{how}}",
-      "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",
       "ng": "未通过 {{n}}",
       "noCommit": "提交未知",
+      "agent": "智能体",
+      "workTime": "工作时间",
+      "tokens": "令牌",
+      "working": "进行中",
+      "notRecorded": "未记录",
       "nth": "第 {{n}} 次检查：{{what}}",
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "reasonLabel": "不适用原因",
       "source": {
-        "catalog": "检查列表中的 {{check}}",
+        "catalog": "已登记的检查 {{check}}",
         "instruction": "你的指示",
         "migration": "之前的完成条件",
-        "none": "为本任务新建",
-        "policy": "项目准则"
+        "none": "为本任务创建",
+        "policy": "项目准则",
+        "registered": "已登记的检查"
       },
-      "sourceLabel": "来源",
+      "sourceLabel": "添加来源",
       "status": {
         "excluded": "不适用",
         "ng": "未通过",
@@ -613,6 +631,7 @@
         "tagNgNth": "第 {{n}} 次未通过",
         "tagRecheck": "重新确认",
         "turnLabel": "第 {{n}} 回合 · {{k}} 项",
+        "workingLabel": "第 {{n}} 回合的检查",
         "checksLabel_other": "检查 {{count}} 项",
         "currentTurn": "进行中",
         "goToHistory": "前往历史",
@@ -620,7 +639,8 @@
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"
       },
-      "taskOnly": "专用"
+      "taskOnly": "专用",
+      "taskOnlyBadge": "仅用于本任务"
     },
     "close": "关闭",
     "columns": {
@@ -878,6 +898,7 @@
     "you": "你"
   },
   "viewer": {
+    "collapsePanel": "折叠面板",
     "binary": "不是文本文件，无法打开",
     "cannotOpen": "此文件无法打开",
     "close": "关闭（Esc）",
@@ -909,10 +930,12 @@
       "lost": "语音识别中途停止",
       "noSpeech": "没有听到语音",
       "permission": "麦克风访问被阻止。请在浏览器设置中允许",
+      "permissionDesktop": "麦克风访问被阻止。请在系统设置中允许 alpacawork 使用麦克风",
       "refused": "无法启动语音输入。请检查语音设置",
       "tooLarge": "录音过长。请分成较短的几段",
       "unreachable": "无法连接语音识别",
-      "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用"
+      "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用",
+      "unsupportedDesktop": "无法使用语音输入。请连接到 HTTPS 地址后使用"
     },
     "hint": "语音输入（Alt+Shift+M） · 最长 60 秒",
     "start": "开始语音输入",

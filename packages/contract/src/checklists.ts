@@ -109,7 +109,9 @@ const catalogHistory = z.union([z.strictObject({ kind: z.enum(['promoted', 'foll
   original: confirmation.optional(), promoted: confirmation.optional() }),
 z.strictObject({ kind: z.literal('changed'), revision: version, at: z.iso.datetime({ offset: true }),
   previous: z.strictObject({ path: z.string(), ...confirmation.shape, ...storedDefinition }) })]);
-export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema, history: z.array(catalogHistory).optional() });
+export const checkGetResultSchema = z.strictObject({ check: catalogCheckSchema, history: z.array(catalogHistory).optional(),
+  // The row shown in the project list when a more specific registration supersedes the requested one.
+  replacement: catalogSummary.pick({ id: true, path: true }).optional() });
 const catalogSuggestion = catalogSummary.extend({ revision: version, pass: text, how });
 const promotionCandidate = z.strictObject({ id: checkIdSchema, project: taskIdSchema, projectName: z.string(),
   text: line, when: line, pass: text, how, revision: version });
@@ -222,6 +224,7 @@ export const checklistRunContextSchema = z.strictObject({
   startedAt: z.iso.datetime({ offset: true }).nullable(),
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   resumes: z.string().min(1).nullable(),
+  tokens: z.number().int().nonnegative().nullable(),
 });
 export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
 

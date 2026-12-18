@@ -34,9 +34,10 @@ const catalogLine = ({ id, path, text, when, project, global, howText, pass, aut
 const suggestionOf = (check: CatalogCheck) => ({ ...catalogLine(check), revision: check.revision, pass: check.pass, how: check.how });
 
 export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string; scope?: CheckListScope }) {
-  const scopes = catalogProjects(db, project), { folders, checks, revisions } = catalogView(db, scopes);
+  const scopes = catalogProjects(db, project), { folders, checks, revisions, registrations } = catalogView(db, scopes);
   const under = options.under ?? '', query = options.text === undefined ? undefined : foldSnippet(options.text);
-  const scoped = options.scope === undefined ? checks : checks.filter(check => checkListScopeOf(check.project) === options.scope);
+  const candidates = options.scope === 'global' ? [...registrations.values()] : checks;
+  const scoped = candidates.filter(check => options.scope === undefined || checkListScopeOf(check.project) === options.scope);
   const direct = scoped.filter(check => check.path === under);
   const underFolder = (path: string) => scoped.filter(check => check.path === path || check.path.startsWith(path + '/'));
   const listed = [...folders.values()].flatMap(folder => {
@@ -62,11 +63,15 @@ export function findChecks(db: DatabaseSync, project: string, ids: readonly stri
 }
 
 export function getCheck(db: DatabaseSync, project: string, id: string) {
-  const [check] = findChecks(db, project, [id]);
+  const { registrations, byId } = catalogView(db, catalogProjects(db, project));
+  const check = registrations.get(id);
+  if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
+  // Global registrations have their own list. Project registrations appear only when they are effective.
+  const effective = check.project === null ? undefined : byId(id);
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
-      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check!.id).flatMap(row => {
+      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check.id).flatMap(row => {
     const detail = JSON.parse(String(row.definition)), revision = Number(row.seq), at = String(row.at);
     if (row.kind === 'added' || row.kind === 'changed') {
       const replaced = previous;
@@ -75,10 +80,11 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
         path: replaced.path, text: replaced.text, when: replaced.when, pass: replaced.pass, how: replaced.how,
         ...(replaced.command !== undefined && { command: replaced.command }) } }] : [];
     }
-    return [{ kind: row.kind, revision, at, global: detail.global ?? check!.id,
+    return [{ kind: row.kind, revision, at, global: detail.global ?? check.id,
       ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
-  return { check, ...(history.length && { history }) };
+  return { check, ...(history.length && { history }),
+    ...(effective && effective.id !== id && { replacement: { id: effective.id, path: effective.path } }) };
 }
 
 export function validateCheckMethod(definition: { how: string; command?: string }): void {

@@ -176,8 +176,12 @@
 [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row][aria-pressed="true"] :is(time) {
   color: var(--inbox-ink-2);
 }
+/* The one inset for Files, Context and Stats: the reader's room on the desktop, the phone panel's 12px on a phone. */
 [data-inbox="columns"] [data-widget-page] {
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
+}
+[data-phone-panel] [data-widget-page] {
+  padding: var(--inbox-sp-2) var(--inbox-sp-3);
 }
 
 /* Stats and context — shared across desktop tabs and the phone sheet. */

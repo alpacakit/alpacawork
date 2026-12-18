@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
-import { updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdatePhase, type UpdateStatus } from "@alpacawork/contract";
+import { releaseTagUrl, updateOperationSchema, updateReviewSchema, updateStatusSchema, type UpdatePhase, type UpdateStatus } from "@alpacawork/contract";
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
@@ -302,7 +302,7 @@ export function continueUpdate(status: Extract<UpdatePhase, { kind: "attention" 
   }, "update continue", () => i18n.t("panels:update.continueFailed"));
 }
 
-export const releaseNotesUrl = (version: string) => `https://github.com/alpacakit/alpacawork/releases/tag/v${encodeURIComponent(version)}`;
+export const releaseNotesUrl = releaseTagUrl;
 
 const documentBuild = () => document.querySelector<HTMLMetaElement>(`meta[name="${WEB_BUILD_META}"]`)?.content || null;
 const completionNotices = new Map<string, DeviceValue<string>>();
