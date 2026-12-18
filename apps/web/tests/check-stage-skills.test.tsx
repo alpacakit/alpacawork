@@ -35,20 +35,29 @@ const item = (): Item => ({
   ],
 } as unknown as Item);
 
-const verdict = (seq: number, kind: "ok" | "ng", note: string) => ({
-  seq, kind, at: `2026-12-04T10:0${seq}:00Z`, run_id: "R1", note, subjects: [], evidence: [], addressedBy: [],
+const verdict = (seq: number, kind: "ok" | "ng", note: string, runId: string | null = "R1") => ({
+  seq, kind, at: `2026-12-04T10:0${seq}:00Z`, run_id: runId, note, subjects: [], evidence: [], addressedBy: [],
 });
-const history = ({ at, status = "ok", latest = 3 }: { at?: number; status?: "ok" | "ng" | "unchecked"; latest?: number | null } = {}) => ({
+const history = ({ at, status = "ok", latest = 3, runIds = {} }: {
+  at?: number; status?: "ok" | "ng" | "unchecked"; latest?: number | null; runIds?: { ng?: string | null; ok?: string | null };
+} = {}) => ({
   task: "T1", item: "C1", text: "Skill check",
-  verdicts: [verdict(2, "ng", "first note"), verdict(3, "ok", "second note")],
+  verdicts: [
+    verdict(2, "ng", "first note", runIds.ng === undefined ? "R1" : runIds.ng),
+    verdict(3, "ok", "second note", runIds.ok === undefined ? "R1" : runIds.ok),
+  ],
   now: { status: latest === null ? "unchecked" : "ok", verdict: latest },
   asOf: at === undefined ? null : { status, verdict: status === "ok" ? 3 : status === "ng" ? 2 : null },
 });
 
 const entry = (id: string, at: string, skills: string[], endedAt = at) => ({ kind: "skill_read" as const, id, at, endedAt, run: "R1",
   actor: { role: "owner" as const, agent: "claude" }, skills, timeSource: "reported" as const, state: "done" as const });
-const timeline = (): TaskChecklistTimeline => ({
-  task: "T1", item: "C1", runs: {},
+const runContext = (id: string, extra: Partial<TaskChecklistTimeline["runs"][string]> = {}): TaskChecklistTimeline["runs"][string] => ({
+  id, role: "owner", agent: "claude", modelId: "claude-opus-5-5", effort: "high",
+  startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:05:00Z", resumes: null, tokens: 1_200_000, ...extra,
+});
+const timeline = (runs: TaskChecklistTimeline["runs"] = {}): TaskChecklistTimeline => ({
+  task: "T1", item: "C1", runs,
   entries: [
     entry("before", "2026-12-04T10:02:00Z", ["alpacawork"]),
     entry("between", "2026-12-04T10:06:00Z", ["askmeclearly"]),
@@ -163,4 +172,87 @@ test("a catalog check whose task project is not known yet is not shown as an anc
   await waitFor(() => expect(stage.textContent).toContain("Pass condition text"));
   expect(stage.querySelector("[data-check-registration]")).toBeNull();
   expect(stage.textContent).not.toContain("上位プロジェクト");
+});
+
+const detailValue = (details: HTMLElement, label: string) =>
+  within(details).getByText(label).nextElementSibling as HTMLElement;
+
+test("the check stage shows the confirming AI, work time and tokens above the skills read and changes them with the verdict", async () => {
+  read.timeline.mockResolvedValue(timeline({
+    R1: runContext("R1"),
+    R2: runContext("R2", { modelId: "gpt-6.2-sol", effort: "medium",
+      startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:12:00Z", tokens: 350_000 }),
+  }));
+  read.history.mockResolvedValue(history({ runIds: { ng: "R2", ok: "R1" } }));
+  const client = new QueryClient();
+  const { container, rerender } = renderStage(undefined, item(), client);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
+
+  const checkedBy = within(details).getByText("確認した AI");
+  const workTime = within(details).getByText("作業時間");
+  const tokens = within(details).getByText("トークン");
+  const skills = within(details).getByText("AI が読んだスキル");
+  for (const label of [checkedBy, workTime, tokens])
+    expect(label.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const ai = detailValue(details, "確認した AI");
+  expect(ai.querySelector("[data-agent-name]")?.textContent).toBe("claude-opus-5-5");
+  expect(ai.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
+  expect(detailValue(details, "作業時間").textContent).toBe("5分");
+  expect(detailValue(details, "トークン").textContent).toBe("1.2M");
+
+  fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
+  const older = await within(stage).findByRole("button", { name: /1回目 NG/ });
+  fireEvent.click(older);
+  read.history.mockResolvedValueOnce(history({ at: 2, status: "ng", runIds: { ng: "R2", ok: "R1" } }));
+  rerender(<QueryClientProvider client={client}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
+  await waitFor(() => expect(detailValue(details, "確認した AI").querySelector("[data-agent-name]")?.textContent).toBe("gpt-6.2-sol"));
+  expect(detailValue(details, "確認した AI").querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
+  expect(detailValue(details, "作業時間").textContent).toBe("12分");
+  expect(detailValue(details, "トークン").textContent).toBe("350k");
+});
+
+test("a running confirming Run shows working time and tokens as working, and unrecorded tokens as not recorded", async () => {
+  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
+  read.history.mockResolvedValue(history());
+  const first = renderStage();
+  const stage = await waitFor(() => { const found = first.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(within(details).getByText("確認した AI")).toBeTruthy());
+  expect(detailValue(details, "作業時間").textContent).toBe("作業中");
+  expect(detailValue(details, "トークン").textContent).toBe("作業中");
+  first.unmount();
+
+  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1", { tokens: null }) }));
+  read.history.mockResolvedValue(history());
+  const second = renderStage();
+  const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details2 = within(stage2).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(within(details2).getByText("確認した AI")).toBeTruthy());
+  expect(detailValue(details2, "作業時間").textContent).toBe("5分");
+  expect(detailValue(details2, "トークン").textContent).toBe("記録なし");
+});
+
+test("a result with no confirming Run shows none of the Run rows", async () => {
+  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1") }));
+  read.history.mockResolvedValue(history({ runIds: { ng: null, ok: null } }));
+  const first = renderStage();
+  const stage = await waitFor(() => { const found = first.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
+  for (const label of ["確認した AI", "作業時間", "トークン"])
+    expect(within(details).queryByText(label)).toBeNull();
+  first.unmount();
+
+  read.history.mockResolvedValue(history({ runIds: { ng: "R9", ok: "R9" } }));
+  const second = renderStage();
+  const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details2 = within(stage2).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(within(details2).getByText("AI が読んだスキル")).toBeTruthy());
+  for (const label of ["確認した AI", "作業時間", "トークン"])
+    expect(within(details2).queryByText(label)).toBeNull();
 });

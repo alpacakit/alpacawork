@@ -660,7 +660,12 @@
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
       },
-      "taskOnly": "Task only"
+      "taskOnly": "Task only",
+      "checkedBy": "Checked by",
+      "workTime": "Work time",
+      "tokens": "Tokens",
+      "working": "Working",
+      "notRecorded": "Not recorded"
     },
     "close": "Close",
     "columns": {

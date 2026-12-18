@@ -635,7 +635,12 @@
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"
       },
-      "taskOnly": "专用"
+      "taskOnly": "专用",
+      "checkedBy": "检查的 AI",
+      "workTime": "工作时间",
+      "tokens": "令牌",
+      "working": "进行中",
+      "notRecorded": "未记录"
     },
     "close": "关闭",
     "columns": {

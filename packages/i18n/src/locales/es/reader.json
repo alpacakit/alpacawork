@@ -686,7 +686,12 @@
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
       },
-      "taskOnly": "Solo esta tarea"
+      "taskOnly": "Solo esta tarea",
+      "checkedBy": "Comprobado por",
+      "workTime": "Tiempo de trabajo",
+      "tokens": "Tokens",
+      "working": "En curso",
+      "notRecorded": "Sin registrar"
     },
     "close": "Cerrar",
     "columns": {

@@ -635,7 +635,12 @@
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"
       },
-      "taskOnly": "専用"
+      "taskOnly": "専用",
+      "checkedBy": "確認した AI",
+      "workTime": "作業時間",
+      "tokens": "トークン",
+      "working": "作業中",
+      "notRecorded": "記録なし"
     },
     "close": "閉じる",
     "columns": {
