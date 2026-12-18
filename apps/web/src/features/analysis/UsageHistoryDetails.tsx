@@ -13,6 +13,7 @@ import { useTasksView, useUsageBreakdown, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, inUnit, numberText, share, shareDelta, ticks, type Kind } from "./format";
 import { Figure } from "./OverviewParts";
+import { useAnalysisReadOptions } from "./live";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import { spanQuery, type ListPlace, type ListSet, type ListValue, type Span } from "./place";
 import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type DayList, type RowSay } from "./rows";
@@ -93,23 +94,13 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
 /** Launches by model or effort over the whole record under the applied filter, with the selected span's rows. */
 function useLaunchBreakdown(project: string | null, span: Span, bucket: Bucket, by: SeriesBy, filter: LaunchFilter) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({
-    ...resources.analysisView<UsageBreakdownView>(root, "usage", {
-      project, ...spanQuery(span), bucket, by, view: "history-breakdown", ...filterQuery(filter),
-    }),
+  const options = resources.analysisView<UsageBreakdownView>(root, "usage", {
+    project, ...spanQuery(span), bucket, by, view: "history-breakdown", ...filterQuery(filter),
   });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
 }
 
 /** Whole-record model and effort lists, read without a bucket only to name and colour launch groups and fill the filters. */
-function useLaunchChoices(project: string | null, by: SeriesBy) {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery({
-    ...resources.analysisView<UsageBreakdownView>(root, "usage", {
-      project, ...spanQuery({ period: "all" }), by, view: "breakdown",
-    }),
-  });
-}
-
 /**
  * Tokens, launches, run time and finished tasks for the selected span, with the span before and the whole record on the
  * same row, and their whole-record trend by day, week or month. Per-finished values show the tasks finished in each
@@ -124,8 +115,8 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const [launchBy, setLaunchBy] = useState<SeriesBy>("model");
   const [filter, setFilter] = useState<LaunchFilter>(NO_FILTER);
   const launches = useLaunchBreakdown(project, span, bucket, launchBy, filter);
-  const modelChoices = useLaunchChoices(project, "model");
-  const effortChoices = useLaunchChoices(project, "effort");
+  const modelChoices = useUsageBreakdown(project, { period: "all" }, null, "model");
+  const effortChoices = useUsageBreakdown(project, { period: "all" }, null, "effort");
   const set = useReadSet("usage-history", [usage, tasks, launches, modelChoices, effortChoices]);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />

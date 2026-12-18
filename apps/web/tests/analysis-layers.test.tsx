@@ -15,7 +15,7 @@ import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type Workspac
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
   AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useCheckDetail, useCoreLayer, useDrilldown,
-  useOperationsLayer, useProcessLayer, useReworkLayer,
+  useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView, useUnitList,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
@@ -427,6 +427,42 @@ test("a revision does not refetch a panel first opened at the new revision", asy
   await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
   expect(stub.asks.filter(ask => ask.view === "check")).toHaveLength(1);
   expect(stub.asks.filter(ask => ask.view === "core")).toHaveLength(2);
+});
+
+test("the open detail and task list refresh once while a closed detail stays idle", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const stub = stubAnalysisFetch();
+  const data = screenData();
+  const { client, store } = setup(data);
+  const span = { period: "7d" } as const;
+  function Detail() {
+    const read = useTasksView(null, span, "day", null);
+    return <output>{read.data ? "Detail ready" : "Detail loading"}</output>;
+  }
+  function List() {
+    const read = useUnitList(null, span, { set: "finished", value: null, group: null, member: null });
+    return <output>{read.data ? "List ready" : "List loading"}</output>;
+  }
+  const surface = (current: WorkspaceData, open: boolean) => <Surface client={client} store={store} data={current}>
+    {open && <><Detail /><Detail /></>}
+    <List />
+  </Surface>;
+  const view = render(surface(data, true));
+  await view.findByText("List ready");
+  expect(await view.findAllByText("Detail ready")).toHaveLength(2);
+  const counts = () => ["/analysis/tasks", "/analysis/list"].map(path => stub.asks.filter(ask => ask.path.endsWith(path)).length);
+  expect(counts()).toEqual([1, 1]);
+
+  const advance = async (revision: number, open: boolean) => {
+    const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
+    act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
+    view.rerender(surface({ ...data, info: { ...data.info, rev: data.info.rev + revision } }, open));
+    await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
+  };
+  await advance(1, true);
+  await waitFor(() => expect(counts()).toEqual([2, 2]));
+  await advance(2, false);
+  await waitFor(() => expect(counts()).toEqual([2, 3]));
 });
 
 test("a hidden tab does not refresh; becoming visible refreshes stale visible layers once and recovers a failed one", async () => {

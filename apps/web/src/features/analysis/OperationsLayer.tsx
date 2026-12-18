@@ -102,7 +102,7 @@ function DimensionTable({ dimensions, open }: { dimensions: Page; open: OpenMetr
       { text: percent(row.withoutCorrectionRate), open: choose(row.withoutCorrection, { ...accepted, facet: "withoutCorrection" }) },
       { text: format("plain", row.launches), open: choose(row.launches, launched) },
       { text: percent(row.failureRate), open: choose(row.failed, failure) },
-      { text: percent(row.measurementRate), open: choose(row.measured, { ...launched, facet: "measured" }) },
+      { text: percent(row.measurementRate) },
       { text: format("tokens", row.tokens), open: choose(row.tokens, { ...launched, facet: "measured" }) },
     ];
     return { key: row.key, label, cells };

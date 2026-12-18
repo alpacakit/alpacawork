@@ -5,7 +5,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
-import { daysBetween, decimalText, format, inUnit } from "./format";
+import { daysBetween, decimalText, duration, format, inUnit, percent } from "./format";
 import { Compare, ReadPart, useReadSet } from "./parts";
 import { Figure } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
@@ -17,6 +17,8 @@ const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: 
 const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
 
 const listCondition = (set: ListSet, value: ListValue | null): ListCondition => ({ set, value, group: null, member: null });
+const fraction = (part: number, total: number, display: (value: number) => string) => total === 0 ? "—"
+  : `${percent(part / total)} · ${display(part)} / ${display(total)}`;
 
 /**
  * Details of the tasks accepted or stopped in the selected span: the finished total with the whole-record comparison,
@@ -103,6 +105,7 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         <Figure label={t("time.review")} value={format("hours", time.review)} />
         <Figure label={t("time.answer")} value={format("hours", time.answer)} />
       </div>
+      <Figure label={t("details.laterRoundTime")} value={fraction(accepted.rounds.later.ms, totalTime, duration)} />
       {ever && ever.accepted.leadMedianMs !== null && <Figure label={t("details.allTimeMedian")}
         value={format("hours", ever.accepted.leadMedianMs)} open={open("accepted", "lead", record)} />}
     </section>
@@ -116,6 +119,10 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
           lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
             summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />
         <Compare kind={kind} value={accepted[key]} previous={acceptedBefore?.[key] ?? null} length={length} />
+        {key === "questions" && <>
+          <Figure label={t("details.answerMethod")} value={fraction(accepted.answerItems.choice, accepted.answerItems.total, value => format("plain", value))} />
+          <Figure label={t("details.passedWithoutQuestions")} value={fraction(accepted.passedNoQuestions, accepted.noQuestions, value => format("tasks", value))} />
+        </>}
       </section>;
     })}
   </div>;
@@ -177,6 +184,8 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
         const head = view.head, points = view.series?.points ?? [];
         if (head.firstDay === null || !points.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
         const dataBucket = view.series?.bucket ?? bucket;
+        const whole = { from: analysisRecordStart(head), to: head.today };
+        const ever = head.period.from === whole.from && head.period.to === whole.to ? null : view.ever?.accepted.deliverablePrs ?? null;
         const series: DetailSeries[] = [{
           label: t("details.prCount"), color: "bg-muted", total: view.accepted.value.deliverablePrs,
           values: points.map(point => point.accepted.deliverablePrs),
@@ -185,6 +194,10 @@ export function PullRequestDetails({ project, span, openList }: AnalysisDetailPr
         return <>
           <DetailTrend title={t("until.deliverablePrs")} head={head} bucket={dataBucket} bins={points}
             series={series} kind="prs" openList={openList} />
+          <Compare kind="prs" value={view.accepted.value.deliverablePrs} previous={view.accepted.previous?.deliverablePrs ?? null}
+            length={daysBetween(head.period.from, head.period.to)} />
+          {ever !== null && <Figure label={t("details.allTimePrs")} value={format("prs", ever)}
+            open={ever ? () => openList({ ...listCondition("accepted", "deliverablePrs"), days: whole }) : undefined} />}
           <p className="text-xs text-soft">{t("details.prTasksNote")}</p>
         </>;
       }}

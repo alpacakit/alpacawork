@@ -37,16 +37,14 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
         onOpen={value.withoutCorrectionRate.numerator ? choose("withoutCorrection") : undefined} />}
         note={<Figure label={metric("accepted")} value={accepted} open={value.accepted ? choose() : undefined} />}
         compare={rateDays(value.withoutCorrectionRate.value, previous?.withoutCorrectionRate.value ?? null)} />
-      <Lead name={metric("withoutChoiceOrCorrection")} value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big
-        onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
+      <Lead name={metric("withoutChoiceOrCorrection")} value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big />}
         note={<Figure label={metric("withoutQuestionsOneSubmission")} value={format("tasks", value.withoutQuestionsOneSubmission)}
           open={value.withoutQuestionsOneSubmission ? choose("withoutQuestionsOneSubmission") : undefined} />}
         compare={rateDays(value.withoutChoiceOrCorrectionRate.value, previous?.withoutChoiceOrCorrectionRate.value ?? null)} />
       <Lead name={t("overview.row.tokens")} value={<Value kind="tokens" value={value.tokens.total.perTask} big onOpen={value.accepted ? choose("tokens") : undefined} />}
         compare={value.tokens.total.perTask === null ? null : <Compare kind="tokens" value={value.tokens.total.perTask}
           previous={previous?.tokens.total.perTask ?? null} length={daily.length} better="down" />} />
-      <Lead name={metric("aiMs")} value={<Value kind="hours" value={value.time.aiMs.perTask} big
-        onOpen={value.accepted ? choose("aiMs") : undefined} />}
+      <Lead name={metric("aiMsAverage")} value={<Value kind="hours" value={value.time.aiMs.perTask} big />}
         compare={value.time.aiMs.perTask === null ? null : <Compare kind="hours" value={value.time.aiMs.perTask}
           previous={previous?.time.aiMs.perTask ?? null} length={daily.length} />} />
     </Leads>
@@ -72,17 +70,17 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
       lines={[{ name: rollingName, values: daily.map(point => point.rolling7.tokensPerTask.value) }]} />
     <MetricTrend name="time" head={head} daily={daily} open={open} selection={selection()} kind="hours" changes={marks}
       series={[
-        series("aiMs", colors.first, value.time.aiMs.total, point => point.time.aiMs.total),
+        { ...series("aiMs", colors.first, value.time.aiMs.total, point => point.time.aiMs.total), name: metric("aiMsTotal") },
         series("thisTaskWaitMs", colors.later, value.time.thisTaskWaitMs.total, point => point.time.thisTaskWaitMs.total),
       ]}
-      headline={<Figure label={metric("thisTaskWaitMs")} value={amount("hours", value.time.thisTaskWaitMs.perTask)} />}
+      headline={<Figure label={metric("thisTaskWaitAverage")} value={amount("hours", value.time.thisTaskWaitMs.perTask)} />}
       info={<>
         <Figure label={metric("awayWaitMs")} value={duration(value.time.awayWaitMs)} />
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
       </>}
       lines={[
-        { name: `${metric("aiMs")} · ${rollingName}`, values: daily.map(point => point.rolling7.aiMsPerTask.value), format: duration },
-        { name: `${metric("thisTaskWaitMs")} · ${rollingName}`, values: daily.map(point => point.rolling7.thisTaskWaitMsPerTask.value), format: duration, color: "var(--color-answered)" },
+        { name: `${metric("aiMsAverage")} · ${rollingName}`, values: daily.map(point => point.rolling7.aiMsPerTask.value), format: duration },
+        { name: `${metric("thisTaskWaitAverage")} · ${rollingName}`, values: daily.map(point => point.rolling7.thisTaskWaitMsPerTask.value), format: duration, color: "var(--color-answered)" },
       ]} />
     <AnalysisDisclosure name="taskHistory" {...details} />
   </>;

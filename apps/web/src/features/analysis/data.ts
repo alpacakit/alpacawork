@@ -9,7 +9,7 @@ import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
 import { filterQuery } from "./series";
 import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
-import { useAnalysisLayer, useAnalysisLiveReads } from "./live";
+import { useAnalysisLayer, useAnalysisReadOptions } from "./live";
 
 export { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer };
 export { AnalysisLiveProvider, useAnalysisLayer } from "./live";
@@ -21,28 +21,30 @@ export { AnalysisLiveProvider, useAnalysisLayer } from "./live";
  */
 const scope = (project: string | null, span: Span) => ({ project, ...spanQuery(span) });
 
-/**
- * The share card's task and usage totals, kept for offline reads by the analysis resources.
- */
+/** Historical views shared by the on-demand details and the share card. */
 export function useTasksView(project: string | null, span: Span, bucket: Bucket, by: Group | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisView<TasksView>(root, "tasks", { ...scope(project, span), bucket, by }), enabled });
+  const options = resources.analysisView<TasksView>(root, "tasks", { ...scope(project, span), bucket, by });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 
 export function useUsageView(project: string | null, span: Span, bucket: Bucket | null, by: Group | null, enabled = true, view: "history" | null = "history") {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisView<UsageView>(root, "usage", { ...scope(project, span), bucket, by, view }), enabled });
+  const options = resources.analysisView<UsageView>(root, "usage", { ...scope(project, span), bucket, by, view });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 
 /** The card starts these reads as soon as it opens, while its drawing code is still loading. */
 export function useCardReads(project: string | null, span: Span, card: CardSpan, bucket: Bucket) {
   const root = useWorkspaceInfo(info => info.root);
-  const face = answerOf(useQuery(coreOptions(root, project, span)));
+  const faceOptions = coreOptions(root, project, span);
+  const face = answerOf(useQuery({ ...faceOptions, ...useAnalysisReadOptions(faceOptions.queryKey) }));
   // A card ending in the past can use the first recorded day already held by the overview.
   const days = cardDays(card, face?.current ? face.data.head.firstDay : null);
   const cardPeriod = face?.current && days && "from" in days
     && days.from === face.data.head.period.from && days.to === face.data.head.period.to ? span : days ?? span;
-  const quality = useQuery({ ...coreOptions(root, project, cardPeriod), enabled: days !== null });
+  const qualityOptions = coreOptions(root, project, cardPeriod);
+  const quality = useQuery({ ...qualityOptions, ...useAnalysisReadOptions(qualityOptions.queryKey, days !== null) });
   const tasks = useTasksView(project, cardPeriod, bucket, null, days !== null);
   const usage = useUsageView(project, cardPeriod, null, "model", days !== null, null);
   return { face, quality, tasks, usage };
@@ -53,13 +55,15 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
  */
 export function useTasksBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisView<TasksBreakdownView>(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" }), enabled });
+  const options = resources.analysisView<TasksBreakdownView>(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 /** A breakdown alone, or with historical call trends when a chart requests buckets. */
 export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket | null, by: Group, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   const view = bucket && (by === "skill" || by === "tool" || by === "mcp") ? "history-breakdown" : "breakdown";
-  return useQuery({ ...resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view }), enabled });
+  const options = resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view });
+  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 
 export function useUnitList(project: string | null, span: Span, list: ListPlace | null) {
@@ -67,7 +71,8 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
   // A list opened from a chart's bin is for that bin's days; one opened from a number, for the span.
   const days = list?.days ? scope(project, list.days) : scope(project, span);
   const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, limit: String(LIST_PAGE) } : {};
-  return useInfiniteQuery({ ...resources.analysisList(root, input), enabled: !!list });
+  const options = resources.analysisList(root, input);
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!list) });
 }
 
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
@@ -127,8 +132,7 @@ export function useOperationsLayer(project: string | null, span: Span, scrollRoo
 export function useCheckDetail(project: string | null, span: Span, check: string | null) {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisCheck(root, { ...scope(project, span), check });
-  useAnalysisLiveReads("check", !!check, check ? [options.queryKey] : []);
-  return useInfiniteQuery({ ...options, enabled: !!check });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!check) });
 }
 
 /** The query parameters of a drill-down selection, normalized to its source. */
@@ -149,6 +153,5 @@ export function drilldownQuery(selection: DrilldownSelection): Record<string, st
 export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null) {
   const root = useWorkspaceInfo(info => info.root);
   const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection) } : {});
-  useAnalysisLiveReads("drilldown", !!selection, selection ? [options.queryKey] : []);
-  return useInfiniteQuery({ ...options, enabled: !!selection });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, !!selection) });
 }

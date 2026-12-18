@@ -6,21 +6,12 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import { FRESH_AFTER_MS } from "./today";
 
 /**
- * The four proximity layers of the integrated analysis screen, plus the two on-demand panels. A layer is fetched only
- * after it first comes near the viewport; only layers currently visible (or panels open) refetch when the workspace
- * revision moves. A layer that has scrolled out is left stale by `resources.ts` (`read.invalidate()`) and refreshed
- * when it comes back into view. While the tab is hidden no automatic refresh runs; becoming visible refreshes only the
- * stale or failed visible reads once.
+ * Proximity layers start fetching as they approach the viewport. Open details and panels register their own reads.
+ * Only visible reads refetch after a workspace revision. The read model leaves other results stale until they
+ * return to view. After a hidden tab becomes visible, recovery checks for stale or failed visible reads.
  */
-export const PROXIMITY_LAYERS = ["core", "rework", "process", "operations"] as const;
-export const PANEL_LAYERS = ["check", "drilldown"] as const;
-export type ProximityLayer = typeof PROXIMITY_LAYERS[number];
-export type PanelLayer = typeof PANEL_LAYERS[number];
-export type AnalysisLiveLayer = ProximityLayer | PanelLayer;
-
-type LayerState = { visible: boolean; keys: readonly QueryKey[] };
 type LiveController = {
-  register(layer: AnalysisLiveLayer, state: LayerState): () => void;
+  register(keys: readonly QueryKey[]): () => void;
   refreshVisible(): Promise<void>;
   scheduleRefresh(): void;
   pauseRefresh(): void;
@@ -28,15 +19,15 @@ type LiveController = {
 };
 
 const LiveContext = createContext<LiveController | null>(null);
+export const AnalysisReadVisibility = createContext(true);
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {
-  const layers = new Map<AnalysisLiveLayer, LayerState>();
+  const reads = new Set<readonly QueryKey[]>();
   const pending = new Set<string>();
   const cache = client.getQueryCache();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const visibleQueries = () => new Set([...layers.values()].filter(state => state.visible)
-    .flatMap(state => state.keys.flatMap(key => readQuery(client, key) ?? [])));
+  const visibleQueries = () => new Set([...reads].flatMap(keys => keys.flatMap(key => readQuery(client, key) ?? [])));
   const refresh = (query: NonNullable<ReturnType<typeof readQuery>>) => {
     if (hidden()) return;
     if (query.state.fetchStatus !== "idle") {
@@ -62,13 +53,13 @@ function createController(client: QueryClient): LiveController {
     scheduleRefresh() {
       if (!hidden() && timer === undefined) timer = setTimeout(() => void refreshVisible(), FRESH_AFTER_MS);
     },
-    register(layer, state) {
-      layers.set(layer, state);
-      if (state.visible && timer === undefined) for (const key of state.keys) {
+    register(keys) {
+      reads.add(keys);
+      if (timer === undefined) for (const key of keys) {
         const query = readQuery(client, key);
         if (query) refresh(query);
       }
-      return () => { if (layers.get(layer) === state) layers.delete(layer); };
+      return () => { reads.delete(keys); };
     },
     watchSettled() {
       let disposed = false;
@@ -113,7 +104,7 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
   return <LiveContext value={controller}>{children}</LiveContext>;
 }
 
-export function useAnalysisLive(): LiveController {
+function useAnalysisLive(): LiveController {
   const controller = useContext(LiveContext);
   if (!controller) throw new Error("AnalysisLiveProvider is required for analysis live reads");
   return controller;
@@ -123,7 +114,7 @@ export function useAnalysisLive(): LiveController {
  * Reads a range when its layer is near the viewport. Cached answers remain available when it leaves.
  * Revision refresh follows the actual viewport.
  */
-export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null, keys: readonly QueryKey[]) {
+export function useAnalysisLayer(layer: "core" | "rework" | "process" | "operations", root: HTMLElement | null, keys: readonly QueryKey[]) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [near, setNear] = useState(false);
@@ -147,17 +138,23 @@ export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null
     return () => observer.disconnect();
   }, [supported, node, root]);
   const canRead = layer === "core" || !supported || (!!root && (near || visible));
-  useAnalysisLiveReads(layer, canRead && visible, canRead ? keys : []);
+  useAnalysisLiveReads(canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
   return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
 }
 
-export function useAnalysisLiveReads(layer: AnalysisLiveLayer, visible: boolean, keys: readonly QueryKey[]) {
+function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
   const controller = useAnalysisLive();
   const keyRef = useRef(keys);
   keyRef.current = keys;
   const keyText = JSON.stringify(keys);
   useEffect(() => {
-    if (keyRef.current.length) return controller.register(layer, { visible, keys: keyRef.current });
-  }, [controller, layer, visible, keyText]);
+    if (visible) return controller.register(keyRef.current);
+  }, [controller, visible, keyText]);
+}
+
+export function useAnalysisReadOptions(key: QueryKey, enabled = true) {
+  const visible = useContext(AnalysisReadVisibility);
+  useAnalysisLiveReads(enabled && visible, [key]);
+  return { enabled, staleTime: "static" as const };
 }

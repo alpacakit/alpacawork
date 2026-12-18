@@ -47,7 +47,7 @@ function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
                 { text: format("plain", row.finished), open: row.finished ? show("finished", null) : undefined },
                 { text: format("plain", row.accepted), open: row.accepted ? show("accepted", null) : undefined },
                 { text: format("plain", row.passed), open: row.passed ? show("passed", null) : undefined },
-                { text: share(row.share), open: row.share === null ? undefined : show("accepted", null) },
+                { text: share(row.share) },
                 { text: row.leadMedianMs === null ? "—" : duration(row.leadMedianMs),
                   open: row.leadMedianMs === null ? undefined : show("accepted", "lead") },
                 { text: row.submitsPerAccepted === null ? "—" : decimalText(row.submitsPerAccepted, 2),

@@ -33,6 +33,9 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
         <Figure label={metric("withSubject")} value={format("times", checks.counts.withSubject)} />
         <Figure label={metric("subjectMissing")} value={format("times", checks.counts.withoutSubject)} />
         <Figure label={metric("excluded")} value={format("plain", checks.counts.excluded)} />
+        <Figure label={metric("excludedWithNg")} value={format("plain", checks.counts.excludedWithNg)} />
+        <Figure label={metric("checkAddedAfterAcceptance")} value={format("plain", checks.addedAfterAcceptance)} />
+        <Figure label={metric("checkAfterAcceptance")} value={format("times", checks.verdictsAfterAcceptance)} />
       </>} />
       <Figure label={metric("failed")} value={format("times", checks.counts.ng)} open={checks.counts.ng ? () => open(checkNg) : undefined} />
     </>}>
@@ -51,7 +54,14 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
       <More show={hasMore} pending={pending} next={more} />
     </Row>
     <Row left={<>
-      <BlockTitle name="revisions" />
+      <BlockTitle name="revisions" info={<>
+        <Figure label={metric("importedWithoutHistory")} value={format("plain", deliverables.importedWithoutHistory)} />
+        <Figure label={metric("importedTimingUnknown")} value={format("plain", deliverables.importedTimingUnknown)} />
+        <Figure label={metric("withoutVersions")} value={format("plain", deliverables.withoutVersions)} />
+        <Figure label={metric("revisionsAddedAfterAcceptance")} value={format("plain", deliverables.addedAfterAcceptance)} />
+        <Figure label={metric("versionsAfterAcceptance")} value={format("plain", deliverables.versionsAfterAcceptance)} />
+        <Figure label={metric("droppedBeforeAcceptance")} value={format("plain", deliverables.droppedBeforeAcceptance)} />
+      </>} />
       <Figure label={metric("measured")} value={format("tasks", deliverables.measured)} />
       <Figure label={metric("revisionRate")} value={percent(deliverables.revisionRate)} />
       <Figure label={metric("revisedAgainRate")} value={`${percent(deliverables.revisedAgainRate)} · ${deliverables.revisedAgainVersions}/${deliverables.addedVersions}`} />

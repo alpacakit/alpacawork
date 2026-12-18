@@ -16,6 +16,7 @@ import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
 import { listTitle } from "./lists";
+import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
 import { analysisSurfaces, type AnalysisPlace } from "./place";
 
@@ -113,7 +114,9 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
           keeps its width when they arrive taller than the window and bring the bar. */}
       <div key={top} ref={setLayerScroll} data-analysis-layer={top}
         className={cn("min-h-0 flex-1 overflow-auto px-6 narrow:px-4", cardOpen && "[scrollbar-gutter:stable]")}>
-        <LayerBody place={place} project={project} days={days} content={content} />
+        <AnalysisReadVisibility value={!reading}>
+          <LayerBody place={place} project={project} days={days} content={content} />
+        </AnalysisReadVisibility>
       </div>
   </>;
   // Under the reader the layers keep their place (and the list its scroll), out of sight and reach.

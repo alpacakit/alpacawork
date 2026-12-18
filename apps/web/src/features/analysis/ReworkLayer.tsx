@@ -34,6 +34,11 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
     <MetricTrend name="sendBacks" head={head} daily={daily} open={open} selection={{ source: "acceptance" }}
       headline={<Figure label={metric("sentBack")} value={`${sendBacks.all.tasks}/${sendBacks.accepted} · ${percent(sendBacks.accepted ? sendBacks.all.tasks / sendBacks.accepted : null)}`}
         open={sendBacks.all.tasks ? () => open({ source: "acceptance", facet: "sentBack" }) : undefined} />}
+      info={<>
+        {(["oneSubmission", "multipleSubmissions", "noSubmission", "noResubmission"] as const).map(bucket => <Figure key={bucket}
+          label={metric(bucket)} value={format("tasks", sendBacks.buckets[bucket].tasks)} />)}
+        <Figure label={metric("afterAcceptance")} value={format("times", sendBacks.afterAcceptance)} />
+      </>}
       series={[
         { name: metric("zero"), color: colors.good, total: sendBacks.frequency.zero.tasks,
           values: daily.map(point => point.accepted - point.sentBackOnce - point.sentBackMultiple), selection: sendBack("zero") },
@@ -50,6 +55,10 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
           <Figure label={metric("perTaskAverage")} value={tokens.perTask === null ? "—" : format("tokens", tokens.perTask)} />
           <Figure label={metric("extraTime")} value={duration(aiMs.total)} />
           <Figure label={metric("perTaskAverage")} value={aiMs.perTask === null ? "—" : duration(aiMs.perTask)} />
+          {facet === "multiple" && <>
+            <Figure label={metric("multipleTokenShare")} value={costShare(sendBacks.multipleTokenShare, value => format("tokens", value))} />
+            <Figure label={metric("multipleAiShare")} value={costShare(sendBacks.multipleAiShare, duration)} />
+          </>}
         </div>;
       })}
     </MetricTrend>
@@ -59,7 +68,13 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
     <MetricTrend name="questions" head={head} daily={daily} open={open} selection={{ source: "questions" }} kind="questions"
       headline={<Figure label={metric("responseMedian")} value={questions.response.medianMs === null ? "—" :
         `${duration(questions.response.medianMs)} · ${format("questions", questions.response.count)}`} />}
-      info={<p>{t("overview.noFirstViewed")}</p>}
+      info={<>
+        <p>{t("overview.noFirstViewed")}</p>
+        {(["direct", "relayed", "unknownSource", "accept", "choose"] as const).map(key => <Figure key={key}
+          label={t(`overview.questionCorrection.${key}`)} value={format("questions", questions.corrected[key])} />)}
+        <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? "—" :
+          `${duration(questions.response.within30MinutesMedianMs)} · ${format("questions", questions.response.within30Minutes)}`} />
+      </>}
       series={[
         { name: metric("answered"), color: colors.good, total: questions.normal + questions.corrected.questions,
           values: daily.map(point => point.questions.normal + point.questions.corrected.questions), selection: question("answered") },
@@ -76,12 +91,6 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
       ]}>
       <Figure label={metric("corrected")} value={format("questions", questions.corrected.questions)}
         open={questions.corrected.questions ? () => open(question("corrected")) : undefined} />
-      {questions.corrected.questions > 0 && <div className="ps-3">
-        {(["direct", "relayed", "unknownSource"] as const).map(route => <Figure key={route}
-          label={t(`overview.questionCorrection.${route}`)} value={format("questions", questions.corrected[route])} />)}
-      </div>}
-      <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? "—" :
-        `${duration(questions.response.within30MinutesMedianMs)} · ${format("questions", questions.response.within30Minutes)}`} />
       <Figure label={metric("matched")} value={`${percent(recommendations.identified.value)} · ${recommendations.identified.numerator}/${recommendations.identified.denominator}`}
         open={recommendations.identified.numerator ? () => open(recommendation("matched")) : undefined} />
       <Figure label={metric("all")} value={`${percent(recommendations.all.value)} · ${recommendations.all.numerator}/${recommendations.all.denominator}`}
@@ -91,3 +100,7 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
     </MetricTrend>
   </>;
 });
+
+function costShare(ratio: ReworkTasksView["sendBacks"]["multipleAiShare"], amount: (value: number) => string) {
+  return ratio.value === null ? "—" : `${percent(ratio.value)} · ${amount(ratio.numerator)} / ${amount(ratio.denominator)}`;
+}
