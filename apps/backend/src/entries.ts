@@ -1,11 +1,10 @@
-import { attachmentLimit } from './agents-settings.js';
+import { attachmentLimit, readAgentsSettings } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { ruleHistoryLine } from './analysis/rule-history.js';
 import { givesLaunchValues } from './control/action-reasons.js';
 import { initialPlacementValues } from './control/placement-launch-values.js';
 import { requestAiPlan } from './control/request-ai.js';
-import { readAgentsSettings } from './agents-settings.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
 import { readChecklist, writeChecklist, writeChecklistLink } from './control/checklist-commands.js';
 import { withCoordinatorTaskBudget } from './automations/automation-task-records.js';
