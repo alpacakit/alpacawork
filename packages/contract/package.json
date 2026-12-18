@@ -93,6 +93,14 @@
       "types": "./dist/desktop-workspace.d.ts",
       "default": "./dist/desktop-workspace.js"
     },
+    "./project": {
+      "types": "./dist/project.d.ts",
+      "default": "./dist/project.js"
+    },
+    "./documents": {
+      "types": "./dist/documents.d.ts",
+      "default": "./dist/documents.js"
+    },
     "./default-server": {
       "types": "./dist/default-server.d.ts",
       "default": "./dist/default-server.js"

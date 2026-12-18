@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs';
+import { PROJECT_META } from '@alpacawork/contract/project';
+
+const webManifest = JSON.parse(
+  readFileSync(new URL('../web/public/manifest.webmanifest', import.meta.url), 'utf8'),
+);
+const pwaIcon = webManifest.icons.find(item => item.sizes === '512x512' && item.purpose === 'any');
+if (!pwaIcon) throw new Error('Expected a 512x512 purpose="any" icon in apps/web/public/manifest.webmanifest');
+const appIconPath = `../web/public${pwaIcon.src}`;
+
+export default {
+  appId: 'com.alpacakit.alpacawork',
+  productName: PROJECT_META.name,
+  copyright: PROJECT_META.copyright,
+  icon: appIconPath,
+  directories: {
+    output: 'dist-packages',
+  },
+  files: [
+    'dist/**',
+    'src/**',
+  ],
+  npmRebuild: false,
+  publish: {
+    provider: 'github',
+    owner: PROJECT_META.repository.owner,
+    repo: PROJECT_META.repository.name,
+  },
+  artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+  linux: {
+    target: [
+      { target: 'deb', arch: ['x64'] },
+    ],
+    executableName: 'alpacawork-desktop',
+    syncDesktopName: true,
+    category: 'Development',
+    synopsis: 'Run AI agents from one chat, follow progress, and review results',
+    maintainer: PROJECT_META.author,
+    vendor: PROJECT_META.repository.owner,
+    desktop: {
+      entry: {
+        GenericName: 'AI Agent Manager',
+        Keywords: 'alpacawork;AI;agent;orchestration;tasks;Claude;Codex;',
+      },
+    },
+    extraResources: [
+      { from: 'installers/unix.sh', to: 'unix.sh' },
+      { from: appIconPath, to: 'icon.png' },
+    ],
+  },
+  deb: {
+    packageName: 'alpacawork-desktop',
+    packageCategory: 'devel',
+  },
+  mac: {
+    target: [
+      { target: 'zip', arch: ['arm64'] },
+    ],
+    category: 'public.app-category.developer-tools',
+    darkModeSupport: true,
+    identity: '-',
+    hardenedRuntime: false,
+    notarize: false,
+    extendInfo: {
+      CFBundleDevelopmentRegion: 'en',
+      NSAudioCaptureUsageDescription: null,
+      NSBluetoothAlwaysUsageDescription: null,
+      NSBluetoothPeripheralUsageDescription: null,
+      NSCameraUsageDescription: null,
+      NSMicrophoneUsageDescription: 'alpacawork uses the microphone for voice input.',
+    },
+    extraFiles: [
+      { from: 'build/macos-locales', to: 'Resources' },
+    ],
+    extraResources: [
+      { from: 'installers/unix.sh', to: 'unix.sh' },
+    ],
+  },
+  win: {
+    target: [
+      { target: 'nsis', arch: ['x64'] },
+    ],
+    executableName: PROJECT_META.name,
+    extraResources: [
+      { from: appIconPath, to: 'icon.png' },
+    ],
+  },
+  nsis: {
+    shortcutName: PROJECT_META.name,
+    uninstallDisplayName: PROJECT_META.name,
+    uninstallUrlInfoAbout: PROJECT_META.homepageUrl,
+    uninstallUrlHelp: PROJECT_META.issuesUrl,
+    uninstallUrlUpdateInfo: PROJECT_META.releasesUrl,
+  },
+};
