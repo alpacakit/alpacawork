@@ -193,3 +193,21 @@ test('Grok output that breaks after its finished turn does not send the request 
   assert.equal(end.outcome.state, 'failed');
   assert.equal(end.handoffSafe, undefined);
 });
+
+test('Grok tool completion without an ID still reaches handoff safety as used and unsettled', async t => {
+  const h = setup(t);
+  h.send('one', 'nameless-tool-end');
+  h.child.stdin.end();
+  const exit = { code: await h.exited, signal: null };
+  assert.notEqual(exit.code, 0);
+  writeFileSync(join(h.area, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  new OutputActivityReader(AGENT_RUNTIME_ADAPTERS.grok).poll(h.area);
+  const observed = AGENT_RUNTIME_ADAPTERS.grok.read({ mode: 'start', session: null, compaction: null }, h.area, exit);
+  assert.equal(observed.toolsUsed, true);
+  assert.equal(observed.toolsSettled, false);
+  for (const processCleanup of ['contained', 'uncontained'] as const) {
+    const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true, processCleanup });
+    assert.equal(end.outcome.state, 'failed');
+    assert.equal(end.handoffSafe, undefined, processCleanup);
+  }
+});

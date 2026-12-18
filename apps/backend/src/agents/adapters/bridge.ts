@@ -141,7 +141,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
-        if (!session || row.thread_id != null && row.thread_id !== session) return;
+        if (row.thread_id != null && (!session || row.thread_id !== session)) return;
         if (toolEvents === 'item' && (row.type === 'item.started' || row.type === 'item.completed')) {
           const item = object(row.item);
           if (!textItems.has(String(item.type)))
@@ -149,6 +149,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         }
         if (toolEvents === 'tool' && (row.type === 'tool.started' || row.type === 'tool.completed'))
           tools.observe([{ kind: row.type === 'tool.started' ? 'tool_start' : 'tool_end', id: row.id }]);
+        if (!session) return;
         if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
         if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; if (row.answered === true) turnCompleted = true;
           if (row.unsettled === true) unsettled = true; }

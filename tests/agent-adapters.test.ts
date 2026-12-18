@@ -10,12 +10,13 @@ import { AgentInputChannel } from '@alpacawork/backend/test-dist/runs/input.js';
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { MAX_LINE } from '@alpacawork/backend/test-dist/runs/readers/jsonl.js';
-import { RUN_FILES, RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
+import { RUN_FILES, RUN_RESULT_LIMIT, RUN_TOOL_ID_LIMIT } from '@alpacawork/contract/run';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';
 import { codexFailure, codexUsage } from '../apps/agent-cli/test-dist/codex.js';
+import { emitToolEnd, emitToolStart } from '../apps/agent-cli/test-dist/tool-activity.js';
 import { tokenUsage } from '../apps/agent-cli/test-dist/usage.js';
 import { recordedRun } from '@alpacawork/backend/test-dist/runs/run-view.js';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
@@ -182,6 +183,28 @@ test('tool completion events without a non-empty ID mark tools as used and unset
       const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true, processCleanup });
       assert.equal(end.availability?.cause, 'weekly_limit', `${name} (${processCleanup})`);
       assert.equal(end.handoffSafe, undefined, `${name} (${processCleanup})`);
+    }
+  }
+  for (const [label, emitInvalid] of [
+    ['missing start id', (emit: (event: unknown) => void) => emitToolStart({ emit }, 'mcp_tool_call', undefined, 'bash', {})],
+    ['empty end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', '', 'bash', 'ok', false)],
+    ['oversized end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', 'x'.repeat(RUN_TOOL_ID_LIMIT + 1), 'bash', 'ok', false)],
+  ] as const) {
+    const emitted: unknown[] = [];
+    emitInvalid((...events: unknown[]) => emitted.push(...events));
+    assert.equal(emitted.length, 1, label);
+    for (const id of ['grok', 'pi', 'copilot'] as const) {
+      f.stream({ type: 'thread.started', thread_id: 'session' }, ...emitted,
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } });
+      const observed = adapters[id].read(resume, f.folder, failed);
+      assert.equal(observed.toolsUsed, true, `${id} ${label}`);
+      assert.equal(observed.toolsSettled, false, `${id} ${label}`);
+      assert.equal(adapters[id].activity(emitted[0], '2026-01-01T00:00:00Z').length, 0, `${id} display ignores ${label}`);
+      for (const processCleanup of ['contained', 'uncontained'] as const) {
+        const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true, processCleanup });
+        assert.equal(end.availability?.cause, 'weekly_limit', `${id} ${label} (${processCleanup})`);
+        assert.equal(end.handoffSafe, undefined, `${id} ${label} (${processCleanup})`);
+      }
     }
   }
 });
