@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type ChecklistRunContext, type TaskChecklistView } from "@alpacawork/contract";
-import { isRunEnded } from "@alpacawork/contract/run";
 import { Button } from "@/components/ui/button";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { Icon } from "@/components/ui/icon";
@@ -11,8 +10,8 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
-import { useReaderPeople, useWorkspaceInfo } from "@/data/queries";
-import { turnResources, useKeptUp } from "@/data/turns";
+import { useWorkspaceInfo } from "@/data/queries";
+import { turnResources } from "@/data/turns";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
@@ -94,12 +93,6 @@ export function CheckStage({
     [verdicts],
   );
 
-  const timelineRead = useChecklistTimeline(target.task, checklistItem, true);
-  const skillNamesBySeq = useMemo(
-    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
-    [checklistItem, timelineRead.data],
-  );
-
   // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
   // the opened point (now when none), and says so whenever that is not the item now.
   const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
@@ -115,18 +108,16 @@ export function CheckStage({
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
   // A verdict's confirmed skills and confirming Run belong to the point on screen, never to the last read left as a placeholder.
-  const activeSkills = !switching && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
   const activeRunId = activeEntry?.verdict.run_id ?? null;
+  const timelineRead = useChecklistTimeline(target.task, checklistItem, true, activeRunId);
+  const skillNamesBySeq = useMemo(
+    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
+    [checklistItem, timelineRead.data],
+  );
+  const activeSkills = !switching && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
   const activeRun = !switching && !timelineRead.isError && activeRunId
     ? timelineRead.data?.runs[activeRunId] ?? null
     : null;
-  // The timeline is read again only when the checklist changes. While it shows the Run at work, each move of that Run
-  // in the people index away from at work (ended, or not listed) reads it once more for its time and tokens; the Run's
-  // ID is part of the move, so a later Run's end is read too.
-  const people = useReaderPeople(target.task);
-  const liveRun = activeRunId ? people.runs.get(activeRunId) : undefined;
-  const livePhase = !liveRun ? "unlisted" : isRunEnded(liveRun.state) ? "ended" : "working";
-  useKeptUp(timelineRead, `${activeRunId}:working`, `${activeRunId}:${livePhase}`, activeRun?.endedAt === null);
 
   useEffect(() => {
     setSelectedSubjectIdx(0);

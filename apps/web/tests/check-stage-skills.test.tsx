@@ -5,8 +5,8 @@ import { startI18n } from "@alpacawork/i18n";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
 import { useConnection } from "@/data/connection";
 
-const read = vi.hoisted(() => ({ timeline: vi.fn(), history: vi.fn(), people: vi.fn(() => ({ runs: new Map() })) }));
-vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root", useReaderPeople: () => read.people() }));
+const read = vi.hoisted(() => ({ timeline: vi.fn(), history: vi.fn() }));
+vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
 vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnResources: {
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task], queryFn: async () => ({ of: last, checklist: null }) }),
   checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
@@ -26,8 +26,6 @@ afterEach(() => {
   cleanup();
   read.history.mockReset();
   read.timeline.mockReset();
-  read.people.mockReset();
-  read.people.mockReturnValue({ runs: new Map() });
   useConnection.setState({ offline: true });
 });
 
@@ -269,86 +267,30 @@ test("a result with no confirming Run shows none of the Run rows", async () => {
     expect(within(details2).queryByText(label)).toBeNull();
 });
 
-test("the check stage reads the timeline again when the confirming Run ends", async () => {
-  useConnection.setState({ offline: false });
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));
-  read.history.mockResolvedValue(history());
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "running", endedAt: null }]]) });
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(undefined, item(), client);
-  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
-  await waitFor(() => expect(within(details).getByText("エージェント")).toBeTruthy());
-  expect(detailValue(details, "作業時間").textContent).toBe("作業中");
-  expect(detailValue(details, "トークン").textContent).toBe("作業中");
-  expect(read.timeline).toHaveBeenCalledTimes(1);
+test("while the confirming Run is at work the check stage reads the timeline again until the Run has ended", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
+    read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
+    read.timeline.mockResolvedValue(timeline({ R1: runContext("R1") }));
+    read.history.mockResolvedValue(history());
+    const { container } = renderStage();
+    const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+    const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+    await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("作業中"));
 
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "succeeded", endedAt: "2026-12-04T10:05:00Z" }]]) });
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(read.timeline).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
-  expect(detailValue(details, "トークン").textContent).toBe("1.2M");
-  expect(read.timeline).toHaveBeenCalledTimes(2);
-});
+    await vi.advanceTimersByTimeAsync(30_000);
+    await waitFor(() => expect(read.timeline).toHaveBeenCalledTimes(2));
+    expect(detailValue(details, "トークン").textContent).toBe("作業中");
+    await vi.advanceTimersByTimeAsync(30_000);
+    await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
+    expect(detailValue(details, "トークン").textContent).toBe("1.2M");
 
-test("the check stage reads the timeline again when the confirming Run leaves the people index", async () => {
-  useConnection.setState({ offline: false });
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));
-  read.history.mockResolvedValue(history());
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "running", endedAt: null }]]) });
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(undefined, item(), client);
-  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
-  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("作業中"));
-
-  read.people.mockReturnValue({ runs: new Map([["R2", { id: "R2", state: "running", endedAt: null }]]) });
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
-  expect(detailValue(details, "トークン").textContent).toBe("1.2M");
-});
-
-test("the check stage reads the timeline again when a later verdict's Run ends while the check stays open", async () => {
-  useConnection.setState({ offline: false });
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));
-  read.history.mockResolvedValue(history());
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "running", endedAt: null }]]) });
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(undefined, item(), client);
-  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
-  const details = () => within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
-  await waitFor(() => expect(detailValue(details(), "作業時間").textContent).toBe("作業中"));
-  const show = (checked: Item) => rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={checked} />
-  </QueryClientProvider>);
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "succeeded", endedAt: "2026-12-04T10:05:00Z" }]]) });
-  show(item());
-  await waitFor(() => expect(detailValue(details(), "作業時間").textContent).toBe("5分"));
-
-  const later = item();
-  later.events = [...later.events, { ...later.events[2]!, seq: 4, run: "R2", at: "2026-12-04T10:09:00Z" }];
-  const laterHistory = history();
-  laterHistory.verdicts.push(verdict(4, "ok", "third note", "R2"));
-  laterHistory.now = { status: "ok", verdict: 4 };
-  read.history.mockResolvedValue(laterHistory);
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1"), R2: runContext("R2", { endedAt: null, tokens: null }) }));
-  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1"), R2: runContext("R2", { endedAt: "2026-12-04T10:04:00Z", tokens: 18_000 }) }));
-  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "succeeded", endedAt: "2026-12-04T10:05:00Z" }], ["R2", { id: "R2", state: "running", endedAt: null }]]) });
-  show(later);
-  await client.invalidateQueries({ queryKey: ["deliverable-history"] });
-  await waitFor(() => expect(detailValue(details(), "トークン").textContent).toBe("作業中"));
-
-  read.people.mockReturnValue({ runs: new Map([["R2", { id: "R2", state: "succeeded", endedAt: "2026-12-04T10:04:00Z" }]]) });
-  show(later);
-  await waitFor(() => expect(detailValue(details(), "作業時間").textContent).toBe("4分"));
-  expect(detailValue(details(), "トークン").textContent).toBe("18k");
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(read.timeline).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("the check stage says when the confirming Run's timeline could not be read and offers retry", async () => {
