@@ -7,9 +7,9 @@ import { closeView } from "@/state/history-step";
 
 /** The desktop viewer's frame, shared by everything read in it. The reader sets its available width. */
 export function ViewerPanel({ kind, label, children }: {
-  kind: "file" | "diff"; label: string; children: ReactNode;
+  kind: "file" | "diff" | "check-catalog"; label: string; children: ReactNode;
 }) {
-  // Menus and the catalog can stand over this panel.
+  // Menus can stand over this panel.
   useEscapeLayer(true, ESCAPE_LAYER.dialog - 1, closeView);
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => {

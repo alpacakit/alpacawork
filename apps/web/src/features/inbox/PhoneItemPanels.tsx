@@ -4,8 +4,6 @@ import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { shownInReader, useViewStore } from "@/state/view-store";
@@ -102,11 +100,9 @@ export function PhoneItemPanels({ data, tab, checklist }: {
     });
   }
 
-  const catalogOpen = useCheckCatalog(state => !!tab && !!state.place);
-  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}
-    overlay={<CheckCatalogLayer />}>
+  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
     {tab ? <>
-      <header data-viewer-dock-grip inert={catalogOpen || undefined}>
+      <header data-viewer-dock-grip>
         <span aria-hidden="true" />
         <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
         <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.collapsePanel")}
@@ -114,14 +110,13 @@ export function PhoneItemPanels({ data, tab, checklist }: {
           <Icon name="down" />
         </Button>
       </header>
-      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}
-        inert={catalogOpen || undefined}>
+      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
           <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByTab={sources}
             onShowSource={(id, next) => setSources((current) => ({ ...current, [id]: next }))} />
         </ViewerReadingScope>
       </div>
-      <div data-phone-panel-footer inert={catalogOpen || undefined}>
+      <div data-phone-panel-footer>
         <div data-phone-tab-rail>
           <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
           <div ref={bar} data-phone-panel-tabs

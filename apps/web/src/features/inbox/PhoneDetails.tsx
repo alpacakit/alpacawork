@@ -41,7 +41,6 @@ export function usePhoneReaderInline(): ReaderInline {
     place,
     pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
-    itemOpen: !!panel,
     foldFlow: detailsOpen ? foldFlow : undefined,
     render: (task, _pane, reading) => (
       <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}

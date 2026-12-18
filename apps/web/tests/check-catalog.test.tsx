@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const folder = (under: string) => ({ projects: [], splitSuggested: false,
@@ -9,18 +9,27 @@ const folder = (under: string) => ({ projects: [], splitSuggested: false,
     : under === "Screens" ? [{ id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" }] : [] });
 vi.mock("@/data/checks", () => ({
   useCheckFolder: (_project: string, under: string) => ({ data: folder(under) }),
-  useCatalogCheck: (_project: string, check: string, enabled: boolean) => ({ data: enabled ? { check: { id: check, project: "P1",
-    path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
-    how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 } } : undefined }),
+  useCatalogCheck: (_project: string, check: string, enabled: boolean) => {
+    if (!enabled) return {};
+    if (check === "K8") return { isError: true, error: new Error("Check read failed"), refetch: vi.fn() };
+    return { data: {
+      check: { id: check, project: "P1", path: check === "K6" ? "Screens" : "Screens/Phone",
+        text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
+        how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 },
+      ...(check === "K6" && { replacement: { id: "K7", path: "Screens/Phone" } }),
+    } };
+  },
 }));
-vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+vi.mock("@/data/queries", async original => ({
+  ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root", useReferenceTask: () => ({}),
+}));
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { tabFromView } from "@/features/inbox/tab-kinds";
 import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
-import { openCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 
-afterEach(() => { cleanup(); history.replaceState(null, "", "/"); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); useViewStore.setState({ view: null }); });
 const words = ((key: string) => key) as never;
 
 test("the task's checklist opens the list of checks from its heading, and at a check from an item taken from it", async () => {
@@ -40,24 +49,45 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   });
   expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
   catalogButton.click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
+  expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({ kind: "check-catalog" });
+  useViewStore.setState({ view: "checklist:T9" });
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();
   const link = await waitFor(() => {
-    const found = [...container.querySelectorAll("button")].find(each => each.textContent === "turns.checklist.source.catalog");
-    if (!found) throw new Error(container.innerHTML);
-    return found;
+    const found = container.querySelector<HTMLButtonElement>("[data-check-source-btn]");
+    expect(found).not.toBeNull();
+    return found!;
   });
+  expect(link.textContent).toBe("K7");
   link.click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" });
+  expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({
+    kind: "check-catalog", check: "K7", path: "Screens/Phone", scope: "project",
+  });
 });
 
-test("the list opens at a check with the folders on its way, and Escape is the task again", async () => {
-  act(() => openCheckCatalog({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" }));
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
+test.each([
+  { check: "K7", path: "Screens/Phone" },
+  { check: "K6", path: "Screens" },
+])("the list opens and focuses the visible row for $check", async view => {
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ ...view, scope: "project" }} />
+  </QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
-  fireEvent.keyDown(document, { key: "Escape" });
-  await waitFor(() => expect(useCheckCatalog.getState().place).toBeNull());
+  expect(document.activeElement).toBe(container.querySelector('[data-check="K7"] button'));
+});
+
+test("a failed check read leaves the catalog available at its folder", async () => {
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ check: "K8", path: "Screens", scope: "project" }} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-check-catalog] [data-read-failure]")).not.toBeNull());
+  const row = await waitFor(() => {
+    const button = container.querySelector<HTMLButtonElement>('[data-check="K5"] button');
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  row.click();
+  await waitFor(() => expect(container.querySelector('[data-check="K5"] [data-check-detail]')).not.toBeNull());
 });

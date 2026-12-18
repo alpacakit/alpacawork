@@ -75,23 +75,20 @@
     "count_other": "{{count}} 项",
     "empty": "还没有。同一项检查在两个任务中都需要时，AI 会登记它。",
     "noMatch": "没有包含这些文字的检查。",
-    "open": "查找共用检查",
+    "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",
     "search": "按文字筛选",
-    "sources": "来源任务",
+    "sources": "登记来源任务",
     "title": "检查列表",
     "unread": "无法读取检查",
     "when": "适用场景",
-    "howHere": "在本项目中：{{how}}",
-    "howHereCommand": "在本项目中，用以下命令检查",
     "scopeAll": "全部",
     "scopeGlobal": "全局",
     "scopeProject": "项目",
     "registration": "登记范围",
     "noFilterMatch": "没有符合这些条件的检查。",
-    "scopeCurrent": "本项目 · {{project}}",
-    "scopeParent": "父项目 · {{project}}",
-    "scopeAncestor": "上级项目 · {{project}}"
+    "scopeParent": "{{project}}（父项目）",
+    "scopeAncestor": "{{project}}（上级项目）"
   },
   "delimited": {
     "empty": "此文件为空。",
@@ -540,15 +537,13 @@
       },
       "excluded": "不适用 {{n}}",
       "exit": "退出码 {{code}}",
-      "follows": "遵循全局检查 {{check}}",
+      "follows": "沿用全局检查 {{check}}",
       "heading": "检查清单",
       "how": {
         "review": "其他 AI 审查",
         "self": "执行 AI 自检",
         "test": "测试运行"
       },
-      "howHere": "在本项目中：{{how}}",
-      "howHereCommand": "在本项目中，用以下命令检查",
       "howLabel": "检查方式",
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",
@@ -560,13 +555,14 @@
       "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "reasonLabel": "不适用原因",
       "source": {
-        "catalog": "检查列表中的 {{check}}",
+        "catalog": "已登记的检查 {{check}}",
         "instruction": "你的指示",
         "migration": "之前的完成条件",
-        "none": "为本任务新建",
-        "policy": "项目准则"
+        "none": "为本任务创建",
+        "policy": "项目准则",
+        "registered": "已登记的检查"
       },
-      "sourceLabel": "来源",
+      "sourceLabel": "添加来源",
       "status": {
         "excluded": "不适用",
         "ng": "未通过",
@@ -636,7 +632,8 @@
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"
       },
-      "taskOnly": "专用"
+      "taskOnly": "专用",
+      "taskOnlyBadge": "仅用于本任务"
     },
     "close": "关闭",
     "columns": {

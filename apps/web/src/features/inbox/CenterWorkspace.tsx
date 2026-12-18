@@ -7,8 +7,6 @@ import { Icon } from "@/components/ui/icon";
 import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { TaskReadingLine } from "@/features/reader/Reader";
 import { useOwnElement } from "@/features/reader/reader-panel-place";
@@ -76,7 +74,6 @@ export const InboxDesk = memo(function InboxDesk({
   const pane = useViewStore((state) => state.reader.pane);
   const view = useViewStore((state) => state.view);
   const path = useViewStore((state) => state.filePath?.taskId === taskId ? state.filePath?.path : undefined);
-  const catalogOpen = useCheckCatalog((state) => !!taskId && !!state.place);
   const rightVisible = placement === "pinned";
   const history = useSurface("data-desk-history");
   const overview = useSurface("data-desk-overview");
@@ -127,13 +124,10 @@ export const InboxDesk = memo(function InboxDesk({
 
   return <DeskTabsContext.Provider value>
     {(!readerOpen || center || !rightVisible || !right) && <div data-inbox-col className={columnClass}>
-      <div className="contents" inert={catalogOpen}>
-        {mainSlots.length
-          ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
-          : <section data-inbox-center-pane data-empty={!readerOpen || undefined} className={columnClass}
-              ref={!readerOpen || !taskId ? history.place : undefined} />}
-      </div>
-      {taskId && <CheckCatalogLayer />}
+      {mainSlots.length
+        ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
+        : <section data-inbox-center-pane data-empty={!readerOpen || undefined} className={columnClass}
+            ref={!readerOpen || !taskId ? history.place : undefined} />}
     </div>}
     {readerOpen && <InboxRightPanel placement={placement} desk={{
       visible: right && !rightInMain,
@@ -146,10 +140,7 @@ export const InboxDesk = memo(function InboxDesk({
         if (taskId && tab) activateDeskTab(taskId, tab);
       },
       render: (pin, expanded) => expanded && <div className={columnClass}>
-        <div className="contents" inert={catalogOpen}>
-          <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
-        </div>
-        {!center && rightVisible && taskId && <CheckCatalogLayer />}
+        <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
       </div>,
       strip: (open, expanded) => taskId && <DeskStrip task={taskId} entries={rightTabs} data={data} expanded={expanded} open={open} />,
     }} />}

@@ -28,6 +28,7 @@ import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -153,6 +154,10 @@ export function useTabPresentation(
       case "files":
         name = t("reader:entries.files");
         icon = "folder";
+        break;
+      case "check-catalog":
+        name = t("reader:checkCatalog.title");
+        icon = "settings";
         break;
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
@@ -304,6 +309,10 @@ export function OpenTaskTabBody({
         </div>
       </div>
     );
+  }
+
+  if (activeTab.kind === "check-catalog") {
+    return <CheckCatalog task={task} owner={tabOwner(task.id, activeTab)} view={activeTab} />;
   }
 
   return <OpenTaskChecklistBody taskId={tabOwner(task.id, activeTab)} itemId={activeTab.itemId} seq={activeTab.seq} />;

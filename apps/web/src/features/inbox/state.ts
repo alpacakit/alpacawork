@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
@@ -125,6 +125,11 @@ export function openInboxAutomationRun(taskId: string, automationId: string, run
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
+}
+
+export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
+  const task = shownInReader(useViewStore.getState()) ?? owner;
+  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {

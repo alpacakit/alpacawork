@@ -5,10 +5,10 @@ import { startI18n } from "@alpacawork/i18n";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Widgets } from "@/features/inbox/RightPanel";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
-import { useCheckCatalog } from "@/state/check-catalog";
+import { useViewStore } from "@/state/view-store";
 
 beforeAll(async () => { document.documentElement.dataset.language = "ja"; await startI18n(); });
-afterEach(() => { cleanup(); history.replaceState(null, "", "/"); useCheckCatalog.setState({ place: null }); });
+afterEach(() => { cleanup(); useViewStore.setState({ view: null }); });
 
 const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
 const checklist = { summary, senders: {}, groups: [{ path: null, summary, items: [{
@@ -36,7 +36,7 @@ test("the standard checklist section shows one catalog action near its heading o
     expect(actions).toHaveLength(1);
     expect(actions[0]!.getAttribute("aria-label")).toBeTruthy();
     fireEvent.click(actions[0]!);
-    expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
+    expect(useViewStore.getState().view).toBe("check-catalog:T9");
     cleanup();
   }
 });
