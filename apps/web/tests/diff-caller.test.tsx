@@ -94,12 +94,12 @@ test("MarkdownBody's closed-fence inputs draw their files at once, colour every 
   // Drawn at once, before any colour: each file's band, its rows and the hunks' places.
   for (const [index, item] of cases.entries()) {
     const frame = frames[index]!;
-    expect([count(frame, "[data-diff-file]"), count(frame, "[data-diff-line=hunk]"), count(frame, "[data-diff-line=add], [data-diff-line=del], [data-diff-line=ctx]"), count(frame, "[data-diff-line=raw]")], item.name)
+    expect([count(frame, "[data-diff-file]"), count(frame, "[data-line-band]"), count(frame, "[data-line=add], [data-line=del], [data-line=ctx]"), count(frame, "[data-line=raw]")], item.name)
       .toEqual([item.bands, item.places, item.body, item.kept]);
   }
   await waitFor(() => expect(inputs).toHaveLength(cases.length));
   await waitFor(() => cases.forEach((item, index) =>
-    expect(count(frames[index]!, "[data-diff-line]:has([style*='--code-light'])"), item.name).toBe(item.painted)));
+    expect(count(frames[index]!, "[data-line]:has([style*='--code-light'])"), item.name).toBe(item.painted)));
   for (const index of fences.keys()) {
     const block = blocks[index]!;
     if (block.type !== "code") throw Error("Expected code block");
@@ -111,7 +111,7 @@ test("MarkdownBody's closed-fence inputs draw their files at once, colour every 
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(block.text));
   }
   // Unread and unclosed fences never reach the runtime and stay their text alone.
-  for (const frame of [...frames].slice(cases.length)) expect(count(frame, "[data-diff-line], [data-diff-file]")).toBe(0);
+  for (const frame of [...frames].slice(cases.length)) expect(count(frame, "[data-line], [data-diff-file]")).toBe(0);
   expect(inputs).toHaveLength(cases.length);
   view.unmount();
 });

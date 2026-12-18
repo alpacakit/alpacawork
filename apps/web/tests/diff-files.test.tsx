@@ -5,6 +5,7 @@ import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
+import { diffDocument, UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
 import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
@@ -72,6 +73,38 @@ const REPORT: ReportDiff = {
 };
 const PLAIN = patchOf("src/a.ts", ["-const a = 1;", "+const a = 2;"]);
 
+test.each([
+  ["numbered", PLAIN, [["1", "−"], ["1", "+"]]],
+  ["headerless", "-const a = 1;\n+const a = 2;", [["−"], ["+"]]],
+] as const)("%s diff viewers keep gutter text out of selected code", (_kind, patch, gutter) => {
+  const doc = diffDocument(patch, "file.diff", text => text);
+  const body = doc.kind === "pages" ? doc.pages[0]!.body({ split: false, source: true }) : doc.content;
+  const { container } = render(<TestWorkspace data={screenData(tree())}>
+    <div>{body}</div>
+    <UnifiedFileDiff diff={patch} fileName="pr.diff" split={false} showSource full />
+  </TestWorkspace>);
+  const groups = [...container.querySelectorAll("[data-line-rows]")];
+  expect(groups).toHaveLength(2);
+  for (const group of groups) {
+    const changed = [...group.querySelectorAll("[data-line=del], [data-line=add]")];
+    expect(changed.map(row => [...row.querySelectorAll(":scope > .select-none")]
+      .map(cell => cell.textContent).filter(Boolean))).toEqual(gutter);
+    expect(changed.map(row => [...row.children].filter(cell => !cell.classList.contains("select-none"))
+      .map(cell => cell.textContent))).toEqual([["const a = 1;"], ["const a = 2;"]]);
+  }
+});
+
+test("an offscreen diff file has its rows and their review highlight", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("const a = 2;"));
+  const patch = Array.from({ length: 6 }, (_, index) => PLAIN.replaceAll("a.ts", `file-${index}.ts`)).join("");
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}>
+    <UnifiedFileDiff diff={patch} split={false} showSource textHighlight={{ excerptUrl: "/evidence.txt", label: "Review mark", tone: "ng" }} />
+  </TestWorkspace>);
+  const distant = container.querySelectorAll<HTMLElement>("[data-diff-section]")[5]!;
+  expect(within(distant).getByText("file-5.ts")).toBeTruthy();
+  expect((await within(distant).findByText("Review mark")).closest("[data-diff-flagged]")?.getAttribute("data-diff-flagged")).toBe("ng");
+});
+
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {
   if (!file.patch || file.binary) return null;
   const doc = readFilePatch(file.patch);
@@ -111,6 +144,52 @@ function show(text: string, names: string[], served: Record<string, string>, rep
   });
   return { ...render(<TestWorkspace data={data}><MarkdownBody task={task} text={text} report={report} onFollow={() => {}} /></TestWorkspace>), asked, task };
 }
+
+test("a diff names each file under its page link, totals only when not one file, and stays visible at zero", () => {
+  const url = "https://github.com/acme/app/pull/9";
+  const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url },
+    files: REPORT.files.map((file, index) => index === 0 ? { ...file, oldPath: "catalog/old.md", change: "renamed" } : file) });
+  const withLink = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={linked} fileName="pr.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  const link = withLink.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
+  expect(link?.textContent).toContain(url);
+  expect(link?.getAttribute("title")).toBe(url);
+  expect(withLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
+  const names = [...withLink.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
+  expect(names.map(name => name.getAttribute("data-diff-file-name"))).toEqual([
+    "catalog/plants/catalog.md", "catalog/plants/guide.md", "catalog/plants/big data.md",
+  ]);
+  expect(names[0]!.parentElement?.textContent).toContain("← catalog/old.md");
+  expect(names[1]!.parentElement?.textContent).toContain("catalog/plants/");
+  expect([...withLink.container.querySelectorAll<HTMLElement>("[data-diff-file-stats]")].map(el => el.textContent)).toEqual([
+    "+1 −1", "+2", "+9000",
+  ]);
+  cleanup();
+  const withoutLink = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(withoutLink.container.querySelector("a")).toBeNull();
+  expect(withoutLink.container.querySelectorAll("[data-diff-counts]")).toHaveLength(1);
+  expect(withoutLink.container.querySelectorAll("[data-diff-file-name]")).toHaveLength(3);
+  cleanup();
+  const single = formatReportDiff({ ...REPORT, files: [REPORT.files[0]!],
+    patch: patchOf("catalog/plants/catalog.md", ["-" + BEFORE, "+" + AFTER]) });
+  const one = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={single} fileName="one.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(one.container.querySelector("[data-diff-counts]")).toBeNull();
+  const oneNames = [...one.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
+  expect(oneNames.map(name => name.getAttribute("data-diff-file-name"))).toEqual(["catalog/plants/catalog.md"]);
+  expect(oneNames[0]!.parentElement?.textContent).toContain("catalog/plants/");
+  cleanup();
+  const none = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={formatReportDiff({ ...REPORT, files: [], patch: "" })} fileName="none.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(none.container.querySelector("[data-unified-diff]")).toBeNull();
+  expect(none.container.querySelector("[data-diff-file-name]")).toBeNull();
+  expect(none.container.querySelector("[data-diff-counts]")?.textContent).toContain("0");
+});
 
 test("a report's diffs are a summary in place of their command block, reading no row; opening one names it in the URL's surfaces", async () => {
   const text = "Made guide.md.\n\n```sh\ngit -C /r diff 333333333...sample/catalog-guide\ngit -C /r diff main..sample/other\n```\n\n![diff](diffs/one.diff)\n![diff](diffs/two.diff)\n\nAfter.";

@@ -17,7 +17,7 @@ export function FileLines({ path, text, wrap = true, className }: { path?: strin
   const colours = useDiffColours(file, null, true);
   const settled = useColoursSettled(colours);
   const shown = !file || settled;
-  const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1], phone: at + 1,
+  const rows = useMemo(() => letters.map((line, at): Line => ({ kind: "line", id: `l${at + 1}`, numbers: [at + 1],
     text: colours?.[at] ? paint(line, colours[at], null, "", 0) : line })), [letters, colours]);
-  return <LineRows rows={rows} signs={false} wrap={wrap} className={cn(!shown && "invisible", className)} />;
+  return <LineRows rows={rows} wrap={wrap} className={cn(!shown && "invisible", className)} />;
 }

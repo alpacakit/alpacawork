@@ -578,6 +578,7 @@ body {
    column, which clips. */
 [data-inbox] [data-inbox-col-edge] {
   cursor: col-resize;
+  user-select: none;
   width: var(--inbox-gutter);
 }
 [data-inbox] [data-inbox-col-edge="left"] {
@@ -599,17 +600,6 @@ body {
 }
 :root[data-input="keyboard"] [data-inbox] [data-inbox-col-edge]:focus-visible {
   outline: none;
-}
-/* While a border is held, nothing under the pointer answers and no text is picked up. */
-[data-inbox] main#main[data-inbox-col-held] {
-  cursor: col-resize;
-  user-select: none;
-}
-[data-inbox] main#main[data-inbox-col-held] > * {
-  pointer-events: none;
-}
-[data-inbox] main#main[data-inbox-col-held] [data-inbox-col-edge] {
-  pointer-events: auto;
 }
 
 /* Role: header row. One height for the first row of every column, closed by one hairline that runs on across the
