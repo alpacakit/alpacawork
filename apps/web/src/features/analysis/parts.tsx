@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { ANALYSIS_CHART_HEAD } from "@/components/ui/skeleton";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
 import { Icon } from "@/components/ui/icon";
@@ -121,7 +122,7 @@ export function Num({ label, square, kind, value, previous, length, onOpen, besi
 export function ChartHead() {
   const { t } = useTranslation("analysis");
   const { bucket } = useChoices();
-  return <div className="mt-14 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 narrow:mt-10">
+  return <div className={ANALYSIS_CHART_HEAD}>
     {/* A way to a place on the page, not a way into tasks (no ›): pressed, the rules come into view and take the focus. */}
     <a href={`#${RULES}`} onClick={event => { event.preventDefault(); toRules(); }}
       className="-ms-1 rounded-sm px-1 text-base whitespace-nowrap text-muted decoration-ink underline-offset-4 hover:bg-hover hover:text-ink hover:underline">

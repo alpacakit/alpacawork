@@ -9,6 +9,7 @@ import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberT
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
 import { OpenMark, tipAround } from "./parts";
+import { ANALYSIS_GRID, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
@@ -27,14 +28,14 @@ type Days = { from: string; to: string };
  * numbers above (a quarter, less their gaps); narrower (a window beside it), a third. It never goes under 15rem, the room
  * its names keep to one line each beside their numbers: below that the chart gives up its width instead.
  */
-export const GRID = "grid grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)] gap-x-6 @max-5xl:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] narrow:block";
+export const GRID = ANALYSIS_GRID;
 export const LEFT = "col-start-1", RIGHT = "col-start-2 min-w-0";
 
 /** Four numbers across the top, three columns each; on a phone two by two. */
 export function Leads({ children }: { children: ReactNode }) {
   // Each number spans five shared rows (its name, value, its note, the span before, the whole record), so neighbours' lines stand
   // level even where one of them wraps; a phone's second pair stands a step below the first.
-  return <div className="grid grid-cols-4 gap-x-6 narrow:grid-cols-2 narrow:gap-x-3 [&>*:nth-child(n+3)]:narrow:mt-5">{children}</div>;
+  return <div className={ANALYSIS_LEADS}>{children}</div>;
 }
 
 /**
@@ -142,7 +143,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
     group!.point(null);
   };
   const self = useRef<HTMLDivElement>(null);
-  return <div ref={self} data-row={row} className={cn(GRID, "border-t border-rule py-6 narrow:py-5", className)}
+  return <div ref={self} data-row={row} className={cn(GRID, ANALYSIS_ROW, className)}
     onMouseLeave={event => leave(event.relatedTarget)} onBlur={event => leave(event.relatedTarget)}>
     {/* Each in its own place on the grid, so the day's legend (placed over the left) moves neither. The left holds,
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
