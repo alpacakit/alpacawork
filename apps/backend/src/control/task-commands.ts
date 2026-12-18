@@ -17,7 +17,7 @@ import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject
   type TaskLog } from '@alpacawork/raw';
 import { awaitsReview, newProjectColor } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
-import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
+import { ownSchema, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
 import { TaskTransition, returnsAt, withControlWrite, type ControlTx } from './task-transition.js';
 
@@ -141,14 +141,14 @@ export class ControlTaskCommands {
     const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
     if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
     if (kind === 'task') markFits(parent!.meta.kind, userRequested);
-    // A new task takes its parent's schema; a project has a fixed schema for its own values.
+    // A new Task takes its parent's schema; a project adds its summary and policy to it (ownSchema).
     const fields = readTaskFields(tx.store.connection);
-    const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
+    const schema = ownSchema(kind, schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas));
     const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
-      const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
+      const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog, this.actor);
       return { meta, values, ...(settings === null ? {} : { settings }) };
     }));
     if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
@@ -211,10 +211,13 @@ export class ControlTaskCommands {
         [moved, ...(unmark ? [this.record('user_request_changed', { userRequested: false })] : [])], undefined,
         { parentId: parent.id });
       assertDependencyAcyclic(tx.store.connection);
-      if (parent.meta.kind === 'task') {
-        const responsible = tx.runs.responsiblePlacements(project, [parent.id])[0];
+      // A parent Task always learns of its new child; a project's responsible does when it, not the user, directs the Task.
+      const returns = returnsAt(tx, task.id);
+      const seat = parent.meta.kind === 'task' || returns.directedBy(task.id) === parent.id ? parent.id : null;
+      if (seat !== null) {
+        const responsible = tx.runs.responsiblePlacements(project, [seat])[0];
         if (this.actor.kind !== 'placement' || this.actor.placementId !== responsible?.id)
-          returnsAt(tx, parent.id).notice('work_changed', parent.id, moved.id);
+          returns.notice('work_changed', seat, moved.id);
       }
       expireInvalidDestinations(tx, [task.id, ...tree.descendants(task.id).map(child => child.id)], this.actor);
       assertCovered(tx, [parent.id]);
@@ -235,7 +238,7 @@ export class ControlTaskCommands {
       } else if (input.action === 'archive' && task.meta.kind === 'project') {
         assertActive(task);
         // Below a project are nested projects and their Tasks, which the project's own snapshot does not hold.
-        const below = new TaskTree(writer.branch()).descendants(task.id);
+        const below = [task, ...new TaskTree(writer.branch()).descendants(task.id)];
         const working = below.filter(item => {
           if (item.meta.lifecycle !== 'active') return false;
           const meta = item.meta.baseState === 'waiting'
@@ -282,7 +285,7 @@ export class ControlTaskCommands {
       const { title, analysisSubject } = input;
       const tree = new TaskTree(snapshot.tasks);
       const values = input.values === undefined ? undefined
-        : patchedValues(task.id, task.values, input.values, schemaFor(tree, snapshot.fields.schemas, task.id), snapshot.fields.catalog);
+        : patchedValues(task.id, task.values, input.values, schemaFor(tree, snapshot.fields.schemas, task.id), snapshot.fields.catalog, this.actor);
       const trigger = directionReason(tx.store.connection, task, values, input, this.actor);
       const settings = input.color === undefined ? undefined : { ...task.settings!, color: input.color };
       const records: TaskLog[] = [];

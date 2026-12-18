@@ -94,6 +94,7 @@ function requestFactOf(port: RecordQueryPort, id: string): StoredRequestFacts | 
 
 function senderOf(port: RecordQueryPort, request: StoredRequestFacts | undefined): TaskId | null {
   if (!request || isSeatContinuation(request.purpose) || !hasRequesterSeat(request)) return null;
+  if (request.returnTaskId !== undefined) return request.returnTaskId;
   const run = port.runByRequest(request.id);
   const caller = run && port.runtimeRun(run)?.caller?.run;
   return caller ? port.runOwner(caller) : null;

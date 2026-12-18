@@ -228,13 +228,11 @@ test('project rows require settings.color on creation and decode, for every life
   } finally { db.close(); }
 });
 
-test('a project\'s own values are independent of the fields its Tasks use', async t => {
+test('a project keeps its own two values beside the fields its Tasks use, and a Task cannot hold them', async t => {
   const f = await taskFlow(t);
   const long = 'Ask before pushing.\n'.repeat(2000);
   const values = { project_summary: 'Release planning', project_policy: long };
   await f.commands.update({ id: f.project, values, expectedTaskHash: (await f.get(f.project)).hash });
-  await assert.rejects(f.commands.update({ id: f.project, values: { goal: 'g' }, expectedTaskHash: (await f.get(f.project)).hash }),
-    (error: { reason?: { kind: string }; issues?: { path: string }[] }) => error.reason?.kind === 'values_invalid' && error.issues?.[0]?.path === 'goal');
   const owner = await f.task('Owner');
   await assert.rejects(f.commands.update({ id: owner.id, values, expectedTaskHash: (await f.get(owner.id)).hash }),
     (error: { reason?: { kind: string } }) => error.reason?.kind === 'values_invalid');

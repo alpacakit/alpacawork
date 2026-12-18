@@ -27,7 +27,7 @@ type LaunchTask = ControlSnapshot['tasks'][number];
  * estimate examples are scored from.
  */
 export type LaunchSource = Pick<ControlSource, 'tasks' | 'runRecords' | 'errors'> & { tree: TaskTree<LaunchTask>;
-  contexts: TaskContexts; estimates?: ControlSource['estimates'] };
+  contexts: TaskContexts; responsible?: (id: string) => boolean; estimates?: ControlSource['estimates'] };
 export const requestBodyFits = (body: string) => Buffer.byteLength(body) <= MAX_INSTRUCTION_BYTES;
 
 const size = (text: string) => Buffer.byteLength(text);
@@ -59,7 +59,7 @@ function taskOf(tree: LaunchSource['tree'], taskId: string): LaunchTask {
 }
 /** A Task's identity and its context: what a launch says of the Task and of its parent. */
 const taskLine = (source: LaunchSource, task: LaunchTask) => {
-  const context = source.contexts.context(task.id);
+  const context = source.contexts.workContext(task.id);
   return JSON.stringify({ id: task.id, title: task.meta.title, state: task.meta.state, ...context ? { context } : {} });
 };
 /** A Task's identity and context; when they do not fit, its identity and the command reading it. */
@@ -69,9 +69,10 @@ function taskPart(source: LaunchSource, task: LaunchTask, heading: string): Part
       `Too large to include. Read it with alpacawork task get --task ${task.id}.`]) };
 }
 /** The parent whose context a Task's text also carries: none when it is a project, whose context the chain carries. */
-function parentOf(tree: LaunchSource['tree'], task: LaunchTask): LaunchTask | null {
-  const parent = tree.ancestors(task.id)[0];
-  return parent?.meta.kind === 'task' ? parent : null;
+function parentOf(source: LaunchSource, task: LaunchTask): LaunchTask | null {
+  if (task.meta.kind === 'project') return null;
+  const parent = source.tree.ancestors(task.id)[0];
+  return parent && (parent.meta.kind === 'task' || source.responsible?.(parent.id)) ? parent : null;
 }
 
 /**
@@ -88,7 +89,7 @@ const chainChanged = (tree: LaunchSource['tree'], task: LaunchTask, since: numbe
  */
 function userInstructionsPart(source: LaunchSource, task: LaunchTask, since: number | null, ownCarried: boolean): Part | null {
   const { tree } = source;
-  const ancestry = [task, ...tree.ancestors(task.id)].filter(each => each.meta.kind === 'task');
+  const ancestry = [task, ...tree.ancestors(task.id).filter(each => each.meta.kind === 'task')];
   const top = ancestry.at(-1);
   if (!top || top.id === task.id && ownCarried) return null;
   // Value or schema updates in the chain and moves invalidate the admission-time context.
@@ -133,7 +134,7 @@ function childLine(source: LaunchSource, taskId: string, child: LaunchTask, sinc
 /** What changed below since the conversation's previous Request; in a new conversation, the children not finished. */
 function childrenPart(source: LaunchSource, taskId: string, since: number | null, versions?: ChildVersions,
   observed?: ChildObservations, previous?: ChildObservations): Part | null {
-  const children = source.tree.children(taskId).filter(child => child.meta.lifecycle !== 'deleted');
+  const children = source.tree.children(taskId).filter(child => child.meta.kind === 'task' && child.meta.lifecycle !== 'deleted');
   const supplied = children.flatMap(child => {
     const lines = childLine(source, taskId, child, since, versions);
     return lines.length ? [{ child, lines: versions ? lines.map(line => `${line} (${previous?.[child.id] === child.hash ? 'shown before' : 'new'}; version ${child.hash})`) : lines }] : [];
@@ -159,7 +160,7 @@ function childrenPart(source: LaunchSource, taskId: string, since: number | null
  */
 function ownPart(source: LaunchSource, task: LaunchTask, held: string | undefined,
   supplied: ((version: string) => void) | undefined): Part | null {
-  const heading = 'Task', context = source.contexts.context(task.id);
+  const heading = 'Task', context = source.contexts.workContext(task.id);
   if (!context) return null;
   const full = section(heading, [
     'The task record as of when this request was accepted, before the request is applied. Check it against the request and the current records, and update your judgment.',
@@ -307,7 +308,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
   if (!responsible) {
     const head = `[alpacawork] Request for task ${taskId}.\n` +
       `Below are the records as of ${at}, when the request was accepted. When you need the task's values, read them with alpacawork task get --task ${taskId}.\n\n`;
-    const parent = continued ? null : parentOf(tree, task);
+    const parent = continued ? null : parentOf(source, task);
     const guide = continued ? '' : READ_GUIDE;
     const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, !continued);
     const [projects, original, checklistText, deliverableText, own, above] = fit(head + message + guide,
@@ -321,7 +322,7 @@ export function startText({ source, taskId, responsible, mode, at, body, conditi
     : `[alpacawork] Request for task ${taskId}.\n` + OWNER_SKILL_GUIDE +
       `Below are the records as of ${at}, when the request was accepted. For the current questions, placements and other records, read alpacawork task get --task ${taskId}.\n\n`;
   const guide = continued ? '' : READ_GUIDE + WRITE_GUIDE;
-  const parent = continued ? null : parentOf(tree, task);
+  const parent = continued ? null : parentOf(source, task);
   const openWork = questionPart(source, taskId, sinceAt, carried);
   const instructions = userInstructionsPart(source, task, continued ? sinceAt : null, true);
   const [projects, kept, questions, obligations, original, checklistText, deliverableText, own, changes, above, examples] = fit(head + message + guide, [

@@ -3,6 +3,7 @@ import { checklistSubmission, taskChecklistPreview } from './checklist-events.js
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import type { DatabaseSync } from 'node:sqlite';
 import { TaskTextMatches, readTaskSearch, type SearchTask, type SearchError } from './task-search.js';
 import type { TaskGetInclude, TaskSearchPlace } from '@alpacawork/contract/inputs';
 import { dependencyStatus } from './dependencies.js';
@@ -17,7 +18,7 @@ import { taskReasons } from './action-reasons.js';
  * A read takes the scope authorize gave its caller (readScope: a Run's project) and compares no membership itself.
  */
 import { Problem, PROBLEM_CODE, hasCode, type ProblemReason } from '@alpacawork/core';
-import { PROJECT_SUMMARY, questionText, reviewTarget, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
+import { isProjectValue, PROJECT_SUMMARY, questionText, reviewTarget, sumUsage, type ControlRunDTO } from '@alpacawork/contract';
 import { taskGetRunOf } from '@alpacawork/contract/control';
 import { contextPercent, conversationBoundary } from '@alpacawork/contract/agent-context';
 import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
@@ -28,7 +29,7 @@ import { byTaskNumber } from '@alpacawork/contract/moved';
 import { openQuestions, questionsOf, type AskedLog, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
-import { schemaFor, type TaskFields } from './task-values-store.js';
+import { readTaskValues, schemaFor, type TaskFields } from './task-values-store.js';
 import { ControlTaskStore, TaskRepository, TaskTree, controlSnapshotView, readControl, type ControlSnapshot, type TaskListContents } from './task-store.js';
 import { projectSummary } from './project-settings.js';
 import { controlRuns, projectPlacements, readControlRecords } from './tree.js';
@@ -147,6 +148,8 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
     const repository = new TaskRepository(root, db);
     const project = repository.projectFor(id);
     // authorize supplies a project for a Run; a direct connection derives the Task's own.
+    // A project above the Run's own shows only what it is (projectAbove).
+    if (scope !== null && scope !== project) return projectAbove(db, id);
     const read = scope ?? project;
     let taskIds: string[] | undefined;
     let histories: string[] | undefined;
@@ -157,7 +160,7 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
       taskIds = repository.ancestorIds([...related.histories, ...related.destinations]);
     } else if (scope === null && usage && db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(id)?.kind === 'project') {
       // A direct project usage read includes nested projects' work.
-      taskIds = repository.relatedIds([id]);
+      taskIds = repository.relatedIds([id], 'nested');
       snapshotProject = undefined;
     }
     const snapshot = new ControlTaskStore(root).viewSnapshot({ task: id }, snapshotProject, taskIds, histories ?? 'all');
@@ -179,6 +182,16 @@ export async function readTaskView(root: string, id: string, options: TaskViewOp
       })),
     };
   });
+}
+
+/** A project above the Run's own: what it is and the summary and policy its Tasks work under, none of its work. */
+function projectAbove(db: DatabaseSync, id: string) {
+  const row = db.prepare(`SELECT t.title, parent.external_id AS parent FROM tasks t LEFT JOIN tasks parent ON parent.id=t.parent_id
+    WHERE t.external_id=?`).get(id);
+  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
+  const values = Object.fromEntries(Object.entries(readTaskValues(db, [id]).get(id) ?? {}).filter(([key]) => isProjectValue(key)));
+  return { task: { id, kind: 'project' as const, parentId: row.parent === null ? null : String(row.parent), title: String(row.title),
+    ...(Object.keys(values).length ? { values } : {}) }, errors: [] };
 }
 
 export async function readTaskListView(root: string, options: TaskListOptions, scope: string | null) {

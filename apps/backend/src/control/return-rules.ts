@@ -9,15 +9,18 @@ import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { hasRequesterSeat, isSeatContinuation, type RETURN_CLOSURES, type RETURN_NOTICES } from '@alpacawork/contract';
 import { DELIVERY_STATE, type DeliveryState, type RequestPurpose } from '@alpacawork/contract/control';
 import { carrierOf, isRunEnded, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
-import type { TaskKind, TaskLifecycle, TaskLog, TaskState, TaskActor } from '@alpacawork/raw';
+import { isRequestLog, speaksForUser, type TaskKind, type TaskLifecycle, type TaskBaseState, type TaskLog, type TaskState, type TaskActor } from '@alpacawork/raw';
 
 /** Where a return or a question goes: a seat's Task ID, or null for the user. */
 export type Seat = string | null;
 export type ReturnClosure = (typeof RETURN_CLOSURES)[number];
 export type ReturnNotice = (typeof RETURN_NOTICES)[number];
-/** A Request as these rules read it. */
+/**
+ * A Request as these rules read it. One sent with a loan names that loan; once the loan ended, `returnTaskId` names
+ * the lender, which holds the Request from then on (read from the loan's end, not stored with the Request).
+ */
 export type RequestFacts = { id: string; taskId: string; purpose: RequestPurpose; author: TaskActor; submittedAt: string;
-  deliveryState: DeliveryState };
+  deliveryState: DeliveryState; loanRequestId?: string; returnTaskId?: string };
 /** A Run as these rules read it: the Run that carried a Request, and the Run that called it. */
 export type RunFacts = Pick<ReadRunRecord, 'id' | 'task' | 'role' | 'requestId' | 'caller' | 'state' | 'reason' | 'into' |
   'stop_requested' | 'ended_at' | 'attempt' | 'supersededBy'>;
@@ -25,9 +28,9 @@ export type RunFacts = Pick<ReadRunRecord, 'id' | 'task' | 'role' | 'requestId' 
 export type Closing = { readonly id: string; readonly at: number; readonly outcome: 'moved' | 'succeeded' | 'stopped' | 'failed' };
 /** A Task as these rules read it; `responsible` is whether an active responsible placement holds it now. */
 export type TaskFacts = { id: string; kind: TaskKind; parentId: string | null; lifecycle: TaskLifecycle;
-  userRequested: boolean; closings: readonly Closing[]; responsible: boolean };
+  userRequested: boolean; closings: readonly Closing[]; responsible: boolean; baseState: TaskBaseState };
 /** Minimal Task metadata needed to construct `TaskFacts`. */
-export type TaskMetaForReturnFacts = Pick<TaskFacts, 'id' | 'kind' | 'parentId' | 'lifecycle' | 'userRequested'> & {
+export type TaskMetaForReturnFacts = Pick<TaskFacts, 'id' | 'kind' | 'parentId' | 'lifecycle' | 'userRequested' | 'baseState'> & {
   readonly log: readonly TaskLog[];
 };
 /** One read point's facts, indexed once: Runs by ID and by the Request each carried, Tasks by ID. */
@@ -56,6 +59,7 @@ export function returnFacts(tasks: Iterable<TaskFacts>, runs: Iterable<RunFacts>
 export function requesterSeat(request: RequestFacts, facts: ReturnFacts): Seat {
   if (isSeatContinuation(request.purpose)) throw new Error('A continuation has no requester seat');
   if (!hasRequesterSeat(request)) return null;
+  if (request.returnTaskId !== undefined) return request.returnTaskId;
   const callerId = facts.runOf.get(request.id)?.caller?.run;
   const caller = callerId === undefined ? undefined : facts.runs.get(callerId);
   if (!caller) throw new Error(`Request ${request.id} has no caller seat`);
@@ -65,28 +69,94 @@ export function requesterSeat(request: RequestFacts, facts: ReturnFacts): Seat {
 /**
  * A Task's requester, where its urgent notes and failure go: the user for a Task the user asked for, or
  * while a Request from the user to its responsible is open; else the seat of the latest open Request to its
- * responsible; else its parent Task, or the user when the parent is a project. It only chooses the Request:
+ * responsible; else its parent seat, or the user when no project responsible is available. It only chooses the Request:
  * requesterSeat names the seat for its closing return. Questions choose a separate fixed destination. The Task is read
  * from the same facts its Requests' closures are.
  */
 export function requesterOf(taskId: string, requests: readonly RequestFacts[], facts: ReturnFacts): Seat {
   const task = facts.tasks.get(taskId);
   if (!task) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
-  let openHuman = false;
-  let latest: { at: number; seat: string } | undefined;
-  for (const request of requests) {
-    if (request.taskId !== taskId || facts.runOf.get(request.id)?.role !== 'owner' || !isOpen(request, facts)) continue;
-    const seat = requesterSeat(request, facts);
-    if (seat === null) { openHuman = true; continue; }
-    const at = Date.parse(request.submittedAt);
-    if (!latest || at >= latest.at) latest = { at, seat };
-  }
+  const open = requests.filter(request => request.taskId === taskId && facts.runOf.get(request.id)?.role === 'owner' && isOpen(request, facts));
+  const sent = open.filter(request => requesterSeat(request, facts) !== null), openHuman = sent.length < open.length;
+  const latest = latestOf(sent), latestSeat = latest ? requesterSeat(latest, facts) : null;
   const parent = task.parentId === null ? null : facts.tasks.get(task.parentId);
   if (task.parentId !== null && !parent) throw new Problem(PROBLEM_CODE.parentUnavailable, 'Logical parent cannot be read', { task: task.id }, { reason: { kind: 'logical_parent_cannot_read' } });
-  const result = evaluate(TASK_POLICY.requester, { userRequested: task.userRequested, openHuman, latestSeat: latest?.seat ?? null,
-    parentId: parent?.kind === 'task' ? parent.id : null });
+  const result = evaluate(TASK_POLICY.requester, { userRequested: task.userRequested, openHuman, latestSeat,
+    parentId: task.kind === 'task' && parent && (parent.kind === 'task' || canHandleFailure(parent.id, facts)) ? parent.id : null });
   if (result.seat === undefined) throw new Error('Requester policy omitted its destination');
   return result.seat;
+}
+
+export function canHandleFailure(seat: Seat, facts: ReturnFacts): boolean {
+  if (seat === null) return true;
+  const task = facts.tasks.get(seat);
+  return !!task?.responsible && task.lifecycle === 'active' && task.baseState !== 'done' && task.baseState !== 'stopped';
+}
+
+/** A borrowed Request while its loan is open: its borrower holds it and may still instruct the Task. */
+export const isBorrowed = (request: Pick<RequestFacts, 'loanRequestId' | 'returnTaskId'>) =>
+  request.loanRequestId !== undefined && request.returnTaskId === undefined;
+
+/**
+ * The latest of Requests, whatever order they are given in: the later accepted, and among those of one instant the
+ * greater ID. Every read of Requests sorts by the same pair, so the requester, a failure's seat and a loan agree.
+ */
+function latestOf<R extends RequestFacts>(requests: readonly R[]): R | undefined {
+  let latest: { at: number; request: R } | undefined;
+  for (const request of requests) {
+    const at = Date.parse(request.submittedAt);
+    if (!latest || at > latest.at || at === latest.at && request.id > latest.request.id) latest = { at, request };
+  }
+  return latest?.request;
+}
+
+/** The instructions to a Task's responsible that this record of the Task closed (closureOf), open or returned since. */
+export function closedBy<R extends RequestFacts>(taskId: string, logId: string, requests: readonly R[], facts: ReturnFacts): R[] {
+  return requests.filter(request => request.taskId === taskId && awaitsClosure(request) &&
+    facts.runOf.get(request.id)?.role === 'owner' && closureOf(request, facts)?.causeLogId === logId);
+}
+
+/**
+ * The records of the instructions to the Task that its record `logId` may have closed, from its history alone: those
+ * accepted since the last record before it that closed every Request sent until it was written (one without an earlier
+ * cause time). Without `logId`, those no record has closed yet. The history must hold the Task's request records
+ * (readTask's, not routingHistory's). closedBy decides which of them did; reading only these keeps a read to the
+ * Task's latest work.
+ */
+function closableRecords(log: readonly TaskLog[], logId?: string): TaskLog[] {
+  const records: TaskLog[] = [];
+  for (let index = (logId === undefined ? log.length : log.findIndex(entry => entry.id === logId)) - 1; index >= 0; index--) {
+    const entry = log[index]!;
+    if (logClosure(entry) && entry.causeAt === undefined) break;
+    if (isRequestLog(entry.kind)) records.push(entry);
+  }
+  return records;
+}
+/** closableRecords' Request IDs: a request record's ID is its Request's. */
+export const closableBy = (log: readonly TaskLog[], logId: string): string[] => closableRecords(log, logId).map(entry => entry.id);
+
+/**
+ * The only Requests userControlsWork can find the user's besides a user's Task: the user's instructions still open, and
+ * those the current failure closed. Readers that do not hold every Request of the Task (the permission check, the
+ * routing view) add these, so they judge as the ball does.
+ */
+export const userWorkRequests = (log: readonly TaskLog[], failureId?: string): string[] =>
+  [...new Set([...closableRecords(log), ...failureId === undefined ? [] : closableRecords(log, failureId)]
+    .filter(entry => speaksForUser(entry.actor)).map(entry => entry.id))];
+
+/**
+ * Who decides on a failure: the ball and the failure notice both ask here. The user for their own work, and when no
+ * seat instructs the Task now. Else the seat holding the latest instruction the failure closed: the borrower while its
+ * loan is open, the lender after, and still that seat after the Task moves (the seat the Task arrives under is told
+ * of the move). Else, or when that seat cannot act, the Task's requester now.
+ */
+export function failureRequester(taskId: string, cause: TaskLog, requests: readonly RequestFacts[], facts: ReturnFacts): Seat {
+  if (userControlsWork(taskId, cause.id, requests, facts)) return null;
+  const now = requesterOf(taskId, requests, facts);
+  if (now === null || !canHandleFailure(now, facts)) return null;
+  const closed = latestOf(closedBy(taskId, cause.id, requests, facts));
+  const holder = closed ? requesterSeat(closed, facts) : null;
+  return holder !== null && canHandleFailure(holder, facts) ? holder : now;
 }
 
 /**
@@ -100,13 +170,22 @@ export function urgentTarget(taskId: string, requests: readonly RequestFacts[], 
 }
 
 const CHILD_CLOSURES: Partial<Record<TaskState, Closing['outcome']>> = { done: 'succeeded', stopped: 'stopped', error: 'failed' };
+/** Whether and how one record of a Task can close an instruction to its responsible. */
+function logClosure(entry: TaskLog): Closing['outcome'] | undefined {
+  if (entry.stage?.action === 'hold' || entry.stage?.action === 'unhold') return undefined;
+  return entry.kind === 'moved' ? 'moved' : entry.toState === null ? undefined : CHILD_CLOSURES[entry.toState];
+}
+
+/** Which new task records can change whether an instruction is open. */
+export function mayCloseRequest(entry: TaskLog): boolean {
+  return logClosure(entry) !== undefined || entry.kind === 'archived' || entry.kind === 'deleted' ||
+    entry.placementEffect === 'released' || entry.stage?.boundary === 'settled_end';
+}
+
 const EMPTY_CLOSINGS: readonly Closing[] = deepFreeze([]);
 const closingCache = new WeakMap<readonly TaskLog[], readonly Closing[]>();
 
-/**
- * The closing candidates of a Task's log in log order. Only this function decides which log entries can close a child
- * Request; frozen log arrays are memoized by identity so repeated reads share the same list.
- */
+/** The closing candidates of a Task's log in log order (logClosure); frozen log arrays are memoized by identity. */
 export function closingsOf(log: readonly TaskLog[]): readonly Closing[] {
   const frozen = Object.isFrozen(log);
   if (frozen) {
@@ -115,8 +194,7 @@ export function closingsOf(log: readonly TaskLog[]): readonly Closing[] {
   }
   let closings: Closing[] | undefined;
   for (const entry of log) {
-    if (entry.stage?.action === 'hold' || entry.stage?.action === 'unhold') continue;
-    const outcome = entry.kind === 'moved' ? 'moved' : entry.toState === null ? undefined : CHILD_CLOSURES[entry.toState];
+    const outcome = logClosure(entry);
     // Most history entries cannot close a Request. Parse timestamps only for closing candidates.
     if (outcome) (closings ??= []).push({ id: entry.id, at: Date.parse(entry.causeAt ?? entry.at), outcome });
   }
@@ -127,15 +205,8 @@ export function closingsOf(log: readonly TaskLog[]): readonly Closing[] {
 
 /** Build `TaskFacts` from Task metadata, extracting closing candidates through `closingsOf`. */
 export function taskFactsOf(meta: TaskMetaForReturnFacts, responsible: boolean): TaskFacts {
-  return {
-    id: meta.id,
-    kind: meta.kind,
-    parentId: meta.parentId,
-    lifecycle: meta.lifecycle,
-    userRequested: meta.userRequested,
-    closings: closingsOf(meta.log),
-    responsible,
-  };
+  return { id: meta.id, kind: meta.kind, parentId: meta.parentId, lifecycle: meta.lifecycle, userRequested: meta.userRequested,
+    closings: closingsOf(meta.log), responsible, baseState: meta.baseState };
 }
 
 /**
@@ -167,6 +238,19 @@ export function closureOf(request: RequestFacts, facts: ReturnFacts): Closure | 
   return task.lifecycle !== 'active' || !task.responsible ? { outcome: 'closed', runId: null, causeLogId: null } : null;
 }
 
+/** Returning a hold restores the existing failure, while an owner boundary can record a new one. */
+export function taskFailure(log: readonly TaskLog[]): TaskLog | undefined {
+  return [...log].reverse().find(entry => entry.toState === 'error' &&
+    (entry.kind !== 'reported' || entry.fromState !== 'held'));
+}
+
+/** A user's Task, an open direct instruction, or an instruction closed by the current failure. */
+export function userControlsWork(taskId: string, failureId: string | undefined, requests: readonly RequestFacts[], facts: ReturnFacts): boolean {
+  return !!facts.tasks.get(taskId)?.userRequested || requests.some(request => request.taskId === taskId &&
+    speaksForUser(request.author) && awaitsClosure(request) && facts.runOf.get(request.id)?.role === 'owner' &&
+    (isOpen(request, facts) || failureId !== undefined && closureOf(request, facts)?.causeLogId === failureId));
+}
+
 /** A Run that ended its own work; a joined Run ended in the Run it joined. */
 export const endedOwnWork = (state: ReadRunRecord['state']): state is 'succeeded' | 'failed' | 'cancelled' =>
   isRunEnded(state) && state !== 'joined';
@@ -190,7 +274,7 @@ export const awaitsClosure = (request: Pick<RequestFacts, 'purpose' | 'deliveryS
   request.deliveryState !== DELIVERY_STATE.aborted && request.deliveryState !== DELIVERY_STATE.recorded_unconfirmed;
 // The closing return is permanent. Current availability may close a Request
 // before routing runs, but restore or reassignment cannot undo a committed close.
-const isOpen = (request: RequestFacts, facts: ReturnFacts) => awaitsClosure(request) &&
+export const isOpen = (request: RequestFacts, facts: ReturnFacts) => awaitsClosure(request) &&
   !facts.closedRequests.has(request.id) && closureOf(request, facts) === null;
 
 /**
@@ -220,12 +304,12 @@ export function openRequestsBySeat<R extends RequestFacts>(requests: readonly R[
 
 /** Whether every Request of one wait cycle closed; an aborted Request waits on nothing. */
 export function cycleClosed(requests: readonly RequestFacts[], facts: ReturnFacts): boolean {
-  return !requests.some(request => isOpen(request, facts));
+  return !requests.some(request => request.returnTaskId === undefined && isOpen(request, facts));
 }
 
-/** A return's ID: a closing return's from its Request alone (a Request closes once), a notice's from its cause and kind. */
-export const returnIdOf = (key: { requestId: string } | { causeLogId: string; outcome: ReturnNotice }): string =>
-  'RET' + createHash('sha256').update(JSON.stringify('requestId' in key ? [key.requestId] : [key.causeLogId, key.outcome]))
+/** A closing return closes its Request once; a notice reaches each of its destinations once for its cause. */
+export const returnIdOf = (key: { requestId: string } | { causeLogId: string; outcome: ReturnNotice; toTaskId: string }): string =>
+  'RET' + createHash('sha256').update(JSON.stringify('requestId' in key ? [key.requestId] : [key.causeLogId, key.outcome, key.toTaskId]))
     .digest('hex');
 
 /** Closed Requests whose closing return has not been materialized yet, at this same read point. */

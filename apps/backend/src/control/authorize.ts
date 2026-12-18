@@ -1,9 +1,12 @@
 /** Database facts and authorization on the entry's own connection. Pure permission rules live in contract. */
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { RunStore } from '@alpacawork/runs';
 import type { TaskActor, TaskKind, TaskState, TaskBaseState } from '@alpacawork/raw';
-import { decide, isAutomationAiCaller, type Caller, type Action, type Decision, type Quote, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
+import { ACTIONS, actsOf, decide, isAutomationAiCaller, type Caller, type Action, type Decision, type Quote, type Row, type Seat, type TaskFacts, type Facts } from '@alpacawork/contract/command-access';
 import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
+import { loanFor } from './request-loans.js';
+import { returnFacts, taskFactsOf, taskFailure, userControlsWork, userWorkRequests } from './return-rules.js';
 import { projectsAbove, readTask } from './task-store.js';
 export * from '@alpacawork/contract/command-access';
 
@@ -55,6 +58,12 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
 export function authorize(db: DatabaseSync, caller: Caller, action: Action, target: Target): Decision | AuthorizedWriter {
   const task = target.task === null ? null : action.name === 'task.report' ? reportTaskFacts(db, target.task) : taskFacts(db, target.task);
   const own = caller.kind !== 'run' ? null : task !== null && caller.taskId === task.id ? task : taskFacts(db, caller.taskId);
+  // Facts only some seats read are read only for an act that grants those seats.
+  const grants = (seat: Seat) => actsOf(action, task, caller).some(act => (ACTIONS[act] as Row).grants.some(([granted]) => granted === seat));
+  if (task && own && own.id !== task.id && own.project === task.project) {
+    if (own.kind === 'project' && task.parentId === own.id && grants('parent')) task.parentManages = !projectWorkBelongsToUser(db, task);
+    if (task.parentId !== own.id && grants('borrower') && loanFor(db, own.id, task.id)) task.lentTo = [own.id];
+  }
   const runProject = isAutomationAiCaller(caller) ? caller.projectId : own?.project ?? null;
   const decision = decide(caller, action, { task, runProject,
     runProjectsAbove: runProject === null ? [] : projectsAbove(db, runProject), runState: own?.state ?? null,
@@ -63,4 +72,20 @@ export function authorize(db: DatabaseSync, caller: Caller, action: Action, targ
   if (action.name !== 'file.write') return decision;
   if (target.task === null || decision.readOnly) throw new Error('A file write names the Task whose files it writes');
   return { actor: decision.actor, task: target.task };
+}
+
+/** Whether the user directs a top Task's work (`userControlsWork`), from the user's Requests that decide it. */
+function projectWorkBelongsToUser(db: DatabaseSync, task: TaskFacts): boolean {
+  if (task.userRequested) return true;
+  const { meta } = readTask(db, task.id, 'none');
+  const failure = task.baseState === 'error' ? taskFailure(meta.log) : undefined;
+  const ids = userWorkRequests(meta.log, failure?.id);
+  if (!ids.length) return false;
+  const store = new RunStore('', { busyTimeoutMs: 0 }, true, db);
+  try {
+    const requests = [...store.getRequests(ids).values()];
+    const runs = store.getMany(requests.flatMap(request => request.runId ?? []));
+    const responsible = db.prepare('SELECT 1 FROM placements WHERE task_id=? AND ended_at IS NULL AND responsible=1').get(task.id) !== undefined;
+    return userControlsWork(task.id, failure?.id, requests, returnFacts([taskFactsOf(meta, responsible)], runs.values()));
+  } finally { store.close(); }
 }

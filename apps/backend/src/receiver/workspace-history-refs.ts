@@ -41,6 +41,8 @@ export function historyNames(records: HistoryNamesReader, bundle: TaskBundle): R
     add(id, audience);
     const writer = request.author.kind === 'placement' ? author(request.author.placementId) : undefined;
     if (writer !== undefined) add(writer, audience);
+    // A loan shows in the lent Task's History as well.
+    if (request.lentTaskId) add(request.lentTaskId, audience);
   }
   if (bundle.dialogues.length) add(id, 'self');
   if (bundle.runs.some(historyRunKind)) add(id, 'parent');

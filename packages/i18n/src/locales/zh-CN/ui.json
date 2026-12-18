@@ -360,6 +360,14 @@
       "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
       "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止"
     },
+    "causeNoStop": {
+      "agentUnavailable": "无法启动 AI 的可执行文件。请选择换用其他 AI 或重试",
+      "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续，或换一个 AI 继续",
+      "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续，或换一个 AI 继续",
+      "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续，或换一个 AI 继续",
+      "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续，或换一个 AI 继续",
+      "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续，或换一个 AI 继续"
+    },
     "causeReason": {
       "agentUnavailable": "无法启动 AI 的可执行文件",
       "modelCapacity": "模型繁忙",
@@ -369,6 +377,7 @@
       "weeklyLimit": "已达到每周用量上限"
     },
     "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或停止",
+    "causeWithResetNoStop": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续，或换一个 AI 继续",
     "limitName": {
       "agentUnavailable": "启动失败",
       "modelCapacity": "模型繁忙",
@@ -394,6 +403,7 @@
       "children": "此次运行的委托数已达上限。请查看工作情况，必要时另行发送指示",
       "depth": "委托的层级已达上限。请查看结果，必要时发送新的指示",
       "failed": "智能体的运行因错误停止，或没有报告就结束了。请选择继续或停止",
+      "failedNoStop": "智能体的运行因错误停止，或没有报告就结束了。请选择如何继续",
       "limit_other": "自动执行已达上限并停止（{{count}} 条等待中）",
       "noProfile": "此智能体没有启动配置。请检查设置后发送指示",
       "notResumable": "无法继续此智能体之前的对话。请发送指示以开始新对话",

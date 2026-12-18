@@ -11,6 +11,7 @@ const example = (command: AccessCommand, label: string, input: Record<string, un
   facts: CommandFacts = {}, task?: Partial<TaskFacts>): Example =>
   ({ label, action: commandAction(command, input, facts), task, asked: facts.askedTo !== undefined && facts.askedTo !== null });
 const read: Example[] = [{ label: 'Read', action: { name: 'task.read' } }];
+const readWork: Example[] = [{ label: 'Read', action: { name: 'task.read.work' } }];
 /** A read a Run may also make of the projects above its own: their policies reach its launches. */
 const readUp: Example[] = [...read, { label: 'Read a project above the Run\'s own (Task here means that project)',
   action: { name: 'task.read' }, task: { id: 'P0', kind: 'project', parentId: null, project: 'P0' }, above: true }];
@@ -27,13 +28,14 @@ const failure = { state: 'error', baseState: 'error', userRequested: true } as c
 const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   deploy: [{label:'Local deployment (Run acts on its own Task)',action:{name:'release'}}],
   'project.shelf': [{ label: 'Project catalog', action: { name: 'screen' } }],
-  'task.get': readUp, 'task.returns': readUp, 'task.values': readUp, 'run.get': readUp, 'run.steps': readUp, 'run.conditions': readUp, 'run.summary': readUp, 'field.get': readUp,
+  'task.get': readUp, 'field.get': readUp,
+  'task.values': readWork, 'task.returns': readWork, 'run.get': readWork, 'run.steps': readWork, 'run.conditions': readWork, 'run.summary': readWork,
   'field.list': [{ label: 'Read field definitions', action: { name: 'field.list' } }],
   'field.set': [{ label: 'Add or change a field definition', action: { name: 'field.set' } }],
   'field.delete': [{ label: 'Delete a field definition', action: { name: 'field.delete' } }],
   'field.use': [{ label: 'Project fields (Task here means the project)', action: { name: 'field.use' },
     task: { kind: 'project', id: 'T1', parentId: null, project: 'T1' } }],
-  'task.file-get': readUp,
+  'task.file-get': readWork,
   'automation.types': [{ label: 'Read SDK types and examples', action: { name: 'automation.types' } }],
   'automation.pull': [{ label: 'Read source files', action: { name: 'automation.pull' } }],
   'automation.versions': [{ label: 'Read saved versions', action: { name: 'automation.versions' } }],
@@ -67,12 +69,12 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
-  'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
+  'analysis.changes': readTree, 'analysis.trace': readWork, 'analysis.findings': readWork, 'analysis.at': readWork,
   'task.list': readTree, 'run.list': readTree,
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
     example('task.new', '--no-from-user (Task here means --parent)', { fromUser: false }),
-    example('task.new', '--no-from-user --parent <project>', { fromUser: false }, {}, { kind: 'project', id: 'T1', parentId: null, project: 'T1' }),
+    example('task.new', '--no-from-user --parent <project> (Task here means that project)', { fromUser: false }, {}, { kind: 'project', parentId: null }),
     example('task.new', '--from-user --parent <project>', { fromUser: true }, {}, { kind: 'project', id: 'T1', parentId: null, project: 'T1' }),
     example('task.new', '--kind project', { kind: 'project' }),
   ],
@@ -183,15 +185,16 @@ const automationCoordinator = (projectId: string): Caller => ({
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
   screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
-  own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
+  own: run('T3'), parent: run('T2'), borrower: run('T8'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
   automationAgent: automationAgent('T1'),
   automationAgentForeign: automationAgent('T10'),
   automationCoordinator: automationCoordinator('T1'),
   automationCoordinatorForeign: automationCoordinator('T10'),
 } satisfies Record<string, Caller>;
 type Person = keyof typeof callers;
+/** The sample Task: a child of T2, which lent it to its sibling T8. */
 const taskFor = (item: Example): TaskFacts => ({ id: 'T3', parentId: 'T2', project: 'T1', kind: 'task',
-  state: 'doing', baseState: 'doing', hold: false, userRequested: false, ...item.task });
+  state: 'doing', baseState: 'doing', hold: false, userRequested: false, lentTo: ['T8'], ...item.task });
 function permits(item: Example, person: Person, ownHeld: boolean): boolean {
   const caller = callers[person], task = taskFor(item);
   const runProject = caller.kind === 'run'
@@ -215,15 +218,16 @@ function peopleText(people: readonly Person[], item: Example): string {
   if (remaining.has('coordinator') && remaining.has('screenCoordinator')) {
     text.push('the coordinator'); remaining.delete('coordinator'); remaining.delete('screenCoordinator');
   }
-  const runs: Person[] = ['own', 'parent', 'member', 'other', ...(item.asked ? ['asked' as const] : [])];
+  const responsibles: Person[] = ['own', 'parent', 'borrower', 'other'];
+  const runs: Person[] = ['own', 'parent', 'borrower', 'member', 'other', ...(item.asked ? ['asked' as const] : [])];
   if (runs.every(person => remaining.has(person))) {
     text.push(remaining.has('foreign') ? SEAT_TEXT.run
       : `${SEAT_TEXT.run} ${item.above ? CONDITION_TEXT.project_above : CONDITION_TEXT.same_project}`);
     remaining.delete('foreign');
     for (const person of runs) remaining.delete(person);
-  } else if (['own', 'parent', 'other'].every(person => remaining.has(person as Person)) && !remaining.has('member')) {
+  } else if (responsibles.every(person => remaining.has(person)) && !remaining.has('member')) {
     text.push(`${SEAT_TEXT.responsible} ${CONDITION_TEXT.same_project}`);
-    for (const person of ['own', 'parent', 'other'] as const) remaining.delete(person);
+    for (const person of responsibles) remaining.delete(person);
   } else if (remaining.has('own') && remaining.has('member')) {
     text.push(SEAT_TEXT.placement); remaining.delete('own'); remaining.delete('member');
   }
@@ -257,7 +261,7 @@ function peopleText(people: readonly Person[], item: Example): string {
   }
   const labels: Record<Person, string> = { human: SEAT_TEXT.human, coordinator: 'the coordinator in an outside conversation',
     screenCoordinator: SEAT_TEXT.screen_coordinator, own: SEAT_TEXT.own,
-    parent: SEAT_TEXT.parent, member: 'a member Run of this Task', other: 'another Run in this project',
+    parent: SEAT_TEXT.parent, borrower: SEAT_TEXT.borrower, member: 'a member Run of this Task', other: 'another Run in this project',
     foreign: 'a Run in another project', asked: SEAT_TEXT.own.replace('the Task', 'the addressed Task'),
     automationAgent: 'an automation agent Run',
     automationAgentForeign: 'an automation agent Run in another project',

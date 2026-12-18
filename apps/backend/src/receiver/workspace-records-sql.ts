@@ -201,7 +201,10 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
       link('task_id conversation_id', 'requests_immutable', [requestRow, sharedMessage('request')]),
       fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason reply_to submitted_at task_hash wait_cycle_id',
         'requests_immutable (ROWID is from INSERT)', [requestRow, sharedMessage('request')]),
+      fixed('lent_task_id loan_request_id', 'request_loan_update', [requestRow]),
       mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
+      // A loan's end hands the Requests it carried to its sender, the lender.
+      mutable('loan_ended_at', requestRow, reads('request', 'sender', 'unclosedSent')),
       mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack ai_explicit ai_prefix', sharedMessage('request')),
     ],
   },
@@ -518,6 +521,9 @@ export function decodeRecordChangeRow(db: DatabaseSync, row: RecordChangeRow,
         if (!pair) continue;
         addExtOwner(pair[0]);
       }
+      // A loan's end hands the Requests it carried to its lender (loan_handbacks), so they are read again.
+      if (row.tbl === 'requests') for (const pk of pks)
+        for (const use of db.prepare('SELECT id FROM requests WHERE loan_request_id=?').all(pk)) addKey({ kind: 'request', id: String(use.id) });
       break;
     case 'run_usage_observations':
     case 'run_attempts':
@@ -633,12 +639,16 @@ export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: rea
   }
   if (owners.length && (key.kind === 'request' || key.kind === 'run')) {
     // Sent requests keep the receiver's mutable delivery and current attempt, even in their sender's bundle.
+    // Once a loan ended, its lender holds the Requests it carried (loan_handbacks) and lists them as sent, with each Run.
     const row = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
       WHERE ${key.kind === 'request' ? 'r.request_id=? AND r.attempt=0' : 'r.id=?'}`)
       .get(key.kind === 'request' ? key.id : runNumber(key.id));
     const senderParts = partsFor(key.kind, 'sender');
     if (row?.task_id != null) yield [String(row.task_id), senderParts];
     if (related.previousSender && related.previousSender !== row?.task_id) yield [related.previousSender, senderParts];
+    const lender = db.prepare(`SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=${key.kind === 'request' ? '?' : '(SELECT request_id FROM runs WHERE id=?)'}`)
+      .get(key.kind === 'request' ? key.id : runNumber(key.id));
+    if (lender?.lender_task_id != null && lender.lender_task_id !== row?.task_id) yield [String(lender.lender_task_id), senderParts];
   }
 
   const messages = new Set(related.messages);

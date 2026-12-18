@@ -57,11 +57,11 @@ async function fixture(t: Parameters<typeof taskFlow>[0]) {
     answerInputs.set(op, args);
     return call(server.url, args, seat ? env(seat) : {});
   };
-  const receive = async (seat: Seat, cause: Parameters<typeof returnIdOf>[0]) => {
+  const receive = async (seat: Seat, cause: { requestId: string } | { causeLogId: string; outcome: 'question' | 'answer' }) => {
     f.end(seat);
     await new ReturnRouter(f.root).pass(undefined, { project: f.project });
     const runId = f.store(store => {
-      const delivery = store.getReturn(returnIdOf(cause))?.deliveries.find(item => item.releasedAt === null);
+      const delivery = store.getReturn(returnIdOf('requestId' in cause ? cause : { ...cause, toTaskId: seat.id }))?.deliveries.find(item => item.releasedAt === null);
       const id = delivery && store.getRequest(delivery.wakeRequestId)?.runId;
       assert.ok(id, 'The router admits a continuation carrying the return');
       store.write(tx => tx.update({ ...tx.get(id)!, pids: { manager: 1, agent: 2 } }));
@@ -399,7 +399,7 @@ test('an acceptance question without a Run can receive a plain AI answer and ref
     });
     const lifecycle = returnsAt(tx, h.child.id);
     lifecycle.notice('question', h.top.id, id);
-    const row = tx.runs.getReturn(returnIdOf({ causeLogId: id, outcome: 'question' }))!;
+    const row = tx.runs.getReturn(returnIdOf({ causeLogId: id, outcome: 'question', toTaskId: h.top.id }))!;
     return returnLines(returnLinesOf(lifecycle, [row]), 4096).body;
   });
   assert.match(prompt, /How to answer:.+--question/);

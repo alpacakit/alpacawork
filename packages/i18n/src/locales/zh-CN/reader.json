@@ -371,6 +371,10 @@
       }
     },
     "jumpToLatest": "跳到最新",
+    "loan": {
+      "ended": "向「{{task}}」发出请求的权限已结束借用",
+      "granted": "已出借向「{{task}}」发出请求的权限"
+    },
     "questionsUnavailable": "无法读取提问",
     "received": "此任务已收到",
     "reviewsUnavailable": "无法读取待验收的内容",

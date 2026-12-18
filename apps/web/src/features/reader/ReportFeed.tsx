@@ -388,6 +388,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       ids.add(event.taskId);
       if (event.author?.kind === "parent") ids.add(event.author.taskId);
       if (event.kind === "question" && event.askedTo && event.askedTo !== "user") ids.add(event.askedTo);
+      if (event.loan) ids.add(event.loan.task);
       if (event.dependencies) for (const id of [...event.dependencies.after, ...event.dependencies.previous]) ids.add(id);
     }
     for (const [id, each] of named) { ids.add(id); if (each.parentId) ids.add(each.parentId); }
@@ -413,7 +414,12 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       const said = reportEvent(event, taskId => taskId === id ? turn : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
-      const report = words ? { ...said, ...words } : said;
+      const loan = event.loan;
+      const report = loan ? { ...said, text: loan.phase === 'granted'
+        ? t("reportFeed.loan.granted", { task: everyName.get(loan.task)?.title ?? named.get(loan.task)?.title ?? loan.task })
+        : t("reportFeed.loan.ended", { task: everyName.get(loan.task)?.title ?? named.get(loan.task)?.title ?? loan.task }),
+        description: loan.task }
+        : words ? { ...said, ...words } : said;
       // A failed Run that still waits for a decision on it can be closed from its row.
       return report.key === finish ? { ...report, finish: true }
         : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;

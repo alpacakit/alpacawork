@@ -371,6 +371,10 @@
       }
     },
     "jumpToLatest": "最新へ移動",
+    "loan": {
+      "ended": "「{{task}}」への依頼権限の貸し出し終了",
+      "granted": "「{{task}}」への依頼権限を貸し出し"
+    },
     "questionsUnavailable": "質問を読み込めませんでした",
     "received": "このタスクが受け取り済み",
     "reviewsUnavailable": "確認待ちの成果を読み込めませんでした",

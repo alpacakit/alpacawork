@@ -47,6 +47,7 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   automation_operation_data: (r, db) => operationKeys(db.prepare('SELECT * FROM automation_operations WHERE id=?').get(r.operation_id!)!, db),
   automation_task_inputs: r => ({ kind: 'task', id: String(r.task_id) }),
   task_log_question: r => ({ kind: 'log', id: String(r.log_id) }),
+  result_decision_requests: r => ({ kind: 'decision', id: String(r.decision_id) }),
   // A compaction is its Run's fact.
   compactions: r => ({ kind: 'run', id: `R${r.run_no}` }),
   task_start_grants: r => ({ kind: 'start_grant', id: String(r.request_id) }),

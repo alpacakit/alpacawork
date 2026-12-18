@@ -24,6 +24,7 @@ import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
 import { finishFactsFor } from "@/features/people/labels";
 import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
+import { stoppable } from "@/domain/tasks";
 import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
 import { formatNoticeTime } from "@/domain/time";
 import { resetDisplayMinute } from "@/domain/limits";
@@ -352,12 +353,12 @@ function KindWord({ task }: { task: Task }) {
   const { t: ut } = useTranslation("ui");
   const kind = task.rowFacts.kind;
   if (!kind) return null;
-  if (kind.kind === "stopped" && kind.errorCause) return <CauseWord cause={kind.errorCause} />;
+  if (kind.kind === "stopped" && kind.errorCause) return <CauseWord cause={kind.errorCause} stoppable={stoppable(task)} />;
   const [word, long] = (() => {
     switch (kind.kind) {
       case "question": return [ut("turn.question")];
       case "review": return [t("row.review")];
-      case "followup": return [t(`status.turn.${turnReasonKey(kind.turn)}`), turnSentence(kind.turn, ut)];
+      case "followup": return [t(`status.turn.${turnReasonKey(kind.turn)}`), turnSentence(kind.turn, ut, null, stoppable(task))];
       case "stopped": return [failureWord(kind.failure, t)];
     }
   })();
@@ -365,9 +366,9 @@ function KindWord({ task }: { task: Task }) {
 }
 
 /** A stopped run's recognized cause (a usage limit, a busy model) by its name; hover says it in full, with when a limit lifts. */
-function CauseWord({ cause }: { cause: ErrorCause }) {
+function CauseWord({ cause, stoppable }: { cause: ErrorCause; stoppable: boolean }) {
   const { t, i18n } = useTranslation("ui");
-  const title = useClockValue(now => causeSentence(cause, t, now, i18n.language));
+  const title = useClockValue(now => causeSentence(cause, t, now, i18n.language, stoppable));
   const name = t(`tree:status.cause.${runCauseKey[cause.cause]}`);
   // A limit still in force says when it lifts, shortly ("11/29 10:00"), so the list alone tells whether to wait. The
   // name gives way with "…" on a narrow row; the time does not, as it is what the row is read for.

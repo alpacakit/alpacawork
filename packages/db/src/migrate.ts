@@ -94,6 +94,8 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
   if (raw.isTransaction)
     unavailable('Cannot migrate inside an active transaction', { kind: 'database_migration_failed_existing_database_preserved' });
   const foreignKeys = Number(raw.prepare('PRAGMA foreign_keys').get()?.foreign_keys) === 1;
+  // A migration that renames a referenced table sets legacy_alter_table; a failure part way must not leave it set.
+  const legacyAlter = Number(raw.prepare('PRAGMA legacy_alter_table').get()?.legacy_alter_table ?? 0);
   try {
     // SQLite only changes enforcement outside a transaction. Rebuild tables with
     // enforcement disabled, then check the new data before making it durable.
@@ -123,6 +125,7 @@ export function migrateDatabase(db: NodeSQLiteDatabase & { $client: DatabaseSync
     throw new Problem(PROBLEM_CODE.databaseUnavailable, 'Database migration failed; existing database is preserved', undefined,
       { reason: { kind: 'database_migration_failed_existing_database_preserved' }, cause: error });
   } finally {
+    raw.exec(`PRAGMA legacy_alter_table=${legacyAlter}`);
     if (foreignKeys) raw.exec('PRAGMA foreign_keys = ON');
   }
 }

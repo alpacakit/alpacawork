@@ -161,8 +161,6 @@ test('the tree keeps its shape: a project under a project or at the top, a task 
       ['a task without a project', `INSERT INTO tasks(id,kind,number,parent_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
         VALUES (?,'task',999,?,'Projectless','active','todo',0,1,?,?)`, [randomUUID(), uuid[work.id], at, at],
         /task project must be a project/],
-      ['a placement on a project', `INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at)
-        VALUES (?,?,?,'codex',1,1,?)`, [`P${randomUUID()}`, mobile.id, agent, at], /a project has no placements/],
     ];
     for (const [name, sql, values, refusal] of attempts)
       assert.throws(() => store.write(db => db.prepare(sql).run(...values)), refusal, name);

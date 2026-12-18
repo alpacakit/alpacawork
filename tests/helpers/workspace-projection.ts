@@ -4,6 +4,7 @@ import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { ProjectedHistory, projectedView } from '@alpacawork/backend/test-dist/receiver/task-reads.js';
 import { ProjectedPages } from '@alpacawork/backend/test-dist/receiver/index-pages.js';
+import { withFrozenReads } from '@alpacawork/backend/test-dist/receiver/frozen-records.js';
 
 function projectionReads(owner: ProjectionOwner) {
   const frame = owner.current!, index = projectedIndexSchema.parse(JSON.parse(owner.index()));
@@ -24,6 +25,7 @@ export async function readWorkspaceProjection<T>(root: string, read?: (projectio
   try {
     await owner.start();
     const projection = projectionReads(owner);
-    return read ? await read(projection) : { index: projection.index };
+    // Done Tasks' records are frozen and, as on the server, read inside one operation.
+    return read ? await withFrozenReads(() => read(projection)) : { index: projection.index };
   } finally { await owner.close(); }
 }

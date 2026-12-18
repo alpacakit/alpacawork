@@ -31,63 +31,63 @@
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE run_sequence SET next_number = ? WHERE singleton = 1",
     "table": "run_sequence",
-    "line": 236,
+    "line": 237,
     "status": "unobserved"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "INSERT INTO runs(id,record,prompt) VALUES (?,?,?)",
     "table": "runs",
-    "line": 252,
+    "line": 253,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
-    "sql": "INSERT INTO requests (id, task_id, placement_id, placement_revision, task_hash, wait_cycle_id, head_run_id, about_run_id, mode, body, purpose, author, submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason) SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE external_id = ? AND kind = 'task'",
+    "sql": "INSERT INTO requests (id, task_id, placement_id, placement_revision, task_hash, wait_cycle_id, head_run_id, about_run_id, mode, body, purpose, author, submitted_at, delivery_state, answers_question, ai_stack, ai_explicit, ai_prefix, reason, lent_task_id, loan_request_id) SELECT ?, external_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE external_id = ?",
     "table": "requests",
-    "line": 263,
+    "line": 264,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "INSERT INTO requests (id, conversation_id, head_run_id, mode, body, purpose, author, submitted_at, delivery_state, reply_to, ai_stack, ai_explicit, coordinator_input, coordinator_turn_no) SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? <> 'aborted' THEN coalesce((SELECT max(coordinator_turn_no) FROM requests WHERE conversation_id=c.id AND coordinator_turn_no IS NOT NULL),0)+1 END FROM coordinator_conversations c WHERE id = ?",
     "table": "requests",
-    "line": 276,
+    "line": 278,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE requests SET delivery_state = ? WHERE id = ?",
     "table": "requests",
-    "line": 291,
+    "line": 293,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record = ?, result_state = CASE WHEN result_state = 'pending' AND ? IN ('failed','cancelled') THEN 'missing' ELSE result_state END WHERE id = ?",
     "table": "runs",
-    "line": 330,
+    "line": 332,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record=?,prompt=coalesce(?,prompt) WHERE id=?",
     "table": "runs",
-    "line": 346,
+    "line": 348,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE requests SET ai_stack=? WHERE id=?",
     "table": "requests",
-    "line": 349,
+    "line": 351,
     "status": "touch"
   },
   {
     "file": "packages/runs/src/store.ts",
     "sql": "UPDATE runs SET record = ?, result = ?, result_state = ? WHERE id = ?",
     "table": "runs",
-    "line": 368,
+    "line": 370,
     "status": "touch"
   },
   {
@@ -654,7 +654,7 @@
     "file": "apps/backend/src/control/check-catalog.ts",
     "sql": "INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id) VALUES (?,?,?,?,?,?,?,?,?)",
     "table": "check_catalog_events",
-    "line": 142,
+    "line": 146,
     "status": "unobserved"
   },
   {
@@ -675,7 +675,7 @@
     "file": "apps/backend/src/control/checklist-events.ts",
     "sql": "INSERT INTO checklist_submissions(log_id,task_id,through) WITH RECURSIVE branch(id) AS ( SELECT id FROM tasks WHERE external_id=? UNION ALL SELECT t.id FROM tasks t JOIN branch b ON t.parent_id=b.id ) SELECT ?,branch.id,coalesce((SELECT max(seq) FROM checklist_events e WHERE e.task_id=branch.id),0) FROM branch",
     "table": "checklist_submissions",
-    "line": 194,
+    "line": 195,
     "status": "unobserved"
   },
   {
@@ -710,28 +710,28 @@
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id,change) VALUES(?,?,?,?,?,?,?)",
     "table": "deliverable_versions",
-    "line": 70,
+    "line": 81,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,?,?,?,?)",
     "table": "version_parts",
-    "line": 88,
+    "line": 99,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO deliverable_parts(kind,blob,path,ref,repo,source_version_id,source_label,area_x,area_y,area_w,area_h) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
     "table": "deliverable_parts",
-    "line": 110,
+    "line": 121,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/deliverable-versions.ts",
     "sql": "INSERT INTO version_addresses(version_id,event_seq) VALUES(?,?)",
     "table": "version_addresses",
-    "line": 133,
+    "line": 142,
     "status": "touch"
   },
   {
@@ -759,14 +759,14 @@
     "file": "apps/backend/src/control/dependencies.ts",
     "sql": "DELETE FROM task_dependencies WHERE task_id=?",
     "table": "task_dependencies",
-    "line": 106,
+    "line": 117,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/dependencies.ts",
     "sql": "INSERT INTO task_dependencies(task_id,after_task_id) VALUES (?,?)",
     "table": "task_dependencies",
-    "line": 108,
+    "line": 119,
     "status": "touch"
   },
   {
@@ -815,7 +815,7 @@
     "file": "apps/backend/src/control/placement-commands.ts",
     "sql": "UPDATE placements SET ai_prefix=? WHERE id=?",
     "table": "placements",
-    "line": 71,
+    "line": 67,
     "status": "touch"
   },
   {
@@ -848,142 +848,163 @@
   },
   {
     "file": "apps/backend/src/control/result-decisions.ts",
+    "sql": "INSERT INTO result_decision_requests(request_id,decision_id) SELECT value,? FROM json_each(?)",
+    "table": "result_decision_requests",
+    "line": 245,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/control/result-decisions.ts",
     "sql": "INSERT INTO result_decisions(id,task_id,source_id,at,origin,actor_kind,actor_task_id,actor_placement_id,actor_run_id,actor_context, subject_request_id,subject_run_id,subject_log_id,question_id,code,cause,aspects,note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "result_decisions",
-    "line": 219,
+    "line": 270,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET received_at=? WHERE return_id=? AND wake_request_id=?",
     "table": "return_deliveries",
-    "line": 377,
+    "line": 383,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET consumed_at=? WHERE return_id=? AND wake_request_id=?",
     "table": "return_deliveries",
-    "line": 383,
+    "line": 389,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE return_deliveries SET released_at=?,release_reason=? WHERE return_id=? AND wake_request_id=? AND consumed_at IS NULL AND released_at IS NULL",
     "table": "return_deliveries",
-    "line": 388,
+    "line": 394,
+    "status": "pending-routing"
+  },
+  {
+    "file": "apps/backend/src/control/return-lifecycle.ts",
+    "sql": "UPDATE returns SET hold_reason=NULL, to_task_id=(SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=returns.request_id) WHERE id=? AND EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=returns.request_id AND h.lender_task_id<>returns.to_task_id) AND NOT EXISTS (SELECT 1 FROM return_deliveries d WHERE d.return_id=returns.id AND d.released_at IS NULL) AND NOT EXISTS (SELECT 1 FROM return_resolutions s WHERE s.return_id=returns.id)",
+    "table": "returns",
+    "line": 403,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO return_resolutions(return_id,reason,at) VALUES (?,?,?)",
     "table": "return_resolutions",
-    "line": 391,
+    "line": 410,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES (?,?,?)",
     "table": "return_deliveries",
-    "line": 395,
+    "line": 414,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE returns SET hold_reason=NULL WHERE id=?",
     "table": "returns",
-    "line": 396,
+    "line": 415,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO returns(id,request_id,to_task_id,outcome,boundary_run_id,cause_log_id,created_at) VALUES (?,?,?,?,?,?,?)",
     "table": "returns",
-    "line": 410,
+    "line": 429,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE wait_cycles SET closed_at=? WHERE id=?",
     "table": "wait_cycles",
-    "line": 432,
+    "line": 451,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "UPDATE returns SET hold_reason=? WHERE id=? AND hold_reason IS NOT ?",
     "table": "returns",
-    "line": 470,
+    "line": 489,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO wait_cycles(id,task_id,opened_at) VALUES (?,?,?)",
     "table": "wait_cycles",
-    "line": 514,
+    "line": 534,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/return-lifecycle.ts",
     "sql": "INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES (?,?,?,?,?)",
     "table": "returns",
-    "line": 524,
+    "line": 544,
+    "status": "pending-routing"
+  },
+  {
+    "file": "apps/backend/src/control/return-lifecycle.ts",
+    "sql": "UPDATE requests SET loan_ended_at=? WHERE id=?",
+    "table": "requests",
+    "line": 601,
     "status": "pending-routing"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold, user_requested,settings,analysis_subject,revision,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "tasks",
-    "line": 446,
+    "line": 449,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?, revision=?,updated_at=? WHERE id=?",
     "table": "tasks",
-    "line": 495,
+    "line": 498,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log(id,task_id,ordinal,entry) VALUES (?,?,?,?)",
     "table": "task_log",
-    "line": 524,
+    "line": 527,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log(id,task_id,ordinal,request_id,note_title,note_description) VALUES (?,?,?,?,?,?)",
     "table": "task_log",
-    "line": 528,
+    "line": 531,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)",
     "table": "task_log_question",
-    "line": 539,
+    "line": 542,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
     "sql": "INSERT INTO log_texts(log_id,text) VALUES (?,?)",
     "table": "log_texts",
-    "line": 547,
+    "line": 550,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-transition.ts",
     "sql": "INSERT INTO task_start_grants(request_id,path,intent) VALUES (?,?,?)",
     "table": "task_start_grants",
-    "line": 221,
+    "line": 223,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-transition.ts",
     "sql": "INSERT INTO task_stop_epochs(task_id,stop_id) VALUES (?,?) ON CONFLICT(task_id) DO UPDATE SET stop_id=excluded.stop_id",
     "table": "task_stop_epochs",
-    "line": 474,
+    "line": 498,
     "status": "touch"
   },
   {
@@ -1018,21 +1039,21 @@
     "file": "apps/backend/src/control/task-values-store.ts",
     "sql": "INSERT INTO task_value_versions(task_id,field_id,replaced_at,value,change_log_id) VALUES (?,?,?,?,?)",
     "table": "task_value_versions",
-    "line": 210,
+    "line": 212,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/control/task-values-store.ts",
     "sql": "DELETE FROM task_values WHERE task_id=? AND field_id=?",
     "table": "task_values",
-    "line": 211,
+    "line": 213,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/control/task-values-store.ts",
     "sql": "INSERT INTO task_values(task_id,field_id,value) VALUES (?,?,?) ON CONFLICT(task_id,field_id) DO UPDATE SET value=excluded.value",
     "table": "task_values",
-    "line": 212,
+    "line": 214,
     "status": "touch"
   },
   {

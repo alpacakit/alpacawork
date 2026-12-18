@@ -391,6 +391,10 @@
       }
     },
     "jumpToLatest": "Jump to latest",
+    "loan": {
+      "ended": "Loan ended for {{task}}",
+      "granted": "Request rights lent for {{task}}"
+    },
     "questionsUnavailable": "Could not load questions",
     "received": "Received by this task",
     "reviewsUnavailable": "Could not load items awaiting review",

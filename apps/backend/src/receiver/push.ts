@@ -164,13 +164,13 @@ export function holdingKeys(tasks: Tasks, balls: Balls, parentLookup?: (id: stri
   const parent = parentLookup ?? ((id: string) => byId!.get(id));
   const keys = new Map<string, HeldNotice>();
   for (const task of tasks) {
-    if (task.lifecycle !== 'active' || task.kind !== 'task') continue;
+    if (task.lifecycle !== 'active') continue;
     const hold = (key: string, state: NoticeState, reason: NoticeReason, at: string) =>
       keys.set(`${task.id}:${key}`, { task: { id: task.id, title: task.title, state: task.state }, state, reason, at,
         logCount: task.log.length, reportTitle: task.log.find(entry => entry.id === key)?.title ?? undefined });
     const turn = userTurn(balls[task.id] ?? null);
     if (turn) hold(turn.key, TURN_NOTICES[turn.reason], turn.reason, turn.at);
-    else if (isFinished(task.state)) {
+    else if (task.kind === 'task' && isFinished(task.state)) {
       const parentTask = task.parentId ? parent(task.parentId) : undefined;
       if (parentTask?.kind === 'task' && parentTask.lifecycle === 'active') continue;
       const ended = transition(task);

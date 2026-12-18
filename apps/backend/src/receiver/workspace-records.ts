@@ -203,6 +203,7 @@ function visitRequestEdges(id: TaskId, request: TaskBundle['requests'][number], 
   const rid = request.id;
   if (visit('requestsByReceiver', id, rid, id, 'requests', rid) === false) return false;
   if (visit('requestOwner', rid, id, id, 'requests', rid) === false) return false;
+  if (request.lentTaskId && visit('historyReferrers', request.lentTaskId, id, id, 'requests', rid) === false) return false;
   if (request.author.kind === 'main' && request.author.message
     && visit('messageTasks', request.author.message, id, id, 'requests', rid) === false) return false;
   if (request.author.kind === 'placement'

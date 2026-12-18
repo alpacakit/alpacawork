@@ -235,3 +235,54 @@ test('substituting cache identity for existence makes the same public-opener pre
   const subject = await import(pathToFileURL(file).href) as typeof import('@alpacawork/db');
   withoutBirthtime(t, root, () => assert.throws(() => detectsExistingSource(subject.openControlDatabase, root), { code: 'ERR_ASSERTION' }));
 });
+
+test('the preceding control schema migrates project work without changing existing identities or history', async t => {
+  const { taskFlow } = await import('./task-flow.fixture.ts');
+  const source = await taskFlow(t);
+  const parent = await source.work(await source.task('Review intake'));
+  const child = await source.work(await source.task('Inventory', { parentId: parent.id }), parent);
+  const question = await source.ask(child, parent.id);
+
+  const root = workspace(t), packageDir = join(root, 'previous-db');
+  mkdirSync(packageDir);
+  cpSync(new URL('../packages/db/dist', import.meta.url), join(packageDir, 'dist'), { recursive: true });
+  cpSync(new URL('../packages/db/drizzle', import.meta.url), join(packageDir, 'drizzle'), { recursive: true });
+  symlinkSync(new URL('../node_modules', import.meta.url).pathname, join(root, 'node_modules'));
+  const last = packagedMigrations('control').at(-1)!;
+  assert.match(last.name, /project_responsible$/);
+  rmSync(join(packageDir, 'drizzle', 'control', last.name), { recursive: true });
+  const previous: typeof import('@alpacawork/db') = await import(pathToFileURL(join(packageDir, 'dist/index.js')).href);
+  const old = previous.openControlDatabase(root, options, false, true);
+  const before = new Map<string, unknown[]>();
+  const preserved = ['tasks', 'field_defs', 'task_values', 'agents', 'placements', 'wait_cycles', 'requests',
+    'runs', 'task_start_grants', 'task_log', 'task_log_question', 'log_texts', 'returns', 'return_deliveries'];
+  try {
+    old.prepare('ATTACH DATABASE ? AS fixture').run(controlDatabasePath(source.root));
+    old.exec('BEGIN');
+    // The rows are copied as stored, so the triggers that guard ordinary writes stand aside for the copy.
+    const triggers = old.prepare("SELECT name,sql FROM sqlite_master WHERE type='trigger'").all();
+    for (const trigger of triggers) old.exec(`DROP TRIGGER ${String(trigger.name)}`);
+    for (const table of preserved) {
+      const columns = old.prepare(`PRAGMA table_info(${table})`).all().map(column => String(column.name)).join(',');
+      old.exec(`INSERT INTO ${table}(${columns}) SELECT ${columns} FROM fixture.${table}`);
+      before.set(table, old.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
+    }
+    for (const trigger of triggers) old.exec(String(trigger.sql));
+    old.exec('COMMIT');
+    assert.deepEqual(old.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.throws(() => old.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(source.project));
+  } finally { old.close(); }
+
+  assert.throws(() => openControlDatabase(root, options), /explicit stopped-server maintenance/);
+  migrateExistingDatabase(controlDatabasePath(root), 'control', options);
+  const migrated = openControlDatabase(root, options);
+  try {
+    for (const [table, rows] of before)
+      assert.deepEqual(migrated.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(), rows, table);
+    assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.equal(migrated.prepare('PRAGMA foreign_keys').get()!.foreign_keys, 1);
+    assert.ok(migrated.prepare('SELECT 1 FROM returns WHERE cause_log_id=? AND to_task_id=?').get(question, parent.id));
+    migrated.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(source.project);
+    assert.equal(migrated.prepare('SELECT state FROM tasks WHERE external_id=?').get(source.project)?.state, 'done');
+  } finally { migrated.close(); }
+});

@@ -53,7 +53,7 @@ function applicable(tasks: Node[]) {
 test('question applicability preserves destinations, closure and input order', () => {
   const h = questionsFixture(), first = applicable(h.tasks);
   assert.deepEqual(first.get('T4')!.map(q => [q.id, q.askedTo]),
-    [['Q-first', 'T2'], ['Q-second', 'T3'], ['Q-user', null], ['Q-shared', 'T2']]);
+    [['Q-first', 'T2'], ['Q-second', 'T3'], ['Q-user', null], ['Q-shared', 'T2'], ['Q-project', 'P1']]);
   for (const id of ['T5', 'T9', 'T10', 'T11', 'T12', 'T13']) assert.deepEqual(first.get(id), [], id);
   assert.deepEqual(applicable([...h.tasks].reverse()).get('T4'), first.get('T4'));
 });
@@ -61,8 +61,8 @@ test('question applicability preserves destinations, closure and input order', (
 test('a new question snapshot observes closure and destination lifecycle changes', () => {
   const h = questionsFixture(), first = applicable(h.tasks);
   h.leaf.meta.log.push(answer('A-first', 'Q-first'));
-  assert.deepEqual(applicable(h.tasks).get('T4')!.map(q => q.id), ['Q-second', 'Q-user', 'Q-shared']);
+  assert.deepEqual(applicable(h.tasks).get('T4')!.map(q => q.id), ['Q-second', 'Q-user', 'Q-shared', 'Q-project']);
   h.parent.meta.lifecycle = 'archived';
-  assert.deepEqual(applicable(h.tasks).get('T4')!.map(q => q.id), ['Q-second', 'Q-user']);
-  assert.equal(first.get('T4')!.length, 4, 'earlier output stays detached');
+  assert.deepEqual(applicable(h.tasks).get('T4')!.map(q => q.id), ['Q-second', 'Q-user', 'Q-project']);
+  assert.equal(first.get('T4')!.length, 5, 'earlier output stays detached');
 });

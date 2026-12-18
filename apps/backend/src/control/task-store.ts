@@ -1,6 +1,6 @@
 import { nextWorkspaceNumber } from './workspace-number.js';
 import { returnCauseIds, returnCauses } from '@alpacawork/runs';
-import { liveEndpoints, liveRequestIds } from './live-endpoints.js';
+import { liveEndpoints, liveRequestIds, type BelowScope } from './live-endpoints.js';
 import { taskLogs, taskEventsById, routingTaskLogs } from './task-history.js';
 import { controlTaskView } from './task-dto.js';
 /** Task snapshots are read from the control database; the task hash is derived from identity and revision. */
@@ -10,7 +10,7 @@ import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/control';
 import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
-import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
+import { PROJECT_SCHEMA, PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
 import { CONTROL_TASK_FORMAT, MAX_TASK_NUMBER, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
   taskMetadata, validateAnalysisSubject, type ControlMetadata, type ControlTask, type ProjectSettings, type TaskKind, type TaskLog, type TaskValues } from '@alpacawork/raw';
 import { readTaskFields, valuesWriteTime, writeTaskValues, type TaskFields } from './task-values-store.js';
@@ -30,7 +30,7 @@ export type ControlSnapshot<Values extends TaskValues | undefined = TaskValues> 
 /** A view independently selects Task values and immutable history. */
 type TaskValuesSelection = 'all' | { task: string };
 /** A Task's values (task_values) as one JSON object column, `{}` without any. */
-const VALUES_COLUMN = `(SELECT json_group_object(v.field_id, json(v.value)) FROM task_values v WHERE v.task_id = t.id)`;
+const valuesColumn = (filter = '') => `(SELECT json_group_object(v.field_id, json(v.value)) FROM task_values v WHERE v.task_id = t.id${filter})`;
 const decodeValues = (column: unknown): TaskValues => JSON.parse(String(column)) as TaskValues;
 export type TaskListContents =
   | { mode: 'search'; values: ReadonlyMap<string, TaskValues> }
@@ -155,7 +155,10 @@ function readTaskRows(db: DatabaseSync, project: string | undefined, taskIds: re
 }
 
 function readTaskList(db: DatabaseSync, root: string, mode: TaskListContents['mode'], project: string | undefined) {
-  const [column, content, ...contentParameters] = mode === 'search' ? ['task_values', VALUES_COLUMN]
+  const visibleValues = project === undefined ? valuesColumn() : valuesColumn(
+    " AND (t.kind = 'task' OR t.external_id = ? OR v.field_id IN (SELECT value FROM json_each(?)))");
+  const [column, content, ...contentParameters] = mode === 'search'
+    ? ['task_values', visibleValues, ...project === undefined ? [] : [project, JSON.stringify(PROJECT_SCHEMA)]]
     : ['project_summary', '(SELECT v.value FROM task_values v WHERE v.task_id = t.id AND v.field_id = ?)', PROJECT_SUMMARY];
   // Every project can lead the path. Its values follow the same project and ancestor grant as task get.
   const permission = project === undefined ? '1'
@@ -189,7 +192,7 @@ function readTasks(db: DatabaseSync, root: string, project: string | undefined,
 function readTasks(db: DatabaseSync, root: string, project: string | undefined,
   values: TaskValuesSelection = 'all', taskIds?: readonly string[],
   history: 'all' | 'none' | readonly string[] = 'all'): ControlSnapshot<TaskValues | undefined> {
-  const [body, ...parameters] = values === 'all' ? [VALUES_COLUMN] : [`CASE WHEN t.external_id = ? THEN ${VALUES_COLUMN} END`, values.task];
+  const [body, ...parameters] = values === 'all' ? [valuesColumn()] : [`CASE WHEN t.external_id = ? THEN ${valuesColumn()} END`, values.task];
   const rows = readTaskRows(db, project, taskIds, `${body} AS task_values`, parameters);
   const selectedHistory = history === 'all' ? rows.map(row => String(row.id)) : history === 'none' ? []
     : rows.filter(row => history.includes(String(row.external_id))).map(row => String(row.id));
@@ -296,7 +299,7 @@ function readTaskDocuments(db: DatabaseSync, ids: readonly string[], values: 'al
   (Omit<ControlTask, 'values'> & { values: TaskValues | undefined })[] {
   const selected = JSON.stringify(ids);
   const rows = [...readTaskMetadataRows(db, ids).values()];
-  const taskValues = values === 'all' ? new Map(db.prepare(`SELECT t.external_id,${VALUES_COLUMN} AS task_values
+  const taskValues = values === 'all' ? new Map(db.prepare(`SELECT t.external_id,${valuesColumn()} AS task_values
     FROM tasks t WHERE t.external_id IN (SELECT value FROM json_each(?))`).all(selected)
     .map(row => [String(row.external_id), row.task_values])) : undefined;
   const logs = taskLogs(db, root, rows.map(row => String(row.id)));
@@ -343,8 +346,8 @@ export class TaskRepository {
   related(id: string, extra: readonly string[] = []): ControlSnapshot {
     return this.snapshot(undefined, this.relatedIds([id, ...extra]));
   }
-  relatedIds(taskIds: readonly string[]): string[] {
-    return liveEndpoints(this.connection, this.root, taskIds, true);
+  relatedIds(taskIds: readonly string[], below: Exclude<BelowScope, 'none'> = 'own'): string[] {
+    return liveEndpoints(this.connection, this.root, taskIds, below);
   }
   /** The seed Tasks and all of their ancestors (terminated by UNION, without cutting by depth). */
   ancestorIds(seeds: readonly string[]): string[] {

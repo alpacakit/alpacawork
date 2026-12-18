@@ -14,7 +14,6 @@ export async function decideTask(root: string, input: z.output<typeof taskDecide
   return withControlWrite(root, tx => {
     const tasks = tasksIn(tx), task = tasks.get(input.task);
     assertActive(task);
-    if (task.meta.kind !== 'task') throw new Problem(PROBLEM_CODE.invalidInput, 'Only a Task has a result');
     const existing = sourceDecision(tx.store.connection, source, task.id);
     if (existing?.origin === 'standalone') {
       if (existing.taken.code !== input.decision || existing.taken.cause !== (input.cause ?? null) ||

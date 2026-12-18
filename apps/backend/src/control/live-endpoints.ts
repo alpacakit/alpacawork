@@ -22,9 +22,9 @@ export function liveRequestIds(db: DatabaseSync, root: string, seats: readonly s
 
 function readLiveRequestIds(db: DatabaseSync, root: string, seats: readonly string[], extra: readonly string[]): string[] {
   const facts = admissions(db, root, seats), sent = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
-  const ancestry = db.prepare(`WITH RECURSIVE up(seed,id,external_id,parent_id) AS (
-    SELECT external_id,id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
-    UNION SELECT up.seed,t.id,t.external_id,t.parent_id FROM up JOIN tasks t ON t.id=up.parent_id
+  const ancestry = db.prepare(`WITH RECURSIVE up(seed,id,external_id,parent_id,kind) AS (
+    SELECT external_id,id,external_id,parent_id,kind FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT up.seed,t.id,t.external_id,t.parent_id,t.kind FROM up JOIN tasks t ON t.id=up.parent_id WHERE up.kind='task'
   ) SELECT seed,external_id FROM up`).all(JSON.stringify(seats));
   const resets = latestUserRequests(db, root, [...new Set(ancestry.map(row => String(row.external_id)))]);
   const bySeat = new Map<string, { id: string; at: string }>();
@@ -55,16 +55,30 @@ function readLiveRequestIds(db: DatabaseSync, root: string, seats: readonly stri
     ORDER BY q.submitted_at,q.id`).all(JSON.stringify(seats), cutoffs, JSON.stringify([...extra, ...sent, ...[...bySeat.values()].map(reset => reset.id)])).map(row => String(row.id));
 }
 
-export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly string[], descendants: boolean): string[] {
-  const selected = descendants ? db.prepare(`WITH RECURSIVE branch(id,external_id) AS (
-    SELECT id,external_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
-    UNION SELECT t.id,t.external_id FROM tasks t JOIN branch b ON t.parent_id=b.id
-  ) SELECT external_id FROM branch`).all(JSON.stringify(ids)).map(row => String(row.external_id)) : [...ids];
+/**
+ * Which Tasks below `ids` a read takes with them: none; their own work, which ends at a nested project's row; or
+ * nested projects' work too.
+ */
+export type BelowScope = 'none' | 'own' | 'nested';
+
+export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly string[], below: BelowScope): string[] {
+  // A nested project where the read stops comes as a row of the tree; its own Requests and returns are its work.
+  const branch = below === 'none' ? ids.map(id => ({ id, open: true })) : db.prepare(`WITH RECURSIVE branch(id,external_id,open) AS (
+    SELECT id,external_id,1 FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id,t.kind<>'project' OR ? FROM tasks t JOIN branch b ON t.parent_id=b.id WHERE b.open
+  ) SELECT external_id,max(open) AS open FROM branch GROUP BY external_id`).all(JSON.stringify(ids), below === 'nested' ? 1 : 0)
+    .map(row => ({ id: String(row.external_id), open: row.open === 1 }));
+  const selected = branch.filter(row => row.open).map(row => row.id), boundaries = branch.filter(row => !row.open).map(row => row.id);
   const ancestry = (seeds: readonly string[]) => db.prepare(`WITH RECURSIVE up(id,external_id,parent_id) AS (
     SELECT id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.parent_id FROM tasks t JOIN up ON t.id=up.parent_id
   ) SELECT external_id FROM up ORDER BY external_id`).all(JSON.stringify(seeds)).map(row => String(row.external_id));
-  const seats = ancestry(selected), facts = admissions(db, root, seats), requests = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
+  // Work is traced from the read Tasks up to their own project; the ancestors above it only complete the hierarchy.
+  const seats = db.prepare(`WITH RECURSIVE up(id,external_id,parent_id,kind) AS (
+    SELECT id,external_id,parent_id,kind FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id,t.parent_id,t.kind FROM tasks t JOIN up ON t.id=up.parent_id WHERE up.kind='task'
+  ) SELECT external_id FROM up ORDER BY external_id`).all(JSON.stringify(selected)).map(row => String(row.external_id));
+  const facts = admissions(db, root, seats), requests = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
   const endpoints = new Set(seats), selectedJson = JSON.stringify(selected), seatsJson = JSON.stringify(seats);
   for (const row of db.prepare(`SELECT task_id FROM requests WHERE id IN (SELECT value FROM json_each(?))
     UNION SELECT q.task_id FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id
@@ -81,5 +95,5 @@ export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly stri
   for (const row of db.prepare(`SELECT DISTINCT t.external_id FROM task_log l JOIN tasks t ON t.id=l.task_id
     WHERE l.id IN (SELECT value FROM json_each(?))`).all(JSON.stringify([...returnCauseIds(db, root, seats)])))
     endpoints.add(String(row.external_id));
-  return ancestry([...endpoints]);
+  return ancestry([...endpoints, ...boundaries]);
 }

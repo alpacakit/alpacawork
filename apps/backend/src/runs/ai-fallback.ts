@@ -29,7 +29,7 @@ function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
 }
 
 const newConversationText = (prompt: string): string =>
-  prompt.replace(/^(\[alpacawork\] Request for task T\d+) \(continuing the same conversation\)\./, '$1.');
+  prompt.replace(/^(\[alpacawork\] Request for task [TP]\d+) \(continuing the same conversation\)\./, '$1.');
 
 /** The one wording for why a request starts a new conversation, shared by every rebound waiting request. */
 function newConversationInstruction(because: LaunchChangeReason, cause?: string): string {

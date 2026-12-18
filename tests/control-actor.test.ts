@@ -249,6 +249,9 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.delete', call: post('/api/commands/automation/delete', automationVersion), allow: proxies },
     { act: 'task.read', call: get(`/api/commands/task/get?task=${C.id}`), allow: everyone.filter(who => who !== 'F'),
       note: 'a Run reads its own project only' },
+    { act: 'task.read.work', call: get(`/api/commands/task/returns?task=${C.id}`), allow: everyone.filter(who => who !== 'F') },
+    { act: 'task.read.work', call: get(`/api/commands/task/values?task=${f.project}&at=${encodeURIComponent(new Date().toISOString())}`),
+      allow: everyone.filter(who => who !== 'F'), note: 'a Run below a project reads its policy, not the history of its values' },
     { act: 'task.list', call: get('/api/commands/task/list'), allow: everyone },
     { act: 'field.list', call: get('/api/commands/field/list'), allow: everyone },
     { act: 'field.set', call: { ...post('/api/commands/field/set', { field: 'actor_note', title: 'Note', type: 'text' }, true), allowed: [200] },
@@ -297,6 +300,8 @@ export function run() { return { summary: 'Reviewed' }; }
       note: 'below the parent Run\'s own Task' },
     { act: 'task.move', call: post('/api/commands/task/move', { ...task(C.id), parent: f.project }, true), allow: proxies,
       note: 'out from below the parent Run\'s own Task' },
+    { act: 'dependency.write', call: post('/api/commands/dependency/clear', task(C.id), true), allow: ['A', ...proxies],
+      note: 'the start order of a child stays with its parent' },
     ...(['archive', 'delete', 'restore'] as const).map(action =>
       ({ act: `task.${action}`, call: post(`/api/commands/task/${action}`, task(C.id), true),
         allow: proxies })),

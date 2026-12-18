@@ -384,6 +384,14 @@
       "usageLimit": "O agente atingiu seu limite de uso, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, continue com outra IA, ou pare",
       "weeklyLimit": "O agente atingiu o limite semanal de uso, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, continue com outra IA, ou pare"
     },
+    "causeNoStop": {
+      "agentUnavailable": "Não foi possível iniciar o executável da IA. Continue com outra IA ou tente novamente",
+      "modelCapacity": "O modelo estava sobrecarregado, por isso a execução falhou. Continue com a mesma IA mais tarde, ou continue com outra IA",
+      "modelLimit": "O agente atingiu o limite de uso do modelo, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, ou continue com outra IA",
+      "sessionLimit": "O agente atingiu o limite de uso de 5 horas, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, ou continue com outra IA",
+      "usageLimit": "O agente atingiu seu limite de uso, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, ou continue com outra IA",
+      "weeklyLimit": "O agente atingiu o limite semanal de uso, por isso a execução falhou. Continue com a mesma IA depois que o limite for renovado, ou continue com outra IA"
+    },
     "causeReason": {
       "agentUnavailable": "Não foi possível iniciar o executável da IA",
       "modelCapacity": "O modelo está sobrecarregado",
@@ -393,6 +401,7 @@
       "weeklyLimit": "Limite semanal de uso atingido"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Continue com a mesma IA depois que o limite for renovado, continue com outra IA, ou pare",
+    "causeWithResetNoStop": "{{reason}} ({{reset}}). Continue com a mesma IA depois que o limite for renovado, ou continue com outra IA",
     "limitName": {
       "agentUnavailable": "falha na inicialização",
       "modelCapacity": "capacidade do modelo",
@@ -418,6 +427,7 @@
       "children": "A execução atingiu o limite de solicitações. Revise o trabalho e envie outra instrução se precisar",
       "depth": "Limite de profundidade de solicitações atingido. Revise o resultado e envie uma nova instrução se precisar",
       "failed": "A execução do agente parou com um erro ou terminou sem relatório. Escolha entre continuar ou parar",
+      "failedNoStop": "A execução do agente parou com um erro ou terminou sem relatório. Escolha como continuar",
       "limit_one": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "limit_many": "As trocas automáticas pararam no limite ({{count}} aguardando)",
       "limit_other": "As execuções automáticas pararam no limite ({{count}} aguardando)",

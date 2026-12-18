@@ -79,8 +79,10 @@ test('record reads declare their SQLite column dependencies', t => {
   const columns = new Set<string>(), bundleConversationColumns = new Set<string>(), declared = new Set(Object.entries(columnRules).flatMap(([table, rules]) =>
     rules.flatMap(rule => rule.columns.split(' ').map(column => `${table}.${column}`))));
   let readingBundle = false;
+  // A view's columns are read through its tables, which SQLite reports too; only those tables carry ledger columns.
+  const views = new Set(h.db.prepare("SELECT name FROM sqlite_master WHERE type='view'").all().map(row => String(row.name)));
   h.db.setAuthorizer((action, table, column) => {
-    if (action === constants.SQLITE_READ && table && column && table !== 'json_each' && table !== 'record_changes' && table !== 'sqlite_sequence' && table !== 'sqlite_master' && table !== 'sqlite_schema') {
+    if (action === constants.SQLITE_READ && table && column && !views.has(table) && table !== 'json_each' && table !== 'record_changes' && table !== 'sqlite_sequence' && table !== 'sqlite_master' && table !== 'sqlite_schema') {
       columns.add(`${table}.${column}`);
       if (readingBundle && table === 'coordinator_conversations') bundleConversationColumns.add(column);
     }
@@ -1289,17 +1291,47 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('returns INSERT', 'returns', ['id', 'to_task_id', 'request_id', 'boundary_run_id', 'outcome', 'cause_log_id', 'created_at', 'hold_reason'], () => {
     h.db.prepare("INSERT INTO returns(id,to_task_id,outcome,cause_log_id,created_at) VALUES ('cov-ret-1','T6','work_changed','cov-log-1',?)").run(at);
   });
-  verifyStep('returns UPDATE hold_reason + owner move', 'returns', ['to_task_id', 'hold_reason'], () => {
-    h.db.prepare(`UPDATE returns SET to_task_id='T5', hold_reason='{"code":"waiting","reason":null}' WHERE id='cov-ret-1'`).run();
+  verifyStep('returns UPDATE hold_reason', 'returns', ['hold_reason'], () => {
+    h.db.prepare(`UPDATE returns SET hold_reason='{"code":"waiting","reason":null}' WHERE id='cov-ret-1'`).run();
+  });
+  // A loan: T2 lends its child T6 to its child T5, whose instruction to T6 returns to T5 until the loan ends; then the
+  // lender T2 holds that instruction, and its unprocessed result moves to T2.
+  verifyStep('requests INSERT loan and borrowed instruction', 'requests', ['lent_task_id', 'loan_request_id'], () => {
+    h.db.prepare("INSERT INTO wait_cycles(id,task_id,opened_at) VALUES ('cov-cycle-t5','T5',?)").run(at);
+    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,wait_cycle_id,lent_task_id)
+      SELECT 'cov-loan',task_id,placement_id,placement_revision,task_hash,mode,'Lend T6',purpose,author,submitted_at,'queued',wait_cycle_id,'T6'
+      FROM requests WHERE id='fixture-request-4'`).run();
+    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,wait_cycle_id,loan_request_id)
+      SELECT use.id,q.task_id,q.placement_id,q.placement_revision,q.task_hash,q.mode,'Borrowed work',q.purpose,'{"kind":"placement","placementId":"fixture-placement-5"}',q.submitted_at,'queued','cov-cycle-t5','cov-loan'
+      FROM requests q, (SELECT 'cov-borrowed' AS id UNION ALL SELECT 'cov-borrowed-open') use WHERE q.id='fixture-request-5'`).run();
+  });
+  verifyStep('returns INSERT borrowed result', 'returns', ['request_id'], () => {
+    h.db.prepare("INSERT INTO returns(id,request_id,to_task_id,outcome,created_at) VALUES ('cov-ret-loan','cov-borrowed','T5','succeeded',?)").run(at);
+  });
+  verifyStep('requests UPDATE loan end', 'requests', ['loan_ended_at'], () => {
+    h.db.prepare("UPDATE requests SET loan_ended_at=? WHERE id='cov-loan'").run(at);
+  });
+  verifyStep('returns UPDATE owner move to the lender', 'returns', ['to_task_id'], () => {
+    h.db.prepare("UPDATE returns SET to_task_id='T2' WHERE id='cov-ret-loan'").run();
+  });
+  // An open borrowed instruction runs again after the loan ended: the lender's sent list follows its new Run.
+  verifyStep('runs INSERT after the loan ended', 'runs', ['id', 'request_id', 'caller_run'], () => {
+    h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (93,?,'Synthetic borrowed run')")
+      .run(JSON.stringify({ ...baseRun, id: 'R93', task: 'T6', placementId: 'fixture-placement-6', requestId: 'cov-borrowed-open', caller: { run: 'R4' } }));
+  });
+  verifyStep('runs retry after the loan ended', 'runs', ['record', 'state', 'attempt'], () => {
+    h.db.prepare("UPDATE runs SET record=json_set(record,'$.state','failed','$.reason','exit','$.ended_at',?) WHERE id=93").run(at);
+    h.db.prepare("INSERT INTO runs(id,record,prompt) VALUES (94,?,'Synthetic borrowed retry')")
+      .run(JSON.stringify({ ...baseRun, id: 'R94', task: 'T6', placementId: 'fixture-placement-6', requestId: 'cov-borrowed-open', caller: { run: 'R4' }, attempt: 1 }));
   });
   verifyStep('return_deliveries INSERT', 'return_deliveries', ['return_id', 'wake_request_id', 'reserved_at', 'received_at', 'consumed_at', 'released_at', 'release_reason'], () => {
-    h.db.prepare("INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES ('cov-ret-1','fixture-request-4',?)").run(at);
+    h.db.prepare("INSERT INTO return_deliveries(return_id,wake_request_id,reserved_at) VALUES ('cov-ret-1','fixture-request-5',?)").run(at);
   });
   verifyStep('return_deliveries UPDATE consumed', 'return_deliveries', ['received_at', 'consumed_at'], () => {
-    h.db.prepare("UPDATE return_deliveries SET received_at=?, consumed_at=? WHERE return_id='cov-ret-1' AND wake_request_id='fixture-request-4'").run(at, at);
+    h.db.prepare("UPDATE return_deliveries SET received_at=?, consumed_at=? WHERE return_id='cov-ret-1' AND wake_request_id='fixture-request-5'").run(at, at);
   });
   verifyStep('return_deliveries UPDATE released', 'return_deliveries', ['consumed_at', 'released_at', 'release_reason'], () => {
-    h.db.prepare("UPDATE return_deliveries SET consumed_at=NULL, released_at=?, release_reason='done' WHERE return_id='cov-ret-1' AND wake_request_id='fixture-request-4'").run(at);
+    h.db.prepare("UPDATE return_deliveries SET consumed_at=NULL, released_at=?, release_reason='done' WHERE return_id='cov-ret-1' AND wake_request_id='fixture-request-5'").run(at);
   });
   verifyStep('return_resolutions INSERT', 'return_resolutions', ['return_id', 'reason', 'at'], () => {
     h.db.prepare("INSERT INTO return_resolutions(return_id,reason,at) VALUES ('cov-ret-1','question_closed',?)").run(at);

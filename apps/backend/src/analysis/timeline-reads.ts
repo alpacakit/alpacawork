@@ -216,7 +216,7 @@ function runsAfterAnswers(root: string, db: DatabaseSync, logs: Iterable<readonl
   if (!answers.length) return new Map<string, string>();
   const store = new RunStore(root, { busyTimeoutMs: 10_000 }, true, db);
   try {
-    const notices = answerNotices(answers, ids => store.getReturns(ids));
+    const notices = answerNotices(answers, ids => store.noticesOf('answer', ids));
     const receipts = answerReceipts(runs, id => notices.get(id));
     return new Map(answers.flatMap(answer => {
       const run = receipts.received(answer);

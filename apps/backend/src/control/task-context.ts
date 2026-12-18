@@ -5,7 +5,7 @@
  * so the text an agent is given and the text a person sees are the same.
  */
 import type { DatabaseSync } from 'node:sqlite';
-import { fieldCatalog, renderContext, type FieldCatalog, type FieldValue, type TaskValues } from '@alpacawork/contract';
+import { fieldCatalog, isProjectValue, renderContext, type FieldCatalog, type FieldValue, type TaskValues } from '@alpacawork/contract';
 import type { TaskKind } from '@alpacawork/raw';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import { readProjectSchemas, readStoredFields, readTaskValues, schemaFor, type EffectiveSchema } from './task-values-store.js';
@@ -25,6 +25,8 @@ export type TaskContexts = {
   value(taskId: string, field: string): FieldValue | undefined;
   /** The Task's values in its schema's order as one text (contract renderContext); '' when it has none. */
   context(taskId: string): string;
+  /** The context a launch gives as the Task's work: a project's summary and policy are its policy chain's, not its work. */
+  workContext(taskId: string): string;
 };
 
 /** The contexts of the Tasks in `tree`, from facts already read (a write checks a change with its own values here). */
@@ -33,7 +35,9 @@ export function taskContexts(tree: ContextTree, facts: ContextFacts): TaskContex
   const valuesOf = (taskId: string) => facts.values.get(taskId) ?? {};
   return { catalog: facts.catalog, schemaOf, valuesOf,
     value: (taskId, field) => valuesOf(taskId)[field],
-    context: taskId => renderContext(schemaOf(taskId).fields, valuesOf(taskId), facts.catalog) };
+    context: taskId => renderContext(schemaOf(taskId).fields, valuesOf(taskId), facts.catalog),
+    workContext: taskId => renderContext(schemaOf(taskId).fields.filter(id => tree.byId.get(taskId)?.meta.kind !== 'project' || !isProjectValue(id)),
+      valuesOf(taskId), facts.catalog) };
 }
 /** The stored facts of the Tasks in `tree` (all of the workspace's fields and project schemas), in the caller's read. */
 export function readContextFacts(db: DatabaseSync, tree: ContextTree): ContextFacts {

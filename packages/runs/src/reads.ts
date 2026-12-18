@@ -45,10 +45,11 @@ export const SCREEN_RUN_SQL = screenRunSql();
 /** The one SQL form of a Request to a Task: every Task-side Request read leaves the coordinator conversation's out by it. */
 const TASK_REQUEST_SQL = 'task_id IS NOT NULL';
 /**
- * A project's own Tasks: those whose nearest project is the project Task whose ID (T42) is the one parameter
- * (index tasks_project). A nested project's Tasks are that project's, not its parent's.
+ * A project's work: the project whose ID (P42) is the one parameter, and its own Tasks, read through the ID indexes and
+ * tasks_project. A nested project's Tasks are that project's, not its parent's.
  */
-const PROJECT_TASKS = 'FROM tasks WHERE project_task_id = (SELECT id FROM tasks WHERE external_id = ?)';
+export const PROJECT_TASKS = `FROM tasks WHERE id IN (WITH project AS (SELECT id FROM tasks WHERE external_id = ?)
+  SELECT id FROM project UNION ALL SELECT tasks.id FROM tasks JOIN project ON tasks.project_task_id = project.id)`;
 /** The one SQL form of a project's Runs. */
 const PROJECT_RUNS_SQL = `task_id IN (SELECT external_id ${PROJECT_TASKS})`;
 /** The one SQL form of a project's unfinished Runs: its Tasks' Runs plus automation Runs scoped to that project. */
@@ -79,6 +80,10 @@ export interface StoredRequest {
   id: string; taskId: string; placementId: string; placementRevision: number; taskHash: string;
   waitCycleId: string | null;
   answersQuestion?: string | null;
+  lentTaskId?: string;
+  loanRequestId?: string;
+  loanEndedAt?: string;
+  returnTaskId?: string;
   headRunId: RunId | null; aboutRunId: RunId | null; mode: RequestMode; body: string; purpose: RequestPurpose;
   reason?: RequestActionReason;
   author: TaskActor; submittedAt: string; deliveryState: DeliveryState; runId: RunId | null;
@@ -125,7 +130,7 @@ export function parseStoredPlacement(row: Record<string, unknown>): StoredPlacem
     active: endedAt === null, revision: Number(row.revision), startedAt: String(row.started_at), endedAt };
 }
 export interface ReturnDelivery {
-  wakeRequestId: string; reservedAt: string; receivedAt: string | null; consumedAt: string | null;
+  wakeRequestId: string; priorSeat?: true; reservedAt: string; receivedAt: string | null; consumedAt: string | null;
   releasedAt: string | null; releaseReason: string | null;
 }
 /**
@@ -155,9 +160,10 @@ export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FR
   WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
 /** Immutable Request columns that can be shared by readers. */
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
-  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason`;
+  q.wait_cycle_id, q.answers_question, q.lent_task_id, q.loan_request_id, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason`;
 /** What every read selects: the body, the longest text, which no long-lived reader keeps, and what may change. */
-const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.body, q.delivery_state,
+const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.body, q.delivery_state, q.loan_ended_at,
+  (SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=q.id) AS return_task_id,
   (${currentRequestRun('q.id')}) AS run_number`;
 const REQUEST_SELECT = `SELECT ${REQUEST_IMMUTABLE_COLUMNS}, ${REQUEST_CURRENT_COLUMNS} FROM requests q`;
 /** A conversation is a placement's (`placement_id`) or the coordinator conversation (`conversation_id`). */
@@ -170,7 +176,7 @@ function storedValue<const T extends readonly string[]>(values: T, value: unknow
   if (found === undefined) throw new Error(`Unknown stored value ${String(value)}`);
   return found;
 }
-type ImmutableRequest = Omit<StoredRequest, 'body' | 'deliveryState' | 'runId'>;
+type ImmutableRequest = Omit<StoredRequest, 'body' | 'deliveryState' | 'runId' | 'returnTaskId' | 'loanEndedAt'>;
 /** A Request's author is one of few texts, read again with every Request; each text is its own key, kept as itself. */
 const storedAuthor = storedJsonDecoder(actorSchema, text => text);
 const storedRequestReason = storedJsonDecoder(requestActionReasonSchema);
@@ -178,6 +184,8 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
   return { id: String(row.id), taskId: String(row.task_id), placementId: String(row.placement_id),
     placementRevision: Number(row.placement_revision), taskHash: String(row.task_hash),
     waitCycleId: nullable(row.wait_cycle_id), answersQuestion: nullable(row.answers_question),
+    ...(row.lent_task_id == null ? {} : { lentTaskId: String(row.lent_task_id) }),
+    ...(row.loan_request_id == null ? {} : { loanRequestId: String(row.loan_request_id) }),
     headRunId: runIdOf(row.head_run_id),
     aboutRunId: runIdOf(row.about_run_id),
     mode: requestModeSchema.parse(row.mode), purpose: requestPurposeSchema.parse(row.purpose),
@@ -190,6 +198,8 @@ function invalidRequest(row: Record<string, unknown>, cause: unknown): Error {
 function parseRequest(row: Record<string, unknown>, immutable?: ImmutableRequest): StoredRequest {
   try {
     return { ...(immutable ?? immutableRequest(row)), body: String(row.body),
+      ...(row.loan_ended_at == null ? {} : { loanEndedAt: String(row.loan_ended_at) }),
+      ...(row.return_task_id == null ? {} : { returnTaskId: String(row.return_task_id) }),
       deliveryState: deliveryStateSchema.parse(row.delivery_state),
       runId: runIdOf(row.run_number) };
   } catch (cause) {
@@ -311,11 +321,23 @@ export function closedRequestIds(db: DatabaseSync, ids: readonly string[]): Set<
     .all(JSON.stringify(ids)).map(row => String(row.request_id)));
 }
 
+/**
+ * A seat's unclosed sent Requests: those its Runs called. Once a loan ended, its lender holds the Requests the loan
+ * carried (loan_handbacks): they leave the borrower and come to the lender.
+ */
 function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
-  const result = new Map(seats.map(seat => [seat, [] as string[]]));
+  const result = new Map(seats.map(seat => [seat, [] as string[]])), keys = JSON.stringify([...result.keys()]);
   for (const row of db.prepare(`SELECT caller.task_id,r.request_id FROM runs caller JOIN runs r ON r.caller_run='R'||caller.id
     JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose<>'return_continuation' AND caller.task_id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
+      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id)
+      AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(keys))
+    result.get(String(row.task_id))!.push(String(row.request_id));
+  // The handbacks of the seats' ended loans (loan_handbacks read from the seat): seat, its placements, their ended loans,
+  // the Requests those carried. CROSS JOIN fixes that order, so no statistics lead SQLite through other seats' loans.
+  for (const row of db.prepare(`SELECT used.id AS request_id,lender.task_id AS task_id FROM json_each(?) seat
+    CROSS JOIN placements lender ON lender.task_id=seat.value CROSS JOIN ended_loans loan ON loan.placement_id=lender.id
+    CROSS JOIN requests used ON used.loan_request_id=loan.loan_id
+    WHERE NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=used.id) ORDER BY used.id`).all(keys))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;
 }
@@ -399,13 +421,15 @@ function decodeReturns(db: DatabaseSync, rows: Record<string, unknown>[]): Store
   if (!rows.length) return [];
   return storageOperation(() => {
     const ids = JSON.stringify(rows.map(row => String(row.id)));
-    const deliveries = db.prepare(`SELECT * FROM return_deliveries WHERE return_id IN (SELECT value FROM json_each(?))
+    const deliveries = db.prepare(`SELECT d.*,q.task_id IS NOT r.to_task_id AS prior_seat FROM return_deliveries d
+      JOIN requests q ON q.id=d.wake_request_id JOIN returns r ON r.id=d.return_id
+      WHERE d.return_id IN (SELECT value FROM json_each(?))
       ORDER BY reserved_at,wake_request_id`).all(ids);
     const resolutions = db.prepare(`SELECT * FROM return_resolutions WHERE return_id IN (SELECT value FROM json_each(?))`).all(ids);
     const deliveriesByReturn = new Map<string, StoredReturn['deliveries']>();
     for (const item of deliveries) {
       const key = String(item.return_id), group = deliveriesByReturn.get(key) ?? [];
-      group.push({ wakeRequestId: String(item.wake_request_id), reservedAt: String(item.reserved_at),
+      group.push({ wakeRequestId: String(item.wake_request_id), ...(item.prior_seat ? { priorSeat: true as const } : {}), reservedAt: String(item.reserved_at),
         receivedAt: nullable(item.received_at), consumedAt: nullable(item.consumed_at), releasedAt: nullable(item.released_at),
         releaseReason: nullable(item.release_reason) });
       deliveriesByReturn.set(key, group);
@@ -617,6 +641,14 @@ export function transactionReads(connection: () => DatabaseSync, root: string) {
     returns(project?: string, taskIds?: readonly string[]): StoredReturn[] { return allReturns(connection(), project, undefined, undefined, taskIds); },
     getReturns(ids: readonly string[]): StoredReturn[] { return ids.length ? allReturns(connection(), undefined, ids) : []; },
     getReturn(id: string): StoredReturn | null { return allReturns(connection(), undefined, id)[0] ?? null; },
+    /** The notices of one kind these records caused, by their own key (index returns_notice). */
+    noticesOf(outcome: string, causeLogIds: readonly string[]): StoredReturn[] {
+      if (!causeLogIds.length) return [];
+      const db = connection();
+      return storageOperation(() => decodeReturns(db, db.prepare(`SELECT r.* FROM returns r
+        WHERE r.request_id IS NULL AND r.outcome=? AND r.cause_log_id IN (SELECT value FROM json_each(?)) ORDER BY r.created_at,r.id`)
+        .all(outcome, JSON.stringify(causeLogIds))));
+    },
   };
 }
 export type TransactionReads = ReturnType<typeof transactionReads>;

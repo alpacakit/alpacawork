@@ -412,6 +412,10 @@
       }
     },
     "jumpToLatest": "Ir para o mais recente",
+    "loan": {
+      "ended": "Fim do empréstimo para {{task}}",
+      "granted": "Permissão emprestada para instruir {{task}}"
+    },
     "questionsUnavailable": "Não foi possível ler as perguntas",
     "received": "Recebido por esta tarefa",
     "reviewsUnavailable": "Não foi possível ler os itens que aguardam revisão",

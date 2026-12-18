@@ -699,12 +699,12 @@ export const taskCommands = {
   },
   'task/returns': {
     run: async (root, input, context) =>
-    readTaskReturns(root, input, authorizeRead(root, context, { name: 'task.read' }, input.task).readScope ?? undefined),
+    readTaskReturns(root, input, authorizeRead(root, context, { name: 'task.read.work' }, input.task).readScope ?? undefined),
     readThread: () => true,
   },
   'task/values': {
     run: async (root, input, context) => {
-      authorizeRead(root, context, { name: 'task.read' }, input.task);
+      authorizeRead(root, context, { name: 'task.read.work' }, input.task);
       return readControl(root, db => input.changeLog !== undefined
         ? readValuesChange(db, input.task, input.changeLog) : readValuesAt(db, input.task, input.at!));
     },
@@ -857,14 +857,14 @@ export const taskCommands = {
   },
   'run/get': {
     run: async (root, input, context) => {
-      authorizeRead(root, context, { name: 'task.read' }, readControl(root, db => runTask(root, db, input.run)));
+      authorizeRead(root, context, { name: 'task.read.work' }, readControl(root, db => runTask(root, db, input.run)));
       return readRunFiles(root, input.run, input.kind ?? 'result');
     },
     readThread: () => true,
   },
   'run/steps': {
     run: async (root, input, context) => {
-      authorizeRead(root, context, { name: 'task.read' }, readControl(root, db => runTask(root, db, input.run)));
+      authorizeRead(root, context, { name: 'task.read.work' }, readControl(root, db => runTask(root, db, input.run)));
       const index = await readRunStepIndex(root, input.run);
       if (input.step === undefined) return index ? index.range(input.from, input.limit ?? RUN_STEPS_PAGE_LIMIT)
         : { steps: [], total: 0, version: 0, complete: true, generation: 0 };
@@ -876,14 +876,14 @@ export const taskCommands = {
   },
   'run/conditions': {
     run: async (root, input, context) => {
-      authorizeRead(root, context, { name: 'task.read' }, readControl(root, db => runTask(root, db, input.run)));
+      authorizeRead(root, context, { name: 'task.read.work' }, readControl(root, db => runTask(root, db, input.run)));
       return readConditionsView(root, input.run);
     },
     readThread: () => true,
   },
   'run/summary': {
     run: async (root, input, context) => {
-      authorizeRead(root, context, { name: 'task.read' }, readControl(root, db => runTask(root, db, input.run)));
+      authorizeRead(root, context, { name: 'task.read.work' }, readControl(root, db => runTask(root, db, input.run)));
       return readRunSummary(root, input.run);
     },
     readThread: () => true,

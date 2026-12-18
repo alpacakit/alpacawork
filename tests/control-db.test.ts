@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
-import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
+import { RunStore, unclosedSent, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '../apps/backend/test-dist/control/task-store.js';
@@ -18,6 +18,7 @@ import { PlacementCommands } from '../apps/backend/test-dist/control/placement-c
 import { TaskRequestService } from '../apps/backend/test-dist/control/task-request.js';
 import { RequestService } from '../apps/backend/test-dist/control/requests.js';
 import { PlacementStore } from '../apps/backend/test-dist/control/placements.js';
+import { assertDependencyAcyclic } from '../apps/backend/test-dist/control/dependencies.js';
 import { launchSnapshot, readAgentsSettings } from '../apps/backend/test-dist/agents-settings.js';
 import { closeLaunches, settle, settleTransaction } from '../apps/backend/test-dist/runs/scheduler.js';
 import { stringify } from 'yaml';
@@ -403,7 +404,7 @@ function insertRun(db: DatabaseSync, columns: { task?: Row; placement?: string; 
 const CHECK = /CHECK constraint failed/;
 const UNIQUE = /UNIQUE constraint failed/;
 
-test('a task belongs to its nearest project for good; a project to none, and it neither works nor is the user\'s request', t => {
+test('a task belongs to its nearest project for good; a project to none, and it is not the user\'s request', t => {
   const db = schema(t);
   const root = insertTask(db, 'project', null), nested = insertTask(db, 'project', root);
   const task = insertTask(db, 'task', root), child = insertTask(db, 'task', task), nestedTask = insertTask(db, 'task', nested);
@@ -413,8 +414,8 @@ test('a task belongs to its nearest project for good; a project to none, and it 
   const refused: [string, () => unknown, RegExp][] = [
     ['an unknown kind', () => insertTask(db, 'folder', root, { project: root.uuid }), CHECK],
     ['a project that belongs to a project', () => insertTask(db, 'project', root, { project: root.uuid }), CHECK],
-    ['a project at work', () => insertTask(db, 'project', root, { state: 'doing' }), CHECK],
     ['a project as the user\'s request', () => insertTask(db, 'project', root, { userRequested: 1 }), CHECK],
+    ['a stopped project', () => db.prepare("UPDATE tasks SET base_state = 'stopped' WHERE id = ?").run(nested.uuid), CHECK],
     ['a task with project settings', () => insertTask(db, 'task', root, { settings: '{}' }), CHECK],
     ['a task with no parent', () => insertTask(db, 'task', null, { project: root.uuid }),
       /task parent must be its project or a task of that project/],
@@ -486,7 +487,6 @@ test('a seat has one open wait cycle, which closes once, and a placement\'s Requ
   insertRequest(db, { task: child, placement: childPlacement, cycle: first });
   const refused: [string, () => unknown, RegExp][] = [
     ['a second open cycle', () => cycle(seat), UNIQUE],
-    ['a project\'s cycle', () => cycle(root), /a wait cycle belongs to a task/],
     ['a cycle closed before it opened', () => cycle(child, '2026-10-18T00:00:00.000Z'), CHECK],
     ['a Request whose author is not its cycle seat', () => insertRequest(db, { task: sibling, placement: siblingPlacement, cycle: first, authorPlacement: siblingPlacement }),
       /request wait cycle mismatch/],
@@ -506,6 +506,82 @@ test('a seat has one open wait cycle, which closes once, and a placement\'s Requ
     assert.throws(() => close(first, closedAt), /a wait cycle only closes, and only once/, String(closedAt));
   assert.throws(() => insertRequest(db, { task: child, placement: childPlacement, cycle: first }), /request wait cycle mismatch/);
   insertRequest(db, { task: child, placement: childPlacement, cycle: cycle(seat) });
+});
+
+test('a borrowed Request is saved with its sender, and the end of its loan alone hands it to the lender', t => {
+  const db = schema(t);
+  const root = insertTask(db, 'project', null), lender = insertTask(db, 'task', root);
+  const borrower = insertTask(db, 'task', lender), lent = insertTask(db, 'task', lender);
+  const cycle = (task: Row) => {
+    const id = randomUUID();
+    db.prepare('INSERT INTO wait_cycles(id,task_id,opened_at) VALUES (?,?,?)').run(id, task.id, at);
+    return id;
+  };
+  /** The Request `from` again, with the loan columns it is saved with. */
+  const withLoan = (from: string, loan: Record<string, string>) => {
+    const id = randomUUID(), set = Object.keys(loan);
+    const kept = db.prepare("SELECT name FROM pragma_table_info('requests')").all().map(row => String(row.name))
+      .filter(name => name !== 'id' && !set.includes(name));
+    db.prepare(`INSERT INTO requests(id,${[...set, ...kept].join(',')}) SELECT ?,${[...set.map(() => '?'), ...kept].join(',')}
+      FROM requests WHERE id=?`).run(id, ...Object.values(loan), from);
+    return id;
+  };
+  const grant = withLoan(insertRequest(db, { task: borrower, placement: insertPlacement(db, borrower), cycle: cycle(lender) }),
+    { lent_task_id: lent.id });
+  const sent = insertRequest(db, { task: lent, placement: insertPlacement(db, lent), cycle: cycle(borrower) });
+  const use = withLoan(sent, { loan_request_id: grant });
+  const holder = () => db.prepare('SELECT lender_task_id FROM loan_handbacks WHERE request_id=?').get(use)?.lender_task_id;
+  const close = (to: Row) => db.prepare('INSERT INTO returns(id,request_id,to_task_id,outcome,created_at) VALUES (?,?,?,?,?)')
+    .run(randomUUID(), use, to.id, 'stopped', at);
+  assert.throws(() => withLoan(sent, { lent_task_id: borrower.id, loan_ended_at: at }), /only after its request was saved/);
+  assert.equal(holder(), undefined);
+  assert.throws(() => close(lender), /return requester seat mismatch/, 'the loan is open: its borrower holds the Request');
+  db.prepare('UPDATE requests SET loan_ended_at=? WHERE id=?').run(at, grant);
+  assert.throws(() => db.prepare('UPDATE requests SET loan_ended_at=NULL WHERE id=?').run(grant), /ends once/);
+  assert.equal(holder(), lender.id);
+  assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
+  // The lender lists it as sent, reached by key from its own seat, and a Request reaches its lender by key: the reads
+  // scan no table and read no wait cycle, so only the seat's own ended loans and their Requests are read, not its
+  // wait history or other seats' loans, without
+  // statistics, after ANALYZE, and with statistics where a few placements wrote many loans among many placements and
+  // loans far outnumber the Requests they carried or the other way round. The wait check reads each open borrowed
+  // Request's lender by its key too, not the handbacks of every closed loan.
+  const plans: string[] = [], waits: string[] = [], prepare = db.prepare.bind(db);
+  const explain = (sql: string, ...values: string[]) =>
+    prepare('EXPLAIN QUERY PLAN ' + sql).all(...values).map(row => String(row.detail)).join(' ');
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (sql.includes('CROSS JOIN ended_loans')) plans.push(explain(sql, '[]'));
+    if (sql.includes('AS requester')) waits.push(explain(sql));
+    return prepare(sql);
+  });
+  // Statistics of `requests` Requests, of which `writers` placements wrote `loans` loans and `uses` were borrowed,
+  // `perLoan` a loan, among `placements` placements, 3 a seat.
+  const skewed = (requests: number, loans: number, writers: number, uses: number, perLoan: number, placements: number) => `
+    UPDATE sqlite_stat1 SET stat='${requests}'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
+    DELETE FROM sqlite_stat1 WHERE idx IN ('requests_loans_by_placement','requests_loan_uses');
+    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','${loans} ${loans / writers} ${loans / writers} 1 1'),
+      ('requests','requests_loan_uses','${uses} ${perLoan}');
+    UPDATE sqlite_stat1 SET stat='${placements} 3 1' WHERE idx='sqlite_autoindex_placements_2';
+    UPDATE sqlite_stat1 SET stat='${placements} 1' WHERE idx='sqlite_autoindex_placements_1';
+    ANALYZE sqlite_schema;`;
+  for (const statistics of ['', 'ANALYZE', skewed(50000, 25000, 1, 25000, 1, 304), skewed(50000, 25000, 8, 25000, 1, 12000),
+    skewed(30000, 25000, 1, 5000, 1, 304), skewed(30000, 5000, 1, 25000, 25000, 304)]) {
+    if (statistics) db.exec(statistics);
+    plans.length = waits.length = 0;
+    assert.deepEqual(unclosedSent(db, '', [lender.id, lender.id]).get(lender.id), [use]);
+    assertDependencyAcyclic(db);
+    plans.push(explain('SELECT lender_task_id FROM loan_handbacks WHERE request_id=?', ''));
+    assert.ok(plans.length > 1 && plans.every(plan => !/\bSCAN (?!(json_each|seat)\b)/.test(plan) && !plan.includes('wait_cycles')),
+      plans.join('\n'));
+    assert.ok(waits.length === 1 && !/MATERIALIZE|CO-ROUTINE|SCAN (used|loan|lender)\b/.test(waits[0]!), waits.join('\n'));
+  }
+  t.mock.restoreAll();
+  // The placement that wrote the loan stays on the lender's seat, so the Requests cannot move to another seat or vanish.
+  const lending = String(db.prepare("SELECT json_extract(author,'$.placementId') AS id FROM requests WHERE id=?").get(grant)!.id);
+  assert.throws(() => db.prepare('UPDATE placements SET task_id=? WHERE id=?').run(borrower.id, lending), /a placement that lent stays on its seat/);
+  assert.throws(() => db.prepare('UPDATE placements SET id=? WHERE id=?').run(randomUUID(), lending), /a placement that lent stays on its seat/);
+  assert.throws(() => db.prepare('DELETE FROM placements WHERE id=?').run(lending), /a placement that lent stays on its seat/);
+  close(lender);
 });
 
 test('a notice goes where the log that caused it says, once; a placement\'s Request closes once', t => {

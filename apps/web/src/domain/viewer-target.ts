@@ -2,7 +2,7 @@ import { fileKind, isAbsolutePath } from "@alpacawork/contract";
 
 /**
  * What the viewer reads, as the URL's `view` names it:
- * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
+ * - `<Task ID>/<path>` (a project's ID too): a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
@@ -57,7 +57,7 @@ export function viewerTarget(value: string): ViewerTarget | null {
     if (checklist[3]) target.seq = Number(checklist[3]);
     return target;
   }
-  const at = /^(T\d+)\/(.+)$/.exec(value);
+  const at = /^([TP]\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
   if (where === "task" && path.split("/").some(part => part === ".." || part === "")) return null;

@@ -53,3 +53,7 @@ test("a checklist address and a file with checklist words resolve separately", (
   expect(viewerTarget("T1/checklist:T1")).toMatchObject({ kind: "file", owner: "T1", path: "checklist:T1" });
   expect(viewerTarget("checklist:T1/notes.md")).toBeNull();
 });
+
+test("a project's file opens in the viewer as a Task's does", () => {
+  expect(viewerTarget("P4/result.md")).toMatchObject({ kind: "file", owner: "P4", path: "result.md", where: "task" });
+});
