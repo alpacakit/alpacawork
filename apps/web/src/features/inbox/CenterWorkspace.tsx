@@ -196,11 +196,13 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
-    const resize = new ResizeObserver(([box]) => {
-      if (!box?.contentRect.width) return;
+    const sizedPart = ":is([data-desk-tab], [data-desk-tab-actions])";
+    let available = 0;
+    const fit = () => {
+      if (!available) return;
       const compact = bar.hasAttribute("data-desk-compact");
       const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
-      const children = Array.from(bar.querySelectorAll<HTMLElement>(":scope > :is([data-desk-tab], [data-desk-tab-actions])"));
+      const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
       let preferred = Math.max(0, children.length - 1) * gap;
       for (const tab of children) {
         const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
@@ -215,18 +217,31 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
         const limit = parseFloat(getComputedStyle(tab).maxWidth);
         preferred += Number.isFinite(limit) ? Math.min(width, limit) : width;
       }
-      bar.toggleAttribute("data-desk-compact", preferred > box.contentRect.width + 1);
+      bar.toggleAttribute("data-desk-compact", preferred > available + 1);
+    };
+    const resize = new ResizeObserver(([box]) => {
+      available = box?.contentRect.width ?? 0;
+      fit();
     });
     resize.observe(bar);
-    // A renamed or added tab can change the preferred width without resizing the row.
-    const remeasure = () => { resize.unobserve(bar); resize.observe(bar); };
-    const content = new MutationObserver(remeasure);
-    content.observe(bar, { subtree: true, childList: true, characterData: true });
-    document.fonts?.addEventListener("loadingdone", remeasure);
+    // Fit DOM changes before the next animation frame can measure the landing or place the marker.
+    // The resize observer supplies the row width, including when the row first appears.
+    const content = new MutationObserver((changes) => {
+      const sizingChanged = changes.some(({ target, addedNodes, removedNodes }) => {
+        if (target === bar) {
+          // The drag placeholder and selection marker take no space in the row.
+          return [...addedNodes, ...removedNodes].some(node => node instanceof Element && node.matches(sizedPart));
+        }
+        return (target instanceof Element ? target : target.parentElement)?.closest(sizedPart) != null;
+      });
+      if (sizingChanged) fit();
+    });
+    content.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-selected"] });
+    document.fonts?.addEventListener("loadingdone", fit);
     return () => {
       resize.disconnect();
       content.disconnect();
-      document.fonts?.removeEventListener("loadingdone", remeasure);
+      document.fonts?.removeEventListener("loadingdone", fit);
     };
   }, [ref]);
 }

@@ -534,6 +534,25 @@ export function cancelCapturedResourceRead(client: QueryClient, started: ReturnT
   const query = started.query;
   if (query && readQuery(client, started.key) === query && readStartedProof(query) === started.operation) cancelResourceRead(query);
 }
+function deliverableTask(key: QueryKey, data: unknown): string | undefined {
+  const owner = key[3] ?? (data as { deliverable?: { task_id?: string } } | undefined)?.deliverable?.task_id;
+  return typeof owner === "string" ? owner : undefined;
+}
+
+/** A deliverable response can reveal its owner for the first time. Compare that owner's view at both ends
+ * of the request, so a read already in flight cannot consume an invalidation with an older answer. */
+export async function readDeliverable<T>(client: QueryClient, key: QueryKey, signal: AbortSignal, fetch: () => Promise<T>): Promise<T> {
+  for (;;) {
+    const before = readIndex(client);
+    const value = await fetch();
+    signal.throwIfAborted();
+    const after = readIndex(client);
+    const task = deliverableTask(key, value);
+    if (!task || before?.requiredPv.view[task] === after?.requiredPv.view[task]) return value;
+    // Join the same Query flight and advance the starting version on each attempt.
+  }
+}
+
 /**
  * Whether this device can take a held read as the latest. Only while the feed is live can the held list speak for the
  * server: a copy kept through a reconnect, or restored from disk, cannot vouch for the reads made against it. A read
@@ -711,9 +730,8 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   if (!connection.fresh || connection.writable !== index.writable) applyConnection({ fresh: true, writable: index.writable });
   for (const read of client.getQueryCache().getAll()) {
     if (before && read.queryKey[0] === 'deliverables') {
-      const snapshot = read.state.data as { deliverable?: { task_id?: string } } | undefined;
-      const task = read.queryKey[3] ?? snapshot?.deliverable?.task_id;
-      if (typeof task === 'string' && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
+      const task = deliverableTask(read.queryKey, read.state.data);
+      if (task && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
         void client.invalidateQueries({ queryKey: read.queryKey, exact: true });
       }
       continue;

@@ -13,7 +13,7 @@ import {
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
 import { useWorkspaceInfo } from "@/data/queries";
-import { api, FILE_READ_BYTES } from "@/data/resources";
+import { api, FILE_READ_BYTES, readDeliverable } from "@/data/resources";
 import { deliverableMediumId } from "@/domain/markdown";
 import { decodeText } from "@/domain/text-bytes";
 import type { DeliverableMode } from "@/domain/viewer-target";
@@ -40,12 +40,13 @@ const frameTask = (frame: DeliverableFrameData | undefined) =>
 /** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
 export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>, task = params.task ?? null) {
   const search = new URLSearchParams(params).toString();
+  const queryKey = ["deliverables", root, search, task] as const;
   return {
-    queryKey: ["deliverables", root, search, task] as const,
+    queryKey,
     // The task's projected view version invalidates its list, frames and verdicts.
     staleTime: params.from || params.check ? 0 : Infinity,
-    queryFn: ({ signal }: { signal: AbortSignal }) =>
-      api.request(commandRoute("deliverable/get") + "?" + search, schema, signal),
+    queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
+      readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
   };
 }
 
@@ -292,11 +293,12 @@ export function useDeliverableHistory(id: string, task: string, filter: HistoryF
     queryKey: ["deliverables", root, id + "/history", task, filter],
     initialPageParam: 0,
     enabled: !!root,
-    queryFn: ({ pageParam, signal }) => {
+    queryFn: ({ client, pageParam, queryKey, signal }) => {
       const search = new URLSearchParams({ id, versions: "true", limit: "200" });
       if (filter === "verdict") search.set("only", "verdict");
       if (pageParam) search.set("before", String(pageParam));
-      return api.request(commandRoute("deliverable/get") + "?" + search, historyPage, signal);
+      return readDeliverable(client, queryKey, signal, () =>
+        api.request(commandRoute("deliverable/get") + "?" + search, historyPage, signal));
     },
     getNextPageParam: page => (page.length === 200 && page.at(-1)!.number > 1 ? page.at(-1)!.number : undefined),
   });
