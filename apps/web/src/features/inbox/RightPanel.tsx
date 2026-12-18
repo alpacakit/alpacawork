@@ -1252,8 +1252,8 @@ function ArtifactsWidgetCard({
         />
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
-        <>
-          {/* Another kind of thing than the rows above, not more of them: its name stays over what it opens. */}
+        // Another kind of thing than the rows above, not more of them: it stands a step apart, its name over what it opens.
+        <div className="mt-(--inbox-sp-2) flex flex-col">
           <MoreLine
             label={`${t("reader:files.otherFiles")} (${otherFilesCount})`}
             open={otherFilesOpen}
@@ -1268,7 +1268,7 @@ function ArtifactsWidgetCard({
               onOpenFile={onOpenFile}
             />
           </DisclosureBody>
-        </>
+        </div>
       )}
     </WidgetSection>
   );
@@ -1497,8 +1497,8 @@ function WidgetSection({ card, label, count, folds, action, children }: {
         <GistBody gist={gist} />
       </DisclosureBody>
       {/* The rows hang out past the column by the row inset; the clip is that much wider so their wash is whole. */}
-      <DisclosureBody open={open} className="-mx-(--inbox-row-inset) px-0">
-        <div className="flex flex-col px-(--inbox-row-inset)">{children}</div>
+      <DisclosureBody open={open} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+        <div className="flex flex-col">{children}</div>
       </DisclosureBody>
     </section>
   );
