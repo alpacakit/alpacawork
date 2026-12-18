@@ -315,6 +315,8 @@
     "waitedTip": "在等待此任务的任务"
   },
   "overview": {
+    "contextHelp": "每次向此任务的 AI 发送请求时，都会附带当时的内容。下级的任务收到请求时，也会作为上级任务的内容附带。",
+    "contextHelpLabel": "上下文的使用方式",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",
     "updatedAt": "更新于 {{time}}"

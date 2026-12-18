@@ -315,6 +315,8 @@
     "waitedTip": "このタスクを待っているもの"
   },
   "overview": {
+    "contextHelp": "この内容は、このタスクの AI に依頼を送るたびに、その時点のものが依頼と一緒に渡ります。下のタスクへの依頼にも、親の内容として渡ります。",
+    "contextHelpLabel": "コンテキストの使われ方",
     "createdAt": "作成 {{time}}",
     "empty": "本文はまだありません。",
     "updatedAt": "更新 {{time}}"

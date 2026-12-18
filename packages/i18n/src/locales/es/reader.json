@@ -353,6 +353,8 @@
     "waitedTip": "Qué espera a esta tarea"
   },
   "overview": {
+    "contextHelp": "Cada solicitud a la IA de esta tarea incluye este contenido tal como está en ese momento. Las solicitudes a las tareas inferiores también lo incluyen, como contenido de su tarea superior.",
+    "contextHelpLabel": "Cómo se usa el contexto",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",
     "updatedAt": "Actualizada {{time}}"

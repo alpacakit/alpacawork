@@ -353,6 +353,8 @@
     "waitedTip": "O que aguarda esta tarefa"
   },
   "overview": {
+    "contextHelp": "Cada solicitação à IA desta tarefa leva este conteúdo como estiver naquele momento. As solicitações às tarefas abaixo dela também o levam, como conteúdo da tarefa superior.",
+    "contextHelpLabel": "Como o contexto é usado",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
     "updatedAt": "Atualizada: {{time}}"
