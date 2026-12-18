@@ -46,6 +46,7 @@ const policyOf = (version: ModelRuleVersion | null): ModelRulePolicy => version 
 const explicitRows = (prefix: AiStackPrefix): AiPrefixRow[] => prefix.filter(row => row !== 'stop');
 const lookupRows = (order: ModelRuleOrder, root = EMPTY_ORDER) => [...explicitRows(order.prefix), ...explicitRows(root.prefix)];
 const taskKey = (role: ModelWorkKey['role']): ModelWorkKey => ({ role, work: null, target: null });
+export const coordinatorModelScope = () => ({ project: null, key: taskKey('coordinator') });
 const candidatesOf = (scope: ModelPickInputs, key: ModelWorkKey, project: string | null) =>
   (scope.policyCandidates ?? []).filter(entry => entry.project === project && isDeepStrictEqual(entry.key, key));
 
@@ -134,7 +135,7 @@ function coversTarget(scope: OrderKey['target'], target: OrderKey['target']): bo
 }
 
 function matchingRank(rule: ModelRuleKey, key: ModelWorkKey): number {
-  if (rule.kind !== 'order' || (rule.role !== key.role && rule.role !== '*')) return Infinity;
+  if (key.role === 'coordinator' || rule.kind !== 'order' || (rule.role !== key.role && rule.role !== '*')) return Infinity;
   if (rule.work === null) return 10_000;
   if (rule.work !== key.work || !coversTarget(rule.target, key.target)) return Infinity;
   if (rule.target === null) return 9_999;
@@ -634,7 +635,13 @@ export class ModelRules {
     let content: ModelRuleOrder | ModelRulePolicy;
     if (key.kind === 'policy') {
       const policy = parse(modelRulePolicySchema, input);
-      content = until ? { ...policyOf(normal), exclude: policy.exclude } : policy;
+      if (until) {
+        const baseline = policyOf(normal);
+        const editsDefaults = 'patch' in edit && (edit.patch.works !== undefined || edit.patch.efforts !== undefined);
+        if (editsDefaults || !isDeepStrictEqual(policy.works, baseline.works) || !isDeepStrictEqual(policy.efforts, baseline.efforts))
+          throw invalid('Temporary policies can only change exclusions');
+      }
+      content = policy;
     } else {
       const order = parse(modelRuleOrderSchema, input);
       const chain = this.chain(key.project);
@@ -723,5 +730,5 @@ export function defaultAiStack(db: DatabaseSync, config: AgentsSettings): AiRow[
 
 export function defaultCoordinatorAiStack(db: DatabaseSync, config: AgentsSettings, now?: number): AiRow[] {
   return new ModelRules(db, config, now === undefined ? undefined : new Date(now).toISOString())
-    .select({ project: null, key: taskKey('coordinator'), requireCandidate: false }).rows;
+    .select({ ...coordinatorModelScope(), requireCandidate: false }).rows;
 }

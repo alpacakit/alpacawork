@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRulePolicy, requestModelPickSchema } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
-import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
+import { parseAgentsSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { defaultCoordinatorAiStack, ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -133,6 +133,39 @@ test('coordinator selection applies exclusions from its own root order', t => {
   assert.equal(record.excluded[0]?.excludedBy.version, root.activeVersion);
 });
 
+test('a project Run previews the same workspace order the coordinator uses', async t => {
+  const w = callerWorkspace(t);
+  const task = seedFixtureTask(w.root, w.project, 'Preview the workspace coordinator');
+  const placement = await assignResponsible(w.root, task, 'codex');
+  const held = w.heldRun({ task: task.id, placementId: placement.id });
+  const settings = readAgentsSettings(w.root);
+  assert.ok(settings.ok);
+  const coordinator = { ...spare, values: { ...spare.values, effort: 'high' } };
+  const key = { role: 'coordinator', work: null, target: null } as const;
+  const store = new ControlStore(w.root);
+  let runtime: ReturnType<typeof defaultCoordinatorAiStack>;
+  try {
+    store.write(db => new ModelRules(db, settings.config).set([
+      edit({ kind: 'order', project: w.project, role: '*', work: null, target: null },
+        { prefix: [say, 'stop'], exclude: [], preferTo: [] }),
+      edit(modelRootKey('coordinator'), { prefix: [coordinator, 'stop'], exclude: [], preferTo: [] }),
+    ]));
+    runtime = defaultCoordinatorAiStack(store.connection, settings.config);
+    assert.equal(runtime[0]?.agent, 'codex');
+    assert.deepEqual(new ModelRules(store.connection, settings.config).select({ project: w.project, key }).rows, runtime);
+  } finally { store.close(); }
+  const url = await w.start();
+  const preview = (...args: string[]) => call(url, ['model', 'rules', 'preview', '--role', 'coordinator', ...args], held.env);
+  const result = await preview();
+  assert.deepEqual(result.key, key);
+  assert.equal(result.project, null);
+  assert.equal(result.workVersion, null);
+  assert.deepEqual(result.candidates.map(({ agent, effective }: { agent: string; effective: Record<string, unknown> }) =>
+    [agent, effective.model, effective.effort]), runtime.map(({ agent, values }) => [agent, values.model, values.effort]));
+  for (const [option, value] of [['--task', task.id], ['--project', w.project], ['--work', 'Research'], ['--item', 'C1']] as const)
+    await assert.rejects(preview(option, value), { code: 'invalid_input' });
+});
+
 test('replacing a temporary root through a permanent prefix edit keeps the normal exclusions', t => {
   const { add } = fixture(t);
   const key = modelRootKey('*');
@@ -227,15 +260,34 @@ test('only exclusions change in a temporary policy, then inherited selection def
   });
   assert.equal(select(model(), 'P1').record.candidates.find(row => row.agent === spare.agent)?.effective.effort, 'high');
   assert.deepEqual(select(model(), project).record.candidates.map(row => [row.agent, row.effective.effort]), [['codex', 'medium']]);
-  const temporary = add([{ ...edit(child, { works: ['Changed'], efforts: defaults('low'), exclude: [] }),
-    expectedVersion: initial.latestVersion, expectedActiveVersion: initial.activeVersion, until,
-  }]).rows[0]!;
+  const change = { ...edit(child, { works: ['Report'], efforts: defaults('medium'), exclude: [] }),
+    expectedVersion: initial.latestVersion, expectedActiveVersion: initial.activeVersion, until };
+  const rejection = { code: 'invalid_input', message: /only change exclusions/ };
+  for (const content of [{ ...change.content, works: ['Changed'] }, { ...change.content, efforts: defaults('low') }])
+    assert.throws(() => add([{ ...change, content }]), rejection);
+  assert.equal(model().view(child).latestVersion, initial.latestVersion);
+  const temporary = add([change]).rows[0]!;
   assert.equal(temporary.expiry, 'ending');
   assert.deepEqual(temporary.active?.content, { works: ['Report'], efforts: defaults('medium'), exclude: [] });
   assert.deepEqual(select(model(), project).record.candidates.map(row => row.agent), ['pi', 'codex']);
   const after = select(model('2026-12-21T00:00:00.000Z'), project).record;
   assert.deepEqual(after.candidates.map(row => row.agent), ['codex']);
   assert.ok(after.policyVersions.includes(initial.activeVersion!));
+});
+
+test('the CLI rejects temporary work names and effort defaults without appending a version', async t => {
+  const w = callerWorkspace(t);
+  const url = await w.start();
+  const cli = (verb: string, ...args: string[]) =>
+    call(url, ['model', 'rules', verb, '--project', w.project, '--kind', 'policy', ...args]);
+  const expiry = new Date(Date.now() + 60 * 60_000).toISOString();
+  const options = ['--until', expiry, '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Temporary policy'];
+  for (const args of [['--works', 'Build'], ['--efforts', '[]']])
+    await assert.rejects(cli('set', ...options, ...args), { code: 'invalid_input', message: /only change exclusions/ });
+  assert.equal((await cli('get')).rows[0].latestVersion, 0);
+  const accepted = await cli('set', ...options, '--exclude', '[{"agent":"claude"}]');
+  assert.equal(accepted.rows[0].latestVersion, 1);
+  assert.equal(accepted.rows[0].active.state, 'temporary');
 });
 
 test('expiry is evaluated at read time, and a stale effective version rejects the whole batch', t => {

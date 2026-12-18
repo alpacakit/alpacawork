@@ -71,6 +71,8 @@ test('CLI files, retries, verdict pins and exports use the registered routes and
   assert.deepEqual(calls.at(-1)!.uploads, [Uint8Array.from(Buffer.from('crop'))]);
   assert.equal(await main(['deliverable', 'get', 'D1', '--versions', '--only', 'marked', '--limit', '10']), 0);
   assert.deepEqual(calls.at(-1)!.input, { id: 'D1', versions: true, only: 'marked', limit: 10 });
+  assert.equal(await main(['deliverable', 'get', '--task', task, '--item', 'C2']), 0);
+  assert.deepEqual(calls.at(-1)!.input, { task, item: 'C2' });
   const destination = join(root, 'export');
   mkdirSync(destination);
   assert.equal(await main(['deliverable', 'export', 'D1@1', '--to', destination]), 0);
@@ -101,6 +103,8 @@ test('multipart rejects duplicate, missing-index, text and oversized file fields
   assert.throws(() => get.parseQuery({ id: ['D1'], only: ['changed'] }));
   assert.throws(() => get.parseQuery({ id: ['D1'], versions: ['true'], only: ['changed'] }));
   assert.throws(() => get.parseQuery({ id: ['D1'], all: ['true'] }));
+  assert.throws(() => get.parseQuery({ task: ['T1'], check: ['C2'] }));
+  assert.throws(() => get.parseQuery({ task: ['T1'], item: ['K2'] }));
   assert.doesNotThrow(() => get.parseQuery({ id: ['D1'], from: ['1'], to: ['2'], only: ['changed'] }));
   assert.doesNotThrow(() => get.parseQuery({ id: ['D1'], checks: ['true'], all: ['true'] }));
 });
@@ -138,6 +142,7 @@ test('registered entries persist one version per operation and serve authorized 
   const frame = await invoke('get', { id, version: 1 }) as { version: { turn: unknown } };
   assert.equal(frame.version.turn, null);
   await invoke('get', { task });
+  assert.equal((await invoke('get', { task, item: 'C2' }) as { item: string }).item, 'C2');
   assert.deepEqual(await invoke('export', { id: id + '@1' }), { id: id + '@1', files: [{ label: 'video', path: 'clip.mp4' }] });
   const request = new Request(origin, { headers: { range: 'bytes=1-2' } });
   const range = deliverableFileResponse(root, human, request, id, '1', 'video');

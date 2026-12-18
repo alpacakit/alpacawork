@@ -10,7 +10,7 @@ import type {
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { readControlDatabase } from '@alpacawork/db';
-import { ModelRules, selectDefaultModels } from '../control/model-rules.js';
+import { coordinatorModelScope, ModelRules, selectDefaultModels } from '../control/model-rules.js';
 import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import type { RecordedAiUses } from './bundle-source.js';
@@ -154,7 +154,7 @@ export function resolveCoordinatorBundleAiStack(
   if (!settings.ok) return [];
   if (selections === null) {
     const plan = new ModelRules(db, settings.config, new Date(now).toISOString())
-      .select({ project: null, key: { role: 'coordinator', work: null, target: null }, requireCandidate: false });
+      .select({ ...coordinatorModelScope(), requireCandidate: false });
     const rows = rowsToTry(plan.rows, aiHolds(db, now));
     return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
       .filter(candidate => !candidate.launch.unavailableCommand)

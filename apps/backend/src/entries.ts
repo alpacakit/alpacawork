@@ -1,6 +1,6 @@
 import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { readAgentsSettings } from './agents-settings.js';
-import { ModelRules, modelPickInputs } from './control/model-rules.js';
+import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
@@ -960,17 +960,25 @@ export const taskCommands = {
   'model/rules/preview': {
     run: (root, input, context) => readControl(root, db => {
       const caller = requireCaller(context);
+      const role = input.role ?? 'owner';
       const subject = input.task ?? input.project;
-      if (!subject || input.task && input.project) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose --task or --project');
-      authorize(db, caller, { name: 'task.read' }, { task: subject, quote: null });
-      const project = new TaskRepository(root, db).projectFor(subject);
+      if (role === 'coordinator') {
+        if (subject || input.work !== undefined || input.item !== undefined)
+          throw new Problem(PROBLEM_CODE.invalidInput, '--role coordinator does not take --task, --project, --work or --item');
+      } else if (!subject || input.task && input.project) {
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Choose --task or --project');
+      }
+      authorize(db, caller, { name: subject ? 'task.read' : 'task.list' }, { task: subject ?? null, quote: null });
       const selection = parseInput(modelRulesPreviewLaunchSchema, {
         exclude: modelQueryJson(input.exclude, 'exclude'), policyCandidates: modelQueryJson(input.policyCandidates, 'policy-candidates'),
         aiStack: modelQueryJson(input.aiStack, 'ai-stack'), selected: modelQueryJson(input.selected, 'selected'),
       });
       const rules = modelRules(root, db);
-      const key = rules.keyFor(input.task, project, input.role ?? 'owner', { work: input.work, item: input.item });
-      return rules.preview({ project, key, input: modelPickInputs({ ...selection, work: input.work, item: input.item }), prefix: selection.aiStack,
+      const options = modelPickInputs({ ...selection, work: input.work, item: input.item });
+      const project = subject ? new TaskRepository(root, db).projectFor(subject) : null;
+      const scope = role === 'coordinator' ? coordinatorModelScope()
+        : { project, key: rules.keyFor(input.task, project, role, options) };
+      return rules.preview({ ...scope, input: options, prefix: selection.aiStack,
         selected: selection.selected, requestSelected: selection.selected, userNamed: true });
     }),
   },
