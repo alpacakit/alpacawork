@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
+import { checkItemHistory, deliverablePartPath, type ChecklistRunContext, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { runModelLabel } from "@/domain/agent-label";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -13,6 +15,7 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
+import { tokenText } from "@/domain/tokens";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { cn } from "@/lib/utils";
@@ -29,6 +32,7 @@ import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
 import { ResultSkills } from "./turns/ResultSkills";
 import { TurnWordsScope } from "./turns/task-facts";
+import { useTurnWords } from "./turns/turn-words";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -91,12 +95,6 @@ export function CheckStage({
     [verdicts],
   );
 
-  const timelineRead = useChecklistTimeline(target.task, checklistItem, true);
-  const skillNamesBySeq = useMemo(
-    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
-    [checklistItem, timelineRead.data],
-  );
-
   // The server's checklist fold says where the item stands now and where it stood at the opened point; the stage shows
   // the opened point (now when none), and says so whenever that is not the item now.
   const entryOf = (seq: number | null | undefined) => reversedVerdicts.find(entry => entry.verdict.seq === seq) ?? null;
@@ -111,8 +109,17 @@ export function CheckStage({
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
-  // A verdict's confirmed skills belong to the point on screen, never to the last read left as a placeholder.
+  // A verdict's confirmed skills and confirming Run belong to the point on screen, never to the last read left as a placeholder.
+  const activeRunId = activeEntry?.verdict.run_id ?? null;
+  const timelineRead = useChecklistTimeline(target.task, checklistItem, true, activeRunId);
+  const skillNamesBySeq = useMemo(
+    () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
+    [checklistItem, timelineRead.data],
+  );
   const activeSkills = !switching && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
+  const activeRun = !switching && !timelineRead.isError && activeRunId
+    ? timelineRead.data?.runs[activeRunId] ?? null
+    : null;
 
   useEffect(() => {
     setSelectedSubjectIdx(0);
@@ -458,7 +465,7 @@ export function CheckStage({
             {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
             {checklistItem && (
               <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
-                <SummaryGrid className="my-2 gap-x-(--inbox-sp-3) gap-y-1.5">
+                <SummaryGrid className="my-2 grid-cols-[--spacing(22)_minmax(0,1fr)] gap-x-(--inbox-sp-3) gap-y-1.5 narrow:grid-cols-[--spacing(22)_minmax(0,1fr)]">
                   <dt>{t("turns.checklist.pass")}</dt>
                   <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
                   {checklistItem.reason && (
@@ -470,7 +477,11 @@ export function CheckStage({
                   <dt>{t("turns.checklist.howLabel")}</dt>
                   <dd><CheckVerification check={checklistItem} t={t} /></dd>
                   <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
+                  {activeRun && <TurnWordsScope><CheckRunMeta run={activeRun} /></TurnWordsScope>}
                 </SummaryGrid>
+                {!switching && !!activeEntry && !!activeRunId && timelineRead.isError && (
+                  <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
+                )}
                 <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
               </div>
             )}
@@ -479,6 +490,24 @@ export function CheckStage({
       </div>
     </div>
   );
+}
+
+/** The AI that sent the shown result, and how long and with how many tokens its Run worked. */
+function CheckRunMeta({ run }: { run: ChecklistRunContext }) {
+  const { t, length } = useTurnWords();
+  const working = run.endedAt === null;
+  const ms = run.endedAt !== null && run.startedAt !== null
+    ? Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt)) : null;
+  const time = working ? t("turns.checklist.working") : ms === null ? t("turns.checklist.notRecorded") : length(ms);
+  const tokens = working ? t("turns.checklist.working") : run.tokens === null ? t("turns.checklist.notRecorded") : tokenText(run.tokens);
+  return <>
+    <dt>{t("turns.checklist.agent")}</dt>
+    <dd className="min-w-0 text-ink"><AgentLabel data-check-run-agent label={runModelLabel(run)} agent={run.agent} /></dd>
+    <dt>{t("turns.checklist.workTime")}</dt>
+    <dd className="tabular-nums text-ink">{time}</dd>
+    <dt>{t("turns.checklist.tokens")}</dt>
+    <dd className="tabular-nums text-ink">{tokens}</dd>
+  </>;
 }
 
 type CheckVerdict = ReturnType<(typeof checkItemHistory)["parse"]>["verdicts"][number];

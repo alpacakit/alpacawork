@@ -8,10 +8,12 @@ import { tree, screenData, narrowScreen } from "./fixtures";
 test("changing a list or selected tab takes a step; closing and arranging replace it", () => {
   const reader = { ...screenNavigation(), task: "T1" };
   const url = new URL("https://example.test/?task=T1");
-  const from: DeskStep = { task: "T1", items: [], shown: { "right.top": "overview" } };
+  const from: DeskStep = { task: "T1", items: [], shown: { "right.top": "overview" }, maximized: null };
   const to: DeskStep = { ...from, shown: { "right.top": "file:readme.md" } };
   expect(isStep(reader, reader, url, url, undefined, from, to)).toBe(true);
   expect(isStep(reader, reader, url, url, "over", from, to)).toBe(false);
+  expect(isStep(reader, reader, url, url, undefined, from, { ...from, maximized: "right.top" })).toBe(true);
+  expect(isStep(reader, reader, url, url, "over", from, { ...from, maximized: "right.top" })).toBe(false);
   expect(isStep(reader, { ...reader, list: "other" }, url, new URL(url + "&tasks=other"))).toBe(true);
   const phone = narrowScreen(true);
   try {
@@ -29,6 +31,7 @@ test("a desk entry restores its choices at current placements and reopens its mi
     task: "T1",
     items: [{ ref: notes, at: "right.bottom" }, { ref: deliverable, at: "right.top" }],
     shown: { "right.bottom": "file:notes.md", "right.top": "overview" },
+    maximized: null,
   };
   const options = { rightVisible: true };
   const restored = deskFromStep(layout, current, step, null, options);

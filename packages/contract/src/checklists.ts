@@ -224,6 +224,7 @@ export const checklistRunContextSchema = z.strictObject({
   startedAt: z.iso.datetime({ offset: true }).nullable(),
   endedAt: z.iso.datetime({ offset: true }).nullable(),
   resumes: z.string().min(1).nullable(),
+  tokens: z.number().int().nonnegative().nullable(),
 });
 export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
 
