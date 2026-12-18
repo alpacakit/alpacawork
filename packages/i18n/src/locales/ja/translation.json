@@ -359,7 +359,7 @@
       "person_already_active_on_task": "このエージェントは既にこのタスクにいます",
       "person_state_too_large": "個人用の記録が保存できる大きさを超えています",
       "placement_changed": "このタスクの責任者・作業者が変わりました",
-      "placement_default_names_an_ai": "モデル表に選択を任せるときは --placed-as default を使います。--ai-stack、--selected、--profile で指定するときは、user、policy、exception から選んでください。",
+      "placement_default_names_an_ai": "モデル表に選択を任せるときは --placed-as default を使います。--ai-stack・--selected・明示した --profile・方針候補を付けるときは、user・policy・exception から選んでください。",
       "placement_does_not_belong_task": "指定した責任者・作業者は、このタスクのものではありません",
       "placement_does_not_exist": "指定した責任者・作業者が見つかりません",
       "placement_does_not_exist_on_task": "このタスクに、指定した責任者・作業者はいません",

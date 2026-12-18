@@ -762,7 +762,7 @@
       "default": "設定どおり",
       "exception": "通常の選び方の例外",
       "user": "利用者の指定",
-      "policy": "指定か方針どおり"
+      "policy": "方針どおり"
     },
     "placedFor": "{{model}} を選んだ理由",
     "placedWhy": "このモデルを選んだ理由",

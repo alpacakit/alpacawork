@@ -359,7 +359,7 @@
       "person_already_active_on_task": "Este agente ya está en esta tarea",
       "person_state_too_large": "Los datos personales superan el tamaño que se puede guardar",
       "placement_changed": "El responsable o un miembro de la tarea cambió",
-      "placement_default_names_an_ai": "Usa --placed-as default para dejar la selección a las reglas de modelos. Con --ai-stack, --selected o --profile explícito, elige user, policy o exception.",
+      "placement_default_names_an_ai": "Usa --placed-as default para dejar la selección a las reglas de modelos. Con --ai-stack, --selected, un --profile explícito o candidatos de la política, elige user, policy o exception.",
       "placement_does_not_belong_task": "El responsable o miembro indicado no forma parte de esta tarea",
       "placement_does_not_exist": "No se encontró al responsable o miembro indicado",
       "placement_does_not_exist_on_task": "El responsable o miembro indicado no está en esta tarea",

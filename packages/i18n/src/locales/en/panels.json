@@ -5,7 +5,7 @@
     "addAgent": "+ Add agent",
     "addRow": "+ Add row",
     "aiStack": {
-      "fixed": "Fixed order",
+      "fixed": "Fixed order: only the listed AIs are used (other enabled agents are not added automatically).",
       "add": "+ Add a fallback AI",
       "addFirst": "+ Add the primary AI",
       "agentFor": "{{role}}: Agent",
@@ -629,11 +629,11 @@
       "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
       "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
       "yamlExample": "Content to save (YAML)",
-      "configSaved": "Configuration saved. The AI order could not be saved.",
-      "rootsSaved": "AI order saved. The configuration could not be saved.",
-      "configFailed": "Configuration could not be saved.",
-      "rootsFailed": "AI order could not be saved.",
-      "bothFailed": "Configuration and AI order could not be saved."
+      "configSaved": "Agent and limit settings were saved, but the AI order could not be saved.",
+      "rootsSaved": "The AI order was saved, but agent and limit settings could not be saved.",
+      "configFailed": "Agent and limit settings could not be saved.",
+      "rootsFailed": "The AI order could not be saved.",
+      "bothFailed": "Neither agent and limit settings nor the AI order could be saved."
     },
     "skills": {
       "bulk": {

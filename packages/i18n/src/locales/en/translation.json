@@ -359,7 +359,7 @@
       "person_already_active_on_task": "This agent is already on this task",
       "person_state_too_large": "Personal data exceeds the size that can be saved",
       "placement_changed": "The task's owner or member changed",
-      "placement_default_names_an_ai": "Use --placed-as default when leaving AI selection to the model rules. With --ai-stack, --selected or an explicit --profile, choose user, policy or exception.",
+      "placement_default_names_an_ai": "Use --placed-as default when leaving AI selection to the model rules. With --ai-stack, --selected, an explicit --profile, or policy candidates, choose user, policy or exception.",
       "placement_does_not_belong_task": "The specified owner or member is not part of this task",
       "placement_does_not_exist": "The specified owner or member was not found",
       "placement_does_not_exist_on_task": "The specified owner or member is not on this task",

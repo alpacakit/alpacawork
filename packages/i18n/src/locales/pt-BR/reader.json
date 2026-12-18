@@ -847,7 +847,7 @@
       "default": "Conforme a configuração",
       "exception": "Exceção à escolha habitual",
       "user": "Escolhido pelo usuário",
-      "policy": "Por pedido ou política"
+      "policy": "Conforme a política"
     },
     "placedFor": "Por que {{model}}:",
     "placedWhy": "Por que este modelo:",
