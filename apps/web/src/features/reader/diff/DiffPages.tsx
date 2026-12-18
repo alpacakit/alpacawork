@@ -24,7 +24,7 @@ import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
 import { DIFF_FILE_HEAD, DiffFileHeading, DiffFileName, DiffFileStats, DiffLineCounts, StructuredDiffRows, type DiffTextHighlight } from "./DiffParts";
 import { useDiffColours } from "./diff-colours";
-import { diffLooks, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
+import { diffLooks, diffSearchText, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
 import type { StructuredDiffDocument } from "./diff-types";
 import type { ExcerptPiece } from "./word-changes";
 
@@ -141,8 +141,16 @@ function initialNavigation(files: readonly DiffEntry[]) {
   return { files, mounted: new Set(first.map(file => file.key)), closed: new Set<string>(), listed: false };
 }
 
-/** Prefer a visible file heading, or keep the file spanning the scrollport in place. */
-function visibleDiffSection(container: HTMLElement, root: HTMLElement | null) {
+function findDiffSection(container: HTMLElement | null, key: string) {
+  return container?.querySelector<HTMLElement>(`[data-diff-section="${CSS.escape(key)}"]`);
+}
+
+/** Keep an explicit destination, a visible file heading, or the file spanning the scrollport. */
+function diffScrollAnchor(container: HTMLElement, root: HTMLElement | null, preferred?: string) {
+  if (preferred !== undefined) {
+    const section = findDiffSection(container, preferred);
+    if (section) return section;
+  }
   const top = root?.getBoundingClientRect().top ?? 0;
   const bottom = top + (root ?? container.ownerDocument.documentElement).clientHeight;
   const sections = Array.from(container.children);
@@ -165,13 +173,22 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
   const { t } = useTranslation("reader");
   const listId = useId();
   const body = useRef<HTMLDivElement>(null);
-  const pendingJump = useRef<string | null>(null);
+  const destination = useRef<{ key: string; files: readonly DiffEntry[]; pending: "list" | "search" | null } | null>(null);
   const [navigation, setNavigation] = useState(() => initialNavigation(files));
   if (navigation.files !== files) setNavigation(initialNavigation(files));
   const { closed, listed, mounted } = navigation;
   const multiple = files.length > 1;
   const summary = useMemo(() => summarizeDiffFiles(files), [files]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
+
+  const jump = useCallback((key: string, pending: "list" | "search" = "list") => {
+    destination.current = { key, files, pending };
+    setNavigation(previous => {
+      const closed = new Set(previous.closed);
+      closed.delete(key);
+      return { ...previous, closed, mounted: new Set(previous.mounted).add(key), listed: false };
+    });
+  }, [files]);
 
   useEffect(() => {
     const container = body.current;
@@ -180,6 +197,18 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
     // Observe whole sections so a scrollbar jump into the middle of a tall placeholder still brings in its text.
     let root: HTMLElement | null = full ? container.parentElement : container;
     while (root && !/^(auto|scroll)$/.test(view.getComputedStyle(root).overflowY)) root = root.parentElement;
+    const input = root ?? container.ownerDocument;
+    const interactionEvents = ["wheel", "touchmove", "pointerdown", "keydown"];
+    // Programmatic scrolls and scroll anchoring leave the chosen file in charge until the reader acts again.
+    const release = () => { destination.current = null; };
+    for (const type of interactionEvents) input.addEventListener(type, release, { passive: true });
+    const revealMatch = (event: Event) => {
+      const placeholder = event.target;
+      if (!(placeholder instanceof Element) || !placeholder.hasAttribute("data-diff-placeholder")) return;
+      const key = placeholder.parentElement?.getAttribute("data-diff-section");
+      if (key != null) jump(key, "search");
+    };
+    container.addEventListener("beforematch", revealMatch);
     const observer = new view.IntersectionObserver(entries => {
       const near = entries.filter(entry => entry.isIntersecting).map(entry => entry.target);
       for (const section of near) observer.unobserve(section);
@@ -190,8 +219,19 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
         ...previous, mounted: new Set([...previous.mounted, ...keys]),
       });
 
+      // Chromium's window.find scrolls to the hidden box and places the selection there without firing beforematch.
+      const selected = container.ownerDocument.getSelection()?.anchorNode;
+      const selectedBox = selected instanceof Element ? selected : selected?.parentElement;
+      const match = placeholders.find(section => section.lastElementChild === selectedBox);
+      if (match) {
+        jump(match.getAttribute("data-diff-section")!, "search");
+        mount();
+        return;
+      }
+
       const scroller = root ?? container.ownerDocument.scrollingElement;
-      const anchor = scroller?.scrollTop ? visibleDiffSection(container, root) : undefined;
+      const preferred = destination.current?.files === files ? destination.current.key : undefined;
+      const anchor = scroller?.scrollTop ? diffScrollAnchor(container, root, preferred) : undefined;
       const earlier = anchor ? placeholders.filter(section => section.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
       if (!scroller || !anchor || !earlier.length) {
         mount();
@@ -216,18 +256,22 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
       if (offset) scroller.scrollTop += offset;
     }, { root, rootMargin: "800px 0px" });
     for (const section of Array.from(container.children).slice(FIRST_DIFF_FILES)) observer.observe(section);
-    return () => observer.disconnect();
-  }, [files, full]);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("beforematch", revealMatch);
+      for (const type of interactionEvents) input.removeEventListener(type, release);
+    };
+  }, [files, full, jump]);
 
   // Focus and scroll after the chosen file's rows are mounted and the list no longer takes up space.
   useLayoutEffect(() => {
-    const key = pendingJump.current;
-    if (key === null) return;
-    pendingJump.current = null;
-    const section = body.current?.querySelector<HTMLElement>(`[data-diff-section="${CSS.escape(key)}"]`);
-    section?.querySelector("button")?.focus({ preventScroll: true });
+    const position = destination.current;
+    if (!position?.pending || position.files !== files) return;
+    const section = findDiffSection(body.current, position.key);
+    if (position.pending === "list") section?.querySelector("button")?.focus({ preventScroll: true });
     section?.scrollIntoView({ block: "start" });
-  }, [navigation]);
+    position.pending = null;
+  }, [files, navigation]);
 
   const toggle = useCallback((key: string) => {
     setNavigation(previous => {
@@ -237,14 +281,6 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
         return { ...previous, closed };
       }
       return { ...previous, closed, mounted: new Set(previous.mounted).add(key) };
-    });
-  }, []);
-  const jump = useCallback((key: string) => {
-    pendingJump.current = key;
-    setNavigation(previous => {
-      const closed = new Set(previous.closed);
-      closed.delete(key);
-      return { ...previous, closed, mounted: new Set(previous.mounted).add(key), listed: false };
     });
   }, []);
   const counts = <SummaryCounts summary={summary} className="shrink-0 text-xs font-medium text-muted" />;
@@ -348,9 +384,19 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
       <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />
-    </div> : <div data-diff-placeholder="" aria-hidden="true" className="h-(--diff-body-height)" />)}
+    </div> : (
+      <div ref={hideUntilFound} data-diff-placeholder="" aria-hidden="true"
+        className="pointer-events-none h-(--diff-body-height) overflow-clip whitespace-pre text-transparent [&:not([hidden])]:select-none">
+        {diffSearchText(file)}
+      </div>
+    ))}
   </section>;
 });
+
+// Keep the literal attribute value on React versions that treat hidden as boolean.
+function hideUntilFound(element: HTMLDivElement | null) {
+  element?.setAttribute("hidden", "until-found");
+}
 
 /** Approximate the unified row height, including context lines absent from the file's change counts. */
 function diffBodyEstimate(file: DiffEntry) {

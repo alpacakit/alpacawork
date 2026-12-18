@@ -70,11 +70,12 @@ test('a large PR diff follows the right divider without laying out distant files
   const url = 'https://github.com/example/catalog/pull/42';
   const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
   const notes = 'catalog/notes.md';
-  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.map((path, index) => created(path, Array.from({ length: 32 }, (_, row) =>
+  const rowCount = (index: number) => index === paths.length - 1 ? 2 : 32;
+  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.map((path, index) => created(path, Array.from({ length: rowCount(index) }, (_, row) =>
     `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
   const path = join(runtime.root, 'catalog.diff');
   writeFileSync(path, formatReportDiff({ source: { ...source('sample/catalog'), url }, commits: null,
-    files: [file(notes, 'modified', 1, 1), ...paths.map(name => file(name, 'added', 32, 0))], patch }));
+    files: [file(notes, 'modified', 1, 1), ...paths.map((name, index) => file(name, 'added', rowCount(index), 0))], patch }));
   const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Catalog PR', '--file', path]);
   expect(added.code, added.stderr || added.stdout).toBe(0);
   const { id } = JSON.parse(added.stdout);
@@ -90,6 +91,48 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(firstRows).toBeInViewport();
   await expect(distant.getByRole('button')).toHaveCount(1);
   await expect(distant.locator('[data-line]')).toHaveCount(0);
+
+  const list = page.locator('[data-diff-header]').getByRole('button');
+  const openFiles = async () => {
+    await list.click();
+    await expect(list).toHaveAttribute('aria-expanded', 'true');
+    return page.locator(`[id="${await list.getAttribute('aria-controls')}"]`);
+  };
+  const distantHead = distant.getByRole('button');
+  const jumpToDistant = async () => {
+    const choices = await openFiles();
+    await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
+    await expect(choices).toHaveCount(0);
+    await expect(distantHead).toBeFocused();
+    // Wait for the tall file above the short last file to replace its estimated height.
+    await expect(section(/sample-57\.ts/).locator('[data-line]').first()).toBeAttached();
+    await expect(distantHead).toBeInViewport();
+    await expect(distant.locator('[data-line]').first()).toBeInViewport();
+  };
+  await jumpToDistant();
+  await expect(distant.locator('[data-line]').first()).toContainText('Fictional catalog entry 58');
+
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  const foundFile = section(/sample-45\.ts/);
+  const searchText = 'Fictional catalog entry 45, with a label';
+  await expect(foundFile.locator('[data-line]')).toHaveCount(0);
+  await expect(foundFile.locator('[data-diff-placeholder]')).toHaveAttribute('hidden', 'until-found');
+  await firstRows.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  const selectedBeforeSearch = await page.evaluate(() => {
+    const selection = window.getSelection();
+    const text = selection?.toString();
+    selection?.removeAllRanges();
+    return text;
+  });
+  expect(selectedBeforeSearch).toContain('Fictional catalog entry 0');
+  expect(selectedBeforeSearch).not.toContain(searchText);
+  expect(await page.evaluate(text => (window as Window & { find(text: string): boolean }).find(text), searchText)).toBe(true);
+  await expect(foundFile.locator('[data-line]').first()).toContainText(searchText);
+  await expect(foundFile.locator('[data-line]').first()).toBeInViewport();
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
 
   const edge = page.locator('[data-inbox-col-edge="right"]');
   const start = (await edge.boundingBox())!;
@@ -122,23 +165,8 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(middle.locator('[data-line]').first()).toBeInViewport();
   await expect(distant.locator('[data-line]')).toHaveCount(0);
   await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
-  const list = page.locator('[data-diff-header]').getByRole('button');
-  const openFiles = async () => {
-    await list.click();
-    await expect(list).toHaveAttribute('aria-expanded', 'true');
-    return page.locator(`[id="${await list.getAttribute('aria-controls')}"]`);
-  };
   await expect(list).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
-  const distantHead = distant.getByRole('button');
-  const jumpToDistant = async () => {
-    const choices = await openFiles();
-    await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
-    await expect(choices).toHaveCount(0);
-    await expect(distantHead).toBeFocused();
-    await expect(distantHead).toBeInViewport();
-    await expect(distant.locator('[data-line]').first()).toBeInViewport();
-  };
   await jumpToDistant();
   await expect(distant.locator('[data-line]').first()).toContainText('Fictional catalog entry 58');
   await distantHead.click();
@@ -184,9 +212,12 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
   await expect(notesSection.locator('[data-line=add]')).toContainText(ADDED);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
   await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
-  await expect(list).toBeVisible();
+  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await jumpToDistant();
 });
 
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {

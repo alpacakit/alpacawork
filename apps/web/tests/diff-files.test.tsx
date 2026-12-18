@@ -94,7 +94,7 @@ test.each([
   }
 });
 
-test("a distant file receives the loaded review highlight when its rows enter the reading area", async () => {
+function observeDiffSections() {
   const observed = new Map<Element, () => void>();
   vi.stubGlobal("IntersectionObserver", class {
     private readonly targets = new Set<Element>();
@@ -106,6 +106,11 @@ test("a distant file receives the loaded review highlight when its rows enter th
     unobserve(element: Element) { this.targets.delete(element); observed.delete(element); }
     disconnect() { for (const element of this.targets) this.unobserve(element); }
   });
+  return observed;
+}
+
+test("a distant file receives the loaded review highlight when its rows enter the reading area", async () => {
+  const observed = observeDiffSections();
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("const a = 2;"));
   const patch = Array.from({ length: 6 }, (_, index) => PLAIN.replaceAll("a.ts", `file-${index}.ts`)).join("");
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}>
@@ -118,6 +123,37 @@ test("a distant file receives the loaded review highlight when its rows enter th
   expect(distant.querySelector("[data-line]")).toBeNull();
   act(() => observed.get(distant)!());
   expect(within(distant).getByText("Review mark").closest("[data-diff-flagged]")?.getAttribute("data-diff-flagged")).toBe("ng");
+});
+
+test("jumping to the last file keeps it in place when the file above finishes opening", () => {
+  const observed = observeDiffSections();
+  const patch = Array.from({ length: 6 }, (_, index) => patchOf(`src/file-${index}.ts`, [
+    " const shared = true;", `-const value = ${index};`, `+const value = ${index + 1};`,
+  ])).join("");
+  const { container } = render(<TestWorkspace data={screenData(tree())}>
+    <div style={{ overflowY: "auto" }} data-testid="scrollport">
+      <UnifiedFileDiff diff={patch} split={false} showSource />
+    </div>
+  </TestWorkspace>);
+  const scroller = screen.getByTestId("scrollport");
+  const sections = container.querySelectorAll<HTMLElement>("[data-diff-section]");
+  const earlier = sections[4]!, last = sections[5]!;
+  vi.spyOn(scroller, "clientHeight", "get").mockReturnValue(300);
+  vi.spyOn(earlier, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 20, 300, 120));
+  vi.spyOn(last, "getBoundingClientRect").mockImplementation(() => new DOMRect(
+    0, 140 + (earlier.querySelector("[data-line]") ? 200 : 0) - (scroller.scrollTop - 500), 300, 100,
+  ));
+  last.scrollIntoView = vi.fn(() => { scroller.scrollTop = 500; });
+  const searchable = last.querySelector('[hidden="until-found"]');
+  expect(searchable?.textContent).toBe("const shared = true;\nconst value = 5;\nconst value = 6;");
+  const list = container.querySelector<HTMLButtonElement>("[data-diff-header] button")!;
+  fireEvent.click(list);
+  fireEvent.click(within(screen.getByRole("list")).getByRole("button", { name: /file-5\.ts/ }));
+  expect(last.querySelector("[data-line=add]")?.textContent).toContain("const value = 6;");
+  expect(last.getBoundingClientRect().top).toBe(140);
+  act(() => observed.get(earlier)!());
+  expect(scroller.scrollTop).toBe(700);
+  expect(last.getBoundingClientRect().top).toBe(140);
 });
 
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {
