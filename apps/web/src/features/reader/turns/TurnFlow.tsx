@@ -167,13 +167,14 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   // Nothing went between anyone and nobody is at work: the list of who worked above it says all there is, so no empty
   // lanes and no word of their absence stand under it. Narrowed to nothing, it keeps its head, the way back to all.
   if (!projection.hasTimeline) return null;
-  const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-    className="flow-head-button flex-none text-soft">
-    {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
+  const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
+    aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")} title={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
+    className={`flow-head-button flex-none ${oldFirst ? "text-ink" : "text-soft"}`}>
+    <span className="flow-order-label">{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
   </button>;
   const jobsToggle = showJobsToggle && <button type="button" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
     className={`flow-head-button min-w-0 text-soft ${jobsOnly ? "bg-(--row-picked) font-semibold text-ink" : ""}`}>
-    {jobsOnly && <Icon name="check" className="size-3.5 flex-none" />}
+    {jobsOnly && <Icon name="check" className="size-3 flex-none" />}
     <span className="min-w-0 truncate">{t("turns.filter.jobs")}</span>
   </button>;
   const pill = activeSeat && <ActiveSeatPill seat={activeSeat} shown={rows.length} total={allRows.length} onClear={clearSeat} />;
@@ -181,16 +182,14 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
     "--lane-pitch": `${pitch}px`, "--lane-inset": `${size.inset}px`, "--turn-track": `${width}px`, "--flow-bar": `${size.bar}px`,
   } as CSSProperties} onPointerLeave={() => setAttention(null)}>
     {showHead
-      ? <div data-lane-head data-flow-head-seats={hasSeatList || undefined} className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
+      ? <div data-lane-head data-flow-head-seats={hasSeatList || undefined} data-seat-active={hasSeatList && activeSeat ? "" : undefined}
+        className="lane-head flow-head text-xs -mx-4 border-y border-line px-4 narrow:-mx-3 narrow:px-3">
         {seatMarks && <LaneMarks columns={visibleColumns} narrow={narrow} focus={focus} setAttention={setAttention}
           interactive={hasSeatList && !narrow} selected={seatFilter} projection={projection} onChoose={chooseSeat} />}
         {hasSeatList
-          ? <>
-              {((!narrow && activeSeat) || orders || showJobsToggle) && <span className="flow-head-controls -mr-2 flex max-w-full min-w-0 items-center gap-x-1">
-                {!narrow && activeSeat && pill}{jobsToggle}{order}
-              </span>}
-              {narrow && activeSeat && <div className="flow-head-active-band">{pill}</div>}
-            </>
+          ? (activeSeat || orders || showJobsToggle) && <span className="flow-head-controls">
+              {pill}{jobsToggle}{order}
+            </span>
           : <span className="col-start-2 -mr-2 flex max-w-full min-w-0 items-center justify-self-end gap-x-1">
               {order}
               {canFilter && <FlowFilter seatFilter={seatFilter} jobsOnly={jobsOnly} jobsFilter={jobsFilter} choices={choices}

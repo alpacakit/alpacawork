@@ -370,7 +370,7 @@ test("work details rows filter the timeline, combine with requests and results o
   expect(container.querySelector("[data-flow-jobs-toggle]")!.getAttribute("aria-pressed")).toBe("false");
 });
 
-test("PC lane headings pick or clear any participant including one outside the agent list; phone keeps marks inert and shows the active band", async () => {
+test("PC lane headings pick or clear any participant including one outside the agent list; phone keeps marks inert and renders the active pill inline", async () => {
   const fixture: Work = { ...work([jobBy("j1", 1, "m", "o"), jobBy("j2", 2, "m", "c")], "v1"),
     seats: [seat("o", "owner"), seat("m", "member"), seat("c", "coordinator")] };
   read.work.mockImplementation(async () => fixture);
@@ -388,9 +388,11 @@ test("PC lane headings pick or clear any participant including one outside the a
   expect(has(desktop.container, "j1")).toBe(false);
   expect(has(desktop.container, "j2")).toBe(true);
   expect(desktop.container.querySelector("[data-flow-seat-pill]")).not.toBeNull();
+  expect(desktop.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(true);
   expect(desktop.container.querySelector("[data-turn-seats]")?.hasAttribute("data-seat-filter")).toBe(true);
   fireEvent.click(desktop.container.querySelector("[data-flow-seat-pill]")!);
   expect(desktop.container.querySelector("[data-flow-seat-pill]")).toBeNull();
+  expect(desktop.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(false);
   expect(has(desktop.container, "j1")).toBe(true);
   desktop.unmount();
 
@@ -400,13 +402,15 @@ test("PC lane headings pick or clear any participant including one outside the a
   expect(phone.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
   expect(phone.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
   expect(phone.container.querySelector(".flow-seats")?.getAttribute("aria-hidden")).toBe("true");
-  expect(phone.container.querySelector(".flow-head-active-band")).toBeNull();
+  expect(phone.container.querySelector("[data-flow-seat-pill]")).toBeNull();
   fireEvent.click(phone.container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!);
-  const band = phone.container.querySelector(".flow-head-active-band");
-  expect(band).not.toBeNull();
-  expect(band!.querySelector("[data-flow-seat-pill]")).not.toBeNull();
-  fireEvent.click(band!.querySelector("[data-flow-seat-pill]")!);
-  expect(phone.container.querySelector(".flow-head-active-band")).toBeNull();
+  const controls = phone.container.querySelector(".flow-head-controls");
+  expect(controls).not.toBeNull();
+  expect(controls!.querySelector("[data-flow-seat-pill]")).not.toBeNull();
+  expect(phone.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(true);
+  fireEvent.click(controls!.querySelector("[data-flow-seat-pill]")!);
+  expect(phone.container.querySelector("[data-flow-seat-pill]")).toBeNull();
+  expect(phone.container.querySelector("[data-lane-head]")?.hasAttribute("data-seat-active")).toBe(false);
 });
 
 test("two placements of one model keep the aggregate row figures, uniform role marks, and choose all or one lane consistently", async () => {
