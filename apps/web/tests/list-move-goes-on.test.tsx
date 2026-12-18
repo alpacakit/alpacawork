@@ -725,4 +725,13 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   toTop.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
   expect(moves).toEqual([]);
   toTop.unmount();
+  // A script scrolls in a task of its own, short of the new end, before the scroll event and before the last row goes.
+  scrollTop = 90;
+  at(8000);
+  const nearEnd = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(9000);
+  scrollTop = 59;
+  nearEnd.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
+  expect(moves).toEqual([]);
+  nearEnd.unmount();
 });

@@ -2060,8 +2060,10 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
  * The scroller around it does not anchor (`overflow-anchor: none`): a browser keeping an item in place by scrolling would
  * move every item a second time. What the scroller's end clamps off as the list gets shorter is counted, so the items
- * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once, unless it lands
- * exactly on the new end as the list gets shorter (it then glides as a clamp would).
+ * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once. The scroll
+ * position before a change is read as `deps` change in render, while the painted list is still in place; a change seen
+ * only by watching what is drawn (`watchesDrawing`) goes by the last scroll event. A script's scroll in the same commit
+ * that lands on the new end glides as the clamp would, since the browser would have put the scroller there anyway.
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
@@ -2076,8 +2078,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // from it (React drawing twice, a change that moved nothing in between), never from places no frame showed.
   const painted = useRef<Painted | null>(null);
   const drawnAt = useRef(0);
-  // Where the list's scroll container was last seen: at a scroll event, or as the list was measured.
+  // Where the list's scroll container was last seen: at a scroll event, as the list was measured, or as a change to it
+  // was rendered. The painted DOM is still in place then, so a script's scroll since that frame is read before the
+  // change can clamp it (as useRowsMove reads its rows).
   const seenScroll = useRef(0);
+  const committedDeps = useRef<DependencyList | null>(null);
+  const was = committedDeps.current;
+  if (was && box.current && spots.current && (was.length !== deps.length || deps.some((each, at) => !Object.is(each, was[at]))))
+    seenScroll.current = scrollPosition(box.current);
   const decide = useRef(news);
   decide.current = news;
   const held = useRef(holds);
@@ -2476,10 +2484,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
       if (stillKey === undefined) {
-        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since that frame.
-        // The scroller does not anchor, so clamping at its end is the only scrolling layout does, and it leaves it at that end.
-        // Where it was just before the change cannot be read without laying the old list out again, so a scroll made in the
-        // same task that lands exactly on the new end counts as clamped too: it then glides, by at most what the end lost.
+        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position last seen
+        // before the change. The scroller does not anchor, so clamping at its end is the only scrolling layout does, and
+        // it leaves the scroller at that end. A script's scroll in the same commit that lands on the new end counts as
+        // clamped too; the browser would have clamped it to the same place.
         if (holding) return painting;
         const at = scrollPosition(root);
         const clamped = at >= scrollLimit(root) - 1 ? Math.max(0, snap.scroll - at) : 0;
@@ -2640,6 +2648,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   };
   useLayoutEffect(() => {
     const root = box.current;
+    committedDeps.current = deps;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
     if (!root) { forget(); return; }
     if (watchesDrawing) {
