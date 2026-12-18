@@ -553,6 +553,11 @@
       "made": "このタスク専用のチェック",
       "ng": "NG {{n}}",
       "noCommit": "コミット不明",
+      "checkedBy": "確認した AI",
+      "workTime": "作業時間",
+      "tokens": "トークン",
+      "working": "作業中",
+      "notRecorded": "記録なし",
       "nth": "{{n}}回目の点検で {{what}}",
       "ok": "OK {{ok}}/{{total}}",
       "pass": "合格条件",
@@ -635,12 +640,7 @@
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"
       },
-      "taskOnly": "専用",
-      "checkedBy": "確認した AI",
-      "workTime": "作業時間",
-      "tokens": "トークン",
-      "working": "作業中",
-      "notRecorded": "記録なし"
+      "taskOnly": "専用"
     },
     "close": "閉じる",
     "columns": {

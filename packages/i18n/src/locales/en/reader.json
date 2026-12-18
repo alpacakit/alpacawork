@@ -574,6 +574,11 @@
       "made": "Only for this task",
       "ng": "Failed {{n}}",
       "noCommit": "commit unknown",
+      "checkedBy": "Checked by",
+      "workTime": "Work time",
+      "tokens": "Tokens",
+      "working": "Working",
+      "notRecorded": "Not recorded",
       "nth": "Result {{n}}: {{what}}",
       "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",
@@ -660,12 +665,7 @@
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
       },
-      "taskOnly": "Task only",
-      "checkedBy": "Checked by",
-      "workTime": "Work time",
-      "tokens": "Tokens",
-      "working": "Working",
-      "notRecorded": "Not recorded"
+      "taskOnly": "Task only"
     },
     "close": "Close",
     "columns": {

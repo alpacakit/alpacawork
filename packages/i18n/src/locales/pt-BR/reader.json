@@ -596,6 +596,11 @@
       "made": "Apenas para esta tarefa",
       "ng": "Reprovadas {{n}}",
       "noCommit": "commit desconhecido",
+      "checkedBy": "Verificado por",
+      "workTime": "Tempo de trabalho",
+      "tokens": "Tokens",
+      "working": "Em andamento",
+      "notRecorded": "Não registrado",
       "nth": "Resultado {{n}}: {{what}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "pass": "Critério de aprovação",
@@ -686,12 +691,7 @@
         "earlier": "Aprovadas anteriormente ({{n}})",
         "openCheck": "Abrir detalhes de {{id}}"
       },
-      "taskOnly": "Só esta tarefa",
-      "checkedBy": "Verificado por",
-      "workTime": "Tempo de trabalho",
-      "tokens": "Tokens",
-      "working": "Em andamento",
-      "notRecorded": "Não registrado"
+      "taskOnly": "Só esta tarefa"
     },
     "close": "Fechar",
     "columns": {
