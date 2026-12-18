@@ -170,7 +170,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         // A Run's own cut-off explains it when no conversation owns a failure. A session-less Run shows only this.
         ...(trusted && runFailure ? { runFailure } : {}),
         // Only a bridge that reports each tool call's start can tell that none was cut off.
-        ...(trusted && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled } : {} } : {}) };
+        ...(trusted && sameSession ? { turnCompleted, ...toolEvents ? { toolsSettled: tools.complete && !unsettled, toolsUsed: tools.used || unsettled } : {} } : {}) };
       if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
           if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))

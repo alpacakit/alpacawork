@@ -20,12 +20,13 @@ export type InputProtocol = {
 /**
  * `compaction`: what the agent said of the compaction its invocation asked for; null when it said nothing.
  * `toolsSettled`: every tool call the agent started also ended; absent when its tool calls are not followed.
+ * `toolsUsed`: whether the agent invoked any tool call during this Run; absent when its tool calls are not followed.
  * `turnCompleted`: some turn of this Run finished its work, so its request must not go to another AI.
  */
 export type AdapterObservation = { outcome: ReaderResult; session: string | null; usage: AgentUsage | null; failure?: RunFailure;
   /** A failure the Run itself reported, whatever its conversation: read when no conversation owns a failure. */
   runFailure?: RunFailure;
-  toolsSettled?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
+  toolsSettled?: boolean; toolsUsed?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null };
 export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the

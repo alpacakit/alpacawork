@@ -198,9 +198,9 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
       observedInputs.set(inputId, 'uncertain');
     }
     const output = adapter.read(adapterInvocation, folder, exit, coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
-    const processesSettled = scopeCleanup === 'contained' || (!groupLeft && !commands?.hasLiveCommands());
+    const processCleanup = scopeCleanup === 'contained' ? 'contained' : groupLeft ? 'uncontained_residual' : 'uncontained';
     const end = readEnd({ outcome: endOutcome(cause, output.outcome), observed: output, exit, measured: true,
-      interrupted: !!termination || !!commands?.interrupted, processesSettled });
+      interrupted: !!termination || !!commands?.interrupted, processCleanup });
     finishActivity(end.outcome.state === 'succeeded' ? 'done' : 'failed');
     publishCompletion(journal, end);
   } catch (error) {

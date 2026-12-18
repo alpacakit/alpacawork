@@ -696,42 +696,53 @@ test('a weekly limit stops a detached process in the manager scope and completes
   } finally { await app.close(); }
 });
 
-test('a weekly limit with remaining processes outside a contained scope does not hand off',
-  { skip: process.platform === 'win32' ? 'Windows isolates every Run in a Job' : false, timeout: 25_000 }, async t => {
-  const h = await setup(t);
-  h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
-  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
-  withScopeEnv(t, false);
-  const app = await startServer(h.root, 0);
-  let detachedPid: number | undefined;
-  try {
-    conversation.ask({ id, conversationId, attachments: [],
-      text: JSON.stringify({ activity: true, claudeGroup: true, claudeDetached: true, claudeGate: h.gate('ready'), weeklyLimit: true }) });
-    const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
-    const child = await until(() => receipts(h.root).find(entry => entry.branch === 'child'), 'the agent leaves a process in its group');
-    const detached = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the agent leaves a detached process');
-    detachedPid = detached.pid;
-    assert.notEqual(detached.pgid, agent.pgid, 'the detached process left the agent process group');
-    h.release('ready');
-    const turn = await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'failed'),
-      'the turn fails without handing off', 15_000);
-    assert.equal(turn.status, 'failed');
-    const runs = h.store.read().filter(run => run.requestId === id);
-    assert.equal(runs.length, 1);
-    const first = runs[0]!;
-    assert.ok(isCoordinatorRun(first));
-    assert.equal(first.state, 'failed');
-    assert.equal(first.availability?.cause, 'weekly_limit');
-    assert.equal(first.supersededBy, undefined);
-    await until(() => !alive(agent.pid) && !alive(child.pid), 'the remaining group process stops');
-  } finally {
-    if (detachedPid !== undefined) try { process.kill(detachedPid, 'SIGKILL'); } catch {}
-    await app.close();
-  }
-});
+for (const role of ['coordinator', 'task'] as const) {
+  test(`a weekly limit after a tool call leaving a detached process outside a contained scope does not hand off (${role})`,
+    { skip: process.platform === 'win32' ? 'Windows isolates every Run in a Job' : false, timeout: 25_000 }, async t => {
+    const h = await setup(t);
+    h.pauseProjection();
+    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+      aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+      coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
+    }, { aliasDuplicateObjects: false }));
+    withScopeEnv(t, false);
+    const plan = JSON.stringify({ activity: true, claudeDetached: true, claudeGate: h.gate('ready'), weeklyLimit: true });
+    let requestId: string;
+    const conversation = new CoordinatorConversation(h.root), conversationId = conversation.read().id;
+    if (role === 'coordinator') {
+      requestId = randomUUID();
+      conversation.ask({ id: requestId, conversationId, attachments: [], text: plan });
+    } else {
+      const task = seedFixtureTask(h.root, h.taskId, 'Uncontained detached work');
+      const placement = await assignResponsible(h.root, task, 'claude');
+      const person = { kind: 'human' } as const;
+      const admitted = await new TaskRequestService(h.root).request({ task: task.id, opId: randomUUID(), body: plan,
+        expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+      if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+      requestId = admitted.outcome.request.requestId;
+    }
+    const app = await startServer(h.root, 0);
+    let detachedPid: number | undefined;
+    try {
+      const agent = await until(() => receipts(h.root).find(entry => entry.branch === 'agent'), 'the agent starts');
+      const detached = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the agent leaves a detached process');
+      detachedPid = detached.pid;
+      assert.notEqual(detached.pgid, agent.pgid, 'the detached process left the agent process group');
+      h.release('ready');
+      const failed = await until(() => h.store.read().find(run => run.requestId === requestId && run.state === 'failed'),
+        'the turn fails without handing off', 15_000);
+      assert.ok(isCoordinatorRun(failed) || isTaskRun(failed));
+      assert.equal(isCoordinatorRun(failed), role === 'coordinator');
+      assert.equal(failed.availability?.cause, 'weekly_limit');
+      assert.equal(failed.supersededBy, undefined);
+      assert.equal(h.store.read().filter(run => run.requestId === requestId).length, 1);
+      assert.equal(alive(detached.pid), true, 'the detached process is still alive outside a contained scope');
+    } finally {
+      if (detachedPid !== undefined) try { process.kill(detachedPid, 'SIGKILL'); } catch {}
+      await app.close();
+    }
+  });
+}
 
 test('a limit with an unfinished tool call does not hand off', { timeout: 25_000 }, async t => {
   const h = await setup(t);
@@ -739,6 +750,7 @@ test('a limit with an unfinished tool call does not hand off', { timeout: 25_000
   writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
     coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
   }, { aliasDuplicateObjects: false }));
+  if (userScopes) withScopeEnv(t, true);
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
   try {
@@ -789,11 +801,12 @@ test('a command stopped by the coordinator limit prevents an otherwise eligible 
   writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
     coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
   }, { aliasDuplicateObjects: false }));
+  if (userScopes) withScopeEnv(t, true);
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
   try {
     conversation.ask({ id, conversationId, attachments: [],
-      text: JSON.stringify({ activity: true, sessionLimit: true, claudeDetached: true, claudeGate: h.gate('ready') }) });
+      text: JSON.stringify({ sessionLimit: true, claudeDetached: true, claudeGate: h.gate('ready') }) });
     await until(() => receipts(h.root).some(entry => entry.branch === 'agent'), 'the agent starts');
     const command = await until(() => receipts(h.root).find(entry => entry.branch === 'detached'), 'the agent starts a command in its own session');
     await until(() => !alive(command.pid), 'the coordinator command limit stops the command', 8000);
