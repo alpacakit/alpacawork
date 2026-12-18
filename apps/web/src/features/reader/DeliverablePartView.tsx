@@ -38,7 +38,7 @@ import { ExternalLinkLine } from "./ExternalLinkLine";
 import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
 import { VerdictSquare } from "./VerdictSquare";
 import { UnifiedFileDiff } from "./diff/DiffPages";
-import { readsAsProse } from "./diff/diff-files";
+import { readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { DelimitedTable } from "./files/DelimitedFile";
 import { HtmlFrame } from "./files/HtmlFrame";
 import { MarkdownFile } from "./files/MarkdownFile";
@@ -182,6 +182,8 @@ export function DeliverableChangeStack({
   triggerPropsFor,
   textHighlight,
   showSource = false,
+  split = false,
+  parsedDiff,
 }: {
   id: string;
   version: number;
@@ -193,6 +195,8 @@ export function DeliverableChangeStack({
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
   textHighlight?: TextHighlight | null;
   showSource?: boolean;
+  split?: boolean;
+  parsedDiff?: ReadDiff;
 }) {
   const allVisualMedia =
     parts.length > 1 &&
@@ -243,6 +247,8 @@ export function DeliverableChangeStack({
               mediaTriggerProps={triggerPropsFor?.(slideKey)}
               textHighlight={textHighlight}
               showSource={showSource}
+              split={split}
+              parsedDiff={parts.length === 1 ? parsedDiff : undefined}
             />
           </div>
         );
@@ -265,6 +271,8 @@ export function DeliverablePartView({
   proseLines,
   textHighlight,
   showSource = false,
+  split = false,
+  parsedDiff,
 }: {
   id: string;
   version: number;
@@ -279,6 +287,8 @@ export function DeliverablePartView({
   proseLines?: boolean;
   textHighlight?: TextHighlight | null;
   showSource?: boolean;
+  split?: boolean;
+  parsedDiff?: ReadDiff;
 }) {
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
@@ -367,8 +377,9 @@ export function DeliverablePartView({
         return (
           <UnifiedFileDiff
             diff={formattedText}
+            parsedDiff={parsedDiff}
             fileName={name}
-            split={false}
+            split={split}
             showSource={showSource}
             full={full}
             textHighlight={textHighlight}

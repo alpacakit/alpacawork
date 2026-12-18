@@ -1,6 +1,6 @@
 import { acceptsDiffInput, parseReportDiff, type ReportDiffChange } from "@alpacawork/contract/report-diff";
 import { describeDiff, gitFilePaths } from "./diff-source";
-import type { Change, DiffDocument, LineChange, StructuredDiffDocument } from "./diff-types";
+import type { Change, DiffDocument, DiffPart, LineChange, SourceLine, StructuredDiffDocument } from "./diff-types";
 import { excerpt, similar, wordChanges, type ExcerptPiece, type WordPiece } from "./word-changes";
 
 /**
@@ -28,7 +28,7 @@ export type DiffEntry = {
 };
 export type EntryRow = { kind: LineChange; text: string } | { kind: "hunk" };
 export type ReadDiff =
-  | { kind: "files"; files: DiffEntry[] }
+  | { kind: "files"; files: DiffEntry[]; sourceUrl?: string }
   | { kind: "raw"; text: string; tooLarge: boolean };
 
 export function readDiff(text: string): ReadDiff {
@@ -48,7 +48,7 @@ export function readDiff(text: string): ReadDiff {
     if (paths) byPath.set(paths[1], part);
   }
   const { source } = report;
-  return { kind: "files", files: report.files.map((file, i) => {
+  return { kind: "files", sourceUrl: source.url, files: report.files.map((file, i) => {
     const held = file.kept ? byPath.get(file.path) ?? (file.oldPath !== null ? byPath.get(file.oldPath) : undefined) : undefined;
     // What was done to the file is the header's (git's name status), also for a file whose rows were not kept.
     return { key: `${i}:${file.path}`, path: file.path, oldPath: file.oldPath, added: file.added, deleted: file.deleted, kept: file.kept,
@@ -133,7 +133,15 @@ export function proseRows(diff: StructuredDiffDocument): EntryRow[] {
 /** Files read as prose: their changes are shown by the words that changed; any other file is code, shown as rows. */
 export const readsAsProse = (path: string) => /\.(?:md|markdown|mdx|txt)$/i.test(path);
 
-/** What a diff's summary says before any of its rows is read: how many files, and lines added and removed. */
+/** The reading modes that change what is shown for these files. */
+export function diffLooks(files: readonly DiffEntry[]) {
+  const both = (file: DiffEntry) => !!file.added && !!file.deleted;
+  return {
+    split: files.some(both),
+    code: files.some(file => both(file) && !readsAsProse(file.path)),
+    source: files.some(file => readsAsProse(file.path) && hasDiffRows(readDiffFile(file))),
+  };
+}
 
 /** A folder's files, in the viewer's list. */
 export type FileGroup<T> = { folder: string; files: T[] };
@@ -213,29 +221,63 @@ export const sideText = (rows: readonly EntryRow[], kind: "add" | "del") => rows
  * A code file's rows as the viewer reads them: each line with its numbers in the old and the new file, and, for a
  * changed line paired with the line in its place (pairChanges), the letters that changed (`words`, offsets in its
  * source line, the +/- at 0); a hunk's start with its first line in each file and the words git writes after its `@@`
- * (the function it is in). git's notes between them (a mode, `\ No newline at end of file`) are left out: they say
- * nothing a reader decides by (a new file says so by its heading).
+ * (the function it is in). An inline patch can also show Git's notes between the rows.
  */
 type LineRow = { kind: "add" | "del" | "ctx"; line: number; old: number | null; next: number | null; words: readonly (readonly [number, number])[] | null };
-export type CodeRow = { kind: "hunk"; line: number; old: number; next: number; context: string } | LineRow;
-export function codeRows(diff: StructuredDiffDocument): CodeRow[] {
-  const value = (line: number) => { const { start, contentEnd } = diff.lines[line]!; return diff.text.slice(start, contentEnd); };
-  const hunks = new Map(diff.files.flatMap(file => file.hunks.map(hunk => [hunk.id, hunk] as const)));
+export type CodeRow =
+  | { kind: "hunk"; line: number; old: number; next: number; context: string; atStart: boolean; displayLine: number }
+  | { kind: "raw"; line: number; old: null; next: null }
+  | LineRow;
+
+export function diffLineText(diff: { text: string; lines: readonly SourceLine[] }, line: number): string {
+  const { start, contentEnd } = diff.lines[line]!;
+  return diff.text.slice(start, contentEnd);
+}
+
+type FileParts = { file: StructuredDiffDocument["files"][number]; parts: DiffPart[] };
+const partsByFile = new WeakMap<StructuredDiffDocument, Map<number, FileParts>>();
+/** Index file boundaries once per patch. Raw notes belong to the preceding file, except for the preamble. */
+function fileSection(diff: StructuredDiffDocument, id: number): FileParts | undefined {
+  let sections = partsByFile.get(diff);
+  if (!sections) {
+    sections = new Map(diff.files.map(file => [file.id, { file, parts: [] }]));
+    let section: FileParts | undefined;
+    for (const part of diff.parts) {
+      if (part.kind === "file") section = sections.get(part.file);
+      section?.parts.push(part);
+    }
+    partsByFile.set(diff, sections);
+  }
+  return sections.get(id);
+}
+
+export function codeRows(diff: StructuredDiffDocument, { fileId, includeRaw = false }: { fileId?: number; includeRaw?: boolean } = {}): CodeRow[] {
+  const section = fileId === undefined ? undefined : fileSection(diff, fileId);
+  if (fileId !== undefined && !section) return [];
+  const files = section ? [section.file] : diff.files;
+  const hunks = new Map(files.flatMap(file => file.hunks.map((hunk, index) => [hunk.id, { hunk, first: index === 0 }] as const)));
   const rows: CodeRow[] = [];
   let old = 0, next = 0;
-  for (const part of diff.parts) {
+  for (const part of section?.parts ?? diff.parts) {
     if (part.kind === "file") continue;
-    if (part.kind === "raw") continue;
+    if (part.kind === "raw") {
+      if (includeRaw) {
+        for (let line = part.source[0]; line < part.source[1]; line++) rows.push({ kind: "raw", line, old: null, next: null });
+      }
+      continue;
+    }
     if (part.kind === "hunk") {
-      const hunk = hunks.get(part.hunk)!;
+      const { hunk, first } = hunks.get(part.hunk)!;
       old = hunk.oldStart; next = hunk.newStart;
-      rows.push({ kind: "hunk", line: part.hunk, old, next, context: /^@@ [^@]* @@ ?(.*)$/.exec(value(part.hunk))?.[1]?.trim() ?? "" });
+      const context = /^@@ [^@]* @@ ?(.*)$/.exec(diffLineText(diff, part.hunk))?.[1]?.trim() ?? "";
+      const atStart = first && !context && old === (hunk.oldCount ? 1 : 0) && next === (hunk.newCount ? 1 : 0);
+      rows.push({ kind: "hunk", line: part.hunk, old, next, context, atStart, displayLine: hunk.newCount ? next : old });
       continue;
     }
     const kind = part.change;
     rows.push({ kind, line: part.line, old: kind === "add" ? null : old++, next: kind === "del" ? null : next++, words: null });
   }
-  const text = rows.map(row => ({ kind: row.kind, text: row.kind === "hunk" ? "" : value(row.line).slice(1) }));
+  const text = rows.map(row => ({ kind: row.kind, text: codeRowText(diff, row) }));
   for (const step of pairChanges(text)) {
     if (step.kind !== "pair") continue;
     const pieces = wordChanges(text[step.del]!.text, text[step.add]!.text);
@@ -245,6 +287,10 @@ export function codeRows(diff: StructuredDiffDocument): CodeRow[] {
     (rows[step.add] as LineRow).words = changedRanges(pieces, "add");
   }
   return rows;
+}
+
+export function codeRowText(diff: StructuredDiffDocument, row: CodeRow): string {
+  return row.kind === "hunk" ? "" : diffLineText(diff, row.line).slice(row.kind === "raw" ? 0 : 1);
 }
 
 /** Where one side's changed words stand in its source line (after its +/-, at 1). */

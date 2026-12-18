@@ -137,8 +137,8 @@ test("a new version waits beside the one running, what differs marked; dropping 
   windowOn(data, "A3");
   expect([...document.querySelectorAll("[data-automation-differs]")].map(mark => mark.textContent)).toEqual(["1", "3"]);
   fireEvent.click(document.querySelector("[data-automation-diff]")!);
-  await waitFor(() => expect(text('[data-automation-source-diff] [data-diff-line="del"]')).toContain("old()"));
-  expect(text('[data-automation-source-diff] [data-diff-line="add"]')).toContain("new()");
+  await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
+  expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
   expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(false);
   // Asked once before it goes: nothing is sent until the dialog says so.
@@ -173,8 +173,8 @@ test("the code tab can show a saved version and compare it with the running vers
   fireEvent.change(select, { target: { value: old.digest } });
   await waitFor(() => expect(text("[data-automation-source]")).toContain("first()"));
   fireEvent.click(document.querySelector("[data-automation-compare]")!);
-  await waitFor(() => expect(text('[data-automation-source-diff] [data-diff-line="del"]')).toContain("running()"));
-  expect(text('[data-automation-source-diff] [data-diff-line="add"]')).toContain("first()");
+  await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("running()"));
+  expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("first()");
 });
 
 test("selecting a trial event shows what will happen and confirms the exact preview", async () => {

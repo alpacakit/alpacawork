@@ -68,12 +68,13 @@ const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しまし�
 
 test('a large PR diff follows the right divider without laying out distant files', async ({ page, runtime }) => {
   const url = 'https://github.com/example/catalog/pull/42';
-  const paths = Array.from({ length: 24 }, (_, index) => `catalog/sample-${index}.ts`);
-  const patch = paths.map((path, index) => created(path, Array.from({ length: 32 }, (_, row) =>
+  const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
+  const notes = 'catalog/notes.md';
+  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.map((path, index) => created(path, Array.from({ length: 32 }, (_, row) =>
     `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
   const path = join(runtime.root, 'catalog.diff');
   writeFileSync(path, formatReportDiff({ source: { ...source('sample/catalog'), url }, commits: null,
-    files: paths.map(name => file(name, 'added', 32, 0)), patch }));
+    files: [file(notes, 'modified', 1, 1), ...paths.map(name => file(name, 'added', 32, 0))], patch }));
   const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Catalog PR', '--file', path]);
   expect(added.code, added.stderr || added.stdout).toBe(0);
   const { id } = JSON.parse(added.stdout);
@@ -101,12 +102,41 @@ test('a large PR diff follows the right divider without laying out distant files
   await edge.press('ArrowRight');
   await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
 
+  await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
+  const list = page.locator('[data-diff-header]').getByRole('button');
+  const openFiles = async () => {
+    await list.click();
+    await expect(list).toHaveAttribute('aria-expanded', 'true');
+    return page.locator(`[id="${await list.getAttribute('aria-controls')}"]`);
+  };
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
+  const distantHead = diff.getByRole('button', { name: /sample-58\.ts/ });
+  await distantHead.click();
+  await expect(distantHead).toHaveAttribute('aria-expanded', 'false');
+  await expect(diff.locator('[data-line-rows]')).toHaveCount(58);
+  const choices = await openFiles();
+  await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
+  await expect(choices).toHaveCount(0);
+  await expect(distantHead).toHaveAttribute('aria-expanded', 'true');
+  await expect(distantHead).toBeFocused();
+  await expect(distantHead).toBeInViewport();
   const firstDistantLine = distantRows.locator('[data-line]').first();
-  await expect(async () => {
-    await diff.locator('[data-diff-file-name]').last().evaluate(heading => heading.scrollIntoView({ block: 'center' }));
-    await expect(firstDistantLine).toBeInViewport({ timeout: 500 });
-  }).toPass({ timeout: 5_000 });
-  await expect(firstDistantLine).toContainText('Fictional catalog entry 23');
+  await expect(firstDistantLine).toBeInViewport();
+  await expect(firstDistantLine).toContainText('Fictional catalog entry 58');
+
+  const split = page.locator('[data-deliverable-split-toggle]').getByRole('button').first();
+  const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
+  await split.click();
+  const notesSection = diff.locator('section').first();
+  await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
+  await sourceView.click();
+  await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
+  await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
+  await expect(list).toBeVisible();
 });
 
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {

@@ -39,7 +39,7 @@ import {
   type TextHighlight,
 } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { readsAsProse } from "./diff/diff-files";
+import { diffLooks, readDiff, readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
 import { TurnTag } from "./turns/TurnTag";
@@ -240,15 +240,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       : base ?? current?.number
     : current?.number;
   const activeFileKind = activeFilePart ? classifyDeliverablePart(activeFilePart) : null;
-  const canToggleSource = isComparing
-    ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
-    : !!activeFilePart && supportsSourceToggle(activeFilePart);
-  const canToggleSplit =
-    isComparing &&
-    !narrow &&
-    !!pair?.diff &&
-    !!activeFileKind &&
-    isTextComparableKind(activeFileKind);
   const activePartUrl = activePartVersion && activeFilePart
     ? deliverablePartPath(id, activePartVersion, activeFilePart.label)
     : "";
@@ -260,6 +251,20 @@ export function DeliverableStage(props: DeliverableStageProps) {
     () => (activePartBytes.data ? decodeText(activePartBytes.data) : null),
     [activePartBytes.data],
   );
+  const standaloneDiff = useMemo(
+    () => !isComparing && activeFileKind === "diff" && activePartText !== null ? readDiff(activePartText) : undefined,
+    [isComparing, activeFileKind, activePartText],
+  );
+  const standaloneLooks = useMemo(
+    () => standaloneDiff?.kind === "files" ? diffLooks(standaloneDiff.files) : null,
+    [standaloneDiff],
+  );
+  const canToggleSource = isComparing
+    ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
+    : !!activeFilePart && (activeFileKind === "diff" ? standaloneLooks?.source : supportsSourceToggle(activeFilePart));
+  const canToggleSplit = !narrow && (isComparing
+    ? !!pair?.diff && !!activeFileKind && isTextComparableKind(activeFileKind)
+    : standaloneLooks?.split);
   const takes = useMemo<Takes>(
     () => ({
       text: activePartText,
@@ -381,7 +386,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
         setModeOverride("compare");
       }}
       showSource={showSource}
-      splitDiff={splitDiff}
+      splitDiff={splitDiff && !!canToggleSplit}
+      standaloneDiff={standaloneDiff}
       onSplitDiffChange={setSplitDiff}
       wide={wide}
       useReadingColumn={policy.useReadingColumn}
@@ -660,6 +666,7 @@ function DeliverableStageContent({
   onCompareBaseChange,
   showSource,
   splitDiff,
+  standaloneDiff,
   onSplitDiffChange,
   wide,
   useReadingColumn,
@@ -706,6 +713,7 @@ function DeliverableStageContent({
   onCompareBaseChange: (base: number) => void;
   showSource: boolean;
   splitDiff: boolean;
+  standaloneDiff?: ReadDiff;
   onSplitDiffChange: (split: boolean) => void;
   wide: boolean;
   useReadingColumn: boolean;
@@ -810,6 +818,8 @@ function DeliverableStageContent({
             onOpenPart={onOpenSlide}
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
+            split={splitDiff}
+            parsedDiff={standaloneDiff}
           />
         ) : current && part ? (
           <DeliverablePartView
@@ -823,6 +833,8 @@ function DeliverableStageContent({
             imageAnnotations={annotationsFor(part, toAnnotationsFor, { includeChangeMarks: includeChangeMarksOnTo })}
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
+            split={splitDiff}
+            parsedDiff={standaloneDiff}
           />
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />

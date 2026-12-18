@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKind } from "@alpacawork/contract";
 import { summarizeDiffFiles, type DiffSummary, commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
 import { CopyButton } from "@/components/ui/copy-button";
+import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { Message, type MessageTone } from "@/components/ui/message";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
@@ -17,11 +19,11 @@ import { ExternalLinkLine } from "../ExternalLinkLine";
 import { lineMatchesEvidence, useEvidenceNeedles } from "../deliverable-data";
 import { MarkdownFile } from "../files/MarkdownFile";
 import { COLUMN } from "../reading-column";
-import { LineRows, paint, SideRows, type Band, type Half, type Line, type SideLine } from "../viewer/LineRows";
 import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
+import { DIFF_FILE_HEAD, DiffFileHeading, DiffFileName, DiffFileStats, DiffLineCounts, StructuredDiffRows, type DiffTextHighlight } from "./DiffParts";
 import { useDiffColours } from "./diff-colours";
-import { codeRows, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideBySide, sideText, type DiffEntry } from "./diff-files";
+import { diffLooks, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
 import type { StructuredDiffDocument } from "./diff-types";
 import type { ExcerptPiece } from "./word-changes";
 
@@ -36,11 +38,7 @@ export function diffDocument(text: string, path: string, renderProse: (text: str
   const diff = readDiff(text);
   if (diff.kind === "raw") return { kind: "whole", content: diff.tooLarge ? <TooLarge name={path.split("/").at(-1)!} /> : <DiffBlock text={diff.text} /> };
   const summary = summarizeDiffFiles(diff.files);
-  // Which looks change something here: side by side where a file both removes and adds lines; its lines as written where one is a document.
-  const both = (file: DiffEntry) => !!file.added && !!file.deleted;
-  const looks = { split: diff.files.some(both), code: diff.files.some(file => both(file) && !readsAsProse(file.path)),
-    source: diff.files.some(file => readsAsProse(file.path) && hasDiffRows(readDiffFile(file))) };
-  return { kind: "pages", counts: <SummaryCounts summary={summary} quiet />, lines: summary.added + summary.deleted, looks,
+  return { kind: "pages", counts: <SummaryCounts summary={summary} quiet />, lines: summary.added + summary.deleted, looks: diffLooks(diff.files),
     pages: diff.files.map(file => ({ key: file.key, path: file.path, ...diffFilePage(file),
       body: look => <FileChanges file={file} renderProse={renderProse} look={look} /> })) };
 }
@@ -49,21 +47,9 @@ export function diffDocument(text: string, path: string, renderProse: (text: str
 function diffFilePage(file: DiffEntry) {
   return {
     place: file.oldPath ? `← ${file.oldPath}` : folderOf(file.path),
-    name: (line: boolean) => <FileName file={file} line={line} />,
-    stats: <FileStats file={file} />,
+    name: (line: boolean) => <DiffFileName file={file} line={line} />,
+    stats: <DiffFileStats file={file} />,
   };
-}
-
-/** A diff page's name, place, and line counts, shared by the viewer's page heading and a multi-file unified diff. */
-export function DiffPageHeading({ name, place, stats }: { name: (line: boolean) => ReactNode; place: string; stats?: ReactNode }) {
-  return <>
-    <span className="flex min-w-0 flex-1 items-baseline gap-x-2">
-      {name(true)}
-      {/* After the name, quiet: cut at its start, then left out, where the line has no room for it. */}
-      {place && <span dir="rtl" title={place} className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-soft"><bdi>{place}</bdi></span>}
-    </span>
-    {stats}
-  </>;
 }
 
 /** Keep the file's last laid-out height when its rows are outside the reading area. */
@@ -102,53 +88,13 @@ export function SummaryCounts({ summary, className, quiet }: { summary: DiffSumm
   const { t } = useTranslation("reader");
   return <span data-diff-counts="" className={cn("inline-flex flex-wrap items-baseline gap-x-[0.4em] tabular-nums", className)}>{t("diffCard.files", { count: summary.files })}{" "}
     <span className={cn("inline-flex items-baseline gap-x-[0.4em]", quiet && "text-base font-normal")}>
-      <Lines added={summary.added} deleted={summary.deleted} /></span></span>;
+      <DiffLineCounts added={summary.added} deleted={summary.deleted} /></span></span>;
 }
 
-function Lines({ added, deleted }: { added: number | null; deleted: number | null }) {
-  return <span className="tabular-nums">
-    {!!added && <span className="text-done">+{added}</span>}{!!added && !!deleted && " "}{!!deleted && <span className="text-error">−{deleted}</span>}
-  </span>;
-}
-
-/**
- * A file's name on one line: what was done to it (new, deleted, renamed; nothing for a change) and its name;
- * cut short to its line in a heading (`line`), else folded where it is longer. Its folder and counts stand beside it.
- */
-function FileName({ file, line }: { file: DiffEntry; line: boolean }) {
-  const { t } = useTranslation("reader");
-  const word = file.change === "new" ? t("diff.new") : file.change === "deleted" ? t("diff.deleted")
-    : file.change === "rename" ? t("diff.renamed") : file.change === "copy" ? t("diff.copied") : null;
-  const badgeTone = file.change === "new" ? "text-done" : file.change === "deleted" ? "text-error" : "text-muted";
-  return <span data-diff-file-name={file.path} title={file.path} className="flex min-w-0 items-baseline gap-1.5">
-    {word && <span className={cn("shrink-0 rounded-xs border border-line bg-lit px-1.5 text-xs font-medium", badgeTone)}>{word}</span>}
-    <span className={cn("min-w-0 font-semibold", line ? "truncate" : "[overflow-wrap:anywhere]")}>{file.path.slice(file.path.lastIndexOf("/") + 1)}</span>
-  </span>;
-}
-
-/** A diff file's trailing line counts or binary mark, right-aligned in headings so change magnitude scans down one edge. */
-function FileStats({ file }: { file: DiffEntry }) {
-  const { t } = useTranslation("reader");
-  if (!file.binary && !file.added && !file.deleted) return null;
-  return <span data-diff-file-stats="" className="shrink-0 text-xs font-medium tabular-nums">
-    {file.binary ? <span className="font-normal text-muted">{t("diffCard.binary")}</span> : <Lines added={file.added} deleted={file.deleted} />}
-  </span>;
-}
-
-export type DiffTextHighlight = {
-  excerptUrl: string;
-  label?: string;
-  tone: "ng" | "ok";
-};
-
-/**
- * Single authoritative Owner for rendering a unified diff outside the multi-file Viewer (used by deliverable
- * version comparisons, standalone diff parts, and unified check inspection). Reuses the exact same `readDiff`
- * parser, word-level prose diff (`ProseColumn` / `ProseSides`), and syntax-colored code rows (`StructuredRows`)
- * as the regular file diff viewer, with optional NG/OK evidence line flags.
- */
+/** A deliverable or comparison displays its saved file changes in patch order. */
 export function UnifiedFileDiff({
   diff,
+  parsedDiff,
   fileName,
   split,
   showSource,
@@ -157,6 +103,7 @@ export function UnifiedFileDiff({
   onFollow,
 }: {
   diff: string;
+  parsedDiff?: ReadDiff;
   fileName?: string;
   split: boolean;
   showSource: boolean;
@@ -164,13 +111,12 @@ export function UnifiedFileDiff({
   textHighlight?: DiffTextHighlight | null;
   onFollow?: (taskId: string) => void;
 }) {
-  const parsed = useMemo(() => readDiff(diff), [diff]);
-  const sourceUrl = useMemo(() => parseReportDiff(diff)?.source.url, [diff]);
+  const parsed = useMemo(() => parsedDiff ?? readDiff(diff), [parsedDiff, diff]);
   const renderProse = useMemo(
     () => (words: string) => <MarkdownFile text={words} task={null} sourceFile={fileName ?? ""} onFollow={onFollow ?? (() => {})} />,
     [fileName, onFollow],
   );
-  const look: Look = { split, source: showSource };
+  const look = useMemo<Look>(() => ({ split, source: showSource }), [split, showSource]);
 
   if (parsed.kind === "raw") {
     return (
@@ -180,54 +126,101 @@ export function UnifiedFileDiff({
     );
   }
 
-  const showCounts = parsed.files.length !== 1;
-  const showHeader = Boolean(sourceUrl) || showCounts;
+  return <UnifiedFiles files={parsed.files} sourceUrl={parsed.sourceUrl} look={look} full={full}
+    renderProse={renderProse} textHighlight={textHighlight} />;
+}
+
+const NO_CLOSED_FILES: ReadonlySet<string> = new Set();
+
+function UnifiedFiles({ files, sourceUrl, look, full, renderProse, textHighlight }: {
+  files: readonly DiffEntry[];
+  sourceUrl?: string;
+  look: Look;
+  full: boolean;
+  renderProse: (text: string) => ReactNode;
+  textHighlight?: DiffTextHighlight | null;
+}) {
+  const { t } = useTranslation("reader");
+  const listId = useId();
+  const body = useRef<HTMLDivElement>(null);
+  const pendingJump = useRef<string | null>(null);
+  const [navigation, setNavigation] = useState({ files, closed: NO_CLOSED_FILES, listed: false });
+  const current = navigation.files === files ? navigation : { files, closed: NO_CLOSED_FILES, listed: false };
+  const { closed, listed } = current;
+  const multiple = files.length > 1;
+  const summary = useMemo(() => summarizeDiffFiles(files), [files]);
+
+  // Focus and scroll after the chosen file's rows are mounted and the list no longer takes up space.
+  useLayoutEffect(() => {
+    const key = pendingJump.current;
+    if (key === null) return;
+    pendingJump.current = null;
+    const section = body.current?.querySelector<HTMLElement>(`[data-diff-section="${CSS.escape(key)}"]`);
+    section?.querySelector("button")?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
+  }, [navigation]);
+
+  const toggle = (key: string) => {
+    const next = new Set(closed);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    setNavigation({ ...current, closed: next });
+  };
+  const jump = (key: string) => {
+    const next = new Set(closed);
+    next.delete(key);
+    pendingJump.current = key;
+    setNavigation({ files, closed: next, listed: false });
+  };
+  const counts = <SummaryCounts summary={summary} className="shrink-0 text-xs font-medium text-muted" />;
 
   return (
     <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-      {showHeader && (
-        <div
-          data-diff-header=""
-          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5"
-        >
+      {(sourceUrl || files.length !== 1) && (
+        <div data-diff-header="" className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
-          {showCounts && (
-            <SummaryCounts
-              summary={summarizeDiffFiles(parsed.files)}
-              className="shrink-0 text-xs font-medium text-muted"
-            />
-          )}
+          {multiple ? (
+            <button type="button" aria-label={t("diffCard.openFiles")} aria-expanded={listed} aria-controls={listed ? listId : undefined}
+              onClick={() => setNavigation({ ...current, listed: !listed })}
+              className="flex min-h-7 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 hover:bg-hover narrow:min-h-11">
+              {counts}<DisclosureChevron open={listed} />
+            </button>
+          ) : files.length === 0 && counts}
         </div>
       )}
-      {parsed.files.length > 0 && (
-        <div
-          data-unified-diff=""
-          className={cn(
-            "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
-            !full && "max-h-[min(70vh,32rem)] overflow-auto",
-          )}
-        >
-          {parsed.files.map(file => (
-            <section key={file.key} className="border-t border-line first:border-t-0">
-              <div
-                data-diff-file-head=""
-                className="flex min-h-9 min-w-0 items-center gap-3 border-b border-rule bg-well px-4 py-1.5 text-left text-sm text-ink narrow:px-3"
-              >
-                <DiffPageHeading {...diffFilePage(file)} />
-              </div>
-              <div className={cn(
+      {listed && <ul id={listId} className="m-0 max-h-60 min-w-0 list-none overflow-y-auto rounded-(--inbox-r-sm) border border-line bg-lit p-0">
+        {files.map(file => <li key={file.key} className="border-b border-line last:border-b-0">
+          <button type="button" onClick={() => jump(file.key)}
+            className="flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-3 px-4 py-1 text-left text-sm hover:bg-hover narrow:min-h-11 narrow:px-3">
+            <DiffFileHeading layout="inline" name={<DiffFileName file={file} line />} place={folderOf(file.path)} stats={<DiffFileStats file={file} />} />
+          </button>
+        </li>)}
+      </ul>}
+      {files.length > 0 && (
+        <div ref={body} data-unified-diff="" className={cn(
+          "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
+          !full && "max-h-[min(70vh,32rem)] overflow-auto",
+        )}>
+          {files.map(file => {
+            const expanded = !closed.has(file.key);
+            const { name, place, stats } = diffFilePage(file);
+            const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
+            const headClass = cn(DIFF_FILE_HEAD, "flex min-h-9 w-full min-w-0 items-center gap-3 px-4 py-1.5 text-left text-sm text-ink narrow:px-3");
+            return <section key={file.key} data-diff-section={file.key} className="border-t border-line first:border-t-0">
+              {multiple ? (
+                <button type="button" data-diff-file-head="" aria-expanded={expanded} onClick={() => toggle(file.key)}
+                  className={cn(headClass, "cursor-pointer hover:bg-hover narrow:min-h-11", !expanded && "border-b-0")}>
+                  <Icon name={expanded ? "down" : "right"} className="size-3.5 shrink-0 text-muted" />
+                  {heading}
+                </button>
+              ) : <div data-diff-file-head="" className={headClass}>{heading}</div>}
+              {expanded && <div className={cn(
                 "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
                 file.patch && OFFSCREEN_DIFF_BODY,
               )}>
-                <FileChanges
-                  file={file}
-                  renderProse={renderProse}
-                  look={look}
-                  textHighlight={textHighlight}
-                />
-              </div>
-            </section>
-          ))}
+                <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} />
+              </div>}
+            </section>;
+          })}
         </div>
       )}
     </div>
@@ -235,7 +228,7 @@ export function UnifiedFileDiff({
 }
 
 /** What changed in one file, read out whole. */
-function FileChanges({
+const FileChanges = memo(function FileChanges({
   file,
   renderProse,
   look,
@@ -262,7 +255,7 @@ function FileChanges({
     : file.oldPath ? note(t("diffCard.renamedOnly", { from: file.oldPath })) : note(t("diffCard.noRows"), "empty");
   // A document read by its lines, as code is (a computer's choice): the rows its patch holds.
   if (look.source && readsAsProse(file.path) && file.patch) {
-    return <StructuredRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} />;
+    return <FileDiffRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} />;
   }
   // A new or deleted document as it reads, edged in its side's colour; side by side, on its own side, the other empty.
   if (readsAsProse(file.path) && whole) {
@@ -275,7 +268,7 @@ function FileChanges({
     // do; with less, they stand inside it, its words 1rem in, which a wide table's reach takes back (`--inset`).
     return <ProseColumn>{text("[--inset:1rem] @min-[52rem]:-ms-4 @min-[52rem]:[--inset:0px]")}</ProseColumn>;
   }
-  if (!changes) return file.patch ? <StructuredRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} /> : note(t("diffCard.noRows"), "empty");
+  if (!changes) return file.patch ? <FileDiffRows doc={doc} split={look.split} textHighlight={textHighlight} needles={needles} /> : note(t("diffCard.noRows"), "empty");
   if (!changes.length) return note(t("diffCard.blankOnly"));
   const proseFlagged = (pieces: readonly ExcerptPiece[]) => {
     if (!textHighlight || needles.length === 0) return false;
@@ -337,7 +330,7 @@ function FileChanges({
       );
     })}
   </div></ProseColumn>;
-}
+});
 
 /**
  * A document one above the other, as it reads: in the reader's column (reading-column.ts), the detail panel's measure,
@@ -345,7 +338,7 @@ function FileChanges({
  * reaches right as far as the page's room (its width is its words', at most to the page's right edge), then scrolls in
  * its own frame (TableFrame): the eye comes back to one left edge, and a new or removed document's coloured edge runs
  * unbroken beside it. `--inset`: how far inside the column the words start (a whole document's edge and room), taken
- * back from that reach. Code is not here: its rows keep the page's whole width (StructuredRows).
+ * back from that reach. Code is not here: its rows keep the page's whole width (FileDiffRows).
  */
 function ProseColumn({ children }: { children: ReactNode }) {
   return <div className="@container px-4 narrow:px-3">
@@ -366,77 +359,16 @@ function Empty() {
   return <div aria-hidden="true" data-diff-empty="" className="bg-well" />;
 }
 
-const WORD = { add: "rounded-sm bg-diff-add-word", del: "rounded-sm bg-diff-del-word", ctx: "" } as const;
-/** A diff's rows as the viewer's lines (LineRows): numbers of both files, its +/− and ground, letters painted. */
-function StructuredRows({
-  doc,
-  split,
-  textHighlight,
-  needles = [],
-}: {
+/** Begin painting a file's rows when they enter the reading area. */
+function FileDiffRows({ doc, split, textHighlight, needles }: {
   doc: StructuredDiffDocument;
   split: boolean;
   textHighlight?: DiffTextHighlight | null;
-  needles?: readonly string[];
+  needles: readonly string[];
 }) {
-  const { t } = useTranslation("reader");
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  // Rows are readable immediately. Start painting when a reader can see them.
   const colours = useDiffColours(doc, frame);
-  const text = (line: number) => { const { start, contentEnd } = doc.lines[line]!; return doc.text.slice(start, contentEnd); };
-  const read = useMemo(() => codeRows(doc), [doc]);
-  // A hunk's start: the function it is in, on one line (its line numbers are the rows' own under it); with none, a thin gap.
-  const band = (row: (typeof read)[number]): Band | null => row.kind === "hunk" ? { kind: "band", id: `h${row.line}`,
-      content: row.context ? <code title={row.context} className="block truncate font-mono">{row.context}</code> : null } : null;
-  const rowFlag = (row: Extract<(typeof read)[number], { words: unknown }>): "ng" | "ok" | undefined => {
-    if (!textHighlight || needles.length === 0 || row.kind === "del") return undefined;
-    return lineMatchesEvidence(text(row.line).slice(1), needles) ? textHighlight.tone : undefined;
-  };
-  const letters = (row: Extract<(typeof read)[number], { words: unknown }>, flag?: "ng" | "ok"): ReactNode => {
-    const painted = paint(text(row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], 1);
-    if (!flag || !textHighlight) return painted;
-    return (
-      <>
-        {painted}
-        <span
-          className={cn(
-            "ms-2 inline-block align-middle rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
-            flag === "ng" ? "bg-(--sent-back)" : "bg-done",
-          )}
-        >
-          {textHighlight.label || t("deliverable.verdictNg")}
-        </span>
-      </>
-    );
-  };
-  const rows = useMemo(() => split ? null : read.map((row): Line | Band => {
-    if (row.kind === "hunk") return band(row)!;
-    const flag = rowFlag(row);
-    return {
-      kind: "line",
-      id: `l${row.line}`,
-      numbers: [row.old, row.next],
-      phone: row.next,
-      tone: row.kind === "ctx" ? undefined : row.kind,
-      flag,
-      text: letters(row, flag),
-    };
-  }),
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `band`, `rowFlag`, and `letters` read `doc`, `colours`, `textHighlight`, and `needles`
-  [read, colours, split, textHighlight, needles]);
-  // Side by side: each row's old line at the left and its new one at the right (sideBySide).
-  const sides = useMemo(() => !split ? null : sideBySide(read.map(row => ({ kind: row.kind, text: row.kind === "hunk" ? "" : text(row.line).slice(1) }))).map((step, at): SideLine | Band => {
-    if (step.kind === "band") return band(read[step.row]!)!;
-    const half = (index: number | null, side: "left" | "right"): Half | null => {
-      if (index === null) return null;
-      const row = read[index] as Extract<(typeof read)[number], { words: unknown }>;
-      const flag = side === "right" ? rowFlag(row) : undefined;
-      return { number: side === "left" ? row.old : row.next, tone: row.kind === "ctx" ? undefined : row.kind, flag, text: letters(row, flag) };
-    };
-    return { kind: "side", id: `s${at}`, left: half(step.left, "left"), right: half(step.right, "right") };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
-  }), [read, colours, split, textHighlight, needles]);
-  return sides ? <SideRows frame={setFrame} rows={sides} /> : <LineRows frame={setFrame} rows={rows!} signs />;
+  return <StructuredDiffRows doc={doc} split={split} textHighlight={textHighlight} needles={needles} colours={colours} frame={setFrame} />;
 }
 
 /**
