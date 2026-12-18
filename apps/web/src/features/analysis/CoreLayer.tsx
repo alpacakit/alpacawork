@@ -10,12 +10,12 @@ import { WorkBand } from "./WorkBand";
 
 const amount = (kind: "hours" | "tokens", value: number | null) => value === null ? "—" : kind === "hours" ? duration(value) : format(kind, value);
 
-export const CoreLayer = memo(function CoreLayer({ view, changes, current, open }: {
-  view: CoreTasksView; changes: { data?: ChangesView; isError: boolean }; current: boolean; open: OpenMetric;
+export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed, current, open }: {
+  view: CoreTasksView; changes?: ChangesView; changesFailed: boolean; current: boolean; open: OpenMetric;
 }) {
   const { t } = useTranslation("analysis");
   const { counts: { value, previous }, daily, head } = view;
-  const marks = useChangeMarks(changes, head, current);
+  const marks = useChangeMarks({ data: changes, isError: changesFailed }, head, current);
   const metric = (name: string) => t(`overview.metric.${name}`);
   const rollingName = metric("rolling7");
   const selection = (facet?: string) => ({ source: "acceptance" as const, facet });

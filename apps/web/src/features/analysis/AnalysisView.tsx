@@ -76,7 +76,8 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
         </div>
         <section ref={core.ref} data-analysis-section="core">
           <ReadPart set={set} skeleton={<OverviewSkeleton core />}>
-            {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes} current={set.current} open={open} />}
+            {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes.data} changesFailed={core.changes.isError}
+              current={set.current} open={open} />}
           </ReadPart>
         </section>
         <LowerLayers project={project} span={span} root={lowerRoot} open={open} openList={openList} openCheck={openCheck} />
