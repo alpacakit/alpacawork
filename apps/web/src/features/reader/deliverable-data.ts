@@ -13,6 +13,7 @@ import {
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
 import { useWorkspaceInfo } from "@/data/queries";
+import { readDemandPending } from "@/data/read-demand";
 import { api, FILE_READ_BYTES, readDeliverable } from "@/data/resources";
 import { deliverableMediumId } from "@/domain/markdown";
 import { decodeText } from "@/domain/text-bytes";
@@ -43,8 +44,8 @@ export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, pa
   const queryKey = ["deliverables", root, search, task] as const;
   return {
     queryKey,
-    // The task's projected view version invalidates its list, frames and verdicts.
-    staleTime: params.from || params.check ? 0 : Infinity,
+    // Reopen from cache unless a task update still needs a read after the last response.
+    staleTime: params.from || params.check ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
     queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
       readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
   };

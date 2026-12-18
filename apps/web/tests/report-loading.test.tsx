@@ -119,8 +119,10 @@ test("an update during the first read cannot leave a stale deliverable in a reop
   };
   act(() => applyReadEvidence(queryClient, updated));
   await act(async () => calls[0]!.answer(body("Previous visitor guide", 1)));
+  await view.findByText("Previous visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(2));
-  expect(view.queryByText("Previous visitor guide")).toBeNull();
   act(() => receiveFullIndex(queryClient, updated));
   await act(async () => calls[1]!.answer(body("Updated visitor guide", 2)));
   await view.findByText("Updated visitor guide");
@@ -128,6 +130,38 @@ test("an update during the first read cannot leave a stale deliverable in a reop
   view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
   await view.findByText("Updated visitor guide");
   expect(calls).toHaveLength(2);
+});
+
+test("repeated task updates allow a deliverable to display and catch up with one read for each burst", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const publish = (pv: number) => applyReadEvidence(queryClient, {
+    ...index, rev: index.rev + pv, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(pv) } },
+  });
+  const body = (name: string, number: number) => ({
+    latest: number, deliverable: { id: "D1", name, note: "", task_id: "T1" },
+    version: { turn: null, number, based_on: null, change: "", source: "person", created_at: "2026-10-10T12:00:00Z" },
+    parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+  });
+  const frame = <DeliverableFrame deliverable="D1" size="inline" />;
+  const view = render(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  act(() => { for (let pv = 1; pv <= 4; pv++) publish(pv); });
+  await act(async () => calls[0]!.answer(body("Visitor guide", 1)));
+  await view.findByText("Visitor guide");
+
+  await waitFor(() => expect(calls).toHaveLength(2));
+  act(() => { for (let pv = 5; pv <= 8; pv++) publish(pv); });
+  expect(calls).toHaveLength(2);
+  await act(async () => calls[1]!.answer(body("Visitor guide", 1)));
+  expect(view.getByText("Visitor guide")).toBeTruthy();
+  await waitFor(() => expect(calls).toHaveLength(3));
+  await act(async () => calls[2]!.answer(body("Updated visitor guide", 2)));
+  await view.findByText("Updated visitor guide");
+  view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
+  await view.findByText("Updated visitor guide");
+  expect(calls).toHaveLength(3);
 });
 
 test("the first deliverable list and review reads reflect a newer full index received while loading", async () => {
