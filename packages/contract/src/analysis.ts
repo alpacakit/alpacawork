@@ -397,6 +397,8 @@ export const analysisSendBackBuckets = [
   'oneSubmission', 'multipleSubmissions', 'once', 'twice', 'threeOrMore', 'noSubmission', 'noResubmission',
 ] as const;
 export type AnalysisSendBackBucket = typeof analysisSendBackBuckets[number];
+export const analysisSendBackFrequencies = ['zero', 'one', 'multiple'] as const;
+export type AnalysisSendBackFrequency = typeof analysisSendBackFrequencies[number];
 const sendBackCost = z.strictObject({
   tasks: count, events: count, tokens: average, aiMs: average, elapsedMedianMs: measurement.nullable(),
 });
@@ -413,9 +415,11 @@ export const analysisTasksReworkViewSchema = z.strictObject({
     accepted: count, all: sendBackCost, multiple: sendBackCost,
     multipleTokenShare: fraction, multipleAiShare: fraction,
     afterAcceptance: count,
+    /** Cost groups by the number of send-backs before first acceptance (zero, one, two or more). */
+    frequency: z.record(z.enum(analysisSendBackFrequencies), sendBackCost),
     buckets: z.record(z.enum(analysisSendBackBuckets), sendBackCost),
   }),
-  decisions: decisions.shape.by,
+  decisions: z.strictObject({ user: decisionCounts }),
   questions: questionCounts, recommendations: recommendationRates,
   daily: z.array(z.strictObject({
     day: analysisDaySchema, accepted: count,
@@ -771,7 +775,7 @@ export const analysisTasksProcessViewSchema = z.strictObject({
   checks: z.strictObject({ ...viewPage, counts: checkRates, rows: z.array(checkGroup),
     addedAfterAcceptance: count, verdictsAfterAcceptance: count }),
   deliverables: revisions,
-  aiDecisions: analysisTasksReworkViewSchema.shape.decisions.shape.ai,
+  aiDecisions: decisionCounts,
 });
 export type AnalysisTasksProcessView = z.infer<typeof analysisTasksProcessViewSchema>;
 
@@ -813,8 +817,11 @@ export const analysisUsageOperationsViewSchema = z.strictObject({
 });
 export type AnalysisUsageOperationsView = z.infer<typeof analysisUsageOperationsViewSchema>;
 
-const dimensionRow = z.strictObject({
-  key: z.string(), label: z.string(), status: z.enum(["noRun", "unrecorded"]).optional(), accepted: count, withoutCorrection: count, withoutCorrectionRate: share,
+const dimensionIdentity = z.strictObject({
+  key: z.string(), label: z.string(), status: z.enum(["noRun", "unrecorded"]).optional(),
+});
+const dimensionRow = dimensionIdentity.extend({
+  accepted: count, withoutCorrection: count, withoutCorrectionRate: share,
   launches: count, failed: count, failureRate: share, measured: count, measurementRate: share, tokens: count,
 });
 export const analysisUsageDimensionsViewSchema = z.strictObject({
@@ -867,7 +874,9 @@ const drillRun = z.strictObject({
 const drillSendBack = z.strictObject({
   task: taskIdSchema, event: z.string(), at: turnInstant,
 });
-const drillHead = { head: analysisHeadSchema, source: analysisDrillSource, ...viewPage };
+const drillHead = { head: analysisHeadSchema, source: analysisDrillSource,
+  /** The selected dimension row on axis-filtered drill-downs, even when the filters leave no rows. */
+  dimension: dimensionIdentity.optional(), ...viewPage };
 const drillLaunch = drillRun.omit({ cause: true, followUp: true });
 const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, title: z.string(),
   from: turnInstant, launches: count, tokens: count.nullable(), runMs: count });

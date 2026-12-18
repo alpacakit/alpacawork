@@ -1,5 +1,6 @@
 import {
-  analysisSendBackBuckets, type AnalysisHead, type AnalysisSendBackBucket, type AnalysisTasksReworkView,
+  analysisSendBackBuckets, analysisSendBackFrequencies, type AnalysisHead, type AnalysisSendBackBucket,
+  type AnalysisSendBackFrequency, type AnalysisTasksReworkView,
 } from '@alpacawork/contract/analysis';
 import { acceptedReview, acceptedSendBackCost, sendBackFrequency } from './accepted-work.js';
 import { inDays } from './calendar.js';
@@ -34,9 +35,9 @@ class SendBackCosts {
 
 class SendBackCounts {
   private readonly byBucket = new Map<AnalysisSendBackBucket, SendBackCosts>();
+  private readonly byFrequency = new Map<AnalysisSendBackFrequency, SendBackCosts>();
   private readonly all = new SendBackCosts();
-  private readonly multiple = new SendBackCosts();
-  private readonly decisions = new DecisionSum();
+  private readonly decisions = new DecisionSum('user');
   private afterAcceptance = 0;
   private accepted = 0;
 
@@ -45,21 +46,24 @@ class SendBackCounts {
     this.decisions.add(unit.instructions);
     const review = acceptedReview(unit);
     accumulatorAt(this.byBucket, review.bucket, () => new SendBackCosts()).add(unit);
+    accumulatorAt(this.byFrequency, sendBackFrequency(review.events), () => new SendBackCosts()).add(unit);
     this.afterAcceptance += review.afterAcceptance;
     if (review.events) this.all.add(unit);
-    if (sendBackFrequency(review.events) === 'multiple') this.multiple.add(unit);
   }
 
   totals() {
-    const all = this.all.totals(), multiple = this.multiple.totals();
+    const all = this.all.totals();
     const empty = new SendBackCosts().totals();
+    const frequency = Object.fromEntries(analysisSendBackFrequencies.map(frequency =>
+      [frequency, this.byFrequency.get(frequency)?.totals() ?? empty])) as AnalysisTasksReworkView['sendBacks']['frequency'];
     const buckets = Object.fromEntries(analysisSendBackBuckets.map(bucket =>
       [bucket, this.byBucket.get(bucket)?.totals() ?? empty])) as AnalysisTasksReworkView['sendBacks']['buckets'];
+    const multiple = frequency.multiple;
     return {
-      sendBacks: { accepted: this.accepted, all, multiple, afterAcceptance: this.afterAcceptance, buckets,
+      sendBacks: { accepted: this.accepted, all, multiple, frequency, afterAcceptance: this.afterAcceptance, buckets,
         multipleTokenShare: fraction(multiple.tokens.total, all.tokens.total),
         multipleAiShare: fraction(multiple.aiMs.total, all.aiMs.total) },
-      decisions: this.decisions.counts().by,
+      decisions: { user: this.decisions.side('user') },
     };
   }
 }

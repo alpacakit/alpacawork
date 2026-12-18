@@ -9,7 +9,7 @@ import { pageBytes, pageOf } from './paging.js';
 import type { Slices } from './slices.js';
 import { usageIdentity, usageGroup } from './usage-axes.js';
 
-type DimensionKey = Pick<AnalysisUsageDimensionsView["rows"][number], "key" | "label" | "status">;
+export type DimensionKey = Pick<AnalysisUsageDimensionsView["rows"][number], "key" | "label" | "status">;
 const noRun: DimensionKey = { key: 'run:none', label: 'No recorded launch', status: 'noRun' };
 type AxisKeys = (run: FactLaunch, axis: AnalysisDimensionBy) => readonly DimensionKey[];
 

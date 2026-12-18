@@ -29,7 +29,7 @@ import { checkDetail } from './check-detail.js';
 import { readAcceptedChecks, summarizeChecks } from './check-metrics.js';
 import { acceptedMembers, type AcceptedUnit } from './accepted-selection.js';
 import { readAcceptedDeliverables } from './deliverable-metrics.js';
-import { acceptedDimensionKeys, dimensionMetrics } from './dimension-metrics.js';
+import { acceptedDimensionKeys, dimensionMetrics, type DimensionKey } from './dimension-metrics.js';
 import { acceptedDrilldown, acceptedTaskDrilldown, accumulateTask, drillPage, failureDrilldown, taskDrillPage } from './drilldown.js';
 import { failureRows, launchRow, launchState, operationMetrics } from './operation-metrics.js';
 import { FailureDiagnostics } from './failure-diagnostics.js';
@@ -663,12 +663,12 @@ class ScopedAnalysis {
     const checks = pageOf(rows, ['process', head.project, head.timeZone, head.period, order, rows.map(row => row.key)],
       input.cursor, input.limit ?? 6, { fits: pageBytes(row => row) });
     const { counts: deliverables } = await readAcceptedDeliverables(db, tasks, slices);
-    const decisions = new DecisionSum();
+    const decisions = new DecisionSum('ai');
     for (const { unit } of units) {
       decisions.add(unit.instructions);
       if (slices.due) await slices.pause();
     }
-    return { head, checks: { counts, ...excluded, ...checks }, deliverables, aiDecisions: decisions.counts().by.ai };
+    return { head, checks: { counts, ...excluded, ...checks }, deliverables, aiDecisions: decisions.side('ai') };
   }
 
   async selectedCheck(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices) {
@@ -712,6 +712,36 @@ class ScopedAnalysis {
       this.models, this.dimensionKeys, slices);
   }
 
+  private static pickDimension({ key, label, status }: DimensionKey): DimensionKey {
+    return { key, label, ...(status === undefined ? {} : { status }) };
+  }
+
+  /** Resolve a selected axis row from the same launches and accepted items that dimensionMetrics counts. */
+  private async resolveDimension(input: AnalysisListInput, head: AnalysisHead, slices: Slices,
+    order: 'accepted' | 'launches', seen?: DimensionKey): Promise<DimensionKey | undefined> {
+    if (!input.by || !input.key) return undefined;
+    if (seen?.key === input.key) return ScopedAnalysis.pickDimension(seen);
+    const by = analysisDimensionBy.parse(input.by), key = input.key;
+    const scanLaunches = async () => {
+      for (const { run } of this.launchesIn(head.period, {})) {
+        const match = this.dimensionKeys(run, by).find(each => each.key === key);
+        if (match) return ScopedAnalysis.pickDimension(match);
+        if (slices.due) await slices.pause();
+      }
+      return undefined;
+    };
+    const scanAccepted = async () => {
+      for (const item of await this.acceptedIn(head, slices)) {
+        const match = acceptedDimensionKeys(by, item, this.models, this.dimensionKeys).find(each => each.key === key);
+        if (match) return ScopedAnalysis.pickDimension(match);
+        if (slices.due) await slices.pause();
+      }
+      return undefined;
+    };
+    return order === 'accepted' ? await scanAccepted() ?? await scanLaunches()
+      : await scanLaunches() ?? await scanAccepted();
+  }
+
   async drilldownTaskMetrics(input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), waits = (unit: Unit) => waitsOf(this.facts, unit, this.now);
     if (input.facet === 'stopped') {
@@ -723,36 +753,46 @@ class ScopedAnalysis {
     if (input.source !== 'dimensionAcceptance')
       return acceptedTaskDrilldown(head, input, accepted.map(({ unit }) => unit), waits, slices);
     const by = analysisDimensionBy.parse(input.by), rows: AnalysisDrillTask[] = [];
+    let found: DimensionKey | undefined;
     for (const item of accepted) {
       if (slices.due) await slices.pause();
       const { unit } = item;
+      const keys = acceptedDimensionKeys(by, item, this.models, this.dimensionKeys);
+      if (input.key && !found) found = keys.find(({ key }) => key === input.key);
       if (input.task && !unit.taskIds.includes(input.task)) continue;
       if (input.facet === 'withoutCorrection' && !withoutCorrection(acceptanceOf(unit))) continue;
-      if (acceptedDimensionKeys(by, item, this.models, this.dimensionKeys).some(({ key }) => input.key === key))
+      if (keys.some(({ key }) => input.key === key))
         rows.push({ task: unit.node.id, title: unit.node.title, count: 1, tokens: null, runMs: null });
     }
-    return taskDrillPage(head, input, rows);
+    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
+    const page = taskDrillPage(head, input, rows);
+    return dimension ? { ...page, dimension } : page;
   }
 
   private async selectedLaunches(input: AnalysisListInput, head: AnalysisHead, slices: Slices) {
     const by = input.by && analysisDimensionBy.parse(input.by), candidates: DatedLaunch[] = [];
+    let found: DimensionKey | undefined;
     for (const launch of this.launchesIn(head.period, input)) {
       if (slices.due) await slices.pause();
       const { run } = launch;
+      const keys = by ? this.dimensionKeys(run, by) : undefined;
+      if (keys && input.key && !found) found = keys.find(({ key }) => key === input.key);
       if (input.source === 'runFailures' && !run.failure) continue;
       if (input.task && input.task !== run.task && input.task !== launch.root) continue;
-      if (by && !this.dimensionKeys(run, by).some(({ key }) => key === input.key)) continue;
+      if (keys && !keys.some(({ key }) => key === input.key)) continue;
       if (input.facet && input.facet !== launchState(run)) continue;
       candidates.push(launch);
     }
-    return candidates;
+    return { candidates, found };
   }
 
   async drilldownLaunches(input: AnalysisListInput, slices: Slices) {
-    const head = this.head(input), candidates = await this.selectedLaunches(input, head, slices);
+    const head = this.head(input), { candidates, found } = await this.selectedLaunches(input, head, slices);
+    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
     if (input.tab === 'launches') {
       const rows = candidates.slice().reverse().map(({ run }) => launchRow(run, this.now, this.models));
-      return { tab: 'launches' as const, ...drillPage(head, input, rows, row => row.run) };
+      const page = { tab: 'launches' as const, ...drillPage(head, input, rows, row => row.run) };
+      return dimension ? { ...page, dimension } : page;
     }
     const tasks = new Map<string, AnalysisDrillTask>();
     for (const { root, run } of candidates) {
@@ -763,7 +803,8 @@ class ScopedAnalysis {
       if (launch.tokens !== null) row.tokens = (row.tokens ?? 0) + launch.tokens;
       if (slices.due) await slices.pause();
     }
-    return taskDrillPage(head, input, tasks.values());
+    const page = taskDrillPage(head, input, tasks.values());
+    return dimension ? { ...page, dimension } : page;
   }
 
   async drilldownAccepted(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
@@ -774,7 +815,8 @@ class ScopedAnalysis {
 
   async drilldownFailures(diagnostics: FailureDiagnostics, input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), byTask = new Map<string, FactLaunch[]>();
-    const candidates = await this.selectedLaunches(input, head, slices);
+    const { candidates, found } = await this.selectedLaunches(input, head, slices);
+    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
     const rootOf = (task: string) => this.facts.usageRootOf.get(task) ?? task;
     if (input.tab === 'runs') {
       const tasks = new Set(candidates.map(({ run }) => run.task));
@@ -790,7 +832,8 @@ class ScopedAnalysis {
         entries.sort((a, b) => a.started - b.started || Number(a.id.slice(1)) - Number(b.id.slice(1)));
     }
     const failed = await failureRows(diagnostics, candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
-    return failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
+    const result = await failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
+    return dimension ? { ...result, dimension } : result;
   }
 
   async tasks(input: AnalysisTasksInput, slices: Slices): Promise<Omit<AnalysisTasksView, 'activeWork'>> {

@@ -56,13 +56,24 @@ export class DecisionSum {
   private total = 0;
   private unclassifiedInstructions = 0;
 
+  /** With `only`, count only that side's decisions; without it, count every side and the total. */
+  constructor(private readonly only?: 'user' | 'ai') {}
+
   add(instructions: Unit['instructions']) {
-    this.total += instructions.decisions.length;
-    this.unclassifiedInstructions += instructions.unclassifiedInstructions;
+    if (!this.only) {
+      this.total += instructions.decisions.length;
+      this.unclassifiedInstructions += instructions.unclassifiedInstructions;
+    }
     for (const { by, taken } of instructions.decisions) {
-      this.all.add(taken);
+      if (this.only && by !== this.only) continue;
+      if (!this.only) this.all.add(taken);
       this.by[by].add(taken);
     }
+  }
+
+  /** One side's counts, for the views that return just the user's or just the AI's decisions. */
+  side(side: 'user' | 'ai') {
+    return this.by[side].counts();
   }
 
   counts(): Clues['decisions'] {

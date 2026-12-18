@@ -23,10 +23,17 @@ export function withoutCorrection(category: Acceptance) {
 export const withoutQuestionsOneSubmission = (unit: Unit) =>
   acceptanceOf(unit) === 'withoutChoiceOrCorrection' && !unit.asked.length && acceptedReview(unit).submissions === 1;
 
-export function coreCost(unit: Unit, waits: WaitsOf) {
+export function coreTokens(unit: Unit) {
   const rounds = summedRoundsOf(unit);
-  return { firstTokens: rounds.first.tokens, laterTokens: rounds.later.tokens,
-    aiMs: finishedClock(unit)!.time.ai, waits: waits(unit) };
+  return { firstTokens: rounds.first.tokens, laterTokens: rounds.later.tokens };
+}
+
+export function coreAiMs(unit: Unit) {
+  return finishedClock(unit)!.time.ai;
+}
+
+export function coreCost(unit: Unit, waits: WaitsOf) {
+  return { ...coreTokens(unit), aiMs: coreAiMs(unit), waits: waits(unit) };
 }
 
 class CoreCounts {

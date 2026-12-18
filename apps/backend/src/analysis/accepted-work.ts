@@ -1,5 +1,5 @@
 import { isReviewMark, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
-import type { AnalysisSendBackBucket } from '@alpacawork/contract/analysis';
+import type { AnalysisSendBackBucket, AnalysisSendBackFrequency } from '@alpacawork/contract/analysis';
 import type { Unit } from './facts.js';
 import { aiTimeAfter, sendBack } from './rules.js';
 
@@ -42,7 +42,7 @@ function readAcceptedReview({ log, outcome }: Unit) {
   return { submissions, events, sendBacks, afterAcceptance, firstBack, bucket };
 }
 
-export function sendBackFrequency(events: number) {
+export function sendBackFrequency(events: number): AnalysisSendBackFrequency {
   return events === 0 ? 'zero' : events === 1 ? 'one' : 'multiple';
 }
 

@@ -300,8 +300,8 @@ test('check and Run drill-downs reconcile visible results with aggregate counts'
       assert.deepEqual(events.rows.map(row => row.task), ['T2', 'T2']);
 
       const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { view: 'rework' }));
-      for (const [facet, count] of Object.entries({ zero: rework.sendBacks.accepted - rework.sendBacks.all.tasks,
-        one: rework.sendBacks.buckets.once.tasks, multiple: rework.sendBacks.multiple.tasks })) {
+      for (const facet of ['zero', 'one', 'multiple'] as const) {
+        const count = rework.sendBacks.frequency[facet].tasks;
         const list = analysisDrilldownViewSchema.parse(await read('list', {
           view: 'drilldown', set: 'accepted', source: 'multipleSendBacks', tab: 'tasks', facet,
         }));
@@ -432,7 +432,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
           unidentified: rework.recommendations.unidentified, all: rework.recommendations.all.denominator,
         })) await matchTasks('recommendations', { facet }, count);
         for (const decisionBy of ['user', 'ai'] as const) {
-          const decisions = rework.decisions[decisionBy];
+          const decisions = decisionBy === 'user' ? rework.decisions.user : process.aiDecisions;
           for (const [key, rows] of [['decisionCode', decisions.taken], ['decisionCause', decisions.causes], ['decisionAspect', decisions.aspects]] as const)
             for (const { kind, count } of rows) await matchTasks('decisions', { decisionBy, [key]: kind }, count);
         }
@@ -461,12 +461,29 @@ test('analysis commands share selection, contribution and tally rules over a sma
           const row = dimension.rows[0];
           if (!row) continue;
           const { key } = row;
+          const expected = { key: row.key, label: row.label, ...(row.status === undefined ? {} : { status: row.status }) };
           await matchTasks('dimensionAcceptance', { by, key }, row.accepted);
+          assert.deepEqual(analysisDrilldownViewSchema.parse(await read('list', {
+            ...range, view: 'drilldown', set: 'accepted', source: 'dimensionAcceptance', by, key,
+          })).dimension, expected);
           await matchTasks('dimensionAcceptance', { by, key, facet: 'withoutCorrection' }, row.withoutCorrection);
           const launches = await readDrill('launches', { by, key, tab: 'launches' }, 'used');
           const failed = await readDrill('runFailures', { by, key, tab: 'runs' }, 'used');
           const measured = await readDrill('launches', { by, key, tab: 'launches', facet: 'measured' }, 'used');
           assert.deepEqual([launches.total, failed.total, measured.total], [row.launches, row.failed, row.measured], by);
+          assert.deepEqual([launches.dimension, failed.dimension, measured.dimension], [expected, expected, expected], by);
+          if (by === 'model') {
+            const empty = analysisDrilldownViewSchema.parse(await read('list', {
+              ...range, view: 'drilldown', set: 'accepted', source: 'dimensionAcceptance', by, key, task: 'T99999',
+            }));
+            assert.equal(empty.total, 0);
+            assert.deepEqual(empty.dimension, expected);
+            const emptyLaunches = analysisDrilldownViewSchema.parse(await read('list', {
+              ...range, view: 'drilldown', set: 'used', source: 'launches', tab: 'launches', by, key, task: 'T99999',
+            }));
+            assert.equal(emptyLaunches.total, 0);
+            assert.deepEqual(emptyLaunches.dimension, expected);
+          }
         }
         for (const value of [...analysisWaitKinds, ...analysisWaitAges]) {
           const count = value === 'review' || value === 'answer' ? waiting.waitingForUser[value] : waiting.waitAges[value];
@@ -481,7 +498,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(process.checks.addedAfterAcceptance, 1);
         assert.equal(process.checks.verdictsAfterAcceptance, 1);
         const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
-        assert.deepEqual(process.aiDecisions, rework.decisions.ai);
+        assert.equal('ai' in rework.decisions, false);
         const { judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject } = process.checks.counts;
         assert.deepEqual({ judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject },
           { judged: 1, firstNg: 1, regressed: 1, regressedTasks: 1, repeated: 1, ng: 4, verdicts: 10, withSubject: 3, withoutSubject: 1 });

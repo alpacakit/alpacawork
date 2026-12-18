@@ -6,7 +6,7 @@ import { activeCheck, checkPattern, countedVerdicts, readAcceptedChecks, subject
 } from './check-metrics.js';
 import { matchesAcceptedTask, type AcceptedTask, type AcceptedUnit } from './accepted-selection.js';
 import type { WaitsOf } from './clues.js';
-import { acceptanceOf, coreCost, withoutCorrection, withoutQuestionsOneSubmission } from './core-metrics.js';
+import { acceptanceOf, coreAiMs, coreCost, coreTokens, withoutCorrection, withoutQuestionsOneSubmission } from './core-metrics.js';
 import { hasAnswer, questionResults, recommendationsOf } from './question-metrics.js';
 import type { Unit } from './facts.js';
 import { accumulatorAt } from './daily-metrics.js';
@@ -73,13 +73,12 @@ export async function acceptedTaskDrilldown(head: AnalysisHead, input: AnalysisL
       const count = input.facet === 'stopped' ? 1 : taskMetric(unit, input);
       if (count) {
         const row: AnalysisDrillTask = { task: unit.node.id, title: unit.node.title, count, tokens: null, runMs: null };
-        if (coreCostFacets.has(input.facet ?? '')) {
-          const cost = coreCost(unit, waits);
-          if (input.facet === 'tokens') row.tokens = cost.firstTokens + cost.laterTokens;
-          if (input.facet === 'firstTokens' || input.facet === 'laterTokens') row.tokens = cost[input.facet];
-          if (input.facet === 'aiMs') row.runMs = cost.aiMs;
-          if (input.facet === 'thisTaskWaitMs') row.runMs = cost.waits.thisTask;
-        }
+        const facet = input.facet;
+        if (facet === 'tokens' || facet === 'firstTokens' || facet === 'laterTokens') {
+          const tokens = coreTokens(unit);
+          row.tokens = facet === 'tokens' ? tokens.firstTokens + tokens.laterTokens : tokens[facet];
+        } else if (facet === 'aiMs') row.runMs = coreAiMs(unit);
+        else if (facet === 'thisTaskWaitMs') row.runMs = waits(unit).thisTask;
         rows.push(row);
       }
     }

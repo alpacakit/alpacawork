@@ -8,6 +8,7 @@ import { clocks, conversationKey, firstLaunch, lastEndedAt, laterInstructionsFro
   type RunEvidence } from '@alpacawork/backend/test-dist/analysis/rules.js';
 import { runUsageMs } from '@alpacawork/contract';
 import { coreMetrics } from '@alpacawork/backend/test-dist/analysis/core-metrics.js';
+import { acceptedTaskDrilldown } from '@alpacawork/backend/test-dist/analysis/drilldown.js';
 import { reworkMetrics } from '@alpacawork/backend/test-dist/analysis/rework-metrics.js';
 import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
@@ -688,7 +689,21 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     [2, 3, 1, 1]);
   assert.deepEqual([sendBacks.multiple.tokens.total, sendBacks.multiple.aiMs.total, sendBacks.multipleTokenShare.value,
     sendBacks.all.tokens.perTask, sendBacks.all.aiMs.total], [80, 50, 0.8, 50, 60]);
+  assert.deepEqual(sendBacks.frequency.zero, { tasks: 3, events: 0, tokens: { total: 0, perTask: 0 },
+    aiMs: { total: 0, perTask: 0 }, elapsedMedianMs: null });
+  assert.deepEqual(sendBacks.frequency.one, { tasks: 1, events: 1, tokens: { total: 20, perTask: 20 },
+    aiMs: { total: 10, perTask: 10 }, elapsedMedianMs: 80 });
+  assert.deepEqual(sendBacks.frequency.multiple, sendBacks.multiple);
+  assert.equal(sendBacks.buckets.once.tasks, 0);
   assert.deepEqual([rework.daily[0]!.sentBackOnce, rework.daily[0]!.sentBackMultiple], [1, 1]);
+  const tokenList = await acceptedTaskDrilldown(head, analysisListInput.parse({
+    from: day, to: day, view: 'drilldown', set: 'accepted', source: 'acceptance', facet: 'tokens',
+  }), [twice, once], () => { throw new Error('Token lists must not compute waits'); }, new Slices());
+  assert.equal(tokenList.tab, 'tasks');
+  if (tokenList.tab === 'tasks') {
+    assert.deepEqual(tokenList.rows.map(row => row.tokens), [90, 20]);
+    assert.equal(tokenList.matches, 2);
+  }
   assert.deepEqual([questions.closed, questions.normal, questions.replaced.questions, questions.withdrawn], [5, 1, 1, 1]);
   assert.deepEqual(questions.corrected, { questions: 2, tasks: 2, direct: 1, relayed: 1, unknownSource: 0, accept: 2, choose: 0 });
   assert.deepEqual(questions.response, { count: 3, medianMs: 4, within30Minutes: 3, within30MinutesMedianMs: 4 });
