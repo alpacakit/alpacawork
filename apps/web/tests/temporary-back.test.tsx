@@ -2,7 +2,7 @@ import { snapshotJson,SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** On a phone, what is open for a moment over the reader (the model picker, a task label's card) closes on Back with the page's step. */
 import { beforeAll,beforeEach,afterEach,expect,test,vi } from 'vitest';
-import { act,cleanup,fireEvent,render } from '@testing-library/react';
+import { act,cleanup,fireEvent,render,waitFor } from '@testing-library/react';
 import { i18n,startI18n } from '@alpacawork/i18n';
 import { Workbench } from '../src/features/shell/Workbench';
 import { useViewStore } from '../src/state/view-store';
@@ -35,8 +35,8 @@ test('task badge card closes on browser Back, with the conversation folded',asyn
  mount();await reader();act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();
 
  await unfold();
- fireEvent.click(document.querySelector('[data-label-editor] [data-label="task"] button')!);await flush();
- expect(document.querySelector('[data-badge-card]')).toBeTruthy();
+ fireEvent.click(document.querySelector('[data-label-editor] [data-label="task"] button')!);
+ await waitFor(() => expect(document.querySelector('[data-badge-card]')).toBeTruthy());
  await act(async()=>{history.back();await new Promise(resolve=>setTimeout(resolve,35));});await flush();
  expect(document.querySelector('[data-coordinator-card]:not([data-coordinator-folded])')).toBeNull();
  expect(document.querySelector('[data-badge-card]')).toBeNull();
