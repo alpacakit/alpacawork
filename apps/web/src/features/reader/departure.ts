@@ -48,7 +48,7 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   const transform = style.transform || "none";
   const width = card.offsetWidth, height = card.offsetHeight;
   // The phone's sheet is a positioned ancestor. Convert the transformed card to viewport coordinates before
-  // placing its decorative copy in body; offsetTop/Left belong to that ancestor, not to the screen.
+  // placing its decorative copy on the page; offsetTop/Left belong to that ancestor, not to the screen.
   const rect = card.getBoundingClientRect();
   const [ox, oy] = (style.transformOrigin || "0 0").split(" ").map(Number.parseFloat);
   const matrix = transform === "none" ? null : new DOMMatrix(transform);
@@ -60,7 +60,7 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   const box = { left: rect.left - Math.min(...corners.map(p => p.x + ox!)) - tx,
     top: rect.top - Math.min(...corners.map(p => p.y + oy!)) - ty, width, height };
   // Copied as it is seen, what was still moving in it (its column coming into place) held where it was.
-  const { copy: ghost, place } = stillCopy(card);
+  const { copy: ghost, place, remove: removeCopy } = stillCopy(card);
   unnameReader(ghost);
   ghost.setAttribute("data-flying-card", answer);
   Object.assign(ghost.style, { position: "fixed", inset: "auto", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`,
@@ -74,7 +74,6 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   words.textContent = stamp;
   mark.append(words);
   ghost.append(mark);
-  document.body.append(ghost);
   place();
   flights++;
   // A card still coming in (opened a moment ago) goes on coming in as its copy: from as it was seen to whole and in
@@ -151,7 +150,7 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
     document.removeEventListener('visibilitychange', visibility);
     flights--;
     arrival?.cancel(); landing.cancel(); gone?.cancel();
-    ghost.remove();
+    removeCopy();
   };
   const end = (animation: Animation) => {
     release();
