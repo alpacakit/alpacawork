@@ -445,7 +445,7 @@ test('a wait is split by where the user was: away after 30 idle minutes, else th
 test('clues count answers by item, replaced questions and labeled instructions, most frequent kind first', () => {
   const question = (fields: object) => ({ id: 'q', from: 0, to: 1, answered: true, accept: false,
     replacedBy: null, parts: null, recommends: [true, false], ...fields });
-  const unit = { asked: [
+  const unit = { outcome: { acceptedAt: null }, asked: [
     question({ parts: { source: 'user', words: false, items: [
       { n: 1, kind: 'choice', choice: 1, recommended: true, words: false }, { n: 2, kind: 'unmatched', words: true }] } }),
     question({}), question({ answered: false, replacedBy: 'fix' })],
@@ -700,4 +700,25 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
     { unit: merge, day }, { unit: zeroQuestion, day }, { unit: corrected, day: following },
   ], facts, epoch + 120, new Slices());
   assert.deepEqual(rolling.daily[0]!.rolling7.withoutCorrection, { numerator: 2, denominator: 3, value: 2 / 3 });
+
+  const historical = unit('T6', [initial, ask('before-parts', 1, 'choose'),
+    event('answered-without-parts', 'answered', 3, { questionId: 'before-parts' }), accepted], [], [
+    ask('late-answer', 100, 'choose'), answer('late-yes', 121, 'late-answer', 'user', true),
+    ask('late-replacement', 104, 'choose'), back('late-back', 122),
+    event('late-withdrawal', 'question_withdrawn', 122, { questionId: 'late-replacement', originCauseId: 'late-back' }),
+  ]);
+  const withHistorical = await reworkMetrics(head, [{ unit: merge, day }, { unit: historical, day }], new Slices());
+  const clues = new CluesSum();
+  for (const task of [merge, historical]) clues.add(task, { away: 0, otherTasks: 0, thisTask: 0 });
+  assert.deepEqual({
+    responses: withHistorical.questions.response.count,
+    open: withHistorical.questions.open,
+    replaced: [clues.clues().questionsReplaced, withHistorical.questions.replaced.questions],
+    recommendable: [clues.clues().answerItems.recommendable, withHistorical.recommendations.all.denominator],
+    unmatched: withHistorical.recommendations.unidentified,
+    rolling: withHistorical.daily[0]!.rolling7.all,
+  }, {
+    responses: 2, open: 2, replaced: [0, 0], recommendable: [1, 1], unmatched: 0,
+    rolling: { numerator: 1, denominator: 1, value: 1 },
+  });
 });
