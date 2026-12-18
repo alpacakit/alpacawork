@@ -6,6 +6,8 @@
  *
  *   # alpacawork-diff 1
  *   # source {"command":"git -C /r diff a..b","repo":"/r","base":{"sha":"…40","written":"a"},"head":{…},"paths":[]}
+ *   …or, for a diff taken from a page such as a pull request, with `"url":"https://…"` naming that page. `url` is absent
+ *   for a diff taken from a git command.
  *   # commits {"title":"Japanese user documentation","total":8}
  *   # commit {"sha":"…40","date":"2026-11-01T10:00:00+09:00","subject":"docs: …"}
  *   …one `# commit` line per listed commit, newest first (at most REPORT_DIFF_COMMITS)
@@ -59,12 +61,14 @@ export const REPORT_DIFF_SECONDS = 20;
 
 export type ReportDiffRevision = { sha: string; written: string };
 export type ReportDiffSource = {
-  /** The command as the report wrote it (one line, joined at `\` continuations). */
+  /** The command as the report wrote it (one line, joined at `\` continuations), or the URL a page diff came from. */
   command: string;
   repo: string;
   base: ReportDiffRevision;
   head: ReportDiffRevision;
   paths: string[];
+  /** The page this diff shows when it was not taken from a git command. */
+  url?: string;
 };
 export const REPORT_DIFF_CHANGES = ["added", "modified", "deleted", "renamed", "copied"] as const;
 export type ReportDiffChange = typeof REPORT_DIFF_CHANGES[number];
@@ -95,6 +99,11 @@ const isRevision = (value: unknown): value is ReportDiffRevision =>
   typeof value === "object" && value !== null && typeof (value as ReportDiffRevision).sha === "string" &&
   typeof (value as ReportDiffRevision).written === "string";
 const count = (value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 0);
+const isHttpUrl = (value: unknown): value is string => {
+  if (typeof value !== "string") return false;
+  try { const url = new URL(value); return url.protocol === "http:" || url.protocol === "https:"; }
+  catch { return false; }
+};
 
 /**
  * A commit's subject as a person reads it: the task IDs it was written with at its start or alone in brackets taken off
@@ -143,8 +152,10 @@ export function parseReportDiff(text: string): ReportDiff | null {
     if (key === "source") {
       const s = value as ReportDiffSource;
       if (source || typeof s !== "object" || s === null || typeof s.command !== "string" || typeof s.repo !== "string" ||
-          !isRevision(s.base) || !isRevision(s.head) || !Array.isArray(s.paths) || !s.paths.every(p => typeof p === "string")) return null;
-      source = { command: s.command, repo: s.repo, base: s.base, head: s.head, paths: s.paths };
+          !isRevision(s.base) || !isRevision(s.head) || !Array.isArray(s.paths) || !s.paths.every(p => typeof p === "string") ||
+          ("url" in s && !isHttpUrl(s.url))) return null;
+      source = { command: s.command, repo: s.repo, base: s.base, head: s.head, paths: s.paths,
+        ...("url" in s ? { url: s.url } : {}) };
     } else if (key === "commits") {
       const c = value as ReportDiffCommits;
       if (commits || files.length || typeof c !== "object" || c === null || typeof c.title !== "string" || !Number.isInteger(c.total) || c.total < 1) return null;

@@ -432,7 +432,7 @@ function GapRow({ gap, place, open, turn, hasAnchors, taskId, lineId }: {
         </span>
         <span className={LINE_END}><DisclosureChevron open={open} /></span>
       </button>
-      <DisclosureBody open={open} className="mr-0 pr-0">
+      <DisclosureBody open={open}>
         <ul data-check-gap-lines className="m-0 flex min-w-0 list-none flex-col gap-0.5 p-0 pb-1">
           {gap.lines.map(line => line.kind === "said"
             ? <SaidLine key={line.id} id={lineId(line.id)} taskId={taskId} line={line} />
@@ -504,7 +504,7 @@ function SaidLine({ id, taskId, line }: { id: string; taskId: string | null; lin
             {!entry.preview && entry.body === null && <span className="text-xs text-soft">{t("turns.checklist.timeline.bodyUnknown")}</span>}
             {entry.preview && <span className={`min-w-0 wrap-anywhere text-sm ${words}`}>{entry.preview}</span>}
           </div>}
-      {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"} className="mr-0 pr-0">
+      {expandable && <DisclosureBody open={open} swap={needsRemote && remoteBody.isPending ? "loading" : remoteBody.isError ? "error" : "ready"}>
         <div className="px-2.5 pb-2">
           <div data-check-instruction-body className="max-h-72 overflow-y-auto rounded-md bg-lit px-3 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-ink">
             {needsRemote && remoteBody.isPending ? <RegionSkeleton shape="text" />

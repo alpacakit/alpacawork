@@ -286,7 +286,7 @@ const StepRow = memo(function StepRow({ run, step, generation, open, toggle, aga
           : step.state === "unknown" ? t("now.step.state.unknown") : t("now.step.state.done")}</span></span>
       <LineWords line={step} />
     </button>
-    <DisclosureBody open={unfolded} swap={detail?.value ? `read ${detail.value.changed}` : detail ? "failed" : "wait"} className="mr-0 pr-0"><div data-run-step-open={unfolded || undefined} className="mt-1 mb-2 ml-4 flex min-w-0 flex-col gap-1">
+    <DisclosureBody open={unfolded} swap={detail?.value ? `read ${detail.value.changed}` : detail ? "failed" : "wait"}><div data-run-step-open={unfolded || undefined} className="mt-1 mb-2 ml-4 flex min-w-0 flex-col gap-1">
       {detail?.value ? <>
         <div className={cn("min-w-0 overflow-hidden rounded-sm border border-line bg-bg", step.state === "failed" && "border-l-2 border-l-error")}>
           <StepText data-run-step-input text={detail.value.input} tone="text-ink" prompt={step.kind === "command"} />
@@ -354,7 +354,7 @@ export const StepList = memo(function StepList({ steps, open, className }: { ste
   const hasExpanded = !!run && [...opened].some(([n, id]) => ready.has(`${run}:${n}:${id}`));
   const waited = useWaited(open && !listed && !steps.failed);
   const unfolded = open && (!!listed || steps.failed || waited);
-  return <DisclosureBody open={unfolded} swap={listed ? "read" : steps.failed ? "failed" : "wait"} className="mr-0 pr-0">
+  return <DisclosureBody open={unfolded} swap={listed ? "read" : steps.failed ? "failed" : "wait"}>
     {listed && run ? (listed.steps.length
       ? <LogBox listed={listed} open={open} expanded={hasExpanded} className={className}><ol data-run-steps={open ? "open" : "folded"} className="m-0 flex list-none flex-col p-0 text-xs">
         {listed.from > 0 && <li><button type="button" data-run-steps-more onClick={steps.earlier}

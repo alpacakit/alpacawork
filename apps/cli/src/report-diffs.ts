@@ -13,8 +13,33 @@ type Comparison = Extract<ReportDiffCommand, { kind: 'compare' }>;
 export type DiffSummary = { command: string; path: string; files: number; added: number; deleted: number; omitted: number } |
   { command: string; attached: false; reason: string };
 export type PreparedDiffs = { description: string; files: { path: string; digest: string; bytes: Uint8Array }[]; summaries: DiffSummary[] };
-const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.invalidInput,
-  `git diff cannot be attached: ${command}: ${reason}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
+export type CapturedDiff = { text: string } | { reason: string };
+export type CommitDiffRequest = {
+  /** The saved source names the command it came from, or the URL when a page supplied its commits. */
+  command: string;
+  base: string;
+  head: string;
+  mergeBase?: boolean;
+  paths?: readonly string[];
+  url?: string;
+};
+class DiffRefusal extends Error { constructor(readonly reason: string) { super(reason); } }
+const refuse = (reason: string) => new DiffRefusal(reason);
+const diffReasons = {
+  attachmentLimit: 'the complete file list exceeds the attachment limit',
+  displayLimit: 'the complete file list exceeds the display limit',
+  nonUtf8: 'a changed text file is not UTF-8',
+} as const;
+const pathSuggestions: Partial<Record<string, string>> = {
+  [diffReasons.attachmentLimit]: 'narrow -- paths',
+  [diffReasons.displayLimit]: 'narrow -- paths',
+  [diffReasons.nonUtf8]: 'choose UTF-8 files with -- paths',
+};
+const refused = (command: string, reason: string) => {
+  const suggestion = pathSuggestions[reason];
+  return new Problem(PROBLEM_CODE.invalidInput,
+    `git diff cannot be attached: ${command}: ${reason}${suggestion ? `; ${suggestion}` : ''}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
+};
 
 // Git for Windows maps this spelling to NUL, and git diff recognizes -O/dev/null on every host.
 const gitNull = '/dev/null';
@@ -33,16 +58,16 @@ const diffOptions = ['--no-ext-diff', '--no-textconv', '--no-color', '--src-pref
   '--inter-hunk-context=0', `-O${gitNull}`, '--find-renames', '--find-copies', '--submodule=short', '--ignore-submodules=dirty', '--histogram', '--no-indent-heuristic'];
 
 /** Bounded output and one deadline for all children. close (not exit) settles every killed child's pipes. */
-function git(cwd: string, args: string[], deadline: number, command: string, max: number, allowTruncation = false,
+function git(cwd: string, args: string[], deadline: number, max: number, allowTruncation = false,
   acceptedExitCodes: readonly number[] = [0]): Promise<{ text: string; bytes: Buffer; truncated: boolean; code: number | null }> {
   return new Promise((done, reject) => {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) { reject(refused(command, 'diff collection timed out')); return; }
+    if (remaining <= 0) { reject(refuse('diff collection timed out')); return; }
     let launched: ReturnType<typeof platform.run.spawnGroup>;
     try {
       launched = platform.run.spawnGroup('git', [...gitPrefix, ...args], { cwd, env: gitEnvironment(), shell: false,
         stdio: ['ignore', 'pipe', 'pipe'] }, externalGroupEntry(import.meta.url));
-    } catch (error) { reject(refused(command, error instanceof Error ? error.message : String(error))); return; }
+    } catch (error) { reject(refuse(error instanceof Error ? error.message : String(error))); return; }
     const { child, group } = launched;
     const stop = () => { if (group) platform.run.forceStop(group); };
     const chunks: Buffer[] = [];
@@ -55,56 +80,56 @@ function git(cwd: string, args: string[], deadline: number, command: string, max
       if (size > max) { truncated = true; stop(); }
     });
     child.stderr!.on('data', (chunk: Buffer) => { if (stderr.length < 2048) stderr += chunk.toString('utf8').slice(0, 2048 - stderr.length); });
-    child.once('error', error => { clearTimeout(timer); reject(refused(command, error.message)); });
+    child.once('error', error => { clearTimeout(timer); reject(refuse(error.message)); });
     // A descendant must not retain a pipe or survive after the direct Git has ended, even on normal exit.
     child.once('exit', stop);
     child.once('close', code => {
       clearTimeout(timer);
-      if (timedOut) { reject(refused(command, 'diff collection timed out')); return; }
-      if (truncated && !allowTruncation) { reject(refused(command, 'the complete file list exceeds the attachment limit; narrow -- paths')); return; }
-      if ((code === null || !acceptedExitCodes.includes(code)) && !truncated) { reject(refused(command, stderr.trim().split('\n')[0] || 'git failed')); return; }
+      if (timedOut) { reject(refuse('diff collection timed out')); return; }
+      if (truncated && !allowTruncation) { reject(refuse(diffReasons.attachmentLimit)); return; }
+      if ((code === null || !acceptedExitCodes.includes(code)) && !truncated) { reject(refuse(stderr.trim().split('\n')[0] || 'git failed')); return; }
       const bytes = Buffer.concat(chunks).subarray(0, max);
       let text: string;
       try { text = allowTruncation ? bytes.toString('latin1') : new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-      catch { reject(refused(command, 'git returned paths that are not UTF-8')); return; }
+      catch { reject(refuse('git returned paths that are not UTF-8')); return; }
       done({ text, bytes, truncated, code });
     });
   });
 }
 
 /** --name-status -z is the authority for change, including files whose patch cannot be kept. */
-function fileChanges(text: string, command: string): Map<string, { oldPath: string | null; change: ReportDiffChange }> {
+function fileChanges(text: string): Map<string, { oldPath: string | null; change: ReportDiffChange }> {
   const parts = text.split('\0'), files = new Map<string, { oldPath: string | null; change: ReportDiffChange }>();
-  if (parts.pop() !== '') throw refused(command, 'git returned incomplete file statuses');
+  if (parts.pop() !== '') throw refuse('git returned incomplete file statuses');
   const kinds: Record<string, ReportDiffChange> = { A: 'added', M: 'modified', T: 'modified', D: 'deleted', R: 'renamed', C: 'copied' };
   for (let at = 0; at < parts.length; at++) {
     const status = parts[at]!;
-    if (!/^(?:[AMTD]|[RC]\d+)$/.test(status)) throw refused(command, 'git returned an unsupported file status');
+    if (!/^(?:[AMTD]|[RC]\d+)$/.test(status)) throw refuse('git returned an unsupported file status');
     const change = kinds[status[0]!]!, first = parts[++at];
     const oldPath = change === 'renamed' || change === 'copied' ? first ?? null : null;
     const path = oldPath === null ? first : parts[++at];
-    if (!path || files.has(path)) throw refused(command, 'git returned incomplete or duplicate file statuses');
+    if (!path || files.has(path)) throw refuse('git returned incomplete or duplicate file statuses');
     files.set(path, { oldPath, change });
   }
   return files;
 }
 
 /** --numstat -z keeps tabs/newlines in names and uses a separate old/new record for renames and copies. */
-function fileList(text: string, statuses: string, command: string): ReportDiffFile[] {
-  const changes = fileChanges(statuses, command);
+function fileList(text: string, statuses: string): ReportDiffFile[] {
+  const changes = fileChanges(statuses);
   const parts = text.split('\0'), files: ReportDiffFile[] = [];
-  if (parts.pop() !== '') throw refused(command, 'git returned an incomplete file list');
+  if (parts.pop() !== '') throw refuse('git returned an incomplete file list');
   for (let at = 0; at < parts.length; at++) {
     const match = /^(\d+|-)\t(\d+|-)\t([\s\S]*)$/.exec(parts[at]!);
-    if (!match) throw refused(command, 'git returned an invalid file list');
+    if (!match) throw refuse('git returned an invalid file list');
     let path = match[3]!, oldPath: string | null = null;
     if (!path) { oldPath = parts[++at] ?? null; path = parts[++at] ?? ''; }
-    if (!path) throw refused(command, 'git returned an incomplete renamed path');
+    if (!path) throw refuse('git returned an incomplete renamed path');
     const status = changes.get(path);
-    if (!status || oldPath !== status.oldPath) throw refused(command, 'git file statuses and statistics disagree');
+    if (!status || oldPath !== status.oldPath) throw refuse('git file statuses and statistics disagree');
     files.push({ path, ...status, added: match[1] === '-' ? null : Number(match[1]), deleted: match[2] === '-' ? null : Number(match[2]), kept: false });
   }
-  if (files.length !== changes.size) throw refused(command, 'git file statuses and statistics disagree');
+  if (files.length !== changes.size) throw refuse('git file statuses and statistics disagree');
   return files;
 }
 
@@ -117,17 +142,17 @@ const MAIN_BRANCHES = ['refs/remotes/origin/HEAD', 'refs/heads/main', 'refs/head
  * piece of work left on that line; the list, the work's commits and that line's merges, newest first. None when the
  * head did not grow from the base, or no commit is between them.
  */
-async function rangeCommits(repo: string, base: string, head: string, paths: string[], deadline: number, command: string): Promise<ReportDiffCommits | null> {
-  const run = async (args: string[]) => (await git(repo, args, deadline, command, DIFF_LIMITS.inputBytes * 4, true)).text;
+async function rangeCommits(repo: string, base: string, head: string, paths: readonly string[], deadline: number): Promise<ReportDiffCommits | null> {
+  const run = async (args: string[]) => (await git(repo, args, deadline, DIFF_LIMITS.inputBytes * 4, true)).text;
   const shas = (text: string) => text.split('\n').filter(Boolean);
   // Only a head that grew from its base has its work between them; any other pair compares two lines of work.
-  const grown = await git(repo, ['merge-base', '--is-ancestor', base, head], deadline, command, 0, false, [0, 1]);
+  const grown = await git(repo, ['merge-base', '--is-ancestor', base, head], deadline, 0, false, [0, 1]);
   if (grown.code !== 0) return null;
   const range = [`${base}..${head}`, '--', ...paths];
   const line = shas(await run(['rev-list', '--first-parent', ...range]));
   if (!line.length) return null;
   // Every commit touching the paths, merges included (narrowed to paths, git log would otherwise skip a merge the line holds).
-  const log = await git(repo, ['log', '-z', '--full-history', '--format=%H%x1f%cI%x1f%P%x1f%s', ...range], deadline, command, DIFF_LIMITS.inputBytes * 4, true);
+  const log = await git(repo, ['log', '-z', '--full-history', '--format=%H%x1f%cI%x1f%P%x1f%s', ...range], deadline, DIFF_LIMITS.inputBytes * 4, true);
   const commits = new Map<string, { date: string; parents: string[]; subject: string }>();
   for (const record of new TextDecoder().decode(log.bytes).split('\0')) {
     const [sha, date, parents, subject] = record.replace(/^\n/, '').split('\x1f');
@@ -155,7 +180,7 @@ async function rangeCommits(repo: string, base: string, head: string, paths: str
 /** The header always retains the complete list; only complete, renderable file patches are kept. */
 function boundedDiff(diff: ReportDiff, raw: { text: string; bytes: Buffer; truncated: boolean }): string {
   const header = formatReportDiff(diff);
-  if (!acceptsDiffInput(header)) throw refused(diff.source.command, 'the complete file list exceeds the display limit; narrow -- paths');
+  if (!acceptsDiffInput(header)) throw refuse(diffReasons.displayLimit);
   const starts = [...raw.text.matchAll(/^diff --git /gm)].map(match => match.index);
   let bytes = Buffer.byteLength(header), lines = header.split('\n').length;
   const kept: string[] = [];
@@ -164,54 +189,91 @@ function boundedDiff(diff: ReportDiff, raw: { text: string; bytes: Buffer; trunc
     if (!file || (raw.truncated && i === starts.length - 1)) continue;
     let patch: string;
     try { patch = new TextDecoder('utf-8', { fatal: true }).decode(raw.bytes.subarray(starts[i], starts[i + 1] ?? raw.bytes.length)); }
-    catch { throw refused(diff.source.command, 'a changed text file is not UTF-8; choose UTF-8 files with -- paths'); }
+    catch { throw refuse(diffReasons.nonUtf8); }
     const extraBytes = Buffer.byteLength(patch) - 1, extraLines = patch.split('\n').length - 1;
     if (!acceptsDiffInput(patch) || bytes + extraBytes > DIFF_LIMITS.inputBytes || lines + extraLines > DIFF_LIMITS.lines) continue;
     file.kept = true; kept.push(patch); bytes += extraBytes; lines += extraLines;
   }
   diff.patch = kept.join('');
   const formatted = formatReportDiff(diff);
-  if (!acceptsDiffInput(formatted)) throw refused(diff.source.command, 'the complete file list exceeds the display limit; narrow -- paths');
+  if (!acceptsDiffInput(formatted)) throw refuse(diffReasons.displayLimit);
   return formatted;
 }
 
-async function capture(found: Comparison, cwd: string, deadline: number): Promise<{ text: string } | { reason: string }> {
+type CaptureSpec = {
+  command: string;
+  directories: readonly string[];
+  base: string;
+  head: string;
+  mergeBase: boolean;
+  paths: readonly string[];
+  pair: boolean;
+  url?: string;
+};
+
+async function captureIn(cwd: string, spec: CaptureSpec, deadline: number): Promise<CapturedDiff> {
   let repo = cwd;
-  for (const directory of found.directories) repo = resolve(repo, directory);
+  for (const directory of spec.directories) repo = resolve(repo, directory);
   try { repo = await realpath(repo); }
-  catch { throw refused(found.command, 'the repository directory does not exist'); }
+  catch { throw refuse('the repository directory does not exist'); }
   const revision = async (written: string) => {
-    const result = await git(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${written}^{commit}`], deadline, found.command, 256, false, [0, 1]);
+    const result = await git(repo, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${written}^{commit}`], deadline, 256, false, [0, 1]);
     if (result.code === 1) return null;
     const sha = result.text.trim();
-    if (!/^(?:[\da-f]{40}|[\da-f]{64})$/.test(sha)) throw refused(found.command, `cannot resolve revision ${written}`);
+    if (!/^(?:[\da-f]{40}|[\da-f]{64})$/.test(sha)) throw refuse(`cannot resolve revision ${written}`);
     return { sha, written };
   };
-  let base = await revision(found.base);
-  if (base === null) throw refused(found.command, `cannot resolve revision ${found.base}`);
-  const head = await revision(found.head);
+  let base = await revision(spec.base);
+  if (base === null) throw refuse(`cannot resolve revision ${spec.base}`);
+  const head = await revision(spec.head);
   if (head === null) {
-    if (found.notation === 'pair') return { reason: 'The second argument is a path, not a commit; working-tree diffs are not attached. Write base..head to attach a commit diff' };
-    throw refused(found.command, `cannot resolve revision ${found.head}`);
+    if (spec.pair) return { reason: 'The second argument is a path, not a commit; working-tree diffs are not attached. Write base..head to attach a commit diff' };
+    throw refuse(`cannot resolve revision ${spec.head}`);
   }
-  if (found.mergeBase) {
-    const merged = await git(repo, ['merge-base', '--all', '--end-of-options', base.sha, head.sha], deadline, found.command, 1024);
+  if (spec.mergeBase) {
+    const merged = await git(repo, ['merge-base', '--all', '--end-of-options', base.sha, head.sha], deadline, 1024);
     const sha = merged.text.trim();
-    if (!/^(?:[\da-f]{40}|[\da-f]{64})$/.test(sha)) throw refused(found.command, 'no unique merge base');
+    if (!/^(?:[\da-f]{40}|[\da-f]{64})$/.test(sha)) throw refuse('no unique merge base');
     base = { ...base, sha };
   }
-  const compare = [...diffOptions, base.sha, head.sha, '--', ...found.paths];
-  const statuses = await git(repo, ['diff', '--name-status', '-z', ...compare], deadline, found.command, DIFF_LIMITS.inputBytes);
-  const list = await git(repo, ['diff', '--numstat', '-z', ...compare], deadline, found.command, DIFF_LIMITS.inputBytes);
-  const files = fileList(list.text, statuses.text, found.command);
-  const commits = await rangeCommits(repo, base.sha, head.sha, found.paths, deadline, found.command);
-  const diff: ReportDiff = { source: { command: found.command, repo, base, head, paths: found.paths }, commits, files, patch: '' };
+  const compare = [...diffOptions, base.sha, head.sha, '--', ...spec.paths];
+  const statuses = await git(repo, ['diff', '--name-status', '-z', ...compare], deadline, DIFF_LIMITS.inputBytes);
+  const list = await git(repo, ['diff', '--numstat', '-z', ...compare], deadline, DIFF_LIMITS.inputBytes);
+  const files = fileList(list.text, statuses.text);
+  const commits = await rangeCommits(repo, base.sha, head.sha, spec.paths, deadline);
+  const source = { command: spec.command, repo, base, head, paths: [...spec.paths], ...(spec.url === undefined ? {} : { url: spec.url }) };
+  const diff: ReportDiff = { source, commits, files, patch: '' };
   // The commits listed give way to the file list where both cannot fit; their count and title stay.
   if (commits && !acceptsDiffInput(formatReportDiff(diff))) commits.list = [];
   // Reject a list that cannot fit before taking any patch output.
-  if (!acceptsDiffInput(formatReportDiff(diff))) throw refused(found.command, 'the complete file list exceeds the display limit; narrow -- paths');
-  const patch = await git(repo, ['diff', '--patch', '-U3', ...compare], deadline, found.command, DIFF_LIMITS.inputBytes, true);
+  if (!acceptsDiffInput(formatReportDiff(diff))) throw refuse(diffReasons.displayLimit);
+  const patch = await git(repo, ['diff', '--patch', '-U3', ...compare], deadline, DIFF_LIMITS.inputBytes, true);
   return { text: boundedDiff(diff, patch) };
+}
+
+async function capture(found: Comparison, cwd: string, deadline: number): Promise<CapturedDiff> {
+  try {
+    return await captureIn(cwd, { command: found.command, directories: found.directories, base: found.base, head: found.head,
+      mergeBase: found.mergeBase, paths: found.paths, pair: found.notation === 'pair' }, deadline);
+  } catch (error) {
+    if (error instanceof DiffRefusal) throw refused(found.command, error.reason);
+    throw error;
+  }
+}
+
+/**
+ * The diff between two commits in the repository of cwd, named by the request's command (and optional URL). Three-dot
+ * comparison (merge-base..head) is chosen with mergeBase. A comparison that cannot be captured returns its reason.
+ */
+export async function captureCommitDiff(cwd: string, request: CommitDiffRequest,
+  deadline = Date.now() + REPORT_DIFF_SECONDS * 1000): Promise<CapturedDiff> {
+  try {
+    return await captureIn(cwd, { command: request.command, directories: [], base: request.base, head: request.head,
+      mergeBase: request.mergeBase ?? false, paths: request.paths ?? [], pair: false, url: request.url }, deadline);
+  } catch (error) {
+    if (error instanceof DiffRefusal) return { reason: error.reason };
+    throw error;
+  }
 }
 
 /** Nothing uploads until every named comparison and the expanded description have passed. */

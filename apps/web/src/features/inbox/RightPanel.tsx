@@ -1077,7 +1077,7 @@ function ChecklistWidgetCard({
       </ul>
       {moreCount > 0 && (
         <>
-          <DisclosureBody open={moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
               <Grouped card={card} items={card.rest} row={row} />
             </ul>
@@ -1092,7 +1092,7 @@ function ChecklistWidgetCard({
       )}
       {card.folded.length > 0 && (
         <>
-          <DisclosureBody open={okOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={okOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
               <Grouped card={card} items={card.folded} row={row} />
             </ul>
@@ -1196,12 +1196,12 @@ function ArtifactsWidgetCard({
     <WidgetSection card={card} label={label} count={card.count} folds={phone}>
       {!hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
         <>
-          <DisclosureBody open={!moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={!moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
               {card.rows.map((item) => row(card, item))}
             </ul>
           </DisclosureBody>
-          <DisclosureBody open={moreOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={moreOpen} release>
             <ArtifactsScanList
               {...artifactFiles}
               openPaths={openPaths}
@@ -1216,7 +1216,7 @@ function ArtifactsWidgetCard({
             {card.rows.map((item) => row(card, item))}
           </ul>
           {moreCount > 0 && (
-            <DisclosureBody open={moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+            <DisclosureBody open={moreOpen}>
               <ul className="m-0 flex list-none flex-col p-0">
                 <Grouped card={card} items={card.rest} row={row} />
               </ul>
@@ -1241,7 +1241,7 @@ function ArtifactsWidgetCard({
             fresh={false}
             onClick={() => setOtherFilesOpen((prev) => !prev)}
           />
-          <DisclosureBody open={otherFilesOpen} release className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={otherFilesOpen} release>
             <ArtifactsScanList
               {...artifactFiles}
               openPaths={openPaths}
@@ -1284,7 +1284,7 @@ function ListWidgetCard({ taskId, card, label, arrived, phone }: { taskId: strin
       </ul>
       {moreCount > 0 && (
         <>
-          <DisclosureBody open={moreOpen} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+          <DisclosureBody open={moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
               <Grouped card={card} items={card.rest} row={row} />
             </ul>
@@ -1476,8 +1476,7 @@ function WidgetSection({ card, label, count, folds, action, children }: {
       <DisclosureBody open={!open}>
         <GistBody gist={gist} />
       </DisclosureBody>
-      {/* The rows hang out past the column by the row inset; the clip is that much wider so their wash is whole. */}
-      <DisclosureBody open={open} className="-mx-(--inbox-row-inset) px-(--inbox-row-inset)">
+      <DisclosureBody open={open}>
         <div className="flex flex-col">{children}</div>
       </DisclosureBody>
     </section>

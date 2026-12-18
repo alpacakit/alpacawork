@@ -9,7 +9,12 @@ type UsageSource = Omit<UsageRecord, 'usage'> & {
   usage?: Pick<NonNullable<UsageRecord['usage']>, 'run'> | null;
 };
 
-export function runUsageSource(run: Pick<ReadRunRecord, 'started_at' | 'ended_at' | 'state' | 'pids' | 'usage'>): UsageRecord {
+type UsageRunInput = Pick<ReadRunRecord, 'started_at' | 'ended_at' | 'state'> & {
+  pids: Pick<ReadRunRecord['pids'], 'agent'>;
+  usage?: Pick<NonNullable<ReadRunRecord['usage']>, 'run' | 'includesEarlier'> | null;
+};
+
+export function runUsageSource(run: UsageRunInput): UsageRecord {
   return { startedAt: run.started_at, endedAt: run.ended_at, state: run.state,
     processStarted: run.pids.agent !== null,
     usage: run.usage ? { run: run.usage.run, includesEarlier: run.usage.includesEarlier } : null };

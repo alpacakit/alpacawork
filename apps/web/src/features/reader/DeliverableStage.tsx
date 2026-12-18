@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { baseName } from "@/domain/task-files";
 import { decodeText } from "@/domain/text-bytes";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode, DeliverableViewerTarget } from "@/domain/viewer-target";
+import { useWidthBucket } from "@/lib/element-width";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
@@ -20,6 +21,7 @@ import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
   classifyDeliverablePart,
+  fitsDeliverableSplit,
   isDeliverableTextPart,
   isTextComparableKind,
   rendersAsLineRows,
@@ -40,7 +42,7 @@ import {
   type TextHighlight,
 } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
-import { readsAsProse } from "./diff/diff-files";
+import { diffLooks, readDiff, readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
 import { ProductionMeta } from "./ProductionMeta";
 import { TurnTag } from "./turns/TurnTag";
@@ -241,15 +243,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       : base ?? current?.number
     : current?.number;
   const activeFileKind = activeFilePart ? classifyDeliverablePart(activeFilePart) : null;
-  const canToggleSource = isComparing
-    ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
-    : !!activeFilePart && supportsSourceToggle(activeFilePart);
-  const canToggleSplit =
-    isComparing &&
-    !narrow &&
-    !!pair?.diff &&
-    !!activeFileKind &&
-    isTextComparableKind(activeFileKind);
   const activePartUrl = activePartVersion && activeFilePart
     ? deliverablePartPath(id, activePartVersion, activeFilePart.label)
     : "";
@@ -258,12 +251,29 @@ export function DeliverableStage(props: DeliverableStageProps) {
     !!activePartUrl && !!activeFilePart && isDeliverableTextPart(activeFilePart),
   );
   const activePartText = useMemo(
-    () => (activePartBytes.data ? decodeText(activePartBytes.data) : null),
+    () => (activePartBytes.data ? decodeText(activePartBytes.data) : undefined),
     [activePartBytes.data],
   );
+  const standaloneDiff = useMemo(
+    () => !isComparing && activeFileKind === "diff" && typeof activePartText === "string" ? readDiff(activePartText) : undefined,
+    [isComparing, activeFileKind, activePartText],
+  );
+  const standaloneLooks = useMemo(
+    () => standaloneDiff?.kind === "files" ? diffLooks(standaloneDiff.files) : null,
+    [standaloneDiff],
+  );
+  const canToggleSource = isComparing
+    ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
+    : !!activeFilePart && (activeFileKind === "diff" ? standaloneLooks?.source : supportsSourceToggle(activeFilePart));
+  const supportsSplit = isComparing
+    ? !!pair?.diff && !!activeFileKind && isTextComparableKind(activeFileKind)
+    : !!standaloneLooks?.split;
+  const readingColumn = useRef<HTMLDivElement>(null);
+  const splitFits = useWidthBucket(readingColumn, fitsDeliverableSplit, { active: !!data && !narrow && supportsSplit });
+  const canToggleSplit = !narrow && supportsSplit && splitFits;
   const takes = useMemo<Takes>(
     () => ({
-      text: activePartText,
+      text: activePartText ?? null,
       save: activePartUrl && activeFilePart
         ? { href: originalUrl(activePartUrl), name: baseName(activeFilePart.path ?? activeFilePart.label) }
         : null,
@@ -382,8 +392,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
         setModeOverride("compare");
       }}
       showSource={showSource}
-      splitDiff={splitDiff}
-      onSplitDiffChange={setSplitDiff}
+      splitDiff={splitDiff && canToggleSplit}
+      readingColumn={readingColumn}
+      decodedText={activePartText}
+      standaloneDiff={standaloneDiff}
       wide={wide}
       useReadingColumn={policy.useReadingColumn}
       showChangeNote={policy.showChangeNote}
@@ -470,7 +482,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       data-history-toggle=""
       aria-expanded={journal}
       onClick={() => setJournal(prev => !prev)}
-      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 px-(--inbox-sp-2) text-xs whitespace-nowrap"
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1 px-1.5 text-xs whitespace-nowrap"
     >
       <Icon name="history" className="size-3.5" />
       <span className="cap-box">{t("deliverable.history")}</span>
@@ -508,8 +520,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
-        {!inPanel && <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-(--inbox-sp-2)">
+      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
+        {!inPanel && <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-(--inbox-sp-2)">
           <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
             {data.deliverable.name}
           </h2>
@@ -530,12 +542,12 @@ export function DeliverableStage(props: DeliverableStageProps) {
         <div
           data-deliverable-modebar=""
           data-resource-tools={inPanel ? "" : undefined}
-          className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
+          className="flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
           <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
           {(historyButton || latestButton) && (
-            <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+            <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !inPanel && !latestButton && !restartAction && "-me-1.5")}>
               {historyButton}
               {latestButton}
             </div>
@@ -610,12 +622,12 @@ function VersionMeta({
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <div data-version-meta="" className="inline-flex min-h-(--inbox-ctrl-sm-h) shrink-0 items-center gap-x-(--inbox-sp-2) whitespace-nowrap">
-      <span className="inline-flex items-center gap-1 text-xs tabular-nums text-muted">
+    <div data-version-meta="" className="inline-flex min-h-(--inbox-ctrl-sm-h) shrink-0 items-center gap-x-1.5 whitespace-nowrap">
+      <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-muted">
         <strong className="cap-box font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}
         </strong>
-        {hasMultipleVersions && latest !== null && <span className="cap-box">/ {latest}</span>}
+        {hasMultipleVersions && latest !== null && <span className="cap-box">/{latest}</span>}
       </span>
       <time className="cap-box text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}
@@ -657,7 +669,9 @@ function DeliverableStageContent({
   onCompareBaseChange,
   showSource,
   splitDiff,
-  onSplitDiffChange,
+  readingColumn,
+  decodedText,
+  standaloneDiff,
   wide,
   useReadingColumn,
   showChangeNote,
@@ -702,7 +716,9 @@ function DeliverableStageContent({
   onCompareBaseChange: (base: number) => void;
   showSource: boolean;
   splitDiff: boolean;
-  onSplitDiffChange: (split: boolean) => void;
+  readingColumn: Ref<HTMLDivElement>;
+  decodedText?: string | null;
+  standaloneDiff?: ReadDiff;
   wide: boolean;
   useReadingColumn: boolean;
   showChangeNote: boolean;
@@ -726,7 +742,7 @@ function DeliverableStageContent({
       {showPartStrip && (
         <PartStrip options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
       )}
-      <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
+      <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
         {metadata && current && (
           <ProductionMeta run={run} source={current.source} className="mb-(--inbox-sp-3)" />
         )}
@@ -775,7 +791,6 @@ function DeliverableStageContent({
             onCompareBaseChange={onCompareBaseChange}
             showSource={showSource}
             split={splitDiff}
-            onSplitChange={onSplitDiffChange}
             full
             onFollow={onFollow}
             onCompareWholeChange={onCompareWholeChange}
@@ -805,6 +820,9 @@ function DeliverableStageContent({
             onOpenPart={onOpenSlide}
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
+            split={splitDiff}
+            decodedText={decodedText}
+            parsedDiff={standaloneDiff}
           />
         ) : current && part ? (
           <DeliverablePartView
@@ -818,6 +836,9 @@ function DeliverableStageContent({
             imageAnnotations={annotationsFor(part, toAnnotationsFor, { includeChangeMarks: includeChangeMarksOnTo })}
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
+            split={splitDiff}
+            decodedText={decodedText}
+            parsedDiff={standaloneDiff}
           />
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />

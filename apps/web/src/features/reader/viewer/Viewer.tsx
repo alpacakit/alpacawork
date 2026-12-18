@@ -24,7 +24,8 @@ import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
+import { diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
+import { DIFF_FILE_HEAD, DiffFileHeading } from "../diff/DiffParts";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
@@ -49,6 +50,8 @@ export type ViewerPage = {
   place: string;
   /** Its name, with what a diff says of it; on one line (`line`: a heading, the list) or folded (the viewer's title). */
   name: (line: boolean) => ReactNode;
+  /** Trailing line counts or binary mark for diff pages, aligned at the end of a heading row. */
+  stats?: ReactNode;
   body: (look: Look) => ReactNode;
 };
 /**
@@ -639,13 +642,11 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
               under it parts it from its open body; closed, the page's own rule is the one line between headings.
               A pointer over any of it shades the whole heading, and its press shades the whole heading too (as the report's
               diff summary's rows do): it is one row, its press opening or closing the page. */}
-          <div data-page-head="" className={cn("sticky top-0 z-1 flex items-center gap-1 bg-raised pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", shown && "border-b border-rule")}>
+          <div data-page-head="" className={cn(DIFF_FILE_HEAD, "sticky top-0 z-1 flex items-center gap-1 pe-2 hover:bg-hover has-[[data-page-toggle]:active]:bg-press narrow:pe-1", !shown && "border-b-0")}>
             <button type="button" data-page-toggle="" aria-expanded={shown} onClick={event => toggle(page, event.currentTarget.closest("section")!)}
               className={cn("flex min-h-11 min-w-0 flex-1 items-center gap-2 ps-4 pe-2 text-left text-sm narrow:ps-3", read && "text-muted")}>
               <Icon name={shown ? "down" : "right"} className="size-4 shrink-0 text-muted" />
-              {page.name(true)}
-              {/* After the name, faint: cut at its start, then left out, where the line has no room for it. */}
-              <span dir="rtl" className="min-w-0 flex-1 basis-0 truncate text-left text-xs text-muted"><bdi>{page.place}</bdi></span>
+              <DiffFileHeading layout="inline" name={page.name(true)} place={page.place} stats={page.stats} />
             </button>
             {/* Open, its path's copy and, on a computer, its Viewed mark last: a page is marked read as it is read, so
                 a closed one holds no mark to press, only a quiet tick in the same place once it was read. No frames,
@@ -663,7 +664,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
           </div>
           {/* An open page off the screen is laid out only when it comes near (content-visibility): a large diff open whole stays light. */}
           {/* Code starts at once under its heading, its first band against the heading's rule; words keep their room. */}
-          {shown && <div data-page-body="" className="pt-3 pb-4 [contain-intrinsic-size:auto_480px] [content-visibility:auto] has-[>[data-line-rows]:first-child]:pt-0">{page.body(look)}</div>}
+          {shown && <div data-page-body="" className={cn("pt-3 pb-4 has-[>[data-line-rows]:first-child]:pt-0", OFFSCREEN_DIFF_BODY)}>{page.body(look)}</div>}
         </section>;
       })}</div>}
   </div>;
@@ -678,14 +679,14 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
       nav={viewedCount} actions={looks}
       below={<>
         <span className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2", !desktop && "text-sm text-muted")}>
-          {only ? <>{only.name(false)}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
+          {only ? <>{only.name(false)}{only.stats}<PathCopy path={only.path} className={desktop ? HEAD_MARK : "-me-2"} /></> : doc.counts}
           <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1.5"} /></span>
         {desktop && <CommandCopy command={range.command} />}{phoneLooks}</>}
       under={commitsOpen && range.commits && <CommitList commits={range.commits} />} />
     {list}
   </div>;
   return <div data-viewer-pages="" className="relative flex h-full min-h-0 flex-col">
-    <ViewerHead desktop={desktop} takes={takes} title={only ? only.name(false) : doc.counts}
+    <ViewerHead desktop={desktop} takes={takes} title={only ? <>{only.name(false)}{only.stats}</> : doc.counts}
       // A computer: how far the reading has come, on the row of the reader's tabs beside it, as quiet as their words.
       nav={viewedCount}
       actions={looks}

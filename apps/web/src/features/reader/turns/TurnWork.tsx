@@ -263,7 +263,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     <div ref={box} data-turn-work={turnKey} data-fold-surface={embedded ? undefined : ""} data-turn-work-shown={shown} data-turn-work-folded={!shown || undefined} data-row-cut={embedded || undefined} data-turn-back={verdicts.some(notUsed) || undefined} onClickCapture={held} className={frame}>
     {header(fold, totals)}
     <DisclosureBody release open={shown} swap={rowKeys(rows)}
-      className={embedded ? "-ml-(--card-px) -mr-(--card-px) overflow-clip rounded-b-[5px] pr-0" : "mr-0 overflow-clip pr-0"}>
+      className={embedded ? "-mx-(--card-px) overflow-clip rounded-b-[5px]" : undefined}>
       {embedded ? <div className={openSurface}>{details}</div> : details}
     </DisclosureBody>
   </div></>;

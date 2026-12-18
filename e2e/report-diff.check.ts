@@ -66,6 +66,171 @@ const TWO: ReportDiff = { source: source('sample/catalog-labels'), commits: null
 const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しました。\n\n```\ngit -C /work/repo diff 333333333...sample/catalog-guide\n' +
   'git -C /work/repo diff 333333333...sample/catalog-labels\n```\n\n![diff](diffs/1111111111111111.diff)\n![diff](diffs/2222222222222222.diff)\n\n独立点検は両方合格しています。';
 
+test('a large PR diff supports file jumps, browser search and resizing', async ({ page, context, runtime }) => {
+  const url = 'https://github.com/example/catalog/pull/42';
+  const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
+  const omitted = paths.at(-1)!;
+  const notes = 'catalog/notes.md';
+  const searchFile = 45;
+  const matchRows = [81, 123];
+  const rowCount = (index: number) => index === searchFile ? 136 : 32;
+  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.slice(0, -1).map((path, index) =>
+    created(path, Array.from({ length: rowCount(index) }, (_, row) => index === searchFile && matchRows.includes(row)
+      ? `export const repeatedNeedle${row} = "Fictional catalog match";`
+      : `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
+  const path = join(runtime.root, 'catalog.diff');
+  writeFileSync(path, formatReportDiff({ source: { ...source('sample/catalog'), url }, commits: null,
+    files: [file(notes, 'modified', 1, 1), ...paths.slice(0, -1).map((name, index) => file(name, 'added', rowCount(index), 0)),
+      file(omitted, 'added', 9000, 0, false)], patch }));
+  const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Catalog PR', '--file', path]);
+  expect(added.code, added.stderr || added.stdout).toBe(0);
+  const { id } = JSON.parse(added.stdout);
+  await page.setViewportSize({ width: 1680, height: 900 });
+  await open(page, runtime, `?agent=1&task=T112&view=deliverable:${id}`);
+
+  const diff = page.locator('[data-unified-diff]');
+  const firstRows = diff.locator('[data-line-rows]').first();
+  const section = (path: RegExp) => diff.locator(':scope > section').filter({
+    has: page.getByRole('button', { name: path }),
+  });
+  const distant = section(/sample-58\.ts/);
+  await expect(firstRows).toBeInViewport();
+  await expect(diff.locator(':scope > section')).toHaveCount(60);
+
+  const list = page.locator('[data-diff-header]').getByRole('button');
+  const openFiles = async () => {
+    await list.click();
+    await expect(list).toHaveAttribute('aria-expanded', 'true');
+    return page.locator(`[id="${await list.getAttribute('aria-controls')}"]`);
+  };
+  const distantHead = distant.locator('[data-diff-file-head]');
+  const jumpToDistant = async () => {
+    const choices = await openFiles();
+    await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
+    await expect(choices).toHaveCount(0);
+    await expect(distantHead).toBeFocused();
+    await expect(distantHead).toBeInViewport();
+    const explanation = distant.getByText('行が大きすぎるため保存されていません。');
+    await expect(explanation).toBeVisible();
+    await expect(explanation).toBeInViewport();
+    const command = distant.getByText(/git .*diff .*-- catalog\/sample-58\.ts/);
+    await expect(command).toBeVisible();
+    await expect(command).toBeInViewport();
+  };
+  await jumpToDistant();
+
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  const foundFile = section(/sample-45\.ts/);
+  const findDistantRows = async () => {
+    for (const row of matchRows) {
+      expect(await page.evaluate(text => (window as Window & { find?: (text: string) => boolean }).find?.(text) ?? false,
+        'CONST REPEATEDNEEDLE')).toBe(true);
+      const matching = foundFile.locator('[data-line]').filter({ hasText: `repeatedNeedle${row}` });
+      // Chromium's window.find selects the match in a nested pane but may leave the pane in place.
+      // Reveal the row to exercise the selection through the visible syntax-colouring pass.
+      await matching.scrollIntoViewIfNeeded();
+      await expect.poll(() => matching.evaluate(line => {
+        const selection = window.getSelection();
+        return line.contains(selection?.anchorNode ?? null) && line.contains(selection?.focusNode ?? null)
+          ? selection?.toString() : '';
+      })).toBe('const repeatedNeedle');
+      await expect(matching).toBeInViewport();
+    }
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await expect(foundFile.locator('[style*="--code-light"]').first()).toBeAttached();
+  };
+  await findDistantRows();
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+
+  const edge = page.locator('[data-inbox-col-edge="right"]');
+  const start = (await edge.boundingBox())!;
+  const x = start.x + start.width / 2, y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, y, { steps: 6 });
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
+  await edge.press('ArrowRight');
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
+
+  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  const readingWidth = () => diff.locator('xpath=ancestor::*[@data-reading-column][1]').evaluate(column => column.getBoundingClientRect().width);
+  await expect.poll(readingWidth).toBeLessThan(640);
+  await expect(layouts).toHaveCount(0);
+  const moveDivider = async (distance: number) => {
+    const box = (await edge.boundingBox())!;
+    const left = box.x + box.width / 2, top = box.y + box.height / 2;
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + distance, top, { steps: 6 });
+    await page.mouse.up();
+  };
+
+  await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
+  await jumpToDistant();
+  await distantHead.click();
+  await expect(distantHead).toHaveAttribute('aria-expanded', 'false');
+  await expect(distant.getByText('行が大きすぎるため保存されていません。')).toHaveCount(0);
+  await jumpToDistant();
+  await expect(distantHead).toHaveAttribute('aria-expanded', 'true');
+
+  await moveDivider(-260);
+  await expect.poll(readingWidth).toBeGreaterThanOrEqual(640);
+  await expect(layouts).toHaveCount(2);
+  const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
+  await layouts.first().click();
+  const notesSection = section(/notes\.md/);
+  await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
+  await sourceView.click();
+  await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
+
+  await layouts.last().click();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await notesSection.scrollIntoViewIfNeeded();
+  const changedRows = notesSection.locator('[data-line=del], [data-line=add]');
+  await expect(changedRows).toHaveCount(2);
+  await expect(changedRows.last()).toBeInViewport();
+  await expect(changedRows.last().locator('[style*="--code-light"]').first()).toBeVisible();
+  const selected = await changedRows.evaluateAll(rows => {
+    const first = rows[0]!.lastElementChild!, last = rows.at(-1)!.lastElementChild!;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+  expect(selected).toBe(PARAGRAPH + '\n' + CHANGED);
+  await page.keyboard.press('ControlOrMeta+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+
+  await layouts.first().click();
+  await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
+  await moveDivider(260);
+  await expect.poll(readingWidth).toBeLessThan(640);
+  await expect(layouts).toHaveCount(0);
+  await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
+  await expect(notesSection.locator('[data-line=add]')).toContainText(ADDED);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
+  await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
+  await jumpToDistant();
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  await findDistantRows();
+});
+
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {
   test.setTimeout(90_000);
   const folder = join(taskFolder(runtime.root, 'T112'), 'diffs');

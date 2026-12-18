@@ -134,19 +134,19 @@ const canonicalPrRef = (ref: string) => {
 };
 
 /** Pull requests linked as `pr` parts on the latest version of each active task deliverable. */
-async function deliverablePrLinks(db: DatabaseSync, nodes: readonly TaskNode[], slices: Slices) {
+async function deliverablePrLinks(db: DatabaseSync, nodes: readonly TaskNode[], slices: Slices, full = false) {
   const found = new Map<string, Set<string>>();
   if (nodes.length) {
-    for (const row of db.prepare(`SELECT d.task_id, p.ref
+    const sql = `SELECT d.task_id, p.ref
       FROM deliverables d
       JOIN deliverable_versions v ON v.id = (
         SELECT id FROM deliverable_versions WHERE deliverable_id = d.id ORDER BY number DESC LIMIT 1
       )
       JOIN version_parts vp ON vp.version_id = v.id
       JOIN deliverable_parts p ON p.id = vp.part_id
-      WHERE d.task_id IN (SELECT value FROM json_each(?))
-        AND d.for_item IS NULL AND d.dropped_at IS NULL AND p.kind = 'pr'`)
-      .iterate(JSON.stringify(nodes.map(node => node.internal)))) {
+      WHERE ${full ? '' : 'd.task_id IN (SELECT value FROM json_each(?)) AND '}d.for_item IS NULL AND d.dropped_at IS NULL AND p.kind = 'pr'`;
+    const rows = full ? db.prepare(sql).iterate() : db.prepare(sql).iterate(JSON.stringify(nodes.map(node => node.internal)));
+    for (const row of rows) {
       const key = String(row.task_id), links = found.get(key) ?? new Set<string>();
       const normalized = canonicalPrRef(String(row.ref));
       if (normalized) links.add(normalized);
@@ -300,9 +300,18 @@ export class FactsCache {
    * (the caller's queue). What is returned is never changed afterwards, so a read still counting over older facts counts
    * them as they were.
    */
-  async read(slices: Slices): Promise<AnalysisFacts> {
+  async read(slices: Slices): Promise<AnalysisFacts>;
+  async read<T>(slices: Slices, before: (db: DatabaseSync) => T): Promise<{ facts: AnalysisFacts; extra: T }>;
+  async read<T>(slices: Slices, before?: (db: DatabaseSync) => T): Promise<AnalysisFacts | { facts: AnalysisFacts; extra: T }> {
     const store = new ControlStore(this.root, { busyTimeoutMs: 10_000 }, true);
-    try { return await store.readAsync(() => this.readAt(store.connection, slices)); }
+    try {
+      return await store.readAsync(async () => {
+        if (!before) return this.readAt(store.connection, slices);
+        const extra = before(store.connection);
+        const facts = await this.readAt(store.connection, slices);
+        return { facts, extra };
+      });
+    }
     finally { store.close(); }
   }
 
@@ -418,7 +427,7 @@ export class FactsCache {
           .all(JSON.stringify(deliverableIds)).map(row => String(row.task_id)),
       );
       const targets = full ? tasks : [...nodes.values()].filter(node => node.kind === 'task' && deliverableTaskIds!.has(node.internal));
-      for (const [id, links] of await deliverablePrLinks(db, targets, slices)) {
+      for (const [id, links] of await deliverablePrLinks(db, targets, slices, full)) {
         this.deliverablePrs.set(id, links); taskIds.add(id);
       }
     }
@@ -458,12 +467,17 @@ export class FactsCache {
     if (slices.due) await slices.pause();
     const units = full ? new Map<string, Unit>() : new Map(previous!.units);
     const workers = new Map<string, string[]>();
-    if (dirty.size)
-      for (const row of db.prepare('SELECT task_id,id FROM placements WHERE responsible=0 AND task_id IN (SELECT value FROM json_each(?))')
-        .all(JSON.stringify([...dirty]))) {
-        const id = String(row.task_id), group = workers.get(id) ?? [];
+    if (dirty.size) {
+      const placementRows = full
+        ? db.prepare('SELECT task_id,id FROM placements WHERE responsible=0').all()
+        : db.prepare('SELECT task_id,id FROM placements WHERE responsible=0 AND task_id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...dirty]));
+      for (const row of placementRows) {
+        const id = String(row.task_id);
+        if (full && !dirty.has(id)) continue;
+        const group = workers.get(id) ?? [];
         group.push(String(row.id)); workers.set(id, group);
       }
+    }
     if (slices.due) await slices.pause();
     for (const id of dirty) {
       const node = nodes.get(id), group = members.get(id);

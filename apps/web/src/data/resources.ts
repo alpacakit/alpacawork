@@ -120,8 +120,9 @@ export const resources = {
   }),
   /**
    * The analysis's face (`analysis tasks` and `analysis usage` for one choice), read as the list's reads are: kept for
-   * offline and shown again at the next start until read anew. It is read again when the analysis says (data.ts), not on
-   * every move of the index: a burst of work asks once.
+   * offline and shown again at the next start until read anew. When the workspace revision moves, `applyReadEvidence`
+   * marks stale entries invalidated so returning or switching views refetches immediately, while an active analysis
+   * screen coalesces live bursts through `useAnalysisFreshness` (data.ts).
    */
   analysisView: <T,>(root: string, name: 'tasks' | 'usage', input: Record<string, string | null>, schema: z.ZodType<T>) => {
     // The key holds what is asked as the request says it (one string), as every read's key holds only plain values.
@@ -132,6 +133,7 @@ export const resources = {
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
         () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, schema, signal)),
       placeholderData: keepPreviousData,
+      staleTime: Infinity,
     });
   },
   /** The tasks behind one number of the analysis (`analysis list`), a page at a time, read and kept as the face's are. */
@@ -148,6 +150,7 @@ export const resources = {
         )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
+      staleTime: Infinity,
     });
   },
   /** When what Runs ran under changed (`analysis changes`), for what it is asked, kept as the face's are. */
@@ -163,6 +166,7 @@ export const resources = {
           signal,
         )),
       placeholderData: keepPreviousData,
+      staleTime: Infinity,
     });
   },
   personalSettings: (root: string) => queryOptions({
@@ -741,6 +745,12 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
       if (task && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
         requestDeliverableRead(read, index.requiredPv.view[task]);
       }
+      continue;
+    }
+    if (read.queryKey[0] === 'analysis-view') {
+      const previousMarker = before && readMarker(before, read.queryKey);
+      const marker = readMarker(index, read.queryKey);
+      if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) read.invalidate();
       continue;
     }
     if (!readCodecManaged(read.queryKey)) continue;

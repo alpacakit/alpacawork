@@ -330,6 +330,10 @@ describe("deliverable media slider", () => {
   });
 
   test("DeliverableStage unifies file-viewer controls in compare mode and switches compare base to initial v1", async () => {
+    const rect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-reading-column") ? new DOMRect(0, 0, 720, 400) : rect.call(this);
+    });
     const calls = mockDeliverableTransport();
     const docV4 = {
       latest: 4,
@@ -383,7 +387,7 @@ describe("deliverable media slider", () => {
     const partCall = calls.find(c => c.url.includes(partUrl));
     if (partCall) await act(async () => partCall.answerText("# Spec\nFinal v4 line.\n"));
 
-    // Desktop top bar uses CenterFileViewer's subbar with Rendered/Source, Split/Unified, Copy, and Download active in compare mode.
+    // The desktop top bar offers both layouts when the reading column fits them.
     await waitFor(() => expect(container.querySelector("[data-compare-range]")?.textContent).toBe("Version 3 → Version 4"));
     expect(container.querySelector("[data-inbox-subbar]")).not.toBeNull();
     expect(container.querySelector("[data-deliverable-source-toggle]")).not.toBeNull();

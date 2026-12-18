@@ -592,3 +592,18 @@ test("a data-fold-surface's ground follows the fold's edge by transform alone, o
     expect(surface.style.backgroundColor).toBe("rgb(240, 240, 240)");
   }
 });
+
+test("DisclosureBody clips only vertically by default so horizontal rings stay intact, while callers can opt into overflow-clip", () => {
+  const plain = render(<DisclosureBody open><p>choices</p></DisclosureBody>);
+  const plainBody = plain.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  expect(plainBody.classList.contains("overflow-x-visible")).toBe(true);
+  expect(plainBody.classList.contains("overflow-y-clip")).toBe(true);
+  expect(plainBody.classList.contains("overflow-hidden")).toBe(false);
+  expect(plainBody.classList.contains("-mr-3")).toBe(false);
+  plain.unmount();
+
+  const rounded = render(<DisclosureBody open className="overflow-clip rounded-b-[5px]"><p>tray</p></DisclosureBody>);
+  const roundedBody = rounded.container.querySelector<HTMLElement>("[data-disclosure-body]")!;
+  expect(roundedBody.classList.contains("overflow-clip")).toBe(true);
+  expect(roundedBody.classList.contains("overflow-x-visible")).toBe(false);
+});

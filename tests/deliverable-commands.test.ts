@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { closeSync, constants, mkdirSync, openSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
+import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
+import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { deliverablePartPath } from '@alpacawork/contract';
+import { ControlStore } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { tryLock } from '@alpacawork/core';
 import { cliRun } from './helpers/http-cli.ts';
@@ -137,5 +140,53 @@ test('CLI uploads a folder with colliding relative file labels as one version', 
     assert.deepEqual(JSON.parse(summary.stdout).deliverables, [id + ' Bundle — @1 (' + changed.slice(0, 8).join(', ') + ', and 2 more)']);
     for (const [index, label] of changed.slice(0, 3).entries())
       assert.deepEqual(await readPart(server.url, version, label), Buffer.from(folders[index]!));
+  } finally { await server.close(); }
+});
+
+test('CLI exports a file and a folder with the same name without overwriting either', async t => {
+  const f = await taskFlow(t);
+  const task = await f.plan('Publish colliding paths');
+  const store = new ControlStore(f.root);
+  const longPrefix = 'あ'.repeat(84), longOne = longPrefix + 'あ', longTwo = longPrefix + 'い';
+  let version: string;
+  try {
+    const parts = [
+      { kind: 'file', role: 'whole', label: 'fixture', path: 'fixture', bytes: Buffer.from('top level file\n') },
+      { kind: 'file', role: 'whole', label: 'pull', path: 'fixture/octo_app/pull-42.diff', bytes: Buffer.from('pull request diff\n') },
+      { kind: 'file', role: 'whole', label: 'other', path: 'fixture-2', bytes: Buffer.from('other file\n') },
+      { kind: 'file', role: 'whole', label: 'long-one', path: longOne, bytes: Buffer.from('long file one\n') },
+      { kind: 'file', role: 'whole', label: 'long-two', path: longTwo, bytes: Buffer.from('long file two\n') },
+      { kind: 'file', role: 'whole', label: 'long-one-child', path: longOne + '/child.txt', bytes: Buffer.from('long child one\n') },
+      { kind: 'file', role: 'whole', label: 'long-two-child', path: longTwo + '/child.txt', bytes: Buffer.from('long child two\n') },
+    ] as const;
+    const { body } = await writeDeliverable(store, { kind: 'human' }, randomUUID(), {
+      kind: 'add', target: { task, name: 'Colliding paths' }, ...prepareVersion(f.root, { parts }),
+    });
+    version = 'D' + body.id + '@' + body.number;
+  } finally { store.close(); }
+  const server = await startServer(f.root, 0);
+  try {
+    const destination = join(f.root, 'export');
+    const env = { XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+    const result = await cliRun(server.url, ['deliverable', 'export', version, '--to', destination], env);
+    assert.equal(result.code, 0, result.stderr);
+    const output = JSON.parse(result.stdout) as { id: string; files: { label: string; path: string }[] };
+    assert.equal(output.id, version);
+    assert.deepEqual(output.files, [
+      { label: 'fixture', path: 'fixture-3' },
+      { label: 'pull', path: 'fixture/octo_app/pull-42.diff' },
+      { label: 'other', path: 'fixture-2' },
+      { label: 'long-one', path: longPrefix + '-2' },
+      { label: 'long-two', path: longPrefix + '-3' },
+      { label: 'long-one-child', path: longOne + '/child.txt' },
+      { label: 'long-two-child', path: longTwo + '/child.txt' },
+    ]);
+    assert.equal(readFileSync(join(destination, 'fixture-3'), 'utf8'), 'top level file\n');
+    assert.equal(readFileSync(join(destination, 'fixture/octo_app/pull-42.diff'), 'utf8'), 'pull request diff\n');
+    assert.equal(readFileSync(join(destination, 'fixture-2'), 'utf8'), 'other file\n');
+    assert.equal(readFileSync(join(destination, longPrefix + '-2'), 'utf8'), 'long file one\n');
+    assert.equal(readFileSync(join(destination, longPrefix + '-3'), 'utf8'), 'long file two\n');
+    assert.equal(readFileSync(join(destination, longOne, 'child.txt'), 'utf8'), 'long child one\n');
+    assert.equal(readFileSync(join(destination, longTwo, 'child.txt'), 'utf8'), 'long child two\n');
   } finally { await server.close(); }
 });

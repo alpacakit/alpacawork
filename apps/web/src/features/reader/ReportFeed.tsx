@@ -1411,14 +1411,14 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
         own: the words under it keep their two lines, and it stands the same closed and open. */}
     {passed && <span data-row-slip className="col-span-4 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
     {(!bodySaysIt || leaving) && saidWords !== null && (directHead ? saidWords
-      : <DisclosureBody open swap={open ? "open" : "closed"} className={`${wordsColumns} col-start-1 mr-0 pr-0`}>{saidWords}</DisclosureBody>)}
+      : <DisclosureBody open swap={open ? "open" : "closed"} className={`${wordsColumns} col-start-1`}>{saidWords}</DisclosureBody>)}
     {!open && shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)} className={FEED_THUMB} />}
     {!open && sent && sent.files.length > (shownMedia ? 1 : 0) && <span data-attachment-count className="relative z-1 col-start-4 row-start-2 flex flex-none items-center gap-0.5 text-xs text-muted">
       <Icon name="file" className="size-3.5" />{sent.files.length}</span>}
     {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
         it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
         Opening a waiting question folds this line with the record (footFolded); elsewhere the foot stays visible. */}
-    {(ended || headFigures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1 mr-0 pr-0">
+    {(ended || headFigures) && <DisclosureBody open={!footFolded} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
       <span data-row-foot className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-xs">
         {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span></DisclosureBody>}
   </>;
@@ -2089,7 +2089,7 @@ function LeadNote({ open, words, task, onFollow, cut }: { open: boolean; words: 
     return () => observer?.disconnect();
   }, [words, cut, measurePreview]);
   // Resize where the words sit, so the latest step immediately below them also moves without being covered.
-  return <DisclosureBody open={!!words} swap={`${least}:${words}`} release className="mr-0 overflow-clip pr-0">
+  return <DisclosureBody open={!!words} swap={`${least}:${words}`} release>
     <DisclosureBody open={open} least={least ?? measurePreview} className="mt-1 narrow:mt-1.5">
       {/* Folded, clipped rather than hidden: a link the keys reach under the fold does not scroll the words inside it. */}
       <div ref={clip} data-working-note dir="auto" style={shut ? { maxHeight: least || undefined, overflow: "clip" } : undefined} className={`${NOTE} ${shut ? "line-clamp-2" : "block"}`}>
@@ -2146,7 +2146,7 @@ export function ContextPage({ task, onFollow }: { task: ContextTask; onFollow: (
 
 /**
  * A copy that closes what it copies at the right, on a line of its own: Context's, and the words sent under a note.
- * Its icon ends on the column's right edge (press-end); the disclosure's clip reaches past that edge.
+ * Its icon ends on the column's right edge (press-end); the disclosure clips only vertically so the overhang stays whole.
  */
 function BodyCopy({ text }: { text: () => string }) {
   const { t } = useTranslation("reader");

@@ -71,17 +71,21 @@ export class CluesSum {
  * (a wait still open, or one ended within 30 minutes of the last action) is made again at each read.
  */
 const splits = new WeakMap<() => readonly Activity[], WeakMap<Unit, WaitSplit>>();
-export function waitsOf(facts: AnalysisFacts, unit: Unit, now: number): WaitSplit {
+export function waitsOfResult(facts: AnalysisFacts, unit: Unit, now: number): { split: WaitSplit; settled: boolean } {
   let kept = splits.get(facts.activity);
   if (!kept) splits.set(facts.activity, kept = new WeakMap());
   const found = kept.get(unit);
-  if (found) return found;
+  if (found) return { split: found, settled: true };
   const ended = unit.outcome.finishedAt ?? unit.outcome.doneAt;
   const from = Date.parse(unit.outcome.requestedAt), to = ended ? Date.parse(ended) : now;
   const clock = finishedClock(unit);
   const waits = (clock ?? clocks(unit.log, unit.ownQuestions, unit.childQuestions, unit.launches, from, to, now)).waits;
   const id = unit.node.id;
-  const { split, settled } = splitWaits(waits, facts.activity(), task => task === id || facts.rootOf.get(task) === id, now);
-  if (clock && settled) kept.set(unit, split);
-  return split;
+  const result = splitWaits(waits, facts.activity(), task => task === id || facts.rootOf.get(task) === id, now);
+  const settled = Boolean(clock && result.settled);
+  if (settled) kept.set(unit, result.split);
+  return { split: result.split, settled };
+}
+export function waitsOf(facts: AnalysisFacts, unit: Unit, now: number): WaitSplit {
+  return waitsOfResult(facts, unit, now).split;
 }
