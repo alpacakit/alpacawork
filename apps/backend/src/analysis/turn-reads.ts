@@ -1,3 +1,5 @@
+import { accumulateTask, drillPage, taskDrillPage } from './drilldown.js';
+import type { AnalysisDrillTask, AnalysisListInput } from '@alpacawork/contract/analysis';
 import { createHash } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addTokenCounters, requestHeading, sumRunUsage, type RunContribution } from '@alpacawork/contract';
@@ -220,6 +222,17 @@ const emptyActivity = (): TurnActivity => ({
   attribution: { assigned: usageOf([], 0), merged: usageOf([], 0), unknown: usageOf([], 0) },
 });
 
+function turnLaunchClass(launched: number, assigned: number): "noRun" | "oneRun" | "multipleRuns" {
+  return assigned === 0 ? 'noRun' : isOneRun(launched, assigned) ? 'oneRun' : 'multipleRuns';
+}
+
+function turnActivityUsage(turn: Turn, inScope: (item: LinkedRun) => boolean, now: number) {
+  const launched = turn.runs.filter(item => inScope(item) && contribution(item) !== null);
+  const assigned = launched.filter(item => attribution(item.link) === 'assigned').map(contribution);
+  const usage = usageOf(assigned, now);
+  return { usage, category: turnLaunchClass(launched.length, usage.launches) };
+}
+
 async function turnActivity(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
   project: string | null, zone: string, now: number, slices: Slices): Promise<AnalysisTurnsActivityView> {
   const { head, date, inScope, candidates } = await turnSelection(index, input, includes, project, zone, now, slices);
@@ -227,12 +240,10 @@ async function turnActivity(index: TurnIndex, input: AnalysisTurnListInput, incl
   for (const { turn, at } of candidates) {
     const day = date(at);
     if (!inDays(day, head.period)) continue;
-    const launched = turn.runs.filter(item => inScope(item) && contribution(item) !== null);
-    const assigned = launched.filter(item => attribution(item.link) === 'assigned').map(contribution);
-    const usage = usageOf(assigned, now);
+    const { usage, category } = turnActivityUsage(turn, inScope, now);
     for (const bin of [total, accumulatorAt(days, day, emptyActivity)]) {
       bin.turns++;
-      bin[usage.launches === 0 ? 'noRun' : isOneRun(launched.length, usage.launches) ? 'oneRun' : 'multipleRuns']++;
+      bin[category]++;
       addUsage(bin.attribution.assigned, usage);
     }
     if (slices.due) await slices.pause();
@@ -837,6 +848,39 @@ export class AnalysisTurnReader {
     try { index = await reading; }
     catch (error) { if (cache.get(key) === reading) cache.delete(key); throw error; }
     return read(index, scope, slices);
+  }
+
+  drillActivity(frame: PublishedFrame, input: AnalysisListInput, ownProject: string | null, zone: string) {
+    const { project, period, end, from, to, timeZone = zone, task } = input;
+    const selection = { project, period, end, from, to, timeZone };
+    return this.withIndex(frame, selection, ownProject, async (index, scope, slices) => {
+      const now = Date.now(), records = frame.records;
+      const { head, date, inScope, candidates } = await turnSelection(index, selection, scope.includes, scope.project, timeZone, now, slices);
+      const rows: Extract<import('@alpacawork/contract/analysis').AnalysisDrilldownView, { tab: 'turns' }>['rows'] = [];
+      const tasks = new Map<string, AnalysisDrillTask>();
+      const title = (id: string) => records.summary(id)?.title ?? id;
+      for (const { turn, task: id, at } of candidates) {
+        if (slices.due) await slices.pause();
+        if (!inDays(date(at), head.period) || task && task !== id) continue;
+        const { usage, category } = turnActivityUsage(turn, inScope, now);
+        if (input.facet && input.facet !== category) continue;
+        const tokens = tokenTotal(usage);
+        if (input.tab === 'turns') {
+          rows.push({ task: id, turn: turn.origin.id, title: title(id), from: turn.origin.at,
+            launches: usage.launches, tokens, runMs: usage.runMs });
+        } else {
+          const row = accumulateTask(tasks, id, title);
+          row.count++;
+          row.runMs = (row.runMs ?? 0) + usage.runMs;
+          if (tokens !== null) row.tokens = (row.tokens ?? 0) + tokens;
+        }
+      }
+      if (input.tab === 'turns') {
+        rows.sort((a, b) => b.from.localeCompare(a.from) || a.turn.localeCompare(b.turn));
+        return { tab: 'turns' as const, ...drillPage(head, input, rows, row => row.turn) };
+      }
+      return taskDrillPage(head, input, tasks.values());
+    });
   }
 
   read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,

@@ -102,7 +102,7 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock or 
       return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 800, width, height: 800, toJSON: () => ({}) } as DOMRect;
     });
     act(() => {
-      useViewStore.setState({ analysis: analysisHome("tasks", { period: "7d" }) });
+      useViewStore.setState({ analysis: analysisHome({ period: "7d" }) });
     });
     const stage = view.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]')!;
     expect(stage).toBeTruthy();

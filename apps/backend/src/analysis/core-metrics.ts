@@ -16,6 +16,19 @@ export function acceptanceOf(unit: Unit): Acceptance {
   return unit.asked.some(question => !question.accept) ? 'withChoiceWithoutCorrection' : 'withoutChoiceOrCorrection';
 }
 
+export function withoutCorrection(category: Acceptance) {
+  return category === 'withoutChoiceOrCorrection' || category === 'withChoiceWithoutCorrection';
+}
+
+export const withoutQuestionsOneSubmission = (unit: Unit) =>
+  acceptanceOf(unit) === 'withoutChoiceOrCorrection' && !unit.asked.length && acceptedReview(unit).submissions === 1;
+
+export function coreCost(unit: Unit, waits: WaitsOf) {
+  const rounds = summedRoundsOf(unit);
+  return { firstTokens: rounds.first.tokens, laterTokens: rounds.later.tokens,
+    aiMs: finishedClock(unit)!.time.ai, waits: waits(unit) };
+}
+
 class CoreCounts {
   private readonly categories: Record<Acceptance, number> = {
     withoutChoiceOrCorrection: 0, withChoiceWithoutCorrection: 0, corrected: 0, sentBack: 0,
@@ -33,30 +46,46 @@ class CoreCounts {
       if (unit.outcome.stoppedAt) this.stopped++;
       return;
     }
-    const review = acceptedReview(unit), category = acceptanceOf(unit);
+    const category = acceptanceOf(unit);
     this.accepted++;
     this.categories[category]++;
-    if (category === 'withoutChoiceOrCorrection' && !unit.asked.length && review.submissions === 1)
+    if (withoutQuestionsOneSubmission(unit))
       this.withoutQuestionsOneSubmission++;
-    const rounds = summedRoundsOf(unit);
-    this.first += rounds.first.tokens;
-    this.later += rounds.later.tokens;
-    this.aiMs += finishedClock(unit)!.time.ai;
-    addSplit(this.waits, waits(unit));
+    const cost = coreCost(unit, waits);
+    this.first += cost.firstTokens;
+    this.later += cost.laterTokens;
+    this.aiMs += cost.aiMs;
+    addSplit(this.waits, cost.waits);
+  }
+
+  addDay(day: CoreCounts) {
+    this.accepted += day.accepted;
+    this.stopped += day.stopped;
+    for (const category of Object.keys(day.categories) as Acceptance[]) {
+      this.categories[category] += day.categories[category];
+    }
+    this.withoutQuestionsOneSubmission += day.withoutQuestionsOneSubmission;
+    this.first += day.first;
+    this.later += day.later;
+    this.aiMs += day.aiMs;
+    addSplit(this.waits, day.waits);
   }
 
   static rolling(days: readonly CoreCounts[]) {
-    let accepted = 0, clean = 0, cleanNoChoice = 0, first = 0, later = 0;
+    let accepted = 0, clean = 0, cleanNoChoice = 0, first = 0, later = 0, aiMs = 0, waitMs = 0;
     for (const each of days) {
       accepted += each.accepted;
       clean += each.clean;
       cleanNoChoice += each.categories.withoutChoiceOrCorrection;
       first += each.first;
       later += each.later;
+      aiMs += each.aiMs;
+      waitMs += each.waits.thisTask;
     }
     return {
       withoutCorrection: fraction(clean, accepted), withoutChoiceOrCorrection: fraction(cleanNoChoice, accepted),
       firstTokensPerTask: fraction(first, accepted), laterTokensPerTask: fraction(later, accepted), tokensPerTask: fraction(first + later, accepted),
+      aiMsPerTask: fraction(aiMs, accepted), thisTaskWaitMsPerTask: fraction(waitMs, accepted),
     };
   }
 
@@ -76,16 +105,19 @@ class CoreCounts {
 }
 
 export async function coreMetrics(head: AnalysisHead, units: readonly DatedUnit[], facts: AnalysisFacts, now: number,
-  slices: Slices): Promise<AnalysisTasksCoreView> {
+  slices: Slices): Promise<Omit<AnalysisTasksCoreView, 'activeWork'>> {
   const value = new CoreCounts(), previous = head.previous && new CoreCounts(), daily = new Map<string, CoreCounts>();
   const create = () => new CoreCounts(), empty = create(), from = metricsStart(head);
   const waits = (unit: Unit) => waitsOf(facts, unit, now);
   for (const { unit, day } of units) {
     if (day >= from && day <= head.period.to) {
       accumulatorAt(daily, day, create).add(unit, waits);
-      if (inDays(day, head.period)) value.add(unit, waits);
-      if (previous && inDays(day, head.previous)) previous.add(unit, waits);
     }
+    if (slices.due) await slices.pause();
+  }
+  for (const [day, counts] of daily) {
+    if (inDays(day, head.period)) value.addDay(counts);
+    if (previous && inDays(day, head.previous)) previous.addDay(counts);
     if (slices.due) await slices.pause();
   }
   const points: AnalysisTasksCoreView['daily'] = [];

@@ -117,22 +117,32 @@ export const analysisListInput = z.strictObject({
   view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
   task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
   metric: analysisCheckOrder.optional(), subjectMissing: z.boolean().optional(),
+  facet: z.string().min(1).max(64).optional(),
+  decisionBy: z.enum(['user', 'ai']).optional(), decisionCode: z.enum(DECISION_CODES).optional(),
+  decisionCause: z.enum(CAUSES).optional(), decisionAspect: z.enum(ASPECTS).optional(),
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine((input, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-  const { source, tab = 'tasks', task, check, cause, metric } = input;
+  const { source, tab = 'tasks', task, check, cause, metric, facet, by, key,
+    decisionBy, decisionCode, decisionCause, decisionAspect } = input;
+  const decisionFilters = decisionBy || decisionCode || decisionCause || decisionAspect;
   if (input.view === 'drilldown') {
     const selection = source && analysisDrillSources[source];
     if (!selection || input.set !== selection.set) issue('source', 'Choose a drill-down source belonging to the selected set');
-    if (input.by || input.key || input.value) issue('view', 'Use a drill-down selection or a named task value');
+    if (input.value) issue('value', 'Use a drill-down selection or a named task value');
+    if ((by || key || source === 'dimensionAcceptance') && (!selection?.axis || !analysisDimensionBy.safeParse(by).success || !key))
+      issue('by', 'Choose a supported dimension and its row key');
+    if (facet && !selection?.facets?.includes(facet)) issue('facet', 'Choose a category belonging to the selected source');
+    if (source === 'decisions' ? !decisionBy : decisionFilters) issue('decisionBy', 'Select who made the decisions');
+    if (cause && source !== 'runFailures') issue('cause', 'A failure cause applies to Run failures');
     if ((check || metric) && !selection?.checkFilters) issue('check', 'Check filters apply to check NG');
     if (selection && !selection.tabs.includes(tab)) issue('tab', 'This tab is unavailable for the selected source');
     if (input.subjectMissing && !analysisDrillAllowsMissingSubject(tab))
       issue('subjectMissing', 'Subject filtering applies to check history');
-    if ((cause || hasAnalysisUsageFilters(input)) && !selection?.runFilters)
+    if (hasAnalysisUsageFilters(input) && !selection?.runFilters)
       issue('cause', 'Run filters apply to Run failures');
     return;
   }
-  if (source || input.tab || task || check || cause || metric || input.subjectMissing) issue('view', 'Use the drilldown view with drill-down filters');
+  if (source || input.tab || task || check || cause || metric || facet || decisionFilters || input.subjectMissing) issue('view', 'Use the drilldown view with drill-down filters');
   if (!input.by && input.key) issue('key', 'A key requires a breakdown');
   if (input.by && !input.key && !isAnalysisTallyBy(input.by))
     issue('key', 'Model, effort, role, agent and project breakdowns require a row key');
@@ -366,6 +376,7 @@ const average = z.strictObject({ total: count, perTask: measurement.nullable() }
 const coreTrend = z.strictObject({
   withoutCorrection: fraction, withoutChoiceOrCorrection: fraction,
   firstTokensPerTask: fraction, laterTokensPerTask: fraction, tokensPerTask: fraction,
+  aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction,
 });
 /** Core measurements all use the same first-accepted task cohort. Child work belongs to its analysis unit. */
 const coreTotals = z.strictObject({
@@ -377,7 +388,7 @@ const coreTotals = z.strictObject({
   time: z.strictObject({ aiMs: average, thisTaskWaitMs: average, awayWaitMs: count, otherTasksWaitMs: count }),
 });
 export const analysisTasksCoreViewSchema = z.strictObject({
-  head: analysisHeadSchema, counts: pair(coreTotals),
+  head: analysisHeadSchema, counts: pair(coreTotals), activeWork: z.array(analysisWorkSchema),
   daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
 });
 export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
@@ -803,7 +814,7 @@ export const analysisUsageOperationsViewSchema = z.strictObject({
 export type AnalysisUsageOperationsView = z.infer<typeof analysisUsageOperationsViewSchema>;
 
 const dimensionRow = z.strictObject({
-  key: z.string(), label: z.string(), accepted: count, withoutCorrection: count, withoutCorrectionRate: share,
+  key: z.string(), label: z.string(), status: z.enum(["noRun", "unrecorded"]).optional(), accepted: count, withoutCorrection: count, withoutCorrectionRate: share,
   launches: count, failed: count, failureRate: share, measured: count, measurementRate: share, tokens: count,
 });
 export const analysisUsageDimensionsViewSchema = z.strictObject({
@@ -857,14 +868,20 @@ const drillSendBack = z.strictObject({
   task: taskIdSchema, event: z.string(), at: turnInstant,
 });
 const drillHead = { head: analysisHeadSchema, source: analysisDrillSource, ...viewPage };
+const drillLaunch = drillRun.omit({ cause: true, followUp: true });
+const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, title: z.string(),
+  from: turnInstant, launches: count, tokens: count.nullable(), runMs: count });
+
 export const analysisDrilldownViewSchema = z.discriminatedUnion('tab', [
-  z.strictObject({ ...drillHead, tab: z.literal('tasks'), rows: z.array(drillTask) }),
+  z.strictObject({ ...drillHead, tab: z.literal('tasks'), rows: z.array(drillTask), matches: count.optional() }),
   z.strictObject({ ...drillHead, tab: z.literal('subjects'), rows: z.array(checkSubject), withoutSubject: count,
     outcomes: z.strictObject({ revisedOk: count, sameVersionOk: count, noMatchingOk: count }),
     deliverables: count, withEvidence: count }),
   z.strictObject({ ...drillHead, tab: z.literal('history'), rows: z.array(checkVerdict) }),
   z.strictObject({ ...drillHead, tab: z.literal('sendBacks'), rows: z.array(drillSendBack) }),
   z.strictObject({ ...drillHead, tab: z.literal('deliverables'), rows: z.array(drillDeliverable) }),
+  z.strictObject({ ...drillHead, tab: z.literal('launches'), rows: z.array(drillLaunch) }),
+  z.strictObject({ ...drillHead, tab: z.literal('turns'), rows: z.array(drillTurn) }),
   z.strictObject({ ...drillHead, tab: z.literal('runs'), rows: z.array(drillRun),
     retries: z.strictObject({ attempts: count, succeeded: count, successRate: share }) }),
 ]);

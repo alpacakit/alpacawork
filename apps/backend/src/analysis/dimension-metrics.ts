@@ -1,7 +1,7 @@
 import { runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
 import { perAcceptedTask, type AnalysisDimensionBy, type AnalysisHead, type AnalysisUsageDimensionsView,
   type AnalysisUsageInput } from '@alpacawork/contract/analysis';
-import { acceptanceOf } from './core-metrics.js';
+import { acceptanceOf, withoutCorrection } from './core-metrics.js';
 import { accumulatorAt } from './daily-metrics.js';
 import type { AcceptedUnit } from './accepted-selection.js';
 import type { FactLaunch } from './facts.js';
@@ -9,8 +9,8 @@ import { pageBytes, pageOf } from './paging.js';
 import type { Slices } from './slices.js';
 import { usageIdentity, usageGroup } from './usage-axes.js';
 
-type DimensionKey = { key: string; label: string };
-const noRun = { key: 'run:none', label: 'No recorded launch' };
+type DimensionKey = Pick<AnalysisUsageDimensionsView["rows"][number], "key" | "label" | "status">;
+const noRun: DimensionKey = { key: 'run:none', label: 'No recorded launch', status: 'noRun' };
 type AxisKeys = (run: FactLaunch, axis: AnalysisDimensionBy) => readonly DimensionKey[];
 
 export function dominantModel(runs: readonly FactLaunch[], models: ReadonlyMap<string, string>, at: number) {
@@ -26,8 +26,10 @@ export function dominantModel(runs: readonly FactLaunch[], models: ReadonlyMap<s
     b.output - a.output || a.model.localeCompare(b.model, 'en'))[0];
 }
 
-function acceptedKeys(by: AnalysisDimensionBy, runs: readonly FactLaunch[], at: number,
+export function acceptedDimensionKeys(by: AnalysisDimensionBy, { unit, at }: AcceptedUnit,
   models: ReadonlyMap<string, string>, keysOf: AxisKeys): readonly DimensionKey[] {
+  const from = Date.parse(unit.outcome.requestedAt);
+  const runs = unit.launches.filter(run => run.started >= from && run.started <= at);
   if (by === 'model' || by === 'agent' || by === 'effort') {
     const dominant = dominantModel(runs, models, at);
     if (!dominant) return [noRun];
@@ -50,7 +52,7 @@ export async function dimensionMetrics(head: AnalysisHead, input: AnalysisUsageI
   type Counts = Pick<AnalysisUsageDimensionsView['rows'][number], 'accepted' | 'withoutCorrection' | 'launches' | 'failed' | 'measured' | 'tokens'>;
   const groups = new Map<string, Counts & DimensionKey>();
   const groupOf = (key: DimensionKey) => accumulatorAt(groups, key.key,
-    () => ({ key: key.key, label: key.label, accepted: 0, withoutCorrection: 0, launches: 0, failed: 0, measured: 0, tokens: 0 }));
+    () => ({ key: key.key, label: key.label, status: key.status, accepted: 0, withoutCorrection: 0, launches: 0, failed: 0, measured: 0, tokens: 0 }));
   for (const { run } of launches) {
     const tokens = runUsageTokens(run);
     for (const key of keysOf(run, by)) {
@@ -64,15 +66,12 @@ export async function dimensionMetrics(head: AnalysisHead, input: AnalysisUsageI
     }
     if (slices.due) await slices.pause();
   }
-  for (const { unit, at } of accepted) {
-    const from = Date.parse(unit.outcome.requestedAt);
-    const runs = unit.launches.filter(run => run.started >= from && run.started <= at);
-    const category = acceptanceOf(unit);
-    const withoutCorrection = Number(category === 'withChoiceWithoutCorrection' || category === 'withoutChoiceOrCorrection');
-    for (const key of acceptedKeys(by, runs, at, models, keysOf)) {
+  for (const item of accepted) {
+    const clean = Number(withoutCorrection(acceptanceOf(item.unit)));
+    for (const key of acceptedDimensionKeys(by, item, models, keysOf)) {
       const group = groupOf(key);
       group.accepted++;
-      group.withoutCorrection += withoutCorrection;
+      group.withoutCorrection += clean;
     }
     if (slices.due) await slices.pause();
   }

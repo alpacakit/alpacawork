@@ -42,6 +42,10 @@ function readAcceptedReview({ log, outcome }: Unit) {
   return { submissions, events, sendBacks, afterAcceptance, firstBack, bucket };
 }
 
+export function sendBackFrequency(events: number) {
+  return events === 0 ? 'zero' : events === 1 ? 'one' : 'multiple';
+}
+
 const costs = new WeakMap<Unit, ReturnType<typeof readSendBackCost>>();
 
 /** Cost from the first explicit send-back up to the first acceptance. */

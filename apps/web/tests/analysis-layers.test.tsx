@@ -14,13 +14,13 @@ import { receiveFullIndex, recoverReads } from "../src/data/resources";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
-  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useAnalysisFreshness, useCheckDetail, useCoreLayer, useDrilldown,
-  useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView,
+  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useCheckDetail, useCoreLayer, useDrilldown,
+  useOperationsLayer, useProcessLayer, useReworkLayer,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import {
-  analysisSurfaces, analysisValues, belowLayer, readAnalysis, readAnalysisPage, type DrilldownSelection, type Span,
+  analysisSurfaces, analysisValues, belowLayer, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
 import { indexOf, screenData, tree } from "./fixtures";
 
@@ -57,7 +57,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
     sentBack: 0, withoutQuestionsOneSubmission: 1, withoutCorrectionRate: fraction, withoutChoiceOrCorrectionRate: fraction,
     tokens: { first: average, later: average, total: average },
     time: { aiMs: average, thisTaskWaitMs: average, awayWaitMs: 0, otherTasksWaitMs: 0 } }, previous: null },
-  daily: [],
+  activeWork: [], daily: [],
 });
 const reworkPayload = (period: string) => ({
   head: headOf(period),
@@ -452,28 +452,6 @@ test("a visible layer that failed recovers on the next revision", async () => {
   expect(stub.asks.filter(ask => ask.path.endsWith("/analysis/tasks") && ask.view === "core")).toHaveLength(2);
 });
 
-test("the two-tab compatibility hook still refreshes its active analysis reads on a revision", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true });
-  const stub = stubAnalysisFetch();
-  const data = screenData();
-  const { client, store } = setup(data);
-  function Legacy() {
-    useAnalysisFreshness();
-    const read = useTasksView(null, { period: "7d" }, "day", null);
-    return <output data-value="legacy">{read.data ? "ready" : "empty"}</output>;
-  }
-  const view = render(<Surface client={client} store={store} data={data}><Legacy /></Surface>);
-  await waitFor(() => expect(output(view, "legacy")).toBe("ready"));
-  const hits = () => stub.asks.filter(ask => ask.path.endsWith("/analysis/tasks") && ask.view === null).length;
-  expect(hits()).toBe(1);
-  const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
-  const nextData = { ...data, info: { ...data.info, rev: data.info.rev + 1 } };
-  act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
-  view.rerender(<Surface client={client} store={store} data={nextData}><Legacy /></Surface>);
-  await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
-  await waitFor(() => expect(hits()).toBe(2));
-});
-
 test("the previous value stays shown while another span is loading", async () => {
   vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
   const stub = stubAnalysisFetch();
@@ -540,9 +518,8 @@ test("the check history can open above its check detail and close first", () => 
   expect(readAnalysis(new URLSearchParams(analysisValues(place)))).toEqual(place);
   expect(analysisSurfaces(belowLayer(place, 1))).toEqual(["check:K42"]);
   expect(analysisSurfaces(belowLayer(place, 0))).toEqual([]);
-  expect(analysisSurfaces(readAnalysisPage(url))).toEqual([]);
   url.set("card", "7d");
-  expect(analysisSurfaces(readAnalysisPage(url))).toEqual(["card"]);
+  expect(analysisSurfaces(readAnalysis(url))).toEqual(["check:K42", expect.stringMatching(/^drill:/), "card"]);
 });
 
 test("drill-down links keep only the source's valid tab and filters", () => {
@@ -560,5 +537,5 @@ test("drill-down links keep only the source's valid tab and filters", () => {
   }).success).toBe(true);
   expect(new URLSearchParams(analysisValues({ ...place, drill: { ...place.drill!, check: "K42", tab: "history" } })).toString())
     .toBe("face=analysis&drill=runFailures&drillCause=model_limit&drillModel=opus&drillEffort=-");
-  expect(readAnalysis(new URLSearchParams("face=analysis&span=28d"))).toEqual({ look: "tasks", span: { period: "28d" }, list: null, card: null });
+  expect(readAnalysis(new URLSearchParams("face=analysis&span=28d"))).toEqual({ span: { period: "28d" }, list: null, card: null });
 });

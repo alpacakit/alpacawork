@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { resources } from "@/data/resources";
@@ -6,11 +5,11 @@ import { useWorkspaceInfo } from "@/data/queries";
 import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
   type DrilldownSelection, type Group, type ProcessTasksView, type ReworkTasksView,
   type TasksBreakdownView, type TasksView, type TurnsActivityView, type UsageBreakdownView, type UsageDimensionsView,
-  type UsageOperationsView, type UsageSeriesView, type UsageView, type WaitingTasksView } from "./contract";
-import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
+  type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
+import { filterQuery } from "./series";
 import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
-import { useAnalysisLayer, useAnalysisLiveReads, useLegacyAnalysisFreshness } from "./live";
+import { useAnalysisLayer, useAnalysisLiveReads } from "./live";
 
 export { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer };
 export { AnalysisLiveProvider, useAnalysisLayer } from "./live";
@@ -23,41 +22,7 @@ export { AnalysisLiveProvider, useAnalysisLayer } from "./live";
 const scope = (project: string | null, span: Span) => ({ project, ...spanQuery(span) });
 
 /**
- * Launches by model or by effort (`analysis usage --view breakdown`), for one span and one filter. `enabled`: false
- * while the usage look is not shown.
- */
-export function useUsageSeries(project: string | null, span: Span, bucket: Bucket, by: SeriesBy, filter: LaunchFilter | null, enabled = true) {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view: "breakdown", ...filterQuery(filter) }), enabled, select: seriesOf });
-}
-/** The same answer gives the same series, so what is drawn from it is drawn once. */
-const seriesMade = new WeakMap<object, UsageSeriesView>();
-function seriesOf(view: UsageBreakdownView): UsageSeriesView {
-  let made = seriesMade.get(view);
-  if (!made) {
-    const { by, filters, groups, series } = view.breakdown;
-    made = { head: view.head, by: by as SeriesBy, filters, total: (groups ?? []).reduce((sum, group) => sum + group.total, 0),
-      groups: (groups ?? []).map(group => ({ ...group, value: group.value ?? null })),
-      points: (series ?? []).flatMap(point => point ? [{ from: point.from, to: point.to, total: point.launches, counts: point.counts }] : []) };
-    seriesMade.set(view, made);
-  }
-  return made;
-}
-
-/**
- * The launches' answers read with the use's own, so the look as it first stands (coloured by model, not filtered) is
- * drawn once and nothing comes in above it later: by model over the whole record (the charts' bins, the colours and
- * the choices, which no filter moves) and over the span (the numbers on the left). Anything else the launches row is
- * asked for (by effort, a filter) it reads and waits for on its own (Launches.tsx), so it never holds up the look.
- */
-export function useLaunchReads(project: string | null, span: Span, bucket: Bucket, enabled: boolean) {
-  return [useUsageSeries(project, { period: "all" }, bucket, "model", null, enabled), useUsageSeries(project, span, bucket, "model", null, enabled)] as const;
-}
-
-/**
- * The face's two answers, each for one choice of days, step of time and breakdown, read as the list of tasks reads (kept
- * for offline, shown again at the next start until read anew: resources.analysisView). `enabled`: false while it is not
- * wanted yet (the other look, a breakdown not yet near the screen); what it last answered stays.
+ * The share card's task and usage totals, kept for offline reads by the analysis resources.
  */
 export function useTasksView(project: string | null, span: Span, bucket: Bucket, by: Group | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
@@ -71,9 +36,9 @@ export function useUsageView(project: string | null, span: Span, bucket: Bucket 
 
 /** The card starts these reads as soon as it opens, while its drawing code is still loading. */
 export function useCardReads(project: string | null, span: Span, card: CardSpan, bucket: Bucket) {
-  const face = answerOf(useTasksView(project, span, bucket, null));
-  // An all-time card ending in the past needs the record's first day. For a named period or a fixed-length card,
-  // both reads can start without it. Reuse the face's answer when the query is the same.
+  const root = useWorkspaceInfo(info => info.root);
+  const face = answerOf(useQuery(coreOptions(root, project, span)));
+  // A card ending in the past can use the first recorded day already held by the overview.
   const days = cardDays(card, face?.current ? face.data.head.firstDay : null);
   const tasks = useTasksView(project, days ?? span, bucket, null, days !== null);
   const usage = useUsageView(project, days ?? span, null, "model", days !== null, null);
@@ -81,8 +46,7 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
 }
 
 /**
- * One look's breakdown alone (`--view breakdown`), for a breakdown's own place: the numbers and charts above it are
- * already held, so they are not read again with it.
+ * A breakdown label for a task list filtered by axis and member.
  */
 export function useTasksBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
@@ -94,27 +58,10 @@ export function useUsageBreakdown(project: string | null, span: Span, bucket: Bu
   return useQuery({ ...resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view }), enabled });
 }
 
-/**
- * Whether a part of the face has come near the screen (within half a screen of it, in the scrolling `root`), so
- * what only it needs is read then and not before. Once near, it stays so. Where nothing can tell, it is near at once.
- */
-export function useNear(root: HTMLElement | null): [(node: HTMLElement | null) => void, boolean] {
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const [near, setNear] = useState(() => typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (near || !node || !root) return;
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) setNear(true); },
-      { root, rootMargin: "50% 0px" });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [near, node, root]);
-  return [setNode, near];
-}
-
 export function useUnitList(project: string | null, span: Span, list: ListPlace | null) {
   const root = useWorkspaceInfo(info => info.root);
   // A list opened from a chart's bin is for that bin's days; one opened from a number, for the span.
-  const days = list?.days ? { project, from: list.days.from, to: list.days.to } : scope(project, span);
+  const days = list?.days ? scope(project, list.days) : scope(project, span);
   const input = list ? { ...days, ...filterQuery(list.filter), set: list.set, value: list.value, by: list.group, key: list.member, limit: String(LIST_PAGE) } : {};
   return useInfiniteQuery({ ...resources.analysisList(root, input), enabled: !!list });
 }
@@ -122,26 +69,16 @@ export function useUnitList(project: string | null, span: Span, list: ListPlace 
 export const answerOf = <T,>(query: { data: T | undefined; isPlaceholderData: boolean }): Answer<T> | null =>
   query.data === undefined ? null : { data: query.data, current: !query.isPlaceholderData };
 
-/** Temporary compatibility for the two-tab screen: the live controller refreshes its active reads in one place. */
-export function useAnalysisFreshness() {
-  useLegacyAnalysisFreshness();
-}
-
-/**
- * When what Runs ran under changed (`analysis changes`) over the face's span, read with the face.
- */
-export function useChanges(project: string | null, span: Span) {
-  const root = useWorkspaceInfo(info => info.root);
-  return useQuery(resources.analysisChanges(root, { ...scope(project, span), limit: "100" }));
-}
-
 /**
  * Layer 1 (read on first display): the core accepted-task metrics and the conditions changes.
  * The returned `ref` belongs on the layer's viewport wrapper; `near` gates its reads.
  */
+const coreOptions = (root: string, project: string | null, span: Span) =>
+  resources.analysisView<CoreTasksView>(root, "tasks", { ...scope(project, span), view: "core" });
+
 export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const taskOptions = resources.analysisView<CoreTasksView>(root, "tasks", { ...scope(project, span), view: "core" });
+  const taskOptions = coreOptions(root, project, span);
   const changeOptions = resources.analysisChanges(root, { ...scope(project, span), limit: "100" });
   const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, changeOptions.queryKey]);
   const tasks = useQuery({ ...taskOptions, enabled: layer.near });
@@ -192,10 +129,12 @@ export function useCheckDetail(project: string | null, span: Span, check: string
 
 /** The query parameters of a drill-down selection, normalized to its source. */
 export function drilldownQuery(selection: DrilldownSelection): Record<string, string | null> {
-  const { source, tab, task, check, metric, cause, model, effort, subjectMissing } = normalizeDrill(selection);
+  const { source, tab, task, check, metric, cause, model, effort, subjectMissing, facet, by, key, decisionBy, decisionCode, decisionCause, decisionAspect } = normalizeDrill(selection);
   return {
     set: analysisDrillSources[source].set,
     source, tab, task, check, metric, cause,
+    facet: facet ?? null, by: by ?? null, key: key ?? null,
+    decisionBy: decisionBy ?? null, decisionCode: decisionCode ?? null, decisionCause: decisionCause ?? null, decisionAspect: decisionAspect ?? null,
     ...filterQuery({ model, effort }),
     subjectMissing: subjectMissing ? "true" : null,
     limit: selection.limit === undefined ? null : String(selection.limit),
@@ -205,7 +144,7 @@ export function drilldownQuery(selection: DrilldownSelection): Record<string, st
 /** On-demand common drill-down (`analysis list --view drilldown`): read only while its panel is open. */
 export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, span), ...drilldownQuery(selection) } : {});
+  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, selection.days ?? span), ...drilldownQuery(selection) } : {});
   useAnalysisLiveReads("drilldown", !!selection, selection ? [options.queryKey] : []);
   return useInfiniteQuery({ ...options, enabled: !!selection });
 }

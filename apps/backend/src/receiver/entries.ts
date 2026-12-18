@@ -382,9 +382,11 @@ const implementations = {
   ...deliverableCommands,
   'analysis/tasks': { run: (root, input, context) => {
     const analysis = context.analysis!, caller = requireCaller(context);
+    const readWork: Parameters<typeof analysis.tasks>[2] = (allows, slices) =>
+      answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices));
     switch (input.view) {
       case 'breakdown': return analysis.tasksBreakdown(input, caller);
-      case 'core': return analysis.tasksCore(input, caller);
+      case 'core': return analysis.tasksCore(input, caller, readWork);
       case 'rework': return analysis.tasksRework(input, caller);
       case 'process': return analysis.tasksProcess(input, caller);
       case 'waiting': return analysis.tasksWaiting(input, caller);
@@ -392,8 +394,7 @@ const implementations = {
         const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
         return answerOnFrame(context, frame => analysis.tasksCheck(frame, input, caller, readScope));
       }
-      default: return analysis.tasks(input, caller, (allows, slices) =>
-        answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices)));
+      default: return analysis.tasks(input, caller, readWork);
     }
   } },
   'analysis/usage': { run: (_root, input, context) => {
@@ -402,8 +403,15 @@ const implementations = {
     if (input.view === 'dimensions') return analysis.usageDimensions(input, caller);
     return isBreakdownView(input.view) ? analysis.usageBreakdown(input, caller) : analysis.usage(input, caller);
   } },
-  'analysis/list': { run: (_root, input, context) => input.view === 'drilldown' ? context.analysis!.drilldown(input, requireCaller(context))
-    : context.analysis!.list(input, requireCaller(context)) },
+  'analysis/list': { run: (root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    if (input.view !== 'drilldown') return analysis.list(input, caller);
+    if (input.source === 'turnActivity') {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, readScope));
+    }
+    return analysis.drilldown(input, caller);
+  } },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
     run: (root, input, context) => {

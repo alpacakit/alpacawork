@@ -3,9 +3,9 @@ import { SearchField } from "../src/features/chrome/SearchField";
 import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place";
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
-import { ChartHead, PointerTip, Rule, RuleCard, Rules } from "../src/features/analysis/parts";
+import { PointerTip } from "../src/features/analysis/parts";
 import { BarChart, ChartChanges, ChartGroup, changesByBin, lineDots, linePaths, Parts, Row, type Changes } from "../src/features/analysis/rows";
-import { changesFor } from "../src/features/analysis/TasksLook";
+import { changesFor } from "../src/features/analysis/changes";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TodayMarks } from "../src/features/analysis/TodayMarks";
@@ -223,14 +223,14 @@ test("the last thing done says the day: a day the pointer left waiting gives way
   const surface = document.createElement("button");
   let chain: Element[] = [];
   const open = () => {
-    useViewStore.setState({ analysis: { look: "usage", span: { period: "7d" }, list, card: null } });
+    useViewStore.setState({ analysis: { span: { period: "7d" }, list, card: null } });
     chain = openerChain(document.activeElement);
     document.body.append(surface); surface.focus();
   };
   const closeList = () => {
     const inside = document.activeElement === surface;
     surface.remove();
-    act(() => { useViewStore.setState({ analysis: { look: "usage", span: { period: "7d" }, list: null, card: null } }); });
+    act(() => { useViewStore.setState({ analysis: { span: { period: "7d" }, list: null, card: null } }); });
     if (inside) giveFocusBack(chain);
     act(() => { dispatchEvent(new PopStateEvent("popstate")); vi.advanceTimersByTime(50); });
   };
@@ -314,18 +314,6 @@ test("a day left waiting and dropped by another span leaves none of its listener
   for (const kind of ["keydown", "focusin", "wheel"]) expect(live.get(kind)?.size ?? 0).toBe(0);
   add.mockRestore(); remove.mockRestore();
   view.unmount();
-});
-
-test("how the numbers are counted is always open under the breakdown, and the way to it at the charts' head takes the focus there", () => {
-  const page = render(<><ChartHead /><p>charts</p>
-    <Rules><RuleCard><Rule name="手直しなし">受け入れたタスクのうち</Rule></RuleCard><RuleCard><Rule name="全期間">記録の最初の日から</Rule></RuleCard></Rules></>);
-  // Nothing opens or closes: the rules are read as they stand, a section named by its heading, cards of names and what each counts.
-  const region = page.getByRole("region", { name: "集計基準" });
-  expect(region.querySelectorAll("dl")).toHaveLength(2);
-  expect([...region.querySelectorAll("dt")].map(name => name.textContent)).toEqual(["手直しなし", "全期間"]);
-  expect(page.container.querySelector("[aria-expanded]")).toBeNull();
-  fireEvent.click(page.getByRole("link", { name: "集計基準" }));
-  expect(document.activeElement).toBe(page.getByRole("heading", { name: "集計基準" }));
 });
 
 test("a list's next page stands as rows while it is read, and one that could not be read says so and is asked again", async () => {
@@ -430,25 +418,26 @@ test("only the changes of the project and days the charts show are drawn on them
   expect(changesFor({ data: answer(month), isError: false }, month, true)).toEqual([change]);
 });
 
-test("loading the analysis face waits, shows a coarse placeholder without per-bar charts, and avoids secondary analysis reads", async () => {
+test("the initial placeholder reserves space before it fades in and only the overview reads start", async () => {
   vi.useFakeTimers();
   const asked: string[] = [];
   vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
     asked.push(String(input));
     return new Promise<Response>(() => {});
   });
-  for (const [look, shape] of [["tasks", "analysisTasks"], ["usage", "analysisUsage"]] as const) {
-    const view = render(<TestWorkspace data={screenData()}>
-      <AnalysisView place={analysisHome(look, { period: "7d" })} mode="embedded" />
-    </TestWorkspace>);
-    expect(view.container.querySelector(`[data-skeleton="${shape}"]`)).toBeNull();
-    await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
-    const skeleton = view.container.querySelector(`[data-skeleton="${shape}"]`);
-    expect(skeleton).not.toBeNull();
-    expect(skeleton?.querySelector("[data-chart-row], [data-bin]")).toBeNull();
-    view.unmount();
-  }
-  expect(asked.filter(url => url.includes("analysis/changes"))).toEqual([]);
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const view = render(<TestWorkspace data={screenData()}>
+    <AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" />
+  </TestWorkspace>);
+  const section = view.container.querySelector('[data-analysis-section="core"]')!;
+  const skeleton = section.querySelector<HTMLElement>('[data-skeleton="analysisOverview"]');
+  expect(skeleton).not.toBeNull();
+  expect(skeleton?.style.getPropertyValue("--placeholder-at")).toBe(`${PLACEHOLDER_WAIT_MS}ms`);
+  expect(skeleton?.querySelector("[data-chart-row], [data-bin]")).toBeNull();
+  await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
+  expect(asked.some(url => url.includes("view=core"))).toBe(true);
+  expect(asked.filter(url => url.includes("/analysis/") && !url.includes("view=core") && !url.includes("/analysis/changes"))).toEqual([]);
+  view.unmount();
 });
 
 test("the pointed day's band follows the pointer at once, even while the legend's day waits, and no chart's bars are drawn again for it", () => {

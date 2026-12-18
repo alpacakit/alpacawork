@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
 import { instant, spanLabel } from "./format";
 import { listHeading, listMeasure, showsDays, waitingListTime } from "./lists";
-import { ReadPart, rowName, Square, useChoices } from "./parts";
+import { ReadPart, rowName, Square } from "./parts";
 import type { ListRow } from "./contract";
 import type { AnalysisPlace, ListPlace, Span } from "./place";
 
+export { CheckPane } from "./CheckPane";
+export { DrillPane } from "./DrillPane";
 export { CardPane } from "./ShareCard";
 
 /** A task's outcome: its colour and its word. */
@@ -85,10 +87,9 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
  * (already read); for a chart's bin, that bin's days, where the row may be one the span does not hold.
  */
 function useRowOf(project: string | null, span: Span, list: ListPlace) {
-  const bucket = useChoices(state => state.bucket);
   const group = list.group ?? "model", row = list.group !== null && list.member !== null;
   const used = list.set === "used", days = list.days ?? span;
-  const tasks = useTasksBreakdown(project, days, bucket, group, row && !used), usage = useUsageBreakdown(project, days, bucket, group, row && used);
+  const tasks = useTasksBreakdown(project, days, "day", group, row && !used), usage = useUsageBreakdown(project, days, "day", group, row && used);
   const rows: (Parameters<typeof rowName>[0] & { key: string })[] = (used ? usage : tasks).data?.breakdown.rows ?? [];
   return row ? rows.find(each => each.key === list.member) ?? null : null;
 }

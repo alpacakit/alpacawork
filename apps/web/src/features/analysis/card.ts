@@ -39,7 +39,7 @@ export const CARD_DEFAULT: CardChoice = { hero: "tokens", numbers: ["share", "ru
  * its way, an answer for what was asked before standing in for it included, so a card is never drawn from another
  * project's or other days' numbers.
  */
-export function cardFacts(record: Answer<TasksView> | null, tasksAnswer: Answer<TasksView> | null,
+export function cardFacts(record: Answer<Pick<TasksView, "head">> | null, tasksAnswer: Answer<TasksView> | null,
   usageAnswer: Answer<UsageView> | null): CardFacts | null | undefined {
   if (record?.current && record.data.head.firstDay === null) return null;
   if (!tasksAnswer?.current) return undefined;

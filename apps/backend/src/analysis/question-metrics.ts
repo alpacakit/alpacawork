@@ -23,6 +23,19 @@ export function* questionResults({ asked, outcome }: Unit): IterableIterator<Que
   }
 }
 
+export const hasAnswer = (kind: QuestionResult['kind']) => kind === 'normal' || kind === 'corrected';
+
+function recommendationOf(item: NonNullable<UserQuestion['parts']>['items'][number]) {
+  if (item.kind === 'choice') return item.recommended ? 'matched' : 'different';
+  return item.kind === 'other' ? 'different' : 'unidentified';
+}
+
+export function* recommendationsOf({ parts, recommends }: UserQuestion) {
+  for (const item of parts?.items ?? []) {
+    if (recommends[item.n - 1]) yield recommendationOf(item);
+  }
+}
+
 /** Count recommendations only for recorded answer items. Unmatched and stop answers remain unidentified. */
 export class AnswerItemSum {
   private readonly items: AnalysisAcceptedTotals['answerItems'] = {
@@ -37,8 +50,9 @@ export class AnswerItemSum {
       this.items[item.kind]++;
       if (!recommends[item.n - 1]) continue;
       this.items.recommendable++;
-      if (item.kind === 'choice' || item.kind === 'other') this.identified++;
-      if (item.kind === 'choice' && item.recommended) this.items.recommended++;
+      const result = recommendationOf(item);
+      if (result !== 'unidentified') this.identified++;
+      if (result === 'matched') this.items.recommended++;
     }
   }
 

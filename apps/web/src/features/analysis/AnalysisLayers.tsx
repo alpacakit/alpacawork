@@ -16,7 +16,7 @@ import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
 import { listTitle } from "./lists";
-import { PointerTip, useChoices } from "./parts";
+import { PointerTip } from "./parts";
 import { analysisSurfaces, type AnalysisPlace } from "./place";
 
 const closeLayers = () => closeAnalysisLayer(0);
@@ -29,8 +29,7 @@ export const loadAnalysisLayers = (again?: string) => layersModule.load(again);
 function CardLayer({ place, project, part, waitFrom }: {
   place: AnalysisPlace; project: string | null; part: LayersPart | undefined; waitFrom: number;
 }) {
-  const bucket = useChoices(state => state.bucket);
-  const reads = useCardReads(project, place.span, place.card!, bucket);
+  const reads = useCardReads(project, place.span, place.card!, "day");
   return part ? <part.CardPane place={place} reads={reads} waitFrom={waitFrom} />
     : <CardPreview><CardSkeleton waitFrom={waitFrom} /></CardPreview>;
 }
@@ -47,7 +46,8 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   const { t } = useTranslation("analysis");
   const narrow = mode === "sheet";
   const embedded = mode === "embedded";
-  const cardOpen = !!place.card;
+  const top = place.card ? "card" : place.drill ? "drill" : place.check ? "check" : "list";
+  const cardOpen = top === "card";
   const phoneCard = narrow && cardOpen;
   const dockedInStage = embedded && !windowOverlay;
   const overlayInStage = embedded && windowOverlay;
@@ -55,15 +55,22 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   const surface = useRef<HTMLElement | null>(null);
   const [surfaceBox, setSurfaceBox] = useState<HTMLElement | null>(null);
   const setSurface = useCallback((node: HTMLElement | null) => { surface.current = node; setSurfaceBox(node); }, []);
-  const cardScroll = useRef<{ node: HTMLDivElement | null; top: number }>({ node: null, top: 0 });
-  const setCardScroll = useCallback((node: HTMLDivElement | null) => {
-    // Rotation can switch the frame while the card is open. Keep the person's place in the card.
-    const saved = cardScroll.current;
-    if (node) node.scrollTop = saved.top;
-    else if (saved.node) saved.top = saved.node.scrollTop;
-    saved.node = node;
-  }, []);
-  const depth = analysisSurfaces(place).length;
+  const surfaces = analysisSurfaces(place);
+  const depth = surfaces.length;
+  const scrollKey = surfaces.at(-1);
+  const positions = useRef(new Map<string, number>());
+  const scrollNode = useRef<HTMLDivElement | null>(null);
+  const setLayerScroll = useCallback((node: HTMLDivElement | null) => {
+    if (!scrollKey) return;
+    if (node) node.scrollTop = positions.current.get(scrollKey) ?? 0;
+    else if (scrollNode.current) positions.current.set(scrollKey, scrollNode.current.scrollTop);
+    scrollNode.current = node;
+  }, [scrollKey]);
+  useLayoutEffect(() => {
+    for (const key of positions.current.keys()) {
+      if (!surfaces.includes(key)) positions.current.delete(key);
+    }
+  }, [surfaces]);
   const open = depth > 0;
   const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
@@ -83,7 +90,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     const first = !shown.current;
     shown.current = rendered;
     if (rendered && (first || !dockedInStage)) surface.current?.querySelector<HTMLElement>("[data-layer-focus]")?.focus({ preventScroll: true });
-  }, [place.list, place.card, phoneCard, rendered, dockedInStage]);
+  }, [top, rendered, dockedInStage]);
   // As every window does: what had the focus when the first layer opened gets it back when the last one closes (a
   // chart and its legend give it back to themselves, ChartGroup).
   const opener = useRef<Element[]>([]);
@@ -93,9 +100,9 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     opener.current = [];
     giveFocusBack(chain);
   }, [open]);
-  useLayoutEffect(() => { if (!cardOpen) cardScroll.current.top = 0; }, [cardOpen]);
   if (!open) return null;
-  const label = place.card ? t("card.make") : place.list ? listTitle(place.list) : "";
+  const label = place.card ? t("card.make") : place.drill ? t(`overview.source.${place.drill.source}`)
+    : place.check ? t("overview.checkDetail") : place.list ? listTitle(place.list) : "";
   const contents = <>
       <div className={cn("flex min-h-12 items-center gap-2 pt-3.5 pe-3 pb-1.5 ps-6", narrow && "pt-4.5 pe-2 ps-4")}>
         <span className="me-auto" />
@@ -104,7 +111,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
       </div>
       {/* The card keeps the scrollbar's room from the start, so the picture standing in place while its controls load
           keeps its width when they arrive taller than the window and bring the bar. */}
-      <div ref={cardOpen ? setCardScroll : undefined} data-analysis-layer
+      <div key={top} ref={setLayerScroll} data-analysis-layer={top}
         className={cn("min-h-0 flex-1 overflow-auto px-6 narrow:px-4", cardOpen && "[scrollbar-gutter:stable]")}>
         <LayerBody place={place} project={project} days={days} content={content} />
       </div>
@@ -121,7 +128,8 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
       : <aside ref={setSurface} role="dialog" data-analysis-panel={embedded ? mode : undefined} data-window={embedded ? "" : undefined} aria-label={label}
           onKeyDown={overlayInStage ? keepFocusInside : undefined}
           className={embedded ? "flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-lit"
-            : "fixed inset-x-0 top-[18%] bottom-0 z-(--layer-reader) flex animate-sheet flex-col rounded-t-pane border-hairline border-lit-line bg-lit shadow-float before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line"}>
+            : cn("fixed inset-x-0 bottom-0 z-(--layer-reader) flex animate-sheet flex-col border-hairline border-lit-line bg-lit shadow-float",
+              top === "list" ? "top-[18%] rounded-t-pane before:absolute before:top-1.5 before:left-1/2 before:-ms-4.5 before:h-1 before:w-9 before:rounded-xs before:bg-lit-line" : "top-0")}>
           {contents}
         </aside>}
   </div>;
@@ -138,5 +146,7 @@ function LayerBody({ place, project, days, content: { mod: part, failure, retry,
   if (failure !== undefined) return <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
   if (place.card) return <CardLayer place={place} project={project} part={part} waitFrom={waitFrom} />;
   if (!part) return <RegionSkeleton shape="analysisList" waitFrom={waitFrom} />;
+  if (place.drill) return <part.DrillPane place={place} project={project} />;
+  if (place.check) return <part.CheckPane key={place.check} place={place} project={project} />;
   return place.list && <part.ListPane key={JSON.stringify(place.list)} place={place} project={project} days={days} />;
 }

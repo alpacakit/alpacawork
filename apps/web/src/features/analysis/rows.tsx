@@ -1,3 +1,4 @@
+import type { DrilldownSelection } from "./place";
 import type { LaunchFilter } from "./series";
 import { isTokenUnit } from "@/domain/tokens";
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
@@ -5,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { subscribeStep } from "@/state/history-step";
-import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, unitOf, spanLabel, ticks, weekday } from "./format";
+import { daysBetween, dayLabel, splitFigure, monthLabel, numberText, spanLabel, ticks, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
 import { OpenMark, tipAround } from "./parts";
@@ -223,7 +224,6 @@ export function legendRoom(say: RowSay, names: string[]): { day: string; say: Om
 }
 
 /** A row's name, in the small grey type of every name. */
-export const RowName = ({ children }: { children: ReactNode }) => <div className="text-xs text-muted">{children}</div>;
 
 /* ── one group of charts on the same days: what is pointed at, and the window that says it ── */
 /**
@@ -240,7 +240,7 @@ export type RowSay = {
   list?: (bin: Bin, at: number) => DayList | null;
 };
 /** The tasks behind a row on one bin: its list, for the bin's days (`from`–`to`). */
-export type DayList = { set: ListSet; value: ListValue | null; group?: Group | null; member?: string | null; from: string; to: string; filter?: LaunchFilter | null };
+export type DayList = { drill: DrilldownSelection; from: string; to: string } | { set: ListSet; value: ListValue | null; group?: Group | null; member?: string | null; from: string; to: string; filter?: LaunchFilter | null };
 type Box = { left: number; right: number; top: number; bottom: number };
 /** The day pointed at, its row, and (under a finger) the box of the bin pressed, the window's place. */
 type Pointed = { at: number; row: number; box: Box | null };
@@ -377,7 +377,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     opener.current = { at, row, part: ours && part !== undefined ? Number(part) : ours && list ? "list" : null, box: now.current?.box ?? null };
     if (!narrow) chartOf(row)?.focus({ preventScroll: true });
   };
-  const layerOpen = useViewStore(state => !!state.analysis?.list);
+  const layerOpen = useViewStore(state => !!(state.analysis?.list || state.analysis?.drill));
   useLayoutEffect(() => {
     const back = opener.current;
     if (layerOpen || !back) return;
@@ -398,7 +398,8 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     refocus.current = null;
     const within = narrow ? "[data-day-window]" : `[data-row="${back.row}"] [data-day-legend]`;
     const target = back.part === "list" ? "[data-window-list]" : `[data-part-index="${back.part}"]`;
-    document.querySelector<HTMLElement>(`${within} ${target}`)?.focus({ preventScroll: true });
+    const host = narrow ? document : self.current;
+    host?.querySelector<HTMLElement>(`${within} ${target}`)?.focus({ preventScroll: true });
   }, [pointed]);
   const listOf = (at: number, row: number) => rows[row]?.list?.(bins[at]!, at) ?? null;
   // A part of a stacked bar opens that part's tasks of the day; elsewhere the column opens the row's.
@@ -410,7 +411,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
   const shown = pointed && bins[pointed.at] && rows[pointed.row] ? pointed : null;
   const now = useRef(shown);
   now.current = shown;
-  const listDays = useViewStore(state => state.analysis?.list?.days ?? null);
+  const listDays = useViewStore(state => state.analysis?.drill?.days ?? state.analysis?.list?.days ?? null);
   const chosen = listDays ? bins.findIndex(bin => bin.from === listDays.from && bin.to === listDays.to) : -1;
   // The days' names, made when the days change (not as a day is chosen).
   const { i18n } = useTranslation();
@@ -705,20 +706,6 @@ const lastLit = (bins: Bin[], span: Days) => { for (let at = bins.length - 1; at
 const lit = (bin: Bin, span: Days) => bin.from <= span.to && bin.to >= span.from;
 /** The chosen span is banded only where the chart also draws days outside it: a band over every day says nothing. */
 const banded = (bins: Bin[], span: Days) => bins.some(bin => !lit(bin, span));
-/**
- * The largest amount a chart's scale is set by: the bins within the chosen span only, so a large day outside it does
- * not flatten the days the span is about (one over the top is cut there, and marked so).
- */
-export const spanMost = (bins: Bin[], span: Days, amount: (at: number) => number) =>
-  Math.max(0, ...bins.map((bin, at) => lit(bin, span) ? amount(at) : 0));
-/**
- * The days a chart's bins stand on, as a key: the charts are drawn anew, and their bars grow, when the days they show
- * change (another step of time or record has come), not when one is chosen and its numbers are still on their way.
- */
-export const binsKey = (bins: Bin[]) => `${bins.length}:${bins[0]?.from ?? ""}:${bins.at(-1)?.to ?? ""}`;
-/** The bins within the chosen span, by number. */
-export const inSpanOf = (bins: Bin[], span: Days) => (at: number) => !!bins[at] && lit(bins[at]!, span);
-
 /** The frame every chart is drawn in: its height, the bars' mark over its top left, the line's over its top right. */
 function Frame({ row, scale, lines, height, children }: { row: number; scale: Scale; lines: Overlay[]; height: string; children: ReactNode }) {
   const group = useGroup();
@@ -735,12 +722,14 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
       else if (event.key === "Escape" && pointed) { event.preventDefault(); group.point(null); }
     },
   };
-  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs pt-4 outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink narrow:pt-4.5">
-    <div className={cn("relative", height)}>
-      <span aria-hidden className="absolute bottom-full start-0 text-xs whitespace-nowrap text-soft">{scale.label}</span>
-      {lines.length > 0 && <span aria-hidden className="absolute end-0 bottom-full flex items-baseline gap-3 text-xs whitespace-nowrap text-soft">
+  return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink">
+    <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
+      <span className="whitespace-nowrap">{scale.label}</span>
+      {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3 narrow:hidden">
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
+    </div>
+    <div className={cn("relative", height)}>
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-rule" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-rule" />
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
@@ -1003,30 +992,6 @@ export function linePaths(lines: ReturnType<typeof lineDots>["lines"], inSpan: (
     }
   }
   return { withinD, outsideD };
-}
-
-/**
- * The top of a per-task line's scale: round, and the larger of the largest value within the chosen span (`inSpan`) and
- * the 90th percentile of every bin shown resting on ten tasks or more, so the line keeps its course outside the span
- * too; only a value over that is cut at the top, and marked so. The span's largest counts its bins on ten tasks or more
- * (one task's large value must not flatten every other day), or every bin of the span when none is.
- */
-export function lineTop(values: (number | null)[], steady: (at: number) => boolean, inSpan: (at: number) => boolean = () => true): number {
-  const has = (at: number) => values[at] !== null && values[at] !== undefined;
-  const pick = (keep: (at: number) => boolean) => values.filter((_, at) => has(at) && keep(at)) as number[];
-  const spanSteady = pick(at => inSpan(at) && steady(at));
-  const span = spanSteady.length ? spanSteady : pick(inSpan);
-  const shown = pick(steady).sort((a, b) => a - b);
-  const p90 = shown.length ? shown[Math.ceil(shown.length * 0.9) - 1]! : 0;
-  const marks = ticks(Math.max(0, p90, ...span), 1, false);
-  return marks[marks.length - 1] || 1;
-}
-
-/** A line scale's top as written over the chart's right: with as many places as it needs (0.25 stays 0.25). */
-export function useLineLabel() {
-  const { t } = useTranslation("analysis");
-  return (kind: "hours" | "times" | "tasks" | "questions" | "tokens", top: number) => kind === "hours" || kind === "tokens" ? format(kind, top)
-    : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 }
 
 type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };

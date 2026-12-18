@@ -1,41 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useTranslation } from "react-i18next";
-import { create } from "zustand";
-import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { ANALYSIS_CHART_HEAD } from "@/components/ui/skeleton";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
 import { Icon } from "@/components/ui/icon";
-import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { TextMark } from "@/components/ui/text-mark";
 import { subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { comparison, parts, type Kind } from "./format";
 import type { AnalysisModel } from "@alpacawork/contract/analysis";
-import type { Bucket } from "./contract";
-import { NO_FILTER, type LaunchFilter, type SeriesBy } from "./series";
 import { Shown } from "./today";
-
-/**
- * How the analysis is drawn, kept while the page stands (not in the URL: Back does not undo them): the step of time
- * on the charts, how each look is broken down, which value the use chart draws, whether a table shows every row and
- */
-export type TaskGroup = "model" | "agent" | "project";
-export type UsageGroup = "model" | "agent" | "skill" | "tool" | "mcp";
-/** What the calls row of the use counts. */
-export type CallsBy = "skill" | "tool" | "mcp";
-/**
- * `launchBy`, `launchFilter`: what the launches chart is coloured by, and the model and effort it is filtered to.
- * `callsBy`: whether the calls row counts skills, tools or MCP.
- */
-type Choices = { bucket: Bucket; taskGroup: TaskGroup; usageGroup: UsageGroup; all: boolean; launchBy: SeriesBy; launchFilter: LaunchFilter; callsBy: CallsBy };
-export const useChoices = create<Choices & { choose: (next: Partial<Choices>) => void }>((set) => ({
-  bucket: "day", taskGroup: "model", usageGroup: "model", all: false, launchBy: "model", launchFilter: NO_FILTER, callsBy: "skill",
-  choose: (next) => set(next),
-}));
-
 
 /**
  * A model as the analysis names it: its name as it is, then the effort it ran at, small and faint as a unit is, with
@@ -103,84 +78,6 @@ export function Compare({ kind, value, previous, length, better }: { kind: Kind;
 export const gapTone = (value: number, previous: number, better?: "up" | "down") =>
   !better || value === previous ? "text-muted" : (value > previous) === (better === "up") ? "text-done" : "text-turn";
 
-/** A number: its name, the value, and the span before on one line. */
-export function Num({ label, square, kind, value, previous, length, onOpen, beside, after, className = "w-43 narrow:w-auto" }: {
-  label: string; square?: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void; beside?: ReactNode; after?: ReactNode; className?: string;
-}) {
-  return <div className={cn("min-w-0", className)}>
-    <div className="mb-1 flex items-baseline text-base whitespace-nowrap text-muted">{square && <TextMark><Square className={square} /></TextMark>}{label}</div>
-    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />{beside}
-    {value !== null && <Compare kind={kind} value={value} previous={previous} length={length} />}
-    {after}
-  </div>;
-}
-
-/**
- * The head of a look's charts: on the left the way down to how the numbers are counted (the cards under the breakdown,
- * `Rules`), on the right the step of time of every chart, over the charts it steps.
- */
-export function ChartHead() {
-  const { t } = useTranslation("analysis");
-  const { bucket } = useChoices();
-  return <div className={ANALYSIS_CHART_HEAD}>
-    {/* A way to a place on the page, not a way into tasks (no ›): pressed, the rules come into view and take the focus. */}
-    <a href={`#${RULES}`} onClick={event => { event.preventDefault(); toRules(); }}
-      className="-ms-1 rounded-sm px-1 text-base whitespace-nowrap text-muted decoration-ink underline-offset-4 hover:bg-hover hover:text-ink hover:underline">
-      {t("tasks.howCounted")}</a>
-    <Seg label={t("bucket.label")} value={bucket} onChange={next => useChoices.getState().choose({ bucket: next })}
-      items={[["day", t("bucket.day")], ["week", t("bucket.week")], ["month", t("bucket.month")]]} />
-  </div>;
-}
-/** Where the counting rules stand, by the id of their heading. */
-const RULES = "analysis-rules";
-/**
- * Brings the counting rules into view, open, and gives the focus to their heading, or on a phone to the fold it heads
- * (read out, and the keys go on from there).
- */
-function toRules() {
-  const heading = document.getElementById(RULES);
-  const folded = heading?.closest("details");
-  if (folded) folded.open = true;
-  heading?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  (folded?.querySelector("summary") ?? heading)?.focus({ preventScroll: true });
-}
-/**
- * How the numbers are counted, under the breakdown: a heading, then cards of rules that belong together, in the order
- * the rows show them (three across, two on a narrower page, one on a phone). Each card is a list of names and what each
- * counts. Open on a computer; on a phone, where the cards run to screens of their own, folded under the heading until
- * it (or the way down to it at the charts' head) is pressed.
- */
-export function Rules({ children }: { children: ReactNode }) {
-  const { t } = useTranslation("analysis");
-  const narrow = useNarrow();
-  // Folded on a phone, the heading is in the fold's summary, which takes the focus itself: nothing in it may.
-  const heading = <h2 id={RULES} tabIndex={narrow ? undefined : -1} className="scroll-mt-6 text-heading font-semibold outline-none">{t("tasks.howCounted")}</h2>;
-  const cards = <div className="mt-4 grid grid-cols-3 items-start gap-6 @max-5xl:grid-cols-2 narrow:grid-cols-1 narrow:gap-3">{children}</div>;
-  return <section aria-labelledby={RULES} className="mt-16 narrow:mt-12">
-    {narrow
-      ? <details className="group/rules">
-        <DisclosureSummary className="min-h-11 gap-2"><Caret className="group-open/rules:rotate-90" />{heading}</DisclosureSummary>
-        {cards}</details>
-      : <>{heading}{cards}</>}
-  </section>;
-}
-/** A card of rules that belong together: each name over what it counts. */
-export function RuleCard({ children }: { children: ReactNode }) {
-  // Japanese breaks between phrases, not inside a word (auto-phrase reads the page's language).
-  return <dl className="grid gap-y-1 rounded-lg border border-rule px-6 py-5 text-base text-muted [word-break:auto-phrase] narrow:p-4 [&_dd_p]:mt-1 [&_dd_p]:text-xs [&_dt]:font-semibold [&_dt]:text-ink [&_dt:not(:first-child)]:mt-3 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:ps-[1.4em]">{children}</dl>;
-}
-/** One counting rule: its name, then what it counts. */
-export const Rule = ({ name, children }: { name: string; children: ReactNode }) => <><dt>{name}</dt><dd>{children}</dd></>;
-
-/** A section under a rule, its name on the left and its switch on the right. */
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return <section className="mt-16 narrow:mt-12">
-    <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2"><h2 className="me-auto text-heading font-semibold">{title}</h2>{aside}</div>
-    {children}
-  </section>;
-}
-
-/** A mark says its value in a small window under the pointer (`PointerTip`), and the same words to a screen reader. */
 export const tip = (words: string) => ({ "data-tip": words, "aria-label": words });
 
 /** The small window under the pointer, for every mark inside the analysis that says its value (`tip`). */

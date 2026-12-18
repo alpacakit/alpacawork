@@ -26,6 +26,10 @@ export function revisionsAtAcceptance(deliverable: Deliverable, at: number): Eli
   return { kind: 'measured', versions: prior.length, latest: prior.at(-1)!.number, later };
 }
 
+export function revisionCategory(versions: number) {
+  return versions === 1 ? 'initialOnly' : versions === 2 ? 'revisedOnce' : 'revisedMultiple';
+}
+
 export async function readAcceptedDeliverables(db: DatabaseSync, tasks: readonly AcceptedTask[],
   slices: Slices, { detail = false, task }: { detail?: boolean; task?: string } = {}) {
   const sql = db.prepare(`WITH selected AS (${acceptedTaskRows})
@@ -56,7 +60,7 @@ export async function readAcceptedDeliverables(db: DatabaseSync, tasks: readonly
       counts.versionsAfterAcceptance += revision.later;
       if (revision.kind === 'measured') {
         const { versions, latest } = revision;
-        counts[versions === 1 ? 'initialOnly' : versions === 2 ? 'revisedOnce' : 'revisedMultiple']++;
+        counts[revisionCategory(versions)]++;
         counts.addedVersions += versions - 1;
         counts.revisedAgainVersions += Math.max(0, versions - 2);
         if (detail) {

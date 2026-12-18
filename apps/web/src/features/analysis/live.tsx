@@ -21,7 +21,6 @@ export type AnalysisLiveLayer = ProximityLayer | PanelLayer;
 type LayerState = { visible: boolean; keys: readonly QueryKey[] };
 type LiveController = {
   register(layer: AnalysisLiveLayer, state: LayerState): () => void;
-  legacy(active: boolean): () => void;
   refreshVisible(): Promise<void>;
   watchSettled(): () => void;
 };
@@ -32,16 +31,9 @@ const hidden = () => typeof document !== "undefined" && document.visibilityState
 function createController(client: QueryClient): LiveController {
   const layers = new Map<AnalysisLiveLayer, LayerState>();
   const pending = new Set<string>();
-  let legacyCount = 0;
   const cache = client.getQueryCache();
-  const visibleQueries = () => {
-    const queries = new Set([...layers.values()].filter(state => state.visible)
-      .flatMap(state => state.keys.flatMap(key => readQuery(client, key) ?? [])));
-    if (legacyCount > 0) {
-      for (const query of cache.findAll({ type: "active", queryKey: ["analysis-view"] })) queries.add(query);
-    }
-    return queries;
-  };
+  const visibleQueries = () => new Set([...layers.values()].filter(state => state.visible)
+    .flatMap(state => state.keys.flatMap(key => readQuery(client, key) ?? [])));
   const refresh = (query: NonNullable<ReturnType<typeof readQuery>>) => {
     if (hidden()) return;
     if (query.state.fetchStatus !== "idle") {
@@ -60,10 +52,6 @@ function createController(client: QueryClient): LiveController {
         if (query) refresh(query);
       }
       return () => { if (layers.get(layer) === state) layers.delete(layer); };
-    },
-    legacy(active) {
-      if (active) legacyCount++;
-      return () => { if (active) legacyCount--; };
     },
     async refreshVisible() {
       await Promise.all([...visibleQueries()].map(refresh));
@@ -167,13 +155,4 @@ export function useAnalysisLiveReads(layer: AnalysisLiveLayer, visible: boolean,
   useEffect(() => {
     if (keyRef.current.length) return controller.register(layer, { visible, keys: keyRef.current });
   }, [controller, layer, visible, keyText]);
-}
-
-/**
- * Temporary compatibility for the two-tab screen until the integrated screen replaces it: it routes the screen's
- * active analysis reads through the same controller, which stage 4 removes with that screen.
- */
-export function useLegacyAnalysisFreshness() {
-  const controller = useAnalysisLive();
-  useEffect(() => controller.legacy(true), [controller]);
 }

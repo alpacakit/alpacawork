@@ -58,6 +58,18 @@ export function followUpOf(failed: FactLaunch, later: readonly FactLaunch[]): An
   return next ? { run: next.id as AnalysisDrillRun['run'], state: next.state, relation: retry ? 'retry' : 'laterInTask' } : null;
 }
 
+export function launchState(run: FactLaunch) {
+  if (run.live) return 'live';
+  return runUsageTokens(run) === null ? 'tokensUnknown' : 'measured';
+}
+
+export function launchRow(run: FactLaunch, now: number, models: ReadonlyMap<string, string>) {
+  const tokens = runUsageTokens(run);
+  return { task: run.task, run: run.id, startedAt: iso(run.started), endedAt: run.ended === null ? null : iso(run.ended),
+    model: usageIdentity(run, models).name, state: run.state, tokens: tokens === null ? null : totalTokenCounters(tokens),
+    runMs: runUsageMs(run, now) };
+}
+
 export async function failureRows(diagnostics: FailureDiagnostics, selected: readonly DatedRun[],
   lookup: (task: string) => readonly FactLaunch[], now: number, models: ReadonlyMap<string, string>, slices: Slices) {
   const rows: AnalysisDrillRun[] = [];
@@ -65,10 +77,7 @@ export async function failureRows(diagnostics: FailureDiagnostics, selected: rea
   for (const { run } of selected) {
     if (slices.due) await slices.pause();
     if (!run.failure) continue;
-    const tokens = runUsageTokens(run);
-    rows.push({ task: run.task, run: run.failure.id, startedAt: iso(run.started), endedAt: run.ended === null ? null : iso(run.ended),
-      model: usageIdentity(run, models).name, state: run.state, cause: causes.get(run.id)!,
-      tokens: tokens === null ? null : totalTokenCounters(tokens), runMs: runUsageMs(run, now), followUp: followUpOf(run, lookup(run.task)) });
+    rows.push({ ...launchRow(run, now, models), cause: causes.get(run.id)!, followUp: followUpOf(run, lookup(run.task)) });
   }
   return rows;
 }

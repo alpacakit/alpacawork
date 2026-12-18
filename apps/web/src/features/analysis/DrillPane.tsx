@@ -1,0 +1,151 @@
+import { useTranslation } from "react-i18next";
+import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Seg } from "@/components/ui/tabs";
+import { openInboxCheck, openInboxDeliverable, openInboxTurns } from "@/features/inbox/state";
+import { useDrilldown } from "./data";
+import type { DrilldownView } from "./contract";
+import { DetailHeading, PageTail, SubjectRow, TaskLink, detailDrill, openAnalysisItem } from "./DetailRows";
+import { duration, format, instant } from "./format";
+import { Figure } from "./OverviewParts";
+import { ReadPart } from "./parts";
+import { FAILURE_CAUSES, type AnalysisPlace, type DrilldownSelection, type DrillPlace, type FailureCause } from "./place";
+import { EFFORT_NONE } from "./series";
+
+const details = (row: { count?: number; tokens: number | null; runMs: number | null }) => [
+  row.count === undefined ? null : format("plain", row.count),
+  row.tokens === null ? null : format("tokens", row.tokens),
+  row.runMs === null ? null : duration(row.runMs),
+].filter(Boolean).join(" · ");
+
+function RunFilters({ selection }: { selection: DrillPlace }) {
+  const { t } = useTranslation("analysis");
+  return <form className="mb-3 grid grid-cols-2 gap-2" key={`${selection.model}|${selection.effort}|${selection.cause}`}
+    onSubmit={event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      detailDrill({ ...selection, model: String(fields.get("model") ?? "").trim() || null,
+        effort: fields.get("effortMissing") ? EFFORT_NONE : String(fields.get("effort") ?? "").trim() || null,
+        cause: (fields.get("cause") || null) as FailureCause | null });
+    }}>
+    <label className="col-span-2 text-xs text-muted">
+      <span>{t("overview.metric.cause")}</span>
+      <select name="cause" defaultValue={selection.cause ?? ""} className="mt-1 block min-h-8 w-full rounded-md border border-line bg-lit px-2 text-sm text-ink">
+        <option value="">{t("overview.allCauses")}</option>
+        {FAILURE_CAUSES.map(cause => <option key={cause} value={cause}>{t(`overview.failure.${cause}`)}</option>)}
+      </select>
+    </label>
+    <label className="min-w-0 text-xs text-muted">{t("overview.metric.model")}
+      <Input name="model" className="mt-1" defaultValue={selection.model ?? ""} placeholder={t("overview.allModels")} />
+    </label>
+    <label className="min-w-0 text-xs text-muted">{t("overview.metric.effort")}
+      <Input name="effort" className="mt-1" defaultValue={selection.effort === EFFORT_NONE ? "" : selection.effort ?? ""}
+        placeholder={t("overview.allEfforts")} />
+    </label>
+    <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="effortMissing"
+      defaultChecked={selection.effort === EFFORT_NONE} />{t("usage.effortNone")}</label>
+    <Button type="submit" variant="outline" className="justify-self-end">{t("overview.filters")}</Button>
+  </form>;
+}
+
+export function DrillPane({ place, project }: { place: AnalysisPlace; project: string | null }) {
+  const { t } = useTranslation("analysis");
+  const selection = place.drill!;
+  const query = useDrilldown(project, place.span, selection);
+  const pages = query.data?.pages ?? [];
+  const first = pages[0];
+  const title = t(`overview.source.${selection.source}`);
+  const facts = [
+    selection.check,
+    selection.metric && t(`overview.metric.${selection.metric}`),
+    selection.facet && t(`overview.metric.${selection.facet}`),
+    selection.by && t(`usage.by.${selection.by}`),
+    selection.cause && t(`overview.failure.${selection.cause}`),
+    selection.decisionBy && t(`overview.metric.${selection.decisionBy}`),
+    selection.decisionCode && t(`overview.decision.${selection.decisionCode}`),
+    selection.decisionCause && t(`cause.${selection.decisionCause}`),
+    selection.decisionAspect && t(`aspect.${selection.decisionAspect}`),
+  ].filter(Boolean);
+  const update = (patch: Partial<DrilldownSelection>) => detailDrill({ ...selection, ...patch });
+  const tabs = analysisDrillSources[selection.source].tabs;
+  const current = first && !query.isPlaceholderData ? first : undefined;
+  const total = current ? current.tab === "tasks" ? current.matches ?? current.total : current.total : null;
+  const days = current?.head.period ?? selection.days ?? ("from" in place.span ? place.span : null);
+  return <div className="space-y-3 pb-5" data-analysis-detail="drill">
+    {days && <DetailHeading title={title} days={days}>
+      {facts.length > 0 && <p className="mt-1 break-words text-xs text-muted">{facts.join(" · ")}</p>}
+    </DetailHeading>}
+    {!days && <h3 className="text-heading font-semibold">{title}</h3>}
+    {tabs.length > 1 && <Seg label={title} value={selection.tab} onChange={tab => update({ tab, subjectMissing: false })}
+      items={tabs.map(tab => [tab, t(`overview.tab.${tab}`)])} />}
+    {selection.source === "runFailures" && <RunFilters selection={selection} />}
+    {selection.source === "checkNg" && selection.tab === "history" &&
+      <label className="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
+        {t("overview.metric.subjectMissing")}
+      </label>}
+    {!current ? <ReadPart set={{ data: null, current: false, reads: [query] }} skeleton={<RegionSkeleton shape="analysisList" />}>
+      {() => null}
+    </ReadPart> : <>
+      <Figure label={t(`overview.tab.${current.tab}`)} value={format("plain", total!)} />
+      {current.tab === "subjects" && <div className="grid gap-x-4 rounded-md border border-rule p-2 sm:grid-cols-2">
+        {Object.entries(current.outcomes).map(([kind, count]) =>
+          <Figure key={kind} label={t(`overview.metric.${kind}`)} value={format("plain", count)} />)}
+        <Figure label={t("overview.metric.subjectMissing")} value={format("plain", current.withoutSubject)}
+          open={current.withoutSubject ? () => update({ tab: "history", subjectMissing: true }) : undefined} />
+      </div>}
+      {total === 0 && <p className="text-sm text-muted">{t("list.empty")}</p>}
+      <ul className="divide-y divide-rule">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
+      <PageTail query={query} />
+    </>}
+  </div>;
+}
+
+function DrillRows({ page }: { page: DrilldownView }) {
+  const { t } = useTranslation("analysis");
+  const zone = page.head.timeZone;
+  switch (page.tab) {
+    case "tasks": return <>{page.rows.map(row => <li key={row.task}>
+      <TaskLink task={row.task} title={row.title}>
+        <span className="max-w-[40%] shrink-0 self-start text-end text-xs tabular-nums text-muted">{details(row)}</span>
+      </TaskLink>
+    </li>)}</>;
+    case "subjects": return <>{page.rows.map(row => <SubjectRow key={row.event} row={row} zone={zone} />)}</>;
+    case "history": return <>{page.rows.map(row => <li key={row.event} className="py-2">
+      <TaskLink task={row.task} title={row.text} event={String(row.event)}>
+        <span className="shrink-0 font-mono text-xs text-muted">{row.item} · {row.verdict.toUpperCase()}</span>
+      </TaskLink>
+      <p className="text-xs text-muted">{instant(row.at, zone)}{row.run && ` · ${row.run}`}</p>
+      {row.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{row.note}</p>}
+      {!row.hasSubject && <p className="mt-1 text-xs text-muted">{t("overview.metric.subjectMissing")}</p>}
+      <Button type="button" variant="ghost" onClick={() => openAnalysisItem(row.task, () => openInboxCheck(row.task, row.item, row.event))}>
+        {t("overview.metric.history")}
+      </Button>
+    </li>)}</>;
+    case "sendBacks": return <>{page.rows.map(row => <li key={row.event}><TaskLink task={row.task} event={row.event} title={instant(row.at, zone)} /></li>)}</>;
+    case "deliverables": return <>{page.rows.map(row => <li key={row.id} className="flex items-center gap-x-1.5 py-1.5">
+      <Button type="button" variant="ghost" className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start"
+        onClick={() => openAnalysisItem(row.task, () => openInboxDeliverable(row.task, row.id, { version: Number(row.latest.split("@")[1]) }))}>
+        <span className="shrink-0 font-mono text-xs text-muted">{row.latest}</span><span className="min-w-0 break-words">{row.name}</span>
+      </Button>
+      <span className="shrink-0 text-xs tabular-nums text-muted">{format("plain", row.versions)}</span>
+    </li>)}</>;
+    case "runs":
+    case "launches": return <>{page.rows.map(row => <li key={row.run} className="py-2">
+      <TaskLink task={row.task} title={row.model}><span className="shrink-0 font-mono text-xs text-muted">{row.run}</span></TaskLink>
+      <p className="break-words text-xs text-muted">{instant(row.startedAt, zone)} · {"cause" in row ? t(`overview.failure.${row.cause}`) : t(`overview.runState.${row.state}`)} · {details(row)}</p>
+      {"followUp" in row && row.followUp && <p className="mt-1 text-xs text-muted">
+        {t(`overview.metric.${row.followUp.relation}`)} · {row.followUp.run}
+      </p>}
+    </li>)}</>;
+    case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1.5">
+      <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal text-start"
+        onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.turn))}>
+        <span className="shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
+      </Button>
+      <p className="text-xs text-muted">{instant(row.from, zone)} · {details({ ...row, count: row.launches })}</p>
+    </li>)}</>;
+  }
+}

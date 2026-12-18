@@ -1,7 +1,7 @@
 import {
   analysisSendBackBuckets, type AnalysisHead, type AnalysisSendBackBucket, type AnalysisTasksReworkView,
 } from '@alpacawork/contract/analysis';
-import { acceptedReview, acceptedSendBackCost } from './accepted-work.js';
+import { acceptedReview, acceptedSendBackCost, sendBackFrequency } from './accepted-work.js';
 import { inDays } from './calendar.js';
 import { DecisionSum } from './clues.js';
 import { accumulatorAt, average, fraction, metricDays, metricsStart } from './daily-metrics.js';
@@ -47,7 +47,7 @@ class SendBackCounts {
     accumulatorAt(this.byBucket, review.bucket, () => new SendBackCosts()).add(unit);
     this.afterAcceptance += review.afterAcceptance;
     if (review.events) this.all.add(unit);
-    if (review.events >= 2) this.multiple.add(unit);
+    if (sendBackFrequency(review.events) === 'multiple') this.multiple.add(unit);
   }
 
   totals() {
@@ -125,9 +125,9 @@ class ReworkDay extends Questions {
 
   override add(unit: Unit) {
     this.accepted++;
-    const { events } = acceptedReview(unit);
-    if (events === 1) this.sentBackOnce++;
-    if (events >= 2) this.sentBackMultiple++;
+    const frequency = sendBackFrequency(acceptedReview(unit).events);
+    if (frequency === 'one') this.sentBackOnce++;
+    if (frequency === 'multiple') this.sentBackMultiple++;
     super.add(unit);
   }
 }

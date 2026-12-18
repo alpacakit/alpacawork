@@ -2,7 +2,7 @@ import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type
 import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
-import { analysisMoved, analysisSurfaces, belowLayer, readAnalysisPage } from "@/features/analysis/place";
+import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -94,7 +94,7 @@ export function surfacesOf(search: string): string[] {
   }).map(([kind, value]) => `${kind}:${value}`)];
 }
 /** The face's own surfaces, under the reader's window: on the analysis face, its layers (a list, a task's values, the card). */
-const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysisPage(url));
+const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysis(url));
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
 

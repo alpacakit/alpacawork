@@ -9,11 +9,13 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { ANALYSIS_ACCEPTANCE_CATEGORIES, ANALYSIS_DIMENSION_AXES, ANALYSIS_LAUNCH_STATES,
+  ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES, analysisWaitAges, analysisWaitKinds } from '@alpacawork/contract/analysis-place';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
   analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
-  analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
+  analysisTasksWaitingViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -297,6 +299,17 @@ test('check and Run drill-downs reconcile visible results with aggregate counts'
       assert.deepEqual(sentBack.rows.map(row => [row.task, row.count]), [['T2', 2]]);
       assert.deepEqual(events.rows.map(row => row.task), ['T2', 'T2']);
 
+      const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { view: 'rework' }));
+      for (const [facet, count] of Object.entries({ zero: rework.sendBacks.accepted - rework.sendBacks.all.tasks,
+        one: rework.sendBacks.buckets.once.tasks, multiple: rework.sendBacks.multiple.tasks })) {
+        const list = analysisDrilldownViewSchema.parse(await read('list', {
+          view: 'drilldown', set: 'accepted', source: 'multipleSendBacks', tab: 'tasks', facet,
+        }));
+        assert.equal(list.tab, 'tasks');
+        assert.equal(list.matches, count, facet);
+        assert.equal(list.total, count, facet);
+      }
+
       const dimensions = analysisUsageDimensionsViewSchema.parse(await read('usage', { view: 'dimensions', by: 'model' }));
       const model = dimensions.rows.find(row => row.label === 'claude-fable-5-2')!;
       assert.equal(model.failed, 1);
@@ -371,11 +384,95 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.deepEqual(core.daily.map(({ accepted, rolling7 }) => [accepted, rolling7.withoutChoiceOrCorrection.denominator]),
           [[1, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 1]]);
         assert.equal(core.daily[0]!.rolling7.withoutChoiceOrCorrection.value, 0.5);
+        const full = analysisTasksCoreViewSchema.parse(await read('tasks', { from: acceptanceRange.from, to: acceptanceRange.to, timeZone: acceptanceRange.timeZone, view: 'core' }));
+        assert.equal(core.daily[0]!.rolling7.aiMsPerTask.value, full.counts.value.time.aiMs.perTask);
+        assert.equal(core.daily[0]!.rolling7.thisTaskWaitMsPerTask.value, full.counts.value.time.thisTaskWaitMs.perTask);
+        assert.deepEqual(core.activeWork, daily.activeWork);
         assert.equal(core.daily[6]!.rolling7.withoutChoiceOrCorrection.value, 1);
         const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
         assert.equal(rework.sendBacks.accepted, core.counts.value.accepted);
         assert.equal(rework.questions.closed, 0);
         assert.deepEqual(rework.daily.map(({ accepted }) => accepted), core.daily.map(({ accepted }) => accepted));
+      });
+      await t.test('overview charts and their lists use the same cohorts and contributions', async () => {
+        const range = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC' };
+        const readDrill = async (source: string, params: Record<string, string> = {}, set = 'accepted') =>
+          analysisDrilldownViewSchema.parse(await read('list', { ...range, view: 'drilldown', set, source, ...params }));
+        const [core, rework, process, operations, activity, waiting] = await Promise.all([
+          read('tasks', { ...range, view: 'core' }).then(data => analysisTasksCoreViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'rework' }).then(data => analysisTasksReworkViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'process' }).then(data => analysisTasksProcessViewSchema.parse(data)),
+          read('usage', { ...range, view: 'operations' }).then(data => analysisUsageOperationsViewSchema.parse(data)),
+          read('turns', { ...range, view: 'activity' }).then(data => analysisTurnsActivityViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'waiting' }).then(data => analysisTasksWaitingViewSchema.parse(data)),
+        ]);
+        const matchTasks = async (source: string, filters: Record<string, string>, count: number) => {
+          const result = await readDrill(source, filters);
+          assert.equal(result.tab, 'tasks');
+          assert.equal(result.matches, count, JSON.stringify({ source, ...filters }));
+          return result.rows;
+        };
+        const { value } = core.counts;
+        for (const facet of [...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutQuestionsOneSubmission', 'stopped'] as const)
+          await matchTasks('acceptance', { facet }, value[facet]);
+        await matchTasks('acceptance', { facet: 'withoutCorrection' }, value.withoutCorrectionRate.numerator);
+        for (const [facet, total] of Object.entries({ tokens: value.tokens.total.total,
+          firstTokens: value.tokens.first.total, laterTokens: value.tokens.later.total,
+          aiMs: value.time.aiMs.total, thisTaskWaitMs: value.time.thisTaskWaitMs.total })) {
+          const rows = await matchTasks('acceptance', { facet }, value.accepted);
+          assert.equal(rows.reduce((sum, row) => sum + (row.tokens ?? row.runMs ?? 0), 0), total, facet);
+        }
+        for (const [facet, count] of Object.entries({
+          normal: rework.questions.normal, corrected: rework.questions.corrected.questions,
+          replaced: rework.questions.replaced.questions, withdrawn: rework.questions.withdrawn, open: rework.questions.open,
+          answered: rework.questions.response.count,
+        })) await matchTasks('questions', { facet }, count);
+        for (const [facet, count] of Object.entries({
+          matched: rework.recommendations.identified.numerator, identified: rework.recommendations.identified.denominator,
+          unidentified: rework.recommendations.unidentified, all: rework.recommendations.all.denominator,
+        })) await matchTasks('recommendations', { facet }, count);
+        for (const decisionBy of ['user', 'ai'] as const) {
+          const decisions = rework.decisions[decisionBy];
+          for (const [key, rows] of [['decisionCode', decisions.taken], ['decisionCause', decisions.causes], ['decisionAspect', decisions.aspects]] as const)
+            for (const { kind, count } of rows) await matchTasks('decisions', { decisionBy, [key]: kind }, count);
+        }
+
+        for (const facet of ANALYSIS_REVISION_CATEGORIES) {
+          const list = await readDrill('multipleRevisions', { facet, tab: 'deliverables' });
+          assert.equal(list.total, process.deliverables[facet], facet);
+        }
+        for (const facet of ANALYSIS_TURN_LAUNCH_CLASSES) {
+          const list = await readDrill('turnActivity', { facet, tab: 'turns' }, 'used');
+          assert.equal(list.total, activity[facet], facet);
+        }
+        for (const facet of ANALYSIS_LAUNCH_STATES) {
+          const list = await readDrill('launches', { facet, tab: 'launches' }, 'used');
+          assert.equal(list.total, operations.usage[facet], facet);
+        }
+        const unrecordedEffort = await readDrill('launches', { tab: 'launches', effortMissing: 'true' }, 'used');
+        const missing = analysisUsageOperationsViewSchema.parse(await read('usage', { ...range, view: 'operations', effortMissing: 'true' }));
+        assert.equal(unrecordedEffort.total, missing.usage.launches);
+        for (const [cause, count] of Object.entries(operations.causes)) {
+          const list = await readDrill('runFailures', { cause, tab: 'runs' }, 'used');
+          assert.equal(list.total, count, cause);
+        }
+        for (const by of ANALYSIS_DIMENSION_AXES) {
+          const dimension = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...range, view: 'dimensions', by }));
+          const row = dimension.rows[0];
+          if (!row) continue;
+          const { key } = row;
+          await matchTasks('dimensionAcceptance', { by, key }, row.accepted);
+          await matchTasks('dimensionAcceptance', { by, key, facet: 'withoutCorrection' }, row.withoutCorrection);
+          const launches = await readDrill('launches', { by, key, tab: 'launches' }, 'used');
+          const failed = await readDrill('runFailures', { by, key, tab: 'runs' }, 'used');
+          const measured = await readDrill('launches', { by, key, tab: 'launches', facet: 'measured' }, 'used');
+          assert.deepEqual([launches.total, failed.total, measured.total], [row.launches, row.failed, row.measured], by);
+        }
+        for (const value of [...analysisWaitKinds, ...analysisWaitAges]) {
+          const count = value === 'review' || value === 'answer' ? waiting.waitingForUser[value] : waiting.waitAges[value];
+          const list = await read<AnalysisUnitList>('list', { period: 'today', timeZone: 'UTC', set: 'waitingForUser', value });
+          assert.equal(list.total, count, value);
+        }
       });
       await t.test('process projections agree with their on-demand details at first acceptance', async () => {
         const selection = { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC' };

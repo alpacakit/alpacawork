@@ -311,9 +311,9 @@ function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (
 /** The face shown and what is open on it: the automations, the analysis, or neither (the list of tasks). */
 type Face = Pick<Navigation, "automations" | "analysis">;
 const NO_FACE: Face = { automations: null, analysis: null };
-/** One analysis place is the other, or differs only by its look (another look is no move: a task open over it stays). */
+/** Two analysis places name the same span and layers when their addresses match. */
 const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a === b || !!a && !!b
-  && String(analysisValues({ ...a, look: b.look })) === String(analysisValues(b));
+  && String(analysisValues(a)) === String(analysisValues(b));
 /**
  * The one move of the face (the automations or the analysis shown, at a place, or the list of tasks): what moves under a
  * task open over it closes that task, as moving under any surface does.

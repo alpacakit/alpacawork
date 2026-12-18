@@ -153,6 +153,7 @@ export const shareParts = (value: number): Parts => ({ value: String(roundedShar
 /** A share: a whole percent; none (—) when the server gives none (fewer than ten accepted). */
 export const share = (value: number | null) => value === null ? "—" : `${roundedShare(value)}%`;
 /** The share a part takes of the whole, omitted when the whole is empty. */
+export const percent = (value: number | null) => value === null ? "—" : `${decimalText(value * 100, 1)}%`;
 export const shareOf = (part: number, whole: number) => whole ? share(part / whole) : "";
 /** A gap between two shares, in points, when both are given. */
 export function shareDelta(current: number | null, previous: number | null): string | null {
