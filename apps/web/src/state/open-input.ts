@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ReaderCard } from "@/features/reader/next-question";
 import { navigate } from "@/lib/history";
 import { useDialogStore, type InputForm, type OpenInput } from "./dialog-store";
-import { shownInReader, useViewStore } from "./view-store";
+import { storedReaderTask, useViewStore } from "./view-store";
 
 /**
  * Every input opens in the reader, for the task it shows: the state popover where the state is shown (reader header),
@@ -19,7 +19,7 @@ type OpenRequest =
  * is (pressed in it, or for it): closed meanwhile (its × under way), it opens nothing.
  */
 export function openForTask(taskId: string, run: () => void) {
-  navigate(run, { bound: shownInReader(useViewStore.getState()) === taskId });
+  navigate(run, { bound: storedReaderTask(useViewStore.getState()) === taskId });
 }
 
 /** One that opens the reader first goes with it (`openForTask`); one on the reader as it is opens at once. */
@@ -37,7 +37,7 @@ function openNow(request: OpenRequest) {
       return dialogs.openInput({ form: "report", taskId: request.taskId, answerCard: request.answerCard });
     case "responsible":
     case "move":
-      if (shownInReader(view) !== request.taskId) view.openTask(request.taskId, { reader: true });
+      if (storedReaderTask(view) !== request.taskId) view.openTask(request.taskId, { reader: true });
       return dialogs.openInput({ form: request.form, taskId: request.taskId });
   }
 }
@@ -58,7 +58,7 @@ export function useOpenInput(form: InputForm, taskId: string | null): OpenInput 
  */
 export function continuesInputSession(target: Element) {
   const input = useDialogStore.getState().dialog, view = useViewStore.getState();
-  return input?.kind === 'input' && shownInReader(view) === input.taskId
+  return input?.kind === 'input' && storedReaderTask(view) === input.taskId
     && target.closest('[data-input-view]')?.getAttribute('data-input-view') === input.taskId;
 }
 

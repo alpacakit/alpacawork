@@ -30,11 +30,9 @@ const sumJudgments = (counts: AnalysisJudgmentCounts) => analysisJudgmentValues.
  * same days: finished tasks (with the calendar), the share without fixes, and what it took until acceptance. Then the
  * same numbers broken down. Every number opens the tasks behind it.
  */
-export const TasksLook = memo(function TasksLook({ view, current, span, root, days, open, zone, live = true }: { view: TasksView;
+export const TasksLook = memo(function TasksLook({ view, current, span, root, days, open, zone }: { view: TasksView;
   /** Whether `view` is the answer for what is chosen now (not the last choice's, standing in until it comes). */
-  current: boolean; span: Span; root: HTMLElement | null; days: Days; open: Open; zone: string;
-  /** False for the face's stand-in (FaceSkeleton): it reads nothing of its own. */
-  live?: boolean }) {
+  current: boolean; span: Span; root: HTMLElement | null; days: Days; open: Open; zone: string }) {
   const { t } = useTranslation("analysis");
   const bucket = useChoices(state => state.bucket);
   const length = daysBetween(days.from, days.to);
@@ -49,7 +47,7 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
   const ever = whole ? null : view.ever;
   const time = accepted.time, you = analysisUserWaitMs(time), total = analysisTimeMs(time);
   const project = useViewStore(state => state.project);
-  const changes = useChangeMarks(useChanges(project, span, live), view.head, current);
+  const changes = useChangeMarks(useChanges(project, span), view.head, current);
 
   const countGap = before ? delta("tasks", now.passed, before.passed) : null;
   const shareGap = before ? shareDelta(now.share, before.share) : null;

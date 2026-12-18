@@ -16,13 +16,14 @@ import { newProjectColor } from "@alpacawork/contract";
 import { acceptFormWrite, navigateWhen } from "@/features/forms/accept-write";
 import { captureFormDraft, useStoredDraft } from "@/features/forms/draft-store";
 import { FolderInput } from "@/features/forms/FolderInput";
-import { FormDialog } from "@/features/forms/FormDialog";
+import { FormContents } from "@/features/forms/FormDialog";
 import { formProblemText } from "@/features/forms/problem-text";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { FormField, useServerForm } from "@/features/forms/server-form";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { ProjectOptions } from "./ProjectOptions";
+import { useSettingsFrame } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
 
 /** The parent of a project at the top. */
@@ -39,6 +40,7 @@ type ProjectInput = z.infer<typeof projectInput>;
  * parent's do). Made, the list shows the project; its values and fields are set in its settings.
  */
 export function CreateProject() {
+  const { Bar, Body } = useSettingsFrame();
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
@@ -79,31 +81,36 @@ export function CreateProject() {
   // Left empty, where its agents start: as the project settings say it, for the parent chosen.
   const chosenParent = form.watch("parent");
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
-  // Its folder list opens below the field: the dialog keeps its top and grows down, so what you pressed stays put.
-  return <FormDialog title={t("project.title")} description={t("project.description")} className="mt-[8dvh] mb-auto max-h-[calc(var(--screen-height)-8dvh-28px)] narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]"
-    submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
-    disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
-    fieldsDisabled={intent.status === "pending"}
-    checkMessage={t("forms:writeFailure.operationUnconfirmed")}
-    checkRequired={intent.status === "unconfirmed"} checking={writeKey} rereadLabel={t("reader:recovery.check")}
-    onReread={async () => { await checkDirectIntent(queryClient, writeKey); form.clearFailure(); }}>
-    {failure && intent.status !== 'pending' && intent.status !== 'unconfirmed' && <FieldError>{failure}</FieldError>}
-    {(stored.unavailable || intent.unavailable) && <FieldError>{t("forms:draft.storageUnavailable")}</FieldError>}
-    <FormField form={form} name="name" id="project-new-name" label={t("project.name")}>
-      {(field) => <Input {...field} autoComplete="off" dir="auto" placeholder={t("project.namePlaceholder")} />}
-    </FormField>
-    <FormField form={form} name="color" id="project-new-color" label={t("project.color")}>
-      {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
-    </FormField>
-    <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
-      {(field) => <NativeSelect variant="field" {...field}>
-        <option value={TOP}>{t("forms:moveForm.top")}</option>
-        <ProjectOptions projects={projects} />
-      </NativeSelect>}
-    </FormField>
-    <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
-      hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot", { path: root })}>
-      {(field) => <FolderInput {...field} value={field.value ?? ""} />}
-    </FormField>
-  </FormDialog>;
+  const description = t("project.description");
+  return <>
+    <Bar description={description} />
+    <Body description={description} examples>
+      <FormContents
+          submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
+          disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
+          fieldsDisabled={intent.status === "pending"}
+          checkMessage={t("forms:writeFailure.operationUnconfirmed")}
+          checkRequired={intent.status === "unconfirmed"} checking={writeKey} rereadLabel={t("reader:recovery.check")}
+          onReread={async () => { await checkDirectIntent(queryClient, writeKey); form.clearFailure(); }}>
+        {failure && intent.status !== 'pending' && intent.status !== 'unconfirmed' && <FieldError>{failure}</FieldError>}
+        {(stored.unavailable || intent.unavailable) && <FieldError>{t("forms:draft.storageUnavailable")}</FieldError>}
+        <FormField form={form} name="name" id="project-new-name" label={t("project.name")}>
+          {(field) => <Input {...field} autoComplete="off" dir="auto" placeholder={t("project.namePlaceholder")} />}
+        </FormField>
+        <FormField form={form} name="color" id="project-new-color" label={t("project.color")}>
+          {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
+        </FormField>
+        <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
+          {(field) => <NativeSelect variant="field" {...field}>
+            <option value={TOP}>{t("forms:moveForm.top")}</option>
+            <ProjectOptions projects={projects} />
+          </NativeSelect>}
+        </FormField>
+        <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
+          hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot", { path: root })}>
+          {(field) => <FolderInput {...field} value={field.value ?? ""} />}
+        </FormField>
+      </FormContents>
+    </Body>
+  </>;
 }

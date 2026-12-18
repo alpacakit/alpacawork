@@ -19,7 +19,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
+import { readerOpenedByPress, storedReaderAddress, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
@@ -151,7 +151,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const box = useRef<HTMLElement>(null);
   const sheet = mode === "sheet";
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
-  const awaited = useViewStore(readerShows);
+  const awaited = useViewStore(storedReaderAddress);
   const follow = openTaskLink;
   // The same keyed panel survives moving through a task still being looked up.
   const shownTask = useRef(task);

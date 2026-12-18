@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { noteReaderPlace, noteReaderPosition, noteReaderScroll, readerHistoryPosition, showingNavigation } from "@/state/reader-position";
-import { shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
+import { storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 import { isDisclosureMoving, onFoldSettled } from "@/components/ui/disclosure";
 import { tint } from "@/lib/motion";
 import { readerEventElement } from "./reader-event";
@@ -145,7 +145,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       // Another row the person opened in the same place (its URL's event) is a step written over this one without the
       // position: where the reader actually stands now is chosen again, so it is kept without waiting for the next
       // scroll. A browser entry or URL shown here brings its own position, which the place left must not overwrite.
-      const here = shownInReader(view) === task && view.reader.pane === pane
+      const here = storedReaderTask(view) === task && view.reader.pane === pane
         && shownFile(view) === shownPath;
       if (here && task && view.event !== event && !request.current && !showingNavigation())
         saveScroll(area.scrollTop);

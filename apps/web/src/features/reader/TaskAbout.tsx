@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { isDefaultField } from "@alpacawork/contract";
-import type { Task, TaskDetail } from "@/data/types";
+import type { TaskDetail } from "@/data/types";
 import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
 import { HelpTip } from "@/components/ui/tip";
@@ -11,13 +11,16 @@ import { useFieldCatalog } from "@/data/fields";
 import { shownContextParts } from "@/domain/field-display";
 import { MarkdownBody } from "./MarkdownBody";
 
+type DatedTask = Pick<TaskDetail, "createdAt" | "updatedAt" | "kind">;
+export type ContextTask = DatedTask & Pick<TaskDetail, "id" | "title" | "files" | "values">;
+
 /**
  * The Task's context: its values as its launches carry them (contract renderContext, the server's text, with shipped
  * field titles in the reader's language: domain/field-display), drawn as
  * Markdown on the reader's Context page, opened from the entry under the title. They stand nowhere beside the
  * reports. Its agents write the values (CLI); the page only reads them.
  */
-export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id: string) => void }) {
+export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   // The shipped definitions already contain everything their values need for display.
   const needsCatalog = task.values.fields.some(id => task.values.values[id] !== undefined && !isDefaultField(id));
@@ -47,7 +50,7 @@ export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id:
  * to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
  * so it starts below.
  */
-function TaskDates({ task }: { task: Task }) {
+function TaskDates({ task }: { task: DatedTask }) {
   const { t } = useTranslation("reader");
   const { t: people, i18n } = useTranslation("people");
   const now = useNow();

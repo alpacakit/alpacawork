@@ -72,9 +72,18 @@ const timeline = (runs: TaskChecklistTimeline["runs"] = {}): TaskChecklistTimeli
   ],
 } as TaskChecklistTimeline);
 
-const renderStage = (targetSeq?: number, targetItem: Item = item(), client = new QueryClient()) => {
+const renderStage = (
+  targetSeq?: number,
+  targetItem: Item = item(),
+  client = new QueryClient(),
+  presentation?: "pane" | "panel",
+) => {
   const view = render(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", ...(targetSeq === undefined ? {} : { seq: targetSeq }) }} checklistItem={targetItem} />
+    <CheckStage
+      target={{ kind: "checklist", task: "T1", item: "C1", ...(targetSeq === undefined ? {} : { seq: targetSeq }) }}
+      checklistItem={targetItem}
+      presentation={presentation}
+    />
   </QueryClientProvider>);
   return view;
 };
@@ -321,4 +330,48 @@ test("the check stage says when the confirming Run's timeline could not be read 
   fireEvent.click(retry);
   await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
   expect(read.timeline).toHaveBeenCalledTimes(2);
+});
+
+test("the check stage omits the redundant status icon from the heading and shows the status icon on the verdict or status row", async () => {
+  read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
+  read.history.mockResolvedValue(history());
+  const okView = renderStage();
+  const okStage = await waitFor(() => { const found = okView.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const header = okStage.querySelector<HTMLElement>("[data-check-header]")!;
+  expect(header.querySelector("[data-verdict-square]")).toBeNull();
+  expect(header.querySelector('svg[data-icon="done"], svg[data-icon="failed"], svg[data-icon="todo"], svg[data-icon="setAside"]')).toBeNull();
+  expect(okStage.querySelector("[data-check-verdict-row] [data-verdict-square='ok']")).toBeTruthy();
+  okView.unmount();
+
+  read.history.mockResolvedValue({
+    task: "T1", item: "C1", text: "Excluded check", verdicts: [],
+    now: { status: "excluded", verdict: null }, asOf: null,
+  });
+  const excludedView = renderStage(undefined, { ...item(), status: "excluded" });
+  const excludedStage = await waitFor(() => { const found = excludedView.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  expect(excludedStage.querySelector("[data-check-header] svg")).toBeNull();
+  const statusRow = excludedStage.querySelector<HTMLElement>('[data-check-status-row="excluded"]');
+  expect(statusRow?.querySelector('svg[data-icon="setAside"]')).toBeTruthy();
+  expect(statusRow?.textContent).toContain("対象外");
+});
+
+test("in panel presentation the check stage omits the header when there is no history and keeps only the history toggle when history exists", async () => {
+  read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
+  read.history.mockResolvedValue({
+    task: "T1", item: "C1", text: "Single check", verdicts: [verdict(2, "ok", "looks good")],
+    now: { status: "ok", verdict: 2 }, asOf: null,
+  });
+  const single = renderStage(undefined, item(), new QueryClient(), "panel");
+  const singleStage = await waitFor(() => { const found = single.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  expect(singleStage.querySelector("[data-check-header]")).toBeNull();
+  expect(singleStage.querySelector("h2")).toBeNull();
+  single.unmount();
+
+  read.history.mockResolvedValue(history());
+  const multi = renderStage(undefined, item(), new QueryClient(), "panel");
+  const multiStage = await waitFor(() => { const found = multi.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  expect(multiStage.querySelector("h2")).toBeNull();
+  const panelHeader = multiStage.querySelector<HTMLElement>("[data-check-header]");
+  expect(panelHeader).toBeTruthy();
+  expect(within(panelHeader!).getByRole("button", { name: /履歴/ })).toBeTruthy();
 });

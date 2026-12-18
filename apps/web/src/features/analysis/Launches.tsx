@@ -23,17 +23,17 @@ export type LaunchAnswers = { models: UsageSeriesView; spanModels: UsageSeriesVi
  * are the face's own answers; anything else is read here, for this row alone: while it comes the row shows what it
  * showed, faint, and what cannot be read is said in the row with a way to ask again. The choices stay in reach, so
  * anything chosen can be left. What the row shows, and every list it opens, is one answer's: its axis and its filter
- * as the server counted it, not what is chosen since. `live`: false in the face's stand-in, which reads nothing.
+ * as the server counted it, not what is chosen since.
  */
-export function useLaunches(bins: Bin[], face: Head, answers: LaunchAnswers, span: Span, bucket: Bucket, live = true) {
+export function useLaunches(bins: Bin[], face: Head, answers: LaunchAnswers, span: Span, bucket: Bucket) {
   const { t } = useTranslation("analysis");
   const project = useViewStore(state => state.project);
   const { launchBy: by, launchFilter: filter } = useChoices();
   const own = by !== "model" || filtered(filter);
   // The efforts over the whole record: their colours and the effort choices, read once the face is (never holding it up).
-  const efforts = useUsageSeries(project, { period: "all" }, bucket, "effort", null, live);
-  const chartRead = useUsageSeries(project, { period: "all" }, bucket, by, filter, live && own);
-  const spanRead = useUsageSeries(project, span, bucket, by, filter, live && own);
+  const efforts = useUsageSeries(project, { period: "all" }, bucket, "effort", null);
+  const chartRead = useUsageSeries(project, { period: "all" }, bucket, by, filter, own);
+  const spanRead = useUsageSeries(project, span, bucket, by, filter, own);
   // One rule for every answer the row takes: the face's own (series.ts `faceAnswer`).
   const { ofFace, onBins, onSpan } = faceAnswer(face, bins);
   const sameAnswer = (a: UsageSeriesView, b: UsageSeriesView) => a.by === b.by && JSON.stringify(a.filters) === JSON.stringify(b.filters);

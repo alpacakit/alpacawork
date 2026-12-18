@@ -39,12 +39,10 @@ type ValueKey = keyof typeof VALUES;
  * value as a row on the same days, then the same broken down. Skills, tools and MCP are counted from the day counting
  * began: the days before it lie hatched.
  */
-export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days, open, zone, series, live = true }: {
+export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days, open, zone, series }: {
   view: UsageView; span: Span; root: HTMLElement | null; tasks: TasksView | null; days: Days; open: Open; zone: string;
   /** The launches by model or effort: the whole record under the filter, without it, and the span under it. */
   series: LaunchAnswers;
-  /** False in the face's stand-in (FaceSkeleton): nothing more is read. */
-  live?: boolean;
 }) {
   const { t } = useTranslation("analysis");
   const bucket = useChoices(state => state.bucket);
@@ -71,8 +69,8 @@ export const UsageLook = memo(function UsageLook({ view, span, root, tasks, days
   </Leads>;
 
   const points = view.series?.points ?? [], today = view.head.today;
-  const launches = useLaunches(points, view, series, span, bucket, live);
-  const calls = useCalls(points, view, span, bucket, live);
+  const launches = useLaunches(points, view, series, span, bucket);
+  const calls = useCalls(points, view, span, bucket);
   const taskSeries = tasks?.series?.points;
   const taskPoints = taskSeries?.length === points.length ? taskSeries : null;
   // Amounts a bin: the token total (output, input and cache), run time and launches; and the finished tasks they went to.

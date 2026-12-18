@@ -105,6 +105,7 @@ export const e2eAreas = {
     "day-line",
     "family-panel",
     "list-row-fade",
+    "list-scrollbar",
     "navigation-resume",
     "presence",
     "project-shelf-core",

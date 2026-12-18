@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
@@ -114,8 +114,10 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
-          <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByTab={sources}
-            onShowSource={(id, next) => setSources((current) => ({ ...current, [id]: next }))} />
+          <OpenTaskTabBody key={tab.id} task={task} project={data.task.projectId}
+            files={tab.kind === "files" ? data.detail : undefined} context={tab.kind === "context" ? data.detail : undefined}
+            deliverables={tab.kind === "file" ? data.deliverables : undefined} activeTab={tab} inPanel showSource={!!sources[tab.id]}
+            onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))} />
         </ViewerReadingScope>
       </div>
       <div data-phone-panel-footer>
@@ -147,7 +149,7 @@ function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: num
 }
 
 export function ReopenPhoneTabs() {
-  const task = useViewStore(shownInReader);
+  const task = useViewStore(storedReaderTask);
   const shown = usePhonePanel();
   const open = usePhoneTabs(state => task ? state.tasks[task] : undefined);
   return !shown && task && open ? <KeptTabsButton task={task} tab={open.active} count={open.tabs.length} /> : null;

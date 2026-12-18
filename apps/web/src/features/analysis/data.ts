@@ -126,10 +126,9 @@ export function useAnalysisFreshness() {
 }
 
 /**
- * When what Runs ran under changed (`analysis changes`) over the face's span, read with the face. `enabled`: false for
- * the face's stand-in while its answer is read, so this read never goes before the face's own.
+ * When what Runs ran under changed (`analysis changes`) over the face's span, read with the face.
  */
-export function useChanges(project: string | null, span: Span, enabled = true) {
+export function useChanges(project: string | null, span: Span) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ ...resources.analysisChanges(root, { ...scope(project, span), limit: "100" }), enabled });
+  return useQuery(resources.analysisChanges(root, { ...scope(project, span), limit: "100" }));
 }
