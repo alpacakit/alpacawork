@@ -75,8 +75,10 @@ export function assertDependencyAcyclic(db: DatabaseSync, proposed?: { requester
   }
   for (const row of db.prepare('SELECT task_id,after_task_id FROM task_dependencies').all())
     if (!started.has(String(row.task_id))) edge(`end:${row.after_task_id}`, `start:${row.task_id}`);
-  for (const row of db.prepare(`SELECT coalesce(h.lender_task_id,c.task_id) AS requester,q.task_id AS target
-    FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id LEFT JOIN loan_handbacks h ON h.request_id=q.id
+  // The lender is read by each Request's key, so the handbacks of other, closed loans are not walked.
+  for (const row of db.prepare(`SELECT q.task_id AS target,
+      coalesce((SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=q.id),c.task_id) AS requester
+    FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id
     WHERE q.loan_request_id IS NOT NULL AND q.delivery_state NOT IN ('aborted','recorded_unconfirmed')
       AND NOT EXISTS (SELECT 1 FROM returns r WHERE r.request_id=q.id)`).all())
     edge(`end:${row.target}`, `end:${row.requester}`);

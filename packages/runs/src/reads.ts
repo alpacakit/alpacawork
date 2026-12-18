@@ -332,11 +332,11 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id)
       AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(keys))
     result.get(String(row.task_id))!.push(String(row.request_id));
-  // The handbacks of the seats' ended loans: the loans are settled first, then their Requests (CROSS JOIN fixes the
-  // order), so statistics never lead SQLite through other seats' loans or borrowed Requests.
-  for (const row of db.prepare(`WITH loans AS MATERIALIZED (SELECT loan.loan_id,loan.lender_task_id FROM json_each(?) seat
-      CROSS JOIN ended_loans loan ON loan.lender_task_id=seat.value)
-    SELECT used.id AS request_id,loans.lender_task_id AS task_id FROM loans CROSS JOIN requests used ON used.loan_request_id=loans.loan_id
+  // The handbacks of the seats' ended loans (loan_handbacks read from the seat): seat, its placements, their ended loans,
+  // the Requests those carried. CROSS JOIN fixes that order, so no statistics lead SQLite through other seats' loans.
+  for (const row of db.prepare(`SELECT used.id AS request_id,lender.task_id AS task_id FROM json_each(?) seat
+    CROSS JOIN placements lender ON lender.task_id=seat.value CROSS JOIN ended_loans loan ON loan.placement_id=lender.id
+    CROSS JOIN requests used ON used.loan_request_id=loan.loan_id
     WHERE NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=used.id) ORDER BY used.id`).all(keys))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;

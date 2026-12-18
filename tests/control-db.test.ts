@@ -18,6 +18,7 @@ import { PlacementCommands } from '../apps/backend/test-dist/control/placement-c
 import { TaskRequestService } from '../apps/backend/test-dist/control/task-request.js';
 import { RequestService } from '../apps/backend/test-dist/control/requests.js';
 import { PlacementStore } from '../apps/backend/test-dist/control/placements.js';
+import { assertDependencyAcyclic } from '../apps/backend/test-dist/control/dependencies.js';
 import { launchSnapshot, readAgentsSettings } from '../apps/backend/test-dist/agents-settings.js';
 import { closeLaunches, settle, settleTransaction } from '../apps/backend/test-dist/runs/scheduler.js';
 import { stringify } from 'yaml';
@@ -539,25 +540,36 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.throws(() => db.prepare('UPDATE requests SET loan_ended_at=NULL WHERE id=?').run(grant), /ends once/);
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
-  // The lender lists it as sent, reached by key from its own seat: the read scans no table and reads no wait cycle, so
-  // neither its seat's long history nor other seats' loans are walked, without statistics, after ANALYZE, and with
-  // statistics where one placement wrote many loans and one loan carried many Requests.
-  const plans: string[] = [], prepare = db.prepare.bind(db);
+  // The lender lists it as sent, reached by key from its own seat, and a Request reaches its lender by key: the reads
+  // scan no table and read no wait cycle, so neither a seat's long history nor other seats' loans are walked, without
+  // statistics, after ANALYZE, and with statistics where a few placements wrote many loans among many placements. The
+  // wait check reads each open borrowed Request's lender by its key too, not the handbacks of every closed loan.
+  const plans: string[] = [], waits: string[] = [], prepare = db.prepare.bind(db);
+  const explain = (sql: string, ...values: string[]) =>
+    prepare('EXPLAIN QUERY PLAN ' + sql).all(...values).map(row => String(row.detail)).join(' ');
   t.mock.method(db, 'prepare', (sql: string) => {
-    if (sql.includes('ended_loans loan')) plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all('[]').map(row => String(row.detail)).join(' '));
+    if (sql.includes('CROSS JOIN ended_loans')) plans.push(explain(sql, '[]'));
+    if (sql.includes('AS requester')) waits.push(explain(sql));
     return prepare(sql);
   });
-  // 50,000 Requests, of which one placement wrote 25,000 loans, each carrying one Request.
-  const skewed = `UPDATE sqlite_stat1 SET stat='50000'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
+  // 50,000 Requests, of which `writers` placements wrote 25,000 loans, each carrying one Request, among `placements`.
+  const skewed = (writers: number, placements: number, perSeat: number) => `
+    UPDATE sqlite_stat1 SET stat='50000'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
     DELETE FROM sqlite_stat1 WHERE idx IN ('requests_loans_by_placement','requests_loan_uses');
-    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','25000 25000'),('requests','requests_loan_uses','25000 1');
+    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','25000 ${25000 / writers} ${25000 / writers}'),
+      ('requests','requests_loan_uses','25000 1');
+    UPDATE sqlite_stat1 SET stat='${placements} ${perSeat} 1' WHERE idx='sqlite_autoindex_placements_2';
+    UPDATE sqlite_stat1 SET stat='${placements} 1' WHERE idx='sqlite_autoindex_placements_1';
     ANALYZE sqlite_schema;`;
-  for (const statistics of ['', 'ANALYZE', skewed]) {
+  for (const statistics of ['', 'ANALYZE', skewed(1, 304, 3), skewed(8, 12000, 3)]) {
     if (statistics) db.exec(statistics);
-    plans.length = 0;
+    plans.length = waits.length = 0;
     assert.deepEqual(unclosedSent(db, '', [lender.id, lender.id]).get(lender.id), [use]);
-    assert.ok(plans.length > 0 && plans.every(plan => !/\bSCAN (?!(json_each|seat|loans)\b)/.test(plan) && !plan.includes('wait_cycles')),
+    assertDependencyAcyclic(db);
+    plans.push(explain('SELECT lender_task_id FROM loan_handbacks WHERE request_id=?', ''));
+    assert.ok(plans.length > 1 && plans.every(plan => !/\bSCAN (?!(json_each|seat)\b)/.test(plan) && !plan.includes('wait_cycles')),
       plans.join('\n'));
+    assert.ok(waits.length === 1 && !/MATERIALIZE|CO-ROUTINE|SCAN (used|loan|lender)\b/.test(waits[0]!), waits.join('\n'));
   }
   t.mock.restoreAll();
   // The placement that wrote the loan stays on the lender's seat, so the Requests cannot move to another seat or vanish.

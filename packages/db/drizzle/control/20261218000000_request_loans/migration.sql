@@ -16,17 +16,17 @@ CREATE INDEX requests_borrowed_targets ON requests(task_id) WHERE loan_request_i
 --> statement-breakpoint
 -- Loans by the placement that wrote them: a seat's few placements reach its loans without reading its wait cycles or
 -- other seats' loans.
-CREATE INDEX requests_loans_by_placement ON requests(CAST(json_extract(author,'$.placementId') AS TEXT)) WHERE lent_task_id IS NOT NULL;
+CREATE INDEX requests_loans_by_placement ON requests(CAST(json_extract(author,'$.placementId') AS TEXT),loan_ended_at)
+  WHERE lent_task_id IS NOT NULL;
 --> statement-breakpoint
--- The loans that ended, each with its lender: the seat of the placement that wrote it (requests_open_cycle makes it the
--- seat of its wait cycle, and placement_lender_kept keeps it there).
-CREATE VIEW ended_loans AS SELECT loan.id AS loan_id, lender.task_id AS lender_task_id
-  FROM requests loan JOIN placements lender ON lender.id=CAST(json_extract(loan.author,'$.placementId') AS TEXT)
-  WHERE loan.lent_task_id IS NOT NULL AND loan.loan_ended_at IS NOT NULL;
+-- The loans that ended, each with the placement that wrote it. Its lender is that placement's seat
+-- (requests_open_cycle makes it the seat of its wait cycle, and placement_lender_kept keeps it there).
+CREATE VIEW ended_loans AS SELECT id AS loan_id, CAST(json_extract(author,'$.placementId') AS TEXT) AS placement_id
+  FROM requests WHERE lent_task_id IS NOT NULL AND loan_ended_at IS NOT NULL;
 --> statement-breakpoint
 -- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end.
-CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, loan.lender_task_id
-  FROM requests used JOIN ended_loans loan ON loan.loan_id=used.loan_request_id;
+CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, lender.task_id AS lender_task_id
+  FROM requests used JOIN ended_loans loan ON loan.loan_id=used.loan_request_id JOIN placements lender ON lender.id=loan.placement_id;
 --> statement-breakpoint
 CREATE TRIGGER placement_lender_kept BEFORE UPDATE OF id,task_id ON placements
 WHEN (NEW.id IS NOT OLD.id OR NEW.task_id IS NOT OLD.task_id) AND EXISTS
@@ -68,8 +68,8 @@ CREATE TRIGGER returns_insert BEFORE INSERT ON returns BEGIN
     (SELECT 1 FROM requests WHERE id = NEW.request_id AND task_id IS NOT NULL AND wait_cycle_id IS NOT NULL)
     THEN RAISE(ABORT,'return closes no placement request') END;
   SELECT CASE WHEN NEW.request_id IS NOT NULL AND NEW.to_task_id IS NOT
-    (SELECT coalesce(h.lender_task_id,c.task_id) FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id
-      LEFT JOIN loan_handbacks h ON h.request_id=q.id WHERE q.id=NEW.request_id)
+    coalesce((SELECT lender_task_id FROM loan_handbacks WHERE request_id=NEW.request_id),
+      (SELECT c.task_id FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id WHERE q.id=NEW.request_id))
     THEN RAISE(ABORT,'return requester seat mismatch') END;
   SELECT CASE WHEN NEW.boundary_run_id IS NOT NULL AND NOT EXISTS
     (SELECT 1 FROM runs r JOIN requests q ON q.task_id = r.task_id WHERE q.id = NEW.request_id AND r.id = NEW.boundary_run_id)
