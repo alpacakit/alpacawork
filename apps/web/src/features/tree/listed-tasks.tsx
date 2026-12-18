@@ -5,7 +5,7 @@ import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
 import { useToday } from "@/state/clock";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useCurrentReader, useViewStore } from "@/state/view-store";
 import { isEarlier, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
@@ -43,7 +43,7 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const reads = subscribeReads(client, notify);
     return () => { view(); reads(); };
   }, [client]), () => {
-    const id = shownInReader(useViewStore.getState());
+    const id = storedReaderTask(useViewStore.getState());
     if (!id) return;
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
@@ -150,7 +150,7 @@ export function openListedTask(id: string) {
 /** A selection change updates only the two affected rows. */
 export function useListedRow(listed: Listed) {
   const task = listedTask(listed);
-  const selected = useViewStore(state => shownInReader(state) === task.id);
+  const selected = useCurrentReader(reader => reader.task === task.id);
   const readHere = useIsTaskRead(task.id);
   const titleKeys = useTitleKeys(task);
   const summary = listed.row?.summary ?? null;

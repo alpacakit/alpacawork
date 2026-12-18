@@ -1,3 +1,4 @@
+import { useDialogStore } from "../src/state/dialog-store";
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex, resources } from '../src/data/resources';
@@ -11,7 +12,7 @@ import { i18n } from "@alpacawork/i18n";
 import { Problem, errorBody } from "@alpacawork/core";
 import { parseAgentsSettings } from "@alpacawork/backend/test-dist/agents-settings.js";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
-import { SettingsDialog } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";
@@ -87,8 +88,10 @@ const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonE
 
 const configKey = resources.serverSettings("/fixture").queryKey;
 const serverWorkspace = () => screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
-const renderServer = (data = serverWorkspace()) =>
-  render(<TestWorkspace data={data}><SettingsDialog initialTab="ai" /><Toaster /></TestWorkspace>);
+const renderServer = (data = serverWorkspace()) => {
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  return render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
+};
 
 /** The screen after its read replaces the workspace fixture's cached defaults. */
 const openServer = async () => {

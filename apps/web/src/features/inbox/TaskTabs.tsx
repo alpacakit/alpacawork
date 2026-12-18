@@ -321,7 +321,8 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     return <CheckCatalog task={{ id: task, projectId: project }} owner={tabOwner(task, activeTab)} view={activeTab} />;
   }
 
-  return <OpenTaskChecklistBody taskId={tabOwner(task, activeTab)} itemId={activeTab.itemId} seq={activeTab.seq} />;
+  const owner = tabOwner(task, activeTab);
+  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
 });
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
@@ -365,7 +366,7 @@ function ContextTab({ task }: { task: ContextTask }) {
   );
 }
 
-function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId: string; seq?: number }) {
+function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
   const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, taskId);
@@ -388,6 +389,8 @@ function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
         projectId={projectId}
+        presentation={inPanel ? "panel" : "pane"}
+        showTitle={showTitle}
       />
     );
   }

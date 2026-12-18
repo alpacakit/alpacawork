@@ -28,7 +28,7 @@ import { ListPane } from "@/features/inbox/ListPane";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, shownInReader, useViewStore } from "@/state/view-store";
+import { awaitedTask, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 
 /** Fallback phone viewport width used only before layout measurement (e.g. jsdom tests without layout); real viewports measure actual width before paint. */
@@ -54,7 +54,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
       </div>
     </Bar>
     {progress}
-    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col px-3 pb-6">
+    <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
         <PhoneReader />
@@ -155,7 +155,7 @@ function useReaderOpen() {
     // An automation stands in the reader's window as a task does.
     if (view.automation) return true;
     if (!data) return !!urlValue("task") || !!urlValue("automation");
-    const selected = shownInReader(view);
+    const selected = storedReaderTask(view);
     return awaitedTask(view) !== null || selected !== null && readerHasTask(client, data, selected);
   });
 }

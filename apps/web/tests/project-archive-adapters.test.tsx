@@ -49,9 +49,8 @@ test('the projects tab lists every project, marks the archived ones, and opens e
   expect(row(listed.id).querySelector('[data-shelf-mark]')).toBeNull();
   expect(row(target.id).querySelector('[data-shelf-mark="archived"]')?.textContent).toBe('Archived');
   fireEvent.click(row(listed.id).querySelector('button')!);
-  expect(useDialogStore.getState().dialog).toEqual({ kind: 'project', project: listed.id });
+  expect((await screen.findByRole('dialog')).textContent).toContain(listed.title);
   fireEvent.click(row(target.id).querySelector('button')!);
-  expect(useDialogStore.getState().dialog).toEqual({ kind: 'project', project: target.id });
   const restore = await screen.findByRole('button', { name: 'Restore' });
   await waitFor(() => expect((restore as HTMLButtonElement).disabled).toBe(false)); fireEvent.click(restore);
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => String(url).includes('task/restore'))).toBe(true));

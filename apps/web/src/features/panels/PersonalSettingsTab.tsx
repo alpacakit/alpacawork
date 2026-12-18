@@ -200,11 +200,9 @@ function DesktopConnectionRow() {
  * dialog adds (`children`, its Advanced options) closes the list.
  */
 export function GeneralSettingsTab({ definitions = personalSettings, children }: { definitions?: readonly SettingDefinition[]; children?: ReactNode }) {
-  const { t } = useTranslation('panels');
   const loading = usePersonalLoading();
   return <>
     <DesktopConnectionRow />
-    <FieldHint className="mb-6">{t('settings.scope.server')}</FieldHint>
     <div className="border-b border-line">
       <PersonalReadState />
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />
@@ -222,18 +220,17 @@ const TIMING_KEYS = ['push.awayAfter', 'push.quiet'];
  * Notifications, in the order they are set up: the devices that receive them (nothing arrives until one is registered),
  * what is told, then when it is held back.
  */
-export function NotificationSettingsTab({ definitions = personalSettings, focusNotifications = false }: {
-  definitions?: readonly SettingDefinition[]; focusNotifications?: boolean;
+export function NotificationSettingsTab({ definitions = personalSettings }: {
+  definitions?: readonly SettingDefinition[];
 }) {
   const { t } = useTranslation('panels');
   const notifications = shown(definitions).filter(item => item.group === 'notifications');
   const hasQuietHours = definitions.some(item => item.key === 'push.quiet');
   const loading = usePersonalLoading();
   return <div>
-    <FieldHint className="mb-6">{t('settings.personal.pushScope')}</FieldHint>
     <PersonalReadState />
     <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
-      <PushSection focusHeading={focusNotifications} />
+      <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')}>
       {loading ? <RegionSkeleton shape="settingRows" rows={3} />

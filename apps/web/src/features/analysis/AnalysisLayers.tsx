@@ -12,7 +12,7 @@ import { giveFocusBack, openerChain } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { closeAnalysisLayer } from "@/state/history-step";
-import { readerShows, useViewStore } from "@/state/view-store";
+import { storedReaderAddress, useViewStore } from "@/state/view-store";
 import { CardPreview, CardSkeleton } from "./CardPreview";
 import { useCardReads } from "./data";
 import { listTitle } from "./lists";
@@ -66,7 +66,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   const depth = analysisSurfaces(place).length;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(depth - 1), [depth]);
   const content = useLazyModule(layersModule);
-  const reading = useViewStore(state => readerShows(state) !== null);
+  const reading = useViewStore(state => storedReaderAddress(state) !== null);
   useEffect(() => {
     if (!depth || reading) return;
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeTopLayer(); } };

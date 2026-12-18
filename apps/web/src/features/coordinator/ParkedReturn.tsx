@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/icon';
 import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { useDraftStore } from '@/features/forms/draft-store';
-import { shownInReader, useViewStore } from '@/state/view-store';
+import { useCurrentReader } from '@/state/view-store';
 import { useConversation } from './coordinator';
 import { focusCoordinator } from './editor/draft';
 import { parkedReaderDraft, restoreReaderDraft } from './editor/outbox';
@@ -18,7 +18,7 @@ export function ParkedReturn({ folded = false }: { folded?: boolean }) {
   const { t } = useTranslation('ui');
   const root = useConversation(state => state.root);
   const conversationId = useConversation(state => state.conversation?.id ?? null);
-  const taskId = useViewStore(shownInReader);
+  const taskId = useCurrentReader(reader => reader.task);
   const kept = useDraftStore(state => !!conversationId && !!taskId && !!parkedReaderDraft(state.entries, root, conversationId, taskId));
   const here = useToolsHere(folded);
   if (!kept || !here) return null;
