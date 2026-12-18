@@ -66,6 +66,9 @@ export function DiffPageHeading({ name, place, stats }: { name: (line: boolean) 
   </>;
 }
 
+/** Keep the file's last laid-out height when its rows are outside the reading area. */
+export const OFFSCREEN_DIFF_BODY = "[contain-intrinsic-block-size:auto_480px] [content-visibility:auto]";
+
 function TooLarge({ name }: { name: string }) {
   const { t } = useTranslation("reader");
   return <Message tone="caution" icon="file" title={t("diffCard.tooLarge", { name })} />;
@@ -212,7 +215,10 @@ export function UnifiedFileDiff({
               >
                 <DiffPageHeading {...diffFilePage(file)} />
               </div>
-              <div className="py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0">
+              <div className={cn(
+                "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
+                file.patch && OFFSCREEN_DIFF_BODY,
+              )}>
                 <FileChanges
                   file={file}
                   renderProse={renderProse}
@@ -375,8 +381,8 @@ function StructuredRows({
 }) {
   const { t } = useTranslation("reader");
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  // Rows are readable on their first frame; the worker adds colours without holding up the text.
-  const colours = useDiffColours(doc, frame, true);
+  // Rows are readable immediately. Start painting when a reader can see them.
+  const colours = useDiffColours(doc, frame);
   const text = (line: number) => { const { start, contentEnd } = doc.lines[line]!; return doc.text.slice(start, contentEnd); };
   const read = useMemo(() => codeRows(doc), [doc]);
   // A hunk's start: the function it is in, on one line (its line numbers are the rows' own under it); with none, a thin gap.

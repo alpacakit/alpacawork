@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
@@ -75,7 +75,7 @@ const mainOf = (edge: HTMLElement) => edge.closest<HTMLElement>("main");
 export const ColumnEdge = memo(function ColumnEdge({ column }: { column: Column }) {
   const { t } = useTranslation("ui");
   const start = useRef(0);
-  const heldRef = useRef<{ main: HTMLElement; edge: HTMLElement } | null>(null);
+  const heldEdge = useRef<HTMLElement | null>(null);
   const sign = column === "left" ? 1 : -1;
   const writeVar = (edge: HTMLElement, value: string | null) => {
     const main = mainOf(edge);
@@ -98,10 +98,6 @@ export const ColumnEdge = memo(function ColumnEdge({ column }: { column: Column 
     if (kept === null) writeVar(edge, null);
     else draw(edge, kept);
   };
-  useEffect(() => () => {
-    heldRef.current?.main.removeAttribute("data-inbox-col-held");
-    heldRef.current = null;
-  }, []);
   return (
     <ResizeEdge
       data-inbox-col-edge={column}
@@ -109,18 +105,12 @@ export const ColumnEdge = memo(function ColumnEdge({ column }: { column: Column 
       onHold={(held, edge) => {
         if (held && edge) {
           start.current = drawn(edge);
-          const main = mainOf(edge);
-          if (main) {
-            main.setAttribute("data-inbox-col-held", "");
-            heldRef.current = { main, edge };
-          }
+          heldEdge.current = edge;
           return;
         }
-        const active = heldRef.current;
-        heldRef.current = null;
-        if (!active) return;
-        active.main.removeAttribute("data-inbox-col-held");
-        if (active.edge.isConnected) settle(active.edge, start.current);
+        const active = heldEdge.current;
+        heldEdge.current = null;
+        if (active?.isConnected) settle(active, start.current);
       }}
       onPointer={(distance, edge) => draw(edge, start.current + sign * distance)}
       onStep={(step, edge) => {
@@ -138,13 +128,9 @@ export function FaceWindowEdge() {
   const { t } = useTranslation("reader");
   const start = useRef(0);
   const roomRef = useRef(0);
-  const heldRef = useRef<{ main: HTMLElement; stage: HTMLElement | null; edge: HTMLElement } | null>(null);
+  const heldRef = useRef<{ stage: HTMLElement | null; edge: HTMLElement } | null>(null);
   const drawn = (edge: HTMLElement) => Math.round(columnOf(edge)?.getBoundingClientRect().width ?? 0);
   const stageOf = (edge: HTMLElement) => edge.closest<HTMLElement>("[data-inbox-face-stage]");
-  useEffect(() => () => {
-    heldRef.current?.main.removeAttribute("data-inbox-col-held");
-    heldRef.current = null;
-  }, []);
   return (
     <ResizeEdge
       data-inbox-col-edge="right"
@@ -155,18 +141,12 @@ export function FaceWindowEdge() {
           start.current = drawn(edge);
           const stage = stageOf(edge);
           roomRef.current = stage ? contentWidth(stage) : 0;
-          const main = mainOf(edge);
-          if (main) {
-            main.setAttribute("data-inbox-col-held", "");
-            heldRef.current = { main, stage, edge };
-          }
+          heldRef.current = { stage, edge };
           return;
         }
         const active = heldRef.current;
         heldRef.current = null;
-        if (!active) return;
-        active.main.removeAttribute("data-inbox-col-held");
-        if (!active.edge.isConnected) return;
+        if (!active?.edge.isConnected) return;
         const width = drawn(active.edge);
         if (width !== start.current && width >= READER_MIN_WIDTH) {
           readerWidth.set(width);

@@ -22,7 +22,7 @@ import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { DiffPageHeading, diffDocument, useDiffNaming, type DiffNaming } from "../diff/DiffPages";
+import { DiffPageHeading, diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
 import { drawnBytes, drawnFromText, fileDocument, fileReading, NotText, preloadFileSurface, type DrawnFile } from "./FilePages";
 import { originalUrl, savedFileLink, taskCodeUrl, taskFileLink, taskFileUrl } from "@/data/task-file-url";
@@ -657,7 +657,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
           </div>
           {/* An open page off the screen is laid out only when it comes near (content-visibility): a large diff open whole stays light. */}
           {/* Code starts at once under its heading, its first band against the heading's rule; words keep their room. */}
-          {shown && <div data-page-body="" className="pt-3 pb-4 [contain-intrinsic-size:auto_480px] [content-visibility:auto] has-[>[data-line-rows]:first-child]:pt-0">{page.body(look)}</div>}
+          {shown && <div data-page-body="" className={cn("pt-3 pb-4 has-[>[data-line-rows]:first-child]:pt-0", OFFSCREEN_DIFF_BODY)}>{page.body(look)}</div>}
         </section>;
       })}</div>}
   </div>;

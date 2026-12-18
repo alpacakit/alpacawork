@@ -66,6 +66,49 @@ const TWO: ReportDiff = { source: source('sample/catalog-labels'), commits: null
 const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しました。\n\n```\ngit -C /work/repo diff 333333333...sample/catalog-guide\n' +
   'git -C /work/repo diff 333333333...sample/catalog-labels\n```\n\n![diff](diffs/1111111111111111.diff)\n![diff](diffs/2222222222222222.diff)\n\n独立点検は両方合格しています。';
 
+test('a large PR diff follows the right divider without laying out distant files', async ({ page, runtime }) => {
+  const url = 'https://github.com/example/catalog/pull/42';
+  const paths = Array.from({ length: 24 }, (_, index) => `catalog/sample-${index}.ts`);
+  const patch = paths.map((path, index) => created(path, Array.from({ length: 32 }, (_, row) =>
+    `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
+  const path = join(runtime.root, 'catalog.diff');
+  writeFileSync(path, formatReportDiff({ source: { ...source('sample/catalog'), url }, commits: null,
+    files: paths.map(name => file(name, 'added', 32, 0)), patch }));
+  const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Catalog PR', '--file', path]);
+  expect(added.code, added.stderr || added.stdout).toBe(0);
+  const { id } = JSON.parse(added.stdout);
+  await page.setViewportSize({ width: 1680, height: 900 });
+  await open(page, runtime, `?agent=1&task=T112&view=deliverable:${id}`);
+
+  const diff = page.locator('[data-unified-diff]');
+  const firstRows = diff.locator('[data-line-rows]').first();
+  const distantRows = diff.locator('[data-line-rows]').last();
+  await expect(firstRows).toBeInViewport();
+  await expect.poll(() => distantRows.evaluate(rows => rows.checkVisibility({ contentVisibilityAuto: true }))).toBe(false);
+
+  const edge = page.locator('[data-inbox-col-edge="right"]');
+  const start = (await edge.boundingBox())!;
+  const x = start.x + start.width / 2, y = start.y + start.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, y, { steps: 6 });
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('');
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-120);
+  await edge.press('ArrowRight');
+  await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
+
+  const firstDistantLine = distantRows.locator('[data-line]').first();
+  await expect(async () => {
+    await diff.locator('[data-diff-file-name]').last().evaluate(heading => heading.scrollIntoView({ block: 'center' }));
+    await expect(firstDistantLine).toBeInViewport({ timeout: 500 });
+  }).toPass({ timeout: 5_000 });
+  await expect(firstDistantLine).toContainText('Fictional catalog entry 23');
+});
+
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {
   test.setTimeout(90_000);
   const folder = join(taskFolder(runtime.root, 'T112'), 'diffs');
