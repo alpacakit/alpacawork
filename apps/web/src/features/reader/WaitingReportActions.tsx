@@ -183,7 +183,7 @@ export function WaitingReportActions({ task, question, framed = false, gallery, 
   const { questions } = asked;
   return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
     choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
-    under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-1.5">
+    under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2.5">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words
         ? <Button variant="ref" className="text-turn decoration-turn pointer-coarse:min-h-11" onClick={() => focusCoordinator({ task: task.id, question: asked.id, n: question.n })}>{t(refused.said ? "swipe.writeAfterOther" : "swipe.otherWords")}</Button>
         : !refused.said && t(question.choices.length ? "swipe.choose" : "swipe.write"))}</p>} />;

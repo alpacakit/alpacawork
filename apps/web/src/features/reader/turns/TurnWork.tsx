@@ -296,11 +296,11 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
     {embedded
       ? <>
           {embeddedHead(line, fold)}
-          <DisclosureBody release open={shown} swap={rowKeys(rows)} className="-ml-(--card-px) -mr-(--card-px) overflow-clip rounded-b-[5px] pr-0"><div className={openSurface}>{details}</div></DisclosureBody>
+          <DisclosureBody release open={shown} swap={rowKeys(rows)} className="-mx-(--card-px) overflow-clip rounded-b-[5px]"><div className={openSurface}>{details}</div></DisclosureBody>
         </>
       : <>
           <button type="button" data-turn-work-head aria-expanded={shown} onClick={fold} className="block w-full text-left aria-expanded:hover:bg-(--card-hover) group-data-opens/work:group-hover/work:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink">{line}</button>
-          <DisclosureBody release open={shown} swap={rowKeys(rows)} className="mr-0 overflow-clip pr-0">{details}</DisclosureBody>
+          <DisclosureBody release open={shown} swap={rowKeys(rows)}>{details}</DisclosureBody>
         </>}
   </div></>;
 });

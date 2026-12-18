@@ -53,12 +53,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
-    // The copy mark's stroke ends inside the disclosure's side clip, though its press ends on the body's right edge.
+    // The copy mark's stroke ends inside any horizontal clipping ancestor, though its press ends on the body's right edge.
     const opened = reader.locator(`[data-report-key="${closed}"]`);
     await expect(opened.locator('svg[data-icon="copy"]')).toBeVisible();
     const copy = await opened.evaluate(item => {
-      const svg = item.querySelector('svg[data-icon="copy"]'), clip = svg?.closest('[data-disclosure-body]');
-      if (!(svg instanceof SVGSVGElement) || !clip) return null;
+      const svg = item.querySelector('svg[data-icon="copy"]');
+      if (!(svg instanceof SVGSVGElement)) return null;
+      let clip: HTMLElement | null = svg.parentElement;
+      while (clip && getComputedStyle(clip).overflowX === 'visible') clip = clip.parentElement;
+      if (!clip) return null;
       const box = svg.getBBox(), rect = svg.getBoundingClientRect(), clipRect = clip.getBoundingClientRect();
       const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 1.5, scale = rect.width / svg.viewBox.baseVal.width;
       return { clipRight: clipRect.right, inkRight: rect.left + (box.x + box.width + stroke / 2) * scale };

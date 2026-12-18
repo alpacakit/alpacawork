@@ -243,7 +243,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
       {action}
     </div>
-    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative overflow-clip">
+    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
         : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined} readingSurface={readingSurface}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
