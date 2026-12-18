@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import type { TurnHead, TurnJob, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
+import type { TurnHead, TurnJob, TurnNote, TurnSeat, TurnVerdict, TurnWork as Work } from "@alpacawork/contract";
 import { runPhaseKey } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { I18nextProvider } from "react-i18next";
@@ -47,15 +47,17 @@ function ChosenScope({ children }: { children: ReactNode }) {
   return <FeedChosenContext.Provider value={store}>{children}</FeedChosenContext.Provider>;
 }
 const page = (queries: QueryClient, of: ReactNode, reader: ReturnType<typeof useFeedWords>["reader"] = t) => <QueryClientProvider client={queries}><FeedWords.Provider value={{ reader, ui: t, people: t, locale: "en" }}><Today.Provider value={0}><ChosenScope>{of}</ChosenScope></Today.Provider></FeedWords.Provider></QueryClientProvider>;
-function Flow(props: Omit<ComponentProps<typeof TurnFlow>, "openRows" | "onRowOpenChange" | "oldFirst" | "onOldFirstChange" | "filter" | "onFilterChange">) {
+function Flow(props: Omit<ComponentProps<typeof TurnFlow>, "openRows" | "onRowOpenChange" | "oldFirst" | "onOldFirstChange" | "seatFilter" | "jobsOnly" | "onFilterChange">) {
   const [oldFirst, setOldFirst] = useState(false);
-  const [filter, setFilter] = useState("");
+  const [seatFilter, setSeatFilter] = useState<string | null>(null);
+  const [jobsOnly, setJobsOnly] = useState(false);
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
   return <TurnFlow {...props} openRows={openRows} onRowOpenChange={(key, open) => setOpenRows(prev => {
     const next = new Set(prev);
     if (open) next.add(key); else next.delete(key);
     return next;
-  })} oldFirst={oldFirst} onOldFirstChange={setOldFirst} filter={filter} onFilterChange={setFilter} />;
+  })} oldFirst={oldFirst} onOldFirstChange={setOldFirst} seatFilter={seatFilter} jobsOnly={jobsOnly}
+    onFilterChange={next => { setSeatFilter(next.seatFilter); setJobsOnly(next.jobsOnly); }} />;
 }
 
 test("adopting says only that, however more work was asked after it; asking to go on never says adopted", () => {
@@ -173,7 +175,8 @@ test("the band over the work offers only what changes it: no filter that keeps e
   const quiet = render(ui({ ...work([used]), seats: [seat("o", "owner")], notes: [reason] }));
   expect(quiet.container.querySelector("[data-lane-head]")).toBeNull();
   quiet.unmount();
-  // Two seats, each with their own rows, and more than a glance of them: each seat is a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
+  // Two seats, each with their own rows, and more than a glance of them: every participant (including the owner) is
+  // a choice in the single filter menu, the order turns, and both lanes are marked as non-interactive legend marks.
   const two = render(ui({ ...work([job("1", 1), { ...job("2", 2), seat: "n" }, job("3", 3), job("4", 4)]), seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")] }));
   expect(two.container.querySelector("[data-flow-order]")?.getAttribute("aria-label")).toBe("turns.order.toOld");
   expect(two.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
@@ -181,7 +184,7 @@ test("the band over the work offers only what changes it: no filter that keeps e
   fireEvent.click(two.container.querySelector("[data-flow-filter]")!);
   const popup = await two.findByRole("dialog");
   const options = [...popup.querySelectorAll("[data-flow-filter-option]")].map(option => option.getAttribute("data-flow-filter-option"));
-  expect(options).toEqual(["", "m", "n"]);
+  expect(options).toEqual(["", "o", "m", "n"]);
 });
 
 test("newest first, a lane working now runs unbroken from its mark over the work down to Now; oldest first or with no marks it starts at Now", async () => {
@@ -287,13 +290,194 @@ test("a mobile participant can filter the timeline from the single filter menu w
   fireEvent.click(trigger);
   const popup = await findByRole("dialog");
   const options = popup.querySelectorAll("button[data-flow-filter-option]");
-  expect(options).toHaveLength(3);
-  fireEvent.click(options[2]!);
+  expect(options).toHaveLength(4);
+  fireEvent.click(popup.querySelector('button[data-flow-filter-option="placement:second"]')!);
   expect(container.querySelector('[data-turn-job="1"]')).toBeNull();
   expect(container.querySelector('[data-turn-job="2"] [data-turn-to]')).not.toBeNull();
   // Clearing the active filter brings all rows back.
   fireEvent.click(getByRole("button", { name: "turns.filter.clear" }));
   expect(container.querySelector('[data-turn-job="1"]')).not.toBeNull();
+});
+
+const jobBy = (id: string, minute: number, seatKey: string, asker: string): TurnJob => {
+  const base = job(id, minute);
+  return { ...base, seat: seatKey, asker, request: base.request ? { ...base.request, asker } : null,
+    requests: base.requests.map(request => ({ ...request, asker })) };
+};
+const responsible = (id: string, seatKey: string): TurnNote =>
+  ({ kind: "responsible", id, at: at(4), seat: seatKey, action: "released", placement: "P1", placed: null });
+
+test("work details rows filter the timeline, combine with requests and results only, and clear from the empty state", async () => {
+  const fixture: Work = {
+    ...work([jobBy("1", 1, "m", "o"), jobBy("2", 2, "n", "o")], "v1"),
+    tokens: 4000,
+    seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member"), seat("x", "member")],
+    notes: [responsible("nm", "m"), responsible("nx", "x")],
+  };
+  read.work.mockImplementation(async () => fixture);
+  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 4)} records={records}
+    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
+  const row = (key: string) => container.querySelector<HTMLButtonElement>(`[data-turn-seat="${key}"] button`)!;
+  const flowRows = () => container.querySelectorAll("[data-turn-flow] [data-flow-row]");
+  const has = (id: string) => container.querySelector(`[data-turn-job="${id}"]`) !== null;
+
+  // The agent list itself is the participant filter; there is no duplicate dropdown under it.
+  expect(container.querySelector("[data-flow-filter]")).toBeNull();
+  expect(container.querySelector("[data-flow-head-seats]")).not.toBeNull();
+  expect(flowRows()).toHaveLength(4);
+  expect(row("m").getAttribute("aria-pressed")).toBe("false");
+
+  fireEvent.click(row("m"));
+  expect(row("m").getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(false);
+  expect(container.querySelectorAll("[data-turn-note]")).toHaveLength(1);
+  expect(container.querySelectorAll("[data-turn-note]")[0]!.getAttribute("data-flow-row")).toBe("note:nm");
+
+  // Another row switches in one click; pressing the selected row clears it.
+  fireEvent.click(row("n"));
+  expect(row("m").getAttribute("aria-pressed")).toBe("false");
+  expect(row("n").getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(false);
+  expect(has("2")).toBe(true);
+  fireEvent.click(row("n"));
+  expect(row("n").getAttribute("aria-pressed")).toBe("false");
+  expect(flowRows()).toHaveLength(4);
+
+  // Participant and requests/results filters combine with AND; the pill clears only the participant.
+  fireEvent.click(row("m"));
+  fireEvent.click(container.querySelector("[data-flow-jobs-toggle]")!);
+  expect(container.querySelector("[data-flow-jobs-toggle]")!.getAttribute("aria-pressed")).toBe("true");
+  expect(row("m").getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(true);
+  expect(container.querySelectorAll("[data-turn-note]")).toHaveLength(0);
+  fireEvent.click(container.querySelector("[data-flow-seat-pill]")!);
+  expect(container.querySelector("[data-flow-seat-pill]")).toBeNull();
+  expect(container.querySelector("[data-flow-jobs-toggle]")!.getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(true);
+  expect(container.querySelectorAll("[data-turn-note]")).toHaveLength(0);
+
+  // A participant with only a note leaves no row under requests/results only; the empty state clears both axes at once.
+  fireEvent.click(row("x"));
+  expect(flowRows()).toHaveLength(0);
+  expect(container.querySelector("[data-flow-empty]")?.textContent).toContain("turns.filter.empty");
+  fireEvent.click(container.querySelector("[data-flow-clear]")!);
+  expect(container.querySelector("[data-flow-empty]")).toBeNull();
+  expect(flowRows()).toHaveLength(4);
+  expect(row("x").getAttribute("aria-pressed")).toBe("false");
+  expect(container.querySelector("[data-flow-jobs-toggle]")!.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("PC lane headings pick or clear any participant including one outside the agent list; phone keeps marks inert and shows the active band", async () => {
+  const fixture: Work = { ...work([jobBy("j1", 1, "m", "o"), jobBy("j2", 2, "m", "c")], "v1"),
+    seats: [seat("o", "owner"), seat("m", "member"), seat("c", "coordinator")] };
+  read.work.mockImplementation(async () => fixture);
+  const view = (narrow: boolean) => page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
+    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />);
+  const desktop = render(view(false));
+  await waitFor(() => expect(desktop.container.querySelector("[data-turn-seats]")).not.toBeNull());
+  const has = (root: HTMLElement, id: string) => root.querySelector(`[data-turn-job="${id}"]`) !== null;
+  // The coordinator lane is selectable even though the agent list above has no row for it.
+  const lane = desktop.container.querySelector<HTMLButtonElement>('button[data-lane-mark-of="c"]')!;
+  expect(lane).not.toBeNull();
+  expect(lane.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(lane);
+  expect(lane.getAttribute("aria-pressed")).toBe("true");
+  expect(has(desktop.container, "j1")).toBe(false);
+  expect(has(desktop.container, "j2")).toBe(true);
+  expect(desktop.container.querySelector("[data-flow-seat-pill]")).not.toBeNull();
+  expect(desktop.container.querySelector("[data-turn-seats]")?.hasAttribute("data-seat-filter")).toBe(true);
+  fireEvent.click(desktop.container.querySelector("[data-flow-seat-pill]")!);
+  expect(desktop.container.querySelector("[data-flow-seat-pill]")).toBeNull();
+  expect(has(desktop.container, "j1")).toBe(true);
+  desktop.unmount();
+
+  read.narrow = true;
+  const phone = render(view(true));
+  await waitFor(() => expect(phone.container.querySelector("[data-turn-seats]")).not.toBeNull());
+  expect(phone.container.querySelectorAll("button[data-lane-mark-of]")).toHaveLength(0);
+  expect(phone.container.querySelectorAll("[data-lane-mark-of]").length).toBeGreaterThan(1);
+  expect(phone.container.querySelector(".flow-seats")?.getAttribute("aria-hidden")).toBe("true");
+  expect(phone.container.querySelector(".flow-head-active-band")).toBeNull();
+  fireEvent.click(phone.container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!);
+  const band = phone.container.querySelector(".flow-head-active-band");
+  expect(band).not.toBeNull();
+  expect(band!.querySelector("[data-flow-seat-pill]")).not.toBeNull();
+  fireEvent.click(band!.querySelector("[data-flow-seat-pill]")!);
+  expect(phone.container.querySelector(".flow-head-active-band")).toBeNull();
+});
+
+test("two placements of one model keep the aggregate row figures and choose all or one lane consistently", async () => {
+  const pillsSeat = { ...seat("m", "member"), agents: 2, ms: 120_000, tokens: 1000 };
+  const fixture: Work = { ...work([{ ...job("1", 1), placement: "P1" }, { ...job("2", 2), placement: "P2" }], "v1"),
+    seats: [seat("o", "owner"), pillsSeat] };
+  read.work.mockImplementation(async () => fixture);
+  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 3)} records={records}
+    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
+  const row = container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!;
+  const has = (id: string) => container.querySelector(`[data-turn-job="${id}"]`) !== null;
+  // The row keeps the model's aggregate counts once and the role mark rather than a numbered lane glyph.
+  expect(row.textContent).toContain("turns.people");
+  expect(row.textContent).toContain("1k");
+  expect(row.textContent).not.toContain("2k");
+  expect(row.querySelector('[data-icon="member"]')).not.toBeNull();
+  expect(container.querySelectorAll("[data-turn-seats] > [data-turn-seat]")).toHaveLength(2);
+  expect(container.querySelector('button[data-lane-mark-of="placement:P1"]')?.textContent).toContain("1");
+  expect(container.querySelector('button[data-lane-mark-of="placement:P2"]')?.textContent).toContain("2");
+
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(true);
+  // Narrowing to one lane keeps the parent row active; pressing the parent row clears the filter.
+  const laneOne = container.querySelector<HTMLButtonElement>('button[data-lane-mark-of="placement:P1"]')!;
+  fireEvent.click(laneOne);
+  expect(laneOne.getAttribute("aria-pressed")).toBe("true");
+  expect(row.getAttribute("aria-pressed")).toBe("true");
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(false);
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-pressed")).toBe("false");
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(true);
+  expect(container.querySelector("[data-flow-seat-pill]")).toBeNull();
+});
+
+test("agent rows stay static when no timeline renders beneath them", async () => {
+  const fixture: Work = { ...work([], "v1"), seats: [seat("o", "owner"), seat("m", "member")],
+    working: [{ seat: "m", run: "R1", from: at(1), to: at(2) }] };
+  read.work.mockImplementation(async () => fixture);
+  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 2)} records={records}
+    open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
+  await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
+  expect(container.querySelector("[data-turn-flow]")).toBeNull();
+  expect(container.querySelector("[data-turn-seats] button")).toBeNull();
+});
+
+test("a timeline without an agent list keeps the dropdown filter for both axes", async () => {
+  const fixture: Work = { ...work([jobBy("1", 1, "m", "o"), jobBy("2", 2, "n", "o")], "v1"),
+    seats: [seat("o", "owner"), seat("m", "member"), seat("n", "member")], notes: [responsible("nm", "m")] };
+  const { container, findByRole } = render(page(client(), <Flow work={fixture} records={records} named={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  const has = (id: string) => container.querySelector(`[data-turn-job="${id}"]`) !== null;
+  fireEvent.click(container.querySelector("[data-flow-filter]")!);
+  const first = await findByRole("dialog");
+  fireEvent.click(first.querySelector('button[data-flow-filter-option="@jobs"]')!);
+  expect(container.querySelectorAll("[data-turn-note]")).toHaveLength(0);
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(true);
+  fireEvent.click(container.querySelector("[data-flow-filter]")!);
+  const second = await findByRole("dialog");
+  fireEvent.click(second.querySelector('button[data-flow-filter-option="m"]')!);
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(false);
+  fireEvent.click(container.querySelector('button[aria-label="turns.filter.clear"]')!);
+  expect(has("1")).toBe(true);
+  expect(has("2")).toBe(true);
+  expect(container.querySelectorAll("[data-turn-note]")).toHaveLength(1);
 });
 
 test("the diagram shows the same question closure as History and says when the answer has no receiving Run", () => {
@@ -384,10 +568,12 @@ test("a turn's work summarizes reports when folded and shows each agent's counts
   rerender(ui("@all"));
   expect(container.querySelector("[data-turn-work]")?.hasAttribute("data-turn-work-folded")).toBe(false);
   expect(container.querySelector("[data-embedded-figures]")).toBeNull();
-  // Every agent on a line of its own, nothing folded away and nothing in the list to press.
+  // Every agent on a line of its own, with no folded rows left in the list; under a timeline each row is its filter button.
   const seats = [...container.querySelectorAll<HTMLElement>("[data-turn-seats] > [data-turn-seat]")];
   expect(seats.map(each => each.dataset.turnSeat).sort()).toEqual(["o", ...members].sort());
-  expect(container.querySelector("[data-turn-seats] button, [data-turn-seats] [aria-expanded], [data-turn-more], [data-turn-everyone]")).toBeNull();
+  expect(container.querySelector("[data-turn-seats] [aria-expanded], [data-turn-more], [data-turn-everyone]")).toBeNull();
+  expect(seats.every(each => each.querySelector('button[aria-pressed="false"]'))).toBe(true);
+  expect(container.querySelector("[data-turn-seats-total] button")).toBeNull();
   expect(seats.find(each => each.dataset.turnSeat === "m2")!.textContent).toContain("1k");
   // Open, the header labels the two columns and each seat shows its own counts.
   const openedHead = container.querySelector("[data-turn-work-head]")!;

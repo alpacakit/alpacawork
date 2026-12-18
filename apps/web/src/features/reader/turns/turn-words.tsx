@@ -15,6 +15,10 @@ const SEAT_MARK: Record<TurnSeat["role"], IconName> = { user: "human", coordinat
 const SEAT_TINT: Record<TurnSeat["role"], string> = { user: "var(--party-you)", coordinator: "var(--party-coordinator)", parent: "var(--muted)", owner: "var(--muted)", member: "var(--muted)", child: "var(--muted)" };
 /** The same marks History's tags use for who is who. */
 export const SeatMark = ({ role }: { role: TurnSeat["role"] }) => <span className="inline-flex flex-none" style={{ color: SEAT_TINT[role] }}><Icon name={SEAT_MARK[role]} className="size-3.5" /></span>;
+/** A participant's mark, or the lane's running number when several members share a turn. */
+export const SeatGlyph = ({ role, number }: { role: TurnSeat["role"]; number?: number }) =>
+  number === undefined ? <SeatMark role={role} />
+    : <span className="inline-flex w-3.5 items-center justify-center text-micro font-semibold tabular-nums">{number}</span>;
 export type Ends = { side: "out" | "in" | "between"; who: string; from: string };
 /** A row's words by its way: `fallback` where it has nobody at its other end. */
 export function useRowWords() {

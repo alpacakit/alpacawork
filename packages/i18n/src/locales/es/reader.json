@@ -722,7 +722,11 @@
     "fill": "{{fill}} tokens",
     "filter": {
       "all": "Todo",
+      "byParticipant": "Filtrar por {{name}}",
       "clear": "Mostrar todo",
+      "clearParticipant": "Quitar filtro de {{name}}",
+      "count": "{{shown}}/{{total}}",
+      "empty": "No hay registros que coincidan",
       "jobs": "Solo solicitudes y resultados",
       "label": "Filtro de vista"
     },

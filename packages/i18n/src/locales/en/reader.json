@@ -696,7 +696,11 @@
     "fill": "{{fill}} tokens",
     "filter": {
       "all": "Everything",
+      "byParticipant": "Filter by {{name}}",
       "clear": "Show everything",
+      "clearParticipant": "Clear filter for {{name}}",
+      "count": "{{shown}}/{{total}}",
+      "empty": "No matching records",
       "jobs": "Requests and results only",
       "label": "Display filter"
     },

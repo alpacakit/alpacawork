@@ -1,6 +1,6 @@
 import type { TurnJob, TurnSeat, TurnVerdict, TurnWork } from "@alpacawork/contract";
 import { expect, test } from "vitest";
-import { flowParticipants } from "../src/domain/flow-participants";
+import { flowLanes, flowParticipants, flowProjection, flowRowNumber, flowRowSelected, flowRowTarget, flowSeatMatches, flowTouches } from "../src/domain/flow-participants";
 import { capAt, flowSizes, layoutTurnFlow, placePinches, waitDots, workingAmong, type RowPosition } from "../src/domain/turn-flow-layout";
 import { workItems } from "../src/domain/history-turns";
 import { historyRows, type HistoryRow } from "../src/domain/history-rows";
@@ -227,4 +227,39 @@ test("an explicit staged slice lays out only its visible spans and does not inve
   expect(member.live).toBe(true);
   expect(member.bars).toHaveLength(2);
   expect(member.waits).toEqual([]);
+});
+
+test("the flow projection owns aggregate-to-lane mapping, filter matching, and member numbering", () => {
+  const owner = seat("o", "owner");
+  const source = work([job("a", 1, "o", { placement: "a", seat: "m" }), job("b", 2, "o", { placement: "b", seat: "n" })], [owner, seat("m", "member"), seat("n", "member")]);
+  const projection = flowProjection(source);
+  expect([...projection.expanded]).toEqual([["m", ["placement:a"]], ["n", ["placement:b"]]]);
+  expect(flowLanes(projection, "m")).toEqual(["placement:a"]);
+  expect(flowLanes(projection, "o")).toEqual(["o"]);
+  expect(flowRowTarget(projection, "m")).toBe("placement:a");
+  expect(flowRowNumber(projection, "m")).toBe(1);
+  expect(flowRowNumber(projection, "n")).toBe(2);
+  expect(flowSeatMatches(projection, "placement:a", "placement:a")).toBe(true);
+  expect(flowSeatMatches(projection, "placement:a", "placement:b")).toBe(false);
+  expect(flowTouches(projection, "placement:a", { seat: "o", to: "placement:a" })).toBe(true);
+  expect(flowTouches(projection, "placement:a", { seat: "o", to: "placement:b" })).toBe(false);
+  expect(flowRowSelected(projection, "placement:a", "m")).toBe(true);
+  expect(flowRowSelected(projection, "placement:a", "n")).toBe(false);
+
+  const grouped = flowProjection(work([job("a", 1, "o", { placement: "a", seat: "m" }), job("b", 2, "o", { placement: "b", seat: "m" })],
+    [owner, seat("m", "member", { agents: 2 })]));
+  expect(flowLanes(grouped, "m")).toEqual(["placement:a", "placement:b"]);
+  expect(flowRowTarget(grouped, "m")).toBe("m");
+  expect(flowRowNumber(grouped, "m")).toBeUndefined();
+  expect(flowSeatMatches(grouped, "m", "placement:b")).toBe(true);
+  expect(flowSeatMatches(grouped, "placement:a", "placement:b")).toBe(false);
+  expect(flowRowSelected(grouped, "placement:b", "m")).toBe(true);
+  expect(grouped.memberNumbers).toEqual(new Map([["placement:a", 1], ["placement:b", 2]]));
+
+  // Members absent from the timeline do not inflate numbering, and finished-only spans do not create a timeline.
+  const lone = flowProjection(work([job("a", 1, "o", { placement: "a", seat: "m" })], [owner, seat("m", "member"), seat("n", "member")]));
+  expect(lone.memberNumbers.size).toBe(0);
+  expect(flowRowNumber(lone, "m")).toBeUndefined();
+  const quietSpan = flowProjection({ ...work([], [owner, seat("m", "member")]), working: [{ seat: "m", run: "R1", from: at(1), to: at(2) }] });
+  expect(quietSpan.hasTimeline).toBe(false);
 });

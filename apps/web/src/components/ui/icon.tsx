@@ -75,6 +75,7 @@ const paths = {
       <path d="m15 15 5 5" />
     </>
   ),
+  filter: <path d="M3 6h18M6 12h12M10 18h4" />,
   activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   /* An instruction the agent has not read yet: a clock, as a chat marks a message still on its way. */
   unread: (

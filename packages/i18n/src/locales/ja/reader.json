@@ -671,7 +671,11 @@
     "fill": "{{fill}} トークン",
     "filter": {
       "all": "すべて表示",
+      "byParticipant": "{{name}}で絞り込む",
       "clear": "すべて表示に戻す",
+      "clearParticipant": "{{name}}の絞り込みを解除",
+      "count": "{{shown}}/{{total}}件",
+      "empty": "この条件に合う記録はありません",
       "jobs": "依頼と結果のみ",
       "label": "表示対象"
     },
