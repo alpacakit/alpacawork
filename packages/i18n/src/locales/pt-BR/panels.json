@@ -426,7 +426,7 @@
         "placeholder": "Consulte carga ou limites aqui"
       },
       "update": {
-        "placeholder": "Consulte ou verifique atualizações aqui"
+        "placeholder": "Consulte ou peça para verificar atualizações"
       },
       "project": {
         "placeholder": "Peça alterações nas configurações · {{project}}",

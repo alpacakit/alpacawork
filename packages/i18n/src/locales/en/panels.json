@@ -397,7 +397,7 @@
         "placeholder": "Ask about or set up skills here"
       },
       "notifications": {
-        "placeholder": "Edit notifications (e.g. quiet hours)",
+        "placeholder": "Ask to change notifications (e.g. notify when done)",
         "done": "Notify me when a task is done",
         "review": "Turn off notifications when a task is awaiting review",
         "quiet": "Set daily quiet hours from 10 pm to 8 am"
