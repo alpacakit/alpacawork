@@ -29,7 +29,22 @@ export function useDiffColours(diff: StructuredDiffDocument | CodeFile | null, f
     if (!diff || !key || painted.has(key)) return;
     const abort = new AbortController();
     const ask = () => void import("./diff-runtime").then(({ highlightDiff }) => highlightDiff(diff, abort.signal)).then(
-      colours => { if (colours && !abort.signal.aborted) { keep(key, colours); painting(count => count + 1); } },
+      colours => {
+        if (!colours || abort.signal.aborted) return;
+        const document = frame?.ownerDocument;
+        // Painting replaces text nodes. Keep the reader's selection until they move it out of this block.
+        const paint = () => {
+          const selection = document?.getSelection();
+          if (frame && selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(frame)) {
+            document?.addEventListener("selectionchange", paint, { signal: abort.signal });
+            return;
+          }
+          document?.removeEventListener("selectionchange", paint);
+          keep(key, colours);
+          painting(count => count + 1);
+        };
+        paint();
+      },
       // The runtime answers what it cannot paint with null; a rejection is a fault (its module did not load, a bug).
       error => { if (!abort.signal.aborted) recordFailure(error, "diff colours"); });
     if (now) { ask(); return () => abort.abort(); }

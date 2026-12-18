@@ -6,6 +6,7 @@ import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/c
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { diffDocument, UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
+import * as diffRuntime from "../src/features/reader/diff/diff-runtime";
 import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
@@ -127,12 +128,16 @@ test("a distant file receives the loaded review highlight when its rows enter th
 
 test("jumping to the last file keeps it in place when the file above finishes opening", () => {
   const observed = observeDiffSections();
-  const patch = Array.from({ length: 6 }, (_, index) => patchOf(`src/file-${index}.ts`, [
+  const files: ReportDiff["files"] = Array.from({ length: 6 }, (_, index) => ({
+    path: `src/file-${index}.ts`, oldPath: null, change: "modified", added: 1, deleted: 1, kept: index !== 5,
+  }));
+  const patch = files.filter(file => file.kept).map((file, index) => patchOf(file.path, [
     " const shared = true;", `-const value = ${index};`, `+const value = ${index + 1};`,
   ])).join("");
+  const diff = formatReportDiff({ ...REPORT, files, patch });
   const { container } = render(<TestWorkspace data={screenData(tree())}>
     <div style={{ overflowY: "auto" }} data-testid="scrollport">
-      <UnifiedFileDiff diff={patch} split={false} showSource />
+      <UnifiedFileDiff diff={diff} split={false} showSource />
     </div>
   </TestWorkspace>);
   const scroller = screen.getByTestId("scrollport");
@@ -144,16 +149,73 @@ test("jumping to the last file keeps it in place when the file above finishes op
     0, 140 + (earlier.querySelector("[data-line]") ? 200 : 0) - (scroller.scrollTop - 500), 300, 100,
   ));
   last.scrollIntoView = vi.fn(() => { scroller.scrollTop = 500; });
-  const searchable = last.querySelector('[hidden="until-found"]');
-  expect(searchable?.textContent).toBe("const shared = true;\nconst value = 5;\nconst value = 6;");
+  expect(last.querySelector("[data-diff-placeholder]")).not.toBeNull();
   const list = container.querySelector<HTMLButtonElement>("[data-diff-header] button")!;
   fireEvent.click(list);
   fireEvent.click(within(screen.getByRole("list")).getByRole("button", { name: /file-5\.ts/ }));
-  expect(last.querySelector("[data-line=add]")?.textContent).toContain("const value = 6;");
+  for (const text of ["The lines were too large to keep.", "View them with this command:", /git .*diff .*-- src\/file-5\.ts/]) {
+    expect(within(last).getByText(text).closest("[hidden]")).toBeNull();
+  }
   expect(last.getBoundingClientRect().top).toBe(140);
   act(() => observed.get(earlier)!());
   expect(scroller.scrollTop).toBe(700);
   expect(last.getBoundingClientRect().top).toBe(140);
+});
+
+test("search opens only the selected placeholder and keeps the match across painted words", async () => {
+  const observed = observeDiffSections();
+  const colours = vi.spyOn(diffRuntime, "highlightDiff").mockResolvedValue([
+    null, null, null, null, null, [[1, 6, "red", "red"]],
+  ]);
+  const scrollIntoView = vi.fn();
+  const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+  const originalBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
+  try {
+    const patch = Array.from({ length: 6 }, (_, index) => patchOf(`src/file-${index}.ts`, [
+      "-const name = oldValue;", "+const name = replacement + replacement;",
+    ])).join("");
+    const { container } = render(<TestWorkspace data={screenData(tree())}>
+      <UnifiedFileDiff diff={patch} split={false} showSource />
+    </TestWorkspace>);
+    const [earlier, last] = container.querySelectorAll("[data-diff-placeholder]");
+    const selection = document.getSelection()!;
+    act(() => {
+      selection.setBaseAndExtent(earlier!.firstChild!, 0, last!.firstChild!, 20);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(container.querySelectorAll("[data-diff-placeholder]")).toHaveLength(2);
+
+    const text = last!.textContent!;
+    const query = "name = replacement";
+    const start = text.indexOf(query);
+    const section = last!.parentElement!;
+    act(() => {
+      selection.setBaseAndExtent(last!.firstChild!, start, last!.firstChild!, start + query.length);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(selection.toString()).toBe(query);
+    expect(selection.anchorNode).not.toBe(selection.focusNode);
+    expect(section.querySelector("[data-line=add]")?.contains(selection.anchorNode)).toBe(true);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
+    expect(earlier!.isConnected).toBe(true);
+
+    const rows = section.querySelector("[data-line-rows]")!;
+    await act(async () => observed.get(rows)!());
+    expect(colours).toHaveBeenCalledOnce();
+    expect(selection.toString()).toBe(query);
+    act(() => {
+      selection.removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(rows.querySelector('[style*="--code-light"]')).not.toBeNull();
+  } finally {
+    if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    if (originalBounds) Object.defineProperty(Range.prototype, "getBoundingClientRect", originalBounds);
+    else Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+  }
 });
 
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {

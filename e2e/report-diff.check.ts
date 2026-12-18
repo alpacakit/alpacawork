@@ -69,13 +69,19 @@ const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しまし�
 test('a large PR diff follows the right divider without laying out distant files', async ({ page, context, runtime }) => {
   const url = 'https://github.com/example/catalog/pull/42';
   const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
+  const omitted = paths.at(-1)!;
   const notes = 'catalog/notes.md';
-  const rowCount = (index: number) => index === paths.length - 1 ? 2 : 32;
-  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.map((path, index) => created(path, Array.from({ length: rowCount(index) }, (_, row) =>
-    `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
+  const searchFile = 45;
+  const matchRows = [81, 123];
+  const rowCount = (index: number) => index === searchFile ? 136 : 32;
+  const patch = modified(notes, [PARAGRAPH], [CHANGED]) + paths.slice(0, -1).map((path, index) =>
+    created(path, Array.from({ length: rowCount(index) }, (_, row) => index === searchFile && matchRows.includes(row)
+      ? `export const repeatedNeedle${row} = "Fictional catalog match";`
+      : `export const sample${row} = "Fictional catalog entry ${index}, with a label long enough to wrap in the right pane";`))).join('');
   const path = join(runtime.root, 'catalog.diff');
   writeFileSync(path, formatReportDiff({ source: { ...source('sample/catalog'), url }, commits: null,
-    files: [file(notes, 'modified', 1, 1), ...paths.map((name, index) => file(name, 'added', rowCount(index), 0))], patch }));
+    files: [file(notes, 'modified', 1, 1), ...paths.slice(0, -1).map((name, index) => file(name, 'added', rowCount(index), 0)),
+      file(omitted, 'added', 9000, 0, false)], patch }));
   const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Catalog PR', '--file', path]);
   expect(added.code, added.stderr || added.stdout).toBe(0);
   const { id } = JSON.parse(added.stdout);
@@ -90,7 +96,7 @@ test('a large PR diff follows the right divider without laying out distant files
   const distant = section(/sample-58\.ts/);
   await expect(firstRows).toBeInViewport();
   await expect(distant.getByRole('button')).toHaveCount(1);
-  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
 
   const list = page.locator('[data-diff-header]').getByRole('button');
   const openFiles = async () => {
@@ -98,7 +104,7 @@ test('a large PR diff follows the right divider without laying out distant files
     await expect(list).toHaveAttribute('aria-expanded', 'true');
     return page.locator(`[id="${await list.getAttribute('aria-controls')}"]`);
   };
-  const distantHead = distant.getByRole('button');
+  const distantHead = distant.locator('[data-diff-file-head]');
   const jumpToDistant = async () => {
     const choices = await openFiles();
     await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
@@ -107,30 +113,51 @@ test('a large PR diff follows the right divider without laying out distant files
     // Wait for the tall file above the short last file to replace its estimated height.
     await expect(section(/sample-57\.ts/).locator('[data-line]').first()).toBeAttached();
     await expect(distantHead).toBeInViewport();
-    await expect(distant.locator('[data-line]').first()).toBeInViewport();
+    await expect(distant.locator('[hidden]')).toHaveCount(0);
+    await expect(distant.getByText('行が大きすぎるため保存されていません。')).toBeVisible();
+    const command = distant.getByText(/git .*diff .*-- catalog\/sample-58\.ts/);
+    await expect(command).toBeVisible();
+    await expect(command).toBeInViewport();
   };
   await jumpToDistant();
-  await expect(distant.locator('[data-line]').first()).toContainText('Fictional catalog entry 58');
 
   await page.reload();
   await expect(firstRows).toBeInViewport();
   const foundFile = section(/sample-45\.ts/);
-  const searchText = 'Fictional catalog entry 45, with a label';
-  await expect(foundFile.locator('[data-line]')).toHaveCount(0);
-  await expect(foundFile.locator('[data-diff-placeholder]')).toHaveAttribute('hidden', 'until-found');
   await firstRows.click();
+  const placeholders = diff.locator('[data-diff-placeholder]');
+  const pending = await placeholders.count();
+  expect(pending).toBeGreaterThan(0);
   await page.keyboard.press('ControlOrMeta+A');
-  const selectedBeforeSearch = await page.evaluate(() => {
+  await page.evaluate(() => {
     const selection = window.getSelection();
-    const text = selection?.toString();
-    selection?.removeAllRanges();
-    return text;
+    // Let the selectionchange listener handle the select-all before clearing it.
+    return new Promise<void>(resolve => requestAnimationFrame(() => {
+      selection?.removeAllRanges();
+      resolve();
+    }));
   });
-  expect(selectedBeforeSearch).toContain('Fictional catalog entry 0');
-  expect(selectedBeforeSearch).not.toContain(searchText);
-  expect(await page.evaluate(text => (window as Window & { find?: (text: string) => boolean }).find?.(text) ?? false, searchText)).toBe(true);
-  await expect(foundFile.locator('[data-line]').first()).toContainText(searchText);
-  await expect(foundFile.locator('[data-line]').first()).toBeInViewport();
+  await expect(placeholders).toHaveCount(pending);
+
+  const findDistantRows = async () => {
+    await expect(foundFile.locator('[data-line]')).toHaveCount(0);
+    await expect(foundFile.locator('[data-diff-placeholder]')).toHaveAttribute('aria-hidden', 'true');
+    for (const row of matchRows) {
+      expect(await page.evaluate(text => (window as Window & { find?: (text: string) => boolean }).find?.(text) ?? false,
+        'CONST REPEATEDNEEDLE')).toBe(true);
+      const matching = foundFile.locator('[data-line]').filter({ hasText: `repeatedNeedle${row}` });
+      await expect.poll(() => matching.evaluate(line => {
+        const selection = window.getSelection();
+        return line.contains(selection?.anchorNode ?? null) && line.contains(selection?.focusNode ?? null)
+          ? selection?.toString() : '';
+      })).toBe('const repeatedNeedle');
+      await expect(matching).toBeInViewport();
+    }
+    // Once the selection leaves the file, syntax colours can finish drawing.
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await expect(foundFile.locator('[style*="--code-light"]').first()).toBeAttached();
+  };
+  await findDistantRows();
   await page.reload();
   await expect(firstRows).toBeInViewport();
 
@@ -163,15 +190,14 @@ test('a large PR diff follows the right divider without laying out distant files
   const middle = section(/sample-20\.ts/);
   await middle.getByRole('button').scrollIntoViewIfNeeded();
   await expect(middle.locator('[data-line]').first()).toBeInViewport();
-  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
   await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
   await expect(list).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
   await jumpToDistant();
-  await expect(distant.locator('[data-line]').first()).toContainText('Fictional catalog entry 58');
   await distantHead.click();
   await expect(distantHead).toHaveAttribute('aria-expanded', 'false');
-  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await expect(distant.getByText('行が大きすぎるため保存されていません。')).toHaveCount(0);
   await jumpToDistant();
   await expect(distantHead).toHaveAttribute('aria-expanded', 'true');
 
@@ -216,8 +242,11 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(firstRows).toBeInViewport();
   await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
-  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
   await jumpToDistant();
+  await page.reload();
+  await expect(firstRows).toBeInViewport();
+  await findDistantRows();
 });
 
 test('a report shows its diffs as a summary; opened, a diff is read over the screen, a file at a time under its name', async ({ page, runtime }) => {
