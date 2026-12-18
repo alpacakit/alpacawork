@@ -28,7 +28,7 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 
 Running from source has been verified on Ubuntu 24.04 x64. Running from source on Apple silicon Mac is not verified; the same commands apply without `--no-sandbox`.
 
-On macOS, the menu bar app name and the icon shown by the Dock and the About panel come from the Electron app bundle used to run the app. Running from source therefore shows `Electron` for these; to check `alpacawork` and its icon, open the built `alpacawork.app` as described in [Open a built package](#open-a-built-package). The About panel still shows the app's own version when running from source.
+On macOS, the menu bar takes the app name from its bundle. To check the name shown to users, open the built `alpacawork.app` as described in [Open a built package](#open-a-built-package).
 
 1. If you have not already done so, complete [Prerequisites](#prerequisites).
 2. From the repository root, build and launch the desktop app:

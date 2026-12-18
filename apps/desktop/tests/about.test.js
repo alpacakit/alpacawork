@@ -22,8 +22,6 @@ test('the desktop icon uses the PWA manifest normal icon', () => {
   const manifest = JSON.parse(readFileSync(new URL('public/manifest.webmanifest', web), 'utf8'));
   const icon = manifest.icons.find(item => item.sizes === '512x512' && item.purpose === 'any');
   assert.ok(icon);
-  assert.deepEqual(
-    readFileSync(new URL('../build/icon.png', import.meta.url)),
-    readFileSync(new URL('public' + icon.src, web)),
-  );
+  const config = readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8');
+  assert.equal(config.match(/^icon: (.+)$/m)?.[1], '../web/public' + icon.src);
 });

@@ -1,13 +1,12 @@
 appId: com.alpacakit.alpacawork
 productName: alpacawork
 copyright: "Copyright © alpacakit"
+icon: ../web/public/icons/icon-512-2c.png
 directories:
   output: dist-packages
 files:
   - dist/**
   - src/**
-  - build/icon.png
-  - build/icon.ico
 npmRebuild: false
 publish:
   provider: github
