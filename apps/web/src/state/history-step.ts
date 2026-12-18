@@ -120,7 +120,7 @@ const surfaceKind = (surface: string) => {
   // The analysis's layers are one kind: one stands where another stood (analysisSurfaces).
   return ANALYSIS_LAYERS.has(kind) ? "analysis" : kind;
 };
-const ANALYSIS_LAYERS = new Set(["list", "unit", "card"]);
+const ANALYSIS_LAYERS = new Set(["list", "unit", "card", "check", "drill"]);
 const sameStack = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, at) => item === b[at]);
 
 const STEP_WRITTEN = "alpacawork-history-changed";

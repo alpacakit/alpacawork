@@ -46,6 +46,24 @@ const fileBytesRead = (root: string, taskId: string, name: string, revision: str
 export const readAgentLimits = (fresh: boolean, signal?: AbortSignal) =>
   api.readWithin(fresh ? "limits?fresh=true" : "limits", agentLimitsResponseSchema, AGENT_CHECK_READ_MS, signal);
 
+/** Query text and paged reads shared by every analysis projection: one key shape, one cursor encoding. */
+type AnalysisViewName = "tasks" | "usage" | "turns" | "list";
+const analysisQuery = (input: Record<string, string | null | undefined>) => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input)) if (value !== null && value !== undefined && value !== "") query.set(key, value);
+  return query.toString();
+};
+const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: string,
+  loadSchema: () => Promise<z.ZodType<T>>, next: (page: T) => string | null | undefined) => infiniteQueryOptions({
+  queryKey: ['analysis-view', root, name, query] as const,
+  queryFn: ({ client, queryKey, signal, pageParam }) => readResource<T>(client, queryKey,
+    () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`, loadSchema(), signal)),
+  initialPageParam: null as string | null,
+  getNextPageParam: next,
+  placeholderData: keepPreviousData,
+  staleTime: Infinity,
+});
+
 export const resources = {
   projectShelf: (root: string) => queryOptions({
     queryKey: ['project-shelf', root] as const,
@@ -119,50 +137,58 @@ export const resources = {
     staleTime: Infinity,
   }),
   /**
-   * The analysis's face (`analysis tasks` and `analysis usage` for one choice), read as the list's reads are: kept for
-   * offline and shown again at the next start until read anew. When the workspace revision moves, `applyReadEvidence`
-   * marks stale entries invalidated so returning or switching views refetches immediately, while an active analysis
-   * screen coalesces live bursts through `useAnalysisFreshness` (data.ts).
+   * The analysis's face (`analysis tasks`, `analysis usage`, `analysis turns` for one choice), read as the list's reads
+   * are: kept for offline and shown again at the next start until read anew. When the workspace revision moves,
+   * `applyReadEvidence` marks stale entries invalidated so returning or switching views refetches immediately, while an
+   * active analysis screen refreshes only its visible layers through the live controller (live.tsx).
    */
-  analysisView: <T,>(root: string, name: 'tasks' | 'usage', input: Record<string, string | null>, schema: z.ZodType<T>) => {
+  analysisView: <T,>(root: string, name: "tasks" | "usage" | "turns", input: Record<string, string | null>) => {
     // The key holds what is asked as the request says it (one string), as every read's key holds only plain values.
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(input)) if (value !== null && value !== '') query.set(key, value);
+    const query = analysisQuery(input);
     return queryOptions({
-      queryKey: ['analysis-view', root, name, query.toString()] as const,
-      queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
-        () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, schema, signal)),
+      queryKey: ['analysis-view', root, name, query] as const,
+      queryFn: ({ client, queryKey, signal }) => readResource<T>(client, queryKey, async () => {
+        const codec = await analysisCodecsModule.load().then(mod => mod.resolveAnalysisViewCodec(queryKey));
+        if (!codec) throw new Error(`No analysis codec for ${name} view`);
+        return api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, codec as z.ZodType<T>, signal);
+      }),
       placeholderData: keepPreviousData,
       staleTime: Infinity,
     });
   },
   /** The tasks behind one number of the analysis (`analysis list`), a page at a time, read and kept as the face's are. */
   analysisList: (root: string, input: Record<string, string | null>) => {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(input)) if (value !== null && value !== '') query.set(key, value);
-    return infiniteQueryOptions({
-      queryKey: ['analysis-view', root, 'list', query.toString()] as const,
-      queryFn: ({ client, queryKey, signal, pageParam }) => readResource(client, queryKey,
-        () => api.request(
-          `${commandRoute('analysis/list')}?${queryKey[3]}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
-          analysisCodecsModule.load().then(mod => mod.analysisUnitListSchema),
-          signal,
-        )),
-      initialPageParam: null as string | null,
-      getNextPageParam: page => page.cursor ?? undefined,
-      staleTime: Infinity,
-    });
+    const query = analysisQuery(input);
+    return analysisInfinite(root, "list", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.list.values), page => page.cursor ?? undefined);
+  },
+  /** The common drill-down (`analysis list --view drilldown`), cursor-paged, read only while its panel is open. */
+  analysisDrilldown: (root: string, input: Record<string, string | null>) => {
+    const query = analysisQuery({ ...input, view: "drilldown" });
+    return analysisInfinite(root, "list", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.list.drilldown), page => page.cursor ?? undefined);
+  },
+  /** The check list with its first NG, regression, repetition order (`analysis tasks --view process`), cursor-paged. */
+  analysisProcess: (root: string, input: Record<string, string | null>) => {
+    const query = analysisQuery({ ...input, view: "process" });
+    return analysisInfinite(root, "tasks", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.process), page => page.checks.cursor ?? undefined);
+  },
+  /** One usage dimension (`analysis usage --view dimensions --by ...`), cursor-paged. */
+  analysisDimensions: (root: string, input: Record<string, string | null>) => {
+    const query = analysisQuery({ ...input, view: "dimensions" });
+    return analysisInfinite(root, "usage", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.dimensions), page => page.cursor ?? undefined);
   },
   /** When what Runs ran under changed (`analysis changes`), for what it is asked, kept as the face's are. */
   analysisChanges: (root: string, input: Record<string, string | null>) => {
-    const query = new URLSearchParams();
-    for (const [key, value] of Object.entries(input)) if (value !== null && value !== '') query.append(key, value);
+    const query = analysisQuery(input);
     return queryOptions({
-      queryKey: ['analysis-view', root, 'changes', query.toString()] as const,
+      queryKey: ['analysis-view', root, 'changes', query] as const,
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
         () => api.request(
           `${commandRoute('analysis/changes')}?${queryKey[3]}`,
-          analysisCodecsModule.load().then(mod => mod.analysisChangesViewSchema),
+          analysisCodecsModule.load().then(mod => mod.analysisSchemas.changes),
           signal,
         )),
       placeholderData: keepPreviousData,
@@ -748,6 +774,7 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
       continue;
     }
     if (read.queryKey[0] === 'analysis-view') {
+      // Mark only: the visible layers and open panels are refetched by the live controller when the revision settles.
       const previousMarker = before && readMarker(before, read.queryKey);
       const marker = readMarker(index, read.queryKey);
       if ((!before || previousMarker !== marker) && assessRead(client, read).needsRead) read.invalidate();

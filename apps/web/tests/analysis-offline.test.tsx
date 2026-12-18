@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { analysisTasksViewSchema, type AnalysisTasksView } from '@alpacawork/contract/analysis';
+import { type AnalysisTasksView } from '@alpacawork/contract/analysis';
 import { assessRead, onReadEvent, receiveFullIndex, resources } from '../src/data/resources';
 import { restoreReadPersistence, startReadPersistence } from '../src/data/read-persistence';
 import { readQuery } from '../src/data/read-model';
@@ -40,7 +40,7 @@ const unit = { head, unit: { ...row, requestedAt: '2026-11-25T00:00:00.000Z', as
   waits: accepted.waits, answerItems: accepted.answerItems, decisions: accepted.decisions, questionsReplaced: 0,
   workers: 0, children: 0, usage: counts, rounds: [], models: [], deliverablePrs: [], skills: [], tools: [], tallied: { runs: 0, of: 0, since: '2026-11-25' } };
 const listOptions = () => resources.analysisList(index.root, { project: null, period: 'today', set: 'finished', limit: '100' });
-const options = () => resources.analysisView(index.root, 'tasks', { project: null, period: 'today', bucket: 'day', by: null }, analysisTasksViewSchema);
+const options = () => resources.analysisView<AnalysisTasksView>(index.root, 'tasks', { project: null, period: 'today', bucket: 'day', by: null });
 
 test('the analysis read once is kept for offline and drawn again at the next start, until it is read anew', async () => {
   const storage = checkpointFixture(); vi.stubGlobal('indexedDB', storage.factory);

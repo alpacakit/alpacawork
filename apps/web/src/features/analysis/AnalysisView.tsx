@@ -8,6 +8,7 @@ import { useViewStore } from "@/state/view-store";
 import { later as scheduleLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
+import { AnalysisLiveProvider } from "./live";
 import { daysBetween, spanLabel } from "./format";
 import { Seg } from "@/components/ui/tabs";
 import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
@@ -38,7 +39,13 @@ function zoneName(zone: string) {
  * the look (tasks, or the AI's use) and the span of days at the top, then the look. Every number opens the tasks
  * behind it in a window beside the page, or over it where there is no room (`AnalysisLayers`).
  */
-export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
+export function AnalysisView(props: {
+  place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean;
+}) {
+  return <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider>;
+}
+
+function AnalysisBody({ place, mode, windowHost, windowOverlay }: {
   place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean;
 }) {
   const { t } = useTranslation("analysis");

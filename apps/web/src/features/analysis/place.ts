@@ -18,6 +18,42 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = AnalysisValue;
+/** The orders of the process view's check list (`analysis tasks --view process --order`). */
+export const CHECK_ORDERS = ["firstNg", "regressed", "repeated"] as const;
+export type CheckOrder = typeof CHECK_ORDERS[number];
+/** The axes of the usage dimensions view (`analysis usage --view dimensions --by`). */
+export const DIMENSION_BYS = ["model", "skill", "effort", "agent", "tool", "mcp"] as const;
+export type DimensionBy = typeof DIMENSION_BYS[number];
+/** The starts of the common drill-down (`analysis list --view drilldown --source`). */
+export const DRILL_SOURCES = ["multipleSendBacks", "checkNg", "multipleRevisions", "runFailures"] as const;
+export type DrillSource = typeof DRILL_SOURCES[number];
+export const DRILL_TABS = ["tasks", "subjects", "history", "sendBacks", "deliverables", "runs"] as const;
+export type DrillTab = typeof DRILL_TABS[number];
+/** The failure causes the Run failure drill-down filters by (the analysis failure cause vocabulary). */
+export const FAILURE_CAUSES = ["model_limit", "weekly_limit", "session_limit", "usage_limit", "authentication", "not_found",
+  "no_result", "safety", "overload", "cancelled", "timeout", "launch", "other"] as const;
+export type FailureCause = typeof FAILURE_CAUSES[number];
+/**
+ * What the common drill-down asks (`analysis list --view drilldown`). `source` fixes the accepted or used set; `tab`
+ * defaults to `tasks`. A panel opened on demand is only read while selected.
+ */
+export type DrilldownSelection = {
+  source: DrillSource;
+  tab?: DrillTab;
+  task?: string | null;
+  check?: string | null;
+  metric?: CheckOrder | null;
+  cause?: FailureCause | null;
+  model?: string | null;
+  effort?: string | null;
+  subjectMissing?: boolean;
+  limit?: number;
+};
+/** The drill-down conditions as the URL holds them: every field present, defaults filled. */
+export type DrillPlace = {
+  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckOrder | null;
+  cause: FailureCause | null; model: string | null; effort: string | null; subjectMissing: boolean;
+};
 
 /**
  * Where the analysis stands, as the URL says it (`face=analysis`): which look (tasks, or the AI's use), which span of
@@ -42,8 +78,9 @@ export type ListPlace = { set: ListSet; value: ListValue | null; group: Group | 
 export const CARD_PERIODS = ["7d", "28d", "all"] as const;
 export type CardPeriod = typeof CARD_PERIODS[number];
 export type CardSpan = { length: CardPeriod; end: string | null };
-/** `card`: the share card open over the analysis, and its days. */
-export type AnalysisPlace = { look: Look; span: Span; list: ListPlace | null; card: CardSpan | null };
+/** `card`: the share card open over the analysis, and its days. `check`: the check whose detail panel is open. `drill`:
+ * the common drill-down panel and its conditions. */
+export type AnalysisPlace = { look: Look; span: Span; list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
 
 export const DEFAULT_SPAN: Span = { period: "7d" };
 export const analysisHome = (look: Look = "tasks", span: Span = DEFAULT_SPAN): AnalysisPlace => ({ look, span, list: null, card: null });
@@ -81,12 +118,31 @@ export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   // tools, MCP: every launch that used one).
   if (list && (list.group === null ? list.member !== null : list.member === null && !WHOLE_GROUPS.has(list.group))) { list.group = null; list.member = null; }
   const card = url.get("card");
-  return { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  const check = url.get("check");
+  const drill = readDrill(url);
+  const place: AnalysisPlace = { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  if (check) place.check = check;
+  if (drill) place.drill = drill;
+  return place;
+}
+
+/** The common drill-down's URL fields (`drill`, `drillTab`, `drillTask`, ...), or null unless the source is valid. */
+function readDrill(url: URLSearchParams): DrillPlace | null {
+  const source = oneOf(DRILL_SOURCES, url.get("drill"));
+  if (!source) return null;
+  const text = (suffix: string) => { const value = url.get(`drill${suffix}`); return value === null || value === "" ? null : value; };
+  return {
+    source, tab: oneOf(DRILL_TABS, url.get("drillTab")) ?? "tasks",
+    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_ORDERS, text("Metric")),
+    cause: oneOf(FAILURE_CAUSES, text("Cause")), model: text("Model"), effort: text("Effort"),
+    subjectMissing: url.get("drillSubjectMissing") === "1",
+  };
 }
 
 /** The breakdowns whose whole has a list of its own (every launch that used any of them). */
 const WHOLE_GROUPS = new Set<Group>(["skill", "tool", "mcp"]);
-export const ANALYSIS_KEYS = ["face", "look", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card"] as const;
+export const ANALYSIS_KEYS = ["face", "look", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card",
+  "check", "drill", "drillTab", "drillTask", "drillCheck", "drillMetric", "drillCause", "drillModel", "drillEffort", "drillSubjectMissing"] as const;
 /** The URL's values for a place, in one order, the defaults left out. */
 export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KEYS[number], string][] {
   if (!place) return [];
@@ -102,6 +158,19 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
     if (place.list.filter?.model) out.push(["model", place.list.filter.model]);
     if (place.list.filter?.effort) out.push(["effort", place.list.filter.effort]);
   }
+  if (place.check) out.push(["check", place.check]);
+  if (place.drill) {
+    const { source, tab, task, check, metric, cause, model, effort, subjectMissing } = place.drill;
+    out.push(["drill", source]);
+    if (tab !== "tasks") out.push(["drillTab", tab]);
+    if (task) out.push(["drillTask", task]);
+    if (check) out.push(["drillCheck", check]);
+    if (metric) out.push(["drillMetric", metric]);
+    if (cause) out.push(["drillCause", cause]);
+    if (model) out.push(["drillModel", model]);
+    if (effort) out.push(["drillEffort", effort]);
+    if (subjectMissing) out.push(["drillSubjectMissing", "1"]);
+  }
   if (place.card) out.push(["card", place.card.end ? `${place.card.length}~${place.card.end}` : place.card.length]);
   return out;
 }
@@ -110,15 +179,22 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
 export function analysisSurfaces(place: AnalysisPlace | null): string[] {
   if (!place) return [];
   const out: string[] = [];
-  if (place.list) out.push(`list:${analysisValues({ ...place, card: null }).filter(([key]) => key !== "face" && key !== "look" && key !== "span").map(pair => pair.join("=")).join("&")}`);
+  if (place.list) out.push(`list:${surfaceParams(analysisValues({ ...place, card: null, check: undefined, drill: undefined }))}`);
+  if (place.drill) out.push(`drill:${surfaceParams(analysisValues({ ...place, list: null, card: null, check: undefined }))}`);
+  if (place.check) out.push(`check:${place.check}`);
   if (place.card) out.push("card");
   return out;
 }
+const surfaceParams = (pairs: [string, string][]) => pairs.filter(([key]) => key !== "face" && key !== "look" && key !== "span")
+  .map(pair => pair.join("=")).join("&");
 /** The place with only its `depth` bottom layers open. */
 export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
   const layers = analysisSurfaces(place).slice(0, Math.max(0, depth)).map(surface => surface.split(":")[0]);
-  return { ...place, list: layers.includes("list") ? place.list : null,
-    card: layers.includes("card") ? place.card : null };
+  const next: AnalysisPlace = { look: place.look, span: place.span,
+    list: layers.includes("list") ? place.list : null, card: layers.includes("card") ? place.card : null };
+  if (layers.includes("drill") && place.drill) next.drill = place.drill;
+  if (layers.includes("check") && place.check) next.check = place.check;
+  return next;
 }
 /**
  * Whether going from one analysis to another is a step of its own, besides a layer opening (which every surface is):
