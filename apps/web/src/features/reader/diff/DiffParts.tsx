@@ -2,7 +2,7 @@ import { useMemo, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { lineMatchesEvidence } from "../deliverable-data";
-import { LineRows, paint, SideRows, type Band, type Half, type Line, type SideLine } from "../viewer/LineRows";
+import { LineRows, paint, SideRows, type Band, type DiffSigns, type Half, type Line, type SideLine } from "../viewer/LineRows";
 import { codeRows, codeRowText, diffLineText, folderOf, sideBySide, type CodeRow, type DiffEntry } from "./diff-files";
 import type { DiffColours, StructuredDiffDocument } from "./diff-types";
 
@@ -98,7 +98,7 @@ type BodyRow = Extract<CodeRow, { words: unknown }>;
 
 /** The same numbered, syntax-coloured rows in a read-only patch, a file viewer, and a deliverable. */
 export function StructuredDiffRows({
-  doc, fileId, includeRaw, colours, frame, split = false, wrap = true, textHighlight, needles = NO_NEEDLES, className,
+  doc, fileId, includeRaw, colours, frame, split = false, signs = "gutter", wrap = true, textHighlight, needles = NO_NEEDLES, className,
 }: {
   doc: StructuredDiffDocument;
   fileId?: number;
@@ -106,6 +106,7 @@ export function StructuredDiffRows({
   colours: DiffColours | null;
   frame?: Ref<HTMLDivElement>;
   split?: boolean;
+  signs?: DiffSigns;
   wrap?: boolean;
   textHighlight?: DiffTextHighlight | null;
   needles?: readonly string[];
@@ -122,8 +123,8 @@ export function StructuredDiffRows({
     }];
     const flagOf = (row: BodyRow) => textHighlight && row.kind !== "del" && lineMatchesEvidence(codeRowText(doc, row), needles)
       ? textHighlight.tone : undefined;
-    const letters = (row: BodyRow, flag: Half["flag"]) => <>
-      {paint(diffLineText(doc, row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], 1)}
+    const letters = (row: BodyRow, flag: Half["flag"], from: 0 | 1 = 1) => <>
+      {paint(diffLineText(doc, row.line), colours?.[row.line] ?? null, row.words, WORD[row.kind], from)}
       {flag && <span className={cn(
         "ms-2 inline-block align-middle rounded-(--inbox-r-sm) px-1.5 py-0.5 font-sans text-micro font-semibold text-(--inbox-on-status,var(--lit))",
         flag === "ng" ? "bg-(--sent-back)" : "bg-done",
@@ -147,10 +148,11 @@ export function StructuredDiffRows({
       if (row.kind === "hunk") return band(row);
       if (row.kind === "raw") return [{ kind: "line", id: `l${row.line}`, numbers: [null, null], phone: null, tone: "raw", text: codeRowText(doc, row) }];
       const flag = flagOf(row);
-      return [{ kind: "line", id: `l${row.line}`, numbers: [row.old, row.next], phone: row.next, tone: toneOf(row), flag, text: letters(row, flag) }];
+      const from = signs === "patch" && row.kind === "ctx" ? 0 : 1;
+      return [{ kind: "line", id: `l${row.line}`, numbers: [row.old, row.next], phone: row.next, tone: toneOf(row), flag, text: letters(row, flag, from) }];
     }) } as const;
-  }, [read, doc, colours, split, includeRaw, textHighlight, needles, t]);
+  }, [read, doc, colours, split, includeRaw, signs, textHighlight, needles, t]);
   if (!rows.rows.length) return null;
   return rows.kind === "split" ? <SideRows frame={frame} rows={rows.rows} className={className} />
-    : <LineRows frame={frame} rows={rows.rows} signs wrap={wrap} className={className} />;
+    : <LineRows frame={frame} rows={rows.rows} signs={signs} wrap={wrap} className={className} />;
 }

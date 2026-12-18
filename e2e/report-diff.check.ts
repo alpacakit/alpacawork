@@ -66,7 +66,7 @@ const TWO: ReportDiff = { source: source('sample/catalog-labels'), commits: null
 const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しました。\n\n```\ngit -C /work/repo diff 333333333...sample/catalog-guide\n' +
   'git -C /work/repo diff 333333333...sample/catalog-labels\n```\n\n![diff](diffs/1111111111111111.diff)\n![diff](diffs/2222222222222222.diff)\n\n独立点検は両方合格しています。';
 
-test('a large PR diff follows the right divider without laying out distant files', async ({ page, runtime }) => {
+test('a large PR diff follows the right divider without laying out distant files', async ({ page, context, runtime }) => {
   const url = 'https://github.com/example/catalog/pull/42';
   const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
   const notes = 'catalog/notes.md';
@@ -125,14 +125,34 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(firstDistantLine).toBeInViewport();
   await expect(firstDistantLine).toContainText('Fictional catalog entry 58');
 
-  const split = page.locator('[data-deliverable-split-toggle]').getByRole('button').first();
+  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
   const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
-  await split.click();
+  await layouts.first().click();
   const notesSection = diff.locator('section').first();
   await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
   await sourceView.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
 
+  await layouts.last().click();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await notesSection.scrollIntoViewIfNeeded();
+  const changedRows = notesSection.locator('[data-line=del], [data-line=add]');
+  await expect(changedRows).toHaveCount(2);
+  const selected = await changedRows.evaluateAll(rows => {
+    const first = rows[0]!.lastElementChild!, last = rows.at(-1)!.lastElementChild!;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+  expect(selected).toBe(PARAGRAPH + '\n' + CHANGED);
+  await page.keyboard.press('ControlOrMeta+C');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+
+  await layouts.first().click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);

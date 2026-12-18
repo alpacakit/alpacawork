@@ -22,9 +22,9 @@ const MD = [
 // A hunk from the middle of a file shows its starting line.
 const MIDDLE = ["diff --git a/src/comment.ts b/src/comment.ts", "--- a/src/comment.ts", "+++ b/src/comment.ts", "@@ -5,3 +5,3 @@",
   "  * hidden context 3", "-const message = \"old\";", "+const message = \"new\";", "  * hidden context 4"].join("\n");
-const LINES = "-old\n+new\n+\nplain line";
+const LINES = "-  retries: 2,\n\n+  retries: 4,\n+\nplain line\n context with a space";
 const BODY = [
-  ["diff", TS], ["patch", MD], ["diff", MIDDLE], ["diff", LINES],
+  ["diff", TS], ["patch", MD], ["diff", MIDDLE], ["patch", LINES],
 ].map(([language, text]) => "```" + language + "\n" + text + "\n```").join("\n\n");
 const RUNTIME = /diff[.-](worker|runtime)|shiki|@pierre/;
 
@@ -99,6 +99,23 @@ function letters(block: Locator) {
   });
 }
 
+async function expectCopiedRows(page: Page, block: Locator, expected: string) {
+  await block.scrollIntoViewIfNeeded();
+  const selected = await block.locator("[data-line]").evaluateAll(rows => {
+    const first = rows[0]!.lastElementChild!, last = rows.at(-1)!.lastElementChild!;
+    const range = document.createRange();
+    range.setStart(first, 0);
+    range.setEnd(last, last.childNodes.length);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  });
+  expect(selected).toBe(expected);
+  await page.keyboard.press("ControlOrMeta+C");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(expected);
+}
+
 test("closed diff and patch fences keep headings fixed, show readable rows, and copy the original patch", async ({ page, context, runtime }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1680, height: 900 });
@@ -132,6 +149,8 @@ test("closed diff and patch fences keep headings fixed, show readable rows, and 
     expect(contrast, `${text} (${kind})`).toBeGreaterThanOrEqual(4.5);
     expect(shown).toBe(meant);
   }
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await expectCopiedRows(page, code(blocks.nth(2)), MIDDLE.split("\n").slice(4).join("\n"));
 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, runtime, url + "&theme=dark");
@@ -159,10 +178,8 @@ test("closed diff and patch fences keep headings fixed, show readable rows, and 
   expect(heights[2]).toBeGreaterThan(heights[0]!);
 
   const lines = blocks.nth(3);
-  await expect(lines.locator("[data-line=del]")).toHaveText("−old");
-  await expect(lines.locator("[data-line=add]")).toHaveText(["+new", "+"]);
+  await expectCopiedRows(page, code(lines), LINES);
   expect(await lines.locator("[data-line=add]").last().evaluate(row => row.getBoundingClientRect().height)).toBeGreaterThan(0);
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await header.getByRole("button", { name: "Copy code" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(MD);
 });

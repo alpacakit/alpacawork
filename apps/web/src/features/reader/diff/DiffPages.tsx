@@ -36,7 +36,7 @@ import type { ExcerptPiece } from "./word-changes";
  */
 export function diffDocument(text: string, path: string, renderProse: (text: string) => ReactNode): ViewerDocument {
   const diff = readDiff(text);
-  if (diff.kind === "raw") return { kind: "whole", content: diff.tooLarge ? <TooLarge name={path.split("/").at(-1)!} /> : <DiffBlock text={diff.text} /> };
+  if (diff.kind === "raw") return { kind: "whole", content: diff.tooLarge ? <TooLarge name={path.split("/").at(-1)!} /> : <DiffBlock text={diff.text} signs="gutter" /> };
   const summary = summarizeDiffFiles(diff.files);
   return { kind: "pages", counts: <SummaryCounts summary={summary} quiet />, lines: summary.added + summary.deleted, looks: diffLooks(diff.files),
     pages: diff.files.map(file => ({ key: file.key, path: file.path, ...diffFilePage(file),
@@ -121,7 +121,7 @@ export function UnifiedFileDiff({
   if (parsed.kind === "raw") {
     return (
       <div data-unified-diff="" className={cn(!full && "max-h-[min(70vh,32rem)] overflow-auto")}>
-        {parsed.tooLarge ? <TooLarge name={(fileName ?? "diff").split("/").at(-1)!} /> : <DiffBlock text={parsed.text} />}
+        {parsed.tooLarge ? <TooLarge name={(fileName ?? "diff").split("/").at(-1)!} /> : <DiffBlock text={parsed.text} signs="gutter" />}
       </div>
     );
   }

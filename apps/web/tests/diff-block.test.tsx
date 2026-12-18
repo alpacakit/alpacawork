@@ -44,7 +44,6 @@ const frame = (container: HTMLElement, at = 0) => container.querySelectorAll<HTM
 const rows = (block: HTMLElement) => [...block.querySelectorAll<HTMLElement>("[data-line]")];
 const kinds = (block: HTMLElement) => rows(block).map(row => row.dataset.line);
 const code = (row: HTMLElement) => row.lastElementChild!.textContent;
-const sign = (row: HTMLElement) => row.querySelector("[aria-hidden=true]")?.textContent;
 const places = (block: HTMLElement) => [...block.querySelectorAll<HTMLElement>("[data-line-band]")].map(band => band.textContent);
 /** Each file's band as read: its pieces (a flex item each, so a selection copies them a line each), the diff's marks aside. */
 const bandsOf = (block: HTMLElement) => [...block.querySelectorAll<HTMLElement>("[data-diff-file-head]")];
@@ -65,9 +64,7 @@ test("a diff reads at once as its file's band and its rows, their grounds and +/
   expect(bands(block)).toEqual([["a.ts", "+1 −1", "src/"]]);
   expect([...bandsOf(block)[0]!.querySelectorAll("button")].map(button => button.getAttribute("aria-label"))).toEqual(["Wrap lines", "Copy code"]);
   expect(block.textContent).not.toMatch(/diff --git|@@|\+\+\+|---/);
-  expect(rows(block).map(code)).toEqual(["const a = 1;", "const a = 2;", "export {};"]);
   expect(kinds(block)).toEqual(["del", "add", "ctx"]);
-  expect(rows(block).map(sign)).toEqual(["−", "+", ""]);
   expect(places(block)).toEqual([]);
   expect(painted(block)).toHaveLength(0);
   const drawn = rows(block);
@@ -77,7 +74,7 @@ test("a diff reads at once as its file's band and its rows, their grounds and +/
   await act(async () => calls[0]!.answer(COLOURS));
   // Painting adds colour to the letters only: the same rows, the same text, the same layout.
   expect(rows(block).every((row, i) => row === drawn[i])).toBe(true);
-  expect(rows(block).map(code)).toEqual(["const a = 1;", "const a = 2;", "export {};"]);
+  expect(rows(block).map(code)).toEqual(PATCH.split("\n").slice(4));
   const words = painted(block);
   expect([...words].map(span => span.textContent)).toEqual(["const", "1", "const", "2", "export"]);
   expect((words[0] as HTMLElement).style.getPropertyValue("--code-light")).toBe("#cf222e");
@@ -130,7 +127,7 @@ test("a diff keeps its folding while it is on the page, through a new text and i
   fireEvent.click(wrapMark(block));
   // A new text (a report written again): the same frame, still folded, its new rows drawn.
   view.rerender(body(fence(PATCH.replace("2;", "3;"))));
-  expect([frame(view.container) === block, folded(block), code(rows(block)[1]!)]).toEqual([true, true, "const a = 3;"]);
+  expect([frame(view.container) === block, folded(block), code(rows(block)[1]!)]).toEqual([true, true, "+const a = 3;"]);
   // A text it no longer reads as a diff: its text alone, still folded, in the same frame.
   view.rerender(body(fence("@@ -1 +1 @@\n-a\n+b")));
   expect([frame(view.container) === block, folded(block), wrapMark(block).getAttribute("aria-pressed"), block.querySelector("[data-diff-file]")]).toEqual([true, true, "true", null]);
@@ -201,7 +198,7 @@ test("an empty added or removed row keeps its ground and its +/-, with no colour
   await waitFor(() => expect(calls).toHaveLength(1));
   await act(async () => calls[0]!.answer([null, null, null, null, [], [], []]));
   const empty = rows(frame(container));
-  expect(empty.map(row => [row.dataset.line, sign(row), code(row)])).toEqual([["del", "−", ""], ["add", "+", ""], ["ctx", "", ""]]);
+  expect(empty.map(row => [row.dataset.line, code(row)])).toEqual([["del", "-"], ["add", "+"], ["ctx", " "]]);
   expect(painted(frame(container))).toHaveLength(0);
 });
 
@@ -214,7 +211,7 @@ test("words before a patch and a line kept as written stay rows of their own; th
   expect(block.firstElementChild!.querySelector("pre")).toBeNull();
   expect(rows(block).map(row => [row.dataset.line, code(row)])).toEqual([
     ["raw", "From 1234 Mon Sep 17 00:00:00 2001"], ["raw", "Subject: a change"], ["raw", ""],
-    ["del", "a"], ["raw", "\\ No newline at end of file"], ["add", "b"], ["raw", "\\ No newline at end of file"]]);
+    ["del", "-a"], ["raw", "\\ No newline at end of file"], ["add", "+b"], ["raw", "\\ No newline at end of file"]]);
   expect(bands(block)).toEqual([["a.ts", "+1 −1"]]);
   await waitFor(() => expect(calls).toHaveLength(1));
 });
@@ -249,6 +246,20 @@ test("a diff it does not read (beyond its bounds, no +/- line, binary, broken) i
 });
 
 const LINES = ["-Design for maintainability around stable data structures.", "- 症状の捉え方を変える。", "", "+Design around stable data structures.", "plain words", " a kept line"].join("\n");
+test.each([
+  ["diff", PATCH, PATCH.split("\n").slice(4)],
+  ["patch", LINES, LINES.split("\n")],
+] as const)("selecting the code in a %s fence keeps patch prefixes and omits line numbers", (language, text, expected) => {
+  const { container } = show(`\`\`\`${language}\n${text}\n\`\`\``);
+  const selectable = rows(frame(container)).map(row => {
+    const cells = [...row.children].filter(cell => !cell.classList.contains("select-none"));
+    expect(cells).toHaveLength(1);
+    expect(cells[0]!.querySelector(".select-none")).toBeNull();
+    return cells[0]!.textContent;
+  });
+  expect(selectable).toEqual(expected);
+});
+
 test("a diff that names no file is its rows, each added or removed one on its ground, without a band or a word, and asks for nothing", async () => {
   // Beside it a whole patch, so the runtime asked for one and not the other is seen, and a plain fence and an unclosed one.
   const { container } = show([fence(LINES), fence(PATCH), "```\n" + LINES + "\n```", "```diff\n" + LINES].join("\n\n"));
@@ -257,10 +268,7 @@ test("a diff that names no file is its rows, each added or removed one on its gr
   const place = render(<DiffBlock text={LINES} codeClassName="place-code" />);
   expect(place.container.querySelector("[data-line-rows]")!.className).toContain("place-code");
   place.unmount();
-  expect(rows(block).map(row => [row.dataset.line, sign(row), code(row)])).toEqual([
-    ["del", "−", LINES.split("\n")[0]!.slice(1)], ["del", "−", " 症状の捉え方を変える。"], ["ctx", "", ""],
-    ["add", "+", "Design around stable data structures."], ["ctx", "", "plain words"], ["ctx", "", " a kept line"],
-  ]);
+  expect(kinds(block)).toEqual(["del", "del", "ctx", "add", "ctx", "ctx"]);
   expect(block.querySelector("[data-diff-file-head]")).toBeNull();
   expect(block.firstElementChild!.querySelectorAll("button")).toHaveLength(2);
   // A fence not named a diff, and one still being written, stay their text alone.
@@ -306,7 +314,7 @@ test("colours that come after the diff left or changed are not applied", async (
   // The old text's colours arrive late: nothing is painted on the new text.
   await act(async () => calls[0]!.answer(COLOURS));
   expect(painted(frame(view.container))).toHaveLength(0);
-  expect(code(rows(frame(view.container))[1]!)).toBe("const a = 3;");
+  expect(code(rows(frame(view.container))[1]!)).toBe("+const a = 3;");
   view.unmount();
   expect(calls[1]!.signal.aborted).toBe(true);
   await act(async () => calls[1]!.answer(COLOURS));

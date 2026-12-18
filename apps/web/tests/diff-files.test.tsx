@@ -5,7 +5,7 @@ import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
-import { UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
+import { diffDocument, UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
 import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
@@ -72,6 +72,27 @@ const REPORT: ReportDiff = {
     patchOf("catalog/plants/guide.md", ["+# Setup", "+Read the fictional sample first."], "new file mode 100644\n"),
 };
 const PLAIN = patchOf("src/a.ts", ["-const a = 1;", "+const a = 2;"]);
+
+test.each([
+  ["numbered", PLAIN, [["1", "−"], ["1", "1", "+"]]],
+  ["headerless", "-const a = 1;\n+const a = 2;", [["−"], ["+"]]],
+] as const)("%s diff viewers keep gutter text out of selected code", (_kind, patch, gutter) => {
+  const doc = diffDocument(patch, "file.diff", text => text);
+  const body = doc.kind === "pages" ? doc.pages[0]!.body({ split: false, source: true }) : doc.content;
+  const { container } = render(<TestWorkspace data={screenData(tree())}>
+    <div>{body}</div>
+    <UnifiedFileDiff diff={patch} fileName="pr.diff" split={false} showSource full />
+  </TestWorkspace>);
+  const groups = [...container.querySelectorAll("[data-line-rows]")];
+  expect(groups).toHaveLength(2);
+  for (const group of groups) {
+    const changed = [...group.querySelectorAll("[data-line=del], [data-line=add]")];
+    expect(changed.map(row => [...row.querySelectorAll(":scope > .select-none")]
+      .map(cell => cell.textContent).filter(Boolean))).toEqual(gutter);
+    expect(changed.map(row => [...row.children].filter(cell => !cell.classList.contains("select-none"))
+      .map(cell => cell.textContent))).toEqual([["const a = 1;"], ["const a = 2;"]]);
+  }
+});
 
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {
   if (!file.patch || file.binary) return null;

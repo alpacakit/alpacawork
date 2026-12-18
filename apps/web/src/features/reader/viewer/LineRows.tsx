@@ -29,17 +29,20 @@ const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 borde
 const NUMBER = "select-none pe-2 text-end text-aside tabular-nums";
 const BAND = "col-span-full min-w-0 bg-rule px-4 py-0.5 text-xs text-aside narrow:px-3";
 
+export type DiffSigns = "gutter" | "patch";
+
 /**
- * The one way the viewer lays out lines: a grid of numbers, the +/− when `signs`, and the letters, folding at the frame's
- * edge when `wrap` (default) or running horizontally when `wrap` is false. Numbers and signs are only read, never copied
- * with the letters.
+ * Lines fold at the frame's edge by default. Numbers and gutter signs are excluded from selection.
+ * Patch signs are selectable ASCII prefixes, in the same grid cell as the text so they copy on the same line.
  */
-export function LineRows({ rows, signs, wrap = true, frame, className }: { rows: readonly (Line | Band)[]; signs: boolean; wrap?: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
+export function LineRows({ rows, signs, wrap = true, frame, className }: { rows: readonly (Line | Band)[]; signs?: DiffSigns; wrap?: boolean; frame?: Ref<HTMLDivElement>; className?: string }) {
   const lines = rows.filter((row): row is Line => row.kind === "line");
   const columns = lines[0]?.numbers.length ?? 1;
   const widest = lines.reduce((most, line) => Math.max(most, ...line.numbers.map(number => number ?? 0)), 0);
   const numbers = (count: number) => Array.from({ length: count }, (_, at) => at ? "calc(var(--digits) + 1rem)" : "calc(var(--digits) + var(--pad) + 0.5rem)").join(" ");
-  const sign = signs ? (columns === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
+  const gutter = signs === "gutter";
+  const patch = signs === "patch";
+  const sign = gutter ? (columns === 0 ? " calc(var(--pad) + 2ch)" : " 2ch") : "";
   // The first column reaches from the frame's edge: its widest number starts at the room the viewer's head and headings
   // keep at the left (--pad), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
@@ -48,6 +51,7 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
     {rows.map(row => {
       if (row.kind === "band") return <div key={row.id} data-line-band="" className={BAND}>{row.content}</div>;
       const { tone } = row;
+      const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : undefined;
       return <div
         key={row.id}
         data-line={tone ?? "ctx"}
@@ -62,11 +66,15 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
           {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, tone && EDGE[tone], columns > 1 && "narrow:hidden")}>{number}</span>)}
           {/* A phone shows the new file's numbers, with none for a removed line. */}
           {columns > 1 && <span className={cn(NUMBER, tone && EDGE[tone], "hidden narrow:block")}>{row.phone}</span>}
-          {signs && <span aria-hidden="true" className={cn("select-none text-center", columns === 0 && "ps-(--pad)", tone && EDGE[tone],
-            tone === "add" ? "text-done" : tone === "del" ? "text-error" : "")}>{tone && SIGN[tone]}</span>}
+          {gutter && <span aria-hidden="true" className={cn("select-none text-center", columns === 0 && "ps-(--pad)", tone && EDGE[tone],
+            signColour)}>{tone && SIGN[tone]}</span>}
         </>}
-        <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !signs && "ps-(--pad)",
-          wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>{row.text}</span>
+        <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter && "ps-(--pad)",
+          wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
+          {patch && tone && tone !== "raw" && <span className={signColour}>{tone === "del" ? "-" : "+"}</span>}
+          {/* An empty grid cell contributes no line break to a selection. */}
+          {patch && !tone && row.text === "" ? <br /> : row.text}
+        </span>
       </div>;
     })}
   </div>;
