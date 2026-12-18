@@ -91,7 +91,7 @@ async function fixture() {
       do { index = await feed.index(); } while (index.presence.state !== state);
       await act(async () => { receiveFullIndex(queryClient, index); view.rerender(ui()); });
     },
-    showSettings: () => { view.rerender(<TestWorkspace data={data()}><RailSettingsControl /><SettingsDialog initialTab="notifications" /><Toaster /></TestWorkspace>); },
+    showSettings: () => { view.rerender(<TestWorkspace data={data()}><RailSettingsControl /><SettingsDialog /><Toaster /></TestWorkspace>); },
   };
 }
 const trigger = () => document.querySelector<HTMLButtonElement>('[data-inbox-settings]')!;

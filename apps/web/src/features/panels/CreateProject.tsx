@@ -23,6 +23,8 @@ import { FormField, useServerForm } from "@/features/forms/server-form";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { ProjectOptions } from "./ProjectOptions";
+import { SettingsFaceBody, SettingsFaceHeader, SettingsFaceHeading } from "./SettingsFaceFrame";
+import { SettingsPromptChips } from "./SettingsPromptChips";
 import { locationAbove } from "./ProjectSettings";
 
 /** The parent of a project at the top. */
@@ -38,7 +40,7 @@ type ProjectInput = z.infer<typeof projectInput>;
  * none, at the top), and the folder of its code on this PC, where its agents start (left empty, they start where its
  * parent's do). Made, the list shows the project; its values and fields are set in its settings.
  */
-export function CreateProject() {
+export function CreateProject({ inFace }: { inFace: boolean }) {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
@@ -80,7 +82,17 @@ export function CreateProject() {
   const chosenParent = form.watch("parent");
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
   // Its folder list opens below the field: the dialog keeps its top and grows down, so what you pressed stays put.
-  return <FormDialog title={t("project.title")} description={t("project.description")} className="mt-[8dvh] mb-auto max-h-[calc(var(--screen-height)-8dvh-28px)] narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]"
+  const title = t("project.title"), description = t("project.description");
+  return <FormDialog title={title} description={description}
+    renderFrame={inFace ? content => <>
+      <SettingsFaceHeader title={title} />
+      <SettingsFaceBody>
+        <SettingsFaceHeading>{title}</SettingsFaceHeading>
+        <SettingsPromptChips ruled />
+        <p className="mt-0 mb-5 text-sm text-muted">{description}</p>
+        {content}
+      </SettingsFaceBody>
+    </> : undefined} className="mt-[8dvh] mb-auto max-h-[calc(var(--screen-height)-8dvh-28px)] narrow:mt-3 narrow:h-[calc(var(--screen-height)-24px)] narrow:max-h-[calc(var(--screen-height)-24px)]"
     submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
     disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
     fieldsDisabled={intent.status === "pending"}

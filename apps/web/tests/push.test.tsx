@@ -8,9 +8,10 @@ import { queryClient } from "../src/data/query-client";
 import { PROJECT_TASK, TestWorkspace, tree, viewsOf } from "./fixtures";
 import { adapterCatalog, DEFAULT_LIMITS } from "@alpacawork/contract";
 import { desktopBridge } from "./desktop-shell-fixture";
+import { useDialogStore } from "../src/state/dialog-store";
 
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); useDialogStore.setState(useDialogStore.getInitialState()); queryClient.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 test("without a Service Worker or the Push API the section only explains", () => {
   render(<TestWorkspace><PushSection /></TestWorkspace>);
@@ -113,6 +114,7 @@ test("the device label names the browser and the platform", () => {
 
 test("the notifications tab shows the existing subscription without writing or changing permission", async () => {
   const browser = pushBrowser({ permission: "granted", subscribed: true });
+  useDialogStore.getState().open("settings", { tab: "ai" });
   render(<TestWorkspace><SettingsDialog /></TestWorkspace>);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   expect(await screen.findByRole("button", { name: "Stop receiving on this device" })).toBeTruthy();

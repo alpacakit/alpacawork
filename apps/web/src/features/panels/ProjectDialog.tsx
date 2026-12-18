@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -15,24 +15,26 @@ import { projectArchiveIntentKey } from "@/features/archive/archive-operations";
 import { useArchiveCatalog } from "@/features/archive/use-archive-catalog";
 import { afterSave } from "@/features/forms/drafts";
 import { textClip } from "@/lib/clipboard";
-import { useDialogBack, useDialogStore } from "@/state/dialog-store";
+import { useDialogBack, useDialogStore, type ProjectDialogTarget } from "@/state/dialog-store";
 import { CreateProject } from "./CreateProject";
 import { ProjectOptions } from "./ProjectOptions";
 import { ProjectSettings } from "./ProjectSettings";
 import { SettingsDraftNavigation } from "./settings-leave";
+import { SettingsFaceBody, SettingsFaceHeader, SettingsFaceHeading } from "./SettingsFaceFrame";
+import { SettingsPromptChips } from "./SettingsPromptChips";
+import { projectSettingsTarget } from "./settings-face";
 import type { Project } from "./use-project-save";
 
 /**
  * A project's settings, the one dialog it is made and changed in (the header's project menu): Create project when no
  * `project` is given, else that project's settings (`null`: every project is shown, and the dialog asks which).
  */
-export function ProjectDialog({ project }: { project?: string | null }) {
+export function ProjectDialog({ inFace = false }: { inFace?: boolean }) {
   const opening = useDialogStore(state => state.dialog);
-  const [lifetime, setLifetime] = useState({ opening, serial: 0 });
-  // openProject can replace the opening without changing DialogHost's project key.
-  if (lifetime.opening !== opening) setLifetime({ opening, serial: lifetime.serial + 1 });
-  return project === undefined ? <CreateProject /> : <SettingsDraftNavigation kind="project">
-    <EditProject key={`${lifetime.serial}:${project ?? 'all'}`} initial={project} />
+  if (opening?.kind !== "project") return null;
+  if (opening.project === undefined) return <CreateProject key={opening.request} inFace={inFace} />;
+  return <SettingsDraftNavigation kind="project" key={`${opening.project ?? "all"}:${opening.request}`}>
+    <EditProject opening={opening} inFace={inFace} />
   </SettingsDraftNavigation>;
 }
 
@@ -40,17 +42,18 @@ export function ProjectDialog({ project }: { project?: string | null }) {
  * One project's settings. While every project is shown it asks which first, by title and ID, and moves to another
  * only with nothing unsaved; each project is a draft of its own, read afresh.
  */
-function EditProject({ initial }: { initial: string | null }) {
+function EditProject({ opening, inFace }: { opening: ProjectDialogTarget; inFace: boolean }) {
   const { t } = useTranslation("panels");
-  const close = useDialogStore((state) => state.close);
-  const back = useDialogBack();
+  const choose = useDialogStore(state => state.chooseProject);
   const projects = useProjects();
   const root = useWorkspaceInfo(info => info.root);
-  const [chosen, setChosen] = useState(() => initial ?? projects[0]?.id ?? null);
+  const chosen = projectSettingsTarget(opening, projects);
   const [unsaved, setUnsaved] = useState(false);
   const [actions, setActions] = useState<HTMLDivElement | null>(null);
   // Choose once when the first list arrives; losing that ID never selects another project's draft.
-  if (chosen === null && projects[0]) setChosen(projects[0].id);
+  useEffect(() => {
+    if (opening.project === null && opening.choice === undefined && chosen !== null) choose(chosen);
+  }, [opening.project, opening.choice, chosen, choose]);
   const project = projects.find(({ id }) => id === chosen);
   // Archived, the dialog is done: it goes back to what it was opened from (Settings' Projects, the project now marked
   // there), or closes when it was opened on its own.
@@ -64,24 +67,42 @@ function EditProject({ initial }: { initial: string | null }) {
   }, [root, chosen, leave]);
   const onArchived = () => completion.current?.check();
   // A project not listed is looked up among the archived ones: its settings come back once it is restored.
-  if (!project && chosen !== null) return <Dialog open onOpenChange={(open) => !open && close()}>
-    <DialogContent size="large" aria-describedby={undefined}><ShelvedProject id={chosen} /></DialogContent>
-  </Dialog>;
-  return <Dialog open onOpenChange={(open) => !open && close()}>
+  if (!project && chosen !== null) return <ShelvedProject id={chosen} inFace={inFace} />;
+  return <ProjectLayout project={project} inFace={inFace} asks={!!project} actions={<div ref={setActions} className="flex-none" />}>
+    {opening.project === null && projects.length > 1 && <SettingRow id="project-settings-target" label={t("project.target")} className="mb-4"
+      hint={unsaved ? t("project.targetHeld") : undefined}>
+      <NativeSelect id="project-settings-target" value={chosen ?? ""} disabled={unsaved} onChange={event => choose(event.target.value)}
+        className="w-64 max-w-[50vw] min-w-0">
+        <ProjectOptions projects={projects} />
+      </NativeSelect>
+    </SettingRow>}
+    {project ? <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} inFace={inFace}
+      onUnsaved={setUnsaved} onArchived={onArchived} /> : <FieldHint role="status">{t("project.gone")}</FieldHint>}
+  </ProjectLayout>;
+}
+
+function ProjectLayout({ project, inFace, asks, actions, children }: {
+  project?: Pick<Project, "id" | "title" | "color">; inFace: boolean; asks?: boolean; actions?: ReactNode; children: ReactNode;
+}) {
+  const { t } = useTranslation("panels");
+  const close = useDialogStore(state => state.close);
+  const back = useDialogBack();
+  const title = t("project.settingsTitle");
+  const heading = project ? <ProjectHeading project={project} /> : title;
+  if (inFace) return <>
+    <SettingsFaceHeader title={title} detail={project?.id} />
+    <SettingsFaceBody>
+      {project && <div className="mb-3"><SettingsFaceHeading>{heading}</SettingsFaceHeading></div>}
+      {asks && <SettingsPromptChips />}
+      {children}
+    </SettingsFaceBody>
+    {actions}
+  </>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent size="large" aria-describedby={undefined}>
-      <DialogHeading title={project ? <ProjectHeading project={project} /> : t("project.settingsTitle")} back={back} />
-      <DialogBody>
-        {initial === null && projects.length > 1 && <SettingRow id="project-settings-target" label={t("project.target")} className="mb-4"
-          hint={unsaved ? t("project.targetHeld") : undefined}>
-          <NativeSelect id="project-settings-target" value={chosen ?? ''} disabled={unsaved} onChange={(event) => setChosen(event.target.value)}
-            className="w-64 max-w-[50vw] min-w-0">
-            <ProjectOptions projects={projects} />
-          </NativeSelect>
-        </SettingRow>}
-        {project ? <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} onUnsaved={setUnsaved} onArchived={onArchived} />
-          : <FieldHint role="status">{t("project.gone")}</FieldHint>}
-      </DialogBody>
-      <div ref={setActions} className="flex-none" />
+      <DialogHeading title={heading} back={back} />
+      <DialogBody>{children}</DialogBody>
+      {actions}
     </DialogContent>
   </Dialog>;
 }
@@ -92,14 +113,11 @@ function EditProject({ initial }: { initial: string | null }) {
  * is listed again and the dialog shows its settings. One archived inside another names the one to restore first; one
  * inside a deleted project offers nothing.
  */
-function ShelvedProject({ id }: { id: string }) {
+function ShelvedProject({ id, inFace }: { id: string; inFace: boolean }) {
   const { t } = useTranslation("panels");
-  const back = useDialogBack();
   const { shelf, onRestore, restoring, restoreFailure, restoreDisabled } = useArchiveCatalog();
   const shelved = shelf.data?.projects.find((each) => each.id === id && each.lifecycle === "archived");
-  return <>
-    <DialogHeading title={shelved ? <ProjectHeading project={shelved} /> : t("project.settingsTitle")} back={back} />
-    <DialogBody>
+  return <ProjectLayout project={shelved} inFace={inFace}>
       <Loadable query={shelf} skeleton={<RegionSkeleton shape="text" />} empty={null}>
         {() => {
           if (!shelved) return <FieldHint role="status">{t("project.gone")}</FieldHint>;
@@ -114,8 +132,7 @@ function ShelvedProject({ id }: { id: string }) {
           </section>;
         }}
       </Loadable>
-    </DialogBody>
-  </>;
+  </ProjectLayout>;
 }
 
 /** The dialog's title: the project's tile, its name and its ID with a copy mark. */

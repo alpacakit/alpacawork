@@ -1,3 +1,4 @@
+import { useDialogStore } from "../src/state/dialog-store";
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { cleanup, render, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -14,7 +15,8 @@ test("a settings read error shows a way to load the repaired file", () => {
   const data = screenData();
   const key = resources.serverSettings("/fixture").queryKey;
   queryClient.setQueryData(key, { ...queryClient.getQueryData<ServerSettings>(key)!, hash: null, error: { code: "unavailable", retry: "check", message: "EACCES", reason: { kind: "system_error", code: "EACCES", diagnostic: "EACCES" } } });
-  render(<TestWorkspace data={data}><SettingsBody initialTab="ai" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  render(<TestWorkspace data={data}><SettingsBody /></TestWorkspace>);
   const ai = within(document.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!);
   // The reason is said once, under the heading; the heading holds no placeholder left unfilled.
   expect(ai.getByText("Cannot read config.yaml. Edit the file manually.")).toBeTruthy();

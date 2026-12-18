@@ -8,14 +8,13 @@ test.use({ isolated: true });
 
 async function openAdvancedOptions(page: Page) {
   await page.keyboard.press('Control+,');
-  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-  await settings.getByRole('tab', { name: 'General', exact: true }).click();
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
   await page.locator('#server-advanced > summary').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
 
 /** The save row of the tab shown (here General's Advanced options): what is saved, and its two buttons. */
-const foot = (page: Page) => page.getByRole('dialog', { name: 'Settings', exact: true }).locator('[data-settings-foot]:visible');
+const foot = (page: Page) => page.locator('[data-settings-foot]');
 
 test("the settings' foot says what is saved, and its buttons do what they say: discard, save, and a refused save", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -23,17 +22,13 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await openAdvancedOptions(page);
   const status = foot(page).getByRole('status');
   const discard = foot(page).getByRole('button', { name: 'Discard changes' }), save = foot(page).getByRole('button', { name: 'Save', exact: true });
-  // On a PC the save row stays in view while the fields above it are read.
-  await page.locator('#server-advanced').evaluate(element => element.scrollIntoView({ block: 'start' }));
-  await expect(status).toBeInViewport();
-  await expect(save).toBeInViewport();
-  await expect(status).toHaveText('Saved');
-  await expect(discard).toBeDisabled();
-  await expect(save).toBeDisabled();
-  await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: element.scrollHeight }));
-  // Only the body scrolls: at the end of a long tab the head's close button and the tabs are still in reach.
-  expect(await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
+  await expect(foot(page)).toHaveCount(0);
+  const settings = page.getByRole('region', { name: 'Settings', exact: true });
+  const scroll = settings.locator('[data-settings-face-scroll]');
+  await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  // At the end of a long tab the head's close button and the tabs are still in reach.
+  expect(await scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await expect(settings.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
   await expect(page.getByRole('tab', { name: 'Notifications', exact: true })).toBeInViewport();
 
   const attachment = page.locator('#limit-attachment_mib');
@@ -41,11 +36,12 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await attachment.fill('60');
   await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
   await expect(discard).toBeEnabled();
-  await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  await expect(save).toBeInViewport();
   await discard.click();
   await expect(page.locator('[data-toast]')).toHaveCount(0);
   await expect(attachment).toHaveValue(before);
-  await expect(status).toHaveText('Saved');
+  await expect(foot(page)).toHaveCount(0);
 
   // A save refused because config.yaml changed elsewhere keeps the draft, says so by the buttons, and reads the latest.
   const file = join(runtime.root, 'config.yaml');
@@ -61,31 +57,29 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(page.locator('#server-advanced > summary')).toBeInViewport();
   await expect(limit).toHaveValue('60');
   await expect(status).toHaveText('Unsaved changes (General → Advanced options)');
-  await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: element.scrollHeight }));
+  await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);
   await expect(refusal).toHaveCount(0);
-  await expect(status).toHaveText('Saved');
-  await expect(discard).toBeDisabled();
+  await expect(foot(page)).toHaveCount(0);
 
   // A save that goes through leaves nothing unsaved.
   await limit.fill('60');
   await save.click();
-  await expect(status).toHaveText('Saved');
-  await expect(save).toBeDisabled();
+  await expect(foot(page)).toHaveCount(0);
   // The save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator('#server-advanced > summary').click();
   await expect(attachment).toHaveValue('60');
   await page.locator('[data-slot="dialog-body"]').evaluate(element => element.scrollTo({ top: 0 }));
   await expect(save).toBeInViewport();
-  // Up/Down moves focus in the desktop sidebar. Enter selects the focused tab.
+  // Left/Right moves focus along the desktop tabs. Enter selects the focused tab.
   await page.setViewportSize({ width: 1280, height: 720 });
   const generalTab = page.getByRole('tab', { name: 'General' });
   const projectsTab = page.getByRole('tab', { name: 'Projects' });
-  await expect(generalTab).toHaveAttribute('data-orientation', 'vertical');
+  await expect(generalTab).toHaveAttribute('data-orientation', 'horizontal');
   await generalTab.focus();
-  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
   await expect(projectsTab).toBeFocused();
   await expect(generalTab).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');

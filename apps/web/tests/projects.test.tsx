@@ -169,7 +169,8 @@ test("a project whose parent project is archived (not listed) stands at the top,
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
   cleanup();
   // Its settings open on its own goal.
-  render(<TestWorkspace data={screenData(value)}><ProjectDialog project="P300" /></TestWorkspace>);
+  useDialogStore.getState().openProject("P300");
+  render(<TestWorkspace data={screenData(value)}><ProjectDialog /></TestWorkspace>);
   await waitFor(() => expect((document.getElementById("project-policy") as HTMLTextAreaElement | null)?.value).toBe("# web"));
 });
 
@@ -289,7 +290,8 @@ test("the project in settings is chosen by its title and public ID; it cannot be
       : { hash: "b".repeat(64), agentsText: "agents: {}\n", agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS, run_minutes: 120 } };
     return new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } });
   });
-  render(<TestWorkspace data={screenData(value)}><ProjectDialog project={null} /></TestWorkspace>);
+  useDialogStore.getState().openProject(null);
+  render(<TestWorkspace data={screenData(value)}><ProjectDialog /></TestWorkspace>);
   const goal = () => document.getElementById("project-policy") as HTMLTextAreaElement;
   const select = () => document.getElementById("project-settings-target") as HTMLSelectElement;
   await waitFor(() => expect(goal()?.value).toBe("# alp"));
@@ -380,5 +382,5 @@ test('a loaded workspace with zero listed projects has a real name menu and Crea
   fireEvent.click(trigger);
   expect(document.querySelector('[data-project-settings]')).toBeNull();
   fireEvent.click(document.querySelector('[data-project-new]')!);
-  await waitFor(() => expect(useDialogStore.getState().dialog).toEqual({kind:'project'}));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({kind:'project'}));
 });

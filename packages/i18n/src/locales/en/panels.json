@@ -381,6 +381,42 @@
     "unsupported": "Not available here. Open the screen over HTTPS (on an iPhone, add it to the Home Screen first)."
   },
   "settings": {
+    "ask": {
+      "label": "Ask in the input",
+      "ai": {
+        "placeholder": "You can ask for AI changes here",
+        "tasks": "Use Codex for tasks",
+        "coordinator": "Use Claude in the input",
+        "fallback": "Add Claude as a fallback for tasks"
+      },
+      "snippets": {
+        "placeholder": "You can ask for snippet changes here",
+        "add": "Make a review snippet that says “Check this change”"
+      },
+      "notifications": {
+        "placeholder": "You can ask for notification changes here",
+        "done": "Notify me when a task is done",
+        "review": "Turn off review notifications",
+        "quiet": "Pause notifications from 10 pm to 8 am"
+      },
+      "general": {
+        "placeholder": "You can ask for general settings changes here",
+        "theme": "Switch to the light theme",
+        "language": "Show the interface in English",
+        "parallel": "Limit concurrent runs to three"
+      },
+      "project": {
+        "placeholder": "You can ask for changes to {{project}} here",
+        "rename": "Rename “{{project}}” to “Production”",
+        "color": "Make “{{project}}” blue"
+      },
+      "create": {
+        "placeholder": "Describe the project you want to create",
+        "project": "Create a project named “Production”",
+        "child": "Create a “Materials” project under “Production”",
+        "color": "Create a blue project named “Planning”"
+      }
+    },
     "desktopConnection": {
       "change": "Change",
       "label": "Connection",

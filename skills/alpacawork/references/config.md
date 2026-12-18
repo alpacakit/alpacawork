@@ -2,6 +2,12 @@
 
 The coordinator reads this when asked to read or change settings, when adding or changing the AIs or models in use, and when an agent does not start because of a setting. Read the current values with `config get`, `settings get` and `task get`.
 
+## Helping someone find a setting
+
+When asked what can be changed, give a short list of available settings grouped by where the person finds them on the screen. Use the screen's names in their language. Mention settings without a screen control only when they matter to the request.
+
+After making a change, say what changed and name the tab and section, or the project and setting, where the person can see it. If there is no screen control for the setting, describe where the effect appears.
+
 ## What lives where
 
 | What you want to change | Where it lives | How to change it |
@@ -11,9 +17,12 @@ The coordinator reads this when asked to read or change settings, when adding or
 | The number of Runs running at once, time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
 | The AIs in use, the models and other values selectable in a request, launch options | `agents` in `config.yaml` | `config set --agents` with the full agents block, or "Settings → AI → Settings for each agent" on the screen |
 | The folder agents work in | The project's code location | `task update --task <P number> --cwd`, or the project's settings on the screen |
+| A project's name and color | The project | `task update --task <P number> --title` or `--color '#rrggbb'` (six lowercase hex digits), or the project's settings on the screen |
 | A project's summary (what the project is for, in one sentence) | The project | `task update --task <P number> --values-file` with `project_summary`, or the project's settings on the screen (["Turning a request into a task" in Coordinator](coordinator.md#turning-a-request-into-a-task)) |
 | The project policy, the fields tasks write | The project | For the project policy, ["Authority" in Coordinator](coordinator.md#authority); for the fields the project uses, `field use`; for field definitions, `field set` |
-| The screen's language, theme and notifications; the reply language | Personal settings | `settings set`, or "Settings → General" (language, theme) and "Settings → Notifications" on the screen |
+| The screen's language and theme | Settings → General | `settings set` with `language` or `theme` |
+| Which notifications arrive, when you are considered away, and quiet hours | Settings → Notifications | `settings set` with the `push.*` choices below |
+| The coordinator's reply language | Coordinator replies | `settings set` with `ai.language`. See ["Language for the user" in Coordinator](coordinator.md#language-for-the-user) |
 | The snippets: texts the user calls in the input with `;` and a key, or the start of the text | One list per server | `snippet set`, `snippet delete` (only the user and the coordinator; read `snippet list` first), or "Settings → Snippets" on the screen |
 | The port, the name for opening the screen from other devices | Decided at installation | [Setup](setup.md#install) |
 | API keys, `PATH`, proxy | The environment the server was started with | "Environment variables" below |
@@ -21,6 +30,23 @@ The coordinator reads this when asked to read or change settings, when adding or
 - `config.yaml` is directly under the data folder. Saving it needs no restart. Editing it by hand lets you write broken content too, which is refused when it is read. A single unknown key or old form makes the whole file count as unreadable (symptoms and fixes are in [Troubleshooting](troubleshoot.md#configyaml-cannot-be-read)).
 - Pass `config set` every item of `limits` and the full text of `agents` (it does not accept a partial value). First read the current values, `agentsText` and `hash` with `config get`. If the configuration was changed from somewhere else after you read it, `config set` is refused; read again and make the change again.
 - There is one set of personal settings per server, and it does not distinguish between people. Every device that connects to the same server has the same values.
+
+## Personal settings
+
+Read the current values and revision with `alpacawork settings get`. For each change, use `alpacawork settings set --key <key> --value <value> --expected-revision <revision>`. Read again if another save made the revision stale. The screen reflects saved changes as they are published.
+
+| Setting key | Values and where the change appears |
+|---|---|
+| `language` | `en`, `ja`, `zh-CN`, `es`, or `pt-BR`; Settings → General → Language |
+| `theme` | `system`, `light`, or `dark`; Settings → General → Theme |
+| `ai.language` | A BCP 47 language tag (for example `ja-JP`) or `null`; the coordinator's replies use this language, with no setting on the screen |
+| `push.review`, `push.question`, `push.followup`, `push.done`, `push.stopped`, `push.host` | `true` or `false` for review, question, follow-up, completion, stop, and resource notifications; Settings → Notifications |
+| `push.awayAfter` | `2`, `5`, `10`, or `15` minutes; Settings → Notifications, the time before you are considered away |
+| `push.quiet`, `push.quietFrom`, `push.quietTo` | `true` or `false` to turn quiet hours on or off, and half-hour times from `00:00` to `23:30` for their start and end; Settings → Notifications → Quiet hours |
+| `push.timeZone` | An IANA time zone such as `Asia/Tokyo`; determines when quiet hours apply. `settings set --time-zone <zone>` also supplies the time zone with a save |
+| `automations.builtinNoticeSeen` | `true` if the built-in automations notice has been seen, `false` to show it again; no setting on the screen |
+
+`push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.
 
 ## AI stacks
 
@@ -97,5 +123,5 @@ When the user asks to configure OpenCode Go, check that OpenCode 2 is installed 
 
 - `--cwd` in `task request -h` describes how the directory an agent launches in is decided.
 - The value is an absolute path on the server machine, and a path inside the data folder cannot be given. If it points to a folder that was deleted later, a request for a new conversation is refused.
-- `--cwd ''` cuts the inheritance from the parent and launches the agent in the data folder. To go back to inheriting, clear the field in the project's settings on the screen.
+- On `task update`, `--cwd ''` turns off inheritance and launches the agent in the data folder. Use `--cwd null` to inherit the parent's location, as when clearing the location in the project's settings.
 - A change takes effect from the next new conversation.

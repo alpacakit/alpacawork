@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
 import { navigate } from "@/lib/history";
-import { useDialogStore } from "./dialog-store";
+import { settingsFaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
@@ -253,6 +253,18 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
   return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args) });
 }
 
+/** Replacing the right-hand face is a leave, even when it was opened without a modal. */
+export function leaveSettingsFace(move: () => void) {
+  const dialogs = useDialogStore.getState();
+  if (settingsFaceKind(dialogs.dialog, isNarrow())) dialogs.close(move);
+  else move();
+}
+
+function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean) {
+  const move = intent(change, bound);
+  return (...args: A) => leaveSettingsFace(() => move(...args));
+}
+
 /** The face shown and what is open on it: the automations, the analysis, or neither (the list of tasks). */
 type Face = Pick<Navigation, "automations" | "analysis">;
 const NO_FACE: Face = { automations: null, analysis: null };
@@ -283,7 +295,7 @@ const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
-  setProject: intent((project) => set({ project })),
+  setProject: faceIntent((project) => set({ project })),
   query: "",
   navigationReady: false,
   queryEditedBeforeNavigation: false,
@@ -315,7 +327,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
+  openTask: faceIntent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
@@ -361,7 +373,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
   setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
-  openTaskFile: intent((taskId, path) => {
+  openTaskFile: faceIntent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);
     if (opening.view && readerShows(get())) {
       set({ view: opening.view });
@@ -377,15 +389,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
-  openAutomation: intent((id, pane = "about") => {
+  openAutomation: faceIntent((id, pane = "about") => {
     set((state) => ({ automation: { id, pane }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
   }),
   setAutomationPane: intent((pane) => set((state) => state.automation ? { automation: { ...state.automation, pane } } : {}), true),
   analysis: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it
   // closes the task over it. Changing a filter or the look of the current face keeps the reader open.
-  showAutomations: intent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
-  showAnalysis: intent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
+  showAutomations: faceIntent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
+  showAnalysis: faceIntent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
     const { project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;

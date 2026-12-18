@@ -37,6 +37,7 @@ export function FormDialog<T extends FieldValues>({
   disabled = false,
   className,
   children,
+  renderFrame,
 }: {
   title: string;
   description: string;
@@ -55,6 +56,7 @@ export function FormDialog<T extends FieldValues>({
   /** The dialog box's own classes (where it sits). */
   className?: string;
   children?: ReactNode;
+  renderFrame?: (content: ReactNode) => ReactNode;
 }) {
   const { t } = useTranslation("forms");
   useCheckShownHere(checking, !!checkRequired);
@@ -62,6 +64,19 @@ export function FormDialog<T extends FieldValues>({
   const formRef = useRef<HTMLFormElement>(null);
   const writeDisabled = useWriteDisabled();
   const { isSubmitting } = useFormState({ control: form.control });
+
+  const cancel = <Button type="button" variant="outline" onClick={renderFrame ? () => close() : undefined}>
+    {t("formDialog.cancel")}
+  </Button>;
+  const content = <form ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
+    {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">{children}</fieldset>}
+    <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
+    <DialogFooter>
+      {renderFrame ? cancel : <DialogClose asChild>{cancel}</DialogClose>}
+      <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} disabled={disabled || writeDisabled} />
+    </DialogFooter>
+  </form>;
+  if (renderFrame) return renderFrame(content);
 
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -80,18 +95,7 @@ export function FormDialog<T extends FieldValues>({
       >
         <DialogHeading title={title} description={description} />
         <DialogBody>
-          <form ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
-            {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0 [&>[data-slot=field]]:m-0">{children}</fieldset>}
-            <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  {t("formDialog.cancel")}
-                </Button>
-              </DialogClose>
-              <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} disabled={disabled || writeDisabled} />
-            </DialogFooter>
-          </form>
+          {content}
         </DialogBody>
       </DialogContent>
     </Dialog>

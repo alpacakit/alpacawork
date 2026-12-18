@@ -1,4 +1,7 @@
-import { useDialogStore } from "@/state/dialog-store";
+import { useTranslation } from "react-i18next";
+import { Column } from "@/features/inbox/column";
+import { useEscapeLayer } from "@/lib/escape-layer";
+import { settingsFaceKind, useDialogStore, type OpenDialog } from "@/state/dialog-store";
 import {
   diagnosticsDialogSurface,
   projectDialogSurface,
@@ -11,25 +14,32 @@ const SettingsDialog = settingsDialogSurface.Surface;
 const DiagnosticsDialog = diagnosticsDialogSurface.Surface;
 const ProjectDialog = projectDialogSurface.Surface;
 
-/**
- * The one open dialog. Each dialog renders its
- * own `<Dialog open>` and closes with `useDialogStore.close`. Keyed so that
- * switching between two confirmations starts a fresh one. An input drawn in
- * place is not a dialog: the part of the screen it belongs to draws it.
- */
-export function DialogHost() {
-  const dialog = useDialogStore((state) => state.dialog);
+/** Draws the active opening in the host chosen by the workbench. Inline task inputs draw themselves. */
+export function DialogHost({ inFace = false }: { inFace?: boolean }) {
+  const dialog = useDialogStore(state => state.dialog);
+  const face = inFace ? settingsFaceKind(dialog, false) : null;
+  const close = useDialogStore(state => state.close);
+  const { t } = useTranslation("panels");
+  useEscapeLayer(face !== null, 70, () => close());
   if (!dialog) return null;
+  if (face) {
+    const label = t(face === "settings" ? "settings.title" : face === "create" ? "project.title" : "project.settingsTitle");
+    return <Column label={label} className="flex-1">{drawDialog(dialog, true)}</Column>;
+  }
+  return drawDialog(dialog, false);
+}
+
+function drawDialog(dialog: OpenDialog, inFace: boolean) {
   switch (dialog.kind) {
     case "input":
       return null;
     case "run":
       return <RunFormDialog key={dialog.runId} target={dialog} />;
     case "settings":
-      return <SettingsDialog initialTab={dialog.tab} request={dialog.request} focus={dialog.focus} />;
+      return <SettingsDialog inFace={inFace} />;
     case "diagnostics":
       return <DiagnosticsDialog />;
     case "project":
-      return <ProjectDialog key={dialog.project === undefined ? "new" : dialog.project ?? "all"} project={dialog.project} />;
+      return <ProjectDialog inFace={inFace} />;
   }
 }

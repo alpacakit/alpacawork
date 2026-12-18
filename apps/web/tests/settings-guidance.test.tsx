@@ -1,0 +1,14 @@
+import type { TFunction } from "i18next";
+import { expect, test } from "vitest";
+import { settingsGuidance } from "../src/features/panels/settings-guidance";
+import type { ProjectDialogTarget } from "../src/state/dialog-store";
+
+test("desktop project guidance follows the project picked by its name", () => {
+  const projects = [{ id: "P1", title: "Studio" }, { id: "P2", title: "Workshop" }];
+  const opening: ProjectDialogTarget = { kind: "project", project: null, choice: "P2", request: 1 };
+  const t = ((_key: string, values: { project?: string }) => values?.project ?? "") as unknown as TFunction<"panels">;
+
+  expect(settingsGuidance(t, opening, false, projects)?.placeholder).toBe(projects[1]!.title);
+  expect(settingsGuidance(t, opening, false, projects.slice(0, 1))).toBeNull();
+  expect(settingsGuidance(t, opening, true, projects)).toBeNull();
+});

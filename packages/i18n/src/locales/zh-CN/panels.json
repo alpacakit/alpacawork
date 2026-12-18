@@ -373,6 +373,42 @@
     "unsupported": "这里无法使用。请通过 HTTPS 打开界面（在 iPhone 上，请先将其添加到主屏幕）。"
   },
   "settings": {
+    "ask": {
+      "label": "在输入框中提出请求",
+      "ai": {
+        "placeholder": "也可以在这里请求更改 AI 设置",
+        "tasks": "让 Codex 处理任务",
+        "coordinator": "在输入框中使用 Claude",
+        "fallback": "将 Claude 添加为任务的备用 AI"
+      },
+      "snippets": {
+        "placeholder": "也可以在这里请求更改快捷短语",
+        "add": "添加名为 review 的快捷短语，内容是“检查这项更改”"
+      },
+      "notifications": {
+        "placeholder": "也可以在这里请求更改通知设置",
+        "done": "开启任务完成通知",
+        "review": "关闭待确认通知",
+        "quiet": "每天晚上 10 点到次日早上 8 点暂停通知"
+      },
+      "general": {
+        "placeholder": "也可以在这里请求更改常规设置",
+        "theme": "切换到浅色主题",
+        "language": "将界面切换为英文",
+        "parallel": "最多同时运行三个任务"
+      },
+      "project": {
+        "placeholder": "也可以在这里请求更改“{{project}}”的设置",
+        "rename": "将“{{project}}”重命名为“制作”",
+        "color": "将“{{project}}”的颜色改为蓝色"
+      },
+      "create": {
+        "placeholder": "在这里描述想要创建的项目",
+        "project": "创建名为“制作”的项目",
+        "child": "在“制作”下创建“素材”项目",
+        "color": "创建名为“策划”的蓝色项目"
+      }
+    },
     "desktopConnection": {
       "change": "更改",
       "label": "连接",

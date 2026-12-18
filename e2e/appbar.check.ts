@@ -18,28 +18,27 @@ test("the search shortcut focuses an existing query without clearing its results
   }
 });
 
-// ⌘, (Ctrl+, off a Mac) opens the settings from a text field, and in place of another dialog.
-test("the settings shortcut opens the settings from a field and over another dialog", async ({ page, runtime }) => {
+test("the settings shortcut opens the right face from a field and after another dialog", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(runtime.origin);
-  const settings = page.getByRole("dialog").filter({ has: page.getByRole("tab", { name: "AI", exact: true }) });
+  const settings = page.getByRole("region", { name: "Settings", exact: true });
   for (const key of ["Meta+,", "Control+,"]) {
     const search = page.locator("input[data-search-input]:visible");
     await page.keyboard.press("Meta+k");
     await search.click();
     await page.keyboard.press(key);
     await expect(settings).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(1);
-    await page.keyboard.press("Escape");
+    await expect(search).toBeFocused();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
   }
   await openDiagnostics(page);
   await expect(page.getByRole("dialog")).toHaveCount(1);
-  await expect(settings).toHaveCount(0);
   await page.keyboard.press("Control+,");
   await expect(settings).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(1);
-  // The closing diagnostics hand focus back to their opener first; it must not stay outside the settings.
-  await expect.poll(() => settings.evaluate(dialog => dialog.contains(document.activeElement))).toBe(true);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("[data-one-input]:visible")).toBeEditable();
 });
 
 test("limits show the full account and update time, without the stack's model, on desktop and a narrow phone", async ({ page, runtime }) => {

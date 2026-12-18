@@ -1,3 +1,4 @@
+import { SETTINGS_FACE_COLUMN } from "./SettingsFaceFrame";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -274,11 +275,12 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 }
 
 /** One action row for the server draft, shown with either of its editors. */
-export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
+export function ServerDraftFooter({ tab, inFace }: { tab: ServerDraftTab; inFace: boolean }) {
   const { t } = useTranslation("panels");
   const { form, actions, reload, recovery, save, discard, showStack, ready, advancedOpen } = useServerDraft();
   const { isDirty, isSubmitting, errors, dirtyFields } = useFormState({ control: form.control });
-  if (!ready || tab === "general" && !advancedOpen && !isDirty && !recovery) return null;
+  const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
+  if (!ready || (!isDirty && !recovery && (inFace ? !isSubmitting && !hasIssues : tab === "general" && !advancedOpen))) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
@@ -288,9 +290,8 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
   else if (!recovery) status = t("settings.status.saved");
-  const hasIssues = errors.root?.server || unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
-  return <div data-settings-foot className="flex-none">
-    <SettingsActions status={status} issues={hasIssues && <>
+  return <div data-settings-foot className={inFace ? "flex-none border-t border-line px-5" : "flex-none"}>
+    <SettingsActions className={inFace ? `${SETTINGS_FACE_COLUMN} border-t-0 px-0` : undefined} status={status} issues={hasIssues && <>
       <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
       {recovery?.failure}
       {STACK_FIELDS.map(field => errors[field] && <FieldError key={field} data-ai-stack-refused={stackKind(field)} className="mt-type-close">

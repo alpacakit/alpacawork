@@ -1,3 +1,4 @@
+import { useDialogStore } from "../src/state/dialog-store";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, SKILL_OFFERS } from "@alpacawork/contract";
 import type { DesktopUpdateState, DesktopUpdatesBridge } from "@alpacawork/contract/desktop-workspace";
@@ -71,7 +72,8 @@ function Gear() {
   return <button aria-label={useGearLabel()}><UpdateMark /></button>;
 }
 function settings() {
-  return render(<TestWorkspace><Gear /><SettingsDialog initialTab="update" /></TestWorkspace>);
+  useDialogStore.getState().open("settings", { tab: "update" });
+  return render(<TestWorkspace><Gear /><SettingsDialog /></TestWorkspace>);
 }
 
 test("desktop settings share one update feed, and an early push wins over the pending read", async () => {

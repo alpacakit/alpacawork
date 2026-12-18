@@ -1,3 +1,4 @@
+import { SETTINGS_FACE_COLUMN } from "./SettingsFaceFrame";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
@@ -31,8 +32,9 @@ import { useProjectSave, type Project } from "./use-project-save";
  * The fields, in the order they are read: name, summary, colour, the project it is in (shown, not changed here), code location,
  * its values, the fields its Tasks use, and Archive project. The save row stays below the scrolling content.
  */
-export function ProjectSettings({ project, projects, actions, onUnsaved, onArchived }: {
+export function ProjectSettings({ project, projects, actions, inFace, onUnsaved, onArchived }: {
   project: Project; projects: WorkspaceInfo["projects"]; actions: HTMLDivElement | null;
+  inFace: boolean;
   onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
@@ -61,6 +63,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const issues = errors.root?.server || unconfirmed;
   return <FormProvider {...form}>
     <div className="py-1" data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
@@ -88,9 +91,9 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>
-    {actions && createPortal(<div data-project-save>
-      <SettingsActions status={status}
-        issues={(errors.root?.server || unconfirmed) &&
+    {actions && (!inFace || dirty || saving || issues) && createPortal(<div data-project-save className={inFace ? "border-t border-line px-5" : undefined}>
+      <SettingsActions className={inFace ? `${SETTINGS_FACE_COLUMN} border-t-0 px-0` : undefined} status={status}
+        issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
         <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}

@@ -19,7 +19,7 @@ async function openAgent(page: Page) {
   return page.locator('[data-agent-name="fake"]');
 }
 const save = (page: Page) => page.locator('[data-settings-foot]:visible').getByRole('button', { name: 'Save', exact: true });
-const saved = (page: Page) => expect(page.locator('[data-settings-foot]:visible').getByRole('status')).toHaveText('Saved');
+const saved = (page: Page) => expect(page.locator('[data-settings-foot]')).toHaveCount(0);
 const savedAgent = (root: string) => parse(readFileSync(join(root, 'config.yaml'), 'utf8')).agents.fake;
 
 test('a model added in the settings is kept, offered when asking, and given to the agent; restoring edited launch options asks first', async ({ page, runtime }) => {
@@ -36,7 +36,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   let agent = await openAgent(page);
   const agy = () => page.locator('[data-agent-name="agy"]').getByRole('switch');
   await expect(agy()).not.toBeChecked();
-  const cards = page.getByRole('dialog', { name: 'Settings', exact: true }).locator('[data-agent-name]');
+  const cards = page.getByRole('region', { name: 'Settings', exact: true }).locator('[data-agent-name]');
   const standard = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
   await expect.poll(() => cards.evaluateAll(items => items.map(item => item.getAttribute('data-agent-name'))))
     .toEqual([...standard, 'fake']);

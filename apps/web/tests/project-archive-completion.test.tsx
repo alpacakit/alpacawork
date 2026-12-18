@@ -34,7 +34,7 @@ async function fixture(initial: string | null = first.id, bare = false) {
     return refusal(404);
   });
   useDialogStore.getState().openProject(initial);
-  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog project={initial} /> : <DialogHost />}<Recovery /></TestWorkspace>;
+  const part = () => <TestWorkspace data={screenData(source)}>{bare ? <ProjectDialog /> : <DialogHost />}<Recovery /></TestWorkspace>;
   const mounted = render(part());
   await waitFor(() => expect(field()?.value).toBe(first.values?.project_policy));
   return { fetcher, ...mounted, removeFirst: async () => {

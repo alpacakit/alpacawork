@@ -1,3 +1,4 @@
+import { useDialogStore } from "../src/state/dialog-store";
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex, resources } from '../src/data/resources';
@@ -87,8 +88,10 @@ const save = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonE
 
 const configKey = resources.serverSettings("/fixture").queryKey;
 const serverWorkspace = () => screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
-const renderServer = (data = serverWorkspace()) =>
-  render(<TestWorkspace data={data}><SettingsDialog initialTab="ai" /><Toaster /></TestWorkspace>);
+const renderServer = (data = serverWorkspace()) => {
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  return render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
+};
 
 /** The screen after its read replaces the workspace fixture's cached defaults. */
 const openServer = async () => {

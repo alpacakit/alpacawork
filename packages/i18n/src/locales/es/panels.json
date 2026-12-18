@@ -389,6 +389,42 @@
     "unsupported": "No disponible aquí. Abre la pantalla por HTTPS (en un iPhone, añádela primero a la pantalla de inicio)."
   },
   "settings": {
+    "ask": {
+      "label": "Pide cambios en el campo de texto",
+      "ai": {
+        "placeholder": "Aquí puedes pedir cambios en los ajustes de IA",
+        "tasks": "Usa Codex para las tareas",
+        "coordinator": "Usa Claude en el campo de texto",
+        "fallback": "Añade Claude como alternativa para las tareas"
+      },
+      "snippets": {
+        "placeholder": "Aquí puedes pedir cambios en los fragmentos",
+        "add": "Crea el fragmento review con el texto «Revisa este cambio»"
+      },
+      "notifications": {
+        "placeholder": "Aquí puedes pedir cambios en las notificaciones",
+        "done": "Activa las notificaciones de tareas completadas",
+        "review": "Desactiva las notificaciones de revisión",
+        "quiet": "Silencia las notificaciones de 22:00 a 08:00"
+      },
+      "general": {
+        "placeholder": "Aquí puedes pedir cambios en los ajustes generales",
+        "theme": "Cambia al tema claro",
+        "language": "Muestra la interfaz en inglés",
+        "parallel": "Limita a tres las ejecuciones simultáneas"
+      },
+      "project": {
+        "placeholder": "Aquí puedes pedir cambios en «{{project}}»",
+        "rename": "Cambia el nombre de «{{project}}» a «Producción»",
+        "color": "Cambia a azul el color de «{{project}}»"
+      },
+      "create": {
+        "placeholder": "Describe el proyecto que quieres crear",
+        "project": "Crea un proyecto llamado «Producción»",
+        "child": "Crea el proyecto «Materiales» dentro de «Producción»",
+        "color": "Crea un proyecto azul llamado «Planificación»"
+      }
+    },
     "desktopConnection": {
       "change": "Cambiar",
       "label": "Conexión",

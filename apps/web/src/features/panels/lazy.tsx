@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
 import {
   defineLazySurface,
@@ -7,16 +8,25 @@ import {
   type LazyModuleFailure,
 } from "@/lib/lazy-surface";
 import { useDialogStore } from "@/state/dialog-store";
+import { SettingsFaceBody, SettingsFaceHeader } from "./SettingsFaceFrame";
+import { useSettingsFaceKind } from "./settings-face";
 
 function DialogLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
   const close = useDialogStore((state) => state.close);
   const { message } = useLazyFailureCopy(failure.recovery);
+  const { t } = useTranslation("panels");
+  const face = useSettingsFaceKind();
+  const recovery = <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
+  if (face) return <>
+    <SettingsFaceHeader title={t(face === "settings" ? "settings.title" : face === "create" ? "project.title" : "project.settingsTitle")} />
+    <SettingsFaceBody>{recovery}</SettingsFaceBody>
+  </>;
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
         <DialogHeading title={<span className="sr-only">{message}</span>} />
         <DialogBody>
-          <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />
+          {recovery}
         </DialogBody>
       </DialogContent>
     </Dialog>
