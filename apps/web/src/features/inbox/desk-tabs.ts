@@ -230,6 +230,8 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
     const prevIndex = lastIndex.current;
     lastIndex.current = index;
     if (!active || !task) {
+      // Leaving the desk (e.g. Back to the taskless root after ⤢ from the coordinator) skips the
+      // same-task restore path below, so undo any maximize that the leaving step introduced.
       if (lastStep) {
         const current = deskLayout.get();
         const next = stepMaximize(current, useDeskTabs.getState().tasks[lastStep.task] ?? emptyTabs, lastStep, "before");
@@ -280,16 +282,27 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
         tabs = next.tabs;
         opened = sameTask;
       }
-      if (traversing && !goBack && remembered?.id === ref.id) {
-        layout = stepMaximize(layout, tabs, remembered, "after");
+      if (traversing && remembered?.id === ref.id) {
+        if (!goBack) layout = stepMaximize(layout, tabs, remembered, "after");
+        lastStep = remembered;
+      } else {
+        // openDeskTab already opened the tab and recorded its maximize transition synchronously
+        // before this effect ran (and is the only writer when the URL does not change). Keep
+        // that record instead of overwriting maximizedBefore when this effect did not open it.
+        const existing = key ? steps.get(key) : lastStep;
+        if (!opened && existing?.task === task && existing.id === ref.id && existing.maximizedAfter === layout.maximized) {
+          lastStep = existing;
+        } else {
+          recordDeskStep(key, {
+            task,
+            id: ref.id,
+            from,
+            opener: lastOpener,
+            maximizedBefore: beforeMaximize,
+            maximizedAfter: layout.maximized,
+          });
+        }
       }
-      const recorded = key ? steps.get(key) : lastStep;
-      const step = traversing && remembered?.id === ref.id
-        ? remembered
-        : !opened && recorded?.task === task && recorded.id === ref.id && recorded.maximizedAfter === layout.maximized
-          ? recorded
-          : { task, id: ref.id, from, opener: lastOpener, maximizedBefore: beforeMaximize, maximizedAfter: layout.maximized };
-      recordDeskStep(key, step);
     } else {
       lastStep = undefined;
       // Jumps to a History row must reveal History at its current placement.

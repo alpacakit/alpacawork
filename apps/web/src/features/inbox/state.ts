@@ -97,7 +97,7 @@ function openItem(
   const deskTask = readerOpen ? reader.selected : taskId;
   const maximize = !!options?.maximize && !narrow;
   const sameAddress = readerOpen && reader.reader.pane === pane && reader.view === view;
-  if ((!readerOpen || (maximize && faceOf(reader) !== "use")) && deskTask) {
+  if (!narrow && (!readerOpen || (maximize && faceOf(reader) !== "use")) && deskTask) {
     navigate(() => {
       const current = useViewStore.getState();
       current.openTask(deskTask, { reader: true, pane, leaveFace: true });

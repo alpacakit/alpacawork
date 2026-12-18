@@ -282,3 +282,26 @@ test("Back after opening with maximize restores the earlier maximize state, Forw
     else (globalThis as { navigation?: unknown }).navigation = originalNavigation;
   }
 });
+
+test("opening a deliverable on a narrow viewport with no task selected does not open a task sheet", () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = ((query: string) => ({
+    matches: query.includes("700px"),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
+  try {
+    useViewStore.setState((state) => ({ selected: null, view: null, reader: { ...state.reader, open: false, pane: "task" } }));
+    openInboxDeliverable("T2", "D1");
+    const after = useViewStore.getState();
+    expect(after.reader.open).toBe(false);
+    expect(after.selected).toBeNull();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
