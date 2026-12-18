@@ -108,6 +108,8 @@ function openItem(
   } else {
     reader.setReaderPane(pane);
   }
+  // Keep this after the navigation above: openDeskTab files its maximize transition under the
+  // current history entry, so Back and Forward restore it only when that entry is the new one.
   if (deskTask && !narrow && (maximize || sameAddress)) {
     const deskTab = tabFromView(deskTask, pane, view);
     if (deskTab) openDeskTab(deskTask, deskTab, { maximize });
