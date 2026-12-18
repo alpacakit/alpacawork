@@ -16,9 +16,10 @@ const Navigation = createContext<{
   setList: Dispatch<SetStateAction<TurnList | null>>;
 } | null>(null);
 
-export function HistoryTurnNavigation({ children, turns, hasOlderTurns, loadingOlder, onLoadOlder, onSelect }: {
+export function HistoryTurnNavigation({ children, turns, liveTurnKey, hasOlderTurns, loadingOlder, onLoadOlder, onSelect }: {
   children: ReactNode;
   turns: readonly FeedTurn[];
+  liveTurnKey?: string | null;
   hasOlderTurns: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => void;
@@ -28,8 +29,8 @@ export function HistoryTurnNavigation({ children, turns, hasOlderTurns, loadingO
   const [list, setList] = useState<TurnList | null>(null);
   const context = useMemo(() => ({ list, setList }), [list]);
   const anchorRef = useMemo(() => ({ current: list?.anchor ?? null }), [list?.anchor]);
-  const summaries = useMemo(() => turns.map(summarizeTurn).filter(turn => turn !== null)
-    .sort((a, b) => b.number - a.number), [turns]);
+  const summaries = useMemo(() => turns.map(turn => summarizeTurn(turn, liveTurnKey)).filter(turn => turn !== null)
+    .sort((a, b) => b.number - a.number), [turns, liveTurnKey]);
   const current = list && summaries.find(turn => turn.key === list.key);
 
   const heading = t("turns.navigation.heading");

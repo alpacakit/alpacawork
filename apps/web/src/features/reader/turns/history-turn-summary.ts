@@ -24,7 +24,7 @@ export const firstTurnAsk = (asks: readonly HistoryRow[]) =>
 type TurnStatus = "report" | "question" | "waitingReview" | "waitingQuestion" | "working" | "unreported";
 export type TurnSummary = { key: string; number: number; heading: string; status: TurnStatus; at: string };
 
-export function summarizeTurn(turn: Pick<FeedTurn, "key" | "head" | "above" | "asks">): TurnSummary | null {
+export function summarizeTurn(turn: Pick<FeedTurn, "key" | "head" | "above" | "asks">, liveTurnKey?: string | null): TurnSummary | null {
   const { head, key } = turn;
   if (!head) return null;
   const { record } = turnResult(turn);
@@ -34,6 +34,6 @@ export function summarizeTurn(turn: Pick<FeedTurn, "key" | "head" | "above" | "a
     ? isWaitingReview(report) ? "waitingReview"
       : report.kind === "question" ? report.currentWait ? "waitingQuestion" : "question"
       : "report"
-    : head.live || head.to === null ? "working" : "unreported";
+    : head.live || key === liveTurnKey ? "working" : "unreported";
   return { key, number: head.number, heading: source ? recordHeading(source) : "", status, at: source?.at ?? head.from };
 }

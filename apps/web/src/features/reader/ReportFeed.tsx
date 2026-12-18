@@ -811,7 +811,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
-      <HistoryTurnNavigation turns={everyTurn} hasOlderTurns={!!history.hasNextPage}
+      <HistoryTurnNavigation turns={everyTurn} liveTurnKey={liveWorkingTurn?.key ?? null} hasOlderTurns={!!history.hasNextPage}
         loadingOlder={history.isFetchingNextPage} onLoadOlder={loadOlder} onSelect={goToHistoryTurn}>
       <ol ref={feedList} hidden={drawerOpen} className={`m-0 ml-2 ${drawerOpen ? "hidden" : "flex"} list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]`}>
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the

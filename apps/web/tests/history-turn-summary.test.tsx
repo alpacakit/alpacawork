@@ -30,3 +30,9 @@ test("an unreported turn uses the original request or its start time, and a stan
   expect(summarizeTurn(turn)).toMatchObject({ heading: "", status: "working", at: requestedAt });
   expect(summarizeTurn({ ...turn, head: null })).toBeNull();
 });
+
+test("an unreported latest turn is only working while it is live", () => {
+  const latest = { ...turn, head: { ...head, live: false } };
+  expect(summarizeTurn(latest)?.status).toBe("unreported");
+  expect(summarizeTurn(latest, latest.key)?.status).toBe("working");
+});
