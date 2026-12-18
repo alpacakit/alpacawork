@@ -334,8 +334,8 @@
     "waitedTip": "What waits for this task"
   },
   "overview": {
-    "contextHelp": "Each request to this task's AI carries this content as it stands at that moment. Requests to the tasks below it carry it too, as their parent's.",
-    "contextHelpLabel": "How the context is used",
+    "contextHelp": "Each time a request is accepted for an AI on this task (owner or member), this content at that moment is sent along with the request. Requests to subtasks also include it as the parent task's context. The top task's “User instructions” are sent with requests to every task under it.",
+    "contextHelpLabel": "How context is used",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",
     "updatedAt": "Updated {{time}}"

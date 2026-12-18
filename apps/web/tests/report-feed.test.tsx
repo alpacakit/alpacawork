@@ -1377,7 +1377,7 @@ test("Context says one time while the two would read the same, keeps the help ma
   about({ createdAt: null, updatedAt: "" });
   const dates = document.querySelector("[data-task-dates]")!;
   expect(dates.querySelector("[data-task-created], [data-task-updated]")).toBeNull();
-  expect(within(dates).getByRole("button", { name: "How the context is used" })).toBeTruthy();
+  expect(within(dates).getByRole("button", { name: "How context is used" })).toBeTruthy();
 });
 
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {
