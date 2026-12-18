@@ -34,8 +34,10 @@ function hit(x: number, y: number, id: string, main: HTMLElement, task: string):
   const tabs = useDeskTabs.getState().tasks[task] ?? emptyTabs;
   const element = document.elementFromPoint(x, y);
   if (!element || !main.contains(element)) return;
-  const edge = (!main.querySelector('[data-desk-column="right"], [data-inbox-right-strip]') && edgeDrop(x, y, "right", main))
-    || (!main.querySelector('[data-desk-column="center"]') && edgeDrop(x, y, "center", main));
+  const edge = !layout.maximized && (
+    (!main.querySelector('[data-desk-column="right"], [data-inbox-right-strip]') && edgeDrop(x, y, "right", main))
+    || (!main.querySelector('[data-desk-column="center"]') && edgeDrop(x, y, "center", main))
+  );
   const bar = element.closest<HTMLElement>("[data-inbox-tabbar]");
   // A tab strip stays a precise insertion target even inside the edge's wider hit area.
   if (edge && !bar) return edge;
