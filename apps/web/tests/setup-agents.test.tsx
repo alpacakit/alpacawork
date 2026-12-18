@@ -1,26 +1,42 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Profiler } from 'react';
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { parse } from 'yaml';
-import { DEFAULT_LIMITS } from '@alpacawork/contract';
+import type { AgentAvailability, ServerSettings } from '@alpacawork/contract';
+import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
 import { AgentsStep } from '../src/features/setup/AgentsStep';
-import type { AgentAvailability } from '@alpacawork/contract';
 import { chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
 import type { AgentDraft } from '../src/features/panels/agent-settings-draft';
+import { queryClient } from '../src/data/query-client';
+import { serverSettingsFixture, TestWorkspace } from './fixtures';
 
-// The step's reads, as the server answers them: each read is the same object from render to render, as a query's is.
-const given = vi.hoisted(() => ({ settings: {} as { data: unknown }, status: {} as { data: unknown; isPending?: boolean }, saved: [] as { agents: string }[] }));
-vi.mock('../src/data/queries', () => ({
+// Hold the reads fixed until the test supplies the next inspection, as the query cache does between responses.
+const given = vi.hoisted(() => ({
+  settings: {} as { data: ServerSettings | undefined },
+  status: {} as { data: unknown; isPending?: boolean },
+  savedAgents: [] as string[],
+}));
+vi.mock('../src/data/queries', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/data/queries')>(),
   useServerSettings: () => given.settings,
   useAgentStatus: () => given.status,
-  useSaveServerSettings: () => ({ mutateAsync: async (input: { agents: string }) => { given.saved.push(input); return {}; } }),
-  useWorkspaceInfo: (select: (info: { root: string }) => unknown) => select({ root: '/fixture' }),
 }));
 const telemetry = { status: { data: { state: 'on' } }, choose: async () => true };
 vi.mock('../src/features/telemetry/data', () => ({ useTelemetry: () => telemetry }));
-// Leaving the step lets the remembered launch agent go on the server; here it just answers.
-vi.mock('../src/features/forms/launch-choice', () => ({ forgetLaunchAgent: async () => {} }));
+
+beforeEach(() => {
+  given.savedAgents = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const path = new URL(String(url), window.location.href).pathname;
+    if (path !== '/api/commands/config/set') throw new Error(`Unexpected setup request: ${path}`);
+    const { agents: agentsText } = configSetInput.parse(JSON.parse(String(init?.body)));
+    const { agents } = checkAgentsText(agentsText);
+    if (!agents) throw new Error('Expected a valid agents block');
+    given.savedAgents.push(agentsText);
+    return Response.json(serverSettingsFixture({ ...given.settings.data, hash: 'c'.repeat(64), agentsText, agents }));
+  });
+});
+afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 
 const agent = (name: string, enabled: boolean): AgentDraft => ({ id: name, originalName: name, name, adapter: name as AgentDraft['adapter'], enabled, params: [] });
 // config.yaml after a setup has saved once: every kind is listed, the ones not given here off.
@@ -114,14 +130,13 @@ describe('the setup\'s agents', () => {
 it('shows the configured agent name while the inspection is still pending', () => {
   given.settings = { data: undefined };
   given.status = { data: undefined, isPending: true };
-  const client = new QueryClient();
   const onBack = vi.fn(), onNext = vi.fn();
-  const step = () => <QueryClientProvider client={client}><AgentsStep onBack={onBack} onNext={onNext} /></QueryClientProvider>;
+  const step = () => <TestWorkspace><AgentsStep onBack={onBack} onNext={onNext} /></TestWorkspace>;
   const screen = render(step());
   expect(screen.getByRole('list').textContent).toContain('Claude Code');
   expect(screen.queryByText('writing-assistant')).toBeNull();
 
-  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' } };
+  given.settings = { data: serverSettingsFixture({ agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' }) };
   screen.rerender(step());
   const configured = screen.getByText('writing-assistant').closest('li')!;
   expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
@@ -129,17 +144,16 @@ it('shows the configured agent name while the inspection is still pending', () =
 });
 
 it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
-  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
+  given.settings = { data: serverSettingsFixture({ agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' }) };
   given.status = { data: undefined, isPending: true };
   const container = document.createElement('div');
-  const client = new QueryClient();
   const firstChoice = () => within(container).queryByText('agents.first', { exact: true }) !== null;
   const commits: boolean[] = [];
-  const step = () => <QueryClientProvider client={client}>
+  const step = () => <TestWorkspace>
     <Profiler id="agents" onRender={() => { commits.push(firstChoice()); }}>
       <AgentsStep onBack={vi.fn()} onNext={vi.fn()} />
     </Profiler>
-  </QueryClientProvider>;
+  </TestWorkspace>;
   const screen = render(step(), { container });
   expect(firstChoice()).toBe(true);
   given.status = { data: { availability: { claude: seen('ready'), codex: seen('ready'), copilot: seen('ready') } } };
@@ -152,30 +166,30 @@ it('keeps the first-AI choice in every committed view when the check confirms th
 describe('leaving the agents step', () => {
   it('saves the agents that cannot take work as disabled when the person continues without an agent', async () => {
     // Setup in the terminal enabled Codex; the server's check sees it signed out, and no other agent is usable.
-    given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude:\n    enabled: false\n  codex: {}\n', agents: {}, catalog: [],
-      limits: { ...DEFAULT_LIMITS } } };
+    given.settings = { data: serverSettingsFixture({ agentsText: 'agents:\n  claude:\n    enabled: false\n  codex: {}\n' }) };
     given.status = { data: { availability: { codex: seen('signed_out'), claude: seen('signed_out') } }, isPending: false, isFetching: false } as never;
-    given.saved = [];
     const next = vi.fn();
-    const view = render(<QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={next} /></QueryClientProvider>);
+    const view = render(<TestWorkspace><AgentsStep onBack={vi.fn()} onNext={next} /></TestWorkspace>);
     // The way on that the step offers when no agent can take work.
     const without = await waitFor(() => view.container.querySelector<HTMLButtonElement>('[data-setup-without-agent]')!);
     fireEvent.click(without);
     await waitFor(() => expect(next).toHaveBeenCalled());
-    expect(given.saved).toHaveLength(1);
-    expect(parse(given.saved[0]!.agents).agents.codex.enabled).toBe(false);
+    expect(given.savedAgents).toHaveLength(1);
+    expect(parse(given.savedAgents[0]!).agents.codex.enabled).toBe(false);
   });
 });
 
 describe('checking the agents again', () => {
   // The step as it reads config.yaml and the check; Claude Code's CLI stays missing, so the step keeps offering a check.
   const open = async (agentsText: string, grok: AgentAvailability['status'], shown: string) => {
-    given.settings = { data: { hash: 'b'.repeat(64), agentsText, agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } } };
-    given.saved = [];
+    given.settings = { data: serverSettingsFixture({
+      agentsText, aiStack: [{ agent: 'codex', values: {} }],
+      modelRoots: { tasks: { latestVersion: 1, activeVersion: 1 }, coordinator: { latestVersion: 0, activeVersion: null } },
+    }) };
     const check = (status: AgentAvailability['status'], isFetching = false) =>
       ({ data: { availability: { codex: seen('ready'), grok: seen(status), claude: seen('not_found') } }, isPending: false, isFetching }) as never;
     given.status = check(grok);
-    const step = () => <QueryClientProvider client={new QueryClient()}><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></QueryClientProvider>;
+    const step = () => <TestWorkspace><AgentsStep onBack={vi.fn()} onNext={vi.fn()} /></TestWorkspace>;
     const view = render(step());
     const grokRow = () => view.container.querySelector('[data-setup-agent="grok"]')!;
     await waitFor(() => expect(grokRow()?.getAttribute('data-setup-agent-status')).toBe(shown));
@@ -192,10 +206,10 @@ describe('checking the agents again', () => {
         await waitFor(() => expect(grokSwitch().getAttribute('aria-checked')).toBe(to));
       },
       next: async () => {
-        const count = given.saved.length;
+        const count = given.savedAgents.length;
         fireEvent.click(view.container.querySelector<HTMLButtonElement>('[data-setup-next]')!);
-        await waitFor(() => expect(given.saved).toHaveLength(count + 1));
-        return parse(given.saved.at(-1)!.agents).agents;
+        await waitFor(() => expect(given.savedAgents).toHaveLength(count + 1));
+        return parse(given.savedAgents.at(-1)!).agents;
       },
     };
   };

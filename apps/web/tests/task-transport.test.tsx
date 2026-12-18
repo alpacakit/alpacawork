@@ -2,8 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryObserver } from '@tanstack/react-query';
 import { startI18n } from '@alpacawork/i18n';
-import { DEFAULT_LIMITS } from '@alpacawork/contract';
-import { headOf, TestWorkspace, dto, run } from './fixtures';
+import { headOf, TestWorkspace, dto, run, serverSettingsFixture } from './fixtures';
 import { useSaveServerSettings, useStopRun } from '../src/data/queries';
 import { useLifecycle } from '../src/features/forms/lifecycle';
 import { queryClient } from '../src/data/query-client';
@@ -19,8 +18,7 @@ for (const operation of ['config', 'lifecycle', 'stop'] as const)
   test(`${operation}: real hook passes the intent ID in transport and preserves the command input shape`, async () => {
     const fixed = `fixed-${operation}`;
     const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
-      if (String(url).includes('/api/commands/config/set')) return new Response(JSON.stringify({ hash: 'c'.repeat(64),
-        agentsText: 'agents: {}\n', agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } }));
+      if (String(url).includes('/api/commands/config/set')) return Response.json(serverSettingsFixture({ hash: 'c'.repeat(64) }));
       if (String(url).includes('/api/commands/run/stop')) return new Response(JSON.stringify({ admitted: {}, cancelled: [], stop_requested: [], already_finished: [] }));
       return new Response(JSON.stringify({ task: headOf(dto({ id: 'T1', version: 2 })), outcome: { kind: 'recorded', opId: fixed } }));
     });
@@ -49,7 +47,7 @@ test('a saved config reads the plan limits again, so an agent turned off leaves 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
     if (String(url).includes('/api/limits')) return new Response(JSON.stringify({ agents: saved ? [agent('claude')] : [agent('claude'), agent('codex')], stack: [] }));
     saved = true;
-    return new Response(JSON.stringify({ hash: 'c'.repeat(64), agentsText: 'agents: {}\n', agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } }));
+    return Response.json(serverSettingsFixture({ hash: 'c'.repeat(64) }));
   });
   // The bar shows the limits of the agents enabled before the save.
   const bar = new QueryObserver(queryClient, resources.agentLimits('/fixture'));
