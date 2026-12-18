@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
+import { createUpdatesBridge } from './update-bridge.js';
 
 const workspace = process.isMainFrame && ['http:', 'https:'].includes(location.protocol)
   ? ipcRenderer.sendSync(channels.bootstrap) : null;
@@ -9,6 +10,7 @@ if (process.isMainFrame && workspace?.origin === location.origin) {
   /** @type {import('@alpacawork/contract/desktop-workspace').DesktopWorkspaceBridge} */
   const bridge = {
     openConnectionSettings: () => ipcRenderer.invoke(channels.openSettings),
+    updates: createUpdatesBridge(ipcRenderer, channels),
     registerLeaveCheck(check) {
       leaveCheck = check;
       return () => { if (leaveCheck === check) leaveCheck = undefined; };
@@ -29,9 +31,9 @@ if (process.isMainFrame && workspace?.origin === location.origin) {
   contextBridge.exposeInMainWorld('alpacaworkDesktop', bridge);
   ipcRenderer.on(channels.readLeaveRisk, ({ ports: [port] }, action) => {
     try {
-      port.postMessage(leaveCheck?.(action) === true);
+      port.postMessage(leaveCheck?.(action));
     } catch {
-      port.postMessage(false);
+      port.postMessage(undefined);
     } finally {
       port.close();
     }

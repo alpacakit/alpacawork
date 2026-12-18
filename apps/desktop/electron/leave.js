@@ -1,19 +1,31 @@
-export async function mayLeave(readRisk, confirm, signal, timeout = 1000) {
-  if (signal.aborted) return false;
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+export async function readLeaveStatus(readRisk, signal, timeout = 1000) {
+  if (signal.aborted) return 'unknown';
+  const expiresAt = performance.now() + timeout;
+  const timer = new AbortController();
+  const timeoutId = setTimeout(() => timer.abort(), timeout);
+  const deadline = AbortSignal.any([signal, timer.signal]);
   let expired;
   const unavailable = new Promise(resolve => {
-    expired = () => resolve(false);
+    expired = () => resolve(undefined);
     deadline.addEventListener('abort', expired, { once: true });
   });
-  let atRisk;
   try {
     // The race ends the wait even if readRisk ignores the deadline it uses for cleanup.
-    atRisk = await Promise.race([readRisk(deadline), unavailable]);
+    const atRisk = await Promise.race([readRisk(deadline), unavailable]);
+    // A busy event loop can deliver the reply before running an expired timer.
+    if (deadline.aborted || performance.now() >= expiresAt) return 'unknown';
+    if (atRisk === false) return 'safe';
+    if (atRisk === true) return 'at-risk';
+    return 'unknown';
   } catch {
-    atRisk = false;
+    return 'unknown';
   } finally {
+    clearTimeout(timeoutId);
     deadline.removeEventListener('abort', expired);
   }
-  return !signal.aborted && (atRisk !== true || await confirm()) && !signal.aborted;
+}
+
+export async function mayLeave(readRisk, confirm, signal, timeout = 1000) {
+  const status = await readLeaveStatus(readRisk, signal, timeout);
+  return !signal.aborted && (status !== 'at-risk' || await confirm()) && !signal.aborted;
 }

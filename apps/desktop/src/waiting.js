@@ -1,8 +1,11 @@
 import { applyAppearance, pageSettings, waitingScreenText } from './messages.js';
+import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 
 const params = new URLSearchParams(location.search);
-let { text } = pageSettings(params);
+const initial = pageSettings(params);
+let { text } = initial;
+const setUpdateLocale = connectUpdateBar(shell.updates, initial.locale);
 const waitingTitle = document.getElementById('waiting-title');
 const waitingHint = document.getElementById('waiting-hint');
 const waitingAddress = document.getElementById('waiting-address');
@@ -50,7 +53,8 @@ async function checkUntilConnected() {
   // Wait for the main process to register this window before sending its first request.
   await waitForWake(wake.signal);
   window.addEventListener('online', retryNow);
-  let firstRunShown = false;
+  // A background restart must not open the first-run dialog over another app.
+  let firstRunShown = params.get('background') === '1';
   let delay = 1000;
   while (true) {
     wake = new AbortController();
@@ -71,7 +75,9 @@ async function checkUntilConnected() {
 }
 
 shell.onAppearanceChanged(({ language, theme }) => {
-  ({ text } = applyAppearance(language, theme));
+  const appearance = applyAppearance(language, theme);
+  text = appearance.text;
+  setUpdateLocale(appearance.locale);
   showTarget(target);
 });
 shell.onCheckRequested(onCheckRequested);

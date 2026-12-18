@@ -1,4 +1,4 @@
-export function createWindowLifecycle() {
+export function createWindowLifecycle(isQuittingForUpdate = () => false) {
   const appLifetime = new AbortController();
   const windows = new WeakMap();
   const workspaceWindows = new Set();
@@ -21,7 +21,8 @@ export function createWindowLifecycle() {
     });
     window.on('session-end', quit);
     window.on('close', event => {
-      if (appLifetime.signal.aborted) return;
+      // The updater may close windows before Electron emits before-quit.
+      if (appLifetime.signal.aborted || isQuittingForUpdate()) return;
       if (installer) {
         // Treat closing during setup as Cancel, so the choices remain available after it stops.
         event.preventDefault();
@@ -49,5 +50,5 @@ export function createWindowLifecycle() {
     }
   }
 
-  return { watch, signalFor, quit, install, cancelInstall: () => installer?.abort() };
+  return { watch, signalFor, quit, install, isInstalling: () => !!installer, cancelInstall: () => installer?.abort() };
 }

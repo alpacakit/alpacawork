@@ -12,10 +12,11 @@ import { notify, recordFailure } from "@/lib/notify";
 import { createElement, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { hasOriginBoundInput, useDraftStore } from "@/features/forms/draft-store";
 import { APP_VERSION } from "@/lib/app-version";
+import { desktopShell } from "@/lib/desktop-shell";
 import { deviceValue, type DeviceValue } from "@/lib/device-storage";
 import { hasVolatileDrafts, hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "./reload-holds";
 import { isSwitchingUpdate, presentUpdates } from "./update-presentation";
-import type { DesktopLeave } from "@alpacawork/contract/desktop-workspace";
+import type { DesktopLeave, DesktopUpdateState, DesktopUpdatesBridge } from "@alpacawork/contract/desktop-workspace";
 
 const api = createApi();
 
@@ -85,7 +86,99 @@ export function useUpdateStatus(): UpdateStatus | undefined {
 export function useUpdatePresentation() {
   const status = useUpdateStatus();
   const reloadRequired = useUpdateLocal((local) => local.reloadRequired);
-  return presentUpdates({ status, reloadRequired });
+  const desktop = useDesktopUpdateState();
+  return presentUpdates({ status, reloadRequired, desktop });
+}
+
+function createDesktopUpdateStore(updates: DesktopUpdatesBridge) {
+  let state: DesktopUpdateState | null = null;
+  const listeners = new Set<() => void>();
+  let disconnect: () => void;
+
+  function connect() {
+    let active = true;
+    const publish = (next: DesktopUpdateState) => {
+      if (!active) return;
+      state = next;
+      for (const listener of listeners) listener();
+    };
+    const unsubscribe = updates.subscribe(publish);
+    // The first push may arrive before the read, or before Electron promotes the
+    // renderer to the connected workspace and allows its requests.
+    void updates.read().then((initial) => { if (state === null) publish(initial); }, () => {});
+    return () => {
+      active = false;
+      unsubscribe();
+      state = null;
+    };
+  }
+
+  return {
+    getSnapshot: () => state,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      if (listeners.size === 1) disconnect = connect();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) disconnect();
+      };
+    },
+  };
+}
+
+const desktopUpdateStores = new WeakMap<DesktopUpdatesBridge, ReturnType<typeof createDesktopUpdateStore>>();
+const emptyDesktopUpdates = { getSnapshot: () => null, subscribe: () => () => {} };
+
+function desktopUpdateStore(updates: DesktopUpdatesBridge | undefined) {
+  if (!updates) return emptyDesktopUpdates;
+  let store = desktopUpdateStores.get(updates);
+  if (!store) {
+    store = createDesktopUpdateStore(updates);
+    desktopUpdateStores.set(updates, store);
+  }
+  return store;
+}
+
+export function useDesktopUpdateState(): DesktopUpdateState | null {
+  const { subscribe, getSnapshot } = desktopUpdateStore(desktopShell()?.updates);
+  return useSyncExternalStore(subscribe, getSnapshot, emptyDesktopUpdates.getSnapshot);
+}
+
+export const useDesktopUpdateBusy = create<boolean>(() => false);
+
+async function sendDesktopUpdate(work: (updates: DesktopUpdatesBridge) => Promise<unknown>, about: string, text: () => string) {
+  const updates = desktopShell()?.updates;
+  if (!updates || useDesktopUpdateBusy.getState()) return;
+  useDesktopUpdateBusy.setState(true);
+  try {
+    await work(updates);
+  } catch (error) {
+    notify.failure(error, { about, text: text(), detail: "" });
+  } finally {
+    useDesktopUpdateBusy.setState(false);
+  }
+}
+
+export function setDesktopAutomaticUpdate(enabled: boolean) {
+  return sendDesktopUpdate((updates) => updates.setAutomatic(enabled), "desktop update automatic",
+    () => i18n.t("panels:update.automaticFailed"));
+}
+
+export function checkForDesktopUpdate() {
+  return sendDesktopUpdate(async (updates) => {
+    const { phase } = await updates.check();
+    if (phase.kind === "failed" && phase.code === "network") throw new Error("Desktop update check could not reach the server");
+  }, "desktop update check", () => i18n.t("panels:update.checkFailed"));
+}
+
+export function applyDesktopUpdate() {
+  return sendDesktopUpdate((updates) => updates.applyNow(), "desktop update restart",
+    () => i18n.t("panels:update.desktop.restartFailed"));
+}
+
+export function openDesktopUpdateDownload() {
+  return sendDesktopUpdate((updates) => updates.openDownload(), "desktop update download",
+    () => i18n.t("panels:update.desktop.downloadFailed"));
 }
 
 /** A switching server can temporarily disappear from the feed. */

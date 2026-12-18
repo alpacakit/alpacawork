@@ -1,4 +1,5 @@
 import { applyAppearance, pageSettings } from './messages.js';
+import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 const params = new URLSearchParams(location.search);
 const byId = (id) => document.getElementById(id);
@@ -22,6 +23,7 @@ if (!firstRun) {
   settingsError.hidden = true;
 }
 let { text, locale } = pageSettings(params);
+const setUpdateLocale = connectUpdateBar(shell.updates, locale);
 
 function syncChoices() {
   language.value = locale;
@@ -34,6 +36,7 @@ async function chooseAppearance(key, value) {
   try {
     const selected = await shell.saveAppearance(key, value);
     ({ text, locale } = applyAppearance(selected.language, selected.theme));
+    setUpdateLocale(locale);
   } catch {
     settingsError.textContent = text.appearanceFailed;
   }

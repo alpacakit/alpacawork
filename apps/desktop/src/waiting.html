@@ -8,15 +8,21 @@
     <script type="module" src="waiting.js"></script>
   </head>
   <body>
-    <main class="screen">
-      <img class="mark" src="icon.png" width="40" height="40" alt="" />
-      <h1 class="spin-row"><span class="spin" aria-hidden="true"></span><span id="waiting-title"></span></h1>
-      <p id="waiting-address" class="sub server" hidden></p>
-      <p id="waiting-hint" class="sub"></p>
-      <p id="message" class="msg" role="alert"></p>
-      <div class="actions">
-        <button id="settings" class="quiet left" type="button" data-text="changeAddress"></button>
+    <main>
+      <div class="screen">
+        <img class="mark" src="icon.png" width="40" height="40" alt="" />
+        <h1 class="spin-row"><span class="spin" aria-hidden="true"></span><span id="waiting-title"></span></h1>
+        <p id="waiting-address" class="sub server" hidden></p>
+        <p id="waiting-hint" class="sub"></p>
+        <p id="message" class="msg" role="alert"></p>
+        <div class="actions">
+          <button id="settings" class="quiet left" type="button" data-text="changeAddress"></button>
+        </div>
       </div>
+      <aside id="update-bar" class="update-bar" hidden>
+        <span id="update-message" role="status"></span>
+        <button id="update-action" class="quiet" type="button"></button>
+      </aside>
     </main>
   </body>
 </html>
