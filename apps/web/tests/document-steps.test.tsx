@@ -1,4 +1,4 @@
-/** Desktop follows documents in history. On a phone, the resource panel takes one history step. */
+/** Desktop follows documents in history. Phone resource switches also use the browser history. */
 import { beforeAll, beforeEach, afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { startI18n } from '@alpacawork/i18n';
@@ -32,7 +32,7 @@ for(const phone of [false,true])test(`a document link A -> B follows the ${phone
  fireEvent.click(await documentLink('work/b.md'));await flush();
  expect(viewed()).toBe('T1/work/b.md');
  await go(-1);await flush();
- expect(viewed()).toBe(phone ? null : 'T1/a.md');
+ expect(viewed()).toBe('T1/a.md');
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
  if (phone) {
@@ -73,7 +73,7 @@ test('closing a phone panel keeps that task’s tabs available to reopen', async
  try {
   await openPhoneDocuments();
   openFile('a.md');
-  fireEvent.click(document.querySelector('[data-phone-panel-back]')!);
+  fireEvent.click(document.querySelector('[data-phone-panel-close]')!);
   await waitFor(() => expect(viewed()).toBeNull());
   await open('T2');
   expect(document.querySelector('[data-phone-tabs-reopen]')).toBeNull();

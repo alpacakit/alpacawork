@@ -336,6 +336,8 @@
   },
   "readerHeader": {
     "back": "戻る",
+    "forward": "進む",
+    "navigation": "履歴の移動",
     "close": "詳細を閉じる",
     "closeShort": "閉じる",
     "insert": "{{id}} を入力欄に追加",
@@ -889,6 +891,7 @@
     "you": "あなた"
   },
   "viewer": {
+    "collapsePanel": "パネルを折りたたむ",
     "binary": "テキストファイルではないため表示できません",
     "cannotOpen": "このファイルは開けません",
     "close": "閉じる（Esc）",

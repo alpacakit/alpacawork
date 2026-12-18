@@ -1,3 +1,4 @@
+import { useBar } from "@/state/bar";
 import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
@@ -32,7 +33,7 @@ import { groupFiles } from "../diff/diff-files";
 import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
-import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
+import { ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
@@ -206,6 +207,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   onDismiss: () => void; labelledBy: string;
 }) {
   const active = children != null;
+  const headerHeight = useBar(state => state.height);
   const [retained, setRetained] = useState<ReactNode>(null);
   const sheet = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -252,7 +254,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   }, [active, onDismiss]);
   if (!active && !retained) return null;
   return createPortal(
-    <div data-inbox="sheet" data-viewer-dock>
+    <div data-inbox="sheet" data-viewer-dock style={{ top: headerHeight || undefined }}>
       <div data-viewer-dock-frame>
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
           role="dialog" aria-labelledby={labelledBy}>
@@ -305,7 +307,6 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     // A diff named by its commits leads with that name beside its ×, then how much it changes (`below`), then its tools.
     if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
-        <ViewerDesktopBack />
         <h2 className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</h2>
         <ViewerDesktopClose />
       </div>
@@ -315,7 +316,6 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
     </div>;
     return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-center gap-1 text-xs text-muted">
-        <ViewerDesktopBack />
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
         <ViewerDesktopClose />
       </div>

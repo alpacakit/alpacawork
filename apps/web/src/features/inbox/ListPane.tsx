@@ -6,7 +6,6 @@ import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { HomeTaskList, type ListWidthTier } from "./HomeTaskList";
-import { useInboxStore } from "./state";
 
 export const ListPane = memo(function ListPane({ ready, overlaid = false, alternate, widthTier }: {
   ready: boolean;
@@ -17,7 +16,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   const place = useListPlace();
   const project = useViewStore(state => state.project);
   const face = useViewStore(faceOf);
-  const mode = useInboxStore(state => state.listMode);
+  const mode = useViewStore(state => state.list);
 
   let content: ReactNode;
   if (!ready) content = <RegionSkeleton shape={widthTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />;

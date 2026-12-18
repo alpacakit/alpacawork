@@ -374,6 +374,8 @@
   },
   "readerHeader": {
     "back": "Voltar",
+    "forward": "Avançar",
+    "navigation": "Navegação pelo histórico",
     "close": "Fechar detalhes",
     "closeShort": "Fechar",
     "insert": "Adicionar {{id}} ao campo de mensagem",
@@ -994,6 +996,7 @@
     "you": "você"
   },
   "viewer": {
+    "collapsePanel": "Recolher painel",
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
     "cannotOpen": "Este arquivo não pode ser aberto",
     "close": "Fechar (Esc)",

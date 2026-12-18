@@ -355,6 +355,8 @@
   },
   "readerHeader": {
     "back": "Back",
+    "forward": "Forward",
+    "navigation": "History navigation",
     "close": "Close details",
     "closeShort": "Close",
     "insert": "Add {{id}} to the input box",
@@ -941,6 +943,7 @@
     "you": "you"
   },
   "viewer": {
+    "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",

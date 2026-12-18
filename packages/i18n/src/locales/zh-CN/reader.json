@@ -336,6 +336,8 @@
   },
   "readerHeader": {
     "back": "返回",
+    "forward": "前进",
+    "navigation": "历史记录导航",
     "close": "关闭详情",
     "closeShort": "关闭",
     "insert": "将 {{id}} 添加到输入框",
@@ -889,6 +891,7 @@
     "you": "你"
   },
   "viewer": {
+    "collapsePanel": "折叠面板",
     "binary": "不是文本文件，无法打开",
     "cannotOpen": "此文件无法打开",
     "close": "关闭（Esc）",

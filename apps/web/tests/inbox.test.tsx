@@ -1,7 +1,9 @@
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
-import { useDeskTabs } from "@/features/inbox/desk-tabs";
+import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { useUrlBootstrap } from "@/state/bootstrap";
+import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
@@ -38,8 +40,16 @@ import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
 import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
-function TestInboxDesk() {
-  return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
+  useDeskPlacement(placement === "pinned");
+  useUrlBootstrap();
+  return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
+}
+
+function startDeskAtTask() {
+  useViewStore.setState(useViewStore.getInitialState());
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+  history.replaceState(null, "", "/?task=T1&agent=1");
 }
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
@@ -407,7 +417,10 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
-  const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
+  function HistoryDesk() {
+    return <InboxDesk placement="strip" {...useDeskShape("T1")} />;
+  }
+  const view = render(<TestWorkspace data={data}><TooltipProvider><HistoryDesk /></TooltipProvider></TestWorkspace>);
   try {
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
@@ -426,7 +439,7 @@ test("tabs keep their address in the view store and clear cleanly when closed", 
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedAutomations(data, listOf([]));
-  useViewStore.getState().openTask("T1", { reader: true });
+  startDeskAtTask();
   const view = render(<TestWorkspace data={data}><TooltipProvider><TestInboxDesk /></TooltipProvider></TestWorkspace>);
   try {
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
@@ -459,16 +472,13 @@ test("tabs keep their address in the view store and clear cleanly when closed", 
 
 test("Overview offers a jump to History while the URL still names a file on the desk", () => {
   startI18n();
-  useDeskTabs.setState(useDeskTabs.getInitialState());
   const patch = { name: "change.patch", size: 10, revision: "r1", at: "2026-09-24T10:00:00Z" };
   const note = { ...patch, name: "notes.md" };
   const data = screenData(tree({ tasks: [dto({ id: "T1", files: [patch, note] })] }));
   seedAutomations(data, listOf([]));
-  useViewStore.getState().openTask("T1", { reader: true });
-  function PinnedDesk() {
-    return <InboxDesk placement="pinned" {...useDeskShape("T1")} />;
-  }
-  const view = render(<TestWorkspace data={data}><PinnedDesk /></TestWorkspace>);
+  const layout = deskLayout.get();
+  startDeskAtTask();
+  const view = render(<TestWorkspace data={data}><TestInboxDesk placement="pinned" /></TestWorkspace>);
   try {
     const page: TaskHistoryDTO = {
       events: [], nextBefore: null, live: null,
@@ -477,6 +487,7 @@ test("Overview offers a jump to History while the URL still names a file on the 
     act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
+    act(() => moveDeskTab("T1", "file:notes.md", { column: "right", split: "bottom" }));
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
@@ -506,6 +517,7 @@ test("Overview offers a jump to History while the URL still names a file on the 
     expect(noteTab?.getAttribute("aria-selected")).toBe("true");
   } finally {
     view.unmount();
+    deskLayout.set(layout);
     useDeskTabs.setState(useDeskTabs.getInitialState());
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
@@ -874,10 +886,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   const slot = document.createElement("div");
   document.body.appendChild(slot);
   useTaskActionSlot.setState({ element: slot, page: document });
-  useViewStore.setState({
-    selected: "T1",
-    reader: { ...useViewStore.getState().reader, open: true, pane: "task", entry: "navigation" },
-  });
+  startDeskAtTask();
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>
       <TooltipProvider><TestInboxDesk /></TooltipProvider>

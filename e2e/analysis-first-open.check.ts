@@ -30,6 +30,15 @@ test("opening a share card shows its loading state and starts reading its number
   }
 });
 
+test("closing a shared card from a direct link leaves its task list open", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${runtime.origin}/?face=analysis&list=finished&card=7d`);
+  const card = page.getByRole("dialog", { name: "Share" });
+  await card.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Finished tasks" })).toBeVisible();
+});
+
 test("in a short window the share card's picture keeps its size when its code arrives and brings a scrollbar", async ({ playwright, launchOptions, runtime }) => {
   // Scrollbars that take room, as on Windows and most Linux desktops: headless Chromium hides its own.
   const browser = await playwright.chromium.launch({ ...launchOptions, ignoreDefaultArgs: ["--hide-scrollbars"],

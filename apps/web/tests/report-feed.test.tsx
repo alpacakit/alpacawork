@@ -1267,7 +1267,7 @@ test("an unavailable responsible seat asks to check both placement and launch se
   expect(text).toContain("resend the instruction");
 });
 
-test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked; each opens as a step Back comes back from", async () => {
+test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked", async () => {
   await inEnglish();
   const title = "The task's own title";
   const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
@@ -1290,7 +1290,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   await waitFor(() => expect(document.querySelector("[data-task-about]")).not.toBeNull());
   // The head writes no title on a page either.
   expect(header.textContent).not.toContain(title);
-  fireEvent.click(within(header).getByRole("button", { name: "Back" }));
+  fireEvent.click(content.querySelector<HTMLElement>('[data-reader-entry="task"]')!);
   expect(useViewStore.getState().reader.pane).toBe("task");
   fireEvent.click(await waitFor(() => content.querySelector<HTMLElement>('[data-reader-entry="files"]')!));
   expect(useViewStore.getState().reader.pane).toBe("files");

@@ -54,7 +54,6 @@ import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
-import { SheetClose } from "@/features/reader/TaskActions";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./AutomationMark";
@@ -200,7 +199,6 @@ function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void
   const { t } = useTranslation("automations");
   const slot = useTaskActionSlot(state => state.element);
   const labels = useTaskActionSlot(state => state.labels) && !phone;
-  const folded = !useTaskActionSlot(state => state.inThread);
   const tool = cn(useRowTool(), !labels && markTool);
   const tryLabel = t("try.open");
   return slot && createPortal(<>
@@ -209,7 +207,6 @@ function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void
       <Icon name="preview" className="size-4 flex-none" />
       {labels && <span>{tryLabel}</span>}
     </button>
-    {phone && folded && <SheetClose />}
   </>, slot);
 }
 

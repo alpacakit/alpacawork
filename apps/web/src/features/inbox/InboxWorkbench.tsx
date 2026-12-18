@@ -8,6 +8,7 @@ import { railPin } from "./preferences";
 import { FaceColumn } from "./FaceColumn";
 import { InboxReader } from "./InboxReader";
 import { InboxDesk, useDeskShape } from "./CenterWorkspace";
+import { useDeskPlacement } from "./desk-tabs";
 import { useInboxPage, usePageFlag } from "./inbox-page";
 import { LeftColumn } from "./LeftColumn";
 import { RightPanelSkeleton } from "./RightPanel";
@@ -36,6 +37,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const task = useViewStore((state) => state.reader.open ? state.selected : null);
   const desk = useDeskShape(task);
   const { placement, style: columnWidths } = useColumnWidths(mainRef, face !== "use" || !readerOpen || desk.center || !desk.right, regionReady ? face === "use" && desk.right : urlOpensTask);
+  useDeskPlacement(placement === "pinned");
   const showSide = regionReady ? face === "use" && readerOpen && desk.right : urlOpensTask;
   const sideMode = showSide && (placement === "pinned" || desk.center || !regionReady)
     ? (placement === "pinned" ? "pinned" : "strip") : undefined;

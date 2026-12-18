@@ -16,7 +16,7 @@ export function inputAction(event: Event): Action | undefined {
   if (event.type === 'input') return target.matches('[data-search-input]') ? 'search-input' : undefined;
   if (target.closest('[data-list-next]')) return 'intent-task-next';
   if (target.closest('[data-list-previous]')) return 'intent-task-previous';
-  if (target.closest('[data-reader-back]')) return 'intent-reader-back';
+  if (target.closest('[data-history-back]')) return 'intent-reader-back';
   if (target.closest('[data-read], [data-result], [data-task-card-open]')) return 'intent-task-open';
   const body = target.closest('[data-report-key] > article > div > button[aria-expanded]');
   if (body?.getAttribute('aria-expanded') === 'true') return 'intent-body-close';

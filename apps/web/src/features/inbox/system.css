@@ -637,7 +637,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 
 /* Role: row (left list rows, right-column rows, "n more", the links of the left column). */
 [data-inbox] li[data-row],
-[data-inbox] :is([data-inbox-scan-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is([data-inbox-scan-row], [data-widget-more]) {
   border-radius: var(--inbox-r-row);
 }
 /* Multi-line right-column rows (deliverables with thumbnails, two-line checks) take box corners rather than pill ends. */
@@ -645,13 +645,13 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
   border-radius: var(--inbox-r-md);
   border: var(--inbox-hair) solid transparent;
 }
-[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-back-inbox]) {
+[data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more]) {
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 @media (hover: hover) {
-  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):hover {
+  [data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more]):not(:disabled):hover {
     background: var(--inbox-hover);
   }
 }
@@ -670,7 +670,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more], [data-inbox-back-inbox]):not(:disabled):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more]):not(:disabled):active {
   background: var(--inbox-press);
   transition-duration: 0s;
 }
@@ -1016,7 +1016,7 @@ html[data-inbox-page] [data-inbox-title-tip] {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-inbox-back-inbox], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */
