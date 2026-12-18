@@ -218,6 +218,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
+  /* Keep the header controls clear of the rail when it opens over the list. */
+  padding-inline-start: calc(var(--inbox-col-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
 }
 [data-history-buttons] {
   --history-target: 27px;

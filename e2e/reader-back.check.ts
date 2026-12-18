@@ -75,6 +75,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await page.locator("[data-phone-switch]").click();
       await expect(page.locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
       await sameStep(page, task);
+      await page.locator('[data-inbox-widget="artifacts"] [data-widget-fold-head]').click();
     }
 
     const overview = await screen(page);
@@ -94,22 +95,67 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await expect.poll(() => screen(page)).toEqual(overview);
       await forward(page).click();
       await expect(opening(page)).toBeVisible();
+      for (const previous of [overview, task, inbox]) {
+        await back(page).click();
+        await expect.poll(() => screen(page)).toEqual(previous);
+      }
     } else {
       const deliverable = page.locator('[data-desk-tab^="deliverable:"]');
-      const bar = deliverable.locator('xpath=ancestor::*[@data-inbox-tabbar]');
-      const overviewTab = bar.locator('[data-desk-tab="overview"] [role=tab]');
-      await overviewTab.click();
-      await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+      const historyTab = page.locator('[data-desk-slot="center.top"] [data-desk-tab="history"] [role=tab]');
+      await historyTab.click();
+      await expect(historyTab).toHaveAttribute("aria-selected", "true");
       await sameStep(page, item);
+      await back(page).click();
+      await expect.poll(() => screen(page)).toEqual(item);
+      await deliverable.getByRole("tab").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Move to right" }).click();
+      await expect(page.locator('[data-desk-slot="right.top"]').getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
       await deliverable.getByRole("tab").click({ button: "right" });
       const beforeSplit = await length(page);
       await page.getByRole("menuitem", { name: "Split below" }).click();
       await expect(page.locator('[data-desk-slot="right.bottom"]')).toBeVisible();
       expect(await length(page)).toBe(beforeSplit);
       expect(await back(page).boundingBox()).toEqual(position);
-      await page.locator('[data-desk-tab^="deliverable:"] [data-inbox-tab-close]').click();
+
+      const rail = page.locator("[data-inbox-rail-body]");
+      const pin = rail.locator("[data-inbox-rail-pin]");
+      const historyReceivesPresses = () => page.locator("[data-history-buttons]").evaluate(group =>
+        [...group.querySelectorAll("button")].every(button => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      );
+      await page.mouse.move(2, 40);
+      await expect.poll(async () => (await rail.boundingBox())?.x).toBe(0);
+      await expect.poll(historyReceivesPresses).toBe(true);
+      expect(await back(page).boundingBox()).toEqual(position);
+      await pin.click();
+      await expect(pin).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(historyReceivesPresses).toBe(true);
+      expect(await back(page).boundingBox()).toEqual(position);
+      await pin.click();
+      await expect(pin).toHaveAttribute("aria-pressed", "false");
+
+      const splitItem = await screen(page);
+      const close = page.locator('[data-desk-tab^="deliverable:"] [data-inbox-tab-close]');
+      await close.click();
       await expect(opening(page)).toHaveCount(0);
       expect(await length(page)).toBe(beforeSplit);
+      const closed = await screen(page);
+      await page.goBack();
+      const previousTab = await screen(page);
+      await page.goForward();
+      await expect.poll(() => screen(page)).toEqual(closed);
+      await back(page).click();
+      await expect.poll(() => screen(page)).toEqual(previousTab);
+      await forward(page).click();
+      await expect.poll(() => screen(page)).toEqual(closed);
+      expect(closed.url).not.toBe(splitItem.url);
+
+      for (const previous of [overview, inbox]) {
+        await back(page).click();
+        await expect.poll(() => screen(page)).toEqual(previous);
+      }
     }
   });
 });

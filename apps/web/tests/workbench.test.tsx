@@ -155,17 +155,16 @@ test("the phone opens details over the list, lets the reader reach files and res
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
     const panel = screen.getByRole("dialog", { name: "notes.md" });
     expect(within(panel).getByRole("tab", { name: "notes.md", selected: true })).toBeTruthy();
-    expect(within(panel).getByRole("button", { name: "Back · Overview" })).toBeTruthy();
     // Escape dismisses the panel and returns focus to the file in the still-open task.
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     expect(useViewStore.getState().reader.open).toBe(true);
     await waitFor(() => expect(document.activeElement).toBe(file));
-    // Closing the last tab via its × dismisses the resource panel as well.
+    // The panel's visible close button also returns focus to the file.
     fireEvent.click(file);
-    const closeTab = await screen.findByRole("button", { name: "Close notes.md" });
-    closeTab.focus();
-    fireEvent.click(closeTab);
+    const closePanel = await screen.findByRole("button", { name: /^Close \(Esc\)$/ });
+    closePanel.focus();
+    fireEvent.click(closePanel);
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(file));
     fireEvent.click(within(reader()).getByRole("button", { name: "Close details" }));
@@ -173,14 +172,15 @@ test("the phone opens details over the list, lets the reader reach files and res
   } finally { narrow.restore(); }
 });
 
-test("the phone's sheet offers Back after following to another task", () => {
+test("the phone's history control returns after following to another task", async () => {
   const narrow = narrowScreen(true);
   try {
     useViewStore.getState().openTask("T11", { reader: true });
     mount();
     fireEvent.click(within(within(reader()).getByRole("navigation")).getByRole("button", { name: /Task one$/ }));
     expect(useViewStore.getState().selected).toBe("T1");
-    expect(within(reader()).getByRole("button", { name: "Back" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(useViewStore.getState().selected).toBe("T11"));
   } finally { narrow.restore(); }
 });
 

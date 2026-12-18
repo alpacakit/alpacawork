@@ -175,7 +175,7 @@ export function useDeskPlacement(rightVisible: boolean) {
 }
 
 function deskTask(navigation: Navigation) {
-  return !isNarrow() && faceOf(navigation) === "use" ? navigation.task ?? navigation.taskAddress : null;
+  return !isNarrow() && faceOf(navigation) === "use" ? navigation.task : null;
 }
 
 export function captureDesk(navigation: Navigation): DeskStep | undefined {

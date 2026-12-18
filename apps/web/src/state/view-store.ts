@@ -198,7 +198,7 @@ function endReaderInput(next: string | null) {
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
   useHistoryEvent.getState().pick("", null);
-  return { ...reader, open: false, pane: "task", summary: false, returnTo: null, whole: false };
+  return { ...reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: false };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
