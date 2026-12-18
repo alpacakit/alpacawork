@@ -1,0 +1,211 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { startI18n } from "@alpacawork/i18n";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { queryClient } from "@/data/query-client";
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { followTask } from "@/features/coordinator/follow-task";
+import { tabFromView } from "@/features/inbox/tab-kinds";
+import { MarkdownBody } from "@/features/reader/MarkdownBody";
+import { useUrlBootstrap } from "@/state/bootstrap";
+import { rememberNavigation } from "@/state/resume";
+import { useViewStore } from "@/state/view-store";
+import { at, dto, narrowScreen, pointerCanHover, project, screenData, TestWorkspace, tree } from "./fixtures";
+
+const name = "Phone layout";
+const change = "Adjusted the card spacing";
+const checkText = "Cards fit on the screen";
+const when = "When a card changes";
+const local = "P200";
+const deliverable = (version: number | null = 2, droppedAt: string | null = null) => ({
+  deliverable: { id: "D12", task_id: "T2", dropped_at: droppedAt, name, note: "Layout notes" },
+  latest: version, version: version && { number: version, based_on: null, change, created_at: at, source: "human", turn: null },
+  parts: [], preceding: null, following: null, verdicts: [], addresses: [], run: null,
+});
+const check = (projectId: string | null = local) => ({
+  id: "K6", project: projectId, path: "Screens", text: checkText, when, pass: "No scrolling sideways",
+  how: "self", sourceTasks: ["T2"], revision: 1, catalogRevision: 2,
+});
+const urlOf = (input: unknown) => new URL(String(input), location.href);
+const fetchAnswer = (data: unknown) => vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(data));
+const popover = (name: string) => screen.findByRole("dialog", { name });
+const reference = (name: string) => screen.getByRole("button", { name });
+function pendingResponse() {
+  let resolve!: (response: Response) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<Response>((answer, fail) => { resolve = answer; reject = fail; });
+  return { promise, resolve, reject };
+}
+function Bootstrap() { useUrlBootstrap(); return null; }
+
+beforeAll(() => startI18n());
+afterEach(() => {
+  cleanup();
+  queryClient.removeQueries({ queryKey: ["deliverables"] });
+  queryClient.removeQueries({ queryKey: ["check-catalog"] });
+  queryClient.removeQueries({ queryKey: ["check-catalog-check"] });
+  useViewStore.setState(useViewStore.getInitialState());
+  window.history.replaceState(null, "", "/");
+  rememberNavigation("/fixture", new URL(location.href), false);
+});
+
+function show(text: string, inside = false) {
+  const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: local }), project({ id: local })] }));
+  const onFollow = vi.fn(followTask);
+  const task = data.tasks.find(task => task.id === "T1")!;
+  if (inside) useViewStore.setState({ selected: task.id, reader: { ...useViewStore.getInitialState().reader, open: true } });
+  const rendered = render(<TestWorkspace data={data}>{!inside && <Bootstrap />}
+    <MarkdownBody text={text} task={inside ? task : null} onFollow={onFollow} /></TestWorkspace>);
+  return { ...rendered, onFollow, data, task };
+}
+
+test("Markdown links prose and explicit references while keeping code, paths and web addresses intact", () => {
+  const fetcher = vi.spyOn(globalThis, "fetch");
+  const { container } = show(
+    "D12 D12@1 D12@1..2 K6/K7 [Part](deliverable:D12@2#Phone) [Version](D12@2) [Rule](K8)\n\n" +
+    '<a href="D12">Artifact</a>\n\n' +
+    "`D20` `<K20>` <code>K22 D22</code> path/D23 D24.png https://example.test/D25\n\n```\nK21 D21@1\n```", true);
+  expect([...container.querySelectorAll("[data-deliverable-reference],[data-check-reference]")].map(node => node.textContent))
+    .toEqual(["D12", "D12@1", "D12@1..2", "K6", "K7", "Part", "Version", "Rule", "Artifact"]);
+  expect(screen.getByRole("link", { name: "https://example.test/D25" })).toBeTruthy();
+  expect(container.querySelector("pre")?.textContent).toContain("K21 D21@1");
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+test("a mouse can inspect a comparison, move onto the card and open that comparison inside the task", async () => {
+  pointerCanHover();
+  const fetcher = fetchAnswer(deliverable());
+  const { onFollow } = show("Read D12@1..2.", true);
+  const trigger = reference("D12@1..2");
+  fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+  const card = await popover("D12@1..2");
+  fireEvent.pointerLeave(trigger);
+  fireEvent.pointerEnter(card, { pointerType: "mouse" });
+  expect(await within(card).findByText(name)).toBeTruthy();
+  expect(within(card).getByText(change)).toBeTruthy();
+  expect(within(card).getByText("T2")).toBeTruthy();
+  expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.get("version")).toBe("2");
+  fireEvent.click(trigger);
+  expect(useViewStore.getState()).toMatchObject({ selected: "T1", view: "deliverable:D12@2?mode=compare&against=1" });
+  expect(onFollow).not.toHaveBeenCalled();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  { text: "D12", answer: deliverable(null, at), detail: "No versions yet", view: "deliverable:D12" },
+  { text: "K6", answer: { check: check() }, detail: when, view: "check-catalog:P200/K6" },
+])("a touch opens $text in the current task only after Open is pressed", async ({ text, answer, detail, view }) => {
+  const phone = narrowScreen(true);
+  try {
+    const fetcher = fetchAnswer(answer);
+    const { onFollow } = show(text, true);
+    const trigger = reference(text);
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    fireEvent.click(trigger);
+    const card = await popover(text);
+    expect(await within(card).findByText(detail)).toBeTruthy();
+    if (text === "D12") expect(within(card).getByText(name).classList.contains("line-through")).toBe(true);
+    expect(useViewStore.getState().view).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Open" }));
+    expect(useViewStore.getState()).toMatchObject({ selected: "T1", view });
+    expect(tabFromView("T1", "task", view, undefined, "phone")?.kind).toBe(text === "D12" ? "deliverable" : "check-catalog");
+    expect(onFollow).not.toHaveBeenCalled();
+    expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.has("project")).toBe(false);
+  } finally { phone.restore(); }
+});
+
+test("a direct press in the conversation resolves the owner once even if pressed again during the read", async () => {
+  pointerCanHover();
+  const wait = pendingResponse();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockReturnValue(wait.promise);
+  const { onFollow } = show("[Phone](deliverable:D12@2#Phone?show=whole)");
+  const trigger = reference("Phone");
+  fireEvent.click(trigger);
+  fireEvent.click(trigger);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  wait.resolve(Response.json(deliverable()));
+  await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T2", view: "deliverable:D12@2?mode=whole&part=Phone" }));
+  expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test.each([
+  { text: "D12", answer: deliverable(), target: "T2", view: "deliverable:D12", detail: "Version 2" },
+  { text: "K6", answer: { check: check() }, target: local, view: "check-catalog:P200/K6", detail: when },
+  { text: "K6", answer: { check: check(null) }, target: "P100", view: "check-catalog:P100/K6?scope=global", detail: "Global" },
+])("a conversation on a phone follows the resolved owner and lowers its sheet for $view", async ({ text, answer, target, view, detail }) => {
+  const phone = narrowScreen(true);
+  const half = vi.fn();
+  window.addEventListener("alpacawork:coordinator-half-screen", half);
+  try {
+    fetchAnswer(answer);
+    const { onFollow } = show(text);
+    fireEvent.click(reference(text));
+    const card = await popover(text);
+    expect(await within(card).findByText(detail)).toBeTruthy();
+    expect(useViewStore.getState().selected).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Open" }));
+    expect(half).toHaveBeenCalledTimes(1);
+    expect(onFollow).toHaveBeenCalledExactlyOnceWith(target, expect.any(String));
+    expect(useViewStore.getState()).toMatchObject({ selected: target, view });
+  } finally {
+    window.removeEventListener("alpacawork:coordinator-half-screen", half);
+    phone.restore();
+  }
+});
+
+test("the catalog reached by a project check uses the owning project and focuses the referenced check", async () => {
+  pointerCanHover();
+  const full = check();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+    const { pathname, searchParams } = urlOf(input);
+    if (pathname.endsWith("/checklist/list")) {
+      const under = searchParams.get("under");
+      return Response.json({ projects: [], splitSuggested: false,
+        folders: under ? [] : [{ project: local, path: full.path, when, count: 1 }], checks: under ? [
+        { id: full.id, project: full.project, path: full.path, text: full.text, when: full.when },
+      ] : [] });
+    }
+    return Response.json({ check: full });
+  });
+  const { data, task } = show("K6", true);
+  fireEvent.click(reference("K6"));
+  await waitFor(() => expect(useViewStore.getState().view).toBe("check-catalog:P200/K6"));
+  const tab = tabFromView(task.id, "task", useViewStore.getState().view);
+  if (tab?.kind !== "check-catalog") throw new Error("The catalog did not open");
+  const { findByText } = render(<TestWorkspace data={data}><CheckCatalog task={task} owner={tab.owner ?? task.id} view={tab} /></TestWorkspace>);
+  expect(await findByText(full.pass)).toBeTruthy();
+  const list = fetcher.mock.calls.map(([input]) => urlOf(input)).find(url => url.pathname.endsWith("/checklist/list"));
+  expect(list?.searchParams.get("project")).toBe(local);
+});
+
+test.each([false, true])("a missing reference shows an error with no retry or Open (mouse: %s)", async mouse => {
+  if (mouse) pointerCanHover();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ error: { code: "not_found", message: "Missing", retry: "fix" } }, { status: 404 }));
+  const { onFollow } = show("K6");
+  fireEvent.click(reference("K6"));
+  const card = await popover("K6");
+  await waitFor(() => expect(card.querySelector("[data-read-failure]")).toBeTruthy());
+  expect(within(card).queryByRole("button")).toBeNull();
+  expect(onFollow).not.toHaveBeenCalled();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test.each([false, true])("a connection failure offers retry even on a direct press (mouse: %s)", async mouse => {
+  if (mouse) pointerCanHover();
+  const pending = pendingResponse();
+  vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pending.promise)
+    .mockImplementation(async () => Response.json(deliverable()));
+  show("D12");
+  fireEvent.click(reference("D12"));
+  if (!mouse) {
+    const card = await popover("D12");
+    expect((await within(card).findByRole("status")).getAttribute("data-skeleton")).toBe("title");
+  }
+  await act(async () => pending.reject(new TypeError("Connection closed")));
+  const card = await popover("D12");
+  expect(within(card).queryByRole("button", { name: "Open" })).toBeNull();
+  fireEvent.click(await within(card).findByRole("button", { name: "Retry" }));
+  expect(await within(card).findByText(name)).toBeTruthy();
+  expect(within(card).getByRole("button", { name: "Open" })).toBeTruthy();
+});

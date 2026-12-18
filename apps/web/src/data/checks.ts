@@ -31,9 +31,15 @@ export function useCheckFolder(project: string, under: string, text = '', scope:
         checkListResultSchema, signal) }) });
 }
 
-/** One check as `checklist get` reads it: its pass condition, how it is checked and the tasks it came from. */
+/** Without a project, read the registration itself, independently of any effective catalog. */
+export function referenceCheckOptions(root: string, check: string, project?: string) {
+  return { queryKey: ['check-catalog-check', root, project ?? null, check] as const, staleTime: 0,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      api.request(route('checklist/get', { check, ...project !== undefined && { project } }), checkGetResultSchema, signal) };
+}
+
+/** One check as `checklist get` reads it in a project's catalog. */
 export function useCatalogCheck(project: string, check: string, enabled: boolean) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ queryKey: ['check-catalog-check', root, project, check] as const, enabled: !!root && enabled, staleTime: 0,
-    queryFn: ({ signal }) => api.request(route('checklist/get', { project, check }), checkGetResultSchema, signal) });
+  return useQuery({ ...referenceCheckOptions(root, check, project), enabled: !!root && enabled });
 }

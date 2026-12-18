@@ -7,9 +7,9 @@ import { MAX_DETAIL_LENGTH, now, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import { addedByAi } from './added-by-ai.js';
-import type { Caller } from './authorize.js';
+import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
-import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, storedCheck, visibleFolders,
+import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 
 /** What promoting saves: with `to`, the one source follows that existing global check rather than making one. */
@@ -68,6 +68,28 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
   if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist among the checks this project can use', { check: id });
   // Global registrations have their own list. Project registrations appear only when they are effective.
   const effective = check.project === null ? undefined : byId(id);
+  return checkReadResult(db, check, effective);
+}
+
+/** Read the exact registration named in prose, independent of a selected project's effective catalog. */
+export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string) {
+  const missing = () => new Problem(PROBLEM_CODE.notFound, 'Check does not exist', { check: id });
+  const owner = db.prepare(`SELECT e.project_task_id, p.external_id, p.title
+    FROM check_catalog_events e LEFT JOIN tasks p ON p.id=e.project_task_id AND p.kind='project' AND p.lifecycle<>'deleted'
+    WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(id);
+  if (!owner || (owner.project_task_id !== null && typeof owner.external_id !== 'string')) throw missing();
+  const scope: Scope = owner.project_task_id === null ? globalScope
+    : { uuid: String(owner.project_task_id), id: String(owner.external_id), name: String(owner.title) };
+  authorize(db, caller, { name: 'task.read' }, { task: scope.id, quote: null });
+  const entry = catalogState(db, [scope], id).entries.get(id);
+  if (!entry) throw missing();
+  const global = entry.link && catalogState(db, [globalScope], entry.link.global).entries.get(entry.link.global);
+  const check = registeredCheck(entry, global, catalogRevision(db, scope));
+  if (!check) throw missing();
+  return checkReadResult(db, check);
+}
+
+function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: CatalogCheck) {
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
@@ -84,7 +106,7 @@ export function getCheck(db: DatabaseSync, project: string, id: string) {
       ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
   return { check, ...(history.length && { history }),
-    ...(effective && effective.id !== id && { replacement: { id: effective.id, path: effective.path } }) };
+    ...(effective && effective.id !== check.id && { replacement: { id: effective.id, path: effective.path } }) };
 }
 
 export function validateCheckMethod(definition: { how: string; command?: string }): void {

@@ -42,10 +42,12 @@ export function allCatalogProjects(db: DatabaseSync, { includeInactive = false }
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
 
-export function catalogState(db: DatabaseSync, scopes: readonly Scope[]) {
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string) {
   const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
-    WHERE e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?)
-    ORDER BY e.seq`).iterate(JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)));
+    WHERE (e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?))
+    ${check === undefined ? '' : 'AND e.entry=?'} ORDER BY e.seq`).iterate(
+    JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)),
+    ...(check === undefined ? [] : [check]));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
   const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
@@ -92,6 +94,22 @@ export function storedCheck(entry: Entry, definition: Definition, catalogRevisio
     ...entry.auto && { auto: entry.auto } };
 }
 
+/** The registration keeps its own identity and method even when its wording comes from a global check. */
+export function registeredCheck(entry: Entry, global: Entry | undefined, revision: number): CatalogCheck | undefined {
+  const own = entry.definition;
+  if (global?.definition && entry.method) {
+    const { how, command, howText } = entry.method;
+    const check = storedCheck({ ...entry, auto: global.auto }, { ...global.definition,
+      path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revision);
+    check.global = { check: global.id, revision: global.revision };
+    return check;
+  }
+  if (!own) return undefined;
+  const check = storedCheck(entry, own, revision);
+  if (entry.scope.id === null) check.global = { check: entry.id, revision: entry.revision };
+  return check;
+}
+
 export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
   const { folders, entries } = catalogState(db, scopes);
   const revisions = new Map(scopes.map(scope => [scope, catalogRevision(db, scope)]));
@@ -99,18 +117,8 @@ export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
   for (const scope of scopes) for (const entry of entries.values()) {
     if (entry.scope !== scope) continue;
     const global = entry.link && entries.get(entry.link.global);
-    const own = entry.definition;
-    let check: CatalogCheck;
-    if (global?.definition && entry.method) {
-      const { how, command, howText } = entry.method;
-      // The wording and mark of a followed check come from its global definition.
-      check = storedCheck({ ...entry, auto: global.auto }, { ...global.definition,
-        path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
-      check.global = { check: global.id, revision: global.revision };
-    } else if (own) {
-      check = storedCheck(entry, own, revisions.get(scope)!);
-      if (scope.id === null) check.global = { check: entry.id, revision: entry.revision };
-    } else continue;
+    const check = registeredCheck(entry, global, revisions.get(scope)!);
+    if (!check) continue;
     registrations.set(check.id, check);
     effective.set(check.global?.check ?? check.id, check);
   }

@@ -1,6 +1,7 @@
 import { openReaderFile } from "../inbox/state";
 import { deliverableReference } from "@alpacawork/contract/report-media";
-import { DeliverableFrame, DeliverableLink } from "./DeliverableFrame";
+import { DeliverableFrame } from "./DeliverableFrame";
+import { EntityReference, TaskReference } from "./EntityReference";
 import { openView } from "./viewer/Viewer";
 import { Message } from "@/components/ui/message";
 import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
@@ -13,10 +14,10 @@ import { createElement, memo, useCallback, useContext, useMemo, Fragment, useRef
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { TASK_ID_PATTERN, fenceKind, fileKind, reportEmbed } from "@alpacawork/contract";
+import { fenceKind, fileKind, reportEmbed } from "@alpacawork/contract";
 import type { TaskDetail } from "@/data/types";
 
-import { resolveReference } from "@/domain/tasks";
+import { entityReferences, parseEntityReference } from "@/domain/entity-references";
 import { useTaskExists, useWorkspaceInfo } from "@/data/queries";
 import { savedFileLink, taskFilesLink } from "@/data/task-file-url";
 import { FileLinkAnchor } from "./FileLinkAnchor";
@@ -26,7 +27,6 @@ import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
 import { openScreenLink } from "@/state/bootstrap";
-import { followReference } from "@/state/reader-position";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
@@ -37,7 +37,6 @@ type Inners = ReactNode[][];
 import { resources } from "@/data/resources";
 import { PROSE_MEASURE } from "@/components/ui/prose";
 import { CapCentred } from "@/components/ui/text-mark";
-import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
@@ -102,8 +101,7 @@ function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof type
  *   closed ```diff or ```patch fence paints its rows once its colours come (DiffBlock);
  * - HTML as GitHub draws it, only its permitted tags and attributes (markdown-html), a block of it or tags in a line;
  *   its links and images found as the Markdown ones are, a `#heading` link scrolling to that heading;
- * - inline `**bold**`, `` `code` `` and task IDs as buttons
- *   that show the task's card, whose Open follows it (`onFollow`);
+ * - inline `**bold**`, `` `code` `` and task, deliverable and check references with cards that can open the named item;
  * - local paths (links, code, bare absolute paths) through `localTarget`, judged as file links in domain/file-references.ts (which the Files tab reads too);
  * - web addresses (links and bare `https://…`) through `webTarget`: another origin's open in a new tab, this
  *   screen's in the same tab (its tasks and files as references).
@@ -442,13 +440,8 @@ function TaskMarkdownMedia({ owner, path, knownFile, known, ...props }: {
   return <MarkdownMedia key={file?.revision ?? "unavailable"} {...props} file={{ ...source, path, href: taskFilesLink(owner, file ? path : "") }} />;
 }
 
-// Exactly two slash-separated IDs are two references; a longer route is a path.
-const TASK_ID = new RegExp(
-  `(?<![\\w/.-])(${TASK_ID_PATTERN}(?:/${TASK_ID_PATTERN})?)(?![\\w/]|\\.[\\w])`, "g",
-);
-
 /**
- * Prose references and explicit task links both name a task by its own ID. Local paths (in a link, in
+ * Prose references and explicit links name entities by ID. Local paths (in a link, in
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
@@ -465,9 +458,10 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
   const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
   const view = useSurfaceDocument().defaultView ?? window;
-  const reference = (id: string, label: ReactNode = id) => {
-    const target = resolveReference(id);
-    return target ? <TaskReference id={target.id} label={label} onFollow={onFollow} /> : label;
+  const reference = (written: string, label?: ReactNode) => {
+    const target = parseEntityReference(written);
+    return target ? <EntityReference reference={target} task={task?.id ?? null} origin={origin} label={label} onFollow={onFollow} />
+      : label === undefined ? written : label;
   };
   // An address of another origin opens in a new tab, shown as written (folding as the body folds). One of this origin
   // stays in this tab: a known task or its file as the reference to it, a state of the screen as a history step.
@@ -521,10 +515,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       }}>{name}</a>;
   };
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
-  const references = (value: string) => split(value, TASK_ID, (written) => {
-    const ids = written.split("/");
-    return ids.length === 2 ? <>{reference(ids[0]!)}/{reference(ids[1]!)}</> : reference(written);
-  }, decodeEntities);
+  const references = (value: string) => split(value, entityReferences, written => reference(written), decodeEntities);
   /** Where a written link leads, a Markdown one or an HTML one alike; `label` empty shows the address's own name. */
   const linkTo = (href: string, label: ReactNode, mediaId?: string): ReactNode => {
     const published = files?.find(file => file.path === href);
@@ -560,16 +551,13 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   const link = (node: Extract<InlineNode, { kind: "link" }>, label: ReactNode) => {
     const { image, href } = node;
     const medium = content.media.find(item => item.at === node.at)?.medium;
-    const ref = deliverableReference(href);
+    const ref = image ? deliverableReference(href) : null;
     if (ref) {
-      const props = { deliverable: ref.id, version: ref.version, part: ref.part, against: ref.against, show: ref.show };
       const flow = FLOW[variant ?? "page"];
-      return image
-        ? <DeliverableFrame key={href} {...props} caption={node.label} size="inline"
-            mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
-            occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
-            className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />
-        : <DeliverableLink {...props}>{label || ref.id}</DeliverableLink>;
+      return <DeliverableFrame key={href} deliverable={ref.id} version={ref.version} part={ref.part} against={ref.against} show={ref.show}
+        caption={node.label} size="inline" mediaKey={mediaKey} galleryReportKey={galleryReportKey} inHistory={inHistory}
+        occurrence={medium?.kind === "file" ? medium.occurrence : undefined}
+        className={cn(mediaBlockSpace ?? flow.frameInText, node !== closing && flow.frameAfter)} />;
     }
     const mediaId = medium && markdownMediumId(mediaKey, medium);
     if (image) {
@@ -588,7 +576,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   };
   /**
    * The line's one tree (inlineNodes), drawn: HTML's elements with only their permitted attributes. Words go through
-   * `urls` (addresses, paths, task IDs), a link's and code's as written, an HTML block's as written too. `inners`: the
+   * `urls` (addresses, paths, entity references), a link's and code's as written, an HTML block's as written too. `inners`: the
    * blocks for the folds or sections an HTML block leaves open, outermost first.
    */
   const draw = (tree: InlineNode[], { plain, inners = [] }: { plain: boolean; inners?: Inners }): ReactNode[] => {
@@ -703,17 +691,6 @@ function HtmlImage({ src, alt, width, height, align, title }: { src: string | nu
   if (!src || broken) return alt ? <span className="text-sm text-muted">{alt}</span> : null;
   return <img src={src} alt={alt} title={title} width={width} height={height} {...{ align }} loading="lazy"
     onError={() => setBroken(true)} className="inline max-w-full align-middle" />;
-}
-
-/** A task reference shows the shared task card and follows the reference as useTaskCardOn says. */
-function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: (id: string) => void }) {
-  const root = useWorkspaceInfo((info) => info.root);
-  const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, (from) => {
-    if (from) followReference(from, id, () => onFollow(id));
-    else onFollow(id);
-  });
-  return <><Button ref={anchor} variant="ref" data-task-reference={id}
-    {...trigger}>{label}</Button>{card}</>;
 }
 
 /**

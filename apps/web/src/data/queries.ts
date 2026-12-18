@@ -23,7 +23,7 @@ import type { Task, TaskDetail, WorkspaceInfo } from "./types";
 import type { TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { canSendWrites, useConnection, basisForRead, workspaceWriteBasis, type WriteBasis } from "./connection";
 import { gathering, useViewStore } from "@/state/view-store";
-import { ApiError } from './client';
+import { ApiError, retryUnlessMissing } from './client';
 import { receiveServerFacts } from "../state/read-store";
 
 /** An explicit recovery read after a refused write; the feed remains the normal update path. */
@@ -195,7 +195,7 @@ export function useReferenceTask(id: string, enabled = true) {
   const query = useQuery({ ...resources.taskView(root, id), enabled });
   const read = useReferenceRow(id);
   const { error } = read;
-  const retry = error instanceof ApiError && error.code === 'not_found' ? undefined : () => void query.refetch();
+  const retry = retryUnlessMissing(error, () => void query.refetch());
   return { ...read, retry };
 }
 /** Every project's tasks: reserved for readers that genuinely traverse the workspace-wide index. */
