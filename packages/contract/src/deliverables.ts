@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { taskIdSchema } from './fields.js';
+import { runWorkSummarySchema } from './run-contract.js';
 
 const positive = z.number().int().positive();
 export const deliverableId = z.string().regex(/^D[1-9]\d*$/).refine(value => Number.isSafeInteger(Number(value.slice(1))));
@@ -79,11 +80,7 @@ export const deliverableFrame = z.object({ latest: positive.nullable(), delivera
     turn: deliverableVersionTurn.nullable() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),
   checkCount: z.number().int().nonnegative().optional(),
-  run: z.looseObject({ id: z.string(), launch: z.object({ modelId: z.string().nullable(), effort: z.string().nullable() }),
-    started_at: z.string().nullable(), ended_at: z.string().nullable(), observedModel: z.string().nullable(),
-    skills: z.array(z.string()).nullable(), versionCount: z.number(), usage: z.record(z.string(), z.looseObject({
-      run: z.number().nullable(), observed: z.number().nullable(), unallocated: z.number().nullable(),
-    })) }).nullable() });
+  run: runWorkSummarySchema.nullable() });
 export const deliverablePairStatus = z.enum(['changed', 'unchanged', 'added', 'removed']);
 export const deliverableComparison = z.object({ id: deliverableId, from: positive, to: positive,
   summary: z.object({ changed: z.number().int().nonnegative(), added: z.number().int().nonnegative(),

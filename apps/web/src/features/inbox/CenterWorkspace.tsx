@@ -8,7 +8,7 @@ import { TabMarker } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
-import { TaskReadingLine } from "@/features/reader/Reader";
+import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -22,7 +22,7 @@ import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { activateDeskTab, closeDeskTab, DeskTabsContext, restoreDeskMaximize, toggleDeskMaximize, useDeskTabs } from "./desk-tabs";
-import { tabAddress, tabFromView, type InboxTab, type Slot } from "./tab-kinds";
+import { tabAddress, tabFromView, tabOwner, type InboxTab, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
@@ -224,8 +224,7 @@ const DeskSlot = memo(function DeskSlot({
   const bar = useRef<HTMLDivElement>(null);
   useCompactDeskTabs(bar, !!task && !!active);
   if (!task || !active) return null;
-  const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
-  const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
+  const item = active.ref.kind === "history" || active.ref.kind === "overview" ? null : active.ref;
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maximized = layout.maximized === at;
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
@@ -238,6 +237,7 @@ const DeskSlot = memo(function DeskSlot({
         activate={(entry) => activateDeskTab(task.id, entry)} close={(entry) => closeDeskTab(task.id, entry)}
       />
       <div data-desk-tab-actions className="ms-auto flex flex-none items-center gap-(--inbox-sp-1)">
+        {item && <TaskId id={tabOwner(task.id, item)} data-desk-task-id="" className="flex-none cap-box text-xs font-medium tabular-nums text-muted" />}
         <button
           type="button"
           data-inbox-icon-button
@@ -252,16 +252,8 @@ const DeskSlot = memo(function DeskSlot({
         </button>
         {pin}
       </div>
+      {item && <TaskReadingLine key={task.id} taskId={task.id} pane={tabAddress(task.id, item).pane} />}
     </div>
-    {item && <div data-inbox-context-strip className="relative flex flex-none items-center gap-(--inbox-sp-2)">
-      <TaskId id={task.id} className="flex-none font-medium tabular-nums text-muted" />
-      <span aria-hidden className="text-soft">·</span>
-      {question ? <span className="flex min-w-0 flex-1 gap-(--inbox-sp-1)">
-        <span className="flex-none font-medium text-turn">{t("inbox.tabs.waitingQuestion")}</span>
-        <span className="truncate text-ink">{question}</span>
-      </span> : <span className="min-w-0 flex-1 truncate text-muted">{task.title}</span>}
-      <TaskReadingLine key={task.id} taskId={task.id} pane={tabAddress(task.id, active.ref).pane} />
-    </div>}
     <div data-desk-body className={columnClass}>
       {active.ref.kind === "history" && <div className={columnClass} ref={placeHistory} />}
       {active.ref.kind === "overview" && <div className={columnClass} ref={placeOverview} />}

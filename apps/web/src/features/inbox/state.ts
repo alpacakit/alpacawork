@@ -143,8 +143,8 @@ export function openInboxDeliverable(taskId: string | null | undefined, delivera
   openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
 }
 
-export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
-  openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId });
+export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView & OpenItemOptions) {
+  openItem(taskId, deliverableTab(deliverableId, options), { itemId, deliverableId }, undefined, options);
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {

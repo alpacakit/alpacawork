@@ -1,5 +1,6 @@
 import {
   checklistId,
+  countedRunTokens,
   type ChecklistRunContext,
   type ChecklistTimelineActor,
   type ChecklistTimelineEntry,
@@ -7,8 +8,7 @@ import {
   type TaskChecklistTimeline,
 } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
-import { runUsage, runUsageSource, runUsageTokens, totalTokenCounters } from '@alpacawork/contract';
-import { conversationChanges, isRunEnded } from '@alpacawork/contract/run';
+import { conversationChangesByRun, recordedConversationChanges, summarizeRunConversation } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runStepIndexOf, type ObservedSkillStep } from '../runs/run-steps.js';
 import type { TaskActor } from '@alpacawork/raw';
@@ -29,14 +29,6 @@ function listedRecords<K extends TaskRecordPart>(frame: PublishedFrame, id: stri
 function runActor(run: Pick<ReadRunRecord, 'role' | 'agent' | 'launch'>): ChecklistTimelineActor {
   const { modelId, effort } = launchModelAndEffort(run.launch);
   return { role: run.role === 'owner' ? 'owner' : 'member', agent: run.agent, modelId, effort };
-}
-
-/** Tokens a Run used, counted as History counts them; unfinished or unrecorded usage has no total. */
-function runTokens(run: ReadRunRecord): number | null {
-  if (!isRunEnded(run.state) || run.usage?.includesEarlier) return null;
-  const usage = runUsage(runUsageSource(run));
-  const tokens = usage ? runUsageTokens(usage) : null;
-  return tokens ? totalTokenCounters(tokens) : null;
 }
 
 function compactPreview(text: string): string {
@@ -107,10 +99,11 @@ export async function checklistTimeline(
 
   const runs: Record<string, ChecklistRunContext> = {};
   const entries: ChecklistTimelineEntry[] = [];
+  const convChanges = recordedConversationChanges(bundle.runs);
+  const changesByRun = conversationChangesByRun(convChanges);
 
   for (const run of relatedRuns) {
     const actor = runActor(run);
-    const { modelId, effort } = launchModelAndEffort(run.launch);
     const steps = stepReadsByRun.get(run.id) ?? [];
     for (const step of steps) {
       const at = step.startedAt ?? step.endedAt;
@@ -132,12 +125,13 @@ export async function checklistTimeline(
       id: run.id,
       role: run.role,
       agent: run.agent,
-      modelId,
-      effort,
+      modelId: actor.modelId ?? null,
+      effort: actor.effort ?? null,
       startedAt: run.started_at,
       endedAt: run.ended_at,
       resumes: run.resumes ?? null,
-      tokens: runTokens(run),
+      tokens: countedRunTokens(run),
+      conversation: summarizeRunConversation(changesByRun, run.id),
     };
     if (run.started_at) {
       entries.push({
@@ -151,10 +145,6 @@ export async function checklistTimeline(
   }
 
   // Recorded conversation boundaries (newConversation / compactions) for related Runs only.
-  const convChanges = conversationChanges(bundle.runs.map(run => ({
-    id: run.id, placementId: run.placementId, resumes: run.resumes, state: run.state, startedAt: run.started_at,
-    supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions,
-  })));
   convChanges.forEach((change, index) => {
     const run = related.get(change.run);
     if (!run) return;

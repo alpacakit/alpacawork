@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "智能体",
+    "workTime": "工作时间",
+    "tokens": "令牌",
+    "working": "进行中",
+    "notRecorded": "未记录",
+    "conversation": "会话",
+    "conversationNew": "已在新会话中继续",
+    "conversationNone": "未接续或压缩"
+  },
   "deliverable": {
     "history": "版本历史",
     "older": "显示更早的版本",
@@ -31,10 +41,6 @@
     "list": "成果",
     "version": "第 {{n}} 版",
     "range": "第 {{from}} 版 → 第 {{to}} 版",
-    "model": "模型",
-    "effort": "推理强度",
-    "elapsed": "运行时间",
-    "tokens": "令牌",
     "checksEmpty": "尚无检查验证过此成果的版本",
     "addressedByNg": "修正此 NG 后的版本",
     "nextChecked": "下一次检查的版本",
@@ -551,11 +557,6 @@
       "made": "本任务专用的检查",
       "ng": "未通过 {{n}}",
       "noCommit": "提交未知",
-      "agent": "智能体",
-      "workTime": "工作时间",
-      "tokens": "令牌",
-      "working": "进行中",
-      "notRecorded": "未记录",
       "nth": "第 {{n}} 次检查：{{what}}",
       "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",

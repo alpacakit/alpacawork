@@ -131,6 +131,56 @@ export function conversationChanges(runs: readonly ChangingRun[]): ConversationC
   ];
   return changes.sort((a, b) => a.at.localeCompare(b.at));
 }
+
+/** Project stored Run records into the conversation events used by History. */
+export function recordedConversationChanges(runs: readonly ReadRunRecord[]): ConversationChange[] {
+  return conversationChanges(runs.map(run => ({
+    id: run.id, placementId: run.placementId, resumes: run.resumes, state: run.state, startedAt: run.started_at,
+    supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions,
+  })));
+}
+
+export function conversationChangesByRun(changes: readonly ConversationChange[]): Map<RunId, ConversationChange[]> {
+  const byRun = new Map<RunId, ConversationChange[]>();
+  for (const change of changes) {
+    const list = byRun.get(change.run);
+    if (list) list.push(change);
+    else byRun.set(change.run, [change]);
+  }
+  return byRun;
+}
+
+export const runConversationSummarySchema = z.strictObject({
+  startedNew: z.boolean(),
+  compactions: z.number().int().nonnegative(),
+});
+export type RunConversationSummary = z.output<typeof runConversationSummarySchema>;
+
+export function summarizeRunConversation(
+  changes: ReadonlyMap<string, readonly ConversationChange[]>,
+  runId: string,
+): RunConversationSummary {
+  let startedNew = false;
+  let compactions = 0;
+  for (const item of changes.get(runId) ?? []) {
+    if (item.change === 'new') startedNew = true;
+    else compactions++;
+  }
+  return { startedNew, compactions };
+}
+
+export const runWorkSummarySchema = z.strictObject({
+  id: runIdSchema,
+  agent: agentNameSchema,
+  modelId: z.string().min(1).nullable(),
+  effort: z.string().min(1).nullable(),
+  startedAt: z.iso.datetime({ offset: true }).nullable(),
+  endedAt: z.iso.datetime({ offset: true }).nullable(),
+  tokens: z.number().int().nonnegative().nullable(),
+  conversation: runConversationSummarySchema.nullable(),
+});
+export type RunWorkSummary = z.output<typeof runWorkSummarySchema>;
+
 type CompactionCutInput = { change: 'new' } | ({ change: 'compacted' } & Pick<RunCompaction, 'beforeTokens' | 'afterTokens'>);
 /** The tokens a compaction took out of its conversation, when its agent said both figures. */
 export const compactionCut = (change: CompactionCutInput): number | null =>

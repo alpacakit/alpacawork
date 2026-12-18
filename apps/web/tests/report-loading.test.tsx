@@ -4,6 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { historyCursor } from "@alpacawork/contract";
 import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
+import { DeliverableStage } from "../src/features/reader/DeliverableStage";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
@@ -73,7 +74,7 @@ test("returning to a report reuses the pinned deliverable already read", async (
   expect(calls).toHaveLength(1);
 });
 
-test("an embed leads with the writer's caption while it is read and after, and its title opens the part it shows", async () => {
+test("an embed keeps the writer's caption and opens the part it shows through the tab action", async () => {
   const calls = transport();
   const view = render(<TestWorkspace><DeliverableFrame deliverable="D1" version={2} part="phone" caption="Phone layout" size="inline" /></TestWorkspace>);
   await waitFor(() => expect(calls).toHaveLength(1));
@@ -84,12 +85,49 @@ test("an embed leads with the writer's caption while it is read and after, and i
     version: { turn: null, number: 2, based_on: 1, change: "Updated entrance", source: "person", created_at: "2026-10-10T12:00:00Z" },
     parts: [part("desktop"), part("phone")], preceding: 1, following: null, verdicts: [], addresses: [], run: null,
   }));
-  await view.findByText("Visitor guide");
+  await view.findByRole("button", { name: /open in (a )?tab.*Visitor guide/i });
   // The caption tells this frame from the others of the same deliverable; the version's note, the same in each, is left out.
   expect(view.getByText("Phone layout")).toBeTruthy();
   expect(view.queryByText("Updated entrance")).toBeNull();
-  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  expect(view.queryByText("Visitor guide")).toBeNull();
+  expect(view.queryByRole("button", { name: /version history/i })).toBeNull();
+  fireEvent.click(document.querySelector("[data-frame-open]")!);
   expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, part: "phone" });
+});
+
+test("a pinned version refreshes its work summary until the producing Run ends", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const calls = transport();
+    const run = { id: "R1", agent: "claude", modelId: "claude-sonnet-extended-context-preview", effort: "medium",
+      startedAt: "2026-10-10T12:00:00Z", endedAt: null, tokens: null, conversation: { startedNew: true, compactions: 0 } };
+    const data = {
+      latest: 1, deliverable: { id: "D1", name: "Visitor guide", note: "", task_id: "T1" },
+      version: { turn: null, number: 1, based_on: null, change: null, source: "run", created_at: "2026-10-10T12:00:00Z" },
+      parts: [], preceding: null, following: null, verdicts: [], addresses: [], run,
+    };
+    const reads = () => calls.filter(call => call.url.includes("deliverable/get?id=D1&version=1"));
+    const view = render(
+      <TestWorkspace><DeliverableStage target={{ kind: "deliverable", id: "D1", version: 1 }} /></TestWorkspace>,
+    );
+    await waitFor(() => expect(reads()).toHaveLength(1));
+    await act(async () => reads()[0]!.answer(data));
+    fireEvent.click(await view.findByRole("button", { name: /creation info/i }));
+    const info = view.container.querySelector("[data-production-meta]")!;
+    expect(info.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
+    expect(info.textContent).toContain("Handed over to a new conversation");
+    expect(info.textContent).toContain("Working");
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    await act(async () => reads()[1]!.answer({ ...data, run: { ...run, endedAt: "2026-10-10T12:05:00Z", tokens: 360_000 } }));
+    await waitFor(() => expect(info.textContent).toContain("360k"));
+    expect(info.textContent).not.toContain("Working");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(reads()).toHaveLength(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a picture that cannot be read says which one and asks for it again", () => {
@@ -227,7 +265,7 @@ test("an embedded deliverable with change parts opens on change mode and carries
   await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="change"]')?.getAttribute("aria-current")).toBe("true"));
   fireEvent.click(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')!);
   expect(document.querySelector('[data-deliverable-modes] [data-seg="whole"]')?.getAttribute("aria-current")).toBe("true");
-  fireEvent.click(document.querySelector("[data-frame-title]")!);
+  fireEvent.click(document.querySelector("[data-frame-open]")!);
   expect(viewerTarget(useViewStore.getState().view!)).toEqual({ kind: "deliverable", id: "D1", version: 2, mode: "whole" });
 });
 

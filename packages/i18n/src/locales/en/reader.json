@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "Agent",
+    "workTime": "Work time",
+    "tokens": "Tokens",
+    "working": "Working",
+    "notRecorded": "Not recorded",
+    "conversation": "Conversation",
+    "conversationNew": "Handed over to a new conversation",
+    "conversationNone": "No handover or compaction"
+  },
   "deliverable": {
     "history": "Version history",
     "older": "Show earlier versions",
@@ -35,10 +45,6 @@
     "list": "Deliverables",
     "version": "Version {{n}}",
     "range": "Version {{from}} → Version {{to}}",
-    "model": "Model",
-    "effort": "Effort",
-    "elapsed": "Run time",
-    "tokens": "Tokens",
     "checksEmpty": "No checks have inspected a version of this deliverable yet",
     "addressedByNg": "Fixed after this NG",
     "nextChecked": "Next checked version",
@@ -572,11 +578,6 @@
       "made": "Only for this task",
       "ng": "Failed {{n}}",
       "noCommit": "commit unknown",
-      "agent": "Agent",
-      "workTime": "Work time",
-      "tokens": "Tokens",
-      "working": "Working",
-      "notRecorded": "Not recorded",
       "nth": "Result {{n}}: {{what}}",
       "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",

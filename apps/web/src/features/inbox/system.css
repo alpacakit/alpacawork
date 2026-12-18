@@ -288,7 +288,7 @@ html[data-page-reader-sheet] [data-inbox="sheet"] :is([data-coordinator-card], [
    scale on both, and so does the task's title over it (on a computer the reader's head is not among the parts named):
    both take it back (below). */
 [data-inbox="sheet"],
-[data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-context-strip], [data-inbox-subbar], [data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
+[data-inbox] :is([data-inbox-rail], [data-inbox-left], [data-inbox-right], [data-inbox-tabbar], [data-inbox-subbar], [data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage], [data-widget-page], [data-coordinator-card], [data-coordinator-fold-area]),
 html[data-inbox-page] body > :not([id="root"]) {
   --text-micro: var(--inbox-fs-micro);  --text-micro--line-height: var(--inbox-lh-micro);
   --text-xs: var(--inbox-fs-meta);      --text-xs--line-height: var(--inbox-lh-meta);
@@ -847,8 +847,8 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-/* One height for every button with a face (an inline reference is words, not a button). */
-:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *)),
+/* Secondary deliverable bar buttons use the smaller control size. */
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-3);
