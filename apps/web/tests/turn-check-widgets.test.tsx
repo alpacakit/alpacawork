@@ -119,15 +119,15 @@ test("working checks are expanded on a computer and folded on a phone with up to
   const from = t(0);
   const ui = wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={from} onSelectItem={() => {}} /></ChecklistOf.Provider>);
   const desktop = render(ui);
-  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("true");
-  expect(desktop.container.querySelector("[data-turn-check-toggle]")?.textContent).toContain("turns.checklist.turnView.turnLabel 3/5");
+  const name = /workingLabel 3.*turn\.ok 1.*ng 3.*unchecked 1/;
+  expect(desktop.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("true");
   expect(desktop.container.querySelectorAll("[data-turn-check-row]")).toHaveLength(5);
   cleanup();
 
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === "(max-width: 700px)" }));
-  const { container } = render(ui);
-  const toggle = container.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+  const { container, getByRole } = render(ui);
+  const toggle = getByRole("button", { name });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   const preview = [...container.querySelectorAll<HTMLElement>("[data-turn-check-preview] [data-turn-check-row]")];
   expect(preview.map(row => row.dataset.turnCheckRow)).toEqual(["C2", "C3"]);
@@ -206,11 +206,12 @@ test("a waiting question's checks stay folded until pressed, and 0-check turns r
 
   const working = render(wrap(<ChecklistOf.Provider value={EMPTY_CHECKLIST}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
   expect(working.container.querySelector('[data-turn-check-static="working"]')).not.toBeNull();
-  expect(working.container.textContent).toContain("turns.checklist.turnView.turnLabel 3/0");
+  expect(working.container.textContent).toContain("turns.checklist.turnView.workingLabel 3");
   expect(working.container.querySelector('[data-turn-check-for="turn:test"]')).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-empty]")).not.toBeNull();
   expect(working.container.querySelector("[data-turn-check-toggle]")).toBeNull();
   expect(working.container.querySelector("[data-turn-check-preview]")).toBeNull();
+  expect(working.container.querySelector("[data-turn-check-progress]")).toBeNull();
 });
 
 test("review checks fall back from the passed header to actual counts when NG or unchecked checks exist in the turn", async () => {

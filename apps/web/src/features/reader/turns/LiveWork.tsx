@@ -82,7 +82,8 @@ const CARD_RING = "focus-visible:outline-2 focus-visible:-outline-offset-2 focus
 /** A row that is itself the press: it lights whole, and is ringed inside its edges where the keys reach it. */
 export const CARD_PRESS = `${CARD_HOVER} ${CARD_RING}`;
 /** The one-line press under a list of the card that shows the rest of it. */
-const CARD_MORE = `${CARD_PRESS} flex min-h-10 w-full items-center gap-2 px-4 text-left text-xs text-soft hover:text-ink narrow:min-h-11 narrow:px-3`;
+export const CARD_DISCLOSURE_ROW = "flex min-h-10 w-full items-center gap-2 px-4 text-left narrow:min-h-11 narrow:px-3";
+const CARD_MORE = `${CARD_PRESS} ${CARD_DISCLOSURE_ROW} text-xs text-soft hover:text-ink`;
 const WORDS = "text-row-words";
 
 /** The card's row that shows the rest of a list and folds it again, with the end every row has. */
