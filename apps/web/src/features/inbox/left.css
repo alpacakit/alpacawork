@@ -246,9 +246,19 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
 }
+[data-inbox-head-actions] {
+  gap: var(--inbox-sp-1);
+}
 [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-2);
+  border-radius: var(--inbox-r-sm);
+}
+[data-inbox] [data-inbox-left-head] [data-offline-mark][data-slot="button"] {
+  width: var(--inbox-ctrl-h);
+  min-width: var(--inbox-ctrl-h);
+  height: var(--inbox-ctrl-h);
+  padding: 0;
   border-radius: var(--inbox-r-sm);
 }
 [data-inbox-left-head] :is([data-project-trigger], [data-bar-menu-trigger]) {
@@ -522,7 +532,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* Below 460px (e.g. 384px column, 1024px viewport, or dragged narrow column), wrap into two tidy rows so the project name or search field keeps full width and trailing controls never crowd or clip. */
+/* Below 460px (e.g. 384px column, 1024px viewport, or dragged narrow column), split into two fixed rows (heading/search on row 1, non-wrapping action group on row 2) so controls stay grouped and never wrap to a third row. */
 @container inbox-left-stage (inline-size < 460px) {
   [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
     --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
@@ -531,10 +541,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
     min-height: var(--inbox-bar-h);
     padding-block: var(--inbox-sp-1);
     gap: var(--inbox-sp-0);
-    justify-content: flex-end;
   }
   [data-inbox-left] :is([data-inbox-left-head] > h1, [data-inbox-search] > [role="search"]) {
     flex: 1 0 100%;
+  }
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) > [data-inbox-head-actions] {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    gap: var(--inbox-sp-0);
   }
   [data-inbox-left] [data-inbox-left-head] [data-project-trigger] {
     padding-inline: var(--inbox-sp-1);
@@ -545,12 +559,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
     --history-target: 24px;
   }
   [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
+    flex: 0 1 auto;
+    min-width: 0;
     padding-inline: var(--inbox-sp-1);
     gap: var(--inbox-sp-1);
   }
   [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-stopped-text] {
+    min-width: 0;
     font-size: var(--inbox-fs-meta);
-    max-width: 64px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -558,7 +574,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
     gap: var(--inbox-sp-0);
   }
 }
-/* Below 320px (down to the 240px minimum column width), reclaim horizontal padding and tighten controls so the second row never wraps to a third row, even when all agents are stopped. */
+/* Below 320px (down to the 240px minimum column width), reclaim horizontal padding and tighten icon targets so the second row fits every control (including offline and stopped states) without clipping. */
 @container inbox-left-stage (inline-size < 320px) {
   [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
     --inbox-ctrl-h: 24px;
@@ -570,9 +586,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
     padding-inline: var(--inbox-sp-0);
     gap: var(--inbox-sp-0);
-  }
-  [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-stopped-text] {
-    max-width: 52px;
   }
 }
 
@@ -586,6 +599,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-ctrl-h: 44px;
   height: calc(var(--inbox-ctrl-h) + var(--inbox-sp-1));
   padding-inline: var(--inbox-sp-2);
+  gap: var(--inbox-sp-0);
+}
+[data-inbox="sheet"] [data-inbox-head-actions] {
   gap: var(--inbox-sp-0);
 }
 [data-inbox="sheet"] [data-inbox-search] {

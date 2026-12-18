@@ -30,10 +30,12 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, show
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       {lead}
       {showProject && (ready ? <ProjectMenu className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />)}
-      <HistoryButtons />
-      {offline && <OfflineMark />}
-      {ready && <LimitsMenu />}
-      {trailing}
+      <div data-inbox-head-actions className="flex min-w-0 flex-none items-center">
+        <HistoryButtons />
+        {offline && <OfflineMark />}
+        {ready && <LimitsMenu />}
+        {trailing}
+      </div>
     </header>
   );
 });
@@ -77,8 +79,10 @@ function SearchLine({ scope, ready }: { scope: SearchScope; ready: boolean }) {
           <Icon name="close" className="size-(--inbox-sp-4)" />
         </button>
       </div>
-      <HistoryButtons />
-      {ready && <LimitsMenu />}
+      <div data-inbox-head-actions className="flex min-w-0 flex-none items-center">
+        <HistoryButtons />
+        {ready && <LimitsMenu />}
+      </div>
     </header>
   );
 }
