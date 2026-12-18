@@ -13,7 +13,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWorkspaceInfo } from "@/data/queries";
 import { turnResources } from "@/data/turns";
-import { agentModelName, modelLabel } from "@/domain/agent-label";
+import { runModelLabel } from "@/domain/agent-label";
 import { formatClock, sameCalendarDay } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
@@ -80,12 +80,7 @@ export function ChecklistActor({ actor, quiet = false }: { actor: ChecklistTimel
     : actor.role === "child"
       ? `${t("reportFeed.row.party.child")}${actor.task ? ` ${actor.task}` : ""}`
       : t(`reportFeed.row.party.${isYou ? "you" : actor.role === "owner" ? "self" : actor.role}`);
-  const model = !isYou && !isCoordinator && actor.agent
-    ? (() => {
-        const named = agentModelName(actor.modelId ?? null, actor.effort ?? null, actor.agent);
-        return { label: modelLabel(named.full, [named]), agent: actor.agent };
-      })()
-    : null;
+  const model = !isYou && !isCoordinator && actor.agent ? { label: runModelLabel({ ...actor, agent: actor.agent }), agent: actor.agent } : null;
   const roleColor = isYou ? "var(--party-you)" : isCoordinator ? "var(--party-coordinator)" : undefined;
   return <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5">
     <span className="inline-flex flex-none items-center gap-1 whitespace-nowrap">

@@ -214,6 +214,7 @@ test("the check stage shows the confirming agent as model(effort), work time and
   const agent = detailValue(details, "エージェント");
   expect(agent.querySelector("[data-agent-mark]")).toBeTruthy();
   expect(agent.textContent).toBe("claude-opus-5-5(high)");
+  expect(agent.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
   expect(detailValue(details, "作業時間").textContent).toBe("5分");
   expect(detailValue(details, "トークン").textContent).toBe("1.2M");
 

@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type ChecklistRunContext, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { modelLabel, runAgentLabel } from "@/domain/agent-label";
+import { runModelLabel } from "@/domain/agent-label";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -502,7 +502,7 @@ function CheckRunMeta({ run }: { run: ChecklistRunContext }) {
   const tokens = working ? t("turns.checklist.working") : run.tokens === null ? t("turns.checklist.notRecorded") : tokenText(run.tokens);
   return <>
     <dt>{t("turns.checklist.agent")}</dt>
-    <dd className="min-w-0 text-ink"><AgentLabel data-check-run-agent label={modelLabel(runAgentLabel(run))} agent={run.agent} /></dd>
+    <dd className="min-w-0 text-ink"><AgentLabel data-check-run-agent label={runModelLabel(run)} agent={run.agent} /></dd>
     <dt>{t("turns.checklist.workTime")}</dt>
     <dd className="tabular-nums text-ink">{time}</dd>
     <dt>{t("turns.checklist.tokens")}</dt>
