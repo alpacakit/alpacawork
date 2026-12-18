@@ -87,7 +87,7 @@ test('answers on the same Run count per question alongside an approval', () => {
     [['user', 'fix'], ['ai', 'adopted'], ['user', 'adopted']]);
 });
 
-test('first acceptance retains the unit and each kind of rework is based on committed records', () => {
+test('first acceptance keeps its correction verdict apart from later instructions and unrecorded rework', () => {
   const created = event('created', 'created', 0, { toState: 'todo', userRequested: true });
   const first = event('first', 'request_accepted', 10, { fromState: 'todo' });
   const submit = event('submit', 'reported', 100, { fromState: 'doing', toState: 'waiting' });
@@ -97,21 +97,26 @@ test('first acceptance retains the unit and each kind of rework is based on comm
   const backFromHold = event('unhold', 'reported', 150, { fromState: 'held', toState: 'waiting' });
   const base = [created, first, during, submit, backFromHold, accepted, lateAnswer];
   const facts = (log: TaskLog[]) => taskOutcome(log, 'doing', created.at);
-  assert.deepEqual([facts(base).passed, facts(base).submits, facts(base).leadMs], [true, 1, 190]);
-  assert.equal(facts([...base, event('later', 'request_accepted', 301, { fromState: 'done' })]).passed, false);
-  assert.equal(facts([...base, event('send-back', 'review_sent_back', 302)]).passed, false);
-  assert.equal(facts([created, first, submit, event('send-back', 'review_sent_back', 101), accepted]).passed, false);
-  assert.equal(facts([created, first, submit, { ...submit, id: 'submit-again', at: stamp(160) }, accepted]).passed, false);
+  assert.deepEqual([facts(base).passed, facts(base).acceptance, facts(base).submits, facts(base).leadMs],
+    [true, 'withoutChoiceOrCorrection', 1, 190]);
+  // A request or send-back after acceptance stays in the instructions, not in the first acceptance verdict.
+  assert.equal(facts([...base, event('later', 'request_accepted', 301, { fromState: 'done' })]).passed, true);
+  const afterBack = facts([...base, event('send-back', 'review_sent_back', 302)]);
+  assert.deepEqual([afterBack.passed, afterBack.instructions.sendBacks], [true, 1]);
+  // Recorded send-backs and user corrections before acceptance are rework at acceptance.
+  const sentBack = facts([created, first, submit, event('send-back', 'review_sent_back', 101), accepted]);
+  assert.deepEqual([sentBack.passed, sentBack.acceptance], [false, 'sentBack']);
+  const fix = judged(event('fix', 'request_accepted', 160, { fromState: 'doing' }),
+    { code: 'fix', cause: 'shortfall', aspects: [], of: null });
+  const corrected = facts([created, first, submit, fix, accepted]);
+  assert.deepEqual([corrected.passed, corrected.acceptance], [false, 'corrected']);
   const update = event('update', 'request_accepted', 160, { fromState: 'doing' });
   const linked = event('link', 'linked', 161, { originCauseId: update.id, fromState: 'waiting', toState: 'doing' });
-  const later = event('later-link', 'linked', 170, { originCauseId: update.id, fromState: 'doing', toState: 'error' });
-  assert.equal(facts([created, first, submit, update, linked, later, accepted]).passed, false);
+  const unrecorded = facts([created, first, submit, update, linked, accepted]);
+  assert.deepEqual([unrecorded.passed, unrecorded.instructions.instructionsAtReview], [true, 1]);
   const workUpdate = { ...update, at: stamp(90) };
   const workHistory = facts([created, first, workUpdate, submit, linked, accepted]);
-  assert.equal(workHistory.passed, true);
-  assert.equal(workHistory.instructions.instructionsDuringWork, 1);
-  assert.equal(facts([created, first, submit, { ...linked, at: stamp(159) }, update, accepted]).passed, true);
-  assert.equal(facts([created, first, submit, update, { ...linked, originCauseId: 'other' }, accepted]).passed, true);
+  assert.deepEqual([workHistory.passed, workHistory.instructions.instructionsDuringWork], [true, 1]);
   const held = event('during-hold', 'request_accepted', 80, { fromState: 'held' });
   const after = event('after', 'request_accepted', 310, { fromState: 'doing' });
   const sendBack = event('send-back', 'review_sent_back', 190);
@@ -391,7 +396,8 @@ test('a question asking to take a result is a review round, and an instruction i
   const accept = [{ decide_question: 'Take the result?', decide_kind: 'accept' }];
   const initial = event('initial', 'request_accepted', 0, { fromState: 'todo' });
   const asked = event('asked', 'asked', 10, { askedTo: null, actor: asker, decide: accept });
-  const fix = event('fix', 'request_accepted', 20, { fromState: 'doing', actor: coordinator });
+  const fix = judged(event('fix', 'request_accepted', 20, { fromState: 'doing', actor: coordinator }),
+    { code: 'fix', cause: 'shortfall', aspects: [], of: null });
   const withdrawn = event('withdrawn', 'question_withdrawn', 20, { questionId: asked.id, originCauseId: fix.id, actor: coordinator });
   const again = event('again', 'asked', 30, { askedTo: null, actor: asker, decide: accept });
   const yes = event('yes', 'answered', 40, { questionId: again.id });
@@ -472,7 +478,8 @@ test('an instruction naming a withdrawn question, a later question, labels and a
   const asked = event('asked', 'asked', 10, { askedTo: null, actor: asker, decide: accept });
   // The owner withdrew it; the user's fix names it afterwards.
   const withdrawn = event('withdrawn', 'question_withdrawn', 15, { questionId: asked.id, actor: asker });
-  const fix = event('fix', 'request_accepted', 20, { fromState: 'doing', answers: asked.id });
+  const fix = judged(event('fix', 'request_accepted', 20, { fromState: 'doing', answers: asked.id }),
+    { code: 'fix', cause: 'shortfall', aspects: [], of: null });
   const submit = event('submit', 'reported', 50, { fromState: 'doing', toState: 'waiting' });
   const approved = event('approved', 'review_approved', 60, { fromState: 'waiting', toState: 'done' });
   const log = [initial, start, asked, withdrawn, fix, submit, approved];
@@ -687,13 +694,14 @@ test('first acceptance separates merge follow-ups, explicit send-backs and quest
   const { sendBacks, questions, recommendations } = rework;
   assert.deepEqual([sendBacks.all.tasks, sendBacks.all.events, sendBacks.afterAcceptance, sendBacks.buckets.noResubmission.tasks],
     [2, 3, 1, 1]);
-  assert.deepEqual([sendBacks.multiple.tokens.total, sendBacks.multiple.aiMs.total, sendBacks.multipleTokenShare.value,
-    sendBacks.all.tokens.perTask, sendBacks.all.aiMs.total], [80, 50, 0.8, 50, 60]);
+  assert.deepEqual([sendBacks.frequency.multiple.tokens.total, sendBacks.frequency.multiple.aiMs.total,
+    sendBacks.multipleTokenShare.value, sendBacks.all.tokens.perTask, sendBacks.all.aiMs.total], [80, 50, 0.8, 50, 60]);
   assert.deepEqual(sendBacks.frequency.zero, { tasks: 3, events: 0, tokens: { total: 0, perTask: 0 },
     aiMs: { total: 0, perTask: 0 }, elapsedMedianMs: null });
   assert.deepEqual(sendBacks.frequency.one, { tasks: 1, events: 1, tokens: { total: 20, perTask: 20 },
     aiMs: { total: 10, perTask: 10 }, elapsedMedianMs: 80 });
-  assert.deepEqual(sendBacks.frequency.multiple, sendBacks.multiple);
+  assert.deepEqual(sendBacks.frequency.multiple, { tasks: 1, events: 2, tokens: { total: 80, perTask: 80 },
+    aiMs: { total: 50, perTask: 50 }, elapsedMedianMs: 90 });
   assert.equal(sendBacks.buckets.once.tasks, 0);
   assert.deepEqual([rework.daily[0]!.sentBackOnce, rework.daily[0]!.sentBackMultiple], [1, 1]);
   const tokenList = await acceptedTaskDrilldown(head, analysisListInput.parse({

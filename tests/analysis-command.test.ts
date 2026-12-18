@@ -82,7 +82,7 @@ function seedProcessChecks(db: DatabaseSync, task: string) {
   return { draft, evidenceId };
 }
 
-function setup(root: string, drilldownCases = false) {
+function setup(root: string, drilldownCases = false, afterAcceptance = false) {
   const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true }));
   let checked!: ReturnType<typeof seedProcessChecks>;
   try {
@@ -162,6 +162,21 @@ function setup(root: string, drilldownCases = false) {
       insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
     }
     db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('wait-withdraw', 'wait-question');
+    if (afterAcceptance) {
+      const followed = db.prepare('SELECT id FROM tasks WHERE external_id=?').get('T2')!;
+      const followUp = 'analysis-after-acceptance';
+      const at = instant(40);
+      db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES(?,'T2','fixture-placement-2',1,'synthetic-follow-up','new','Synthetic follow-up request after acceptance',
+        'instruction',? ,?,'recorded_unconfirmed')`).run(followUp, JSON.stringify(actor), at);
+      db.prepare(`INSERT INTO runs(id,record,prompt)
+        SELECT n,json_set(record,'$.id','R' || n,'$.requestId',?,'$.created_at',?,'$.started_at',?,'$.ended_at',?,'$.state','succeeded'),prompt
+        FROM runs CROSS JOIN (SELECT max(id)+1 AS n FROM runs) WHERE id=1`).run(followUp, at, at, at);
+      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+        SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run('fixture-request-1', followed.id, 'fixture-request-1', followed.id);
+      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+        SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run(followUp, followed.id, followUp, followed.id);
+    }
     const deletedChild = db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id=? RETURNING id").get(rowId(5))!;
     const deletedQuestion = { id: 'deleted-question', kind: 'asked', at: instant(24), askedTo: null,
       decide: [{ title: 'Choose a synthetic option' }], actor: { kind: 'placement', placementId: 'fixture-placement-5' },
@@ -323,6 +338,81 @@ test('check and Run drill-downs reconcile visible results with aggregate counts'
       assert.equal(list.tab, 'runs');
       assert.equal(list.total, model.failed);
       assert.deepEqual(list.rows.map(row => [row.model, row.cause]), [[model.label, 'model_limit']]);
+    } finally { await app.close(); }
+  } finally {
+    if (rootCreated) removeWorkspace(root);
+    if (original) removeWorkspace(original);
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('an additional request after acceptance keeps the accepted task out of reworked counts and lists', { timeout: 30_000 }, async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-after-acceptance-'));
+  const root = join(temp, 'workspace');
+  let original: string | undefined, rootCreated = false;
+  try {
+    original = createOriginal({ ...profiles.small, seed: 'analysis-after-acceptance' }, join(temp, 'cache')).root;
+    copyWorkspace(original, root);
+    rootCreated = true;
+    setup(root, false, true);
+    const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
+    try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
+    finally { clock.mock.restore(); }
+    const app = await startServer(root, 0);
+    try {
+      const range = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC' };
+      const read = async <T>(verb: string, params: Record<string, string>): Promise<T> => {
+        const url = new URL(commandPath('analysis/' + verb), app.url);
+        url.search = new URLSearchParams(params).toString();
+        const response = await fetch(url);
+        const data = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(data));
+        return data as T;
+      };
+      const drill = (source: string, extra: Record<string, string> = {}) =>
+        read<unknown>('list', { ...range, view: 'drilldown', set: 'accepted', source, ...extra }).then(data => analysisDrilldownViewSchema.parse(data));
+      const [tasks, daily, core] = await Promise.all([
+        read<AnalysisTasksView>('tasks', range),
+        read<AnalysisTasksView>('tasks', { ...range, bucket: 'day' }),
+        read<unknown>('tasks', { ...range, view: 'core' }).then(data => analysisTasksCoreViewSchema.parse(data)),
+      ]);
+      assert.deepEqual(tasks.counts.value, { passed: 2, reworked: 0, stopped: 0, doneUnaccepted: 0, accepted: 2, finished: 2, share: null });
+      assert.equal(tasks.accepted.value.passedNoQuestions, 1);
+      const dailyPoints = daily.series!.points.filter(point => point.from >= range.from && point.to <= range.to);
+      assert.deepEqual(dailyPoints.map(point => [point.counts.passed, point.counts.reworked]), [[1, 0], [1, 0]]);
+      assert.deepEqual(core.counts.value.withoutCorrectionRate, { numerator: 2, denominator: 2, value: 1 });
+      assert.deepEqual([core.counts.value.withoutChoiceOrCorrection, core.counts.value.withChoiceWithoutCorrection,
+        core.counts.value.corrected, core.counts.value.sentBack], [1, 1, 0, 0]);
+
+      const passed = await read<AnalysisUnitList>('list', { ...range, set: 'passed' });
+      assert.equal(passed.total, tasks.counts.value.passed);
+      assert.deepEqual(passed.rows.map(row => [row.id, row.outcome]), [['T3', 'passed'], ['T2', 'passed']]);
+      const reworked = await read<AnalysisUnitList>('list', { ...range, set: 'reworked' });
+      assert.equal(reworked.total, 0);
+      const accepted = await read<AnalysisUnitList>('list', { ...range, set: 'accepted' });
+      assert.deepEqual(accepted.rows.map(row => [row.id, row.outcome]), [['T3', 'passed'], ['T2', 'passed']]);
+
+      const withoutChoice = await drill('acceptance', { facet: 'withoutChoiceOrCorrection' });
+      assert.deepEqual([withoutChoice.tab, withoutChoice.total], ['tasks', 1]);
+      assert.deepEqual(withoutChoice.rows.map(row => row.task), ['T3']);
+      const withChoice = await drill('acceptance', { facet: 'withChoiceWithoutCorrection' });
+      assert.deepEqual([withChoice.total, withChoice.rows.map(row => row.task)], [1, ['T2']]);
+      assert.equal((await drill('acceptance', { facet: 'withoutCorrection' })).total, 2);
+      assert.equal((await drill('acceptance', { facet: 'corrected' })).total, 0);
+
+      for (const by of ['project', 'model'] as const) {
+        const breakdown = await read<unknown>('tasks', { ...range, view: 'breakdown', by })
+          .then(data => data as { breakdown: { rows: Array<{ passed: number; accepted: number }> } });
+        assert.equal(breakdown.breakdown.rows.reduce((sum, row) => sum + row.passed, 0), tasks.counts.value.passed, by);
+        assert.equal(breakdown.breakdown.rows.reduce((sum, row) => sum + row.accepted, 0), 2, by);
+      }
+      const models = await read<unknown>('usage', { ...range, view: 'dimensions', by: 'model' }).then(data => analysisUsageDimensionsViewSchema.parse(data));
+      assert.equal(models.rows.reduce((sum, row) => sum + row.accepted, 0), 2);
+      assert.equal(models.rows.reduce((sum, row) => sum + row.withoutCorrection, 0), 2);
+      const noRun = models.rows.find(row => row.status === 'noRun')!;
+      const axis = await drill('dimensionAcceptance', { by: 'model', key: noRun.key });
+      assert.equal(axis.total, noRun.accepted);
+      assert.equal((await drill('dimensionAcceptance', { by: 'model', key: noRun.key, facet: 'withoutCorrection' })).total, noRun.withoutCorrection);
     } finally { await app.close(); }
   } finally {
     if (rootCreated) removeWorkspace(root);

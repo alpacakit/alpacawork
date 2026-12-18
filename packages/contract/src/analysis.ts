@@ -412,7 +412,7 @@ const recommendationRates = z.strictObject({ identified: fraction, all: fraction
 export const analysisTasksReworkViewSchema = z.strictObject({
   head: analysisHeadSchema,
   sendBacks: z.strictObject({
-    accepted: count, all: sendBackCost, multiple: sendBackCost,
+    accepted: count, all: sendBackCost,
     multipleTokenShare: fraction, multipleAiShare: fraction,
     afterAcceptance: count,
     /** Cost groups by the number of send-backs before first acceptance (zero, one, two or more). */

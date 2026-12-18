@@ -5,7 +5,7 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
-import { clocks, conversationKey, EMPTY_TASK_HISTORY, isCorrection, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
+import { clocks, conversationKey, EMPTY_TASK_HISTORY, hasCorrectionBeforeAcceptance, laterInstructionsFrom, requestedAtOf, reviewRounds, summarizeTaskLog, taskEnd, type AnalysisLogEntry,
   type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
@@ -18,7 +18,7 @@ export type TaskNode = {
 export type Unit = {
   node: TaskNode; taskIds: readonly string[]; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
   childQuestions: UserQuestion[]; questions: number;
-  judgments: Judgment[]; correctedBeforeAcceptance: boolean;
+  judgments: Judgment[];
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
   asked: UserQuestion[]; answers: number; workers: number; children: number;
   deliverablePrs: Set<string>;
@@ -177,18 +177,18 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
     for (const link of deliverablePrsByTask.get(id) ?? []) deliverablePrs.add(link);
   }
   const instructions = laterInstructionsFrom(own.later, laterHistories);
-  const outcome = taskOutcome(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions]);
+  const requestedAt = requestedAtOf(own.timeline, node.created), { acceptedAt } = taskEnd(own.timeline, node.state);
+  const correctedAtAcceptance = acceptedAt !== null && hasCorrectionBeforeAcceptance(laterHistories,
+    Date.parse(requestedAt), Date.parse(acceptedAt), own.later.initial?.id);
+  const outcome = taskOutcome(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions], correctedAtAcceptance);
   // A unit done without acceptance stops at its done time as a finished one does at its end.
   const ended = outcome.finishedAt ?? outcome.doneAt;
   const from = Date.parse(outcome.requestedAt), to = ended ? Date.parse(ended) : null;
   const questions = [...ownQuestions, ...childQuestions].filter(question => question.from >= from && (to === null || question.from <= to));
-  const correctedBeforeAcceptance = outcome.acceptedAt !== null && laterHistories.some(history =>
-    history.decisions.some(decision => decision.at >= from && decision.at <= to! && decision.by === 'user'
-      && decision.id !== own.later.initial?.id && isCorrection(decision.taken.code)));
   const workers = new Set(memberIds);
   // The placement row remembers its final role. Its history retains member assignments before a promotion.
   for (const placementId of own.memberPlacements) workers.add(placementId);
-  return { node, taskIds: ids, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, correctedBeforeAcceptance, questions: questions.length, asked: questions,
+  return { node, taskIds: ids, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1,
     deliverablePrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }

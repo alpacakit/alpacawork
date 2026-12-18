@@ -1,7 +1,7 @@
 import type { RecordsReader, TaskSummary } from '../receiver/projection-contract.js';
 import { FrozenRecordsMoved } from '../receiver/frozen-records.js';
 import { analysisLineage } from './facts.js';
-import { taskEnd, taskOutcome, userQuestions } from './rules.js';
+import { hasCorrectionBeforeAcceptance, laterHistoryOf, requestedAtOf, taskEnd, taskOutcome, userQuestions } from './rules.js';
 
 const logPart = new Set(['taskLog'] as const);
 
@@ -29,8 +29,15 @@ function mark(records: RecordsReader, id: string, today: string, dayOf: (time: n
   if (!finishedAt || dayOf(Date.parse(finishedAt)) !== today) return;
   const { log } = records.recordParts(top.id, logPart)!.task.meta;
   const { acceptedAt } = taskEnd(log, top.baseState);
-  const questions = acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(records.recordParts(task.id, logPart)!.task.meta.log)) : [];
-  const outcome = taskOutcome(log, top.baseState, finishedAt, questions).outcome;
+  let questions: ReturnType<typeof userQuestions> = [], corrected = false;
+  if (acceptedAt) {
+    const logs = [...unitMembers(records, top)].map(task => records.recordParts(task.id, logPart)!.task.meta.log);
+    const later = logs.map(laterHistoryOf);
+    questions = logs.flatMap(memberLog => userQuestions(memberLog));
+    corrected = hasCorrectionBeforeAcceptance(later,
+      Date.parse(requestedAtOf(log, finishedAt)), Date.parse(acceptedAt), later[0]?.initial?.id);
+  }
+  const outcome = taskOutcome(log, top.baseState, finishedAt, questions, corrected).outcome;
   return { project: project.id, title: top.title, finishedAt, outcome };
 }
 

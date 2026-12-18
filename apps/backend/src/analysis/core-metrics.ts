@@ -5,19 +5,17 @@ import { waitsOf, type WaitsOf } from './clues.js';
 import { accumulatorAt, average, fraction, metricDays, metricsStart } from './daily-metrics.js';
 import { finishedClock, summedRoundsOf, type AnalysisFacts, type Unit } from './facts.js';
 import { addSplit, emptySplit } from './presence.js';
+import { withoutCorrection, type Acceptance } from './rules.js';
 import type { Slices } from './slices.js';
 
+export { withoutCorrection, type Acceptance };
+
 type DatedUnit = { unit: Unit; day: string };
-type Acceptance = 'withoutChoiceOrCorrection' | 'withChoiceWithoutCorrection' | 'corrected' | 'sentBack';
 
 export function acceptanceOf(unit: Unit): Acceptance {
-  if (acceptedReview(unit).events) return 'sentBack';
-  if (unit.correctedBeforeAcceptance) return 'corrected';
-  return unit.asked.some(question => !question.accept) ? 'withChoiceWithoutCorrection' : 'withoutChoiceOrCorrection';
-}
-
-export function withoutCorrection(category: Acceptance) {
-  return category === 'withoutChoiceOrCorrection' || category === 'withChoiceWithoutCorrection';
+  const category = unit.outcome.acceptance;
+  if (!category) throw new Error('Acceptance category requires an accepted task');
+  return category;
 }
 
 export const withoutQuestionsOneSubmission = (unit: Unit) =>

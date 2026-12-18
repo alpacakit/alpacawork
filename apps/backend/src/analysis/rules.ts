@@ -55,11 +55,23 @@ export { prLinks } from '../references.js';
 /** The minimal TaskLog fields needed by analysis state, rework, clock, and review-round rules. */
 export type AnalysisLogEntry = Pick<
   TaskLog,
-  'id' | 'at' | 'kind' | 'actor' | 'fromState' | 'toState' | 'stage' | 'causeAt' | 'originCauseId' | 'answers'
+  'id' | 'at' | 'kind' | 'actor' | 'fromState' | 'toState' | 'stage' | 'causeAt' | 'originCauseId' | 'answers' | 'decisions'
 >;
 
 const instruction = (entry: AnalysisLogEntry) => entry.kind === 'request_accepted' && !entry.answers && speaksForUser(entry.actor);
 export const sendBack = (entry: AnalysisLogEntry) => entry.kind === 'review_sent_back' && speaksForUser(entry.actor);
+
+export type Acceptance = 'withoutChoiceOrCorrection' | 'withChoiceWithoutCorrection' | 'corrected' | 'sentBack';
+/** The one acceptance classification at first acceptance, shared by core measurements, outcomes and lists. */
+export function acceptanceCategory(accepted: boolean, sendBackBeforeAcceptance: boolean,
+  correctedBeforeAcceptance: boolean, choiceAsked: boolean): Acceptance | null {
+  if (!accepted) return null;
+  if (sendBackBeforeAcceptance) return 'sentBack';
+  if (correctedBeforeAcceptance) return 'corrected';
+  return choiceAsked ? 'withChoiceWithoutCorrection' : 'withoutChoiceOrCorrection';
+}
+export const withoutCorrection = (category: Acceptance | null) =>
+  category === 'withoutChoiceOrCorrection' || category === 'withChoiceWithoutCorrection';
 const accepts = (entry: AnalysisLogEntry) => entry.toState === 'done' && entry.fromState !== 'done' &&
   speaksForUser(entry.actor) && (entry.kind === 'review_approved' ||
     entry.kind === 'reported' && (entry.stage ? entry.stage.action === 'report_done' : entry.fromState !== 'held'));
@@ -96,11 +108,12 @@ export function userQuestions(log: readonly TaskLog[]): UserQuestion[] {
     const response = closing?.kind !== 'question_withdrawn' ? undefined
       : replacement && instruction(replacement) ? replacement : replies.get(asked.id);
     const answered = closing?.kind === 'answered' && speaksForUser(closing.actor);
+    const correction = isCorrection((answered ? decisionAt(closing) : response && decisionAt(response))?.taken.code);
     return [{
       id: asked.id, from: Date.parse(asked.at), to: closing === null ? null : Date.parse(closing.at),
       answered, ...questionKind(asked.decide), replacedBy: replacement?.id ?? null,
       ...(response && { instructionResponse: { id: response.id, at: Date.parse(response.at) } }),
-      ...(answered && isCorrection(decisionAt(closing)?.taken.code) && { correction: true }),
+      ...(correction && { correction: true }),
       parts: closing?.kind === 'answered' ? closing.answerParts ?? null : null,
       recommends: asked.decide.map(item => Array.isArray(item.decide_choices) && item.decide_choices.some(choice =>
         !!choice && typeof choice === 'object' && !!String((choice as Record<string, unknown>).decide_choice_recommended ?? '').trim())),
@@ -127,6 +140,17 @@ export function userJudgments(log: readonly TaskLog[], questions: readonly UserQ
   return judgments;
 }
 
+/** The unit's request time: its first user instruction, else its creation, else the given time. */
+export function requestedAtOf(log: readonly AnalysisLogEntry[], createdAt: string) {
+  return normalized(log.find(instruction)?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+}
+
+/** Whether a user's fix or redo decision was recorded between the request and the acceptance. */
+export function hasCorrectionBeforeAcceptance(histories: readonly LaterHistory[], from: number, to: number, initialId: string | undefined) {
+  return histories.some(history => history.decisions.some(decision => decision.at >= from && decision.at <= to &&
+    decision.by === 'user' && decision.id !== initialId && isCorrection(decision.taken.code)));
+}
+
 /** The first acceptance or the most recent transition into the current terminal state. */
 export function taskEnd(log: readonly AnalysisLogEntry[], state: TaskBaseState) {
   const acceptedIndex = log.findIndex(accepts);
@@ -151,9 +175,10 @@ export function taskEnd(log: readonly AnalysisLogEntry[], state: TaskBaseState) 
  * submit for review or a question to the user that asks to take a result as it is; an instruction that came in place of
  * the answer to such a question is rework, as an instruction at review is.
  */
-export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseState, createdAt: string, questions: readonly UserQuestion[] = []) {
+export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseState, createdAt: string,
+  questions: readonly UserQuestion[] = [], corrected?: boolean) {
   const initial = log.find(instruction);
-  const requestedAt = normalized(initial?.at ?? log.find(entry => entry.kind === 'created')?.at ?? createdAt);
+  const requestedAt = requestedAtOf(log, createdAt);
   const { acceptedIndex, acceptedAt, stoppedAt, doneAt, finishedAt } = taskEnd(log, state);
   const finishIndex = acceptedIndex < 0 ? log.length : acceptedIndex + 1;
   const stopTime = stoppedAt === null ? Infinity : Date.parse(stoppedAt);
@@ -188,10 +213,17 @@ export function taskOutcome(log: readonly AnalysisLogEntry[], state: TaskBaseSta
     if (after) instructions.instructionsAfterAccept++; else instructions.instructionsAtReview++;
     rework.push({ id, kind: after ? 'afterAccept' : 'atReview' });
   }
-  const passed = acceptedAt !== null && reviews <= 1 &&
-    !instructions.sendBacks && !instructions.instructionsAtReview && !instructions.instructionsAfterAccept;
-  return { requestedAt, acceptedAt, acceptedIndex, stoppedAt, doneAt, finishedAt, passed, submits: reviews + rounds.length,
-    instructions, rework,
+  const correctedAtAcceptance = acceptedAt !== null && (corrected ?? (
+    open.some(question => question.correction) ||
+    log.some(entry => entry.id !== initial?.id && (entry.decisions ?? []).some(decision =>
+      decision.actor !== 'agent' && isCorrection(decision.taken.code) &&
+      Date.parse(decision.at) >= requestTime && Date.parse(decision.at) <= acceptTime))));
+  const acceptance = acceptanceCategory(acceptedAt !== null,
+    acceptedIndex >= 0 && log.slice(0, acceptedIndex).some(sendBack), correctedAtAcceptance,
+    open.some(question => !question.accept));
+  const passed = withoutCorrection(acceptance);
+  return { requestedAt, acceptedAt, acceptedIndex, stoppedAt, doneAt, finishedAt, passed, acceptance,
+    submits: reviews + rounds.length, instructions, rework,
     leadMs: acceptedAt === null ? null : Math.max(0, Date.parse(acceptedAt) - Date.parse(requestedAt)),
     outcome: acceptedAt ? passed ? 'passed' as const : 'reworked' as const : stoppedAt ? 'stopped' as const
       : doneAt ? 'doneUnaccepted' as const : null };

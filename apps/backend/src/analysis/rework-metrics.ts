@@ -60,7 +60,7 @@ class SendBackCounts {
       [bucket, this.byBucket.get(bucket)?.totals() ?? empty])) as AnalysisTasksReworkView['sendBacks']['buckets'];
     const multiple = frequency.multiple;
     return {
-      sendBacks: { accepted: this.accepted, all, multiple, frequency, afterAcceptance: this.afterAcceptance, buckets,
+      sendBacks: { accepted: this.accepted, all, frequency, afterAcceptance: this.afterAcceptance, buckets,
         multipleTokenShare: fraction(multiple.tokens.total, all.tokens.total),
         multipleAiShare: fraction(multiple.aiMs.total, all.aiMs.total) },
       decisions: { user: this.decisions.side('user') },

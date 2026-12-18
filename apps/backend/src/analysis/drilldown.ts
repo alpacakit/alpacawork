@@ -6,7 +6,7 @@ import { activeCheck, checkPattern, countedVerdicts, readAcceptedChecks, subject
 } from './check-metrics.js';
 import { matchesAcceptedTask, type AcceptedTask, type AcceptedUnit } from './accepted-selection.js';
 import type { WaitsOf } from './clues.js';
-import { acceptanceOf, coreAiMs, coreCost, coreTokens, withoutCorrection, withoutQuestionsOneSubmission } from './core-metrics.js';
+import { acceptanceOf, coreAiMs, coreTokens, withoutCorrection, withoutQuestionsOneSubmission } from './core-metrics.js';
 import { hasAnswer, questionResults, recommendationsOf } from './question-metrics.js';
 import type { Unit } from './facts.js';
 import { accumulatorAt } from './daily-metrics.js';

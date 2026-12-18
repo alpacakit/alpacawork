@@ -718,28 +718,21 @@ class ScopedAnalysis {
 
   /** Resolve a selected axis row from the same launches and accepted items that dimensionMetrics counts. */
   private async resolveDimension(input: AnalysisListInput, head: AnalysisHead, slices: Slices,
-    order: 'accepted' | 'launches', seen?: DimensionKey): Promise<DimensionKey | undefined> {
+    seen?: DimensionKey): Promise<DimensionKey | undefined> {
     if (!input.by || !input.key) return undefined;
     if (seen?.key === input.key) return ScopedAnalysis.pickDimension(seen);
     const by = analysisDimensionBy.parse(input.by), key = input.key;
-    const scanLaunches = async () => {
-      for (const { run } of this.launchesIn(head.period, {})) {
-        const match = this.dimensionKeys(run, by).find(each => each.key === key);
-        if (match) return ScopedAnalysis.pickDimension(match);
-        if (slices.due) await slices.pause();
-      }
-      return undefined;
-    };
-    const scanAccepted = async () => {
-      for (const item of await this.acceptedIn(head, slices)) {
-        const match = acceptedDimensionKeys(by, item, this.models, this.dimensionKeys).find(each => each.key === key);
-        if (match) return ScopedAnalysis.pickDimension(match);
-        if (slices.due) await slices.pause();
-      }
-      return undefined;
-    };
-    return order === 'accepted' ? await scanAccepted() ?? await scanLaunches()
-      : await scanLaunches() ?? await scanAccepted();
+    for (const { run } of this.launchesIn(head.period, {})) {
+      const match = this.dimensionKeys(run, by).find(each => each.key === key);
+      if (match) return ScopedAnalysis.pickDimension(match);
+      if (slices.due) await slices.pause();
+    }
+    for (const item of await this.acceptedIn(head, slices)) {
+      const match = acceptedDimensionKeys(by, item, this.models, this.dimensionKeys).find(each => each.key === key);
+      if (match) return ScopedAnalysis.pickDimension(match);
+      if (slices.due) await slices.pause();
+    }
+    return undefined;
   }
 
   async drilldownTaskMetrics(input: AnalysisListInput, slices: Slices) {
@@ -764,7 +757,7 @@ class ScopedAnalysis {
       if (keys.some(({ key }) => input.key === key))
         rows.push({ task: unit.node.id, title: unit.node.title, count: 1, tokens: null, runMs: null });
     }
-    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
+    const dimension = await this.resolveDimension(input, head, slices, found);
     const page = taskDrillPage(head, input, rows);
     return dimension ? { ...page, dimension } : page;
   }
@@ -788,7 +781,7 @@ class ScopedAnalysis {
 
   async drilldownLaunches(input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), { candidates, found } = await this.selectedLaunches(input, head, slices);
-    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
+    const dimension = await this.resolveDimension(input, head, slices, found);
     if (input.tab === 'launches') {
       const rows = candidates.slice().reverse().map(({ run }) => launchRow(run, this.now, this.models));
       const page = { tab: 'launches' as const, ...drillPage(head, input, rows, row => row.run) };
@@ -816,7 +809,7 @@ class ScopedAnalysis {
   async drilldownFailures(diagnostics: FailureDiagnostics, input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), byTask = new Map<string, FactLaunch[]>();
     const { candidates, found } = await this.selectedLaunches(input, head, slices);
-    const dimension = await this.resolveDimension(input, head, slices, 'launches', found);
+    const dimension = await this.resolveDimension(input, head, slices, found);
     const rootOf = (task: string) => this.facts.usageRootOf.get(task) ?? task;
     if (input.tab === 'runs') {
       const tasks = new Set(candidates.map(({ run }) => run.task));
