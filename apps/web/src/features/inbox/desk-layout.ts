@@ -32,6 +32,7 @@ export type DeskStep = {
   task: string;
   items: Pick<Entry, "ref" | "at" | "from">[];
   shown: TaskTabs["shown"];
+  maximized: Slot | null;
 };
 
 export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): DeskStep {
@@ -40,8 +41,13 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
     const tab = shownAt(layout, tabs, at);
     if (tab) shown[at] = tab.id;
   }
-  return { task, shown, items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
-    .map(({ ref, at, from }) => ({ ref, at, from })) };
+  return {
+    task,
+    shown,
+    maximized: layout.maximized,
+    items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
+      .map(({ ref, at, from }) => ({ ref, at, from })),
+  };
 }
 
 /** Resolve the saved tabs at today's placements. A merge can put two saved selections in one slot. */
@@ -72,7 +78,7 @@ export function deskFromStep(layout: DeskLayout, current: TaskTabs, step: DeskSt
     const existing = open.find(tab => tab.id === id);
     tabs = existing
       ? { open: upsert(open, { ...existing, ref: addressed }), shown: { ...tabs.shown, [existing.at]: id } }
-      : openTab(layout, tabs, addressed, { ...options, now: 0 });
+      : openTab(layout, tabs, addressed, { ...options, now: 0 }).tabs;
   }
   return tabs;
 }
@@ -182,8 +188,8 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 }
 
 export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: {
-  from?: Slot; rightVisible: boolean; now: number;
-}): TaskTabs {
+  from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
+}): { layout: DeskLayout; tabs: TaskTabs } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
@@ -192,10 +198,14 @@ export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
-  return {
+  const tabs: TaskTabs = {
     open: capItems(upsert(ordered, entry), at, id),
     shown: { ...task.shown, [at]: id },
   };
+  const nextLayout = options.maximize
+    ? (layout.maximized === at ? layout : { ...layout, maximized: at })
+    : settleMaximize(layout, tabs, at);
+  return { layout: nextLayout, tabs };
 }
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {

@@ -5,8 +5,8 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
-import { faceOf, isNarrow, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { faceOf, isNarrow, readerOn, useViewStore, type Navigation } from "@/state/view-store";
+import { closeTab, columnOf, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
 
@@ -41,9 +41,23 @@ function selectDeskTab(task: string, tab: Entry) {
   const layout = deskLayout.get();
   const current = state.tasks[task] ?? emptyTabs;
   const options = { from: tab.at, rightVisible: state.rightVisible };
-  const placed = placeFor(layout, current, tab.ref, options);
-  const next = openTab(layout, current, tab.ref, { ...options, now: ++tick });
-  applyLayout({ layout, tasks: state.tasks[task] === next ? state.tasks : { ...state.tasks, [task]: next } }, task, placed);
+  const opened = openTab(layout, current, tab.ref, { ...options, now: ++tick });
+  applyLayout({ layout: opened.layout, tasks: state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs } });
+}
+
+export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boolean; sameTask?: boolean } = {}) {
+  const state = useDeskTabs.getState();
+  const layout = deskLayout.get();
+  const current = state.tasks[task] ?? emptyTabs;
+  const opened = openTab(layout, current, ref, {
+    from: options.sameTask ? focusedSlot : undefined,
+    rightVisible: state.rightVisible,
+    now: ++tick,
+    maximize: options.maximize,
+  });
+  const nextTasks = state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs };
+  applyLayout({ layout: trimSplits(opened.layout, nextTasks), tasks: nextTasks });
+  revealHiddenTab(task, tabId(ref));
 }
 
 export function activateDeskTab(task: string, tab: Entry) {
@@ -141,8 +155,10 @@ export function keepSplit(column: Column, ratio: number) {
 }
 
 export function toggleDeskMaximize(at: Slot) {
-  const next = toggleMaximize(deskLayout.get(), at);
-  deskLayout.set(next);
+  navigate(() => {
+    const next = toggleMaximize(deskLayout.get(), at);
+    deskLayout.set(next);
+  }, { bound: true, write: "over" });
   requestAnimationFrame(() => {
     if (document.activeElement && document.activeElement !== document.body) return;
     document.querySelector<HTMLElement>(`[data-desk-slot="${at}"] [data-desk-maximize]`)?.focus({ preventScroll: true });
@@ -150,9 +166,11 @@ export function toggleDeskMaximize(at: Slot) {
 }
 
 export function restoreDeskMaximize() {
-  const layout = deskLayout.get();
-  const next = restoreMaximize(layout);
-  if (next !== layout) deskLayout.set(next);
+  navigate(() => {
+    const layout = deskLayout.get();
+    const next = restoreMaximize(layout);
+    if (next !== layout) deskLayout.set(next);
+  }, { bound: true, write: "over" });
 }
 
 export function resetDeskLayout(id: string) {
@@ -179,6 +197,15 @@ export function useDeskPlacement(rightVisible: boolean) {
 
 function deskTask(navigation: Navigation) {
   return !isNarrow() && faceOf(navigation) === "use" ? navigation.task : null;
+}
+
+function clearDeskMaximize(navigation: Navigation) {
+  if (isNarrow()) return;
+  // A task entry whose task is still being resolved has no desk yet; keep the maximize for it.
+  if (faceOf(navigation) === "use" && readerOn(navigation)) return;
+  const layout = deskLayout.get();
+  const next = restoreMaximize(layout);
+  if (next !== layout) deskLayout.set(next);
 }
 
 export function captureDesk(navigation: Navigation): DeskStep | undefined {
@@ -211,27 +238,37 @@ const addressedTab = ({ pane, view, path, event }: Navigation, task: string) =>
 /** Rebuild the desktop view from an entry, including entries with the same URL. */
 export function showDesk(navigation: Navigation, step?: DeskStep) {
   const task = deskTask(navigation);
-  if (!task) return;
+  if (!task) {
+    clearDeskMaximize(navigation);
+    return;
+  }
   const { tasks, rightVisible } = useDeskTabs.getState();
   const layout = deskLayout.get();
   const addressed = addressedTab(navigation, task);
+  const hasStep = step?.task === task;
   // A row beneath a tab does not replace the tab the entry selected.
-  const ref = step?.task === task && addressed?.kind === "history" ? null : addressed;
-  const saved = step?.task === task ? step : deskStepOf(layout, task, emptyTabs);
-  const tabs = deskFromStep(layout, tasks[task] ?? emptyTabs, saved, ref, { rightVisible });
-  const at = ref && tabs.open.find(tab => tab.id === tabId(ref))?.at;
-  applyLayout({ layout, tasks: { ...tasks, [task]: tabs } }, task, at ?? undefined);
+  const ref = hasStep && addressed?.kind === "history" ? null : addressed;
+  const saved = hasStep ? step : deskStepOf(layout, task, emptyTabs);
+  const desiredMax = saved.maximized && (!saved.maximized.endsWith(".bottom") || layout.split[columnOf(saved.maximized)] !== null)
+    ? saved.maximized : null;
+  const nextLayout = layout.maximized === desiredMax ? layout : { ...layout, maximized: desiredMax };
+  const tabs = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, ref, { rightVisible });
+  const at = !hasStep && ref ? tabs.open.find(tab => tab.id === tabId(ref))?.at : undefined;
+  applyLayout({ layout: nextLayout, tasks: { ...tasks, [task]: tabs } }, task, at ?? undefined);
   if (ref) revealHiddenTab(task, tabId(ref));
 }
 
 /** Settle a new opening synchronously, so its entry captures the desktop selection that it displays. */
 export function changeDesk(before: Navigation, after: Navigation, linked: boolean) {
   const task = deskTask(after);
-  if (!task) return;
+  if (!task) {
+    clearDeskMaximize(after);
+    return;
+  }
   const previous = deskTask(before);
   const sameTask = previous === task;
   const { tasks, rightVisible } = useDeskTabs.getState();
-  const layout = deskLayout.get();
+  let layout = deskLayout.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (previous && !sameTask) tabs = switchTask(layout, tasks[previous] ?? emptyTabs, tabs);
   const changed = !sameTask || before.pane !== after.pane || before.view !== after.view
@@ -246,10 +283,12 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const shown = selected && tabAddress(task, selected.ref);
     if (!shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path) {
       at = placeFor(layout, tabs, ref, options);
-      tabs = openTab(layout, tabs, ref, { ...options, now: ++tick });
+      const opened = openTab(layout, tabs, ref, { ...options, now: ++tick });
+      layout = opened.layout;
+      tabs = opened.tabs;
     }
   }
-  if (tabs !== tasks[task]) {
+  if (tabs !== tasks[task] || layout !== deskLayout.get()) {
     const next = { ...tasks, [task]: tabs };
     applyLayout({ layout: trimSplits(layout, next), tasks: next }, task, at);
   }

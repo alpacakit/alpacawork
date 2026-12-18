@@ -12,6 +12,8 @@
     "compareFailed": "Could not load the comparison with version {{n}}",
     "production": "Creation info",
     "open": "Open",
+    "openInTab": "Open in a tab",
+    "openMaximized": "Open maximized",
     "shownInTab": "Open in tab",
     "latest": "Latest: Version {{n}}",
     "added": "Added in version {{n}}",

@@ -1,7 +1,7 @@
 import { useVisibleTaskTab } from "../inbox/desk-tabs";
 import { iconForFile } from "../inbox/side-preview";
 import { baseName } from "@/domain/task-files";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -80,9 +80,11 @@ const CAPTION = "m-0 min-w-[min(14rem,100%)] flex-1 text-sm font-semibold wrap-a
  */
 const NOOP_SUBSCRIBE = () => () => {};
 const NO_OVERRIDE = () => undefined;
+const FRAME_ACTION_BUTTON = "size-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 justify-center p-0 text-muted hover:text-ink";
 
 export function DeliverableFrame(props: Props) {
   const { t, i18n } = useTranslation("reader");
+  const narrow = useNarrow();
   const gallery = useContext(MarkdownGallery);
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
@@ -323,18 +325,47 @@ export function DeliverableFrame(props: Props) {
               </Button>
             )}
             {canTapBodyToOpen && (
-              <Button
-                type="button"
-                variant="quiet"
-                data-frame-open=""
-                data-stage-toggle=""
-                aria-label={`${t("deliverable.open")} ${name}`}
-                title={t("deliverable.open")}
-                className="ms-auto size-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 justify-center p-0 text-muted hover:text-ink"
-                onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
-              >
-                <Icon name="maximize" className="size-3.5" />
-              </Button>
+              !narrow ? (
+                <div className="ms-auto flex shrink-0 items-center gap-(--inbox-sp-1)">
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    data-frame-open=""
+                    data-stage-toggle=""
+                    aria-label={`${t("deliverable.openInTab")} ${name}`}
+                    title={t("deliverable.openInTab")}
+                    className={FRAME_ACTION_BUTTON}
+                    onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
+                  >
+                    <Icon name="externalLink" className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="quiet"
+                    data-frame-maximize=""
+                    data-stage-toggle=""
+                    aria-label={`${t("deliverable.openMaximized")} ${name}`}
+                    title={t("deliverable.openMaximized")}
+                    className={FRAME_ACTION_BUTTON}
+                    onClick={() => openInboxDeliverable(taskId || undefined, id, { ...opened, maximize: true })}
+                  >
+                    <Icon name="maximize" className="size-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  data-frame-open=""
+                  data-stage-toggle=""
+                  aria-label={`${t("deliverable.open")} ${name}`}
+                  title={t("deliverable.open")}
+                  className={cn("ms-auto", FRAME_ACTION_BUTTON)}
+                  onClick={() => openInboxDeliverable(taskId || undefined, id, opened)}
+                >
+                  <Icon name="maximize" className="size-3.5" />
+                </Button>
+              )
             )}
           </div>
         </div>

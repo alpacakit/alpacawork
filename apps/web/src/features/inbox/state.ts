@@ -9,7 +9,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { reopenDeskTab } from "./desk-tabs";
+import { openDeskTab, reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -72,7 +72,15 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-function openItem(taskId: string | null | undefined, tab: InboxTab, source: { itemId: string; deliverableId: string } | null = null, paneOverride?: ReaderPane) {
+export type OpenItemOptions = { maximize?: boolean };
+
+function openItem(
+  taskId: string | null | undefined,
+  tab: InboxTab,
+  source: { itemId: string; deliverableId: string } | null = null,
+  paneOverride?: ReaderPane,
+  options?: OpenItemOptions,
+) {
   const narrow = isNarrow();
   if (taskId) {
     useInboxStore.getState().setSourceCheck(taskId, source);
@@ -80,12 +88,37 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
+  const maximize = !!options?.maximize && !narrow;
+  const target = (view: ReturnType<typeof useViewStore.getState>) => {
+    const open = view.reader.open && !!view.selected;
+    const task = open ? view.selected : taskId;
+    // The desk needs its task open first when no task is open, or when ⤢ comes from another face.
+    return { task, open, openFirst: !narrow && (!open || (maximize && faceOf(view) !== "use")) && !!task };
+  };
+  const openingTask = target(useViewStore.getState()).openFirst;
   navigate(() => {
     const current = useViewStore.getState();
-    if (taskId && !narrow && current.reader.pane === pane && current.view === view) reopenDeskTab(taskId, tab.id);
-    if (view) current.setView(view, pane);
-    else current.setReaderPane(pane);
-  }, { bound: true });
+    const { task: deskTask, open: currentOpen, openFirst } = target(current);
+    if (openFirst && deskTask) {
+      current.openTask(deskTask, { reader: true, pane, leaveFace: true });
+      if (view) current.setView(view, pane);
+    } else {
+      if (deskTask && !narrow && !maximize && current.reader.pane === pane && current.view === view) {
+        reopenDeskTab(deskTask, tab.id);
+      }
+      if (view) current.setView(view, pane);
+      else current.setReaderPane(pane);
+    }
+    if (maximize && deskTask) {
+      const deskTab = tabFromView(deskTask, pane, view);
+      if (deskTab) {
+        openDeskTab(deskTask, deskTab, {
+          maximize: true,
+          sameTask: currentOpen && faceOf(current) === "use",
+        });
+      }
+    }
+  }, { bound: !openingTask });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -106,8 +139,8 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
   reader.openTaskFile(taskId, path);
 }
 
-export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView) {
-  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options));
+export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView & OpenItemOptions) {
+  openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView) {
