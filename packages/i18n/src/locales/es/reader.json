@@ -80,13 +80,12 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Volver",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
-    "open": "Buscar comprobaciones comunes",
+    "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
     "search": "Filtrar por palabras",
     "sources": "Tareas de origen",
@@ -100,9 +99,8 @@
     "scopeProject": "Proyecto",
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
-    "scopeCurrent": "Este proyecto · {{project}}",
-    "scopeParent": "Proyecto padre · {{project}}",
-    "scopeAncestor": "Proyecto superior · {{project}}"
+    "scopeParent": "{{project}} (principal)",
+    "scopeAncestor": "{{project}} (superior)"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -588,11 +586,12 @@
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
-        "catalog": "{{check}} de la lista de comprobaciones",
+        "catalog": "Comprobación registrada {{check}}",
         "instruction": "Tus instrucciones",
         "migration": "Condiciones de finalización anteriores",
         "none": "Creada para esta tarea",
-        "policy": "La política del proyecto"
+        "policy": "Política del proyecto",
+        "registered": "Comprobación registrada"
       },
       "sourceLabel": "Origen",
       "status": {
@@ -671,7 +670,8 @@
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
       },
-      "taskOnly": "Solo esta tarea"
+      "taskOnly": "Solo esta tarea",
+      "taskOnlyBadge": "Solo para esta tarea"
     },
     "close": "Cerrar",
     "columns": {

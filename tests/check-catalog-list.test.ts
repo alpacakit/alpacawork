@@ -5,10 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openControlDatabase } from '@alpacawork/db';
-import { listChecks } from '@alpacawork/backend/test-dist/control/check-catalog.js';
+import { findChecks, getCheck, listChecks } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 
-test('check list scope filters checks and counts folders by each row, excluding folders left empty', t => {
+function catalogFixture(t: import('node:test').TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-check-catalog-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const current = initializeControlFixture(root);
@@ -24,6 +24,11 @@ test('check list scope filters checks and counts folders by each row, excluding 
   const folder = (scope: string | null, path: string, when: string) => event(scope, '/' + path, 'folder', { path, when });
   const added = (scope: string | null, id: string, path: string, text: string) =>
     event(scope, id, 'added', { path, text, when: 'When it matters', pass: 'It holds', how: 'self', from: [] });
+  return { db, current, event, folder, added };
+}
+
+test('check list scope filters checks and counts folders by their registrations', t => {
+  const { db, current, event, folder, added } = catalogFixture(t);
   folder(null, 'Quality', 'Quality work');
   added(null, 'K2', 'Quality', 'Global standalone');
   added(null, 'K4', 'Quality', 'Shared original');
@@ -41,17 +46,33 @@ test('check list scope filters checks and counts folders by each row, excluding 
   assert.deepEqual(ids('Quality'), ['K2', 'K7', 'K8']);
   assert.deepEqual(ids('Local'), ['K6', 'K9']);
   assert.deepEqual(counts({}), { Quality: 3, Local: 2 });
-  // Global shows its own row only; the project's followed version stays in the project, and Local has no global row.
-  assert.deepEqual(ids('Quality', { scope: 'global' }), ['K2']);
+  // Global includes both its independent and followed registrations.
+  assert.deepEqual(ids('Quality', { scope: 'global' }), ['K2', 'K4']);
   assert.deepEqual(ids('Local', { scope: 'global' }), []);
-  assert.deepEqual(counts({ scope: 'global' }), { Quality: 1 });
+  assert.deepEqual(counts({ scope: 'global' }), { Quality: 2 });
   // The project's list holds the current and ancestor projects' rows once, including the version following global K4.
   assert.deepEqual(ids('Quality', { scope: 'project' }), ['K7', 'K8']);
   assert.deepEqual(ids('Local', { scope: 'project' }), ['K6', 'K9']);
   assert.deepEqual(counts({ scope: 'project' }), { Quality: 2, Local: 2 });
   // A global number finds the project version that follows it, and the folder search keeps the selected scope's count.
   assert.deepEqual(ids('Quality', { scope: 'project', text: 'k4' }), ['K8']);
-  assert.deepEqual(counts({ scope: 'global', text: 'quality' }), { Quality: 1 });
+  assert.deepEqual(counts({ scope: 'global', text: 'quality' }), { Quality: 2 });
+});
+
+test('the sole global check stays visible when a project follows it', t => {
+  const { db, current, event, folder, added } = catalogFixture(t);
+  folder(null, 'Quality', 'Quality work');
+  added(null, 'K2', 'Quality', 'Check for every project');
+  event(current, 'K3', 'followed', { global: 'K2', how: 'test', command: 'test-quality' });
+
+  const global = listChecks(db, current, { under: 'Quality', scope: 'global', text: 'k2' });
+  assert.deepEqual(global.checks.map(({ id, project }) => ({ id, project })), [{ id: 'K2', project: null }]);
+  assert.deepEqual(listChecks(db, current, { scope: 'global' }).folders.map(({ path, count }) => ({ path, count })),
+    [{ path: 'Quality', count: 1 }]);
+  assert.equal(getCheck(db, current, 'K2').check.how, 'self');
+  assert.equal(getCheck(db, current, 'K3').check.command, 'test-quality');
+  assert.deepEqual(listChecks(db, current, { under: 'Quality', scope: 'project' }).checks.map(check => check.id), ['K3']);
+  assert.equal(findChecks(db, current, ['K2'])[0]?.id, 'K3');
 });
 
 test('a folder stays listed before it has checks unless a scope filters it out', t => {

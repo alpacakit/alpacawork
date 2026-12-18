@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
+import { checkListScopeOf, type CheckStatus, type ChecklistSummary, type TaskChecklistView } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
@@ -8,14 +8,15 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
-import { openCheckCatalog } from "@/state/check-catalog";
 import { checklistAddress } from "@/domain/viewer-target";
 import { closeView } from "@/state/history-step";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useViewStore } from "@/state/view-store";
-import { useProjects } from "@/data/queries";
-import { checkRegistration, followingGlobal, registrationWords } from "@/features/checks/check-registration";
+import { openInboxCheckCatalog } from "@/features/inbox/state";
+import { CheckRegistration } from "@/features/checks/CheckRegistration";
+import { followingGlobal } from "@/features/checks/check-registration";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
@@ -57,11 +58,11 @@ export const CHECK_WELL = "mb-2 flex flex-col gap-3 rounded-md px-3 py-2.5";
  * The list of reusable checks, opened from a checklist heading: a gear at the heading's end, as the other headings open
  * what stands behind them (the coordinator's AI, the limits' order), named in its label and tooltip.
  */
-export function CheckCatalogButton({ taskId, projectId, className }: { taskId: string; projectId: string; className?: string }) {
+export function CheckCatalogButton({ taskId, className }: { taskId: string; className?: string }) {
   const { t } = useTurnWords();
   const label = t("checkCatalog.open");
   return <Button type="button" variant="ghost" size="icon" data-check-catalog-open aria-label={label} title={label}
-    onClick={() => openCheckCatalog({ task: taskId, project: projectId })}
+    onClick={() => openInboxCheckCatalog(taskId)}
     className={cn(HEAD_MARK, "text-muted hover:text-ink", className)}>
     <Icon name="settings" className="size-3.5" />
   </Button>;
@@ -160,7 +161,7 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
   const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
   const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = last !== undefined && read.isError && read.data?.of !== last;
-  const catalog = <CheckCatalogButton taskId={taskId} projectId={projectId} className="ms-auto -me-1.5" />;
+  const catalog = <CheckCatalogButton taskId={taskId} className="ms-auto -me-1.5" />;
   const reading = useViewerReading();
   const turnMode = !!list && !!turns?.length;
   return <CatalogScope value={{ task: taskId, project: projectId }}>
@@ -390,22 +391,28 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
 export function CheckSourceMeta({ item, scope, t, labelClassName }: {
   item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">; labelClassName?: string;
 }) {
-  const projects = useProjects();
-  const reused = item.source.kind === "catalog" ? item.source.check : null;
-  // A project check's scope waits until the current project is known; never label it as an ancestor meanwhile.
-  const registration = item.source.kind === "catalog" && (item.source.project === null || scope)
-    ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
-  const follows = item.source.kind === "catalog"
-    ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
+  const { source } = item;
+  const follows = source.kind === "catalog" && followingGlobal(source.project, source.check, source.global);
   return <>
-    <dt className={labelClassName}>{t("turns.checklist.sourceLabel")}</dt>
-    <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
-      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        {reused && scope
-          ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
-              className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
-          : <span>{sourceWords(item.source, t)}</span>}
-        {registration && <span data-check-registration className="text-soft">{registrationWords(registration, t)}</span>}
+    <dt className={cn("self-start", labelClassName)}>{t("turns.checklist.sourceLabel")}</dt>
+    <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start gap-0.5 text-ink">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        {source.kind === "catalog" ? <>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden={scope ? true : undefined}>{t("turns.checklist.source.registered")}</span>
+            {scope
+              ? <button type="button" data-check-source-btn aria-label={t("turns.checklist.source.catalog", { check: source.check })}
+                  onClick={() => openInboxCheckCatalog(scope.task, {
+                    check: source.check, path: item.path ?? undefined, scope: checkListScopeOf(source.project),
+                  })}
+                  className="relative cursor-pointer rounded-sm font-mono text-working tabular-nums underline underline-offset-2 hover:bg-hover narrow:after:absolute narrow:after:-inset-x-1 narrow:after:-inset-y-3.5 narrow:after:content-['']">{source.check}</button>
+              : <span className="font-mono text-working tabular-nums">{source.check}</span>}
+          </span>
+          {(scope || source.project === null) && <CheckRegistration owner={source.project} current={scope?.project} />}
+        </> : <>
+          <span>{t(`turns.checklist.source.${source.kind}`)}</span>
+          {source.kind !== "none" && <Tag>{t("turns.checklist.taskOnlyBadge")}</Tag>}
+        </>}
       </span>
       {follows && <span className="text-soft">{t("turns.checklist.follows", { check: follows })}</span>}
     </dd>
@@ -534,15 +541,6 @@ export function CheckOrigin({ source }: { source: Item["source"] }) {
     <span aria-hidden className="text-xs text-soft">{t("turns.checklist.taskOnly")}</span>
     <span className="sr-only">{t("turns.checklist.made")}</span>
   </span>;
-}
-
-/** Where a check comes from, in the words a reader knows: a reused check by its number, or made in this task and from what. */
-export function sourceWords(source: Item["source"], t: TFunction<"reader">) {
-  switch (source.kind) {
-    case "catalog": return t("turns.checklist.source.catalog", { check: source.check });
-    case "none": return t("turns.checklist.source.none");
-    default: return t(`turns.checklist.source.${source.kind}`);
-  }
 }
 
 /** One part of an unfolded line: its name, then what it says. */

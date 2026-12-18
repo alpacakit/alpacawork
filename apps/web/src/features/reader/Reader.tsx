@@ -1,8 +1,6 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
@@ -12,7 +10,7 @@ import { ReaderSwipe } from './swipe-answer';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
-import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
+import { backInViewer, closeReaderStep, closeView, isTurnSequenceNavigation, viewerBackStep } from "@/state/history-step";
 import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
@@ -56,6 +54,9 @@ import { ReadingLine } from "@/features/chrome/ProgressLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { tabFromView, tabOwner } from "@/features/inbox/tab-kinds";
+import { useInboxTabEscape } from "@/features/inbox/TaskTabs";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
@@ -87,8 +88,6 @@ export type ReaderInline = {
   pane?: ReaderPane;
   /** True while the item panel renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
-  /** True while a docked item panel stands over the inline details, owning any overlay opened from it. */
-  itemOpen?: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
@@ -129,7 +128,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = readerOpen && !!task;
-  const coveredByCatalog = useCheckCatalog(state => !!state.place);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const stageBody = surfaceShown && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
@@ -186,8 +184,8 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       className={readerBox(mode)}
     >
       <EmptyDeck taskId={task.id} />
-      {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
-      <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
+      {/* Keep the reading layout when a completion card covers it, and expose only the visible surface. */}
+      <div className="contents" inert={completed} aria-hidden={completed || undefined}>
       <PreservedSurface shown={surfaceShown}>
         <ReaderSurface
           task={task}
@@ -214,8 +212,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
       <TaskActions task={task} phone={sheet} />
       </div>
-      {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
-      {!inline?.itemOpen && (tabs || sheet) && <CheckCatalogLayer />}
     </aside>
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
@@ -260,6 +256,12 @@ function ReaderSurface({
   readArea: RefObject<HTMLDivElement | null>;
   content: RefObject<HTMLDivElement | null>;
 }) {
+  const { t } = useTranslation("reader");
+  // Beside Analysis or Automations, the embedded reader owns its tab row.
+  const address = useViewStore(state => tabs && showUrlViewer && !inline ? state.view : null);
+  const item = tabFromView(task.id, pane, address);
+  const catalog = item?.kind === "check-catalog" ? item : null;
+  useInboxTabEscape(!!catalog, closeReaderItem);
   const { detail, assessment, fetching, viewSettled } = detailRead;
   useAnswerCueLifetime(task.id, pane);
   // The reports do not wait for the opened view: a held History is drawn with the row, and what only the view says
@@ -293,7 +295,7 @@ function ReaderSurface({
   // The task's checklist and automation runs stand with its details: the side column beside the middle column, the
   // details tab of a phone's sheet. A reader with its own tabs and neither beside it shows them over History.
   const detailsOverHistory = tabs && !sheet;
-  const inlinePlace = inline?.place ?? null;
+  const inlinePlace = inline?.place ?? (catalog ? catalog.id : null);
   const handlesUrlView = inline?.handlesUrlView ?? false;
   const placing = useRef<string | null>(null);
   const placeKey = `${task.id}/${pane}/${shownPath ?? ""}`;
@@ -338,11 +340,13 @@ function ReaderSurface({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        className={cn("reader-content min-h-0 flex-1 px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3",
+          catalog ? "flex flex-col overflow-hidden" : "overflow-auto")}>
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane}
+            item={catalog ? { label: t("checkCatalog.title"), icon: "settings", close: closeReaderItem } : undefined} />}
           <ReaderPanelSlot />{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
@@ -374,13 +378,22 @@ function ReaderSurface({
             onStart={syncHeaderScrolled}
           />
         </PreservedSurface>
-        <SheetScrollRoom />
+        {catalog
+          ? <div className="-mx-4 flex min-h-0 flex-1 flex-col narrow:-mx-3">
+              <CheckCatalog task={task} owner={tabOwner(task.id, catalog)} view={catalog} />
+            </div>
+          : <SheetScrollRoom />}
       </div>
       {/* After the column, so it finds the column on the first layout pass. */}
       {inlinePlace && inline?.foldFlow && <InlineReadingPosition content={content} place={`${task.id}/inline/${inlinePlace}`} placing={placing} rebaseHeader={rebaseHeader} foldFlow={inline.foldFlow} />}
       {showUrlViewer && !handlesUrlView && !deskOwnsView && <UrlViewer task={task} renderProse={renderProse} onFollow={follow} />}
     </div>
   </div>;
+}
+
+function closeReaderItem() {
+  if (viewerBackStep()) backInViewer();
+  else closeView();
 }
 
 /**

@@ -76,12 +76,11 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
-    "back": "Back",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
     "noMatch": "No checks match these keywords.",
-    "open": "Find shared checks",
+    "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
     "search": "Filter by keyword",
     "sources": "Source tasks",
@@ -95,9 +94,8 @@
     "scopeProject": "Project",
     "registration": "Registration scope",
     "noFilterMatch": "No checks match these filters.",
-    "scopeCurrent": "This project · {{project}}",
-    "scopeParent": "Parent project · {{project}}",
-    "scopeAncestor": "Ancestor project · {{project}}"
+    "scopeParent": "{{project}} (parent)",
+    "scopeAncestor": "{{project}} (ancestor)"
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -546,7 +544,7 @@
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
-      "follows": "Follows global check {{check}}",
+      "follows": "Follows global {{check}}",
       "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
@@ -566,13 +564,14 @@
       "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
-        "catalog": "{{check}} in the list of checks",
+        "catalog": "Registered check {{check}}",
         "instruction": "Your instructions",
         "migration": "Earlier done conditions",
         "none": "Created for this task",
-        "policy": "The project policy"
+        "policy": "Project policy",
+        "registered": "Registered check"
       },
-      "sourceLabel": "Source",
+      "sourceLabel": "Origin",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -645,7 +644,8 @@
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
       },
-      "taskOnly": "Task only"
+      "taskOnly": "Task only",
+      "taskOnlyBadge": "Task only"
     },
     "close": "Close",
     "columns": {

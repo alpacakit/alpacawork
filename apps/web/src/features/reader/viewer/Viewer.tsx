@@ -191,11 +191,9 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
 }
 
 /** A bottom-up sheet whose moving frame is clipped at the composer's reserved space. */
-export function DockedViewerSheet({ children, overlay, onDismiss, labelledBy }: {
+export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   /** Content kept while the sheet slides away. */
   children: ReactNode;
-  /** Drawn inside the sheet only while it is open, never kept with the closing content. */
-  overlay?: ReactNode;
   onDismiss: () => void; labelledBy: string;
 }) {
   const active = children != null;
@@ -250,7 +248,6 @@ export function DockedViewerSheet({ children, overlay, onDismiss, labelledBy }: 
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
           role="dialog" aria-labelledby={labelledBy}>
           {children ?? retained}
-          {active ? overlay : null}
         </section>
       </div>
     </div>, document.body,

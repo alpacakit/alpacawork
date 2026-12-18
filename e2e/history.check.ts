@@ -475,17 +475,16 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   const file = report.getByRole('link', { name: 'Reference text' });
   if (!await file.isVisible()) await report.locator('button[aria-expanded]').click();
   await file.click();
-  const center = page.locator('[data-inbox-center-pane]');
-  const scroll = center.locator('[data-inbox-file-scroll]');
+  const scroll = page.locator('[data-inbox-file-scroll]');
   await expect(scroll).toContainText('Reference line 179');
-  await scroll.evaluate(element => { element.scrollTop = 550; });
+  await scroll.hover();
+  await page.mouse.wheel(0, 550);
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
 
-  const checks = page.locator('[data-inbox-right-panel] [data-inbox-widget="checklist"]');
-  await checks.locator('[data-widget-more]').last().click();
-  const check = checks.getByRole('button', { name: /The long comment keeps its place/ });
-  await check.click();
+  // History lists this check even while the file stands in the neighbouring tab.
+  await page.getByRole('button', { name: /The long comment keeps its place/ }).click();
   await expect(scroll).toHaveCount(0);
-  const stage = center.locator('[data-check-stage="T111/C13"]');
+  const stage = page.locator('[data-check-stage="T111/C13"]');
   await expect(stage).toBeVisible();
   await stage.locator('[data-check-history-toggle]').click();
   const older = stage.locator('[data-check-history-row="1"]');
@@ -494,10 +493,12 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(stage.locator('[data-past-verdict-banner]')).toBeVisible();
   await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
   await page.goBack();
+  await expect(stage.locator('[data-past-verdict-banner]')).toHaveCount(0);
+  await page.goBack();
   await expect(scroll).toBeVisible();
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
   await page.goForward();
-  await expect(center.getByRole('tab', { name: 'The long comment keeps its place', selected: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'The long comment keeps its place', selected: true })).toBeVisible();
   await expect(stage).toBeVisible();
 
   await page.setViewportSize({ width: 1000, height: 900 });
@@ -509,8 +510,8 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   const direct = new URL(page.url());
   direct.searchParams.set('view', 'checklist:T111');
   await page.goto(direct.href);
-  await expect(center.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
-  await expect(center.locator('[data-check-stage="T111/C1"]')).toBeVisible();
+  await expect(page.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
+  await expect(page.locator('[data-check-stage="T111/C1"]')).toBeVisible();
 
   // The check catalog is opened from the History checklist bar in a window beside another face.
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -522,17 +523,16 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await settleMotion(page, drawer);
   const catalogButton = drawer.locator('[data-check-source-btn]');
   await catalogButton.click();
-  const catalog = sideWindow.locator('[data-check-catalog]');
+  const catalog = page.locator('[data-check-catalog]');
+  const catalogTab = page.getByRole('tab', { name: 'List of checks', selected: true });
+  await expect(catalogTab).toBeVisible();
   await expect(catalog).toBeVisible();
-  const sideColumn = page.locator('[data-inbox-col]', { has: sideWindow });
-  await expectMatchingGround(catalog, sideColumn);
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expectMatchingGround(catalog, sideColumn);
   const catalogCheck = catalog.locator('[data-check="K2"]');
+  await expect(catalogCheck.locator('[data-check-detail]')).toBeVisible();
   await expectWrapped(catalogCheck);
   await page.keyboard.press('Escape');
-  await expect(catalog).toHaveCount(0);
-  await expect(catalogButton).toBeFocused();
+  await expect(catalog).toBeHidden();
+  await expect(catalogButton).toBeVisible();
   await catalogButton.click();
   await expect(catalog).toBeVisible();
   const source = catalogCheck.getByRole('button', { name: 'T112' });
@@ -541,9 +541,13 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(catalog).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
-  await expect(catalog).toHaveCount(0);
+  await expect(catalogTab).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(catalog).toBeHidden();
+  const checklist = sideWindow.locator('[data-checklist-toggle]');
+  await expect(checklist).toHaveAttribute('aria-expanded', 'true');
+  await checklist.click();
   await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
-  await expect(sideWindow.locator('[data-checklist-toggle]')).toBeVisible();
 });
 
 checklistPlaceTest.describe('phone task details', () => {
@@ -760,11 +764,6 @@ checklistPlaceTest("a phone checklist tab switches past verdicts, survives reloa
   await expect(reader.locator('[data-check-stage="T111/C1"]')).toBeVisible();
   await expect(reader.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
 });
-
-const ground = (surface: import('@playwright/test').Locator) => surface.evaluate(element => getComputedStyle(element).backgroundColor);
-async function expectMatchingGround(catalog: import('@playwright/test').Locator, frame: import('@playwright/test').Locator) {
-  expect(await ground(catalog)).toBe(await ground(frame));
-}
 
 async function expectWrapped(root: import('@playwright/test').Locator) {
   const blocks = root.locator('p, dd', { hasText: longRoute });

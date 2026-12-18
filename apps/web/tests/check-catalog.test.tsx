@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const folder = (under: string) => ({ projects: [], splitSuggested: false,
@@ -14,13 +14,13 @@ vi.mock("@/data/checks", () => ({
     how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 } } : undefined }),
 }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
+import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
+import { tabFromView } from "@/features/inbox/tab-kinds";
 import { TaskChecklist } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
-import { closeCheckCatalog, useCheckCatalog } from "@/state/check-catalog";
 
-afterEach(() => { cleanup(); closeCheckCatalog(false); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); useViewStore.setState({ view: null }); });
 const words = ((key: string) => key) as never;
 
 test("the task's checklist opens the list of checks from its heading, and at a check from an item taken from it", async () => {
@@ -40,24 +40,27 @@ test("the task's checklist opens the list of checks from its heading, and at a c
   });
   expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
   catalogButton.click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1" });
+  expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({ kind: "check-catalog" });
+  useViewStore.setState({ view: "checklist:T9" });
   await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
   (container.querySelector("li li button") as HTMLButtonElement).click();
   const link = await waitFor(() => {
-    const found = [...container.querySelectorAll("button")].find(each => each.textContent === "turns.checklist.source.catalog");
-    if (!found) throw new Error(container.innerHTML);
-    return found;
+    const found = container.querySelector<HTMLButtonElement>("[data-check-source-btn]");
+    expect(found).not.toBeNull();
+    return found!;
   });
+  expect(link.textContent).toBe("K7");
   link.click();
-  expect(useCheckCatalog.getState().place).toEqual({ task: "T9", project: "P1", check: "K7", path: "Screens/Phone" });
+  expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({
+    kind: "check-catalog", check: "K7", path: "Screens/Phone", scope: "project",
+  });
 });
 
-test("the list opens at a check with the folders on its way, and Escape is the task again", async () => {
-  act(() => useCheckCatalog.setState({ place: { task: "T9", project: "P1", check: "K7", path: "Screens/Phone" } }));
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogLayer /></QueryClientProvider>);
+test("the list opens at a check with the folders on its way", async () => {
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens/Phone" }} />
+  </QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");
   expect(container.querySelector('[data-check="K5"] [data-check-detail]')).toBeNull();
-  fireEvent.keyDown(document, { key: "Escape" });
-  expect(useCheckCatalog.getState().place).toBeNull();
 });
