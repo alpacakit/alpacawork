@@ -675,6 +675,12 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
     if (this.hasAttribute("data-scroller")) scrollTop = value;
   });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? this.querySelector("[data-list]")!.children.length * 30 : 0;
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? 90 : 0;
+  });
   // The viewport's top is 100px down; when a row goes, layout clamps the scroller back a row, as a browser does.
   layout.mockImplementation(function (this: Element) {
     const rect = (top: number, height: number) =>
@@ -710,4 +716,13 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   explicit.rerender(<Scrolled rows={["a", "b", "c", "d"]} tick={1} />);
   expect(moves).toEqual([]);
   explicit.unmount();
+  // A script scrolls to the top as the last row goes: the scroller is not at its end, so nothing was clamped off.
+  scrollTop = 90;
+  at(6000);
+  const toTop = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(7000);
+  scrollTop = 0;
+  toTop.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
+  expect(moves).toEqual([]);
+  toTop.unmount();
 });
