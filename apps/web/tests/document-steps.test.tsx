@@ -102,14 +102,18 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     })).find(view => view.task.id === "T2")!;
     const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
     const checklist = (text: string, project: string): TaskChecklistView => ({ summary, senders: {}, groups: [{ path: null, summary, items: [{
-      id: "C1", text, pass: "Pass", how: "self", path: null, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
-      source: { kind: "catalog", check: "K7", project, revision: 1, catalogRevision: 1 },
+      id: "C1", text, pass: "Pass", how: "self", path: "Screens", version: 1, generation: 1, status: "unchecked", ngs: 0, events: [],
+      source: { kind: "catalog", check: project === "P200" ? "K7" : "K1", project, revision: 1, catalogRevision: 1 },
     }] }] });
     const seedCheck = (task: string, text: string, project: string) => {
       queryClient.setQueryData(resources.history(root, task).queryKey, { pages: [{ events: [], nextBefore: null, live: null, checklist: "1:" }], pageParams: [null] });
       queryClient.setQueryData(turnResources.checklist(root, task, "1:").queryKey, { of: "1:", checklist: checklist(text, project) });
     };
     const listedProjects: string[] = [];
+    let releaseCheck!: () => void;
+    const checkRead = new Promise<void>(resolve => { releaseCheck = resolve; });
+    const check = { id: "K7", path: "Screens", project: "P200", text: "Old check", when: "When" };
+    const requestedChecks: Array<{ project: string | null; check: string | null }> = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
       const url = new URL(typeof input === "string" ? input : input instanceof Request ? input.url : String(input), location.origin);
       if (url.pathname.endsWith("/task/view")) {
@@ -119,7 +123,15 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
       if (url.pathname.endsWith("checklist/list")) {
         const project = url.searchParams.get("project")!;
         listedProjects.push(project);
-        return Response.json({ projects: [], folders: [{ path: "Screens", when: "When", project, count: 1 }], checks: [], splitSuggested: false });
+        const inFolder = url.searchParams.get("under") === check.path;
+        const checks = project === check.project && inFolder ? [check] : [];
+        const folders = project === check.project && !inFolder ? [{ path: check.path, when: check.when, project, count: 1 }] : [];
+        return Response.json({ projects: [], folders, checks, splitSuggested: false });
+      }
+      if (url.pathname.endsWith("/checklist/get")) {
+        requestedChecks.push({ project: url.searchParams.get("project"), check: url.searchParams.get("check") });
+        await checkRead;
+        return Response.json({ check: { ...check, pass: "Pass", how: "self", sourceTasks: ["T2"], revision: 1, catalogRevision: 1 } });
       }
       if (url.pathname.endsWith("deliverable/get")) {
         const task = url.searchParams.get("task")!;
@@ -165,7 +177,13 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     });
     expect(document.querySelector("[data-check-registration]")?.textContent).toBe("Other");
     fireEvent.click(sourceBtn);
-    await waitFor(() => expect(listedProjects.at(-1)).toBe("P200"));
+    await waitFor(() => {
+      expect(listedProjects.at(-1)).toBe("P200");
+      expect(requestedChecks).toContainEqual({ project: "P200", check: "K7" });
+      expect(catalog()?.querySelector('[data-check="K7"]')).not.toBeNull();
+    });
+    await act(async () => { releaseCheck(); });
+    await waitFor(() => expect(catalog()?.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
     expect(document.querySelector(activeCatalog)).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
     expect(document.querySelector('[data-phone-panel-tabs] [data-inbox-tab="checklist"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");

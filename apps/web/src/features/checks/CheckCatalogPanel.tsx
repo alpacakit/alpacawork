@@ -12,6 +12,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useCatalogCheck, useCheckFolder, type CheckScopeFilter } from "@/data/checks";
+import { ApiError } from "@/data/client";
 import { CHECK_LINE, CHECK_WELL, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
@@ -48,11 +49,22 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   // The list searches once the typing rests; until the new matches are read, the last ones stay (useCheckFolder).
   const [text, setText] = useState("");
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
-  const [openChecks, setOpenChecks] = useState(() => new Set(view.check ? [view.check] : []));
-  const [focusCheck, setFocusCheck] = useState<string | null>(view.check ?? null);
+  const [openChecks, setOpenChecks] = useState<Set<string>>(() => new Set());
+  const [focus, setFocus] = useState<"pending" | { id: string } | null>(view.check ? "pending" : null);
+  const target = useCatalogCheck(projectId, view.check ?? "", focus === "pending");
+  const failure = useReadFailure(target);
+  const destination = target.data?.replacement ?? target.data?.check;
+  // Apply the destination once without remounting the list or moving focus after the user starts browsing.
+  if (focus === "pending" && destination) {
+    setOpenFolders(current => new Set([...current, ...pathTree(destination.path)]));
+    setOpenChecks(current => new Set([...current, destination.id]));
+    setFocus({ id: destination.id });
+  }
+  const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
+  const focusCheck = focus && focus !== "pending" ? focus.id : null;
   const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
-  const clearFocus = useCallback(() => setFocusCheck(null), []);
+  const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
     if (next.has(path)) next.delete(path); else next.add(path);
@@ -64,9 +76,12 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
     return next;
   }), []);
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
-  return <section aria-label={t("checkCatalog.title")} data-check-catalog onFocusCapture={clearFocus}
+  return <section aria-label={t("checkCatalog.title")} data-check-catalog
     className="flex min-h-0 flex-1 flex-col">
-    <div data-check-catalog-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
+    {focus === "pending" && failure.failed && <div className="px-4 pt-3 narrow:px-3">
+      <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
+    </div>}
+    <div data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
       <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>

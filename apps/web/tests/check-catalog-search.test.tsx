@@ -128,17 +128,20 @@ test("switching scope drops the previous scope's rows and folders before reading
 });
 
 test("switching scope keeps focus on the scope choice when the opened check appears again", async () => {
+  const check = { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" };
   vi.spyOn(api, "request").mockImplementation(url => {
-    const params = new URL(String(url), "http://x").searchParams;
-    if (!params.get("under")) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
+    const request = new URL(String(url), "http://x");
+    if (request.pathname.endsWith("/checklist/get")) return Promise.resolve({
+      check: { ...check, pass: "The screen fits", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 },
+    }) as never;
+    if (!request.searchParams.get("under")) return Promise.resolve({ projects: [], splitSuggested: false, checks: [],
       folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] }) as never;
-    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [
-      { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
+    return Promise.resolve({ projects: [], splitSuggested: false, folders: [], checks: [check] }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
   const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
   const row = await once(() => container.querySelector<HTMLElement>('[data-check="K7"] button'));
-  expect(document.activeElement).toBe(row);
+  await waitFor(() => expect(document.activeElement).toBe(row));
   const project = container.querySelector<HTMLButtonElement>('[data-seg="project"]')!;
   project.focus();
   fireEvent.click(project);

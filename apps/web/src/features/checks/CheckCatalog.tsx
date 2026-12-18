@@ -1,8 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useCatalogCheck } from "@/data/checks";
-import { ApiError } from "@/data/client";
 import type { Task } from "@/data/types";
 import { useReferenceTask } from "@/data/queries";
 import { checkCatalogAddress, type CheckCatalogView } from "@/domain/viewer-target";
@@ -19,21 +17,15 @@ export function CheckCatalog({ task, owner, view }: { task: Pick<Task, "id" | "p
   const { t } = useTranslation("reader");
   const reference = useReferenceTask(owner, owner !== task.id);
   const source = owner === task.id ? task : reference.task;
-  const target = useCatalogCheck(source?.projectId ?? task.projectId, view.check ?? "", !!source && !!view.check);
-  const listed = target.data?.replacement ?? target.data?.check;
-  // A deleted check can still link into the catalog at its recorded folder.
-  const missing = target.error instanceof ApiError && target.error.code === "not_found";
-  if (source && (!view.check || listed || missing)) {
+  if (source) {
     const destination = checkCatalogAddress(owner, { check: view.check, path: view.path });
-    return <CatalogPanel key={destination} project={source.projectId}
-      view={listed ? { ...view, check: listed.id, path: listed.path } : view}
+    return <CatalogPanel key={destination} project={source.projectId} view={view}
       onScopeChange={scope => navigate(() => {
         useViewStore.getState().setView(checkCatalogAddress(owner, { ...view, scope }));
       }, { bound: true, write: "over" })} />;
   }
-  const error = source ? target.error : reference.error;
   return <div className="p-4">
-    {error ? <ReadFailure what={t("checkCatalog.unread")} error={error} retry={source ? () => target.refetch() : reference.retry} />
+    {reference.error ? <ReadFailure what={t("checkCatalog.unread")} error={reference.error} retry={reference.retry} />
       : <RegionSkeleton shape="text" />}
   </div>;
 }
