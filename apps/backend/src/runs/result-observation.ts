@@ -74,7 +74,9 @@ export function publishCompletion(journal: EventJournal, end: EndObservation): v
  * exits; a settle calls it for a lost manager's Run once the agent's process group is gone.
  */
 export function readEnd(ended: { outcome: Outcome;
-  observed: AdapterObservation; exit: AgentExit | null; measured: boolean; interrupted?: boolean }): EndObservation {
+  observed: AdapterObservation; exit: AgentExit | null; measured: boolean;
+  /** Whether alpacawork stopped the agent while it was running (a stop, timeout or command limit), not post-exit cleanup. */
+  interrupted?: boolean }): EndObservation {
   let { outcome } = ended;
   const observed = ended.observed.outcome;
   let finalResult: FinalResult = absentResult(observed);

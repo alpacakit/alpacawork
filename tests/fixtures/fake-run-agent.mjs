@@ -40,7 +40,11 @@ if (branch) {
   }
   const format = arg('--format'), session = arg('--session') ?? arg('--session-id') ?? arg('--resume') ?? (args.includes('resume') ? args.at(-1) : undefined) ?? plan.session ?? `fake-${process.pid}`;
   const result = arg('--result') ?? arg('-o');
-  if (plan.group) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'child', '--leader', String(leader), '--stubborn', plan.stubborn ? 'yes' : 'no'], { stdio: 'ignore' });
+  // Primary-only controls keep a fallback on the original prompt from repeating this agent's process setup.
+  const processGroup = plan.claudeGroup ? format === 'claude' : plan.group;
+  const detached = plan.claudeDetached ? format === 'claude' : plan.detached;
+  if (processGroup) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'child', '--leader', String(leader), '--stubborn', plan.stubborn ? 'yes' : 'no'], { stdio: 'ignore' });
+  if (detached) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'detached'], { detached: true, stdio: 'ignore' }).unref();
   save({ ready: true, env: process.env, prompt, cwd: process.cwd() });
   const emit = value => {
     const bytes = Buffer.from(JSON.stringify(value) + '\n');
@@ -73,17 +77,25 @@ if (branch) {
   }
   for (const event of plan.beforeResult ?? []) emit({ session_id: session, ...event });
   if (format !== 'claude' && format !== 'codex') emit({ type: 'input.taken', id: instruction.id });
-  if (plan.gate) while (!existsSync(plan.gate)) await delay(20);
+  const gate = plan.claudeGate ? format === 'claude' && plan.claudeGate : plan.gate;
+  if (gate) while (!existsSync(gate)) await delay(20);
   if (plan.receiveJoined) lines.close();
-  if (plan.sessionLimit && format === 'claude') {
+  const limit = plan.weeklyLimit
+    ? { text: "You've hit your weekly limit · resets Jan 1, 9am (Asia/Tokyo)", rateLimitType: 'seven_day' }
+    : plan.sessionLimit
+      ? { text: "You've hit your 5-hour limit · resets Jan 1, 9am (Asia/Tokyo)", rateLimitType: 'five_hour' }
+      : null;
+  if (limit && format === 'claude') {
+    if (plan.activity && !plan.unfinishedTool) emit({ type: 'user', timestamp: new Date().toISOString(), message: { content: [
+      { type: 'tool_result', tool_use_id: 'fake-tool', content: 'private' }] } });
     await new Promise(resolve => process.stdout.write(JSON.stringify({
-      type: 'result', is_error: true, result: "You've hit your 5-hour limit · resets Jan 1, 9am (Asia/Tokyo)", session_id: session,
-      api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: 'five_hour', resetsAt: 4_102_444_800 } },
+      type: 'result', is_error: true, result: limit.text, session_id: session,
+      api_error: 'usage_limit_reached', api_error_params: { rate_limit_info: { rateLimitType: limit.rateLimitType, resetsAt: 4_102_444_800 } },
     }) + '\n', resolve));
     process.exit(1);
   }
   if (plan.fallbackGate && format === 'codex') while (!existsSync(plan.fallbackGate)) await delay(20);
-  if (plan.group) await new Promise(() => { setInterval(() => {}, 1000); });
+  if (processGroup) await new Promise(() => { setInterval(() => {}, 1000); });
   if (plan.busy) { process.stderr.write(`thread ${session} already has an active writer (code -32600)\n`); process.exit(1); }
   if (plan.exit) { process.stderr.write('fake failure\n'); process.exit(plan.exit); }
   // Images the agent read: one event per image, as long Runs record them before their final event.
