@@ -31,6 +31,8 @@ const entrySchema = z.object({
   formDraft: z.object({ key: z.string(), revision: z.string() }).strict().optional(),
   reader: directReaderSchema.optional(),
   failure: problemErrorSchema.extend({ code: z.string() }).optional(),
+  /** The person closed what was said about this refusal: it is not said again, after a reload either. */
+  seen: z.literal(true).optional(),
   attempt: z.string(),
   at: z.string(),
 }).strict();
@@ -256,6 +258,12 @@ export function confirmWriteIntent(key: string): boolean {
 export function conflictWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];
   return !!held && held.status === "unconfirmed" && replace(key, { ...held, status: "conflict" });
+}
+/** The person closed the notice of this refusal (or opened its words again from it). */
+export function seeWriteRefusal(key: string, operationId: string): boolean {
+  const held = useWriteIntentStore.getState().entries[key];
+  return !!held && held.operationId === operationId && (held.status === "refused" || held.status === "conflict") && !held.seen
+    && replace(key, { ...held, seen: true });
 }
 function resetWriteIntent(key: string): boolean {
   const held = useWriteIntentStore.getState().entries[key];

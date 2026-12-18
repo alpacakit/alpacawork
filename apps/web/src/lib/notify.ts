@@ -46,6 +46,8 @@ export type ToastOptions = {
   kept?: boolean;
   /** The time its owner's way back has left, drawn as its line: from `at` to `until` (epoch ms). */
   line?: ToastLine;
+  /** The person closed it (× or Escape): its owner need not say it again. */
+  closed?: () => void;
 };
 type ToastLine = { at: number; until: number };
 export type Toast = {
@@ -54,7 +56,7 @@ export type Toast = {
    * Stays until hidden, replaced or ended (its kind says so, or its owner keeps it); otherwise it goes once its life
    * has run.
    */
-  stays: boolean; kept: boolean; line?: ToastLine; ongoing: boolean; at: Document;
+  stays: boolean; kept: boolean; line?: ToastLine; ongoing: boolean; at: Document; closed?: () => void;
   /**
    * `order`: where it stands, kept when it is replaced. `came`: when what it says came, new with each new event in its
    * slot, kept only while its owner republishes the same ongoing event.
@@ -199,7 +201,7 @@ function show(kind: ToastKind, text: ReactNode, options: ToastOptions = {}) {
   const was = state.toasts.find(toast => toast.id === id);
   const came = was?.ongoing && ongoing ? was.came : ++order;
   const kept = !!options.kept, line = options.line;
-  const toast: Toast = { id, kind, text, detail: options.detail, action: options.action, stays: kept || staysOf(kind), kept, line,
+  const toast: Toast = { id, kind, text, detail: options.detail, action: options.action, stays: kept || staysOf(kind), kept, line, closed: options.closed,
     ongoing, at: surfaceOf(options.from), order: was?.order ?? came, came };
   const life = lifeOf(toast, 0);
   clocks.set(id, { life, left: life, since: null });
@@ -268,6 +270,7 @@ export const notify = {
     if (!toast) return;
     if (toast.ongoing) useToasts.setState({ hidden: new Set([...state.hidden, id]) });
     remove([id]);
+    toast.closed?.();
   },
   /**
    * The characters a toast's words are drawn in (components/ui/toaster), each time they change: what goes by itself

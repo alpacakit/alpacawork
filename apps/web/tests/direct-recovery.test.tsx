@@ -70,19 +70,26 @@ test.each(['pending', 'unconfirmed'] as const)('reload checks a saved %s only af
   hook.unmount();
 });
 
-test('a refusal saved before a reload is not said again on load or on a later re-observation', () => {
+test('a refusal stands across a reload until the person closes it, and once closed it is not said again', () => {
   const report = intentKey('/fixture', 'task/report', 'T1');
-  const refused = { ...unknown, status: 'conflict' as const, operationId: 'refused-report',
-    failure: { code: 'conflict', message: 'Conflicted with another change', retry: 'reread' as const },
-    reader: { taskId: 'T1', title: 'Report task', turn: 'turn', phase: 'report', answer: 'done' as const, recovery: 'done' as const } };
+  const refused: WriteIntent = { ...unknown, status: 'conflict', operationId: 'refused-report',
+    failure: { code: 'conflict', message: 'Conflicted with another change', retry: 'reread' },
+    reader: { taskId: 'T1', title: 'Report task', turn: 'turn', phase: 'report', answer: 'done', recovery: 'done' } };
+  const reload = () => {
+    useWriteIntentStore.setState(readWriteIntents());
+    return renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
+  };
   sessionStorage.setItem('alpacawork-write-intents-v5', JSON.stringify({ version: 1, entries: { [report]: refused } }));
-  useWriteIntentStore.setState(readWriteIntents());
-  const hook = renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
-  expect(shown('reader-operation:refused-report')).toBeUndefined();
+  let hook = reload();
+  expect(shown('reader-operation:refused-report')).toMatchObject({ kind: 'error', action: { label: i18n.t('reader:recovery.latest') } });
+  hook.unmount(); hook = reload();
+  expect(shown('reader-operation:refused-report')).toMatchObject({ kind: 'error' });
+  act(() => notify.hide('reader-operation:refused-report'));
+  hook.unmount(); hook = reload();
   act(() => useCheckedHere.setState({ other: 1 }, true));
   expect(shown('reader-operation:refused-report')).toBeUndefined();
   // The words stay for writing again.
-  expect(useWriteIntentStore.getState().entries[report]).toEqual(refused);
+  expect(useWriteIntentStore.getState().entries[report]).toEqual({ ...refused, seen: true });
   hook.unmount();
   act(() => useCheckedHere.setState({}, true));
 });

@@ -13,7 +13,7 @@ import { personalSettings } from '@alpacawork/contract';
 import { ApiError, errorText, retryOf } from '@/data/client';
 import { useViewStore } from '@/state/view-store';
 import type { Departure } from './next-question';
-import { writeCheckFailure, intentKeyParts, useCheckedHere, useWriteIntentStore, reloadedWrites, writeIntentFailure, type WriteIntent } from '@/data/write-intent';
+import { writeCheckFailure, intentKeyParts, useCheckedHere, useWriteIntentStore, reloadedWrites, writeIntentFailure, seeWriteRefusal, type WriteIntent } from '@/data/write-intent';
 import type { Task } from '@/data/types';
 
 type Notice = { id: string; visible: boolean; confirmation?: ReactNode };
@@ -86,13 +86,13 @@ function checkRecovery(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer,
 export const withNextStep = (reason: string, next: string) => i18n.t('problem.withNext', {
   reason: /[.!?\u3002\uff01\uff1f]$/.test(reason) ? reason : `${reason}${i18n.t('problem.sentenceEnd')}`, next });
 
-export function readerFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, error: unknown, check: () => void, operationId: string, reopen?: () => boolean, displayReason?: string) {
+export function readerFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, error: unknown, check: () => void, operationId: string, reopen?: () => boolean, displayReason?: string, seen?: () => void) {
   recordFailure(error, `reader ${answer}`);
   const retry = retryOf(error), reason = displayReason ?? errorText(error), next = i18n.t(`problem.retry.${retry}`);
   // The notice's own button opens the latest state (reread) or checks the result (check): it is not said again in words.
   const own = error instanceof ApiError && error.code === 'restore_changed' || retry === 'reread' || retry === 'check';
   const detail = reason === next || own ? reason || next : withNextStep(reason, next);
-  return showReaderFailure(task, answer, retryOf(error) === 'check' ? 'unknown' : 'refused', check, operationId, detail, undefined, reopen);
+  return showReaderFailure(task, answer, retryOf(error) === 'check' ? 'unknown' : 'refused', check, operationId, detail, undefined, reopen, seen);
 }
 
 export function readerSubmissionEnded(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, end: 'cancelled' | 'closed', operationId: string, reopen?: () => boolean) {
@@ -110,14 +110,15 @@ export function readerUnproven(task: Pick<Task, 'id' | 'title'>, answer: Recover
   return true;
 }
 
-function showReaderFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, kind: 'unknown' | 'refused', check: () => void, operationId: string, detail: string, message?: ReactNode, reopen?: () => boolean) {
+/** `seen`: the person has dealt with a refusal (closed it, or opened its words again), so its owner stops saying it. */
+function showReaderFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, kind: 'unknown' | 'refused', check: () => void, operationId: string, detail: string, message?: ReactNode, reopen?: () => boolean, seen?: () => void) {
   const notice = latestOperation.get(task.id);
   if (notice?.id !== operationId) return false;
   notice.visible = true;
   notice.confirmation = undefined;
   const unknown = kind === 'unknown';
   notify.error(message ?? recoveryMessage(task, answer, kind), {
-    id: noticeId(operationId), ongoing: unknown, detail,
+    id: noticeId(operationId), ongoing: unknown, detail, closed: unknown ? undefined : seen,
     // A definite refusal is the terminal result; only an unknown result can be republished while it is pending.
     action: {
       label: i18n.t(unknown ? 'reader:recovery.check' : 'reader:recovery.latest'),
@@ -128,9 +129,10 @@ function showReaderFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAns
           useViewStore.getState().openTask(task.id, { reader: true });
           if (!restored) {
             // Keep the same recovery entrance and original payload until the person makes room in the input.
-            showReaderFailure(task, answer, kind, check, operationId, i18n.t('ui:coordinatorCard.takeBackHint'), message, reopen);
+            showReaderFailure(task, answer, kind, check, operationId, i18n.t('ui:coordinatorCard.takeBackHint'), message, reopen, seen);
             return;
           }
+          seen?.();
           clearRecovery(task.id, operationId);
           // Opening consumes this entrance; a new admission registers its own recovery.
           if (latestOperation.get(task.id)?.id === operationId) latestOperation.delete(task.id);
@@ -205,9 +207,6 @@ export function useDirectWriteRecovery() {
         // Storage availability changes the check offered by an unknown record, not any settled result.
         if (entry === before?.entries[key] && (entry.status !== 'unconfirmed' || state.unavailable === before?.unavailable)) continue;
         if (intentKeyParts(key).root !== root) continue;
-        // A refusal is said once, as it arrives. Its record stays only for the words to write again (retainedInput),
-        // so seeing it again (a reload, a remount, a re-observation without a previous state) says nothing.
-        if (!before && (entry.status === 'refused' || entry.status === 'conflict')) continue;
         if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(`write-intent:${entry.operationId}`); if (entry.reader) notify.suspend(noticeId(entry.operationId)); continue; }
         if (entry.status === 'cancelled') {
           notify.dismiss(`write-intent:${entry.operationId}`);
@@ -217,6 +216,9 @@ export function useDirectWriteRecovery() {
         if (entry.reader) {
           const reader = entry.reader, operationId = entry.operationId;
           const task = { id: reader.taskId, title: reader.title };
+          // A refusal stands until the person closes it or opens its words again, as any failure does, across a reload
+          // too: the card has gone, and this notice is the only place that says the report did not land.
+          if (entry.seen) continue;
           ownRecovery(task.id, operationId);
           if (entry.status === 'unconfirmed' && useCheckedHere.getState()[key]) { notify.suspend(noticeId(operationId)); continue; }
           const failure = writeCheckFailure(root, operationId);
@@ -234,7 +236,7 @@ export function useDirectWriteRecovery() {
               useViewStore.getState().openTask(task.id, { reader: true });
               openInput({ form: 'report', taskId: task.id, answerCard: null });
               return true;
-            });
+            }, undefined, () => seeWriteRefusal(key, operationId));
           }
           continue;
         }
@@ -244,6 +246,7 @@ export function useDirectWriteRecovery() {
           if (useCheckedHere.getState()[key]) { notify.suspend(id); continue; }
           const failure = entry.failure;
           if (!failure || failure.retry === 'check') { notify.dismiss(id); continue; }
+          if (before?.entries[key] === entry || !before) continue;
           notify.failure(writeIntentFailure(entry)!, {
             id, about: `saved ${recovery.label}`,
             ...(failure.issues?.length ? { detail: [recoverySubject(recovery), ...failure.issues.map(issueText)].join(' ') } : {}),
