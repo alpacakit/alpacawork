@@ -3,6 +3,7 @@ import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/re
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { useInboxStore } from "../src/features/inbox/state";
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
@@ -57,7 +58,9 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><TooltipProvider>
+    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+  </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   await waitFor(() => expect(row("D0")).not.toBeNull());
   const reply = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"]`)!;
@@ -501,6 +504,44 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
 });
 
+test("History turn badges show the shared list hint on hover and keyboard focus", async () => {
+  const { row } = await twoTurns();
+  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+  const tooltip = () => document.querySelector("[data-inbox-tooltip]");
+  const hint = i18n.t("turns.navigation.openHint", { ns: "reader" });
+  expect(trigger.getAttribute("title")).toBe(hint);
+
+  fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+  expect(trigger.getAttribute("title")).toBe("");
+  await waitFor(() => expect(tooltip()?.textContent).toBe(hint));
+  expect(trigger.getAttribute("aria-describedby")).toBe(tooltip()?.id);
+  fireEvent.wheel(trigger);
+  expect(tooltip()).toBeNull();
+  fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+  expect(trigger.getAttribute("title")).toBe(hint);
+
+  const root = document.documentElement;
+  const input = root.getAttribute("data-input");
+  onTestFinished(() => {
+    if (input === null) root.removeAttribute("data-input");
+    else root.setAttribute("data-input", input);
+  });
+  root.dataset.input = "keyboard";
+  act(() => trigger.focus());
+  expect(tooltip()?.textContent).toBe(hint);
+  fireEvent.keyDown(trigger, { key: "Escape" });
+  expect(tooltip()).toBeNull();
+  act(() => { trigger.blur(); trigger.focus(); });
+  expect(tooltip()?.textContent).toBe(hint);
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(trigger, { detail: 0 });
+  expect(within(document.body).getByRole("menu")).not.toBeNull();
+  expect(trigger.hasAttribute("title")).toBe(false);
+  const other = row("E1").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+  expect(other.hasAttribute("title")).toBe(false);
+  expect(tooltip()).toBeNull();
+});
+
 test("History turn navigation uses the card heading and lands on a waiting report without opening its checks", async () => {
   const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
   const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
@@ -518,34 +559,15 @@ test("History turn navigation uses the card heading and lands on a waiting repor
   expect(trigger.parentElement?.closest("button")).toBeNull();
   const scrollReport = vi.spyOn(scroll, "scrollReport");
 
-  fireEvent.pointerOver(trigger, { pointerType: "touch" });
-  expect(document.querySelector('[role="tooltip"]')).toBeNull();
-  fireEvent.pointerOut(trigger);
-  fireEvent.pointerOver(trigger, { pointerType: "mouse" });
-  const tip = await waitFor(() => {
-    const tooltip = document.querySelector('[role="tooltip"]');
-    expect(tooltip?.textContent).toContain(row("E0").querySelector("[data-row-words]")?.textContent);
-    return tooltip!;
-  });
-  expect(trigger.getAttribute("aria-describedby")).toBe(tip.id);
-  fireEvent.wheel(trigger);
-  expect(document.querySelector('[role="tooltip"]')).toBeNull();
-  const matches = trigger.matches.bind(trigger);
-  vi.spyOn(trigger, "matches").mockImplementation(selector => selector === ":focus-visible" || matches(selector));
-  act(() => trigger.focus());
-  expect(document.querySelector('[role="tooltip"]')).not.toBeNull();
-
   fireEvent.click(trigger);
   const menu = within(document.body).getByRole("menu");
   const options = within(menu).getAllByRole("menuitem");
   expect(options.map(option => option.getAttribute("data-history-turn-choice"))).toEqual(["2", "1"]);
   expect(options[1]?.getAttribute("aria-current")).toBe("location");
   await waitFor(() => expect(document.activeElement).toBe(options[1]));
-  expect(document.querySelector('[role="tooltip"]')).toBeNull();
   expect(head.getAttribute("aria-expanded")).toBe("false");
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   await waitFor(() => expect(document.activeElement).toBe(trigger));
-  expect(document.querySelector('[role="tooltip"]')).toBeNull();
   fireEvent.click(trigger);
   expect(within(document.body).getByRole("menu")).not.toBeNull();
   fireEvent.pointerDown(trigger);
@@ -556,7 +578,28 @@ test("History turn navigation uses the card heading and lands on a waiting repor
   await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
   expect(head.getAttribute("aria-expanded")).toBe("true");
   expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector('[role="tooltip"]')).toBeNull();
+});
+
+test("a drag off an open turn badge leaves its next keyboard activation available", async () => {
+  const { row } = await twoTurns();
+  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+  const menu = () => within(document.body).queryByRole("menu");
+
+  fireEvent.click(trigger);
+  const current = within(menu()!).getByRole("menuitem", { current: "location" });
+  await waitFor(() => expect(document.activeElement).toBe(current));
+  fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
+  act(() => trigger.focus());
+  fireEvent.pointerOut(trigger, { pointerType: "mouse", relatedTarget: document.body });
+  fireEvent.pointerUp(document.body, { pointerType: "mouse" });
+  fireEvent.click(document.body);
+  await waitFor(() => expect(menu()).toBeNull());
+  expect(document.activeElement).toBe(trigger);
+
+  // jsdom does not synthesize the button click from a key press.
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(trigger, { detail: 0 });
+  expect(menu()).not.toBeNull();
 });
 
 test("history question rows keep the same surface open and closed and use cool slate hues", async () => {
