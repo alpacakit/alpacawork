@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { ControlStore, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
-import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
+import { RunStore, unclosedSent, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '../apps/backend/test-dist/control/task-store.js';
@@ -539,11 +539,16 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.throws(() => db.prepare('UPDATE requests SET loan_ended_at=NULL WHERE id=?').run(grant), /ends once/);
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
+  // The lender lists it as sent, found from the ended loans and not by walking every wait cycle of its seat.
+  const plans: string[] = [], prepare = db.prepare.bind(db);
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (sql.includes('FROM loan_handbacks h')) plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all('[]').map(row => String(row.detail)).join(' '));
+    return prepare(sql);
+  });
+  assert.deepEqual(unclosedSent(db, '', [lender.id]).get(lender.id), [use]);
+  assert.ok(plans.length > 0 && plans.every(plan => !plan.includes('wait_cycles_task')), plans.join('\n'));
+  t.mock.restoreAll();
   close(lender);
-  // A lender's handbacks are found from its ended loans, not from every Request its seat sent.
-  const plan = db.prepare('EXPLAIN QUERY PLAN SELECT request_id FROM loan_handbacks WHERE lender_task_id=?').all(lender.id)
-    .map(row => String(row.detail)).join(' ');
-  assert.match(plan, /SEARCH loan USING INDEX requests_ended_loans\b/);
 });
 
 test('a notice goes where the log that caused it says, once; a placement\'s Request closes once', t => {
