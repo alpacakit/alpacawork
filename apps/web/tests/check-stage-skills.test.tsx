@@ -294,6 +294,26 @@ test("the check stage reads the timeline again when the confirming Run ends", as
   expect(read.timeline).toHaveBeenCalledTimes(2);
 });
 
+test("the check stage reads the timeline again when the confirming Run leaves the people index", async () => {
+  useConnection.setState({ offline: false });
+  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
+  read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));
+  read.history.mockResolvedValue(history());
+  read.people.mockReturnValue({ runs: new Map([["R1", { id: "R1", state: "running", endedAt: null }]]) });
+  const client = new QueryClient();
+  const { container, rerender } = renderStage(undefined, item(), client);
+  const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
+  const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
+  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("作業中"));
+
+  read.people.mockReturnValue({ runs: new Map([["R2", { id: "R2", state: "running", endedAt: null }]]) });
+  rerender(<QueryClientProvider client={client}>
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={item()} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
+  expect(detailValue(details, "トークン").textContent).toBe("1.2M");
+});
+
 test("the check stage says when the confirming Run's timeline could not be read and offers retry", async () => {
   read.timeline.mockRejectedValueOnce(new Error("unavailable"));
   read.history.mockResolvedValue(history());
