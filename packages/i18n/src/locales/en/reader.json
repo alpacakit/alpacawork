@@ -334,11 +334,20 @@
     "waitedTip": "What waits for this task"
   },
   "overview": {
-    "contextHelp": "Each time a request is sent to this task's owner AI, this content is included as it stands when the request is accepted. Members (helper AIs) and subtasks receive it when they start new work, with subtasks getting it as the parent task's context. The top task's “User instructions” are sent to the AIs of every task under it.",
-    "projectContextHelp": "“Project summary” and “Project policy” are passed to the AIs (owners and members) of every task in this project and the projects under it, with the current content each time an AI starts.",
     "contextHelpLabel": "How context is used",
+    "contextHelpOthersBody": "Passed when starting new work. Subtasks receive it as the parent task's context.",
+    "contextHelpOthersTitle": "Members (helper AIs) and subtasks",
+    "contextHelpOwnerBody": "Included with its current content each time a request is sent.",
+    "contextHelpOwnerTitle": "This task's owner AI",
+    "contextHelpUserNote": "The top task's “User instructions” are passed to the AIs of every task under it.",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",
+    "projectContextHelpWhatBody": "“Project summary” and “Project policy”",
+    "projectContextHelpWhatTitle": "What is passed",
+    "projectContextHelpWhenBody": "Each time an AI starts, with the current content.",
+    "projectContextHelpWhenTitle": "When",
+    "projectContextHelpWhoBody": "AIs (owners and members) of every task in this project and the projects under it",
+    "projectContextHelpWhoTitle": "Who receives it",
     "updatedAt": "Updated {{time}}"
   },
   "reader": {

@@ -59,8 +59,49 @@ function TaskDates({ task }: { task: Task }) {
     {created && <time data-task-created dateTime={task.createdAt!}>{t("overview.createdAt", { time: created })}</time>}
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
-    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }}>
-      <p className="m-0">{t(task.kind === "project" ? "overview.projectContextHelp" : "overview.contextHelp")}</p>
+    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-72">
+      <ContextHelpBody isProject={task.kind === "project"} />
     </HelpTip>
   </p>;
+}
+
+/**
+ * Structured explanation of when the context is passed to AIs, laid out as a short bullet list so each recipient or
+ * rule can be scanned without reading a block of prose.
+ */
+function ContextHelpBody({ isProject }: { isProject: boolean }) {
+  const { t } = useTranslation("reader");
+  if (isProject) {
+    return <>
+      <p className="m-0 mb-2 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+      <ul className="m-0 grid list-disc gap-2 ps-3.5">
+        <li>
+          <span className="block font-medium">{t("overview.projectContextHelpWhatTitle")}</span>
+          <span className="mt-0.5 block">{t("overview.projectContextHelpWhatBody")}</span>
+        </li>
+        <li>
+          <span className="block font-medium">{t("overview.projectContextHelpWhoTitle")}</span>
+          <span className="mt-0.5 block">{t("overview.projectContextHelpWhoBody")}</span>
+        </li>
+        <li>
+          <span className="block font-medium">{t("overview.projectContextHelpWhenTitle")}</span>
+          <span className="mt-0.5 block">{t("overview.projectContextHelpWhenBody")}</span>
+        </li>
+      </ul>
+    </>;
+  }
+  return <>
+    <p className="m-0 mb-2 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <ul className="m-0 grid list-disc gap-2 ps-3.5">
+      <li>
+        <span className="block font-medium">{t("overview.contextHelpOwnerTitle")}</span>
+        <span className="mt-0.5 block">{t("overview.contextHelpOwnerBody")}</span>
+      </li>
+      <li>
+        <span className="block font-medium">{t("overview.contextHelpOthersTitle")}</span>
+        <span className="mt-0.5 block">{t("overview.contextHelpOthersBody")}</span>
+      </li>
+    </ul>
+    <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>
+  </>;
 }

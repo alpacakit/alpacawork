@@ -315,11 +315,20 @@
     "waitedTip": "在等待此任务的任务"
   },
   "overview": {
-    "contextHelp": "每次向此任务的负责人 AI 发送请求时，都会把接受请求时的这些内容一并传给它。成员（协助的 AI）和子任务的 AI 会在开始新工作时收到这些内容，子任务会将其作为父任务的内容收到。顶层任务的“用户指示”会传给其下所有任务的 AI。",
-    "projectContextHelp": "“项目简介”和“项目准则”会用于此项目及下级项目中的所有任务，每当负责人或成员 AI 开始工作时，都会以当时的内容传给它。",
     "contextHelpLabel": "上下文的使用方式",
+    "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
+    "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
+    "contextHelpOwnerBody": "每次发送请求时，都会一并传入当时的内容。",
+    "contextHelpOwnerTitle": "此任务的负责人 AI",
+    "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",
+    "projectContextHelpWhatBody": "“项目简介”与“项目准则”",
+    "projectContextHelpWhatTitle": "传入内容",
+    "projectContextHelpWhenBody": "每当 AI 开始工作时，都会传入当时的内容。",
+    "projectContextHelpWhenTitle": "传入时机",
+    "projectContextHelpWhoBody": "此项目及下级项目中所有任务的 AI（负责人与成员）",
+    "projectContextHelpWhoTitle": "接收对象",
     "updatedAt": "更新于 {{time}}"
   },
   "reader": {
