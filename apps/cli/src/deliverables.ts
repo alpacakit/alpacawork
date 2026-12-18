@@ -15,7 +15,7 @@ const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, mess
 const slash = (path: string) => normalize(path).split(sep).join('/');
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-type GithubPullRequest = { canonical: string; number: string };
+type GithubPullRequest = { canonical: string; number: string; repository: string };
 /** A GitHub pull request URL, including links copied from its files, commits or query/hash views. */
 function githubPullRequest(value: string): GithubPullRequest | null {
   try {
@@ -25,7 +25,8 @@ function githubPullRequest(value: string): GithubPullRequest | null {
     const match = /^\/([^/\s]+)\/([^/\s]+)\/pull\/([1-9]\d*)(?:\/.*)?$/.exec(url.pathname);
     if (!match) return null;
     const owner = match[1]!, repo = match[2]!, number = match[3]!;
-    return { canonical: `https://github.com/${owner}/${repo}/pull/${number}`, number };
+    return { canonical: `https://github.com/${owner}/${repo}/pull/${number}`, number,
+      repository: repo.replace(/[^A-Za-z0-9._-]/g, '-') };
   } catch { return null; }
 }
 
@@ -88,13 +89,13 @@ function pullRequestCommits(url: string, cwd: string, deadline: number): Promise
 }
 
 /** The pull request's three-dot diff (base...head, as GitHub's Files changed) from the CLI's repository. */
-async function pullRequestDiff(url: string, cwd: string, deadline: number): Promise<{ text: string; number: string } | { reason: string }> {
+async function pullRequestDiff(url: string, cwd: string, deadline: number): Promise<{ text: string; path: string } | { reason: string }> {
   const pull = githubPullRequest(url);
   if (!pull) return { reason: 'not a GitHub pull request URL' };
   const commits = await pullRequestCommits(pull.canonical, cwd, deadline);
   if ('reason' in commits) return commits;
   const captured = await captureCommitDiff(cwd, { command: url, base: commits.base, head: commits.head, mergeBase: true, url }, deadline);
-  return 'reason' in captured ? captured : { ...captured, number: pull.number };
+  return 'reason' in captured ? captured : { ...captured, path: `${pull.repository}-pull-${pull.number}.diff` };
 }
 
 function reference(kind: 'commit' | 'url' | 'pr', value: string) {
@@ -125,8 +126,12 @@ function annotation(value: string, evidence: boolean) {
   } }) };
 }
 
+export type BasePart = { label: string; role: 'whole' | 'change'; path: string | null };
+export type ReadBaseParts = (id: string, version?: number) => Promise<readonly BasePart[]>;
+
 /** Expand local paths before the shared command schema validates the JSON metadata. */
-export async function prepareParts(command: string, options: Record<string, unknown>, input: Record<string, unknown>) {
+export async function prepareParts(command: string, options: Record<string, unknown>, input: Record<string, unknown>,
+  readBaseParts?: ReadBaseParts) {
   const files: Uint8Array[] = [], diffs: DiffSummary[] = [];
   const add = command === 'deliverable/add';
   if (!add && command !== 'task/checklist/ok' && command !== 'task/checklist/ng') return { files, diffs };
@@ -170,28 +175,14 @@ export async function prepareParts(command: string, options: Record<string, unkn
       }
     }
   }
+  const pullRequests: { part: ReturnType<typeof reference>; index: number }[] = [];
   if (add) {
-    const deadline = Date.now() + REPORT_DIFF_SECONDS * 1000;
     for (const kind of ['commit', 'pr', 'url'] as const) {
       for (const value of values(kind)) {
         const part = reference(kind, value);
-        if (kind !== 'pr') { parts.push(part); continue; }
-        const captured = await pullRequestDiff(part.ref, process.cwd(), deadline);
-        if ('reason' in captured) {
-          parts.push(part);
-          diffs.push({ command: part.ref, attached: false, reason: captured.reason });
-          continue;
-        }
-        const path = `pull-${captured.number}.diff`;
-        if (parts.some(existing => existing.path === path)) {
-          parts.push(part);
-          diffs.push({ command: part.ref, attached: false, reason: `the captured diff path ${path} is already used by another part` });
-          continue;
-        }
-        parts.push({ kind: 'file', role: 'whole', label: part.label, path });
-        files.push(Buffer.from(captured.text));
-        const rows = parseReportDiff(captured.text)!.files;
-        diffs.push({ command: part.ref, path, ...summarizeDiffFiles(rows), omitted: rows.filter(file => !file.kept).length });
+        const index = parts.length;
+        parts.push(part);
+        if (kind === 'pr') pullRequests.push({ part, index });
       }
     }
   }
@@ -203,6 +194,42 @@ export async function prepareParts(command: string, options: Record<string, unkn
     while (labels.has(label)) label = base + '-' + number++;
     part.label = label;
     labels.add(label);
+  }
+  if (pullRequests.length) {
+    const deadline = Date.now() + REPORT_DIFF_SECONDS * 1000;
+    const takenPaths = new Set(parts.flatMap(part => typeof part.path === 'string' ? [part.path] : []));
+    const incomingLabels = new Set(parts.map(part => part.label));
+    const dropped = new Set(Array.isArray(input.drop) ? input.drop.map(String) : []);
+    const id = typeof input.id === 'string' ? input.id : undefined;
+    const basedOn = typeof input.basedOn === 'string' ? input.basedOn : undefined;
+    const version = basedOn === undefined ? undefined : /^D[1-9]\d*@([1-9]\d*)$/.exec(basedOn)?.[1];
+    let carried: Promise<void> | undefined;
+    const carryBasePaths = () => carried ??= (async () => {
+      if (!id || !readBaseParts) return;
+      const baseParts = await readBaseParts(id, version === undefined ? undefined : Number(version));
+      for (const basePart of baseParts) {
+        if (basePart.role !== 'whole' || typeof basePart.path !== 'string') continue;
+        if (dropped.has(basePart.label) || incomingLabels.has(basePart.label)) continue;
+        takenPaths.add(basePart.path);
+      }
+    })();
+    for (const { part, index } of pullRequests) {
+      const captured = await pullRequestDiff(part.ref, process.cwd(), deadline);
+      if ('reason' in captured) {
+        diffs.push({ command: part.ref, attached: false, reason: captured.reason });
+        continue;
+      }
+      await carryBasePaths();
+      if (takenPaths.has(captured.path)) {
+        diffs.push({ command: part.ref, attached: false, reason: `the captured diff path ${captured.path} is already used by another part` });
+        continue;
+      }
+      takenPaths.add(captured.path);
+      parts[index] = { kind: 'file', role: 'whole', label: part.label, path: captured.path };
+      files.push(Buffer.from(captured.text));
+      const rows = parseReportDiff(captured.text)!.files;
+      diffs.push({ command: part.ref, path: captured.path, ...summarizeDiffFiles(rows), omitted: rows.filter(file => !file.kept).length });
+    }
   }
   if (parts.length) input[add ? 'parts' : 'evidence'] = parts;
   return { files, diffs };
