@@ -24,7 +24,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const metric = (name: string) => t(`overview.metric.${name}`);
   const rate = (value: number | null) => value === null ? "—" : numberText(value);
   const model = (row: typeof view.initialModels[number]["identity"]) =>
-    row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("unknown");
+    row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng = (criteria: "firstNg" | "regressed" | "repeated") =>
     detailDrill({ source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
   return <div className="space-y-4 pb-5" data-analysis-detail="check">
@@ -44,6 +44,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       ].join(" · ")} />
     </div>
     <div className="grid gap-x-4 sm:grid-cols-2">
+      <Figure label={metric("repeated")} value={count(check.repeated)} open={check.repeated ? () => ng("repeated") : undefined} />
       {convergence.map(key => <Figure key={key} label={metric(key)} value={count(view.convergence[key])} />)}
     </div>
     <Seg label={metric("model")} value={modelView} onChange={setModelView}

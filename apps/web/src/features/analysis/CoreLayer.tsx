@@ -1,5 +1,7 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
+import { AnalysisDisclosure } from "./AnalysisDisclosure";
+import type { AnalysisDetailProps } from "./DetailFigures";
 import type { ChangesView, CoreTasksView } from "./contract";
 import { useChangeMarks } from "./changes";
 import { duration, format, shareDelta, percent } from "./format";
@@ -10,8 +12,8 @@ import { WorkBand } from "./WorkBand";
 
 const amount = (kind: "hours" | "tokens", value: number | null) => value === null ? "—" : kind === "hours" ? duration(value) : format(kind, value);
 
-export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed, current, open }: {
-  view: CoreTasksView; changes?: ChangesView; changesFailed: boolean; current: boolean; open: OpenMetric;
+export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed, current, open, details }: {
+  view: CoreTasksView; changes?: ChangesView; changesFailed: boolean; current: boolean; open: OpenMetric; details: AnalysisDetailProps;
 }) {
   const { t } = useTranslation("analysis");
   const { counts: { value, previous }, daily, head } = view;
@@ -36,7 +38,7 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
         note={<Figure label={metric("accepted")} value={accepted} open={value.accepted ? choose() : undefined} />}
         compare={rateDays(value.withoutCorrectionRate.value, previous?.withoutCorrectionRate.value ?? null)} />
       <Lead name={metric("withoutChoiceOrCorrection")} value={<Value kind="percent" value={value.withoutChoiceOrCorrectionRate.value} big
-        onOpen={value.withoutChoiceOrCorrection ? choose("withoutChoiceOrCorrection") : undefined} />}
+        onOpen={value.withoutChoiceOrCorrectionRate.numerator ? choose("withoutChoiceOrCorrection") : undefined} />}
         note={<Figure label={metric("withoutQuestionsOneSubmission")} value={format("tasks", value.withoutQuestionsOneSubmission)}
           open={value.withoutQuestionsOneSubmission ? choose("withoutQuestionsOneSubmission") : undefined} />}
         compare={rateDays(value.withoutChoiceOrCorrectionRate.value, previous?.withoutChoiceOrCorrectionRate.value ?? null)} />
@@ -73,8 +75,7 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
         series("aiMs", colors.first, value.time.aiMs.total, point => point.time.aiMs.total),
         series("thisTaskWaitMs", colors.later, value.time.thisTaskWaitMs.total, point => point.time.thisTaskWaitMs.total),
       ]}
-      headline={<Figure label={metric("thisTaskWaitMs")} value={amount("hours", value.time.thisTaskWaitMs.perTask)}
-        open={value.time.thisTaskWaitMs.total ? choose("thisTaskWaitMs") : undefined} />}
+      headline={<Figure label={metric("thisTaskWaitMs")} value={amount("hours", value.time.thisTaskWaitMs.perTask)} />}
       info={<>
         <Figure label={metric("awayWaitMs")} value={duration(value.time.awayWaitMs)} />
         <Figure label={metric("otherTasksWaitMs")} value={duration(value.time.otherTasksWaitMs)} />
@@ -83,5 +84,6 @@ export const CoreLayer = memo(function CoreLayer({ view, changes, changesFailed,
         { name: `${metric("aiMs")} · ${rollingName}`, values: daily.map(point => point.rolling7.aiMsPerTask.value), format: duration },
         { name: `${metric("thisTaskWaitMs")} · ${rollingName}`, values: daily.map(point => point.rolling7.thisTaskWaitMsPerTask.value), format: duration, color: "var(--color-answered)" },
       ]} />
+    <AnalysisDisclosure name="taskHistory" {...details} />
   </>;
 });

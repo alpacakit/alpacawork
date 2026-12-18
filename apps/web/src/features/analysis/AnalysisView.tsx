@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
@@ -8,6 +8,7 @@ import type { ReaderMode } from "@/features/reader/Reader";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { later as scheduleLater } from "@/lib/later";
 import { useViewStore } from "@/state/view-store";
+import type { AnalysisDetailProps } from "./DetailFigures";
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { CoreLayer } from "./CoreLayer";
 import { OperationsLayer } from "./OperationsLayer";
@@ -52,6 +53,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
     const state = useViewStore.getState();
     if (state.analysis) state.showAnalysis({ span: state.analysis.span, list, card: null });
   }, []);
+  const details = useMemo<AnalysisDetailProps>(() => ({ project, span, openList }), [project, span, openList]);
   const openCheck = useCallback((check: string) => {
     const state = useViewStore.getState();
     if (state.analysis) state.showAnalysis({ span: state.analysis.span, list: null, card: null, check });
@@ -77,10 +79,10 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
         <section ref={core.ref} data-analysis-section="core">
           <ReadPart set={set} skeleton={<OverviewSkeleton core />}>
             {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes.data} changesFailed={core.changes.isError}
-              current={set.current} open={open} />}
+              current={set.current} open={open} details={details} />}
           </ReadPart>
         </section>
-        <LowerLayers project={project} span={span} root={lowerRoot} open={open} openList={openList} openCheck={openCheck} />
+        <LowerLayers details={details} root={lowerRoot} open={open} openCheck={openCheck} />
       </div>
     </ListScroll>
     <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
@@ -102,9 +104,10 @@ function OverviewSkeleton({ core = false }: { core?: boolean }) {
   return <RegionSkeleton shape={core ? "analysisOverview" : "analysisSection"} waitFrom={began} />;
 }
 
-const LowerLayers = memo(function LowerLayers({ project, span, root, open, openList, openCheck }: {
-  project: string | null; span: Span; root: HTMLElement | null; open: OpenMetric; openList: OpenList; openCheck: (id: string) => void;
+const LowerLayers = memo(function LowerLayers({ details, root, open, openCheck }: {
+  details: AnalysisDetailProps; root: HTMLElement | null; open: OpenMetric; openCheck: (id: string) => void;
 }) {
+  const { project, span } = details;
   const [order, setOrder] = useState<CheckOrder>("firstNg");
   const [axis, setAxis] = useState<DimensionBy>("model");
   const rework = useReworkLayer(project, span, root);
@@ -124,7 +127,7 @@ const LowerLayers = memo(function LowerLayers({ project, span, root, open, openL
         {([data, activity]) => {
           const pages = (data as { pages: ProcessTasksView[] }).pages;
           return <ProcessLayer view={pages[0]!} rows={pages.flatMap(page => page.checks.rows)} order={order} setOrder={setOrder}
-            activity={activity as TurnsActivityView} openCheck={openCheck} open={open} hasMore={!!process.process.hasNextPage}
+            activity={activity as TurnsActivityView} details={details} openCheck={openCheck} open={open} hasMore={!!process.process.hasNextPage}
             pending={process.process.isFetchingNextPage} more={() => void process.process.fetchNextPage()} />;
         }}
       </ReadPart>
@@ -134,7 +137,7 @@ const LowerLayers = memo(function LowerLayers({ project, span, root, open, openL
         {([operations, waiting, data]) => {
           const pages = (data as { pages: UsageDimensionsView[] }).pages;
           return <OperationsLayer operations={operations as UsageOperationsView} waiting={waiting as WaitingTasksView}
-            dimensions={{ by: pages[0]!.by, rows: pages.flatMap(page => page.rows) }} setAxis={setAxis} open={open} openList={openList}
+            dimensions={{ by: pages[0]!.by, rows: pages.flatMap(page => page.rows) }} setAxis={setAxis} open={open} details={details}
             hasMore={!!ops.dimensions.hasNextPage} pending={ops.dimensions.isFetchingNextPage} more={() => void ops.dimensions.fetchNextPage()} />;
         }}
       </ReadPart>

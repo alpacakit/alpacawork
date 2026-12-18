@@ -62,9 +62,10 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
 const reworkPayload = (period: string) => ({
   head: headOf(period),
   sendBacks: { accepted: 1, all: sendBackCost, multiple: sendBackCost, multipleTokenShare: fraction, multipleAiShare: fraction,
-    afterAcceptance: 0, buckets: { oneSubmission: sendBackCost, multipleSubmissions: sendBackCost, once: sendBackCost,
+    afterAcceptance: 0, frequency: { zero: sendBackCost, one: sendBackCost, multiple: sendBackCost },
+    buckets: { oneSubmission: sendBackCost, multipleSubmissions: sendBackCost, once: sendBackCost,
       twice: sendBackCost, threeOrMore: sendBackCost, noSubmission: sendBackCost, noResubmission: sendBackCost } },
-  decisions: { user: decisionCounts, ai: decisionCounts },
+  decisions: { user: decisionCounts },
   questions: { closed: 0, open: 0, corrected: { questions: 0, tasks: 0, direct: 0, relayed: 0, unknownSource: 0, accept: 0, choose: 0 },
     normal: 0, replaced: { questions: 0, tasks: 0 }, withdrawn: 0,
     response: { count: 0, medianMs: null, within30Minutes: 0, within30MinutesMedianMs: null } },
@@ -203,6 +204,7 @@ function observeLayer(element: Element, prefetch: boolean, isIntersecting: boole
   });
 }
 const nearLayer = (element: Element) => observeLayer(element, true, true);
+const farLayer = (element: Element) => observeLayer(element, true, false);
 const showLayer = (element: Element) => observeLayer(element, false, true);
 const hideLayer = (element: Element) => observeLayer(element, false, false);
 
@@ -322,6 +324,18 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   act(() => { view.getByRole("button", { name: "More comparisons" }).click(); });
   await waitFor(() => expect(view.queryByRole("button", { name: "More comparisons" })).toBeNull());
   expect(stub.asks.filter(ask => ask.view === "check").map(ask => ask.url.searchParams.get("cursor"))).toEqual([null, "more-comparisons"]);
+
+  for (const name of ["rework", "process", "operations"]) {
+    hideLayer(layer(name));
+    farLayer(layer(name));
+  }
+  const switched = () => stub.asks.filter(({ url }) => url.searchParams.get("period") === "28d")
+    .map(ask => `${ask.path.split("/").at(-1)}:${ask.view ?? ""}`).sort();
+  view.rerender(surface(data, { span: { period: "28d" } }));
+  await waitFor(() => expect(output(view, "core-period")).toBe("2026-11-21"));
+  expect(switched()).toEqual(["changes:", "tasks:core"]);
+  nearLayer(layer("rework"));
+  await waitFor(() => expect(switched()).toEqual(["changes:", "tasks:core", "tasks:rework"]));
 });
 
 test("a revision refetches only visible layers; an off-screen loaded layer refetches when it returns to view", async () => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { analysisWaitAges, analysisWaitKinds, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
+import { analysisJudgmentValues, analysisWaitAges, analysisWaitKinds, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask } from "@alpacawork/contract/analysis";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
@@ -13,6 +13,7 @@ import type { ListPlace, ListSet, ListValue } from "./place";
 type ListCondition = Omit<ListPlace, "days">;
 
 const waitColors = { review: "bg-turn", answer: "bg-answered" } as const;
+const judgmentColors = { answers: "bg-answered", accepts: "bg-done", sendBacks: "bg-reworked", stops: "bg-stopped-part" } as const;
 const ageColors = { under1Day: "bg-wait-age-1", from1To3Days: "bg-wait-age-2", from3To7Days: "bg-wait-age-3", atLeast7Days: "bg-wait-age-4" } as const;
 
 const listCondition = (set: ListSet, value: ListValue | null): ListCondition => ({ set, value, group: null, member: null });
@@ -48,12 +49,11 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
   const time = accepted.time;
   const userWait = analysisUserWaitMs(time);
   const totalTime = analysisTimeMs(time);
-  const submitsPer = perAcceptedTask(accepted.submits, now.accepted);
-  const questionsPer = perAcceptedTask(accepted.questions, now.accepted);
+  const base = points.map(point => point.counts.accepted);
   const countUnit = (kind: "times" | "questions") => t("unit.countWords") === "no" ? ""
     : t(kind === "times" ? "unit.times_other" : "unit.questions_other", { count: 2 });
   const perTask = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), countUnit(kind));
-  const open = (set: ListSet, value: ListValue | null) => () => openList(listCondition(set, value));
+  const open = (set: ListSet, value: ListValue | null, period = head.period) => () => openList({ ...listCondition(set, value), days: period });
   const finishedSeries: DetailSeries[] = [
     { label: t("outcome.passed"), color: "bg-done", total: now.passed,
       values: points.map(point => point.counts.passed), list: listCondition("passed", "lead") },
@@ -62,63 +62,62 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     { label: t("outcome.stopped"), color: "bg-stopped-part", total: now.stopped,
       values: points.map(point => point.counts.stopped), list: listCondition("stopped", null) },
   ];
+  const judgmentSeries = analysisJudgmentValues.map(key => ({
+    label: t(`judgments.${key}`), color: judgmentColors[key], total: view.judgments.value[key],
+    values: points.map(point => point.judgments[key]), list: listCondition("judged", key),
+  }));
+  const timeSeries: DetailSeries[] = [
+    { label: t("time.you"), color: "bg-turn", total: userWait, values: points.map(point => analysisUserWaitMs(point.accepted.time)),
+      list: listCondition("accepted", "you") },
+    { label: t("time.ai"), color: "bg-working", total: time.ai, values: points.map(point => point.accepted.time.ai),
+      list: listCondition("accepted", "ai") },
+    { label: t("time.other"), color: "bg-rest", total: time.other, values: points.map(point => point.accepted.time.other),
+      list: listCondition("accepted", "other") },
+  ];
+  const chart = { head, bucket: dataBucket, bins: points, openList };
+  const record = { from: analysisRecordStart(head), to: head.today };
   return <div className="space-y-5">
     <div>
       <Figure label={t("tasks.finished")} value={format("tasks", now.finished)}
         open={now.finished ? open("finished", null) : undefined} />
       <Compare kind="tasks" value={now.finished} previous={before?.finished ?? null} length={length} />
-      {ever && <p className="text-xs text-soft">{t("lead.ever", { value: format("tasks", ever.counts.finished) })}</p>}
+      {ever && <Figure label={t("period.all")} value={format("tasks", ever.counts.finished)}
+        open={ever.counts.finished ? open("finished", null, record) : undefined} />}
     </div>
-    <DetailTrend title={t("details.finishedTrend")} head={head} bucket={dataBucket} bins={points}
-      series={finishedSeries} kind="tasks" openList={openList} />
+    <DetailTrend {...chart} title={t("details.finishedTrend")} series={finishedSeries} kind="tasks"
+      list={listCondition("finished", null)}
+      lines={[{ name: t("details.correctionFreeRate"), top: 1, base, summary: now.share === null ? "—" : format("percent", now.share),
+        values: points.map(point => perAcceptedTask(point.counts.passed, point.counts.accepted)), format: value => format("percent", value) }]} />
+    <DetailTrend {...chart} title={t("judgments.title")} series={judgmentSeries} kind="times" list={listCondition("judged", null)} />
     <section className="space-y-2">
       <h4 className="font-medium">{t("details.timeTitle")}</h4>
+      <Figure label={t("tasks.accepted")} value={format("tasks", now.accepted)}
+        open={now.accepted ? open("accepted", null) : undefined} />
+      <Figure label={t("time.total")} value={format("hours", totalTime)}
+        open={now.accepted ? open("accepted", "lead") : undefined} />
+      <Compare kind="hours" value={totalTime} previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
+      <DetailTrend {...chart} title={t("details.timeBreakdown")} series={timeSeries} kind="hours" list={listCondition("accepted", "lead")}
+        lines={[{ name: t("details.leadMedian"), base, values: points.map(point => point.accepted.leadMedianMs),
+          summary: accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs) }]} />
       <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-        <div>
-          <Figure label={t("time.total")} value={format("hours", totalTime)}
-            open={now.accepted ? open("accepted", "lead") : undefined} />
-          <Compare kind="hours" value={totalTime}
-            previous={acceptedBefore ? analysisTimeMs(acceptedBefore.time) : null} length={length} />
-        </div>
-        <div>
-          <Figure label={t("line.median")} value={accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs)}
-            open={now.accepted && accepted.leadMedianMs !== null ? open("accepted", "lead") : undefined} />
-          {accepted.leadMedianMs !== null && <Compare kind="hours" value={accepted.leadMedianMs}
-            previous={acceptedBefore?.leadMedianMs ?? null} length={length} />}
-          {ever && ever.accepted.leadMedianMs !== null &&
-            <p className="text-xs text-soft">{t("lead.ever", { value: format("hours", ever.accepted.leadMedianMs) })}</p>}
-        </div>
+        <Figure label={t("time.review")} value={format("hours", time.review)} />
+        <Figure label={t("time.answer")} value={format("hours", time.answer)} />
       </div>
-      <div className="grid gap-x-4 gap-y-1 sm:grid-cols-3">
-        <div>
-          <Figure label={t("time.you")} value={format("hours", userWait)}
-            open={userWait ? open("accepted", "you") : undefined} />
-          <p className="text-xs text-soft">
-            {t("time.review")} {format("hours", time.review)}{t("sep")}{t("time.answer")} {format("hours", time.answer)}
-          </p>
-        </div>
-        <Figure label={t("time.ai")} value={format("hours", time.ai)}
-          open={time.ai ? open("accepted", "ai") : undefined} />
-        <Figure label={t("time.other")} value={format("hours", time.other)}
-          open={time.other ? open("accepted", "other") : undefined} />
-      </div>
+      {ever && ever.accepted.leadMedianMs !== null && <Figure label={t("details.allTimeMedian")}
+        value={format("hours", ever.accepted.leadMedianMs)} open={open("accepted", "lead", record)} />}
     </section>
-    <section className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-      <div>
-        <Figure label={t("until.submits")} value={format("times", accepted.submits)}
-          open={now.accepted ? open("accepted", "submits") : undefined} />
-        <Compare kind="times" value={accepted.submits} previous={acceptedBefore?.submits ?? null} length={length} />
-      </div>
-      <Figure label={t("details.reviewsPerAccepted")} value={perTask(submitsPer, "times")}
-        open={now.accepted ? open("accepted", "submits") : undefined} />
-      <div>
-        <Figure label={t("until.questions")} value={format("questions", accepted.questions)}
-          open={accepted.questions ? open("accepted", "questions") : undefined} />
-        <Compare kind="questions" value={accepted.questions} previous={acceptedBefore?.questions ?? null} length={length} />
-      </div>
-      <Figure label={t("details.questionsPerAccepted")} value={perTask(questionsPer, "questions")}
-        open={accepted.questions ? open("accepted", "questions") : undefined} />
-    </section>
+    {(["submits", "questions"] as const).map(key => {
+      const kind = key === "submits" ? "times" : "questions";
+      const perLabel = key === "submits" ? "details.reviewsPerAccepted" : "details.questionsPerAccepted";
+      return <section key={key}>
+        <DetailTrend {...chart} title={t(`until.${key}`)} kind={kind}
+          series={[{ label: t("details.total"), color: "bg-turn", total: accepted[key],
+            values: points.map(point => point.accepted[key]), list: listCondition("accepted", key) }]}
+          lines={[{ name: t(perLabel), base, values: points.map(point => perAcceptedTask(point.accepted[key], point.counts.accepted)),
+            summary: perTask(perAcceptedTask(accepted[key], now.accepted), kind), format: value => perTask(value, kind) }]} />
+        <Compare kind={kind} value={accepted[key]} previous={acceptedBefore?.[key] ?? null} length={length} />
+      </section>;
+    })}
   </div>;
 }
 
@@ -152,9 +151,9 @@ export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetai
         }));
         return <>
           <DetailTrend title={t("waitingForUser.title")} head={head} bucket={dataBucket} bins={points}
-            series={waitSeries} kind="tasks" openList={openList} />
+            series={waitSeries} kind="tasks" openList={openList} list={listCondition("waitingForUser", null)} />
           <DetailTrend title={t("waitAges.title")} head={head} bucket={dataBucket} bins={points}
-            series={ageSeries} kind="tasks" openList={openList} />
+            series={ageSeries} kind="tasks" openList={openList} proportional />
         </>;
       }}
     </ReadPart>

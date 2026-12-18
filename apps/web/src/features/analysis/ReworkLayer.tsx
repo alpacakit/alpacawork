@@ -29,21 +29,29 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
   const sendBack = (facet: string, tab: DrilldownSelection["tab"] = "tasks") => ({ source: "multipleSendBacks", facet, tab }) as const;
   const question = (facet: string) => ({ source: "questions", facet }) as const;
   const recommendation = (facet: string) => ({ source: "recommendations", facet }) as const;
-  const extra = sendBacks.multiple;
+  const costBuckets = ["one", "multiple"] as const;
   return <><LayerTitle name="rework" />
     <MetricTrend name="sendBacks" head={head} daily={daily} open={open} selection={{ source: "acceptance" }}
       headline={<Figure label={metric("sentBack")} value={`${sendBacks.all.tasks}/${sendBacks.accepted} · ${percent(sendBacks.accepted ? sendBacks.all.tasks / sendBacks.accepted : null)}`}
         open={sendBacks.all.tasks ? () => open({ source: "acceptance", facet: "sentBack" }) : undefined} />}
       series={[
-        { name: metric("zero"), color: colors.good, total: sendBacks.accepted - sendBacks.all.tasks,
+        { name: metric("zero"), color: colors.good, total: sendBacks.frequency.zero.tasks,
           values: daily.map(point => point.accepted - point.sentBackOnce - point.sentBackMultiple), selection: sendBack("zero") },
-        { name: metric("one"), color: colors.choice, total: sendBacks.buckets.once.tasks,
+        { name: metric("one"), color: colors.choice, total: sendBacks.frequency.one.tasks,
           values: daily.map(point => point.sentBackOnce), selection: sendBack("one") },
-        { name: metric("multiple"), color: colors.change, total: extra.tasks,
+        { name: metric("multiple"), color: colors.change, total: sendBacks.frequency.multiple.tasks,
           values: daily.map(point => point.sentBackMultiple), selection: sendBack("multiple") },
       ]}>
-      <Figure label={metric("extraTokens")} value={format("tokens", extra.tokens.total)} />
-      <Figure label={metric("extraTime")} value={duration(extra.aiMs.total)} />
+      {costBuckets.filter(facet => sendBacks.frequency[facet].tasks > 0).map(facet => {
+        const { tokens, aiMs } = sendBacks.frequency[facet];
+        return <div key={facet} className="mt-2 border-t border-rule pt-2">
+          <h4 className="text-sm font-medium">{metric(facet)}</h4>
+          <Figure label={metric("extraTokens")} value={format("tokens", tokens.total)} />
+          <Figure label={metric("perTaskAverage")} value={tokens.perTask === null ? "—" : format("tokens", tokens.perTask)} />
+          <Figure label={metric("extraTime")} value={duration(aiMs.total)} />
+          <Figure label={metric("perTaskAverage")} value={aiMs.perTask === null ? "—" : duration(aiMs.perTask)} />
+        </div>;
+      })}
     </MetricTrend>
     <Row left={<BlockTitle name="decisions" />}>
       <DecisionFigures decisions={view.decisions.user} by="user" open={open} />
@@ -63,11 +71,17 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
           values: daily.map(point => point.questions.open), selection: question("open") },
       ]}
       lines={[
-        { name: metric("matched"), values: daily.map(point => point.rolling7.identified.value), top: 1, format: percent },
-        { name: metric("all"), values: daily.map(point => point.rolling7.all.value), top: 1, format: percent, color: "var(--color-done)" },
+        { name: `${metric("matched")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.identified.value), top: 1, format: percent },
+        { name: `${metric("all")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.all.value), top: 1, format: percent, color: "var(--color-done)" },
       ]}>
       <Figure label={metric("corrected")} value={format("questions", questions.corrected.questions)}
         open={questions.corrected.questions ? () => open(question("corrected")) : undefined} />
+      {questions.corrected.questions > 0 && <div className="ps-3">
+        {(["direct", "relayed", "unknownSource"] as const).map(route => <Figure key={route}
+          label={t(`overview.questionCorrection.${route}`)} value={format("questions", questions.corrected[route])} />)}
+      </div>}
+      <Figure label={metric("quickResponseMedian")} value={questions.response.within30MinutesMedianMs === null ? "—" :
+        `${duration(questions.response.within30MinutesMedianMs)} · ${format("questions", questions.response.within30Minutes)}`} />
       <Figure label={metric("matched")} value={`${percent(recommendations.identified.value)} · ${recommendations.identified.numerator}/${recommendations.identified.denominator}`}
         open={recommendations.identified.numerator ? () => open(recommendation("matched")) : undefined} />
       <Figure label={metric("all")} value={`${percent(recommendations.all.value)} · ${recommendations.all.numerator}/${recommendations.all.denominator}`}

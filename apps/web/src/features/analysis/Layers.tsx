@@ -89,7 +89,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
 function useRowOf(project: string | null, span: Span, list: ListPlace) {
   const group = list.group ?? "model", row = list.group !== null && list.member !== null;
   const used = list.set === "used", days = list.days ?? span;
-  const tasks = useTasksBreakdown(project, days, "day", group, row && !used), usage = useUsageBreakdown(project, days, "day", group, row && used);
+  const tasks = useTasksBreakdown(project, days, "day", group, row && !used), usage = useUsageBreakdown(project, days, null, group, row && used);
   const rows: (Parameters<typeof rowName>[0] & { key: string })[] = (used ? usage : tasks).data?.breakdown.rows ?? [];
   return row ? rows.find(each => each.key === list.member) ?? null : null;
 }

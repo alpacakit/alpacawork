@@ -1,8 +1,10 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { Seg } from "@/components/ui/tabs";
 import { ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES } from "@alpacawork/contract/analysis-place";
+import { totalTokenCounters } from "@alpacawork/contract";
+import { AnalysisDisclosure } from "./AnalysisDisclosure";
+import type { AnalysisDetailProps } from "./DetailFigures";
 import type { ProcessTasksView, TurnsActivityView } from "./contract";
 import { CHECK_ORDERS, type CheckOrder } from "./place";
 import { format, percent } from "./format";
@@ -11,12 +13,12 @@ import { DecisionFigures } from "./ReworkLayer";
 import { Row } from "./rows";
 
 const usageTokens = ({ tokens }: TurnsActivityView["attribution"]["assigned"]) => tokens
-  ? tokens.input + tokens.output + tokens.cacheRead + tokens.cacheWrite : null;
+  ? totalTokenCounters(tokens) : null;
 
-export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, order, setOrder, openCheck, open, hasMore, pending, more }: {
+export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, order, setOrder, openCheck, open, details, hasMore, pending, more }: {
   view: ProcessTasksView; activity: TurnsActivityView; rows: ProcessTasksView["checks"]["rows"];
   order: CheckOrder; setOrder: (order: CheckOrder) => void; openCheck: (id: string) => void; open: OpenMetric;
-  hasMore: boolean; pending: boolean; more: () => void;
+  details: AnalysisDetailProps; hasMore: boolean; pending: boolean; more: () => void;
 }) {
   const { t } = useTranslation("analysis");
   const metric = (name: string) => t(`overview.metric.${name}`);
@@ -27,8 +29,10 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
   return <><LayerTitle name="process" />
     <Row left={<>
       <BlockTitle name="checks" info={<>
+        <Figure label={metric("activeChecks")} value={format("plain", checks.counts.active)} />
+        <Figure label={metric("withSubject")} value={format("times", checks.counts.withSubject)} />
         <Figure label={metric("subjectMissing")} value={format("times", checks.counts.withoutSubject)} />
-        <Figure label={metric("excluded")} value={format("tasks", checks.counts.excluded)} />
+        <Figure label={metric("excluded")} value={format("plain", checks.counts.excluded)} />
       </>} />
       <Figure label={metric("failed")} value={format("times", checks.counts.ng)} open={checks.counts.ng ? () => open(checkNg) : undefined} />
     </>}>
@@ -55,11 +59,10 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
     </>}>
       <div className="grid gap-x-7 gap-y-1 sm:grid-cols-3">
         {ANALYSIS_REVISION_CATEGORIES.map(facet => <Figure key={facet} label={metric(facet)} value={format("tasks", deliverables[facet])}
-          open={facet !== "revisedMultiple" && deliverables[facet] ? () => open({ source: "multipleRevisions", facet, tab: "deliverables" }) : undefined} />)}
+          open={deliverables[facet] ? () => open({ source: "multipleRevisions", facet, tab: "deliverables" }) : undefined} />)}
       </div>
-      {deliverables.revisedMultiple > 0 && <Button variant="outline" className="mt-3"
-        onClick={() => open({ source: "multipleRevisions", tab: "deliverables" })}>{t("overview.multipleRevisions")}</Button>}
     </Row>
+    <AnalysisDisclosure name="pullRequests" {...details} />
     <MetricTrend name="turns" head={activity.head} daily={activity.daily} open={open} selection={{ source: "turnActivity", tab: "turns" }}
       series={ANALYSIS_TURN_LAUNCH_CLASSES.map((facet, at) => ({
         name: metric(facet), color: [colors.stopped, colors.good, colors.choice][at]!,

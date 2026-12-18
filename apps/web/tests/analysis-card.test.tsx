@@ -30,29 +30,31 @@ const usage = { head, counts: { value: usageCounts, previous: null }, ever: null
     { key: "b", label: "opus", model: { name: "opus" }, counts: { ...usageCounts, launches: 1 }, calls: null }] } } as UsageView;
 
 const now = <T,>(data: T) => ({ data, current: true });
+const quality = now({ counts: { value: { withoutCorrectionRate: { numerator: 960, denominator: 1200, value: 0.8 } } } });
 
 test("a card is drawn only from answers for what is asked now: one still standing for another project or other days gives none", () => {
-  expect(cardFacts(now(tasks), { data: tasks, current: false }, now(usage))).toBeUndefined();
-  expect(cardFacts(now(tasks), now(tasks), null)).toBeUndefined();
+  expect(cardFacts(now(tasks), { data: tasks, current: false }, now(usage), quality)).toBeUndefined();
+  expect(cardFacts(now(tasks), now(tasks), null, quality)).toBeUndefined();
+  expect(cardFacts(now(tasks), now(tasks), now(usage), { ...quality, current: false })).toBeUndefined();
   // No record says so at once, without waiting for an answer the card no longer needs (or never asked).
   const none = { ...tasks, head: { ...tasks.head, firstDay: null } };
-  expect(cardFacts(now(none), null, null)).toBeNull();
+  expect(cardFacts(now(none), null, null, null)).toBeNull();
 });
 
 test("a card uses measured totals and the most-used model across efforts", () => {
-  const facts = cardFacts(now(tasks), now(tasks), now(usage))!;
-  expect(facts).toMatchObject({ from: "2026-11-19", to: "2026-11-25", tokens: 1_240_000_000, finished: 1328, share: 0.75, prs: 412,
+  const facts = cardFacts(now(tasks), now(tasks), now(usage), quality)!;
+  expect(facts).toMatchObject({ from: "2026-11-19", to: "2026-11-25", tokens: 1_240_000_000, finished: 1328, share: 0.8, prs: 412,
     model: "claude-opus-5-5-extended" });
   // Monday on top, the newest 13 weeks at most; days after today or before the record are not drawn.
   expect(facts.grass.length).toBeLessThanOrEqual(13);
   const input = cardInput(facts, { ...CARD_DEFAULT, numbers: ["finished", "share", "runMs", "prs"] });
   expect(input.hero).toMatchObject({ label: "トークン", figure: { value: "12.4", unit: "億" } });
-  expect(input.rest.map(entry => `${entry.label} ${entry.figure.value}${entry.figure.unit}`)).toEqual(["終了したタスク 1,328件", "修正なしで完了 75%", "AI の実行時間 147時間"]);
+  expect(input.rest.map(entry => `${entry.label} ${entry.figure.value}${entry.figure.unit}`)).toEqual(["終了したタスク 1,328件", i18n.t("analysis:card.passed") + " 80%", "AI の実行時間 147時間"]);
   expect(cardFileName(facts)).toBe("alpacawork-2026-11-19_2026-11-25.png");
 });
 
-test("at most three ride under the lead; a share under ten accepted can neither lead nor be chosen", () => {
-  const facts = cardFacts(now(tasks), now(tasks), now(usage))!;
+test("at most three ride under the lead; a missing share can neither lead nor be chosen", () => {
+  const facts = cardFacts(now(tasks), now(tasks), now(usage), quality)!;
   const full: CardChoice = { ...CARD_DEFAULT, numbers: ["finished", "share", "model"] };
   expect(canPick(full, facts, "prs")).toBe(false);
   expect(canPick(full, facts, "share")).toBe(true);
@@ -65,7 +67,7 @@ test("at most three ride under the lead; a share under ten accepted can neither 
 });
 
 test("the card holds only what it is given, and a long model name stays inside its column", () => {
-  const facts = cardFacts(now(tasks), now(tasks), now(usage))!;
+  const facts = cardFacts(now(tasks), now(tasks), now(usage), quality)!;
   const width = (words: string, size: number) => words.length * size * 0.6;
   const look: CardLook = { palette: { bg: "#000000", ink: "#ffffff", muted: "#cccccc", line: "#333333", grass: ["#111111", "#222222", "#333333", "#444444", "#555555"] },
     font: "sans-serif", icon: "data:image/png;base64,", measure: width, ink: () => ({ left: 0, ascent: 0, descent: 0 }) };
@@ -83,7 +85,7 @@ test("the card holds only what it is given, and a long model name stays inside i
 });
 
 test("Japanese writes a card's tokens in 万・億, a count rounding up to the next word in it; other languages keep k・M・B", async () => {
-  const facts = cardFacts(now(tasks), now(tasks), now(usage))!;
+  const facts = cardFacts(now(tasks), now(tasks), now(usage), quality)!;
   const tokens = (count: number) => { const each = cardInput({ ...facts, tokens: count }, { ...CARD_DEFAULT, hero: "finished", numbers: ["tokens"] }).rest[0]!.figure; return `${each.value}${each.unit}`; };
   expect([9_876, 9_999.6, 12_345, 99_995_000, 13_812_345_678, 999_950_000_000].map(tokens)).toEqual(["9,876", "1万", "1.23万", "1億", "138億", "1兆"]);
   await i18n.changeLanguage("en");
@@ -104,11 +106,11 @@ test("the card's days are a length and the day the analysis ended on: another le
 });
 
 test("the post begins with the lead number in a sentence of its own, over the card's days or, for the whole record, so far", () => {
-  const facts = cardFacts(now(tasks), now(tasks), now(usage))!;
+  const facts = cardFacts(now(tasks), now(tasks), now(usage), quality)!;
   const post = (hero: CardChoice["hero"], whole = false) => cardPostText(facts, { ...CARD_DEFAULT, hero }, whole);
   expect(post("tokens")).toContain("12.4億トークン");
   expect(post("finished")).toContain("1,328");
-  expect(post("share")).toContain("75%");
+  expect(post("share")).toContain("80%");
   for (const hero of ["tokens", "finished", "share"] as const) {
     expect(post(hero)).toMatch(/7.*#alpacawork$/);
     // The whole record is not said in days.

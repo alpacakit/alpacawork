@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { useHoverCardInteraction, useHoverCardTarget } from "@/components/ui/hover-card";
@@ -63,9 +63,11 @@ export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
 }
 
 export function Figure({ label, value, open }: { label: ReactNode; value: ReactNode; open?: () => void }) {
+  const id = useId();
   return <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 py-0.5 text-sm">
-    <span className="min-w-0 text-muted">{label}</span>
-    {open ? <button type="button" onClick={open} className={cn(OPEN, "min-h-6 font-medium tabular-nums")}>{value}<OpenMark /></button>
+    <span id={id} className="min-w-0 text-muted">{label}</span>
+    {open ? <button type="button" onClick={open} aria-labelledby={`${id} ${id}-value`}
+      className={cn(OPEN, "min-h-6 font-medium tabular-nums")}><span id={`${id}-value`}>{value}</span><OpenMark /></button>
       : <span className="font-medium tabular-nums">{value}</span>}
   </span>;
 }

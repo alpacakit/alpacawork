@@ -86,9 +86,6 @@ export const inUnit = (value: string, unit: string) => text({ value, unit });
  */
 const countWord = (kind: keyof typeof COUNT_WORD, count: number) => writesCountWords() ? word(COUNT_WORD[kind], { count }) : "";
 const writesCountWords = () => once("countWords", () => word("unit.countWords") !== "no");
-/** A kind's unit alone, as a table's heading or a chart's scale says it once ("" for a count in a language that writes none). */
-export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours") =>
-  kind === "hours" ? word("unit.hours") : countWord(kind, 2);
 export const format = (kind: Kind, value: number) => text(parts(kind, value));
 /**
  * A number already written with its unit ("962.0M", "1.5 h"), parted again into the number and what
@@ -114,23 +111,6 @@ export function waitDuration(ms: number): string {
   return inUnit(numberText(days), word("unit.days", { count: days }));
 }
 
-/**
- * How a column of token counts is written: every value in the step of the column's largest (k・M・B), said
- * once in the column's heading (`unit`), so the values of one column read alike. A value too small to show in that
- * step is written as under its smallest place ("<0.1"), never as 0 (only none is 0).
- */
-export function tokenColumn(values: number[]): { unit: string; write: (value: number) => string } {
-  const scale = scaleOf(Math.max(0, ...values));
-  if (!scale) return { unit: "", write: whole };
-  return { unit: scale.unit, write: value => {
-    if (!value) return whole(0);
-    // A step's own places, and one more where the column's values are under ten of it (0.3M, not 0M).
-    const digits = Math.max(scale.digits, Math.max(0, ...values) / scale.at < 10 ? 1 : 0);
-    const written = tokenNumber(value / scale.at, digits);
-    return value > 0 && !/[1-9]/.test(written) ? `<${tokenNumber(10 ** -digits, digits)}` : written;
-  } };
-}
-
 /** How a gap is written in a kind: its size in the kind's own unit, which for tokens is the larger value's step. */
 function gapValue(kind: Kind, gap: number, larger: number): string {
   // Like tokens, the gap has the places of the larger value (160時間, −1), not of its own size.
@@ -154,7 +134,6 @@ export const shareParts = (value: number): Parts => ({ value: String(roundedShar
 export const share = (value: number | null) => value === null ? "—" : `${roundedShare(value)}%`;
 /** The share a part takes of the whole, omitted when the whole is empty. */
 export const percent = (value: number | null) => value === null ? "—" : `${decimalText(value * 100, 1)}%`;
-export const shareOf = (part: number, whole: number) => whole ? share(part / whole) : "";
 /** A gap between two shares, in points, when both are given. */
 export function shareDelta(current: number | null, previous: number | null): string | null {
   if (current === null || previous === null) return null;

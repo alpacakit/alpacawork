@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure, tokenColumn } from "../src/features/analysis/format";
+import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
 import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
 import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
@@ -26,18 +26,6 @@ test("hours are written to one place under ten and whole from ten; a count is gr
   expect(parts("hours", 9.94 * HOUR).value).toBe("9.9");
   expect(duration(59.6 * 60_000)).toBe("1.0時間");
   expect(duration(59.4 * 60_000)).toBe("59分");
-});
-
-test("a column of tokens is written in its largest value's step, said once, and a small value never reads as zero", () => {
-  const column = tokenColumn([4e6, 295_300]);
-  expect(column.unit).toBe("M");
-  expect([column.write(4e6), column.write(295_300), column.write(0)]).toEqual(["4.0", "0.3", "0"]);
-  // A column written whole (its largest ten or more of its step) marks a small value under its smallest place, 1.
-  const whole = tokenColumn([1.6e5, 2953, 400]);
-  expect([whole.unit, whole.write(1.6e5), whole.write(2953), whole.write(400)]).toEqual(["k", "160", "3", "<1"]);
-  const large = tokenColumn([1.2e9, 2953]);
-  expect([large.unit, large.write(1.2e9), large.write(2953)]).toEqual(["B", "1.2", "<0.1"]);
-  expect(tokenColumn([953, 12]).unit).toBe("");
 });
 
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {

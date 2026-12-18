@@ -40,9 +40,12 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
   const face = answerOf(useQuery(coreOptions(root, project, span)));
   // A card ending in the past can use the first recorded day already held by the overview.
   const days = cardDays(card, face?.current ? face.data.head.firstDay : null);
-  const tasks = useTasksView(project, days ?? span, bucket, null, days !== null);
-  const usage = useUsageView(project, days ?? span, null, "model", days !== null, null);
-  return { face, tasks, usage };
+  const cardPeriod = face?.current && days && "from" in days
+    && days.from === face.data.head.period.from && days.to === face.data.head.period.to ? span : days ?? span;
+  const quality = useQuery({ ...coreOptions(root, project, cardPeriod), enabled: days !== null });
+  const tasks = useTasksView(project, cardPeriod, bucket, null, days !== null);
+  const usage = useUsageView(project, cardPeriod, null, "model", days !== null, null);
+  return { face, quality, tasks, usage };
 }
 
 /**
@@ -52,9 +55,10 @@ export function useTasksBreakdown(project: string | null, span: Span, bucket: Bu
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...resources.analysisView<TasksBreakdownView>(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" }), enabled });
 }
-/** Skills, tools and MCP come with their trends over the whole record, as the calls' chart draws them. */
-export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
-  const root = useWorkspaceInfo(info => info.root), view = by === "skill" || by === "tool" || by === "mcp" ? "history-breakdown" : "breakdown";
+/** A breakdown alone, or with historical call trends when a chart requests buckets. */
+export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket | null, by: Group, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  const view = bucket && (by === "skill" || by === "tool" || by === "mcp") ? "history-breakdown" : "breakdown";
   return useQuery({ ...resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view }), enabled });
 }
 

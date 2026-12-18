@@ -117,22 +117,23 @@ export function useAnalysisLive(): LiveController {
 }
 
 /**
- * Observes one proximity layer in the analysis scroll root. `near` stays true after the layer reaches the
- * prefetch margin. `visible` follows the actual viewport for revision refreshes.
+ * Reads a range when its layer is near the viewport. Cached answers remain available when it leaves.
+ * Revision refresh follows the actual viewport.
  */
 export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null, keys: readonly QueryKey[]) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
-  const [near, setNear] = useState(() => layer === "core" || !supported);
+  const [near, setNear] = useState(false);
   const [visible, setVisible] = useState(() => layer === "core" || !supported);
   useEffect(() => {
-    if (!supported || !node || !root || layer === "core" || near) return;
+    if (!supported || !node || !root || layer === "core") return;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) setNear(true);
+      const entry = entries[entries.length - 1];
+      if (entry) setNear(entry.isIntersecting);
     }, { root, rootMargin: "80px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [supported, layer, node, root, near]);
+  }, [supported, layer, node, root]);
   useEffect(() => {
     if (!supported || !node || !root) return;
     const observer = new IntersectionObserver(entries => {
@@ -142,8 +143,9 @@ export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null
     observer.observe(node);
     return () => observer.disconnect();
   }, [supported, node, root]);
-  useAnalysisLiveReads(layer, near && visible, near ? keys : []);
-  return { ref: setNode, near, visible };
+  const canRead = layer === "core" || !supported || (!!root && (near || visible));
+  useAnalysisLiveReads(layer, canRead && visible, canRead ? keys : []);
+  return { ref: setNode, near: canRead, visible };
 }
 
 export function useAnalysisLiveReads(layer: AnalysisLiveLayer, visible: boolean, keys: readonly QueryKey[]) {

@@ -20,32 +20,41 @@ const details = (row: { count?: number; tokens: number | null; runMs: number | n
   row.runMs === null ? null : duration(row.runMs),
 ].filter(Boolean).join(" · ");
 
-function RunFilters({ selection }: { selection: DrillPlace }) {
+function RunFilters({ selection, dimension }: { selection: DrillPlace; dimension: DrilldownView["dimension"] }) {
   const { t } = useTranslation("analysis");
-  return <form className="mb-3 grid grid-cols-2 gap-2" key={`${selection.model}|${selection.effort}|${selection.cause}`}
+  const failures = selection.source === "runFailures";
+  const axisModel = selection.by === "model" ? dimension?.label : undefined;
+  const axisEffort = selection.by === "effort" && dimension
+    ? dimension.status === "unrecorded" ? EFFORT_NONE : dimension.label : undefined;
+  const model = selection.model ?? axisModel ?? "";
+  const effort = selection.effort ?? axisEffort ?? "";
+  return <form className="mb-3 grid grid-cols-2 gap-2" key={`${model}|${effort}|${selection.cause}`}
     onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
-      detailDrill({ ...selection, model: String(fields.get("model") ?? "").trim() || null,
-        effort: fields.get("effortMissing") ? EFFORT_NONE : String(fields.get("effort") ?? "").trim() || null,
-        cause: (fields.get("cause") || null) as FailureCause | null });
+      const nextModel = String(fields.get("model") ?? "").trim();
+      const nextEffort = fields.get("effortMissing") ? EFFORT_NONE : String(fields.get("effort") ?? "").trim();
+      const replacedAxis = (selection.by === "model" && nextModel !== model) || (selection.by === "effort" && nextEffort !== effort);
+      detailDrill({ ...selection, by: replacedAxis ? undefined : selection.by, key: replacedAxis ? undefined : selection.key,
+        model: !replacedAxis && axisModel ? null : nextModel || null,
+        effort: !replacedAxis && axisEffort ? null : nextEffort || null, cause: (fields.get("cause") || null) as FailureCause | null });
     }}>
-    <label className="col-span-2 text-xs text-muted">
+    {failures && <label className="col-span-2 text-xs text-muted">
       <span>{t("overview.metric.cause")}</span>
       <select name="cause" defaultValue={selection.cause ?? ""} className="mt-1 block min-h-8 w-full rounded-md border border-line bg-lit px-2 text-sm text-ink">
         <option value="">{t("overview.allCauses")}</option>
         {FAILURE_CAUSES.map(cause => <option key={cause} value={cause}>{t(`overview.failure.${cause}`)}</option>)}
       </select>
-    </label>
+    </label>}
     <label className="min-w-0 text-xs text-muted">{t("overview.metric.model")}
-      <Input name="model" className="mt-1" defaultValue={selection.model ?? ""} placeholder={t("overview.allModels")} />
+      <Input name="model" className="mt-1" defaultValue={model} placeholder={t("overview.allModels")} />
     </label>
     <label className="min-w-0 text-xs text-muted">{t("overview.metric.effort")}
-      <Input name="effort" className="mt-1" defaultValue={selection.effort === EFFORT_NONE ? "" : selection.effort ?? ""}
+      <Input name="effort" className="mt-1" defaultValue={effort === EFFORT_NONE ? "" : effort}
         placeholder={t("overview.allEfforts")} />
     </label>
     <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="effortMissing"
-      defaultChecked={selection.effort === EFFORT_NONE} />{t("usage.effortNone")}</label>
+      defaultChecked={effort === EFFORT_NONE} />{t("usage.effortNone")}</label>
     <Button type="submit" variant="outline" className="justify-self-end">{t("overview.filters")}</Button>
   </form>;
 }
@@ -57,11 +66,14 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
   const pages = query.data?.pages ?? [];
   const first = pages[0];
   const title = t(`overview.source.${selection.source}`);
+  const current = first && !query.isPlaceholderData ? first : undefined;
+  const dimension = current?.dimension;
+  const axisLabel = dimension?.status === "noRun" ? t("overview.metric.noRun")
+    : dimension?.status === "unrecorded" ? t("usage.effortNone") : dimension?.label;
   const facts = [
     selection.check,
     selection.metric && t(`overview.metric.${selection.metric}`),
     selection.facet && t(`overview.metric.${selection.facet}`),
-    selection.by && t(`usage.by.${selection.by}`),
     selection.cause && t(`overview.failure.${selection.cause}`),
     selection.decisionBy && t(`overview.metric.${selection.decisionBy}`),
     selection.decisionCode && t(`overview.decision.${selection.decisionCode}`),
@@ -70,17 +82,23 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
   ].filter(Boolean);
   const update = (patch: Partial<DrilldownSelection>) => detailDrill({ ...selection, ...patch });
   const tabs = analysisDrillSources[selection.source].tabs;
-  const current = first && !query.isPlaceholderData ? first : undefined;
-  const total = current ? current.tab === "tasks" ? current.matches ?? current.total : current.total : null;
+  const total = current?.total ?? null;
   const days = current?.head.period ?? selection.days ?? ("from" in place.span ? place.span : null);
   return <div className="space-y-3 pb-5" data-analysis-detail="drill">
     {days && <DetailHeading title={title} days={days}>
       {facts.length > 0 && <p className="mt-1 break-words text-xs text-muted">{facts.join(" · ")}</p>}
     </DetailHeading>}
     {!days && <h3 className="text-heading font-semibold">{title}</h3>}
+    {selection.by && <div className="flex items-center gap-2 text-sm text-muted">
+      <span className="min-w-0 break-words">{[t(`usage.by.${selection.by}`), axisLabel].filter(Boolean).join(" · ")}</span>
+      <Button type="button" variant="ghost" onClick={() => update({
+        source: selection.source === "dimensionAcceptance" ? "acceptance" : selection.source, by: undefined, key: undefined,
+      })}>{t("overview.clearDimension")}</Button>
+    </div>}
     {tabs.length > 1 && <Seg label={title} value={selection.tab} onChange={tab => update({ tab, subjectMissing: false })}
       items={tabs.map(tab => [tab, t(`overview.tab.${tab}`)])} />}
-    {selection.source === "runFailures" && <RunFilters selection={selection} />}
+    {(selection.source === "runFailures" || selection.source === "launches") && (!selection.by || current) &&
+      <RunFilters selection={selection} dimension={dimension} />}
     {selection.source === "checkNg" && selection.tab === "history" &&
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
@@ -90,13 +108,15 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
       {() => null}
     </ReadPart> : <>
       <Figure label={t(`overview.tab.${current.tab}`)} value={format("plain", total!)} />
+      {current.tab === "tasks" && current.matches !== undefined && current.matches !== total &&
+        <Figure label={t("overview.metric.matchedRecords")} value={format("plain", current.matches)} />}
       {current.tab === "subjects" && <div className="grid gap-x-4 rounded-md border border-rule p-2 sm:grid-cols-2">
         {Object.entries(current.outcomes).map(([kind, count]) =>
           <Figure key={kind} label={t(`overview.metric.${kind}`)} value={format("plain", count)} />)}
         <Figure label={t("overview.metric.subjectMissing")} value={format("plain", current.withoutSubject)}
           open={current.withoutSubject ? () => update({ tab: "history", subjectMissing: true }) : undefined} />
       </div>}
-      {total === 0 && <p className="text-sm text-muted">{t("list.empty")}</p>}
+      {total === 0 && <p className="text-sm text-muted">{t("overview.empty")}</p>}
       <ul className="divide-y divide-rule">{pages.filter(page => page.tab === current.tab).map((page, at) => <DrillRows key={at} page={page} />)}</ul>
       <PageTail query={query} />
     </>}
