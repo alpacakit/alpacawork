@@ -101,7 +101,7 @@ function FaceBar({ children }: BarProps) {
     {back && <BackButton data-dialog-back label={backLabel} onClick={back} />}
     <h1 className={cn("m-0 flex-none px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{title}</h1>
     {children}
-    <Button type="button" variant="ghost" size="icon" aria-label={t("dialog.close")} className="ms-auto size-8 flex-none"
+    <Button type="button" variant="ghost" size="icon" aria-label={t("translation:dialog.close")} className="ms-auto size-8 flex-none"
       onClick={() => close()}><Icon name="close" /></Button>
   </header>;
 }

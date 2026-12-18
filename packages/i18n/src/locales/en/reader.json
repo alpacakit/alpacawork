@@ -803,7 +803,7 @@
     "placed": {
       "default": "As configured",
       "exception": "An exception to the usual choice",
-      "lighter": "Trying a lighter model",
+      "user": "Named by the user",
       "policy": "As asked or by policy"
     },
     "placedFor": "Why {{model}}:",

@@ -56,7 +56,7 @@ test('new installations expose detected placement choices and admit coordinator 
     }
     const settings = await readServerSettings(root);
     assert.ok(settings.hash);
-    assert.equal(Object.hasOwn(settings, 'coordinatorAiStack'), false);
+    assert.deepEqual(settings.coordinatorAiStack, []);
     await assert.rejects(initializeInstallation({ ...request, env: { ...request.env, PATH: '' } }), { code: 'invalid_root' });
     assert.equal(readFileSync(join(root, 'config.yaml'), 'utf8'), config, 'Later initialization cannot overwrite the saved default');
     assert.equal(existsSync(invoked), false, 'Detection and admission never invoke a model');

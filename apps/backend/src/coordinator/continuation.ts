@@ -8,7 +8,7 @@ import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { conversationInUse, currentRequestRun, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, coordinatorLaunchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { aiLaunchIdentity, defaultCoordinatorAiStack, distinctAiRows, sameAiLaunch } from '../ai-stack.js';
+import { aiLaunchIdentity, sameAiLaunch } from '../ai-stack.js';
 import { z } from 'zod';
 import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
 import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, startCoordinatorReset } from './resets.js';
@@ -17,6 +17,7 @@ import { assertSkillInvocations } from './skill-invocations.js';
 import { authorize, type Caller } from '../control/authorize.js';
 import { coordinatorMemoFromRow } from './memo.js';
 import { visible } from './requests.js';
+import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import { aiHolds, rowsToTry, type AiHold } from '../runs/ai-holds.js';
 
 const HANDOVER_BYTES = 8 * 1024;
@@ -56,9 +57,8 @@ function resetReason(config: AgentsSettings, rows: readonly AiRow[], head: Coord
 }
 
 /** The only decision about which coordinator invocation can take the next input. */
-function coordinatorNextLaunch(config: AgentsSettings, head: CoordinatorRunRecord | null,
+function coordinatorNextLaunch(config: AgentsSettings, rows: AiRow[], head: CoordinatorRunRecord | null,
   holds: readonly AiHold[], reset: CoordinatorResetReason | null, path: string) {
-  const rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
   const candidates = rowsToTry(rows, holds);
   let refusal: Problem | undefined;
   for (const row of candidates) {
@@ -101,7 +101,7 @@ export function coordinatorLaunchFor(db: DatabaseSync, config: AgentsSettings, c
       AND q.coordinator_turn_no>=? AND q.coordinator_turn_no<?
       AND r.state NOT IN ('joined','queued','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
     .all(conversation, boundary, before ?? Number.MAX_SAFE_INTEGER))[0] ?? null;
-  return coordinatorNextLaunch(config, head, aiHolds(db, now), pending?.reason ?? null, path);
+  return coordinatorNextLaunch(config, defaultCoordinatorAiStack(db, config, now), head, aiHolds(db, now), pending?.reason ?? null, path);
 }
 
 /** A live invocation cannot change its choices, even when a later resume command could. */

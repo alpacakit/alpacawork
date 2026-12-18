@@ -1,9 +1,12 @@
+import { ControlStore } from '@alpacawork/db';
+import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
+import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { writeFixtureAgentConfig } from '../../../tests/helpers/model-rules-fixture.ts';
 import { afterEach, expect, test } from 'vitest';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse, stringify } from 'yaml';
-import { aiStackSchema, type AgentAvailability } from '@alpacawork/contract';
+import type { AgentAvailability, AiStackPrefix } from '@alpacawork/contract';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { randomUUID } from 'node:crypto';
 import { fixtureAgentSetting, installAgentStub } from '../../../tests/helpers/agent-stub.ts';
@@ -38,9 +41,13 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
   const claude = fixtureAgentSetting('claude'), codex = fixtureAgentSetting('codex');
   claude.params = { ...claude.params, model: ['fable', 'opus'], effort: ['high', 'medium', 'low'] };
   codex.params = { ...codex.params, model: ['gpt-6.2-sol'], effort: ['high'], fast: ['-'] };
-  writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 4 }, agents: { claude, codex },
-    ...(order === null ? {} : { aiStack: order.map(agent => agent === 'claude' ? { agent, values: { model: 'opus', effort: 'high' } }
-      : { agent, values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }) }) }));
+  const tasks: AiStackPrefix | undefined = order?.map(agent => {
+    const values: Record<string, string | null> = agent === 'claude'
+      ? { model: 'opus', effort: 'high' }
+      : { model: 'gpt-6.2-sol', effort: 'high', fast: null };
+    return { agent, values };
+  });
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { limits: { parallel: 4 }, agents: { claude, codex } }, { tasks });
   return root;
 }
 /**
@@ -51,14 +58,22 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
 async function leaveSetup(root: string, on: Record<string, boolean>, picked: string | null) {
   const loaded = await readServerSettings(root);
   const drafts = readServerAgents(loaded.agentsText);
-  if (!drafts.ok) throw new Error('unreadable');
+  if (!loaded.hash || !drafts.ok) throw new Error('unreadable');
   const rows = startAgents(drafts.value.agents, { availability: { claude: ready, codex: ready } }, false);
-  const first = firstAgentOf(usableAgents(rows, on), picked, loaded.aiStack);
-  const saving = setupSave(loaded, drafts.value, rows, on, first);
-  if (saving) await saveServerSettings(root, configSetInput.parse({ config: saving.config, agents: saving.agents, expectedConfigHash: loaded.hash }));
-  const saved = parse(readFileSync(join(root, 'config.yaml'), 'utf8'));
-  const stack = aiStackSchema.optional().parse(saved.aiStack)?.map(row => row.agent);
-  const coordinator = aiStackSchema.optional().parse(saved.coordinatorAiStack);
+  const first = firstAgentOf(usableAgents(rows, on), picked, loaded.aiStack.filter(row => row !== 'stop'));
+  const saving = setupSave({ ...loaded, hash: loaded.hash }, drafts.value, rows, on, first);
+  if (saving.config) await saveServerSettings(root, configSetInput.parse({ config: saving.config.yaml,
+    agents: saving.config.agents, expectedConfigHash: saving.config.expected }));
+  if (saving.roots) {
+    const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    try { store.write(db => new ModelRules(db, settings.config).set(saving.roots!.changes)); }
+    finally { store.close(); }
+  }
+  const saved = await readServerSettings(root);
+  const stack = saved.aiStack.flatMap(row => row === 'stop' ? [] : [row.agent]);
+  const coordinator = saved.coordinatorAiStack;
   const offered = readControlEnvironment(root).profiles[0]?.key ?? null;
   if (!first) return { stack, coordinator, offered, admitted: null };
   const conversation = new CoordinatorConversation(root), message = randomUUID();
@@ -76,19 +91,19 @@ const codexRow = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high
 test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a new conversation is admitted to', async () => {
   // The input's stack stays unsaved and runs on that agent; codex offers no low effort, so on its first values.
   expect(await leaveSetup(await workspace(), { claude: true, codex: true }, 'codex'))
-    .toEqual({ stack: ['codex', 'claude'], coordinator: undefined, offered: 'codex', admitted: codexRow });
+    .toEqual({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: codexRow });
   // Switching off the old first one leaves its saved choices dormant.
   expect(await leaveSetup(await workspace(), { claude: false, codex: true }, 'codex'))
-    .toMatchObject({ stack: ['codex', 'claude'], coordinator: undefined, offered: 'codex', admitted: { agent: 'codex' } });
+    .toMatchObject({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: { agent: 'codex' } });
   // No agent is offered while all profiles are switched off.
-  expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: undefined, offered: null, admitted: null });
+  expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
 test("the input's AI starts on the chosen agent's first model at low effort where it offers low, and the first message runs so", async () => {
   const root = await workspace(null);
   const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
   expect(left.stack).toEqual(['claude']);
-  expect(left.coordinator).toBeUndefined();
+  expect(left.coordinator).toEqual([]);
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
 });
 

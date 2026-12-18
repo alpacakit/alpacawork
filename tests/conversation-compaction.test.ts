@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 /** Compacting a conversation is the third way the next conversation starts: asked with a request, or prepared by a report. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,10 +23,9 @@ type Fixture = Awaited<ReturnType<typeof handlingFixture>>;
 const person = { kind: 'human' } as const;
 const compaction = (h: Fixture) => readControl(h.root, db => latestCompactions(db, [h.owner.id]).get(h.owner.id));
 const launchSetting = { ...fixtureAgentSetting('claude'), params: { model: ['opus', 'sonnet'], effort: ['medium', 'high'] } };
-const setLaunchChoices = (h: Fixture, setting = launchSetting) => writeFileSync(join(h.root, 'config.yaml'), stringify({
+const setLaunchChoices = (h: Fixture, setting = launchSetting) => writeFixtureAgentConfig(join(h.root, 'config.yaml'), {
   agents: { fake: setting, other: setting },
-  aiStack: [{ agent: 'fake', values: { model: 'opus' } }],
-}, { aliasDuplicateObjects: false }));
+}, { tasks: [{ agent: 'fake', values: { model: 'opus' } }] }, { aliasDuplicateObjects: false });
 const request = async (h: Fixture, extra: object = {}) => new TaskRequestService(h.root).request({ task: h.task.id,
   body: 'Next step', opId: randomUUID(), expectedTaskHash: (await h.current()).hash,
   expectedPlacementRevision: h.owner.revision, ...extra }, person, person);
@@ -127,20 +127,20 @@ test('an outside launch choice requires a fresh conversation when the resume com
     return reason?.kind === 'selection_required' &&
       reason.problems.some(problem => problem.key === key && problem.recovery === 'new_conversation');
   };
-  await assert.rejects(request(h, chooseModel), requiresFresh('model'));
+  await assert.rejects(compact(h, chooseModel), requiresFresh('model'));
 
   const noEffort = fixtureAgentSetting('claude', { start: '--session-id {session} --model {model}',
     resume: '--resume {session} --model {model}' });
   setLaunchChoices(h, { ...launchSetting, options: noEffort.options });
-  await assert.rejects(request(h, chooseModel), requiresFresh('effort'));
+  await assert.rejects(compact(h, chooseModel), requiresFresh('effort'));
 
   const effortAtStart = fixtureAgentSetting('claude', { start, resume: '--resume {session} --model {model}' });
   setLaunchChoices(h, { ...launchSetting, options: effortAtStart.options, without });
-  await assert.rejects(request(h, chooseModel), requiresFresh('effort'));
+  await assert.rejects(compact(h, chooseModel), requiresFresh('effort'));
   setLaunchChoices(h, { ...launchSetting, options: effortAtStart.options });
-  await assert.rejects(request(h, chooseModel), requiresFresh('effort'));
+  await assert.rejects(compact(h, chooseModel), requiresFresh('effort'));
 
-  const fresh = accepted(await request(h, { ...chooseModel, newConversation: true }));
+  const fresh = accepted(await request(h, chooseModel));
   assert.equal(h.store.get(fresh.runId)!.launch.values.model, 'sonnet');
   assert.equal(h.store.get(fresh.runId)!.resumes, null);
   await h.start(fresh.runId); h.end(fresh.runId);
@@ -150,7 +150,7 @@ test('an outside launch choice requires a fresh conversation when the resume com
   const again = accepted(await request(h, chooseModel));
   assert.equal(h.store.get(again.runId)!.resumes, resumed.runId);
   await h.start(again.runId); h.end(again.runId);
-  await assert.rejects(request(h, { aiStack: [{ agent: 'fake', values: { model: 'opus' } }] }), requiresFresh('effort'));
+  await assert.rejects(compact(h, { aiStack: [{ agent: 'fake', values: { model: 'opus' } }] }), requiresFresh('effort'));
 });
 
 test('a return wakes the owner on the configured model when the resume command cannot change models', async t => {

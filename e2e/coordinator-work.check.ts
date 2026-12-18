@@ -15,8 +15,8 @@ function configureWorkAgent(root: string) {
   const setting = fixtureAgentSetting('claude');
   setting.params.model = ['opus'];
   setting.params.effort = ['medium'];
-  writeFixtureConfig(root, stringify({ ...existing, agents: { ...existing.agents, fake: setting },
-    coordinatorAiStack: [{ agent: 'fake', values: { model: 'opus', effort: 'medium' } }] }));
+  writeFixtureConfig(root, stringify({ ...existing, agents: { ...existing.agents, fake: setting } }),
+    { coordinator: [{ agent: 'fake', values: { model: 'opus', effort: 'medium' } }] });
 }
 
 test.use({ isolated: true, fixedTime: false });

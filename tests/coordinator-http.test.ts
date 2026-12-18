@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig, writeFixtureModelRoots } from './helpers/model-rules-fixture.ts';
 import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 import { parse, stringify } from 'yaml';
 /** Real coordinator HTTP core cases; independent private fixtures. */
@@ -107,13 +108,12 @@ test('one model resumes and a model change starts a new session on the same prof
   const h = await fixture(t, true), config = parse(h.config), path = join(h.root, 'config.yaml');
   const choose = (model: string, effort: string) => {
     const row = { agent: 'fake', values: { model, effort } };
-    config.coordinatorAiStack = [row];
-    writeFileSync(path, stringify(config));
+    writeFixtureAgentConfig(path, config, { coordinator: [row] });
     return row;
   };
   const firstRow = choose('fable', 'max');
   const { id: conversationId, nextLaunch } = await h.get();
-  assert.deepEqual(nextLaunch, firstRow);
+  assert.deepEqual(nextLaunch, { ...firstRow, adapter: 'claude' });
   const send = async (text: string) => {
     const input = { conversationId, id: crypto.randomUUID(), text, attachments: [] };
     const sent = await h.post('/api/coordinator/messages', input);
@@ -134,7 +134,7 @@ test('one model resumes and a model change starts a new session on the same prof
   await eventually(async () => (await live()) === before.revision, 'the first turn is published');
   const nextRow = choose('opus', 'high');
   const after = await snapshot();
-  assert.deepEqual(after.conversation.nextLaunch, nextRow);
+  assert.deepEqual(after.conversation.nextLaunch, { ...nextRow, adapter: 'claude' });
   assert.notEqual(after.revision, before.revision);
   await eventually(async () => (await live()) === after.revision, 'a settings edit republishes the coordinator marker');
   const next = await send('second');
@@ -152,7 +152,7 @@ test('one model resumes and a model change starts a new session on the same prof
   config.agents.fake.options = { base: optionsBase('claude'), start: options.start,
     resume: options.resume.replace('[--model {model}] ', '') };
   const newSessionRow = choose('fable', 'high');
-  assert.deepEqual((await h.get()).nextLaunch, newSessionRow);
+  assert.deepEqual((await h.get()).nextLaunch, { ...newSessionRow, adapter: 'claude' });
   const third = await send('third');
   assert.equal(third.answer.mode, 'start');
   assert.notEqual(third.answer.session, next.answer.session);
@@ -166,8 +166,7 @@ test('the next launch displays only the options used after switching to a fresh 
   config.agents.fake.options = { base: optionsBase('claude'),
     start: options.start.replace('[--model {model}] [--effort {effort}]', '--model opus'),
     resume: options.resume.replace('[--model {model}] [--effort {effort}]', '[--model {model} --effort {effort}]') };
-  config.coordinatorAiStack = [{ agent: 'fake', values: { model: 'opus', effort: 'low' } }];
-  writeFileSync(path, stringify(config));
+  writeFixtureAgentConfig(path, config, { coordinator: [{ agent: 'fake', values: { model: 'opus', effort: 'low' } }] });
   const { id: conversationId } = await h.get();
   const send = async (text: string) => {
     const id = crypto.randomUUID();
@@ -176,9 +175,8 @@ test('the next launch displays only the options used after switching to a fresh 
     return JSON.parse((await h.done(id)).answer!);
   };
   const first = await send('First message');
-  config.coordinatorAiStack[0].values = { model: 'fable', effort: null };
-  writeFileSync(path, stringify(config));
-  assert.deepEqual((await h.get()).nextLaunch, { agent: 'fake', values: {} });
+  writeFixtureModelRoots(h.root, { coordinator: [{ agent: 'fake', values: { model: 'fable', effort: null } }] });
+  assert.deepEqual((await h.get()).nextLaunch, { agent: 'fake', adapter: 'claude', values: {} });
   const next = await send('Next message');
   assert.equal(next.mode, 'start');
   assert.notEqual(next.session, first.session);
@@ -356,8 +354,7 @@ test('a configured agent change starts a fresh session, then resumes within that
   writeFileSync(join(h.root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
   const conversationId = (await h.get()).id;
   const send = async (agent: string, model: string, effort: string) => {
-    config.coordinatorAiStack = [{ agent, values: { model, effort } }];
-    writeFileSync(join(h.root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), config, { coordinator: [{ agent, values: { model, effort } }] }, { aliasDuplicateObjects: false });
     const id = crypto.randomUUID(), input = { conversationId, id, text: 'hello', attachments: [] };
     const admission = await h.post('/api/coordinator/messages', input);
     assert.equal(admission.status, 200, await admission.text());
@@ -410,8 +407,7 @@ test('a waiting message starts on the newly configured adapter with one memo and
   assert.equal((await busy.json()).error.code, 'coordinator_busy');
 
   assert.equal((await h.post('/api/coordinator/messages', { conversationId, id: next, text: 'Continue the selected direction', attachments: [] })).status, 200);
-  config.coordinatorAiStack = [{ agent: 'other', values: {} }];
-  writeFileSync(join(h.root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), config, { coordinator: [{ agent: 'other', values: {} }] }, { aliasDuplicateObjects: false });
   writeFileSync(gate, 'release');
   const answer = JSON.parse((await h.done(next)).answer!);
   assert.equal(answer.mode, 'start');

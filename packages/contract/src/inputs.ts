@@ -1,3 +1,4 @@
+import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
@@ -213,7 +214,7 @@ export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For
 export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
   agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
-  cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...writeRecordShape,
+  cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape, ...writeRecordShape,
   expectedTaskHash: digestSchema, expectedPlacementRevision: revision,
   expectedHeadRun: runIdSchema.optional(), ...decisionFields, decision: z.enum(REQUEST_DECISIONS).optional(), ...placementFields });
 type RequestChecks = Omit<z.output<typeof taskRequestShape>, 'selected' | 'aiStack'> & { selected?: unknown; aiStack?: unknown };
@@ -235,7 +236,7 @@ export const taskCommentInput = z.object({ task: taskIdSchema, title: reportTitl
   expectedTaskHash: digestSchema });
 
 export const agentAssignShape = z.object({ task: taskIdSchema, role: z.enum(['responsible', 'member']),
-  person: nonempty.optional(), profile: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...placementFields, ...writeRecordShape,
+  person: nonempty.optional(), profile: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape, ...placementFields, ...writeRecordShape,
   expectedTaskHash: digestSchema, replace: nonempty.optional(),
   expectedPlacementRevision: revision.optional(), expectedResponsibleRevision: revision.optional() });
 const replaceKeys = ['replace', 'expectedPlacementRevision'] as const;

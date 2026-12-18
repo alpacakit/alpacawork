@@ -232,7 +232,7 @@ part of a turn. Add `--scope subtree` for descendants. Filter by `--model`, `--e
 and `--role owner|member|coordinator`. The same attributed Run must match those filters, `--skill` and
 `--mcp`. Use the exact skill name or the JSON pair `[provider, name]` for MCP. The resulting row shows the
 whole selected turn. Narrow it with `--min-tokens`, `--decision` or a `--reason`
-such as `placed:lighter`, `decision:shortfall` or `trigger:found`. Use
+such as `placed:user`, `decision:shortfall` or `trigger:found`. Use
 `--value tokens|output|runMs|wall|launches` to order from the largest. `wall` is the time until the
 directly instructed tasks' first replies are all recorded. It is null while a reply is missing.
 

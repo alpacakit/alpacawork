@@ -24,9 +24,11 @@ function required(option: string, choices: readonly string[], subject?: { reques
  */
 const requiresActionReason = (actor: TaskActor) => actor.kind !== 'human' && actor.kind !== 'automation';
 
-/** Whether a write gives its launch values with `--ai-stack` or `--selected`; without either they come from the configured AI order. */
-export const givesLaunchValues = (input: { selected?: unknown; aiStack?: unknown }) =>
-  input.selected !== undefined || input.aiStack !== undefined;
+/** Whether the writer supplied an AI or its launch values. */
+export const givesLaunchValues = (input: { selected?: unknown; aiStack?: unknown; profileKey?: string;
+  placedAs?: PlacedReason['code']; policyCandidates?: readonly unknown[] }) =>
+  input.selected !== undefined || input.aiStack !== undefined || input.profileKey !== undefined ||
+  input.placedAs !== 'user' && input.placedAs !== 'exception' && !!input.policyCandidates?.length;
 
 /**
  * Why an AI actor launches the AI it does: `default` when the write gives no launch values, any other code when it gives
@@ -38,11 +40,11 @@ export function placementReason(input: PlacementOptions, actor: TaskActor, { giv
   if (asked && requiresActionReason(actor) && input.placedAs === undefined) required('placedAs', PLACED_AS);
   if (input.placedAs === undefined) return undefined;
   if (input.placedAs === 'default' && given === true)
-    throw new Problem(PROBLEM_CODE.invalidInput, '--placed-as default goes with neither --ai-stack nor --selected', undefined,
+    throw new Problem(PROBLEM_CODE.invalidInput, '--placed-as default cannot name a launch choice', undefined,
       { reason: { kind: 'placement_default_names_an_ai' } });
   if (input.placedAs !== 'default' && given === false)
     throw new Problem(PROBLEM_CODE.invalidInput,
-      `--placed-as ${input.placedAs} describes a model or effort given with --ai-stack or --selected`, undefined,
+      `--placed-as ${input.placedAs} requires a launch choice`, undefined,
       { reason: { kind: 'placement_reason_needs_selection' } });
   return { code: input.placedAs, ...(input.placedNote === undefined ? {} : { note: input.placedNote }) };
 }

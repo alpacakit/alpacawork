@@ -1,3 +1,4 @@
+import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
@@ -746,7 +747,7 @@ export const requestInputSchema = z.object({
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
   targetPlacementId: z.string().min(1).optional(),
   review: z.array(checklistIdSchema).min(1).max(50).optional(),
-  selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(),
+  selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape,
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */
   compact: z.object({ focus: z.string().min(1).nullable() }).strict().optional(),
 }).strict().refine(input => input.description === undefined || input.title !== undefined,
@@ -755,7 +756,7 @@ export const requestReceiptSchema = z.object({
   requestId: z.string().min(1), placementId: z.string().min(1), runId: runIdSchema,
   deliveryState: deliveryStateSchema,
   conversationRef: z.object({ provider: sessionProviderSchema.nullable(), sessionId: z.string().nullable(), headRunId: runIdSchema.nullable() }).strict(),
-  acceptedAt: z.iso.datetime({ offset: true }),
+  acceptedAt: z.iso.datetime({ offset: true }), modelSummary: z.string().optional(),
 }).strict();
 /** Every Task write returns the committed Task's head; report, request and placement add their own receipt. */
 export const taskWriteResultSchema = z.object({
@@ -796,7 +797,7 @@ export const agentRecordSchema = z.object({
   id: z.string().min(1), createdAt: z.iso.datetime({ offset: true }),
 }).strict();
 export const placeAgentInputSchema = z.object({
-  taskId: taskIdSchema, selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), profileKey: z.string().min(1).optional(),
+  taskId: taskIdSchema, selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape, profileKey: z.string().min(1).optional(),
   expectedTaskHash: digestSchema,
   replacePlacementId: z.string().min(1).optional(), expectedPlacementRevision: z.number().int().positive().optional(),
 }).strict().superRefine((input, ctx) => {
@@ -804,7 +805,7 @@ export const placeAgentInputSchema = z.object({
     ctx.addIssue({ code: 'custom', message: 'A replacement requires both current placement ID and revision' });
 });
 export const placeAgentReceiptSchema = z.object({ agent: agentRecordSchema,
-  placement: placementRecordSchema, previousPlacement: placementRecordSchema.nullable() }).strict();
+  placement: placementRecordSchema, previousPlacement: placementRecordSchema.nullable(), modelSummary: z.string().optional() }).strict();
 export const setResponsibleInputSchema = z.object({
   taskId: taskIdSchema, placementId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedPlacementRevision: z.number().int().positive(),
@@ -813,13 +814,13 @@ export const setResponsibleReceiptSchema = z.object({ placement: placementRecord
   previousPlacement: placementRecordSchema.nullable() }).strict();
 export const releaseAgentInputSchema = setResponsibleInputSchema;
 export const releaseAgentReceiptSchema = z.object({ placement: placementRecordSchema, ignoredDecision: z.literal(true).optional() }).strict();
-export const placeMemberInputSchema = z.object({ taskId: taskIdSchema, selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(),
+export const placeMemberInputSchema = z.object({ taskId: taskIdSchema, selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape,
   agentId: z.string().min(1).optional(),
   profileKey: z.string().min(1).optional(), expectedTaskHash: digestSchema,
   expectedResponsibleRevision: z.number().int().positive(),
 }).strict();
 export const placeMemberReceiptSchema = z.object({ agent: agentRecordSchema,
-  placement: placementRecordSchema }).strict();
+  placement: placementRecordSchema, modelSummary: z.string().optional() }).strict();
 export const releaseMemberInputSchema = z.object({ taskId: taskIdSchema,
   placementId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedResponsibleRevision: z.number().int().positive(),

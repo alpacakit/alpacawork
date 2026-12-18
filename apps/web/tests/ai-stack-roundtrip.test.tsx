@@ -1,15 +1,17 @@
 import { afterEach, expect, test } from 'vitest';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parse, stringify } from 'yaml';
+import type { AiStackPrefix } from '@alpacawork/contract';
+import { parse } from 'yaml';
+import { writeFixtureAgentConfig } from '../../../tests/helpers/model-rules-fixture.ts';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { initializeControlFixture } from '../../../tests/helpers/control-fixture.ts';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { serverAgentDraftSchema, serverAgentsYaml } from '../src/features/panels/server-agent-draft';
-import { configYaml, serverDraft } from '../src/features/panels/settings-draft';
-import { activeStackRows, moveRow, pinStackOrder, rowChoices, syncAiStacks, withRowValue } from '../src/features/panels/ai-stack-draft';
+import { configYaml, rootChanges, serverDraft } from '../src/features/panels/settings-draft';
+import { activeStackRows, moveRow, pinStackOrder, rowChoices, syncAiStacks, writeStack } from '../src/features/panels/ai-stack-draft';
 import { beginDraftOptionsEdit, newAgentDraft, updateDraftOptions, type AgentDraft } from '../src/features/panels/agent-settings-draft';
 import { optionsBase } from '@alpacawork/contract/agent-adapters';
 
@@ -30,16 +32,19 @@ async function saveAsRead(root: string) {
 
 /** Copilot and Pi at their defaults, and opus, whose launch leaves effort out, chosen with an effort it does not use. */
 const claude = { params: { model: ['opus', 'sonnet'], effort: ['low', 'high'] }, without: { opus: ['effort'] } };
-const rows = () => [{ agent: 'claude', values: { model: 'opus', effort: 'low' } }, { agent: 'copilot', values: {} }, { agent: 'pi', values: {} }];
+const rows = (): AiStackPrefix => [{ agent: 'claude', values: { model: 'opus', effort: 'low' } }, { agent: 'copilot', values: {} }, { agent: 'pi', values: {} }];
 function workspace() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-roundtrip-')));
   roots.push(root);
   initializeControlFixture(root);
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { copilot: {}, pi: {}, claude }, aiStack: rows(), coordinatorAiStack: rows() }));
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { copilot: {}, pi: {}, claude } }, { tasks: rows(), coordinator: rows() });
   return root;
 }
-/** What the Server tab sends of a draft: its two AI stacks, as config/set receives them. */
-const sent = (draft: ReturnType<typeof serverDraft>) => parse(configYaml(draft)) as { aiStack: unknown; coordinatorAiStack: unknown };
+/** The explicit order sent to model rules set. */
+const sent = (draft: ReturnType<typeof serverDraft>) => ({
+  aiStack: writeStack(draft.aiStack, draft.agents.ok ? draft.agents.value.agents : [], draft.fixed.tasks),
+  coordinatorAiStack: writeStack(draft.coordinatorAiStack, draft.agents.ok ? draft.agents.value.agents : [], draft.fixed.coordinator),
+});
 
 test('both AI stacks are sent back as they were read, values a model leaves unused included, and a reorder below leaves a row untouched', async () => {
   const root = workspace();
@@ -55,7 +60,7 @@ test('both AI stacks are sent back as they were read, values a model leaves unus
   expect((sent(moved).coordinatorAiStack as unknown[])[0]).toEqual(again.coordinatorAiStack![0]);
 });
 
-test('a value the agent stops offering, one its model leaves unused, is shown to choose again and keeps the save back, on the screen as on serve', async () => {
+test('a value the agent stops offering, one its model leaves unused, is shown to choose again and is rejected by the order editor while agent settings can still be saved', async () => {
   const root = workspace();
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
@@ -70,28 +75,21 @@ test('a value the agent stops offering, one its model leaves unused, is shown to
   expect(serverAgentDraftSchema.safeParse(edited).success).toBe(false);
   const yaml = serverAgentsYaml(edited);
   if (!yaml.ok) throw new Error('unwritable agents');
-  await expect(saveServerSettings(root, configSetInput.parse({ config: configYaml(edited), agents: yaml.value, expectedConfigHash: read.hash })))
-    .rejects.toMatchObject({ code: 'invalid_settings' });
-  // Chosen again in both lists, it saves.
-  const chosen = { ...edited, aiStack: edited.aiStack.map((each, at) => at ? each : withRowValue(each, 'effort', 'high')),
-    coordinatorAiStack: edited.coordinatorAiStack.map((each, at) => at ? each : withRowValue(each, 'effort', 'high')) };
-  expect(serverAgentDraftSchema.safeParse(chosen).success).toBe(true);
-  const saved = await saveServerSettings(root, configSetInput.parse({ config: configYaml(chosen), agents: yaml.value, expectedConfigHash: read.hash }));
-  expect(saved.coordinatorAiStack![0]).toEqual({ agent: 'claude', values: { model: 'opus', effort: 'high' } });
+  const saved = await saveServerSettings(root, configSetInput.parse({ config: configYaml(edited), agents: yaml.value, expectedConfigHash: read.hash }));
+  expect(saved.coordinatorAiStack).toEqual(read.coordinatorAiStack);
 });
 
 test('switching off a profile keeps its chosen rows for both roles, including through save and reload', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-disabled-')));
   roots.push(root);
   initializeControlFixture(root);
-  const choices = (effort: string) => [
+  const choices = (effort: string): AiStackPrefix => [
     { agent: 'claude', values: { model: 'opus', effort } },
     { agent: 'codex', values: {} },
     { agent: 'claude', values: { model: 'sonnet', effort: 'medium' } },
   ];
-  writeFileSync(join(root, 'config.yaml'), stringify({
-    agents: { claude: {}, codex: {} }, aiStack: choices('high'), coordinatorAiStack: choices('low'),
-  }));
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { claude: {}, codex: {} } },
+    { tasks: choices('high'), coordinator: choices('low') });
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
   if (!draft.agents.ok) throw new Error('unreadable agents');
@@ -125,7 +123,7 @@ test('removing a visible row preserves the disabled profile’s position among t
     { id: 'generated', agent: 'agy', values: { model: 'gemini-4-hydrogen' }, automatic: true as const },
   ];
   const active = activeStackRows(before, agents).filter(row => row.id !== 'first');
-  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled', 'generated']);
+  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled']);
 });
 
 test('changing the agent in a generated row leaves the original agent with a distinct row', () => {
@@ -133,19 +131,16 @@ test('changing the agent in a generated row leaves the original agent with a dis
   const before = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents);
   const edited = before.aiStack.map(row => row.agent === 'claude' ? { ...row, agent: 'codex', values: {} } : row);
   const after = syncAiStacks({ ...before, aiStack: pinStackOrder(edited, before.aiStack, agents) }, agents);
-  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'codex', 'claude']);
-  expect(new Set(after.aiStack.map(row => row.id)).size).toBe(3);
+  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'claude']);
+  expect(new Set(after.aiStack.map(row => row.id)).size).toBe(2);
 });
 
 test('both settings lists follow enabled agents and keep their automatic rows out of the saved file', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-unsaved-')));
   roots.push(root);
   initializeControlFixture(root);
-  writeFileSync(join(root, 'config.yaml'), stringify({
-    agents: { claude: {}, codex: {}, agy: { enabled: false }, grok: {} },
-    aiStack: [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'high' } }],
-    coordinatorAiStack: [],
-  }));
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { claude: {}, codex: {}, agy: { enabled: false }, grok: {} } },
+    { tasks: [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'high' } }], coordinator: [] });
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
   if (!draft.agents.ok) throw new Error('unreadable agents');
@@ -160,7 +155,9 @@ test('both settings lists follow enabled agents and keep their automatic rows ou
   expect(switched.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'agy', 'grok']);
   expect(switched.aiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'medium' });
   expect(switched.coordinatorAiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'low' });
-  expect(sent({ ...draft, ...switched })).toEqual({ limits: read.limits, aiStack: read.aiStack, coordinatorAiStack: [] });
+  expect(sent({ ...draft, ...switched })).toEqual({ aiStack: read.aiStack, coordinatorAiStack: [] });
+  expect(parse(configYaml(draft))).toEqual({ limits: read.limits });
+  expect(rootChanges(read, { ...draft, ...switched })).toEqual([]);
 
   const saved = await saveAsRead(root);
   expect(saved.aiStack).toEqual(read.aiStack);
@@ -178,8 +175,8 @@ test('a choice taken out of an agent\'s launch options leaves its rows only when
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-saved-')));
   roots.push(root);
   initializeControlFixture(root);
-  const copilot = [{ agent: 'copilot', values: {} }];
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { copilot: {} }, aiStack: copilot, coordinatorAiStack: copilot }, { aliasDuplicateObjects: false }));
+  const copilot = [{ agent: 'copilot', values: { model: null } }];
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { copilot: {} } }, { tasks: copilot, coordinator: copilot });
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
   if (!draft.agents.ok) throw new Error('unreadable agents');
@@ -193,7 +190,7 @@ test('a choice taken out of an agent\'s launch options leaves its rows only when
   const yaml = serverAgentsYaml(edited);
   if (!yaml.ok) throw new Error('unwritable agents');
   const saved = await saveServerSettings(root, configSetInput.parse({ config: configYaml(edited), agents: yaml.value, expectedConfigHash: read.hash }));
-  expect(saved.coordinatorAiStack).toEqual([{ agent: 'copilot', values: {} }]);
+  expect(saved.coordinatorAiStack).toEqual(copilot);
 
   // Claude's options lose `[--effort {effort}]` while being edited, then get it back: the row's `low` is still there.
   const other = serverDraft(await readServerSettings(workspace()));

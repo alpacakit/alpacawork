@@ -7,6 +7,8 @@ import { createPersonSettings, savedReplyLanguage } from '../receiver/person-sta
 import { executeAutomationAiRun } from './automation-ai-run.js';
 import { bundleNowRead, bundleNowWrite } from './bundle-runtime.js';
 import { parseAnswerJson } from './answer-json.js';
+import { readControlDatabase } from '@alpacawork/db';
+import { defaultAiStack } from '../control/model-rules.js';
 import { availableBundleAiCandidates } from './bundle-ai-selection.js';
 import { bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
   type BundleAutomation } from './bundle-store.js';
@@ -68,7 +70,7 @@ export class BundleReviews {
         const configured = Object.hasOwn(settings.config.agents, 'review');
         const candidates = availableBundleAiCandidates(
           settings.config,
-          configured ? [{ agent: 'review', values: {} }] : undefined,
+          configured ? [{ agent: 'review', values: {} }] : readControlDatabase(this.root, db => defaultAiStack(db, settings.config)),
         ).filter(candidate => !candidate.launch.unavailableCommand);
         const timeoutMs = this.options.timeoutMs ?? REVIEW_TIMEOUT_MS;
         for (const candidate of candidates) {

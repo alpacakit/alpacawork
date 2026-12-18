@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { parse, stringify } from 'yaml';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { coordinatorMessageResponseSchema, coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
@@ -64,8 +65,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, agent = 
   const choose = (agent: string, values: Record<string, string> = {}) => {
     const config = parse(readFileSync(configPath, 'utf8'));
     if (agent === 'other') config.agents.other = config.agents.fake;
-    config.coordinatorAiStack = [{ agent, values }];
-    writeFileSync(configPath, stringify(config, { aliasDuplicateObjects: false }));
+    writeFixtureAgentConfig(configPath, config, { coordinator: [{ agent, values }] }, { aliasDuplicateObjects: false });
   };
   const begin = async () => {
     const id = await ask(`hold:${join(root, 'release')}`);
@@ -142,7 +142,7 @@ test('withdraw removes only queued work, retains attachments for recovery, and r
   assert.equal(existsSync(folder), true, 'cancelled files remain available for input recovery');
   assert.equal((await h.post('clear', {})).status, 200);
   assert.equal(await httpStatus(new URL(`/api/coordinator/file?requestId=${id}&name=sample.png`, h.url())), 404);
-  for (let count = 0; count < 400 && existsSync(folder); count++) await delay(50);
+  await untilFact(() => !existsSync(folder), 'serve sweeps cleared conversations', 35_000);
   assert.equal(existsSync(folder), false, 'serve sweeps files only after the conversation is cleared');
 });
 

@@ -20,7 +20,7 @@ export default defineConfig({
     onEnd(keys) {
       // The History context passes the reader translator through custom hooks and expressions.
       for (const [id, entry] of [...keys]) {
-        if (entry.ns === "reader" || !/^(?:turns|reportFeed|checkCatalog|history\.reasons)\./.test(entry.key)) continue;
+        if (entry.ns === "reader" || !/^(?:turns|reportFeed|checkCatalog|workMeta|history\.reasons)\./.test(entry.key)) continue;
         keys.delete(id);
         const target = `reader:${entry.key}`;
         if (!keys.has(target)) keys.set(target, { ...entry, ns: "reader", nsIsImplicit: false });
@@ -50,6 +50,8 @@ export default defineConfig({
       "panels:telemetry.blocked.*", // Eligibility reasons come from telemetryGate.
       "setup:skills.items.*", // An offered skill's name and description, looked up by its ID (contract SKILL_OFFERS).
       "setup:skills.reason.*", // Why a skill was not installed, by the server's reason code.
+      "panels:settings.ask.*", // Prompt examples are selected by the settings area.
+      "panels:settings.skills.updateReason.*", // The update reason comes from the server.
       "panels:settings.show.*", "panels:settings.showShort.*",
       "panels:settings.server.limit.*", "panels:settings.server.agentIssue.*",
       "reader:history.waiting.*", "reader:history.reasons.*", "reader:files.facet.*",

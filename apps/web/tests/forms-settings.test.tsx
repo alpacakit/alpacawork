@@ -39,6 +39,7 @@ const goal = (body: string, hash: string): ControlTaskDTO => project({ body, has
 /** The project's view as `task/view` answers it. */
 const goalView = (body: string, hash: string) => viewsOf(tree({ tasks: [dto(), goal(body, hash)] })).find((view) => view.task.id === PROJECT_TASK);
 const serverSettings = (hash = OPEN) => ({ hash, agentsText: AGENTS, agents: checkAgentsText(AGENTS).agents!, catalog: adapterCatalog(), limits: { ...DEFAULT_LIMITS },
+  modelRoots: { tasks: { latestVersion: 1, activeVersion: 10 }, coordinator: { latestVersion: 1, activeVersion: 11 } },
   aiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }], coordinatorAiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'low' } }] });
 
 /** The refusal serve gives for this agents block, as its error envelope. */
@@ -50,7 +51,7 @@ const configRefusal = (agents: string) => {
   }
 };
 
-function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unknown[] = [serverSettings()]) {
+function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unknown[] = [serverSettings()], roots: Response[] = []) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) => {
     const next = <T,>(list: T[]) => (list.length > 1 ? list.shift() : list[0]) as T;
     // The agents' checks read config/get too; only the settings' own reads take from the list.
@@ -65,6 +66,7 @@ function serverFetch(saves: (Response | Error | Promise<Response>)[], reads: unk
     if (String(url).includes("/api/update/status")) return answer({ kind: "unmanaged" });
     if (String(url).includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", digest: null });
     if (String(url).includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
+    if (String(url).includes("/api/commands/model/rules/set")) return (next(roots) ?? refusal(409)).clone();
     if (!String(url).includes("/api/commands/config/set")) throw new Error(`Unexpected settings request: ${String(url)}`);
     const value = await next(saves);
     if (value instanceof Error) throw value;
@@ -377,9 +379,6 @@ const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settin
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
 const openAdvanced = () => { fireEvent.click(limitsFold().querySelector('summary')!); if (!limitsFold().open) { limitsFold().open = true; fireEvent(limitsFold(), new Event('toggle')); } };
 /** serve refusing a save for the field it names. */
-const issueRefusal = (path: string) => new Response(JSON.stringify({ error: { code: 'invalid_input', message: 'Server refusal', retry: 'fix',
-  issues: [{ path, code: 'custom', message: 'Refused by the server' }] } }), { status: 400 });
-
 test('AI and Advanced options share a draft and can be saved together', async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
   await openServer();
@@ -424,21 +423,29 @@ test('while a save is out, departure waits for the answer and the next save send
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
-test("a hidden AI row serve refuses opens and takes focus, though saved from General", async () => {
-  const coordinatorAiStack = ['opus', 'sonnet', 'opus'].map(model => ({ agent: 'claude', values: { model, effort: 'low' } }));
-  serverFetch([issueRefusal('coordinatorAiStack.2.values.model')], [{ ...serverSettings(), coordinatorAiStack }]);
+test('when the order save fails, the saved configuration stays active and the order edit is kept', async () => {
+  const original = serverSettings();
+  const expired = { ...original, modelRoots: { ...original.modelRoots, tasks: { latestVersion: 2, activeVersion: 10 } } };
+  const installed = { ...expired, hash: SAVED_1, limits: { ...DEFAULT_LIMITS, parallel: 3 } };
+  const fetcher = serverFetch([answer(installed)], [original, installed], [refusal(409)]);
   await openServer();
-  const stack = screen.getByRole('list', { name: 'Coordinator AI' });
-  expect(await within(stack).findAllByRole('listitem')).toHaveLength(2);
-  showTab('General');
-  openAdvanced();
+  await act(async () => {
+    queryClient.setQueryData(configKey, expired);
+    // React Query notifies the form on the next scheduler turn.
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  });
+  const model = screen.getAllByLabelText('Primary: Model')[0] as HTMLSelectElement;
+  fireEvent.change(model, { target: { value: 'sonnet' } });
   fireEvent.change(parallel(), { target: { value: '3' } });
   fireEvent.click(save());
-  await waitFor(() => expect(screen.getByRole('tab', { name: 'AI', selected: true })).toBeTruthy());
-  const row = within(stack).getAllByRole('listitem')[2]!;
-  expect(row.hasAttribute('data-invalid')).toBe(true);
-  expect(row.querySelector('[data-slot="field-error"]')).toBeTruthy();
-  await waitFor(() => expect(row.contains(document.activeElement)).toBe(true));
+  await screen.findByText('Configuration saved. The AI order could not be saved.');
+  const requests = fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/model/rules/set') || String(url).includes('/api/commands/config/set'));
+  expect(requests.map(([url]) => new URL(String(url), window.location.href).pathname)).toEqual(['/api/commands/config/set', '/api/commands/model/rules/set']);
+  const order = JSON.parse(String((requests[1]?.[1] as RequestInit).body));
+  expect(order.changes[0]).toMatchObject({ expectedVersion: 2, expectedActiveVersion: 10, prefix: [{ agent: 'claude', values: { model: 'sonnet' } }] });
+  expect((screen.getAllByLabelText('Primary: Model')[0] as HTMLSelectElement).value).toBe('sonnet');
+  expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: SAVED_1 });
+  expect(parallel().value).toBe('3');
 });
 
 test('loading latest after a lost server save preserves an actual restore refusal and the typed draft, then permits a distinct new save', async () => {

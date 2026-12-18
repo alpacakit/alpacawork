@@ -11,7 +11,7 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning } from '@alpacawork/contract';
+import { aiStackPrefixSchema, requestModelPickSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning } from '@alpacawork/contract';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
 import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
@@ -33,12 +33,12 @@ import { requestCompaction } from '../runs/compactions.js';
 import { verifyRequestAttachments } from './task-files.js';
 import { canResumeInDirectory, launchDirectory } from './launch-directory.js';
 import { launchCwd } from './project-settings.js';
-import { freezeAiStack } from '../ai-stack.js';
 import type { AskedLog } from '@alpacawork/raw/questions';
 import { recordResultDecision, sourceDecision, type AnswerDecisionOptions, type DecisionOptions } from './result-decisions.js';
 import { givesLaunchValues, placementReason, type PlacementOptions } from './action-reasons.js';
 import { initialPlacementValues } from './placement-launch-values.js';
 import { requestAiPlan } from './request-ai.js';
+import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
@@ -78,7 +78,8 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
 type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true; warnings?: ChecklistWarning[] };
 function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync,
   warnings: readonly ChecklistWarning[] = []): AdmissionReceipt {
-  const result = requestReceiptSchema.parse({ requestId: saved.id, placementId: saved.placementId, runId: run.id,
+  const pick = readRequestModelPick(db, saved.id);
+  const result = requestReceiptSchema.parse({ modelSummary: pick?.summary, requestId: saved.id, placementId: saved.placementId, runId: run.id,
     deliveryState: saved.deliveryState, conversationRef: { provider: run.session?.provider ?? null,
       sessionId: run.session?.id ?? null, headRunId: saved.headRunId }, acceptedAt: saved.submittedAt });
   const ignoredDecision = context.purpose === 'instruction' && context.reasons?.decision !== undefined && !sourceDecision(db, saved.id, saved.taskId!);
@@ -124,13 +125,18 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another AI stack');
   const run = first ? tx.get(`R${first.id}`) : null;
   if (!run) reject(PROBLEM_CODE.saveUnconfirmed, 'Request exists without a confirmed Run', { kind: 'request_exists_without_confirmed_run' }, taskHash, null, null);
-  if (input.selected !== undefined && Object.entries(input.selected).some(([key, value]) => run.launch.values[key] !== value))
-    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another launch choice', undefined,
-      { reason: { kind: 'request_id_belongs_another_launch_choice' } });
+  const pick = readRequestModelPick(db, saved.id);
+  if (pick && (!isDeepStrictEqual(pick.inputs.request, modelPickInputs(input)) ||
+      !isDeepStrictEqual(pick.inputs.requestSelected, input.selected ?? null)))
+    throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to different model inputs');
   if (cwd !== undefined && cwd !== run.cwd)
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to another launch directory', undefined,
       { reason: { kind: 'request_id_belongs_another_launch_directory' } });
   return run;
+}
+function readRequestModelPick(db: DatabaseSync, id: string) {
+  const value = db.prepare('SELECT model_pick FROM requests WHERE id=?').get(id)?.model_pick;
+  return typeof value === 'string' ? requestModelPickSchema.parse(JSON.parse(value)) : undefined;
 }
 /** Who a Request is recorded as from: the actor, or for a seat going on by itself, its own placement. */
 function authorOf(context: RequestContext, targetPlacementId: string | undefined): TaskActor {
@@ -234,26 +240,32 @@ export class RequestService {
             refuse(PROBLEM_CODE.notResumable, 'There is no conversation to compact yet', { kind: 'compaction_without_conversation' });
           if (input.expectedHeadRunId !== undefined && input.expectedHeadRunId !== (head?.id ?? null))
             refuse(PROBLEM_CODE.conflict, 'Conversation head changed; reload before retrying', { kind: 'conversation_head_changed' });
-          const plan = requestAiPlan(db, settings.config, placement, input, head, runs);
+          const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
+          const given = givesLaunchValues({ ...input, placedAs: reasons?.placedAs });
+          const placed = reasons && placementReason(reasons, author, { given, asked: given });
+          const plan = requestAiPlan(db, settings.config, placement, input, project, head, runs, {
+            userNamed: placed?.code === 'user' || author.kind === 'human',
+            automation: author.kind === 'automation',
+            initial: initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode),
+          });
           const profile = plan.agent;
           const setting = settings.config.agents[profile];
           const handoff = placement.responsible ? handoffForRequest({ store: store!, runs: tx }, task, placement.id, runs) : null;
           const previousCwd = head && input.mode !== 'new' ? head.cwd : undefined;
           const directoryResume = previousCwd === undefined ? 'available' : canResumeInDirectory(this.root, previousCwd);
           const facts: Parameters<typeof conversationForRequest>[0] = { rotation, handoff, resolvesUnknown,
-            agent: plan.continuationAgent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
+            agent: plan.agent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
             resume: directoryResume === 'gone' ? 'directory_gone' : directoryResume === 'unusable' ? 'directory_unusable'
               : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
           const preferred = conversationForRequest(facts);
-          const snapshotLaunch = (mode: 'new' | 'continue') => plan.snapshot(mode, process.env.PATH ?? '',
-            () => initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode));
-          const automaticReset = context.purpose === 'return_continuation' && plan.returnsToConfiguredValues &&
-            preferred.mode === 'continue';
-          const preparedResume = automaticReset ? launchIfResumable(() => snapshotLaunch('continue')) : undefined;
-          const plannedStart = automaticReset && !preparedResume ? snapshotLaunch('new') : undefined;
-          const { mode, rotationFrom, unsentNew, newConversation } = automaticReset && !preparedResume
+          const snapshotLaunch = (mode: 'new' | 'continue') => plan.snapshot(mode, process.env.PATH ?? '');
+          const tryResume = input.mode === undefined && !input.compact && preferred.mode === 'continue' &&
+            head !== null && !isDeepStrictEqual(head.launch.values, plan.rows[0]?.values);
+          const preparedResume = tryResume ? launchIfResumable(() => snapshotLaunch('continue')) : undefined;
+          const plannedStart = tryResume && !preparedResume ? snapshotLaunch('new') : undefined;
+          const { mode, rotationFrom, unsentNew, newConversation } = plannedStart
             ? conversationForRequest({ ...facts, resume: 'choices_unavailable',
-              next: plannedStart?.ok === true ? { agent: profile, values: plannedStart.launch.values } : undefined }) : preferred;
+              next: plannedStart.ok ? { agent: profile, values: plannedStart.launch.values } : undefined }) : preferred;
           // A compaction continues the same conversation, as the sender asked or as the seat's last report prepared it.
           // Asked for, it follows the rules of a new conversation: it is no reservation for after a Run ends.
           if (input.compact && mode !== 'continue')
@@ -308,12 +320,9 @@ export class RequestService {
           // A placement's Request waits in its sender's wait cycle: the calling Run's Task.
           const waitCycleId = fromPlacement && callerRun ? lifecycle.cycleFor(callerRun.task) : null;
           const unfinished = tx.unfinishedIn([task.id]).length !== 0;
-          const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const reviewing = reasons && placement.responsible && speaksForUser(author) && currentReview(task.meta, unfinished) !== null;
           const review = reviewing && reasons.decision !== 'adopted' && reasons.decision !== 'continue';
           const aboutRun = review ? reviewTarget(task.meta, head, unfinished) : null;
-          const given = givesLaunchValues(input);
-          const placed = reasons && placementReason(reasons, author, { given, asked: given });
           const request: NewRequest = { id: input.requestId, taskId: task.id, placementId: placement.id,
             placementRevision: placement.revision, taskHash: task.hash, waitCycleId, headRunId: head?.id ?? null,
             aboutRunId: aboutRun,
@@ -322,8 +331,8 @@ export class RequestService {
             submittedAt: new Date().toISOString(), deliveryState,
             aiExplicit: input.aiStack !== undefined || Object.keys(input.selected ?? {}).length > 0,
             aiPrefix: input.aiStack,
-            aiStack: freezeAiStack(settings.config, { agent: profile, values: launch.launch.values },
-              plan.following),
+            aiStack: plan.rows,
+            modelPick: plan.record,
             answersQuestion: context.purpose === 'instruction' ? context.answersQuestion?.id ?? null : null };
           // Project inherited work before inserting this admission: its Request has no Run/caller witness yet.
           const openObligations = placement.responsible ? lifecycle.openObligations(task.id) : undefined;

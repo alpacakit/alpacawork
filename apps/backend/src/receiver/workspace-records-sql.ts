@@ -180,7 +180,7 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
     rules: [
       link('task_id', 'placements assigns it in INSERT'),
       fixed('id started_at', 'placements assigns them in INSERT', [own('placement', 'placements')]),
-      mutable('agent_id ai_prefix ended_at profile_key responsible revision', own('placement', 'placements')),
+      mutable('agent_id ai_prefix ended_at profile_key responsible revision model_pick', own('placement', 'placements')),
     ],
   },
   wait_cycles: {
@@ -203,6 +203,7 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
         'requests_immutable (ROWID is from INSERT)', [requestRow, sharedMessage('request')]),
       mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
       mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack ai_explicit ai_prefix', sharedMessage('request')),
+      fixed('model_pick', 'requests_immutable', [requestRow, sharedMessage('request')]),
     ],
   },
   runs: {

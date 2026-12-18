@@ -5,6 +5,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AutomationConfig, SdkRun, SdkRunDetail, SdkTaskDetail } from '@alpacawork/contract/automation-program';
 import { RunStore } from '@alpacawork/runs';
+import { aiRowSchema } from '@alpacawork/contract';
 import { automationTaskWriteConflict } from './automation-task.js';
 import { resolvePreviewAiChoice } from './bundle-ai-selection.js';
 import {
@@ -65,6 +66,13 @@ function resolvePreviewProjectId(ctx: Pick<PreviewContext, 'project' | 'scopePro
   return 'P1';
 }
 
+function recordedPreviewAi(result: Record<string, unknown> | undefined): SdkTaskDetail['owner'] {
+  const parsed = aiRowSchema.safeParse(result?.selectedAi);
+  if (!parsed.success) return null;
+  const { agent, values } = parsed.data;
+  return { agent, model: values.model ?? null, effort: values.effort ?? null };
+}
+
 function buildPreviewQueuedRun(runId: string, taskId: string, ai: NonNullable<SdkTaskDetail['owner']>): SdkRun {
   return {
     id: runId,
@@ -117,13 +125,13 @@ export function readPreviewTaskOverlay(
       awaitReview = Boolean(data.input?.awaitReview);
       if (row.name === 'tasks.createAndRequest') {
         requested = true;
-        const ai = resolvePreviewAiChoice(root, ctx.config, data.input?.ai, owner);
+        const ai: NonNullable<SdkTaskDetail['owner']> = recordedPreviewAi(data.result) ?? resolvePreviewAiChoice(root, db, ctx.config, data.input?.ai, owner, false, projectId);
         owner = ai;
         if (typeof data.result?.runId === 'string') lastRun = buildPreviewQueuedRun(data.result.runId, taskId, ai);
       }
     } else if (row.name === 'tasks.request') {
       requested = true;
-      const ai = resolvePreviewAiChoice(root, ctx.config, data.input?.ai, owner);
+      const ai: NonNullable<SdkTaskDetail['owner']> = recordedPreviewAi(data.result) ?? resolvePreviewAiChoice(root, db, ctx.config, data.input?.ai, owner, false, projectId);
       owner ??= ai;
       if (typeof data.result?.runId === 'string') lastRun = buildPreviewQueuedRun(data.result.runId, taskId, ai);
     } else if (row.name === 'tasks.stop') {
@@ -208,7 +216,7 @@ export function readPreviewRun(
       }
     }
   }
-  const ai = resolvePreviewAiChoice(root, ctx.config, data.input?.ai, existingOwner, isCoordinatorPreview);
+  const ai: NonNullable<SdkTaskDetail['owner']> = recordedPreviewAi(data.result) ?? resolvePreviewAiChoice(root, db, ctx.config, data.input?.ai, existingOwner, isCoordinatorPreview);
   return {
     id: runId,
     actualRunId: runId,

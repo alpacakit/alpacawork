@@ -18,8 +18,7 @@ export function configureCoordinator(root: string) {
   writeFixtureConfig(root, stringify({
     ...existing,
     agents: { fake: setting, ...existing.agents },
-    coordinatorAiStack: [{ agent: 'fake', values: {} }],
-  }, { lineWidth: 0 }));
+  }, { lineWidth: 0 }), { coordinator: [{ agent: 'fake', values: {} }] });
   return path;
 }
 

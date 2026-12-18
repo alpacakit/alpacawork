@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { test, type TestContext } from 'node:test';
@@ -7,10 +8,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { controlDatabasePath } from '@alpacawork/db';
+import { requestModelPickSchema, placementModelPickSchema, type ModelPickInputs } from '@alpacawork/contract';
+import { controlDatabasePath, ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { agentAssignInput } from '@alpacawork/contract/inputs';
+import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
+import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { placedLaunchModel } from '@alpacawork/backend/test-dist/control/placement-launch-values.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -66,19 +70,70 @@ test('agent assign decodes selected JSON once and reports malformed selection in
 
 test('a request stop takes precedence over a now unavailable placement fallback', async t => {
   const h = await setup(t);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ agents: { choice: setting, later: setting },
-    aiStack: [{ agent: 'choice', values: { model: 'large' } }] }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { agents: { choice: setting, later: setting },
+  }, { tasks: [{ agent: 'choice', values: { model: 'large' } }] }, { aliasDuplicateObjects: false });
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(),
     aiStack: [{ agent: 'choice', values: { model: 'large' } }, { agent: 'later', values: { model: 'small' } }] }, human);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ agents: { choice: setting },
-    aiStack: [{ agent: 'choice', values: { model: 'large' } }] }));
-  for (const aiStack of [[{ agent: 'choice', values: { model: 'large' } }, 'stop'], ['stop']] as const) {
-    const result = await new TaskRequestService(h.root).request({ task: h.task.id, body: 'Continue here only', opId: randomUUID(),
-      expectedTaskHash: h.hash(), expectedPlacementRevision: placement.revision, aiStack: [...aiStack] }, human, human);
-    if (result.outcome.kind !== 'request_accepted') throw new Error('Request must be accepted');
-    assert.equal(h.values(result.outcome.request.runId).model, 'large');
-    h.finish(result.outcome.request.runId);
-  }
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { agents: { choice: setting },
+  }, { tasks: [{ agent: 'choice', values: { model: 'large' } }] });
+  const ask = (aiStack: import('@alpacawork/contract').AiStackPrefix) =>
+    new TaskRequestService(h.root).request({ task: h.task.id, body: 'Continue here only', opId: randomUUID(),
+      expectedTaskHash: h.hash(), expectedPlacementRevision: placement.revision, aiStack }, human, human);
+  await assert.rejects(ask(['stop']), /No model candidates remain/);
+  const result = await ask([{ agent: 'choice', values: { model: 'large' } }, 'stop']);
+  if (result.outcome.kind !== 'request_accepted') throw new Error('Request must be accepted');
+  assert.equal(h.values(result.outcome.request.runId).model, 'large');
+});
+
+test('an implicit profile follows the latest work version and earlier requests keep their selection receipts', async t => {
+  const h = await setup(t);
+  const store = new ControlStore(h.root);
+  t.after(() => store.close());
+  const key = { kind: 'order', project: h.project, role: 'owner', work: '実装', target: null } as const;
+  const change = (model: string, previous?: { latestVersion: number; activeVersion: number | null }) =>
+    store.write(db => new ModelRules(db, parseAgentsSettings(config)).set([{
+      key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
+      expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
+      reason: 'Change implementation model',
+    }]).rows[0]!);
+  const v1 = change('large');
+  const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), work: '実装' }, human);
+  assert.equal(placement.profileKey, 'choice');
+  const placementPick = placementModelPickSchema.parse(JSON.parse(String(
+    store.connection.prepare('SELECT model_pick FROM placements WHERE id = ?').get(placement.id)?.model_pick)));
+  assert.equal(placementPick.profile, null);
+  assert.equal(placementPick.key.work, '実装');
+  const ask = async () => {
+    const receipt = await h.instruct(placement);
+    if (receipt.outcome.kind !== 'request_accepted') throw new Error('Request must be accepted');
+    return receipt.outcome.request;
+  };
+  const pick = (request: string) => requestModelPickSchema.parse(JSON.parse(String(
+    store.connection.prepare('SELECT model_pick FROM requests WHERE id = ?').get(request)?.model_pick)));
+  const first = await ask();
+  h.finish(first.runId);
+  const v2 = change('small', v1);
+  const second = await ask();
+  assert.deepEqual([pick(first.requestId).workVersion, pick(second.requestId).workVersion], [v1.activeVersion, v2.activeVersion]);
+  assert.deepEqual([pick(first.requestId).candidates[0]?.effective.model, pick(second.requestId).candidates[0]?.effective.model], ['large', 'small']);
+});
+
+test('placement reasons distinguish a direct choice, policy and an exception', async t => {
+  const h = await setup(t);
+  const place = (input: Omit<Parameters<PlacementCommands['placeNewResponsible']>[0], 'taskId' | 'expectedTaskHash'>) =>
+    h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), ...input }, human);
+  const policyCandidates: NonNullable<ModelPickInputs['policyCandidates']> = [
+    { source: h.project, project: h.project, key: { role: 'owner', work: null, target: null }, prefix: [{ agent: 'choice' }] },
+  ];
+  await assert.rejects(place({ placedAs: 'default', policyCandidates }), /cannot name a launch choice/);
+  await assert.rejects(place({ placedAs: 'user', policyCandidates }), /requires a launch choice/);
+  await assert.rejects(place({ placedAs: 'user' }), /requires a launch choice/);
+  await assert.rejects(place({ placedAs: 'default', profileKey: 'choice' }), /cannot name a launch choice/);
+  assert.equal(agentAssignInput.safeParse({ task: h.task.id, role: 'responsible', expectedTaskHash: h.hash(),
+    placedAs: 'exception', selected: { model: 'small' } }).success, false);
+  const named = await place({ placedAs: 'user', profileKey: 'choice' });
+  const entry = (await h.logs()).find(row => row.placementId === named.placement.id)!;
+  assert.equal(entry.reason?.placed?.code, 'user');
 });
 
 test('only the immutable placement creation record can carry launchValues', async t => {
@@ -104,7 +159,7 @@ test('an invalid placement selection rejects before creating a person, placement
   try { assert.deepEqual([store.agents(), store.placements()], [[], []]); } finally { store.close(); }
 });
 
-test('a first conversation uses creation selections, continuation keeps them and an explicit new conversation takes current defaults', async t => {
+test('a first conversation uses creation selections, later requests take current defaults', async t => {
   const h = await setup(t), { placement } = await h.place({ model: 'small' });
   // A separate service and store read after assignment represent a later client/server lifetime.
   const first = await h.instruct(placement);
@@ -114,7 +169,7 @@ test('a first conversation uses creation selections, continuation keeps them and
   assert.deepEqual(h.values(override.outcome.request.runId), { model: 'large', effort: 'low' });
   h.finish(override.outcome.request.runId);
   const continued = await h.instruct(placement);
-  assert.deepEqual(h.values(continued.outcome.request.runId), { model: 'large', effort: 'low' });
+  assert.deepEqual(h.values(continued.outcome.request.runId), { model: 'large', effort: 'high' });
   h.finish(continued.outcome.request.runId);
   const restarted = await h.instruct(placement, undefined, true);
   assert.deepEqual(h.values(restarted.outcome.request.runId), { model: 'large', effort: 'high' });
@@ -194,8 +249,8 @@ test('two creation records for one placement are an explicit storage fault', asy
 
 test('an AI chosen when placing stays the starting AI of each new conversation', async t => {
   const h = await setup(t);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ agents: { choice: setting },
-    aiStack: [{ agent: 'choice', values: { model: 'large', effort: 'high' } }] }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { agents: { choice: setting },
+  }, { tasks: [{ agent: 'choice', values: { model: 'large', effort: 'high' } }] });
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, profileKey: 'choice',
     expectedTaskHash: h.hash(), aiStack: [{ agent: 'choice', values: { model: 'small', effort: 'low' } }] }, human);
   const first = await h.instruct(placement);

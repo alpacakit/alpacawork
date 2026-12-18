@@ -100,7 +100,11 @@ export const configSetInput = configSetShape.transform((value, context) => {
     for (const problem of [...document.errors, ...document.warnings])
       inputIssue(context, '', 'yaml', problem.message);
     if (!document.errors.length && !document.warnings.length) {
-      const parsed = configEditSchema.safeParse(document.toJS({ maxAliasCount: 0 }));
+      const input: unknown = document.toJS({ maxAliasCount: 0 });
+      if (input && typeof input === 'object' && ('aiStack' in input || 'coordinatorAiStack' in input)) {
+        inputIssue(context, '', 'model_rules_root', 'Save AI orders with model rules set --root');
+      }
+      const parsed = configEditSchema.safeParse(input);
       if (parsed.success) edit = parsed.data;
       else for (const problem of parsed.error.issues) context.addIssue({ ...problem });
     }

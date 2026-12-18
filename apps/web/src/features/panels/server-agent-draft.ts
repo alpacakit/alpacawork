@@ -19,6 +19,7 @@ export const serverAgentDraftSchema = z.object({
   agents: z.custom<DraftResult<AgentsDraft>>(),
   aiStack: z.custom<StackRowDraft[]>(),
   coordinatorAiStack: z.custom<StackRowDraft[]>(),
+  fixed: z.object({ tasks: z.boolean(), coordinator: z.boolean() }),
 }).superRefine((draft, context) => {
   const issues = draft.agents.ok ? validateAgentsDraft(draft.agents.value) : draft.agents.issues;
   if (issues.length) context.addIssue({ code: 'custom', path: ['agents'], message: 'Invalid agent settings' });

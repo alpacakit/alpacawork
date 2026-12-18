@@ -5,6 +5,7 @@
     "addAgent": "+ Add agent",
     "addRow": "+ Add row",
     "aiStack": {
+      "fixed": "Fixed order",
       "add": "+ Add a fallback AI",
       "addFirst": "+ Add the primary AI",
       "agentFor": "{{role}}: Agent",
@@ -15,7 +16,6 @@
       "fallback": "Fallback {{n}}",
       "first": "Primary",
       "issue": {
-        "empty": "Add the primary AI.",
         "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
         "value": "{{row}} “{{value}}” is not a value of {{agent}}. Choose again."
       },
@@ -628,7 +628,12 @@
       "save": "Save",
       "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
       "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
-      "yamlExample": "Content to save (YAML)"
+      "yamlExample": "Content to save (YAML)",
+      "configSaved": "Configuration saved. The AI order could not be saved.",
+      "rootsSaved": "AI order saved. The configuration could not be saved.",
+      "configFailed": "Configuration could not be saved.",
+      "rootsFailed": "AI order could not be saved.",
+      "bothFailed": "Configuration and AI order could not be saved."
     },
     "skills": {
       "bulk": {

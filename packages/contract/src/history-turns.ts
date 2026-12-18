@@ -226,4 +226,4 @@ export function turnTakenLine(verdicts: readonly Pick<TurnVerdict, 'code'>[]): z
 /** A recorded reason says something of its own when it is off the usual way, or has words; another only stands on a line already there. */
 export const noteSpeaks = (note: Pick<Extract<TurnNote, { kind: 'trigger' | 'placed' }>, 'kind' | 'code' | 'note'> | Pick<TurnNote, 'kind'> & { kind: 'conversation' | 'responsible' }) =>
   note.kind === 'conversation' || note.kind === 'responsible' || ('code' in note && (note.kind === 'placed'
-    ? note.code === 'lighter' || note.code === 'exception' : note.code === 'found' || note.code === 'misjudged' || !!note.note));
+    ? note.code === 'exception' : note.code === 'found' || note.code === 'misjudged' || !!note.note));

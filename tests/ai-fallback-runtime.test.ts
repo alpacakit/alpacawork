@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -5,7 +6,6 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, u
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { stringify } from 'yaml';
 import { serverSettingsSchema, type AiStackPrefix } from '@alpacawork/contract';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { isCoordinatorRun, isTaskRun, runNumber } from '@alpacawork/contract/run';
@@ -54,10 +54,9 @@ for (const failure of ['removed', 'not searchable'] as const) {
     const task = seedFixtureTask(h.root, h.taskId, 'Continue working');
     const placement = await assignResponsible(h.root, task, 'claude');
     const project = new TaskRepository(h.root, h.store.connection).projectFor(task.id);
-    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       projects: { [project]: { cwd: projectCwd } },
-      aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-    }, { aliasDuplicateObjects: false }));
+    }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
     const service = new TaskRequestService(h.root);
     const person = { kind: 'human' } as const;
     const ask = async (cwd?: string) => {
@@ -103,10 +102,9 @@ for (const failure of ['native command removed after admission', 'native command
     const nativeMissing = failure === 'native command missing before admission';
     const primary = bridge ? 'codex' : 'claude', fallback = bridge ? 'claude' : 'codex';
     const missingCommand = join(h.root, 'missing-provider');
-    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       agents: { ...h.config.agents, ...(bridgeMissing && { codex: { ...h.config.agents.codex, command: missingCommand } }) },
-      aiStack: [{ agent: primary, values: {} }, { agent: fallback, values: {} }],
-    }, { aliasDuplicateObjects: false }));
+    }, { tasks: [{ agent: primary, values: {} }, { agent: fallback, values: {} }] }, { aliasDuplicateObjects: false });
     const task = seedFixtureTask(h.root, h.taskId, 'Run an assigned AI');
     const placement = await assignResponsible(h.root, task, primary);
     const service = new TaskRequestService(h.root);
@@ -125,7 +123,7 @@ for (const failure of ['native command removed after admission', 'native command
       t.after(() => { process.env.PATH = originalPath; });
       writeFileSync(join(cwd, 'claude'), '#!/bin/sh\nexit 7\n', { mode: 0o700 });
     }
-    const first = await ask(JSON.stringify({ output: 'Replacement received the request' }), failure === 'explicit stop' ? ['stop'] : undefined);
+    const first = await ask(JSON.stringify({ output: 'Replacement received the request' }), failure === 'explicit stop' ? [{ agent: primary }, 'stop'] : undefined);
     const pending = failure === 'native command removed after admission'
       ? await ask('Use the explicitly named agent.', [{ agent: 'claude', values: {} }, 'stop']) : undefined;
     if (failure === 'working directory removed') rmSync(cwd, { recursive: true });
@@ -169,9 +167,7 @@ for (const failure of ['native command removed after admission', 'native command
 test('an exhausted owner gives the same request to another agent and the parent gets one return', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
 
   const parent = h.create('claude', { gate: h.gate('parent') });
   await h.tick();
@@ -239,9 +235,7 @@ test('an exhausted owner gives the same request to another agent and the parent 
 test('a limit one task hits sends the coordinator and other tasks to the next AI from the start', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }], coordinator: [] }, { aliasDuplicateObjects: false });
   const parent = h.create('claude', { gate: h.gate('parent') });
   await h.tick();
   await h.waitState(parent, 'running');
@@ -276,9 +270,7 @@ test('a limit one task hits sends the coordinator and other tasks to the next AI
 test('a request moved off a held AI before it starts carries the conversation it would have continued', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const parent = h.create('claude', { gate: h.gate('parent') });
   await h.tick();
   await h.waitState(parent, 'running');
@@ -306,10 +298,16 @@ test('a request moved off a held AI before it starts carries the conversation it
   const next = await ask(report, { gate: h.gate('next'), output: 'Used the title' });
   // One more, naming Claude, waits behind it: it stays on Claude but cannot go on in the conversation that moved.
   const after = await ask(report, { output: 'Named Claude' }, [{ agent: 'claude', values: {} }, 'stop']);
+  const pick = (request: string) => h.store.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(request)?.model_pick;
+  const request = h.store.get(next)!.requestId;
+  const frozen = pick(request);
+  assert.deepEqual(JSON.parse(String(frozen)).candidates.map((candidate: { agent: string }) => candidate.agent).slice(0, 2),
+    ['claude', 'codex']);
   assert.equal(h.store.get(next)?.resumes, titled);
   assert.equal(h.store.get(after)?.resumes, next);
   await h.tick();
   const moved = h.store.get(next)!;
+  assert.equal(pick(request), frozen, 'moving queued work preserves its receipt');
   assert.equal(moved.agent, 'codex');
   assert.equal(moved.resumes, null);
   const prompt = (id: string) => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(Number(id.slice(1)))?.prompt);
@@ -330,12 +328,11 @@ test('a request moved off a held AI before it starts carries the conversation it
 test('a request moved back to the previous conversation AI and model records unresumable', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
     agents: { ...h.config.agents, claude: { ...h.config.agents.claude,
       params: { model: ['opus', 'sonnet'], effort: ['medium', 'high'] } } },
-    aiStack: [{ agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
-      { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  }, { tasks: [{ agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
+      { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const task = seedFixtureTask(h.root, h.taskId, 'Held model work');
   const placement = await assignResponsible(h.root, task, 'claude');
   const service = new TaskRequestService(h.root);
@@ -381,11 +378,10 @@ test('a request near the prompt limit switches the same way in either candidate 
   ];
   const results = [];
   for (const { tag, fallbacks } of cases) {
-    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       agents: { ...h.config.agents, claude: { ...h.config.agents.claude,
         params: { model: ['opus', 'sonnet'], effort: ['medium', 'high'] } } },
-      aiStack: [{ agent: 'claude', values: { model: 'sonnet' } }, ...fallbacks],
-    }, { aliasDuplicateObjects: false }));
+    }, { tasks: [{ agent: 'claude', values: { model: 'sonnet' } }, ...fallbacks] }, { aliasDuplicateObjects: false });
     const task = seedFixtureTask(h.root, h.taskId, `Prompt boundary ${tag}`);
     const placement = await assignResponsible(h.root, task, 'claude');
     const service = new TaskRequestService(h.root);
@@ -429,9 +425,7 @@ test('a request near the prompt limit switches the same way in either candidate 
 test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID();
   conversation.ask({ id, conversationId: conversation.read().id, text: JSON.stringify({ sessionLimit: true, output: 'Reply' }),
     attachments: [] });
@@ -467,13 +461,12 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
     agents: { ...h.config.agents, claude: { ...h.config.agents.claude, params: { model: ['opus', 'fable'], effort: ['high'] } },
       codex: { ...h.config.agents.codex, params: { ...h.config.agents.codex.params, effort: ['medium', 'low'] },
         without: { 'gpt-6.2-sol': ['effort'] } } },
-    aiStack: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'codex', values: { effort: 'low' } },
-      { agent: 'plain', values: {} }, { agent: 'own', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  }, { tasks: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'codex', values: { effort: 'low' } },
+      { agent: 'plain', values: {} }, { agent: 'own', values: {} }] }, { aliasDuplicateObjects: false });
   const owner = h.create('claude', { gate: h.gate('owner') });
   await h.tick();
   await h.waitState(owner, 'running');
@@ -517,18 +510,16 @@ test('a worker uses a named model just for its request and retains the prior con
     assert.doesNotMatch(prompt, /continuing the same conversation/);
 
     const settings = serverSettingsSchema.parse(await (await fetch(new URL('/api/commands/config/get', app.url))).json());
-    const [primary, replacement, third, fourth] = settings.aiStack!;
+    const [primary, replacement, third, fourth] = settings.aiStack;
     assert.equal(next.launch.values.effort, 'low');
-    assert.deepEqual(replacement!.values, next.launch.values);
-    const saved = await commandFetch(new URL('/api/commands/config/set', app.url), { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expectedConfigHash: settings.hash, agents: settings.agentsText,
-        config: stringify({ limits: settings.limits, aiStack: [primary, replacement, fourth, third] }) }) });
+    assert.equal(replacement !== 'stop' && replacement?.agent, next.agent);
+    const saved = await commandFetch(new URL('/api/commands/model/rules/set', app.url), { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ root: true, aiStack: [replacement, fourth, third, primary], reason: 'Prefer the replacement',
+        expectedVersion: settings.modelRoots.tasks.latestVersion, expectedActiveVersion: settings.modelRoots.tasks.activeVersion }) });
     assert.equal(saved.status, 200, await saved.text());
-    const reloaded = readAgentsSettings(h.root);
-    assert.ok(reloaded.ok);
-    assert.deepEqual(reloaded.config.aiStack?.map(row => row.agent), ['claude', 'codex', 'own', 'plain']);
-    assert.deepEqual(reloaded.config.aiStack?.[1]?.values, next.launch.values);
-    const continued = await ask('Continue with the same worker.');
+    const reloaded = serverSettingsSchema.parse(await (await fetch(new URL('/api/commands/config/get', app.url))).json());
+    assert.deepEqual(reloaded.aiStack, [replacement, fourth, third, primary]);
+    const continued = await ask('Continue with the newly preferred worker.');
     assert.equal(continued.agent, 'codex');
     assert.equal(continued.resumes, next.id);
     assert.deepEqual(continued.launch.values, next.launch.values);
@@ -543,10 +534,9 @@ test('a worker uses a named model just for its request and retains the prior con
 test('a waiting worker request keeps its own stack when the preceding request names another model', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
     agents: { ...h.config.agents, claude: { ...h.config.agents.claude, params: { model: ['opus', 'fable'], effort: ['high'] } } },
-    aiStack: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  }, { tasks: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const owner = h.create('claude', { gate: h.gate('owner') });
   await h.tick();
   await h.waitState(owner, 'running');
@@ -589,12 +579,11 @@ test('a waiting worker request keeps its own stack when the preceding request na
 test('a waiting worker whose resume cannot apply only an effort change records unresumable', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
     agents: { ...h.config.agents, claude: fixtureAgentSetting('claude', {
       start: '--session-id {session} --model {model} [--effort {effort}]', resume: '--resume {session} --model {model}',
-    }) },
-    aiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+}) },
+  }, { tasks: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const owner = h.create('claude', { gate: h.gate('owner') });
   await h.tick();
   await h.waitState(owner, 'running');
@@ -637,9 +626,7 @@ test('a weekly limit after a completed tool call stops the remaining group proce
   { skip: containedHost ? false : 'host containment scope is unavailable; contained cleanup fallback not exercised', timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   if (userScopes) withScopeEnv(t, true);
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
@@ -668,9 +655,7 @@ test('a weekly limit stops a detached process in the manager scope and completes
   { skip: userScopes ? false : 'Linux user systemd is unavailable; real scope cleanup not exercised', timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   withScopeEnv(t, true);
   const app = await startServer(h.root, 0);
@@ -701,10 +686,7 @@ for (const role of ['coordinator', 'task'] as const) {
     { skip: process.platform === 'win32' ? 'Windows isolates every Run in a Job' : false, timeout: 25_000 }, async t => {
     const h = await setup(t);
     h.pauseProjection();
-    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-      aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-      coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-    }, { aliasDuplicateObjects: false }));
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }], coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
     withScopeEnv(t, false);
     const plan = JSON.stringify({ activity: true, claudeDetached: true, claudeGate: h.gate('ready'), weeklyLimit: true });
     let requestId: string;
@@ -747,9 +729,7 @@ for (const role of ['coordinator', 'task'] as const) {
 test('a limit with an unfinished tool call does not hand off', { timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   if (userScopes) withScopeEnv(t, true);
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
@@ -775,9 +755,7 @@ test('a limit with an unfinished tool call does not hand off', { timeout: 25_000
 test('an explicit stop with a remaining tool process does not hand off', { timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
   try {
@@ -798,9 +776,7 @@ test('an explicit stop with a remaining tool process does not hand off', { timeo
 test('a command stopped by the coordinator limit prevents an otherwise eligible fallback', { timeout: 25_000 }, async t => {
   const h = await setup(t, { coordinator_command_seconds: 1 });
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   if (userScopes) withScopeEnv(t, true);
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
@@ -826,9 +802,7 @@ test('a command stopped by the coordinator limit prevents an otherwise eligible 
 
 test('the time limit stops a remaining process without handing off', { timeout: 25_000 }, async t => {
   const h = await setup(t, { run_minutes: 0.02 });
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const task = seedFixtureTask(h.root, h.taskId, 'Time-limited work');
   const placement = await assignResponsible(h.root, task, 'claude');
   const service = new TaskRequestService(h.root);
@@ -854,9 +828,7 @@ test('the time limit stops a remaining process without handing off', { timeout: 
 test('a queued coordinator message follows the replacement conversation using the coordinator stack', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root);
   const conversationId = conversation.read().id;
   const first = randomUUID(), joined = randomUUID(), pending = randomUUID();
@@ -916,10 +888,9 @@ test('a queued coordinator message follows the replacement conversation using th
     assert.equal(conversation.read().resets.at(-1)?.reason.kind, 'recovered');
 
     const later = randomUUID();
-    writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+    writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
       agents: { ...h.config.agents, retry: h.config.agents.claude, replacement: h.config.agents.codex },
-      coordinatorAiStack: [{ agent: 'retry', values: {} }, { agent: 'replacement', values: {} }],
-    }, { aliasDuplicateObjects: false }));
+    }, { coordinator: [{ agent: 'retry', values: {} }, { agent: 'replacement', values: {} }] }, { aliasDuplicateObjects: false });
     conversation.ask({ id: later, conversationId, attachments: [],
       text: JSON.stringify({ sessionLimit: true, output: 'Second replacement' }) });
     await until(() => conversation.read().turns.some(turn => turn.id === later && turn.status === 'succeeded'), 'the later turn also switches');
@@ -951,9 +922,7 @@ function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string,
 
 test('a coordinator turn keeps a held AI among its reserves, for a failure after its limit has passed', async t => {
   const h = await setup(t);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
-    coordinatorAiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }] }, { aliasDuplicateObjects: false });
   holdAi(h, 'codex');
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
@@ -970,10 +939,9 @@ test(`a task on a held AI stays there when its reserve is ${reserve}`, async t =
   // A held reserve is not even prepared, which here would fail outright; a free one must be able to launch.
   const command = join(h.root, 'reserve');
   if (reserve === 'held too') symlinkSync(command, command);
-  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config,
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config,
     agents: { ...h.config.agents, codex: { ...h.config.agents.codex, command } },
-    aiStack: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }],
-  }, { aliasDuplicateObjects: false }));
+  }, { tasks: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
   const task = seedFixtureTask(h.root, h.taskId, 'Held work');
   const placement = await assignResponsible(h.root, task, 'claude');
   const person = { kind: 'human' } as const;

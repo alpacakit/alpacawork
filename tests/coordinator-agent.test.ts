@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +23,8 @@ function fixture(t: any) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   initializeControlFixture(root);
   const config = (agents: object, coordinatorAiStack: AiRow[] = Object.keys(agents).map(agent => ({ agent, values: {} }))) =>
-    writeFileSync(join(root, 'config.yaml'), stringify({ agents, coordinatorAiStack }, { aliasDuplicateObjects: false }), { mode: 0o600 });
+    writeFixtureAgentConfig(join(root, 'config.yaml'), { agents }, { coordinator: coordinatorAiStack },
+      { aliasDuplicateObjects: false }, { mode: 0o600 });
   const owner = new CoordinatorConversation(root);
   const conversation = { id: owner.read().id };
   const ask = () => owner.ask({ conversationId: conversation.id, id: randomUUID(), text: 'Synthetic message', attachments: [] });
@@ -165,7 +167,7 @@ test('switching back after a failed launch starts again in the selected profile'
   end(lastRequest().requestId, 'failed');
   // Changing the selected profile makes a new session with the selected model.
   config(agents, [first, { agent: 'second', values: {} }]);
-  assert.deepEqual(owner.read().nextLaunch, first);
+  assert.deepEqual(owner.read().nextLaunch, { ...first, adapter: 'claude' });
   ask();
   assert.deepEqual([lastRequest().agent, lastRequest().resumes, lastRequest().launch.values],
     ['first', null, { ...first.values, effort: null }]);

@@ -3,8 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { stringify } from "yaml";
 import { z } from "zod";
 import { DEFAULT_FIELDS, PROJECT_POLICY, PROJECT_SUMMARY, hardLimit, projectColorSchema, titleSchema,
-  type ServerSettings, type ValuesPatch } from "@alpacawork/contract";
-import { readServerAgents, serverAgentDraftSchema } from './server-agent-draft';
+  type ModelRuleEdit, type ServerSettings, type ValuesPatch } from "@alpacawork/contract";
+import { readServerAgents, serverAgentDraftSchema, stackKind, STACK_FIELDS } from './server-agent-draft';
 import { readStack, syncAiStacks, writeStack } from './ai-stack-draft';
 import { taskWriteResultSchema, type ControlTaskHeadDTO } from "@alpacawork/contract/control";
 import { writeTask } from "@/data/task-write";
@@ -19,19 +19,25 @@ export function serverDraft(settings: ServerSettings, previous?: ServerDraft): S
     aiStack: readStack(settings.aiStack, previous?.aiStack),
     coordinatorAiStack: readStack(settings.coordinatorAiStack, previous?.coordinatorAiStack),
   };
-  return { limits: { ...settings.limits }, /* jev: { ...settings.jev }, */ agents,
-    ...(agents.ok ? syncAiStacks(stacks, agents.value.agents) : stacks) };
+  const fixed = { tasks: settings.aiStack.includes('stop'), coordinator: settings.coordinatorAiStack.includes('stop') };
+  return { limits: { ...settings.limits }, /* jev: { ...settings.jev }, */ agents, fixed,
+    ...(agents.ok ? syncAiStacks(stacks, agents.value.agents, fixed) : stacks) };
 }
-/**
- * The limits, the AI stacks and Jev config/set writes beside the agents block; the YAML example shows the same text.
- * Jev always goes with them, so an emptied endpoint reaches the server and turns Jev off. A stack absent leaves it in
- * config.yaml as it is; given, it is written, an empty one too (setup going on with no agent clears it).
- */
-export function configYaml(draft: Pick<ServerDraft, 'limits' | 'agents'> & Partial<Pick<ServerDraft, 'aiStack' | 'coordinatorAiStack'>>) {
-  const agents = draft.agents.ok ? draft.agents.value.agents : [];
-  return stringify({ limits: draft.limits, ...draft.aiStack ? { aiStack: writeStack(draft.aiStack, agents) } : {},
-    ...draft.coordinatorAiStack ? { coordinatorAiStack: writeStack(draft.coordinatorAiStack, agents) } : {}, /* jev: draft.jev */ },
-    { lineWidth: 0, aliasDuplicateObjects: false });
+export const configYaml = ({ limits }: Pick<ServerDraft, 'limits'>) => stringify({ limits }, { lineWidth: 0 });
+
+export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before = serverDraft(loaded)): ModelRuleEdit[] {
+  if (!draft.agents.ok) return [];
+  const agents = draft.agents.value.agents;
+  const priorAgents = before.agents.ok ? before.agents.value.agents : [];
+  return STACK_FIELDS.flatMap(field => {
+    const kind = stackKind(field), prefix = writeStack(draft[field], agents, draft.fixed[kind]);
+    if (JSON.stringify(prefix) === JSON.stringify(writeStack(before[field], priorAgents, before.fixed[kind]))) return [];
+    const stamp = loaded.modelRoots[kind];
+    return [{
+      key: { kind: 'order', project: null, role: kind === 'tasks' ? '*' : 'coordinator', work: null, target: null },
+      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix, reason: 'Update the workspace AI order',
+    }];
+  });
 }
 /** The most a project's summary may hold: what the server takes for its field (about 30% over the size aimed for). */
 export const PROJECT_SUMMARY_LIMIT = hardLimit(DEFAULT_FIELDS.find(({ id }) => id === PROJECT_SUMMARY)!.maxChars!);

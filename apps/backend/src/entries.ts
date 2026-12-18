@@ -1,3 +1,6 @@
+import { modelRuleEditSchema, modelRuleKeySchema, type ModelRuleKey } from '@alpacawork/contract';
+import { readAgentsSettings } from './agents-settings.js';
+import { ModelRules, modelPickInputs, modelRootKey } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
@@ -219,6 +222,27 @@ export function requireCaller(context: Context): Caller {
 function requireActor(context: Context): TaskActor {
   if (!context.actor) throw new Error('server.ts authorizes a write before its entry runs');
   return context.actor;
+}
+
+function modelCommandKey(input: { key?: ModelRuleKey; root?: boolean; role?: string }): ModelRuleKey {
+  if (input.root && !input.key && (input.role === undefined || input.role === '*' || input.role === 'coordinator'))
+    return modelRootKey(input.role === 'coordinator' ? 'coordinator' : '*');
+  if (input.key && !input.root && input.role === undefined) return input.key;
+  throw new Problem(PROBLEM_CODE.invalidInput, 'Use a rule --key or --root with an optional coordinator role');
+}
+function modelActiveFlag(input: { expectedActive?: string; expectedActiveVersion?: number | null }): number | null {
+  if (input.expectedActiveVersion !== undefined && input.expectedActive === undefined) return input.expectedActiveVersion;
+  if (input.expectedActive !== undefined && input.expectedActiveVersion === undefined) {
+    if (input.expectedActive === 'none') return null;
+    const id = Number(input.expectedActive);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+  throw new Problem(PROBLEM_CODE.invalidInput, 'Pass the expected effective version ID or none with --expected-active');
+}
+function modelRules(root: string, db: DatabaseSync) {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  return new ModelRules(db, settings.config);
 }
 
 /** One read of the control database; inside a write, on the write's own connection, which ControlStore borrows. */
@@ -547,7 +571,7 @@ export const taskCommands = {
           }
           assertActive(task);
           const hasOwner = tx.runs.responsiblePlacement(task.id) !== null;
-          const ai = resolveExternalTaskAi(root, 'tasks.request', input.ai, hasOwner);
+          const ai = resolveExternalTaskAi(root, tx.store.connection, tasksIn(tx).projectFor(task.id), 'tasks.request', input.ai, hasOwner);
           const result = requestSdkTask(tx, actor, {
             operation: 'tasks.request',
             taskId: task.id,
@@ -575,7 +599,7 @@ export const taskCommands = {
             title: input.title,
             awaitReview: input.awaitReview ?? false,
           });
-          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
+          const ai = resolveExternalTaskAi(root, tx.store.connection, input.projectId, 'tasks.createAndRequest', input.ai, false);
           const result = requestSdkTask(tx, actor, {
             operation: 'tasks.createAndRequest',
             taskId: created.id,
@@ -817,7 +841,7 @@ export const taskCommands = {
     act: input => taskAct('agent.assign', input),
     run: async (root, input, context) => {
       const commands = new PlacementCommands(root), actor = requireActor(context);
-      const launch = { selected: input.selected, aiStack: input.aiStack, placedAs: input.placedAs, placedNote: input.placedNote };
+      const launch = { selected: input.selected, aiStack: input.aiStack, ...modelPickInputs(input), placedAs: input.placedAs, placedNote: input.placedNote };
       const agent = input.role === 'responsible'
         ? await commands.placeNewResponsible({ taskId: input.task, profileKey: input.profile,
           ...launch,
@@ -922,6 +946,55 @@ export const taskCommands = {
   'field/delete': {
     act: input => ({ action: { name: 'field.delete' }, task: null, quote: input.quote }),
     run: async (root, input) => deleteField(root, input.field),
+  },
+  'model/rules/get': {
+    run: (root, input, context) => readControl(root, db => {
+      const { readScope } = authorize(db, requireCaller(context), { name: 'task.list' }, { task: null, quote: null });
+      let selectedKey: ModelRuleKey | undefined;
+      if (input.key !== undefined) {
+        let value: unknown;
+        try { value = JSON.parse(input.key); }
+        catch { throw new Problem(PROBLEM_CODE.invalidInput, '--key must be a JSON rule key'); }
+        selectedKey = parseInput(modelRuleKeySchema, value);
+      }
+      const key = input.root || selectedKey || input.role ? modelCommandKey({ ...input, key: selectedKey }) : undefined;
+      if (key && input.scope) throw new Problem(PROBLEM_CODE.invalidInput, 'Pass --scope or a rule key');
+      const askedProject = key ? key.project : input.scope;
+      if (readScope && askedProject && askedProject !== readScope)
+        throw new Problem(PROBLEM_CODE.forbidden, 'Read model rules through your own project');
+      return modelRules(root, db).get({ version: input.version, key, project: readScope ?? input.scope });
+    }),
+  },
+  'model/rules/set': {
+    act: () => ({ action: { name: 'model.rules.write' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const rules = modelRules(root, db);
+      let changes = input.changes;
+      if (changes) {
+        if (Object.keys(input).some(key => key !== 'changes' && input[key as keyof typeof input] !== undefined))
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Pass a model rule batch on its own');
+      } else {
+        const key = modelCommandKey(input);
+        const rootEdit = input.aiStack !== undefined && input.root;
+        if (input.aiStack !== undefined && (!rootEdit || input.content !== undefined))
+          throw new Problem(PROBLEM_CODE.invalidInput, 'Use --ai-stack with --root and without --content');
+        changes = [parseInput(modelRuleEditSchema, { key, ...(rootEdit ? { prefix: input.aiStack } : { content: input.content }), reason: input.reason, origin: input.origin,
+          expectedVersion: input.expectedVersion, expectedActiveVersion: modelActiveFlag(input), until: input.until,
+          trial: input.trial, replaceTemporary: input.replaceTemporary })];
+      }
+      const result = rules.set(changes, operationId(context));
+      if (context.changed) context.afterCommit?.(context.changed);
+      return result;
+    }),
+  },
+  'model/rules/restore': {
+    act: () => ({ action: { name: 'model.rules.write' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const result = modelRules(root, db).restore({ ...input, key: modelCommandKey(input),
+        expectedActiveVersion: modelActiveFlag(input) }, operationId(context));
+      if (context.changed) context.afterCommit?.(context.changed);
+      return result;
+    }),
   },
   'config/get': {
     run: root => readServerSettings(root),

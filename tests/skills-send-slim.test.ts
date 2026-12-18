@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -31,8 +32,7 @@ test('skill invocations must match the first admission even when the client retr
 
   const config = parse(NO_AGENT_CONFIG);
   config.agents['codex-team'] = config.agents.codex;
-  config.coordinatorAiStack = [{ agent: 'codex-team', values: {} }];
-  writeFileSync(join(w.root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
+  writeFixtureAgentConfig(join(w.root, 'config.yaml'), config, { coordinator: [{ agent: 'codex-team', values: {} }] }, { aliasDuplicateObjects: false });
   assert.equal(owner.read().nextLaunch?.agent, 'codex-team');
 
   const retry = { id: randomUUID(), text: accepted.text };

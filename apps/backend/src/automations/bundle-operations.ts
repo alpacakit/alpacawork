@@ -13,15 +13,18 @@ import {
 import { isTaskCommentableByAutomation } from '@alpacawork/contract/command-access';
 import type { TaskKind } from '@alpacawork/raw';
 import { RunStore } from '@alpacawork/runs';
+import { readAgentsSettings } from '../agents-settings.js';
+import { initialPlacementValues } from '../control/placement-launch-values.js';
+import { requestAiPlan } from '../control/request-ai.js';
 import { fileDigest, requirePublished } from '../control/file-journal.js';
 import { comment } from '../control/task-questions.js';
 import { readControl, readTask } from '../control/task-store.js';
-import { withControlWrite, type ControlTx } from '../control/task-transition.js';
+import { tasksIn, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import { readCoordinatorContext, readCoordinatorContextForCaller } from '../coordinator/continuation.js';
 import { StopDeliveryOwner } from '../runs/execution-control.js';
 import {
   assertAutomationInstructionSize, createAutomationTask, createAutomationTaskAndRequest,
-  evaluateAutomationTaskWrite, requestSdkTask, resolveAutomationTaskAi,
+  evaluateAutomationTaskWrite, requestSdkTask, resolveAutomationTaskAi, type ResolvedAutomationTaskAi,
   stopSdkTask, type AutomationTaskRow,
 } from './automation-task.js';
 import { AiWaitTracker, runAgent, runCoordinator, RunSlotGate } from './bundle-ai-operations.js';
@@ -132,6 +135,13 @@ function createTask(tx: ControlTx, db: DatabaseSync, ctx: BundleOperationContext
   return { value: { taskId: created.id, preview: false }, task: created.id };
 }
 
+function previewTaskRequest(db: DatabaseSync, ctx: BundleOperationContext, taskId: string, ai: ResolvedAutomationTaskAi): OperationResult {
+  const value = { taskId, runId: nextPreviewRunId(db, ctx.target), preview: true };
+  if (ai.kind === 'keep') return { value };
+  return { value, evidence: { ...value, selectedAi: ai.kind === 'default' ? ai.first : ai.rows[0],
+    ...(ai.kind === 'default' && { modelSummary: ai.summary }) } };
+}
+
 function createAndRequestTask(
   root: string,
   tx: ControlTx,
@@ -142,11 +152,11 @@ function createAndRequestTask(
 ): OperationResult {
   const project = resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, 'tasks.createAndRequest', input.projectId);
   checkTaskLimit(db, ctx, 'tasks.createAndRequest');
-  const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.createAndRequest', input.ai, false);
+  const ai = resolveAutomationTaskAi(root, db, project.id, ctx.config, 'tasks.createAndRequest', input.ai, false);
   if (hasPreview(ctx)) {
     const taskId = nextPreviewTaskId(db, ctx.target);
     assertAutomationInstructionSize('tasks.createAndRequest', taskId, input.instruction, input.data !== undefined);
-    return { value: { taskId, runId: nextPreviewRunId(db, ctx.target), preview: true } };
+    return previewTaskRequest(db, ctx, taskId, ai);
   }
   const actor = operationActor(ctx);
   const { trial, digest } = ctx.target as Extract<OperationTarget, { runNumber: number }>;
@@ -184,18 +194,28 @@ function requestTask(
       throw new AlpacaworkError('conflict', 'tasks.request', 'Cannot perform tasks.request while task_stopped', undefined, { reason: 'task_stopped' });
     }
     checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
-    resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, overlay.requested);
+    const ai = resolveAutomationTaskAi(root, db, overlay.projectId, ctx.config, 'tasks.request', input.ai, overlay.requested);
     assertAutomationInstructionSize('tasks.request', input.taskId, input.instruction, input.data !== undefined);
-    return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx.target), preview: true } };
+    return previewTaskRequest(db, ctx, input.taskId, ai);
   }
   const row = visibleTaskRow(db, ctx, 'tasks.request', input.taskId);
   assertAutomationTaskWrite(root, tx, db, ctx, row, 'tasks.request', overlay);
   checkTaskLimit(db, ctx, 'tasks.request', input.taskId);
-  const hasOwner = Boolean(tx.runs.responsiblePlacement(input.taskId)) || Boolean(overlay?.requested);
-  const ai = resolveAutomationTaskAi(root, ctx.config, 'tasks.request', input.ai, hasOwner);
+  const placement = tx.runs.responsiblePlacement(input.taskId);
+  const hasOwner = Boolean(placement || overlay?.requested);
+  const tasks = tasksIn(tx), project = tasks.projectFor(input.taskId);
+  const ai = resolveAutomationTaskAi(root, db, project, ctx.config, 'tasks.request', input.ai, hasOwner);
   if (hasPreview(ctx)) {
     assertAutomationInstructionSize('tasks.request', input.taskId, input.instruction, input.data !== undefined);
-    return { value: { taskId: input.taskId, runId: nextPreviewRunId(db, ctx.target), preview: true } };
+    if (!placement || ai.kind !== 'keep') return previewTaskRequest(db, ctx, input.taskId, ai);
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    const task = tasks.get(input.taskId);
+    const plan = requestAiPlan(db, settings.config, placement, { taskId: input.taskId }, project,
+      tx.runs.conversationHead(placement.id), tx.runs.conversationRuns(placement.id), {
+        userNamed: false, automation: true, initial: initialPlacementValues(task.meta.log, placement.id, tx.runs.runsOfTask(task.id)),
+      });
+    return previewTaskRequest(db, ctx, input.taskId, { kind: 'default', first: plan.rows[0]!, summary: plan.summary });
   }
   const actor = operationActor(ctx);
   const { trial } = ctx.target as Extract<OperationTarget, { runNumber: number }>;

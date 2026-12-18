@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import type { AiStackPrefix } from '@alpacawork/contract';
+import { writeFixtureModelRoots } from '../tests/helpers/model-rules-fixture.ts';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
@@ -22,9 +24,10 @@ export function remoteFixture(root:string,operation:unknown):{handled:boolean;va
  const answer=JSON.parse(result.stdout);if(answer.error)throw new Error(answer.error);return{handled:true,value:answer.value};
 }
 /** A served fixture's config is written and published by its owner; cold setup writes before serve starts. */
-export function writeFixtureConfig(root:string,text:string):void{
- if(remoteFixture(root,{kind:'config',text}).handled)return;
+export function writeFixtureConfig(root:string,text:string,roots?:{tasks?:AiStackPrefix;coordinator?:AiStackPrefix}):void{
+ if(remoteFixture(root,{kind:'config',text,roots}).handled)return;
  writeFileSync(join(root,'config.yaml'),text);
+ if(roots)writeFixtureModelRoots(root,roots);
 }
 /** Finish external file preparation before a case reads the served fixture's file index. */
 export function publishFixtureFiles(root:string):void{
@@ -53,7 +56,7 @@ export async function fixtureWriter(root:string,changed:()=>void){
  const server=createServer(socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));let input='';socket.on('data',bytes=>{input+=bytes;if(input.length>1024*1024){socket.destroy();return}if(!input.endsWith('\n'))return;try{const request=JSON.parse(input);if(request.token!==token)throw Error('Fixture token mismatch');const op=request.operation;let value;
   if(op.kind==='task')value=seedTask(root,op.parentId,op.title,op.values);
   else if(op.kind==='patchTask')value=patchTask(root,op.id,op.patch);
-  else if(op.kind==='config')writeFixtureConfig(root,op.text);
+  else if(op.kind==='config')writeFixtureConfig(root,op.text,op.roots);
   else if(op.kind==='filesChanged')value=undefined;
   else if(op.kind==='reviewRun')value=seedReviewRun(root,op.task,op.placementId,op.hash);
   else if(op.kind==='failReviewWrite'){const control=new ControlStore(root,{busyTimeoutMs:1000});try{control.write(db=>db.exec("CREATE TRIGGER simulated_review_write_fault BEFORE INSERT ON task_log WHEN json_extract(NEW.entry,'$.kind') = 'review_approved' BEGIN SELECT RAISE(ABORT, 'simulated-review-write-fault'); END"))}finally{control.close()}}

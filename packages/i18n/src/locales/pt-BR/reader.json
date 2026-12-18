@@ -846,7 +846,7 @@
     "placed": {
       "default": "Conforme a configuração",
       "exception": "Exceção à escolha habitual",
-      "lighter": "Teste de um modelo mais leve",
+      "user": "Escolhido pelo usuário",
       "policy": "Por pedido ou política"
     },
     "placedFor": "Por que {{model}}:",

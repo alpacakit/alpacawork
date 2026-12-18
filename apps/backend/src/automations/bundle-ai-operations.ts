@@ -484,7 +484,9 @@ export async function runAgent(
 
   withControlWrite(root, (_tx, db) => {
     // Evidence records the call, never its raw answer or the prompt and input data.
-    finishOperation(db, ctx, record, resolved && { value: resolved, evidence: null },
+    finishOperation(db, ctx, record, resolved && { value: resolved,
+      evidence: resolvedAi.summary && 'previewId' in ctx.target
+        ? { modelSummary: resolvedAi.summary, selectedAi: { agent: resolvedAi.agent, values: resolvedAi.launch.values } } : null },
       refusal?.recordCode ?? null, usage, reportedModel);
   });
   if (resolved) return resolved;
@@ -517,6 +519,8 @@ export async function runCoordinator(
       permit(ctx, db, phase, name, signal);
       resolveAutomationProject(db, { defaultProject: ctx.project, scopeProject: ctx.scopeProject }, name, input.projectId);
       checkTaskLimit(db, ctx, name);
+      const primary = resolveCoordinatorBundleAiStack(root, db, selections)[0];
+      if (!primary) throw new AlpacaworkError('temporary', name, 'The configured AI is currently unavailable', 'ai_unavailable', { reason: 'no_ai' });
       const previewInput = {
         ...(evidence.input && typeof evidence.input === 'object' ? evidence.input as Record<string, unknown> : {}),
         prompt: input.prompt,
@@ -538,7 +542,8 @@ export async function runCoordinator(
         refusedByLimit: 0,
         preview: true as const,
       };
-      finishOperation(db, ctx, record, { value });
+      finishOperation(db, ctx, record, { value, evidence: { ...value,
+        selectedAi: { agent: primary.agent, values: primary.launch.values }, ...(primary.summary && { modelSummary: primary.summary }) } });
       return value;
     });
     failedBeforeReserve.value = false;

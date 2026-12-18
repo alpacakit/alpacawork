@@ -1,3 +1,4 @@
+import { writeFixtureModelRoots } from './helpers/model-rules-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 import { httpStatus } from './helpers/http-cli.ts';
@@ -97,19 +98,15 @@ test('both AI stacks round-trip every selected value while the next launch displ
   const { root } = setup(t, agents);
   const written = [{ agent: 'claude', values: { model: 'opus', effort: 'low' } },
     { agent: 'copilot', values: {} }, { agent: 'pi', values: {} }];
-  const expected = [written[0], { agent: 'copilot', values: { model: null } },
-    { agent: 'pi', values: { model: null, effort: 'high' } }];
-  const writeStacks = (hash: string | null, aiStack: unknown, coordinatorAiStack: unknown) =>
-    save(root, { config: stringify({ limits: DEFAULT_LIMITS, aiStack, coordinatorAiStack }, { aliasDuplicateObjects: false }), agents, expectedConfigHash: hash });
   const before = await readServerSettings(root);
-  const saved = await writeStacks(before.hash, written, written);
+  writeFixtureModelRoots(root, { tasks: written, coordinator: [...written, 'stop'] });
   const read = await readServerSettings(root);
-  assert.deepEqual(read, saved);
-  assert.deepEqual(read.aiStack, expected);
-  assert.deepEqual(read.coordinatorAiStack, expected);
-  assert.deepEqual(parse(file(root)).aiStack, written);
-  assert.deepEqual(parse(file(root)).coordinatorAiStack, written);
-  assert.deepEqual(await writeStacks(read.hash, read.aiStack, read.coordinatorAiStack), saved);
+  assert.equal(read.hash, before.hash);
+  assert.deepEqual(read.aiStack, written);
+  assert.deepEqual(read.coordinatorAiStack, [...written, 'stop']);
+  assert.deepEqual([read.modelRoots.tasks.latestVersion, read.modelRoots.coordinator.latestVersion], [1, 1]);
+  assert.equal(parse(file(root)).aiStack, undefined);
+  assert.equal(parse(file(root)).coordinatorAiStack, undefined);
 
   const owner = new CoordinatorConversation(root), conversation = owner.read();
   assert.deepEqual(conversation.nextLaunch, { agent: 'claude', values: { model: 'opus' } });
@@ -117,31 +114,22 @@ test('both AI stacks round-trip every selected value while the next launch displ
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   try {
     const launch = store.coordinatorHead(conversation.id)!.launch;
-    assert.deepEqual(launch.values, expected[0]!.values);
+    assert.deepEqual(launch.values, written[0]!.values);
     assert.ok(!launch.argv.includes('--effort'));
   } finally { store.close(); }
 });
 
-test('removing a candidate is refused at the row that still selects it, even if the model omits it', async t => {
+test('saving agent settings preserves the explicit order even when a candidate becomes unavailable', async t => {
   const low = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
   const agents = { claude: { without: { opus: ['effort'] } }, pi: {} };
+  const { root } = setup(t, stringify({ agents }));
+  writeFixtureModelRoots(root, { tasks: [low] });
+  const before = await readServerSettings(root);
   const edited = stringify({ agents: { ...agents, claude: { ...agents.claude, params: { effort: ['medium', 'high'] } } } });
-  for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
-    const original = stringify({ agents, [key]: [{ agent: 'pi', values: {} }, low] });
-    const { root } = setup(t, original);
-    const before = await readServerSettings(root);
-    assert.deepEqual(before[key]?.[1], low);
-    const config = stringify({ limits: before.limits, [key]: before[key] });
-    await assert.rejects(save(root, { config, agents: edited, expectedConfigHash: before.hash }), (error: unknown) => {
-      const { code, reason } = errorBody(error).error;
-      assert.equal(code, 'invalid_settings');
-      assert.equal(reason?.kind, 'config_invalid');
-      assert.equal(reason.path, 'config.yaml');
-      assert.deepEqual(reason.issues.map(issue => [issue.code, issue.path]), [['invalid_selection', `${key}.1.values.effort`]]);
-      return true;
-    });
-    assert.equal(file(root), original);
-  }
+  const saved = await save(root, { config: rest(), agents: edited, expectedConfigHash: before.hash });
+  assert.deepEqual(saved.aiStack, [low]);
+  assert.deepEqual(saved.modelRoots, before.modelRoots);
+  assert.equal(saved.agentsText, edited);
 });
 
 test('a project\'s name, values and fields are its Task\'s; config.yaml and its hash stay', async t => {

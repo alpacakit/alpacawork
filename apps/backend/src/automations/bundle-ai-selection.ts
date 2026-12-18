@@ -9,7 +9,8 @@ import type {
 } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
-import { defaultAiStack, defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import { readControlDatabase } from '@alpacawork/db';
+import { ModelRules, selectDefaultModels } from '../control/model-rules.js';
 import { aiHolds, rowsToTry } from '../runs/ai-holds.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import type { RecordedAiUses } from './bundle-source.js';
@@ -19,6 +20,7 @@ export type ResolvedBundleAi = {
   model: string | null;
   effort: string | null;
   launch: ReturnType<typeof frozenBundleAi>;
+  summary?: string;
 };
 
 /** Resolve a single declared AI alias from `config.uses.ai`, rejecting undeclared aliases. */
@@ -75,7 +77,7 @@ export function frozenBundleAi(root: string, selection: AutomationAi) {
 /** Single owner resolving configured AI candidates from settings (workspace default stack or caller-preferred stack). */
 export function availableBundleAiCandidates(
   config: AgentsSettings,
-  stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }> = defaultAiStack(config),
+  stack: ReadonlyArray<{ agent: string; values: Readonly<Record<string, string | null>> }>,
   snapshot: (config: AgentsSettings, agentName: string, mode: 'start', path: string,
     selected?: Readonly<Record<string, string | null>>) => ReturnType<typeof launchSnapshot> = launchSnapshot,
 ): ResolvedBundleAi[] {
@@ -98,10 +100,15 @@ export function availableBundleAiCandidates(
 }
 
 /** Single owner resolving the workspace default AI launch when `agent.run` omits `ai`. */
-export function resolveDefaultBundleAi(root: string): ResolvedBundleAi | null {
+export function resolveDefaultBundleAi(root: string, db?: DatabaseSync, project: string | null = null): ResolvedBundleAi | null {
   const settings = readAgentsSettings(root);
   if (!settings.ok) return null;
-  return availableBundleAiCandidates(settings.config).find(candidate => !candidate.launch.unavailableCommand) ?? null;
+  const read = (connection: DatabaseSync) => {
+    const plan = selectDefaultModels(connection, settings.config, project);
+    const candidate = availableBundleAiCandidates(settings.config, plan.rows).find(row => !row.launch.unavailableCommand);
+    return candidate ? { ...candidate, summary: plan.summary } : null;
+  };
+  return db ? read(db) : readControlDatabase(root, read);
 }
 
 /** Single owner resolving the launch target for `agent.run` (declared alias or workspace default). */
@@ -146,9 +153,12 @@ export function resolveCoordinatorBundleAiStack(
   const settings = readAgentsSettings(root);
   if (!settings.ok) return [];
   if (selections === null) {
-    const rows = rowsToTry(distinctAiRows(settings.config, defaultCoordinatorAiStack(settings.config)), aiHolds(db, now));
+    const plan = new ModelRules(db, settings.config, new Date(now).toISOString())
+      .select({ project: null, key: { role: 'coordinator', work: null, target: null }, requireCandidate: false });
+    const rows = rowsToTry(plan.rows, aiHolds(db, now));
     return availableBundleAiCandidates(settings.config, rows, coordinatorLaunchSnapshot)
-      .filter(candidate => !candidate.launch.unavailableCommand);
+      .filter(candidate => !candidate.launch.unavailableCommand)
+      .map(candidate => ({ ...candidate, summary: plan.summary }));
   }
   const resolved: ResolvedBundleAi[] = [];
   for (const selection of selections) {
@@ -169,10 +179,12 @@ export function resolveCoordinatorBundleAiStack(
 /** Resolve an AI label for preview-simulated tasks and runs from declared aliases, an existing owner, or defaults. */
 export function resolvePreviewAiChoice(
   root: string,
+  db: DatabaseSync,
   config: Pick<AutomationConfig, 'uses'>,
   inputAi: unknown,
   fallbackOwner: SdkTaskDetail['owner'],
   coordinator = false,
+  project: string | null = null,
 ): NonNullable<SdkTaskDetail['owner']> {
   const declared = config.uses?.ai;
   const aliases = typeof inputAi === 'string' ? [inputAi] : Array.isArray(inputAi) ? inputAi : [];
@@ -183,15 +195,8 @@ export function resolvePreviewAiChoice(
     }
   }
   if (fallbackOwner) return fallbackOwner;
-  const settings = readAgentsSettings(root);
-  if (settings.ok) {
-    const first = (coordinator ? defaultCoordinatorAiStack(settings.config) : defaultAiStack(settings.config))[0];
-    if (first) {
-      const adapter = settings.config.agents[first.agent]?.adapter ?? null;
-      const { modelId, effort } = launchModelAndEffort({ adapter, values: first.values });
-      return { agent: first.agent, model: modelId, effort };
-    }
-  }
+  const first = coordinator ? resolveCoordinatorBundleAiStack(root, db, null)[0] : resolveDefaultBundleAi(root, db, project);
+  if (first) return { agent: first.agent, model: first.model, effort: first.effort };
   return { agent: 'default', model: null, effort: null };
 }
 

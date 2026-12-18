@@ -5,6 +5,7 @@
     "addAgent": "+ Añadir agente",
     "addRow": "+ Añadir fila",
     "aiStack": {
+      "fixed": "Orden fijo",
       "add": "+ Añadir una IA alternativa",
       "addFirst": "+ Añadir la IA principal",
       "agentFor": "{{role}}: Agente",
@@ -15,7 +16,6 @@
       "fallback": "Alternativa {{n}}",
       "first": "Principal",
       "issue": {
-        "empty": "Añade la IA principal.",
         "missing": "No hay ningún agente llamado {{agent}}. Elige otro agente o quita esta fila.",
         "value": "{{row}} «{{value}}» no es un valor de {{agent}}. Vuelve a elegir."
       },
@@ -636,7 +636,12 @@
       "save": "Guardar",
       "saveUnconfirmed": "No se pudo confirmar el guardado. Al comprobarlo, se guardarán los mismos cambios si aún no se han aplicado.",
       "saveUnproven": "No se pudo comprobar el guardado. Copia el texto que necesites antes de cerrar esta configuración.",
-      "yamlExample": "Contenido a guardar (YAML)"
+      "yamlExample": "Contenido a guardar (YAML)",
+      "configSaved": "Configuración guardada. No se pudo guardar el orden de IA.",
+      "rootsSaved": "Orden de IA guardado. No se pudo guardar la configuración.",
+      "configFailed": "No se pudo guardar la configuración.",
+      "rootsFailed": "No se pudo guardar el orden de IA.",
+      "bothFailed": "No se pudo guardar la configuración ni el orden de IA."
     },
     "skills": {
       "bulk": {

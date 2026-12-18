@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { recordCoordinatorLimitRefusal } from '@alpacawork/backend/test-dist/automations/automation-task-records.js';
 import { bundleHookChange, bundleLifecycle, bundleVersion, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
@@ -72,7 +73,7 @@ test('seeded real operations cover writers and every committed row change has it
   after(() => { if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath; });
   const setting = fixtureAgentSetting('claude');
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
-  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting, claude: {} }, aiStack: [{ agent: 'fake', values: {} }] }));
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { fake: setting, claude: {} } }, { tasks: [{ agent: 'fake', values: {} }] });
   const journal = keepControlChanges(root, new ChangeLog(1024)); after(journal.close);
   const audit = changeAudit(root, journal.log); after(audit.close);
   const observed = observeWriteSites(inventory); after(observed.close);
@@ -482,7 +483,7 @@ export async function run(event, context) {
   await step('cancel the rebound Run', () => runs.write(tx => tx.abortRequest(tx.get(rebound.id)!, rebound.requestId)));
   const rowsTask = await newTask('Placement AI rows audit');
   await step('assign a responsible with AI rows', async () => new PlacementCommands(root).placeNewResponsible({ taskId: rowsTask.id,
-    profileKey: 'fake', expectedTaskHash: (await tasks.get(rowsTask.id)).hash, aiStack: ['stop'] }, human));
+    profileKey: 'fake', expectedTaskHash: (await tasks.get(rowsTask.id)).hash, aiStack: [{ agent: 'fake' }, 'stop'] }, human));
   // A compaction rides the Run of its instruction: asked for, carried by its resumed launch, and each way it ends.
   const at = () => new Date().toISOString();
   const latest = () => control.write(db => latestCompactions(db, [compactSeat.placement.id]).get(compactSeat.placement.id)?.state);

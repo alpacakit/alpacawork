@@ -8,7 +8,7 @@ export const settlesResult = (code: typeof DECISION_CODES[number]) =>
   (TAKEN as readonly typeof DECISION_CODES[number][]).includes(code);
 export const CAUSES = ['unclear_request', 'misread', 'shortfall', 'premise_changed', 'external', 'other'] as const;
 export const ASPECTS = ['look_feel', 'behavior', 'wording', 'speed', 'scope', 'presentation'] as const;
-export const PLACED_AS = ['default', 'policy', 'lighter', 'exception'] as const;
+export const PLACED_AS = ['default', 'user', 'policy', 'exception'] as const;
 export const TRIGGERS = ['instruction', 'found', 'misjudged', 'refine'] as const;
 export const REASON_MEANINGS = {
   taken: {
@@ -34,10 +34,9 @@ export const REASON_MEANINGS = {
     presentation: 'How the result is organized or presented for review.',
   } satisfies Record<typeof ASPECTS[number], string>,
   placedAs: {
-    default: 'No model or effort is given with --ai-stack or --selected, because neither the user\'s words nor the project ' +
-      'policy names one for this work.',
-    policy: 'The AI named is what the user\'s words or the project policy name for this work.',
-    lighter: 'A lighter model or lower effort is being tried.',
+    default: 'The launch choice comes from the model rules.',
+    user: 'The user named this AI or launch choice.',
+    policy: 'The project policy names this launch choice.',
     exception: 'This choice departs from policy. Give one line with --placed-note.',
   } satisfies Record<typeof PLACED_AS[number], string>,
   trigger: {

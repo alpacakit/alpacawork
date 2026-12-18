@@ -120,7 +120,7 @@ export function workRows(items: readonly WorkItem[], work: TurnWork): WorkRow[] 
     }
     const { job } = item, { report, ending, requests } = job, note = (of: "ending" | "used" | "placed", at: string) =>
       rows.push({ key: `${of}:${job.id}`, at, seat: job.seat, to: null, kind: "note", note: { of, job } });
-    if (job.placed && (job.placed.code === "lighter" || job.placed.code === "exception")) note("placed", requests[0]?.at ?? item.at);
+    if (job.placed && job.placed.code === "exception") note("placed", requests[0]?.at ?? item.at);
     for (const [index, request] of requests.entries()) {
       const live = liveRequests.get(request.id);
       rows.push({
