@@ -14,6 +14,7 @@ import { turnResources } from "@/data/turns";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
+import { CheckVerification } from "@/features/checks/CheckVerification";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
@@ -467,7 +468,7 @@ export function CheckStage({
                     </>
                   )}
                   <dt>{t("turns.checklist.howLabel")}</dt>
-                  <dd className="text-ink">{t(`turns.checklist.how.${checklistItem.how}`)}</dd>
+                  <dd><CheckVerification check={checklistItem} t={t} /></dd>
                   <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
                 </SummaryGrid>
                 <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
