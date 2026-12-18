@@ -631,20 +631,49 @@
       "yamlExample": "Content to save (YAML)"
     },
     "skills": {
+      "bulk": {
+        "allFailed_one": "Could not update 1 skill",
+        "allFailed_other": "Could not update {{count}} skills",
+        "available_one": "1 skill can be updated",
+        "available_other": "{{count}} skills can be updated",
+        "current": "No skill updates available",
+        "partialFailed": "Updated {{done}}, {{failed}} failed",
+        "retryFailed_one": "Retry 1 failed skill",
+        "retryFailed_other": "Retry {{count}} failed skills",
+        "retryHint": {
+          "details": "Check the details on each failed skill before retrying.",
+          "network": "Check your network connection, then retry to finish updating.",
+          "retry": "Retry to finish updating."
+        },
+        "updated_one": "Updated 1 skill",
+        "updated_other": "Updated {{count}} skills",
+        "updating": "Updating skills ({{done}} / {{total}} done)"
+      },
       "install": "Install",
       "installing": "Installing",
       "retry": "Retry",
       "update": "Update",
+      "updateAll": "Update all",
+      "updateFailed": "Could not update. {{reason}}",
+      "updateFailedIncomplete": "The update stopped partway through, so this skill may not work properly until updated. {{reason}}",
+      "updateFailedRequest": "Could not start the update.",
+      "updateReason": {
+        "npm": "Check your network connection, then try again.",
+        "other": "Try again.",
+        "timeout": "The update timed out. Try again."
+      },
       "updating": "Updating",
       "upToDate": "Up to date",
       "versions": {
         "checking": "Checking for the latest…",
         "day": "{{date}} version",
+        "incomplete": "Update incomplete",
         "installed": "Installed: {{version}}",
         "latest": "Latest: {{version}}",
         "unchecked": "Could not check for the latest",
-        "unknown": "unknown"
+        "unknownInstalled": "Installed version unknown (update to get the latest)"
       },
+      "waiting": "Waiting",
       "withApp": "Updated with alpacawork"
     },
     "snippets": {
