@@ -164,6 +164,12 @@
   contain: layout;
 }
 
+/* The sheet scrolls the details, so the column does not: left a scroller, it would cut the rows' and tabs' wash that
+   hangs out past it. Scoped as the column's own rule in right.css is, so it wins whatever order the sheets load in. */
+[data-inbox] [data-phone-details] [data-widget-right] {
+  overflow: visible;
+}
+
 /* Top-to-bottom details flow: consistent 12px section padding, hairline dividers, 44px touch rows. */
 [data-phone-details] [data-widget-right] > * + * {
   border-top: var(--inbox-hair) solid var(--inbox-line);
