@@ -2,7 +2,8 @@ import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import { notify, useToasts, type ToastOptions } from '../src/lib/notify';
-import { useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { ownRecovery, readerFailure, useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { ApiError } from '../src/data/client';
 import { intentKey, checkWriteIntent, readWriteIntents, submitWriteIntent, useCheckedHere, useWriteIntentStore, type WriteIntent } from '../src/data/write-intent';
 import { useConnection } from '../src/data/connection';
 import { rememberWriteIdentity } from '../src/data/write-identity';
@@ -92,6 +93,30 @@ test('a refusal stands across a reload until the person closes it, and once clos
   expect(useWriteIntentStore.getState().entries[report]).toEqual({ ...refused, seen: true });
   hook.unmount();
   act(() => useCheckedHere.setState({}, true));
+});
+
+test('a refusal gives way to a newer operation on its task, and leaves with its workspace without counting as closed', () => {
+  const entry = (task: string): WriteIntent => ({ ...unknown, status: 'conflict', operationId: `refused-${task}`,
+    failure: { code: 'conflict', message: 'Conflicted with another change', retry: 'reread' },
+    reader: { taskId: task, title: `Report ${task}`, turn: 'turn', phase: 'report', answer: 'done', recovery: 'done' } });
+  const [first, second] = [intentKey('/fixture', 'task/report', 'T1'), intentKey('/fixture', 'task/report', 'T2')];
+  useWriteIntentStore.setState({ entries: { [first]: entry('T1'), [second]: entry('T2') }, unavailable: false });
+  let data = screenData();
+  const hook = renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace data={data}>{children}</TestWorkspace> });
+  expect(shown('reader-operation:refused-T1')).toBeDefined();
+  // A send through the coordinator takes the task's notice; the old refusal does not come back over its failure.
+  act(() => ownRecovery('T1', 'newer'));
+  act(() => useCheckedHere.setState({ other: 1 }, true));
+  expect(shown('reader-operation:refused-T1')).toBeUndefined();
+  act(() => { readerFailure({ id: 'T1', title: 'Report T1' }, 'send', new ApiError('Refused', 'conflict', 'reread'), () => {}, 'newer'); });
+  expect(shown('reader-operation:newer')).toBeDefined();
+  expect(useWriteIntentStore.getState().entries[first]?.seen).toBe(true);
+  data = screenData(tree({ root: '/other' }));
+  hook.rerender();
+  expect(shown('reader-operation:refused-T2')).toBeUndefined();
+  expect(useWriteIntentStore.getState().entries[second]?.seen).toBeUndefined();
+  act(() => useCheckedHere.setState({}, true));
+  hook.unmount();
 });
 
 test('direct recovery observes saved transitions without replaying a notice for unrelated writes, and releases its subscription', () => {

@@ -16,16 +16,20 @@ import type { Departure } from './next-question';
 import { writeCheckFailure, intentKeyParts, useCheckedHere, useWriteIntentStore, reloadedWrites, writeIntentFailure, seeWriteRefusal, type WriteIntent } from '@/data/write-intent';
 import type { Task } from '@/data/types';
 
-type Notice = { id: string; visible: boolean; confirmation?: ReactNode };
+/** `seen`: a refusal's owner keeps that the person has done with it, so it is not said again, after a reload either. */
+type Notice = { id: string; visible: boolean; confirmation?: ReactNode; seen?: () => void };
 const latestOperation = new Map<string, Notice>();
 const noticeId = (operationId: string) => `reader-operation:${operationId}`;
 /** What the notice says was done: a card's answer, or Restore (a hold taken back). */
 export type RecoveryAnswer = Departure['answer'] | 'restore';
-/** The task's notice now speaks for `operationId`; owned again (an intent's card leaving at its receipt), it keeps what it says. */
+/**
+ * The task's notice now speaks for `operationId`; owned again (an intent's card leaving at its receipt), it keeps what it
+ * says. A refusal it takes the place of is done with: a newer operation on the task speaks instead.
+ */
 export function ownRecovery(taskId: string, operationId: string) {
   const notice = latestOperation.get(taskId);
   if (notice?.id === operationId) return;
-  if (notice) notify.dismiss(noticeId(notice.id));
+  if (notice) { notify.dismiss(noticeId(notice.id)); notice.seen?.(); }
   latestOperation.set(taskId, { id: operationId, visible: false });
 }
 /** The notice stops asking for attention; what it was to say next, if anything, is said once. */
@@ -117,8 +121,9 @@ function showReaderFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAns
   notice.visible = true;
   notice.confirmation = undefined;
   const unknown = kind === 'unknown';
+  notice.seen = unknown ? undefined : seen;
   notify.error(message ?? recoveryMessage(task, answer, kind), {
-    id: noticeId(operationId), ongoing: unknown, detail, closed: unknown ? undefined : seen,
+    id: noticeId(operationId), ongoing: unknown, detail, closed: notice.seen,
     // A definite refusal is the terminal result; only an unknown result can be republished while it is pending.
     action: {
       label: i18n.t(unknown ? 'reader:recovery.check' : 'reader:recovery.latest'),
@@ -283,8 +288,11 @@ export function useDirectWriteRecovery() {
     return () => {
       active = false;
       unsubscribe(); unsubscribeHere(); unsubscribeConnection();
+      // What a workspace's writes say goes with it: a notice left behind would open a task of the same ID in the next.
       for (const [key, entry] of Object.entries(useWriteIntentStore.getState().entries)) {
-        if (intentKeyParts(key).root === root) notify.dismiss(`write-intent:${entry.operationId}`);
+        if (intentKeyParts(key).root !== root) continue;
+        notify.dismiss(`write-intent:${entry.operationId}`);
+        if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
       }
       notify.dismiss('write-intent-storage');
     };
