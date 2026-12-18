@@ -86,6 +86,7 @@ export const e2eAreas = {
     "invalidation-history",
     "report-arrival",
     "review-times",
+    "work-details-head",
   ],
   "files": [
     "delimited-files",
