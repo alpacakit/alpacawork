@@ -124,3 +124,25 @@ test("untrusted source and markup stay inert when their file URLs are opened dir
     expect(await page.evaluate(() => (globalThis as typeof globalThis & { fileScriptRan?: boolean }).fileScriptRan)).toBeUndefined();
   }
 });
+
+test("folder tabs unfolded in the right column keep their sides whole", async ({ page, runtime }) => {
+  const folder = taskFolder(runtime.root, "T111");
+  mkdirSync(join(folder, "notes"));
+  for (let n = 1; n <= 8; n += 1) writeFileSync(join(folder, "notes", `step-${n}.md`), `# Step ${n}\n`);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, "?task=T111");
+  const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
+  await panel.locator("[data-widget-more]").click();
+  const tab = panel.locator("[data-widget-tabs] [data-inbox-tab]").first();
+  await expect(tab).toBeVisible();
+  // The tabs hang out past the column as the rows do; the fold they unfold in does not cut their sides.
+  expect(await tab.evaluate(element => {
+    const box = element.getBoundingClientRect();
+    for (let at = element.parentElement; at; at = at.parentElement) {
+      if (getComputedStyle(at).overflowX === "visible") continue;
+      const clip = at.getBoundingClientRect();
+      if (box.left < clip.left - 0.5 || box.right > clip.right + 0.5) return false;
+    }
+    return true;
+  })).toBe(true);
+});

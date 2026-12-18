@@ -15,6 +15,7 @@ import { TaskReadingLine } from "@/features/reader/Reader";
 import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useSideTaskData } from "./side-shared";
 import { OpenItemTabs, OpenTaskTabBody, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
@@ -23,7 +24,7 @@ import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
-import { activateDeskTab, closeDeskTab, DeskTabsContext, useDeskNavigation, useDeskTabs } from "./desk-tabs";
+import { activateDeskTab, closeDeskTab, DeskTabsContext, restoreDeskMaximize, toggleDeskMaximize, useDeskNavigation, useDeskTabs } from "./desk-tabs";
 import { tabAddress, tabFromView, type InboxTab, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
@@ -35,7 +36,7 @@ export function useDeskShape(task: string | null) {
   const layout = useDeviceValue(deskLayout);
   const tabs = useDeskTabs((state) => task ? state.tasks[task] ?? emptyTabs : emptyTabs);
   const visible = useMemo(() => task ? visibleSlots(layout, tabs, true) : [], [task, layout, tabs]);
-  return { layout, tabs, center: visible.some((at) => columnOf(at) === "center"), right: visible.some((at) => columnOf(at) === "right") };
+  return { layout, tabs, visible, center: visible.some((at) => columnOf(at) === "center"), right: visible.some((at) => columnOf(at) === "right") };
 }
 
 /** Keep each shared surface mounted while its live element is placed under the selected tab. */
@@ -67,7 +68,7 @@ type TaskData = Pick<ReturnType<typeof useSideTaskData>, "task" | "detail" | "de
 const EMPTY_SOURCE: Record<string, boolean> = {};
 
 export const InboxDesk = memo(function InboxDesk({
-  placement, layout, tabs, center, right,
+  placement, layout, tabs, visible, center, right,
 }: { placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
   const { task, detail, deliverables, deliverableEntities } = useSideTaskData();
   const data = useMemo(() => ({ task, detail, deliverables, deliverableEntities }), [task, detail, deliverables, deliverableEntities]);
@@ -85,7 +86,6 @@ export const InboxDesk = memo(function InboxDesk({
   const [sourceByTab, setSourceByTab] = useState(EMPTY_SOURCE);
   const setSource = useCallback((id: string, next: boolean) => setSourceByTab((prev) => ({ ...prev, [id]: next })), []);
   const entries = useMemo(() => Object.fromEntries(slots.map((at) => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
-  const visible = slots.filter((at) => entries[at].length);
   const centerSlots = visible.filter((at) => columnOf(at) === "center");
   const rightSlots = visible.filter((at) => columnOf(at) === "right");
   const rightInMain = !center && right && !rightVisible;
@@ -96,8 +96,15 @@ export const InboxDesk = memo(function InboxDesk({
   const urlTab = tabFromView(taskId ?? undefined, pane, view, path);
   const urlEntry = tabs.open.find((entry) => entry.id === urlTab?.id);
   const urlSlot = urlEntry?.at;
-  useInboxTabEscape(!!urlSlot && shownAt(layout, tabs, urlSlot)?.id === urlEntry?.id, () => {
+  useInboxTabEscape(!!urlSlot && visible.includes(urlSlot) && shownAt(layout, tabs, urlSlot)?.id === urlEntry?.id, () => {
     if (urlEntry && urlSlot) back({ ...urlEntry, at: urlSlot });
+  });
+  useEscapeLayer(!!layout.maximized && !!taskId, ESCAPE_LAYER.coordinator - 2, (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.closest("[data-one-input-area], [data-search-input]")
+      || target.matches("input, textarea, select, [contenteditable]"))) return false;
+    restoreDeskMaximize();
+    return true;
   });
   usePageFlag("data-page-inbox-tabbar", !!taskId);
   const historyHasNew = useHistoryArrival(taskId, history.shown);
@@ -177,7 +184,7 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>, hasTabs: bool
       const compact = bar.hasAttribute("data-desk-compact");
       const style = getComputedStyle(bar);
       const available = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const children = Array.from(bar.querySelectorAll<HTMLElement>(":scope > :is([data-desk-tab], [data-desk-tab-pin])"));
+      const children = Array.from(bar.querySelectorAll<HTMLElement>(":scope > :is([data-desk-tab], [data-desk-tab-actions])"));
       let preferred = Math.max(0, children.length - 1) * parseFloat(style.columnGap);
       for (const tab of children) {
         const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
@@ -234,6 +241,8 @@ const DeskSlot = memo(function DeskSlot({
   const item = active.ref.kind !== "history" && active.ref.kind !== "overview";
   const question = task.question || detail?.questions.find((q) => q.state === "open")?.title;
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
+  const maximized = layout.maximized === at;
+  const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
   return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={label}>
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker key={task.id} current={SHOWN_ITEM_TAB} />
@@ -242,7 +251,21 @@ const DeskSlot = memo(function DeskSlot({
         entries={entries} selected={active.id} historyHasNew={historyHasNew}
         activate={(entry) => activateDeskTab(task.id, entry)} close={(entry) => closeDeskTab(task.id, entry)}
       />
-      {pin && <div data-desk-tab-pin className="ms-auto flex-none">{pin}</div>}
+      <div data-desk-tab-actions className="ms-auto flex flex-none items-center gap-(--inbox-sp-1)">
+        <button
+          type="button"
+          data-inbox-icon-button
+          data-desk-maximize
+          aria-label={maxLabel}
+          aria-pressed={maximized}
+          onClick={() => toggleDeskMaximize(at)}
+          className="grid flex-none cursor-pointer place-items-center"
+          {...inboxTip(maxLabel)}
+        >
+          <Icon name={maximized ? "minimize" : "maximize"} className="size-(--inbox-sp-4)" />
+        </button>
+        {pin}
+      </div>
     </div>
     {item && <div data-inbox-context-strip className="relative flex flex-none items-center gap-(--inbox-sp-2)">
       <BackButton data-reader-back="" label={t("reader:readerHeader.back")} onClick={() => onBack(active)}

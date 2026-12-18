@@ -1,5 +1,5 @@
 import { rightPin } from "./preferences";
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
 import { type InboxSectionKey } from "./state";
@@ -33,8 +33,7 @@ function ownedPopovers(root: HTMLElement) {
 /**
  * Owns hover intent, dismissal and focus for the unpinned panel. The panel belongs to
  * the column, not to the task it shows: picking another task or opening a tab from inside it changes what the middle
- * shows and leaves the panel open, until the pointer or the focus leaves it. When the focus leaves because the thing
- * that held it is gone, it goes back to the strip instead of nowhere.
+ * shows and leaves the panel open. Mouse openings follow the pointer, and keyboard openings follow focus.
  */
 export function useRightPeek(pinned: boolean, request?: object, visible = true) {
   const [presentation, setPresentation] = useState<PeekState>(CLOSED);
@@ -48,10 +47,12 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
   const hover = useRef({
     inside: false,
     waitForLeave: false,
+    waitForMove: false,
     timer: 0,
     closeDue: false,
     watch: null as MutationObserver | null,
   });
+  const wasVisible = useRef(visible);
   const pressed = useRef(new Set<number>());
   const pointerType = useRef("");
 
@@ -92,11 +93,61 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     dismiss();
   }, [dismiss]);
 
-  // A temporary opening belongs to the strip. Pinning, including by widening the stage, ends it.
+  const open = useCallback((opener: HTMLButtonElement | null, closeOnMouseLeave: boolean) => {
+    cancelHover();
+    trigger.current = opener;
+    setPresentation({ phase: "peek", closeOnMouseLeave });
+  }, [cancelHover]);
+
+  const onPointerEnter = useEffectEvent((event: globalThis.PointerEvent) => {
+    const intent = hover.current;
+    intent.inside = true;
+    cancelHover();
+    if (!event.buttons) pressed.current.delete(event.pointerId);
+    if (!pinned && !peek && !intent.waitForLeave && !intent.waitForMove) {
+      const panel = rootRef.current?.querySelector<HTMLElement>(PANEL);
+      const fadingOut = panel != null && Number.parseFloat(getComputedStyle(panel).opacity) > 0;
+      if (fadingOut) open(null, true);
+      else intent.timer = window.setTimeout(() => open(null, true), PEEK_OPEN_DELAY_MS);
+    }
+  });
+
+  const onPointerLeave = useEffectEvent(() => {
+    const intent = hover.current;
+    intent.inside = false;
+    intent.waitForLeave = false;
+    intent.waitForMove = false;
+    cancelHover();
+    if (!peek || !presentation.closeOnMouseLeave) return;
+    intent.timer = window.setTimeout(() => {
+      intent.closeDue = true;
+      closeAfterLeave();
+    }, PEEK_CLOSE_DELAY_MS);
+  });
+
+  const onFocusLeave = useEffectEvent((root: HTMLElement, lost: boolean) => {
+    if (presentation.phase === "peek" && presentation.closeOnMouseLeave) {
+      closeAfterLeave();
+      return;
+    }
+    dismiss();
+    // When a keyboard action removes the focused control, return focus to the strip.
+    if (lost) frame.current = requestAnimationFrame(() => focusStrip(root, trigger.current));
+  });
+
+  // A temporary opening belongs to the strip. Pinning, widening, or hiding the column ends it.
   useLayoutEffect(() => {
+    const appeared = !wasVisible.current && visible;
+    wasVisible.current = visible;
+    const intent = hover.current;
+    if (!visible) {
+      intent.inside = false;
+      intent.waitForLeave = false;
+    }
+    intent.waitForMove = appeared && !pinned;
     cancelHover();
     setPresentation(CLOSED);
-  }, [pinned, cancelHover]);
+  }, [pinned, visible, cancelHover]);
 
   const lastRequest = useRef(request);
   useLayoutEffect(() => {
@@ -122,10 +173,26 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     const includes = (target: EventTarget | null) =>
       target instanceof Node && (root.contains(target) || ownedPopovers(root).some((popover) => popover.contains(target)));
 
+    // Overview is portaled into the panel, so decide inside and outside by DOM boundaries, not React's tree.
+    const crossesBoundary = (event: globalThis.PointerEvent) =>
+      event.pointerType === "mouse" && !(event.relatedTarget instanceof Node && root.contains(event.relatedTarget));
+    root.addEventListener("pointerover", (event) => {
+      if (crossesBoundary(event)) onPointerEnter(event);
+    }, { signal: listeners.signal });
+    root.addEventListener("pointerout", (event) => {
+      if (crossesBoundary(event)) onPointerLeave();
+    }, { signal: listeners.signal });
+
     at.addEventListener("pointerdown", (event) => {
-      if (includes(event.target)) {
+      const target = event.target;
+      if (includes(target)) {
         pointerType.current = event.pointerType;
         pressed.current.add(event.pointerId);
+        // A mouse click still activates a button without moving the focus that holds peek open.
+        if (root.dataset.inboxRight === "peek" && event.pointerType === "mouse" && event.button === 0
+          && target instanceof Element && target.closest(`${PANEL} button`)) {
+          event.preventDefault();
+        }
       } else if (root.dataset.inboxRight === "peek") dismiss();
       else cancelHover();
     }, options);
@@ -135,6 +202,18 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     };
     at.addEventListener("pointerup", release, options);
     at.addEventListener("pointercancel", release, options);
+    if (hover.current.waitForMove) {
+      const onMove = (event: globalThis.PointerEvent) => {
+        if (event.pointerType !== "mouse") return;
+        const intent = hover.current;
+        intent.waitForMove = false;
+        at.removeEventListener("pointermove", onMove, options);
+        if (intent.inside && !intent.waitForLeave && root.dataset.inboxRight === "closed") {
+          intent.timer = window.setTimeout(() => open(null, true), PEEK_OPEN_DELAY_MS);
+        }
+      };
+      at.addEventListener("pointermove", onMove, options);
+    }
     at.addEventListener("focusout", (event) => {
       if (root.dataset.inboxRight !== "peek" || !includes(event.target)) return;
       if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
@@ -144,53 +223,17 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
         if (listeners.signal.aborted || root.dataset.inboxRight !== "peek" || includes(at.activeElement)) return;
         // A closing popup returns focus on the next frame.
         if (!fromColumn && at.activeElement === at.body) return;
-        const lost = at.activeElement === at.body;
-        dismiss();
-        // The focused thing left the page (a task picked by keyboard redraws the panel): the reader stays at the strip.
-        if (lost) frame.current = requestAnimationFrame(() => focusStrip(root, trigger.current));
+        onFocusLeave(root, at.activeElement === at.body);
       });
     }, options);
     return () => listeners.abort();
-  }, [visible, cancelHover, closeAfterLeave, dismiss]);
+  }, [visible, cancelHover, closeAfterLeave, dismiss, open]);
 
   function afterLayout(run: (root: HTMLDivElement) => void) {
     cancelAnimationFrame(frame.current);
     frame.current = requestAnimationFrame(() => {
       if (rootRef.current) run(rootRef.current);
     });
-  }
-
-  function open(opener: HTMLButtonElement | null, closeOnMouseLeave: boolean) {
-    cancelHover();
-    trigger.current = opener;
-    setPresentation({ phase: "peek", closeOnMouseLeave });
-  }
-
-  function onPointerEnter(event: PointerEvent) {
-    if (event.pointerType !== "mouse") return;
-    const intent = hover.current;
-    intent.inside = true;
-    cancelHover();
-    if (!event.buttons) pressed.current.delete(event.pointerId);
-    if (!pinned && !peek && !intent.waitForLeave) {
-      const panel = rootRef.current?.querySelector<HTMLElement>(PANEL);
-      const fadingOut = panel != null && Number.parseFloat(getComputedStyle(panel).opacity) > 0;
-      if (fadingOut) open(null, true);
-      else intent.timer = window.setTimeout(() => open(null, true), PEEK_OPEN_DELAY_MS);
-    }
-  }
-
-  function onPointerLeave(event: PointerEvent) {
-    if (event.pointerType !== "mouse") return;
-    const intent = hover.current;
-    intent.inside = false;
-    intent.waitForLeave = false;
-    cancelHover();
-    if (!peek || !presentation.closeOnMouseLeave) return;
-    intent.timer = window.setTimeout(() => {
-      intent.closeDue = true;
-      closeAfterLeave();
-    }, PEEK_CLOSE_DELAY_MS);
   }
 
   function openTab(event: MouseEvent<HTMLButtonElement>) {
@@ -234,18 +277,8 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     peek,
     instant,
     rootRef,
-    onPointerEnter,
-    onPointerLeave,
     openSection,
     openTab,
     togglePin,
-    onPanelPointerDown(event: PointerEvent<HTMLElement>) {
-      const target = event.target;
-      // A mouse press still activates panel buttons, but must not take the focus that holds peek open.
-      if (peek && event.pointerType === "mouse" && event.button === 0 && target instanceof Element
-        && event.currentTarget.contains(target) && target.closest("button")) {
-        event.preventDefault();
-      }
-    },
   };
 }
