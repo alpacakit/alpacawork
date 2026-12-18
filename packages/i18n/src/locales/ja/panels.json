@@ -376,26 +376,41 @@
     "ask": {
       "label": "入力欄で頼む",
       "ai": {
-        "placeholder": "AI の設定もここで頼めます",
+        "placeholder": "AIの変更を頼めます（例: Codexにして）",
         "tasks": "タスク実行用 AI を Codex にして",
         "coordinator": "コーディネーター AI を Claude にして",
         "fallback": "タスク実行用 AI の予備に Claude を追加して"
       },
       "snippets": {
-        "placeholder": "スニペットの設定もここで頼めます",
+        "placeholder": "スニペットの追加や変更を頼めます",
         "add": "「この変更を点検して」を review のスニペットに追加して"
       },
+      "skills": {
+        "placeholder": "スキルの相談や設定を頼めます"
+      },
       "notifications": {
-        "placeholder": "通知の設定もここで頼めます",
+        "placeholder": "通知の変更を頼めます（例: 完了をオン）",
         "done": "完了の通知をオンにして",
         "review": "タスクが確認待ちになったときの通知をオフにして",
         "quiet": "毎日の通知停止時間帯を22時から翌朝8時にして"
       },
+      "projects": {
+        "placeholder": "プロジェクトの作成や変更を頼めます"
+      },
       "general": {
-        "placeholder": "一般設定もここで頼めます",
+        "placeholder": "一般設定を頼めます（例: ライトテーマに）",
         "theme": "ライトテーマにして",
         "language": "画面を英語にして",
         "parallel": "同時に動く担当を3つまでにして"
+      },
+      "apps": {
+        "placeholder": "スマホ接続の設定を頼めます"
+      },
+      "host": {
+        "placeholder": "負荷の相談や同時実行数の変更を頼めます"
+      },
+      "update": {
+        "placeholder": "アップデートの相談や一時停止を頼めます"
       },
       "project": {
         "placeholder": "設定の変更を頼む · {{project}}",

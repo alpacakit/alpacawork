@@ -392,26 +392,41 @@
     "ask": {
       "label": "Peça alterações no campo de texto",
       "ai": {
-        "placeholder": "Aqui você pode pedir alterações nas configurações de IA",
+        "placeholder": "Peça para mudar a IA (ex.: usar Codex)",
         "tasks": "Use o Codex como IA de execução de tarefas",
         "coordinator": "Use o Claude como IA coordenadora",
         "fallback": "Adicione o Claude como alternativa para a IA de execução de tarefas"
       },
       "snippets": {
-        "placeholder": "Aqui você pode pedir alterações nos trechos",
+        "placeholder": "Peça para criar ou editar trechos aqui",
         "add": "Crie o trecho review com o texto “Revise esta alteração”"
       },
+      "skills": {
+        "placeholder": "Consulte ou configure habilidades aqui"
+      },
       "notifications": {
-        "placeholder": "Aqui você pode pedir alterações nas notificações",
+        "placeholder": "Peça ajustes de avisos (ex.: concluir)",
         "done": "Ative as notificações de tarefas concluídas",
         "review": "Desative avisos de tarefas que aguardam revisão",
         "quiet": "Defina o horário de silêncio das 22h às 8h"
       },
+      "projects": {
+        "placeholder": "Peça para criar ou editar projetos aqui"
+      },
       "general": {
-        "placeholder": "Aqui você pode pedir alterações nas configurações gerais",
+        "placeholder": "Peça ajustes gerais (ex.: tema claro)",
         "theme": "Mude para o tema claro",
         "language": "Mostre a interface em inglês",
         "parallel": "Limite a três as execuções simultâneas"
+      },
+      "apps": {
+        "placeholder": "Peça para configurar o acesso no celular"
+      },
+      "host": {
+        "placeholder": "Consulte carga ou limites aqui"
+      },
+      "update": {
+        "placeholder": "Consulte atualizações ou pausas aqui"
       },
       "project": {
         "placeholder": "Peça alterações nas configurações · {{project}}",

@@ -7,7 +7,7 @@ import { useSettingsGuidance } from "./settings-guidance";
 export function SettingsPromptChips({ ruled = false }: { ruled?: boolean }) {
   const { t } = useTranslation("panels");
   const guidance = useSettingsGuidance();
-  if (!guidance) return null;
+  if (!guidance || !guidance.examples.length) return null;
   return <div data-settings-prompts className={cn("mt-2.5 mb-4", ruled && "border-b border-line pb-4")}>
     <p className="m-0 mb-1.5 text-xs font-medium text-soft">{t("settings.ask.label")}</p>
     <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">

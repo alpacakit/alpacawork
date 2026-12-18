@@ -384,26 +384,41 @@
     "ask": {
       "label": "Ask in the input",
       "ai": {
-        "placeholder": "You can ask for AI changes here",
+        "placeholder": "Ask to change AI (e.g. Use Codex)",
         "tasks": "Set the task execution AI to Codex",
         "coordinator": "Set the coordinator AI to Claude",
         "fallback": "Add Claude as a task execution fallback"
       },
       "snippets": {
-        "placeholder": "You can ask for snippet changes here",
+        "placeholder": "Ask to add or edit a snippet here",
         "add": "Make a review snippet that says “Check this change”"
       },
+      "skills": {
+        "placeholder": "Ask about or set up skills here"
+      },
       "notifications": {
-        "placeholder": "You can ask for notification changes here",
+        "placeholder": "Ask to change alerts (e.g. Done on)",
         "done": "Notify me when a task is done",
         "review": "Turn off notifications when a task is awaiting review",
         "quiet": "Set daily quiet hours from 10 pm to 8 am"
       },
+      "projects": {
+        "placeholder": "Ask to create or edit a project here"
+      },
       "general": {
-        "placeholder": "You can ask for general settings changes here",
+        "placeholder": "Ask for settings (e.g. Light theme)",
         "theme": "Switch to the light theme",
         "language": "Show the interface in English",
         "parallel": "Limit concurrent runs to three"
+      },
+      "apps": {
+        "placeholder": "Ask to set up phone access here"
+      },
+      "host": {
+        "placeholder": "Ask about load or run limits here"
+      },
+      "update": {
+        "placeholder": "Ask about updates or pausing here"
       },
       "project": {
         "placeholder": "Ask for settings changes · {{project}}",

@@ -376,26 +376,41 @@
     "ask": {
       "label": "在输入框中提出请求",
       "ai": {
-        "placeholder": "也可以在这里请求更改 AI 设置",
+        "placeholder": "可在此请求更改 AI（如：改用 Codex）",
         "tasks": "将任务执行 AI 设为 Codex",
         "coordinator": "将协调员 AI 设为 Claude",
         "fallback": "将 Claude 添加为任务执行 AI 的备选"
       },
       "snippets": {
-        "placeholder": "也可以在这里请求更改快捷短语",
+        "placeholder": "可在此请求添加或编辑快捷短语",
         "add": "添加名为 review 的快捷短语，内容是“检查这项更改”"
       },
+      "skills": {
+        "placeholder": "可在此咨询或配置技能"
+      },
       "notifications": {
-        "placeholder": "也可以在这里请求更改通知设置",
+        "placeholder": "可在此请求更改通知（如：开启完成通知）",
         "done": "开启任务完成时的通知",
         "review": "关闭任务待验收时的通知",
         "quiet": "将每日免打扰时段设为 22:00 至次日 08:00"
       },
+      "projects": {
+        "placeholder": "可在此请求创建或修改项目"
+      },
       "general": {
-        "placeholder": "也可以在这里请求更改常规设置",
+        "placeholder": "可在此请求常规设置（如：切到浅色主题）",
         "theme": "切换到浅色主题",
         "language": "将界面切换为英文",
         "parallel": "将同时运行的 AI 的上限设为 3 个"
+      },
+      "apps": {
+        "placeholder": "可在此请求配置手机访问"
+      },
+      "host": {
+        "placeholder": "可在此咨询负载或调整并发数"
+      },
+      "update": {
+        "placeholder": "可在此咨询更新或暂停任务"
       },
       "project": {
         "placeholder": "请求更改设置 · {{project}}",

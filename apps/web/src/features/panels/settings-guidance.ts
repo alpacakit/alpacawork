@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useProjects, useWriteDisabled } from "@/data/queries";
-import { settingsFaceKind, useDialogStore, type OpenDialog } from "@/state/dialog-store";
+import { settingsFaceKind, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 import { useNarrow } from "@/state/view-store";
 import { projectSettingsTarget } from "./settings-face";
 
@@ -20,7 +20,46 @@ function shortProjectName(title: string) {
   return visible;
 }
 
-/** Each page either offers both kinds of help or uses the ordinary input hint. */
+const TAB_GUIDANCE = {
+  ai: t => ({
+    placeholder: t("settings.ask.ai.placeholder"),
+    examples: [t("settings.ask.ai.tasks"), t("settings.ask.ai.coordinator"), t("settings.ask.ai.fallback")].map(words => example(words)),
+  }),
+  snippets: t => ({
+    placeholder: t("settings.ask.snippets.placeholder"),
+    examples: [t("settings.ask.snippets.add")].map(words => example(words)),
+  }),
+  skills: t => ({
+    placeholder: t("settings.ask.skills.placeholder"),
+    examples: [],
+  }),
+  notifications: t => ({
+    placeholder: t("settings.ask.notifications.placeholder"),
+    examples: [t("settings.ask.notifications.done"), t("settings.ask.notifications.review"), t("settings.ask.notifications.quiet")].map(words => example(words)),
+  }),
+  projects: t => ({
+    placeholder: t("settings.ask.projects.placeholder"),
+    examples: [],
+  }),
+  general: t => ({
+    placeholder: t("settings.ask.general.placeholder"),
+    examples: [t("settings.ask.general.theme"), t("settings.ask.general.language"), t("settings.ask.general.parallel")].map(words => example(words)),
+  }),
+  apps: t => ({
+    placeholder: t("settings.ask.apps.placeholder"),
+    examples: [],
+  }),
+  host: t => ({
+    placeholder: t("settings.ask.host.placeholder"),
+    examples: [],
+  }),
+  update: t => ({
+    placeholder: t("settings.ask.update.placeholder"),
+    examples: [],
+  }),
+} satisfies Record<SettingsTab, (t: TFunction<"panels">) => Guidance>;
+
+/** Each settings page gives a tailored input placeholder; tabs with quick-insert prompts also list examples. */
 export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null, narrow: boolean,
   projects: readonly { id: string; title: string }[]): Guidance | null {
   const face = settingsFaceKind(dialog, narrow);
@@ -43,25 +82,7 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
     };
   }
   if (face !== "settings" || dialog?.kind !== "settings") return null;
-  switch (dialog.tab) {
-    case "ai": return {
-      placeholder: t("settings.ask.ai.placeholder"),
-      examples: [t("settings.ask.ai.tasks"), t("settings.ask.ai.coordinator"), t("settings.ask.ai.fallback")].map(words => example(words)),
-    };
-    case "snippets": return {
-      placeholder: t("settings.ask.snippets.placeholder"),
-      examples: [t("settings.ask.snippets.add")].map(words => example(words)),
-    };
-    case "notifications": return {
-      placeholder: t("settings.ask.notifications.placeholder"),
-      examples: [t("settings.ask.notifications.done"), t("settings.ask.notifications.review"), t("settings.ask.notifications.quiet")].map(words => example(words)),
-    };
-    case "general": return {
-      placeholder: t("settings.ask.general.placeholder"),
-      examples: [t("settings.ask.general.theme"), t("settings.ask.general.language"), t("settings.ask.general.parallel")].map(words => example(words)),
-    };
-    default: return null;
-  }
+  return TAB_GUIDANCE[dialog.tab ?? "ai"](t);
 }
 
 export function useSettingsGuidance() {
