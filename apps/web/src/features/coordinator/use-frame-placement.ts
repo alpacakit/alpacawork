@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { arise, drawnShape, duration, reshape, rise, surfaceShape, sink, type Shape } from "@/lib/motion";
+import { pinchZoomed } from "@/lib/pinch-zoom";
 import { useCurrentReader } from "@/state/view-store";
 import { leastHeight } from "./foot";
 
@@ -127,15 +128,21 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
       }
     };
 
-    const bottom = Number.parseFloat(getComputedStyle(element).bottom) || 0;
-    fitInput(Math.max(0, innerHeight - ceiling - bottom));
+    // Fixed surfaces use layout coordinates. Use only the part that the visual viewport still obscures there.
+    const viewport = window.visualViewport;
+    const layoutHeight = innerHeight;
+    const visible = viewport && !pinchZoomed(window) ? viewport : null;
+    const top = Math.max(ceiling, visible?.offsetTop ?? 0);
+    const bottom = visible ? Math.min(layoutHeight, visible.offsetTop + visible.height) : layoutHeight;
+    setLength(element.style, "--coordinator-viewport-foot", layoutHeight - bottom);
+    fitInput(Math.max(0, bottom - top));
     const surface = footSurface(element);
     shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
     const box = element.getBoundingClientRect();
     const inputBox = laidOutAcross(surface?.element ?? element);
-    const foot = Math.max(0, Math.round(innerHeight - box.top));
+    const foot = Math.max(0, Math.round(layoutHeight - box.top));
     const panelBottom = foot + BETWEEN;
-    const room = Math.max(0, innerHeight - ceiling - panelBottom);
+    const room = Math.max(0, layoutHeight - top - panelBottom);
     setFootSize(was => was.below === panelBottom && was.room === room ? was : { below: panelBottom, room });
     // Reserve room at the phone sheet's resting height, so dragging it never restyles the page behind it.
     const sheet = panel.current;
@@ -199,23 +206,26 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     // of that commit's own reshaping and rising above.
     const rest = new MutationObserver(() => { cancelPlacement(); placeViewport(); });
     if (panel.current) rest.observe(panel.current, { attributeFilter: ["data-sheet-rest"] });
-    // A keyboard or pinch can resize the visual viewport alone. Place on the next frame in that case.
-    // When the layout viewport resizes too, the observer already covers it.
-    const viewportResized = () => {
+    // A keyboard can shrink or pan only the visual viewport. Coalesce those changes into one placement.
+    // A layout resize is already covered by the observer.
+    const viewportMoved = () => {
       if (`${innerWidth}x${innerHeight}` !== windowSize || placementFrame.current !== null) return;
       placementFrame.current = requestAnimationFrame(() => {
         placementFrame.current = null;
         placeViewport();
       });
     };
-    window.visualViewport?.addEventListener("resize", viewportResized);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", viewportMoved);
+    viewport?.addEventListener("scroll", viewportMoved);
     return () => {
       cancelPlacement();
       observer.disconnect();
       rest.disconnect();
       viewportBox.remove();
       watch.current = null;
-      window.visualViewport?.removeEventListener("resize", viewportResized);
+      viewport?.removeEventListener("resize", viewportMoved);
+      viewport?.removeEventListener("scroll", viewportMoved);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
   }, [mode, own, shown, expanded, selectedTask, ceiling]);

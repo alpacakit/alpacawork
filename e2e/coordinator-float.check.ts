@@ -36,6 +36,41 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   await expect(page.locator('aside[data-reader-mode] [data-reader-task-id]')).toHaveText(end.task!);
 });
 
+test('the phone composer stays in reach when only the visual viewport shrinks or pans', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, runtime);
+  await writeCoordinator(page);
+  const input = page.locator('[data-one-input]');
+  const send = page.locator('[data-ask-send]');
+  await input.fill('Keep this draft within reach');
+  await settled(page);
+  await expect(send).toBeEnabled();
+  const original = (await send.boundingBox())!.y;
+  // The simulated keyboard takes 330px without changing the phone layout's height.
+  const moveViewport = (offsetTop: number, height: number, event: 'scroll' | 'resize') =>
+    page.evaluate(({ offsetTop, height, event }) => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: height });
+      Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: offsetTop });
+      viewport.dispatchEvent(new Event(event));
+    }, { offsetTop, height, event });
+  const expectAtFoot = async (offset: number) => {
+    await expect.poll(async () => (await send.boundingBox())!.y).toBeCloseTo(original - offset, 0);
+    const box = (await input.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(844 - offset);
+    await send.click({ trial: true });
+  };
+
+  await moveViewport(0, 514, 'resize');
+  await expectAtFoot(330);
+  await moveViewport(75, 514, 'scroll');
+  await expectAtFoot(255);
+  await moveViewport(0, 844, 'resize');
+  await expectAtFoot(0);
+  await expect(input).toHaveText('Keep this draft within reach');
+});
+
 // Folding the conversation while it works, its notice stands at the foot from the first frame
 // (never over the conversation still leaving, then dropping with it), and come in there; the line and the input taking
 // each other's place show what they hold from the first frame (no empty surface).

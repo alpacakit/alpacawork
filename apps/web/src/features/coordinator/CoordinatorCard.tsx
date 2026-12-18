@@ -56,7 +56,7 @@ import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-plac
 /** Column slot placing the coordinator input below LeftColumn's list. */
 export const COORDINATOR_COLUMN_SLOT = "relative col-start-1 row-start-2 mt-(--inbox-sp-2) min-w-0";
 /** Viewport foot anchor and solid ground for the phone coordinator input. */
-export const COORDINATOR_VIEWPORT_FOOT = "fixed inset-x-0 bottom-0 px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']";
+export const COORDINATOR_VIEWPORT_FOOT = "fixed inset-x-0 bottom-[var(--coordinator-viewport-foot,0px)] px-3 pb-[max(0.5rem,var(--screen-foot))] before:pointer-events-auto before:absolute before:inset-0 before:-z-10 before:bg-(--foot-ground) before:content-['']";
 /** Upward fade behind the folded phone coordinator controls so scrolled content blends into the foot ground. */
 export const COORDINATOR_VIEWPORT_FADE = "after:absolute after:inset-x-0 after:bottom-full after:-z-10 after:h-[calc(var(--height-control-md)+var(--foot-gap)*3)] after:bg-linear-to-b after:from-transparent after:to-(--foot-ground) after:to-70% after:content-['']";
 
