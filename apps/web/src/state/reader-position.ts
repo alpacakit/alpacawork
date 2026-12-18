@@ -1,7 +1,6 @@
-import { useSyncExternalStore } from "react";
 import { atHeldScrollLimit } from "@/features/reader/reading-position";
-import { goBack, navigate, replaceStep, showScreen } from "@/lib/history";
-import { closeReaderStep, currentEntry, samePlace, subscribeStep, type HistoryEntry, type ReaderBehind, type ReaderPosition } from "./history-step";
+import { goBack, goForward, navigate, replaceStep, showScreen } from "@/lib/history";
+import { currentEntry, samePlace, type HistoryEntry, type ReaderPosition } from "./history-step";
 import { setUrlValue } from "./screen-settings";
 import { readerPlace, screenNavigation, shownInReader, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 
@@ -132,28 +131,15 @@ export function takeFollowedReference() {
   return followed;
 }
 
-/**
- * The reader's place before and after a step written, and what its Back goes back to: a step that moves the reader
- * (another task, tab, folder or file) keeps the place it left, and writes into the step left where the reader was in it.
- * A step over the same place (a picture opened on it) keeps what was behind. An opening keeps the list as its origin.
- */
-export function leavePlace(prior: HistoryEntry | null, from: ReaderPlace | null, to: ReaderPlace | null, push: boolean,
-  followed: ReturnType<typeof takeFollowedReference>, url: URL): ReaderBehind {
-  if (push && !from && to) return "list";
-  const leaving = push && from && to && !samePlace(from, to) ? from : null;
-  if (leaving && prior) keepPlaceLeft(prior, leaving, followed, url);
-  return leaving ?? (!push || from && to && samePlace(from, to) ? prior?.behind ?? null : null);
-}
-
-/** A step in the viewer leaves the same reader underneath. Keep its place on both browser entries. */
-export function carryReaderPosition(prior: HistoryEntry | null, before: Navigation, after: Navigation, push: boolean, url: URL) {
+/** Save the place being left. A document opened over the same reader keeps its position on both entries. */
+export function carryReaderPosition(prior: HistoryEntry | null, before: Navigation, after: Navigation, push: boolean,
+  followed: ReturnType<typeof takeFollowedReference>, url: URL) {
+  if (!prior) return undefined;
   const from = readerPlace(before), to = readerPlace(after);
-  if (!prior || !from || !to || !samePlace(from, to) || before.event !== after.event) return undefined;
-  if (before.view !== after.view) {
-    keepPlaceLeft(prior, from, null, url);
-    return currentEntry()?.readerPosition;
-  }
-  return push ? undefined : prior.readerPosition;
+  const stillReading = from && to && samePlace(from, to) && before.event === after.event;
+  if (from && (push || stillReading && before.view !== after.view)) keepPlaceLeft(prior, from, followed, url);
+  const kept = currentEntry()?.readerPosition;
+  return stillReading && (!push || before.view !== after.view) ? kept : undefined;
 }
 /**
  * What the person read in the place left, and the reference followed from it, go into the step left. Read nothing new
@@ -182,25 +168,13 @@ function writeReaderPosition(entry: HistoryEntry, position: ReaderPosition, url:
   replaceStep({ ...entry, readerPosition: position }, url);
 }
 
-/**
- * The reader's one Back: to the place the step left (`behind`), whatever it was — a report a file link was
- * pressed in, a list a file was opened from, another task, another tab. A reader opened straight on a tab or a file
- * (a link, a reload) has nothing behind it in this reader: its Back goes to the task's reports. A reader opened from
- * the list or over analysis closes back to that surface.
- */
-const readerBehind = () => currentEntry()?.behind ?? null;
-export const useReaderBehind = () => useSyncExternalStore(subscribeStep, readerBehind, () => null);
-/** The browser's Back asked for from the reader (a sideways swipe over it): the place read is kept first, as the
- * reader's own Back keeps it, so Forward comes back to it. */
-export function browserBack() {
-  keepReaderPosition();
-  navigate(goBack);
+/** Save the place being read before asking the browser to move to its neighboring entry. */
+function step(move: () => void) {
+  navigate(() => {
+    keepReaderPosition();
+    move();
+  });
 }
-export function readerBack() {
-  keepReaderPosition();
-  const behind = readerBehind();
-  if (behind === "list" || !behind && useViewStore.getState().analysis) closeReaderStep();
-  else if (behind) navigate(goBack, { bound: true });
-  // Nothing behind it in this reader: the reports take this step's place, so no Back leads back to what was left.
-  else navigate(() => useViewStore.getState().setReaderPane("task"), { bound: true, write: "over" });
-}
+
+export const stepBack = () => step(goBack);
+export const stepForward = () => step(goForward);

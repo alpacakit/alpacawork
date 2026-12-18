@@ -41,7 +41,13 @@ export function fakeNavigation({ delay = 0, refuse = false, held = false } = {})
       else history.go(delta);
     });
   };
+  const events = new EventTarget();
+  addEventListener("popstate", () => events.dispatchEvent(new Event("currententrychange")));
   const navigation = {
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    get canGoBack() { return session._currentIndex > 0; },
+    get canGoForward() { return session._currentIndex + 1 < session._entries.length; },
     get currentEntry() { return { key: keyOf(session._entries[session._currentIndex]!), index: session._currentIndex }; },
     entries: () => session._entries.map((entry, index) => ({ key: keyOf(entry), index })),
     traverseTo(key: string) {

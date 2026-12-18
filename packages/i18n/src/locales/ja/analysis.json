@@ -223,7 +223,6 @@
   "list": {
     "asOfDay": "{{day}}の時点",
     "asOfNow": "現在の時点",
-    "back": "一覧",
     "close": "閉じる",
     "count_other": "{{n}}件",
     "day": "終了日",

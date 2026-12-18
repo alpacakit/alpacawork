@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
+import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, shownInReader, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { reopenDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
@@ -18,7 +19,7 @@ export function expandMobileSheetIfNarrow() {
   }
 }
 
-export type InboxListMode = "inbox" | "other";
+
 export type InboxNavTarget = "inbox" | "analysis" | "automations";
 /** Right-column sections in the order the user judges a task. */
 export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
@@ -30,8 +31,6 @@ function itemTab(ref: TabRef<ItemKind>): InboxTab {
 }
 
 type InboxState = {
-  listMode: InboxListMode;
-  setListMode: (next: InboxListMode) => void;
   /** Per task and right-column section, the signature last seen; closed sections whose signature moved on show the dot. */
   seen: Record<string, Partial<Record<InboxSectionKey, string>>>;
   markSeen: (task: string, section: InboxSectionKey, signature: string) => void;
@@ -47,8 +46,6 @@ type InboxState = {
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
-  listMode: "inbox",
-  setListMode: (listMode) => set({ listMode }),
   seen: {},
   markSeen: (task, section, signature) =>
     set((state) =>
@@ -83,10 +80,12 @@ function openItem(taskId: string | null | undefined, tab: InboxTab, source: { it
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
-  const reader = useViewStore.getState();
-  if (taskId && !narrow && reader.reader.pane === pane && reader.view === view) reopenDeskTab(taskId, tab.id);
-  if (view) reader.setView(view, pane);
-  else reader.setReaderPane(pane);
+  navigate(() => {
+    const current = useViewStore.getState();
+    if (taskId && !narrow && current.reader.pane === pane && current.view === view) reopenDeskTab(taskId, tab.id);
+    if (view) current.setView(view, pane);
+    else current.setReaderPane(pane);
+  }, { bound: true });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -128,6 +127,11 @@ export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
 }
 
+export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
+  const task = shownInReader(useViewStore.getState()) ?? owner;
+  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
+}
+
 export function openInboxPage(taskId: string, page: InboxPage) {
   openItem(taskId, itemTab({ kind: page }));
 }
@@ -151,9 +155,12 @@ export function pickInboxTarget(target: InboxNavTarget) {
   }
   const view = useViewStore.getState();
   const narrow = isNarrow();
-  if (view.automations || view.analysis) view.showAutomations(null);
-  else if (narrow && (view.reader.open || view.automation)) closeReaderStep();
-  useInboxStore.getState().setListMode("inbox");
+  if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
+  navigate(() => {
+    const current = useViewStore.getState();
+    if (current.automations || current.analysis) current.showAutomations(null);
+    current.setList("inbox");
+  });
   foldConversation(narrow);
   document.querySelector("[data-inbox-list-scroll]")?.scrollTo({ top: 0, behavior: scrollMotion() });
 }

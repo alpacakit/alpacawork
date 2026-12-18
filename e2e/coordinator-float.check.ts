@@ -18,7 +18,7 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   const others = list.locator('[data-inbox-open-other]');
   await writeCoordinator(page); await settled(page);
   await others.click();
-  await expect(list.locator('[data-inbox-back-inbox]')).toBeInViewport();
+  await expect(page.locator('[data-history-back]')).toBeInViewport();
   // A press outside the input puts it down, so bring it back before checking the last row's clearance.
   await writeCoordinator(page); await settled(page);
   const end = await list.evaluate(list => {

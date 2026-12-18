@@ -8,7 +8,6 @@ import { useReportOpeningDisabled } from './use-task-report';
 import type { Task } from '@/data/types';
 import { StateControl } from '@/features/forms/ReportInputs';
 import { useTaskActionSlot, useRowTool, markTool, type ActionLook } from '@/features/coordinator/task-action-slot';
-import { closeReaderStep } from '@/state/history-step';
 import { openInput, useOpenInput } from '@/state/open-input';
 import { cn } from '@/lib/utils';
 import { SurfaceDocument } from '@/lib/surface';
@@ -17,7 +16,6 @@ import { answeringTurn } from '@/features/coordinator/reader-send';
 import { setAutoSwipe, useAutoSwipe, useReaderCard } from './next-question';
 import { canComplete, ReviewApprove } from './TaskDone';
 import { useWorkspaceWritable } from '@/data/queries';
-import { usePageFlag } from '@/features/inbox/inbox-page';
 import { taskInDraft } from '@/features/coordinator/editor/draft';
 
 /**
@@ -31,7 +29,6 @@ import { taskInDraft } from '@/features/coordinator/editor/draft';
  * Once opened, the state form stands in the same place at the reader's foot (R opens it), so what is typed in it
  * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
  * own window when it has gone into one).
- * On a phone, the row folded over the input also holds what closes the sheet (SheetClose), finished task or not.
  */
 export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
@@ -47,36 +44,13 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   // (and on a phone) they are marks alone (useRowWords).
   const labels = useTaskActionSlot(state => state.labels);
   const look = phone || !labels ? 'mark' : 'tool';
-  const folded = !useTaskActionSlot(state => state.inThread);
   return <>
     {usedReport && <SurfaceDocument value={page !== document ? page : null}>
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
     </SurfaceDocument>}
     {slot && createPortal(<>{shown && <>{asks && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={look} />}</>}
-      {finished && <ContinueTask task={task} look={look} />}
-      {phone && folded && <SheetClose />}</>, slot)}
+      {finished && <ContinueTask task={task} look={look} />}</>, slot)}
   </>;
-}
-
-/**
- * A phone's way to close the task sheet under the thumb: the round tool of the row (its mark alone, the conversation
- * sheet's ∨ that closes it) standing over the row's right end, over Done, apart from it by more than a finger's reach
- * (the tool's own touch room runs a step below it). It closes as the sheet's × does (closeReaderStep), and lets go of
- * the input as the conversation's ∨ does, so the keyboard goes down with it. The reader keeps that room clear at its
- * end (surfaces.css, data-reader-sheet-close).
- */
-export function SheetClose() {
-  usePageFlag('data-page-reader-sheet-close');
-  const { t } = useTranslation('reader');
-  const tool = useRowTool();
-  return <button type="button" data-reader-sheet-close aria-label={t('readerHeader.close')} title={t('readerHeader.close')}
-    className={cn(tool, markTool, 'absolute right-0 bottom-full mb-4')}
-    onClick={() => {
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-      closeReaderStep();
-    }}>
-    <Icon name="down" className="size-4" />
-  </button>;
 }
 
 /**

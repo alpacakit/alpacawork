@@ -76,28 +76,24 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
-    "back": "Back",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
     "noMatch": "No checks match these keywords.",
-    "open": "Find shared checks",
+    "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
     "search": "Filter by keyword",
     "sources": "Source tasks",
     "title": "List of checks",
     "unread": "Could not load the checks",
     "when": "Applies when",
-    "howHere": "In this project: {{how}}",
-    "howHereCommand": "In this project, checked with this command",
     "scopeAll": "All",
     "scopeGlobal": "Global",
     "scopeProject": "Project",
     "registration": "Registration scope",
     "noFilterMatch": "No checks match these filters.",
-    "scopeCurrent": "This project · {{project}}",
-    "scopeParent": "Parent project · {{project}}",
-    "scopeAncestor": "Ancestor project · {{project}}"
+    "scopeParent": "{{project}} (parent)",
+    "scopeAncestor": "{{project}} (ancestor)"
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -359,6 +355,8 @@
   },
   "readerHeader": {
     "back": "Back",
+    "forward": "Forward",
+    "navigation": "History navigation",
     "close": "Close details",
     "closeShort": "Close",
     "insert": "Add {{id}} to the input box",
@@ -560,15 +558,13 @@
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
-      "follows": "Follows global check {{check}}",
+      "follows": "Follows global {{check}}",
       "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
         "self": "Self-check by working AI",
         "test": "Test run"
       },
-      "howHere": "In this project: {{how}}",
-      "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
@@ -587,13 +583,14 @@
       "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
-        "catalog": "{{check}} in the list of checks",
+        "catalog": "Registered check {{check}}",
         "instruction": "Your instructions",
         "migration": "Earlier done conditions",
         "none": "Created for this task",
-        "policy": "The project policy"
+        "policy": "Project policy",
+        "registered": "Registered check"
       },
-      "sourceLabel": "Source",
+      "sourceLabel": "Origin",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -667,7 +664,8 @@
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
       },
-      "taskOnly": "Task only"
+      "taskOnly": "Task only",
+      "taskOnlyBadge": "Task only"
     },
     "close": "Close",
     "columns": {
@@ -952,6 +950,7 @@
     "you": "you"
   },
   "viewer": {
+    "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",

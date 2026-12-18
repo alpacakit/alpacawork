@@ -1,3 +1,4 @@
+import { stepBack } from "../src/state/reader-position";
 import { queryClient } from '../src/data/query-client';
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,screen } from "@testing-library/react";
@@ -134,7 +135,6 @@ test("a phone reference shows the task's card, and its Open follows it (the task
 function Bootstrap() { useUrlBootstrap(); return null; }
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 15)); });
 const param = (key: string) => new URL(location.href).searchParams.get(key);
-const backButton = () => screen.queryByRole("button", { name: "Back" });
 /** Back pressed: the browser goes back a step and the screen shows it. */
 /** The browser's Back, as a phone's gesture or the browser's button gives it: what closes the viewer over the reader. */
 const browserBack = () => act(async () => {
@@ -143,57 +143,15 @@ const browserBack = () => act(async () => {
 });
 const pressBack = () => act(async () => {
   const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true }));
-  fireEvent.click(backButton()!); await done;
+  stepBack(); await done;
 });
 const content = () => document.querySelector<HTMLElement>("[data-reader-content]")!;
 /** The reader read down to `top`, as a person's scroll is (the browser tells it). */
 const readTo = (top: number) => { content().scrollTop = top; fireEvent.scroll(content()); };
-const behind = (task: string) => ({ task: task, pane: "task", path: null });
-/** A task whose report (L1) waits for the reader's review: its turn, as the server sends it. */
-const awaitsReview = (id: string) => taskFixture({ id, state: "waiting", log: [logEntry({ kind: "reported", toState: "waiting" })],
-  ball: userBall("review", "L1", at, { aboutRunId: "R1" }) });
-
-test("the header's one Back appears when the reader has a place behind it, except when moving between turns", () => {
-  const workspace = data();
-  history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1") }, "", "/?task=T2");
-  act(() => useViewStore.getState().openTask("T2", { reader: true }));
-  const view = render(<TestWorkspace data={workspace}><Reader mode="embedded" /></TestWorkspace>);
-  // It says only Back, wherever it goes, and stands in the head, not in what the reader shows.
-  expect(backButton()?.textContent).toBe("Back");
-  expect(document.querySelector("header [data-reader-back]")).toBeTruthy();
-  expect(document.querySelector("[data-reader-content] [data-reader-back]")).toBeNull();
-  view.unmount();
-
-  const turns = screenData(tree({ tasks: [awaitsReview("T1"), awaitsReview("T2")] }));
-  history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: true }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
-  expect(backButton()).toBeNull();
-  cleanup();
-  history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: false }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
-  expect(backButton()).toBeTruthy();
-  cleanup();
-  // Nothing behind it, on its reports: no Back.
-  history.replaceState({ alpacaworkNavigation: 1 }, "", "/?task=T2");
-  render(<TestWorkspace data={turns}><Reader mode="embedded" /></TestWorkspace>);
-  expect(backButton()).toBeNull();
-});
-
-test("moving on to the next question after an answer adds no return control", () => {
-  const first = dto({ id: "T1", state: "done", log: [logEntry({ toState: "done" })] });
-  const workspace = screenData(tree({ tasks: [first, awaitsReview("T2")] }));
-  history.replaceState({ alpacaworkNavigation: 1, behind: behind("T1"), turnSequence: true }, "", "/?task=T2");
-  act(() => useViewStore.getState().openTask("T2", { reader: true, turnSequence: true }));
-  render(<TestWorkspace data={workspace}><Reader mode="embedded" /></TestWorkspace>);
-  expect(document.querySelector("[data-reader-task-id]")?.textContent).toBe("T2");
-  expect(document.querySelector("[data-reader-back]")).toBeNull();
-});
-
 test("Back comes back to where a reference was read: the source scroll, and the pressed reference marked", async () => {
   history.replaceState(null, "", "/?task=T1");
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
   render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  expect(backButton()).toBeNull();
   readTo(137);
   openReference(content().querySelector<HTMLElement>('[data-task-reference="T2"]')!); await flush();
   expect(param("task")).toBe("T2");
@@ -203,8 +161,6 @@ test("Back comes back to where a reference was read: the source scroll, and the 
   expect(content().scrollTop).toBe(137);
   expect(marked(content().querySelector('[data-task-reference="T2"]'))).toBe(true);
   expect(frame).toHaveBeenCalled();
-  // Back where it began, nothing is behind it.
-  expect(backButton()).toBeNull();
 });
 
 test("Back reopens a repeat folded in its row before restoring its reference", async () => {
@@ -365,17 +321,6 @@ test("a report's file link opens the file in the viewer over the report as a ste
   await browserBack(); await flush();
   expect([param("tab"), param("view")]).toEqual([null, null]);
   expect(content().scrollTop).toBe(240);
-  expect(backButton()).toBeNull();
-});
-
-test("a file opened straight from its URL: Back goes to the reports over its step, so no Back leads back to the file", async () => {
-  history.replaceState(null, "", "/?task=T1&tab=files&path=docs%2Fsteps.md");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  const length = history.length;
-  fireEvent.click(backButton()!); await flush();
-  expect([param("task"), param("tab"), param("path")]).toEqual(["T1", null, null]);
-  expect(history.length).toBe(length);
-  expect(backButton()).toBeNull();
 });
 
 test("Context and the files stand as entries under the title, each a step Back comes back from", async () => {
@@ -397,7 +342,6 @@ test("Context and the files stand as entries under the title, each a step Back c
   expect([param("tab"), param("path"), param("view")]).toEqual(["files", null, null]);
   await pressBack(); await flush();
   expect(param("tab")).toBeNull();
-  expect(backButton()).toBeNull();
 });
 
 test("a link to another state of the screen pressed in the reader is a step its Back comes back from", async () => {
@@ -405,7 +349,6 @@ test("a link to another state of the screen pressed in the reader is a step its 
   render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   act(() => openScreenLink("/?task=T2&tab=about")); await flush();
   expect([param("task"), param("tab")]).toEqual(["T2", "about"]);
-  expect(history.state.behind).toMatchObject({ task: "T1", pane: "task" });
   await pressBack(); await flush();
   expect([param("task"), param("tab")]).toEqual(["T1", null]);
 });
@@ -547,7 +490,6 @@ test("a link to another state of the screen opens its place afresh: no walk carr
   act(() => openScreenLink("/?task=T2")); await flush();
   expect(param("task")).toBe("T2");
   expect(history.state.turnSequence).toBe(false);
-  expect(backButton()).toBeTruthy();
 });
 
 test("a place noted on one browser entry is not kept on another the browser goes to first, though both show it", async () => {

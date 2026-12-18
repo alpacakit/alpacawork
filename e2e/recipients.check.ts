@@ -94,7 +94,7 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
         await settleMotion(page, undefined, true);
       }
       // The left column starts on inbox (showing `asking`) and switches deterministically between inbox and other.
-      await page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-inbox-back-inbox]').click();
+      await page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-face="inbox"]').click();
       await page.getByRole('button', { name: new RegExp(device === 'phone' ? title : `^${id} ${title}`) }).first().click();
       await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(id);
       await settleMotion(page, undefined, true);

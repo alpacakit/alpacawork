@@ -62,8 +62,8 @@ export function InboxViewButton({
 /** Header button for the waiting inbox, shared by the desktop view group and the phone bar. */
 export const InboxWaitingButton = memo(function InboxWaitingButton() {
   const { t } = useTranslation(["ui", "chrome"]);
-  const face = useViewStore(faceOf);
+  const inbox = useViewStore(state => faceOf(state) === "use" && state.list === "inbox");
   const waiting = useWaitingCount();
   const label = `${t("inbox.view.inbox")} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`;
-  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={face === "use"} badge={waiting} />;
+  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={waiting} />;
 });

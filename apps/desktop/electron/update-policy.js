@@ -1,3 +1,5 @@
+import { releaseTagUrl } from '@alpacawork/contract/project';
+
 export const idleSeconds = 300;
 const hour = 60 * 60 * 1000;
 
@@ -5,9 +7,7 @@ export function supportsAutoInstall(platform) {
   return platform === 'darwin' || platform === 'win32';
 }
 
-export function manualDownloadUrl(version) {
-  return 'https://github.com/alpacakit/alpacawork/releases/tag/v' + encodeURIComponent(version);
-}
+export const manualDownloadUrl = releaseTagUrl;
 
 export function isIdle({ idleTime, locked }) {
   return locked || idleTime >= idleSeconds;

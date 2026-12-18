@@ -135,7 +135,6 @@
 
 /* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
 @property --inbox-chat-tallest { syntax: "*"; inherits: false; }
-@property --inbox-chat-room { syntax: "*"; inherits: false; }
 @property --inbox-chat-first { syntax: "*"; inherits: false; }
 @property --inbox-chat-asked { syntax: "*"; inherits: false; }
 @property --inbox-chat-drawn { syntax: "*"; inherits: false; }
@@ -169,11 +168,10 @@
 /* The conversation panel over the list, standing on the composer. The list under it is laid out as if it were not
    there: it neither shrinks nor moves when the panel opens, grows or folds. The panel's height is the person's once
    they pull its top edge or press ↗↙ (--inbox-chat-h, chat-height.tsx), clamped between the least and the tallest
-   (Row 1's height). Until then it opens at a share of the room under the header. */
+   below the header. Until then it opens at a share of that room. */
 [data-inbox] [data-inbox-left] > [data-coordinator-panel] {
-  --inbox-chat-tallest: 100%;
-  --inbox-chat-room: calc(var(--inbox-chat-tallest) - var(--inbox-bar-h) - var(--inbox-sp-1));
-  --inbox-chat-first: max(min(var(--inbox-chat-room), var(--inbox-chat-min-h)), calc(var(--inbox-chat-room) * var(--inbox-chat-share)));
+  --inbox-chat-tallest: calc(100% - var(--inbox-bar-h) - var(--inbox-sp-1));
+  --inbox-chat-first: max(min(var(--inbox-chat-tallest), var(--inbox-chat-min-h)), calc(var(--inbox-chat-tallest) * var(--inbox-chat-share)));
   --inbox-chat-asked: var(--inbox-chat-h, var(--inbox-chat-first));
   --inbox-chat-drawn: clamp(min(var(--inbox-chat-tallest), var(--inbox-chat-least-h)), var(--inbox-chat-asked), var(--inbox-chat-tallest));
   height: var(--inbox-chat-drawn);
@@ -220,11 +218,51 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
+  /* Keep the header controls clear of the rail when it opens over the list. */
+  padding-inline-start: calc(var(--inbox-col-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
 }
-/* The project's name starts on the rows' text line and is the pane's heading: a step above a row's title. */
-[data-inbox-left] [data-inbox-left-head] {
-  padding-inline-start: calc(var(--inbox-col-pad) + var(--spacing-list-text) - var(--inbox-project-pad));
+[data-history-buttons] {
+  --history-target: 27px;
+  position: relative;
+  border: 0;
+  width: calc(2 * var(--history-target));
 }
+[data-history-buttons]::before {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  inset: 0;
+  border: var(--inbox-hair) solid var(--inbox-line);
+  border-radius: inherit;
+}
+[data-history-buttons] > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--history-target);
+  block-size: var(--history-target);
+  border-radius: inherit;
+  cursor: pointer;
+}
+[data-history-buttons] > button:not(:disabled):hover { background: var(--inbox-hover); color: var(--inbox-ink); }
+[data-history-buttons] > button:disabled { opacity: .36; cursor: default; }
+[data-history-buttons] > button:focus-visible { outline-offset: -2px; }
+[data-history-buttons] > button + button { border-inline-start: var(--inbox-hair) solid var(--inbox-line); }
+[data-inbox="sheet"] [data-history-buttons] { --history-target: 44px; }
+[data-inbox="sheet"] [data-history-buttons]::before { inset-block: 6px; }
+[data-inbox="sheet"] [data-history-buttons] > button + button {
+  border: 0;
+  position: relative;
+}
+[data-inbox="sheet"] [data-history-buttons] > button + button::before {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
+}
+:dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
+
 [data-inbox-left-head] {
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
@@ -417,19 +455,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-ink-3);
 }
 
-/* The other tasks' list: the way back at the start of its first line, the list's name and count at its end. */
+/* The other tasks' list shows its name and count above the sections. */
 [data-inbox-other-bar] {
   height: var(--inbox-row-h);
   padding: 0 var(--inbox-row-inset) 0 0;
   border: 0;
-}
-[data-inbox-back-inbox] {
-  height: var(--inbox-row-h);
-  padding-inline: var(--inbox-list-lead) var(--inbox-row-inset);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-  font-weight: var(--inbox-fw-regular);
-  color: var(--inbox-ink-2);
 }
 [data-inbox-list-name] {
   font-size: var(--inbox-fs-meta);
@@ -622,15 +652,36 @@ html[data-inbox-page="columns"] {
   }
   & [data-coordinator-fold-area] [data-coordinator-pill] {
     height: var(--inbox-ctrl-h);
-    /* Its mark stands on the rows' mark line. */
-    padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
     border: 0;
     background: transparent;
     color: var(--inbox-ink-2);
   }
+  & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]) {
+    /* Its mark stands on the rows' mark line. */
+    padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
+  }
   @media (hover: hover) {
-    & [data-coordinator-fold-area] [data-coordinator-pill]:hover {
+    & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]):hover {
       background: var(--inbox-hover);
+    }
+  }
+  /* Split pill during the send-grace window: the container carries no hover fill; each action stands apart. */
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] {
+    padding-inline: 0;
+    gap: var(--inbox-sp-1);
+  }
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-expand] {
+    padding-inline: var(--inbox-list-lead) var(--inbox-sp-2);
+    color: var(--inbox-ink-2);
+  }
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-cancel-unsent] {
+    padding-inline: var(--inbox-sp-2);
+    color: var(--inbox-ink-2);
+  }
+  @media (hover: hover) {
+    & [data-coordinator-fold-area] [data-coordinator-pill-split] :is([data-coordinator-expand], [data-coordinator-cancel-unsent]):hover {
+      background: var(--inbox-hover);
+      color: var(--inbox-ink);
     }
   }
   & [data-task-action-slot] {

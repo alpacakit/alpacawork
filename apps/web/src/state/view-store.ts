@@ -41,7 +41,9 @@ export function openingPane({ task, pane, event, image }: { task: string; pane?:
  * What the URL shows. A task it names that is still being looked up is kept as the URL names it
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
  */
-export type Navigation = { project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
+export type TaskList = "inbox" | "other";
+
+export type Navigation = { list: TaskList; summary: boolean; project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
   /** The document read in the viewer (see viewer-target.ts), a surface as `image` is. */
   view: string | null; event: string | null; turnSequence?: boolean;
   /** The automations face (its table or its runs); null on another face. A task may be open over any face. */
@@ -95,6 +97,8 @@ type ViewState = {
   project: string | null;
   /** Narrow the list to one project, or show every project. */
   setProject: (project: string | null) => void;
+  list: TaskList;
+  setList: (list: TaskList) => void;
   query: string;
   /** Whether the first URL navigation has been applied to this screen. */
   navigationReady: boolean;
@@ -194,7 +198,7 @@ function endReaderInput(next: string | null) {
 function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
   endReaderInput(null);
   useHistoryEvent.getState().pick("", null);
-  return { ...reader, open: false, pane: "task", summary: false, returnTo: null, whole: false };
+  return { ...reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: false };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -275,8 +279,8 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
 /** The one rule for the summary over a move of the reader: kept unless the move names History or one of its rows. */
-const keptSummary = (reader: ViewState["reader"], move: { event: string | null; history?: boolean }) =>
-  reader.open && reader.summary && !move.event && !move.history;
+export const keptSummary = (summary: boolean | undefined, move: { event: string | null; history?: boolean }) =>
+  !!summary && !move.event && !move.history;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
@@ -284,6 +288,8 @@ const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
   setProject: intent((project) => set({ project })),
+  list: "inbox",
+  setList: intent((list) => set({ list })),
   query: "",
   navigationReady: false,
   queryEditedBeforeNavigation: false,
@@ -331,7 +337,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
@@ -359,7 +365,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     focus();
   }, true),
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
-  setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
+  setReaderSummary: intent((summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: intent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);
@@ -388,22 +394,20 @@ export const useViewStore = create<ViewState>((set, get) => ({
   showAnalysis: intent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
-    const { project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
+    const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
     endReaderInput(task);
     if (task) markRead(task);
     // The reader shows the task the URL names, or waits for it while it is looked up (`awaitedTask`).
     const shown = readerOn(navigation);
     const returnFocus = !shown && get().reader.open ? readerFocusReturn() : null;
     set((state) => {
-      // Following a document can keep the same History row beneath Overview.
-      const row = shown === state.selected && state.event === event && (state.view || view) ? null : event;
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
+        project, list, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
-          summary: !!shown && keptSummary(state.reader, { event: row }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+          summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
@@ -418,7 +422,7 @@ export function screenNavigation(): Navigation {
   const task = shownInReader(view);
   const taskAddress = awaitedTask(view);
   const shown = task ?? taskAddress;
-  return { project: view.project, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
+  return { project: view.project, list: view.list, summary: !!shown && view.reader.summary, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
     event: shown && view.reader.pane === "task" ? view.event : null,
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
     query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis };

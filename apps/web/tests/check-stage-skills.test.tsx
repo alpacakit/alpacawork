@@ -119,6 +119,17 @@ test("the check stage shows the full pass condition under its heading when it ma
   expect(within(details).getByText(longText).className).toContain("whitespace-pre-wrap");
 });
 
+test("the check stage shows the verification instructions and command in its details", async () => {
+  read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
+  read.history.mockResolvedValue(history());
+  const howText = "Run from the web workspace";
+  const command = "pnpm test:web";
+  const { findByText } = renderStage(undefined, { ...item(), how: "test", howText, command });
+  const details = (await findByText("合格条件")).closest<HTMLElement>("[data-check-details]")!;
+  expect(within(details).getByText(howText)).toBeTruthy();
+  expect(within(details).getByText(command)).toBeTruthy();
+});
+
 test("the check stage omits the skills row when no confirmed read is available but keeps the other details open", async () => {
   read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   read.history.mockResolvedValue(history());

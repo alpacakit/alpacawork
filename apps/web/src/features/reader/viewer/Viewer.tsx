@@ -1,6 +1,7 @@
+import { useBar } from "@/state/bar";
 import { useQuery } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { ApiError } from "@/data/client";
 import { FILE_READ_BYTES, resources } from "@/data/resources";
 import { showable } from "@/domain/task-files";
 import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
+import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { textClip } from "@/lib/clipboard";
 import { FLICK, listenSheetPress } from "@/lib/sheet-press";
 import { reducedMotion } from "@/lib/motion";
@@ -31,7 +33,7 @@ import { groupFiles } from "../diff/diff-files";
 import { useWidthBucket } from "@/lib/element-width";
 import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { chooseLook, useLookChoice } from "./viewer-look";
-import { ViewerDesktopBack, ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
+import { ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 
 /**
@@ -68,28 +70,36 @@ export type ViewerDocument =
 export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
 
 /** The URL names the viewer's content, and its current browser entry keeps the place being read. */
-export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: { id: string } }) {
+export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: ComponentProps<typeof CheckCatalog>["task"] }) {
   const address = useViewStore(state => state.view);
   const target = address ? viewerTarget(address) : null;
-  if (!address || target?.kind !== "file") return null;
-  return <OpenViewer key={task.id} target={target} address={address} renderProse={renderProse} onFollow={onFollow} />;
+  const { t } = useTranslation("reader");
+  if (!address) return null;
+  if (target?.kind === "check-catalog") {
+    const label = t("checkCatalog.title");
+    return <OpenViewer key={task.id} kind={target.kind} label={label}>
+      {() => <>
+        <ViewerHead desktop named title={label} />
+        <CheckCatalog task={task} owner={target.task} view={target} />
+      </>}
+    </OpenViewer>;
+  }
+  if (target?.kind !== "file") return null;
+  return <OpenViewer key={task.id} kind={target.reads} label={t("viewer.label")}>
+    {entry => <FileViewer key={entry ?? address} target={target} reading={{ renderProse, onFollow }} desktop address={address} />}
+  </OpenViewer>;
 }
 
-function OpenViewer({ target, address, renderProse, onFollow }: Reading & {
-  target: FileViewerTarget; address: string;
+function OpenViewer({ kind, label, children }: Omit<ComponentProps<typeof ViewerPanel>, "children"> & {
+  children: (entry: ReturnType<typeof useViewerEntry>) => ReactNode;
 }) {
   const at = useSurfaceDocument();
-  const { t } = useTranslation("reader");
   const entry = useViewerEntry();
   const [opener] = useState(() => openerChain(at.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
   useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
-  const reading = { renderProse, onFollow };
-  const key = entry ?? address;
-  return <ViewerPanel kind={target.reads} label={t("viewer.label")}>
-    <ViewerEntryId key={key} value={entry}>
-      <FileViewer target={target} reading={reading} desktop address={address} />
-    </ViewerEntryId>
+  return <ViewerPanel kind={kind} label={label}>
+    <ViewerEntryId value={entry}>{children(entry)}</ViewerEntryId>
   </ViewerPanel>;
 }
 
@@ -191,14 +201,13 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
 }
 
 /** A bottom-up sheet whose moving frame is clipped at the composer's reserved space. */
-export function DockedViewerSheet({ children, overlay, onDismiss, labelledBy }: {
+export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   /** Content kept while the sheet slides away. */
   children: ReactNode;
-  /** Drawn inside the sheet only while it is open, never kept with the closing content. */
-  overlay?: ReactNode;
   onDismiss: () => void; labelledBy: string;
 }) {
   const active = children != null;
+  const headerHeight = useBar(state => state.height);
   const [retained, setRetained] = useState<ReactNode>(null);
   const sheet = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -245,12 +254,11 @@ export function DockedViewerSheet({ children, overlay, onDismiss, labelledBy }: 
   }, [active, onDismiss]);
   if (!active && !retained) return null;
   return createPortal(
-    <div data-inbox="sheet" data-viewer-dock>
+    <div data-inbox="sheet" data-viewer-dock style={{ top: headerHeight || undefined }}>
       <div data-viewer-dock-frame>
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
           role="dialog" aria-labelledby={labelledBy}>
           {children ?? retained}
-          {active ? overlay : null}
         </section>
       </div>
     </div>, document.body,
@@ -290,26 +298,24 @@ const CODE_REFUSAL: Record<string, (t: TFunction<"reader">) => string> = {
 const HEAD_ENTRY = "flex h-6 min-h-0 flex-none items-center gap-1 rounded-sm px-2 text-sm whitespace-nowrap tabular-nums text-muted";
 
 /** The desk viewer owns its heading. Inside the phone panel, this row holds document tools and source details. */
-function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below: ReactNode; nav?: ReactNode;
-  takes: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
-  const taken = (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
+function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }: { title: ReactNode; actions?: ReactNode; below?: ReactNode; nav?: ReactNode;
+  takes?: Takes; desktop: boolean; named?: boolean; under?: ReactNode }) {
+  const taken = takes && (takes.text !== null || takes.save) && <HeadTakes takes={takes} words={desktop} />;
   if (desktop) {
     const tools = (nav || actions || taken) && <div data-viewer-tools="" className="-ms-2 flex min-h-9 items-center gap-1 py-1.5">
       {nav}<span className="flex min-w-0 flex-1 items-center justify-end gap-2">{taken}{actions}</span></div>;
     // A diff named by its commits leads with that name beside its ×, then how much it changes (`below`), then its tools.
     if (named) return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-start gap-1">
-        <ViewerDesktopBack />
         <h2 className="m-0 min-w-0 flex-1 pt-1 text-ink">{title}</h2>
         <ViewerDesktopClose />
       </div>
-      <div data-viewer-source="" className="flex min-h-7 min-w-0 items-center gap-1 text-xs text-muted">{below}</div>
+      {below && <div data-viewer-source="" className="flex min-h-7 min-w-0 items-center gap-1 text-xs text-muted">{below}</div>}
       {tools}
       {under}
     </div>;
     return <div data-viewer-head="" className="sticky top-0 z-1 flex-none border-b border-rule bg-lit px-4 pt-head-room pb-1">
       <div className="flex min-h-head min-w-0 items-center gap-1 text-xs text-muted">
-        <ViewerDesktopBack />
         <div data-viewer-source="" className="flex min-w-0 flex-1 items-center gap-1">{below}</div>
         <ViewerDesktopClose />
       </div>

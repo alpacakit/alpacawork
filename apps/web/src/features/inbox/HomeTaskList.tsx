@@ -27,7 +27,7 @@ import { useListMotion } from "@/lib/motion";
 import { useWidthBucket } from "@/lib/element-width";
 import { SPEED_LANE } from "@/state/screen-settings";
 import { useRunning } from "./use-running";
-import { type InboxListMode, useInboxStore } from "./state";
+import { useViewStore, type TaskList } from "@/state/view-store";
 import { TaskLine } from "./TaskLine";
 import { inboxTip } from "./ui/tooltip";
 
@@ -68,21 +68,21 @@ export function useListWidthTier(
  * day is its name and count, with its date at the end, in the column of the rows' times.
  */
 export function HomeTaskList({ mode, overlaid = false, widthTier }: {
-  mode: InboxListMode;
+  mode: TaskList;
   overlaid?: boolean;
   widthTier: ListWidthTier;
 }) {
   const { t } = useTranslation("ui");
   const { t: tt } = useTranslation("tree");
   const waitingCount = useWaitingCount();
-  const setListMode = useInboxStore((state) => state.setListMode);
+  const setListMode = useViewStore((state) => state.setList);
 
   const stacked = widthTier === "stacked";
   const compactSpeed = widthTier !== "wide";
   const speedLaneWidth = compactSpeed ? 44 : SPEED_LANE;
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
-    useListedTasks(mode, setListMode);
+    useListedTasks(mode);
   const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
   // What the rows stand on inside the scroller: the pull moves it as a whole, so the rows' places are read against it.
@@ -131,17 +131,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   );
 
   const other = mode === "other";
-  const back = other && (
+  const heading = other && (
     <div data-inbox-other-bar className="flex flex-none items-center gap-(--inbox-sp-2)">
-      <button
-        type="button"
-        data-inbox-back-inbox
-        onClick={() => setListMode("inbox")}
-        className="flex cursor-pointer items-center gap-(--inbox-sp-1)"
-      >
-        <Icon name="left" className="size-(--inbox-list-icon)" />
-        <span>{t("inbox.backToInbox")}</span>
-      </button>
       <span data-inbox-list-name className="ms-auto flex min-w-0 items-baseline gap-(--inbox-sp-1)">
         <span className="truncate">{t("inbox.otherHeading")}</span>
         <span data-inbox-count className="tabular-nums">{otherCount}</span>
@@ -277,12 +268,12 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   );
   return (
     <div data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
-      {!overlaid && back}
+      {!overlaid && heading}
       <ListScroll ref={scrollRoot} overlaid={overlaid} data-inbox-list-scroll tabIndex={overlaid ? 0 : undefined}
         className={overlaid ? "isolate me-0 overscroll-y-none pe-0" : "pb-(--inbox-sp-4)"}>
         <div ref={sheet} className="relative">
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
-          {overlaid && back}
+          {overlaid && heading}
           {content}
         </div>
       </ListScroll>

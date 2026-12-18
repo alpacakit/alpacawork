@@ -125,10 +125,10 @@ test("on a phone the task's Done at the foot is labelled, while it awaits your r
   const data = sendbackData();
   const first = render(<TestWorkspace data={data}><TaskActionSlot /><TaskActions task={child(data)} phone /></TestWorkspace>);
   // Auto-swipe, then Change state to the left of Done, in the same row and the same round shape, each its mark alone;
-  // on hover each says what it does, Change state and Done naming the task shown; over Done, the sheet's close.
+  // on hover each says what it does, Change state and Done naming the task shown.
   const id = child(data).id;
   const row = [...document.querySelectorAll("[data-task-action-slot] button")].map(button => [button.textContent, button.getAttribute("aria-label"), button.getAttribute("title")]);
-  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Mark this task done", `Mark ${id} as done`], ["", "Close details", "Close details"]]);
+  expect(row).toEqual([["", "Auto-swipe", i18n.t("reader:nextQuestion.autoSwipe.hint")], ["", "Change state", `Change the state of ${id}`], ["", "Mark this task done", `Mark ${id} as done`]]);
   expect(document.querySelector("[data-task-action-slot] textarea, [data-task-action-slot] [contenteditable]")).toBeNull();
   expect(document.querySelector("[data-approve]")).toBeNull();
   // No input to send with: the press would go nowhere.

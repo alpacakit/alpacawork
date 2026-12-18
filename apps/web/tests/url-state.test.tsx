@@ -142,7 +142,6 @@ test("the Files tab keeps its folder path while image slides replace one history
   render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   expect(useViewStore.getState().filePath).toEqual({ taskId: "T1", path: "shots/" });
   const push = vi.spyOn(history, "pushState");
-  const replace = vi.spyOn(history, "replaceState");
   act(() => useViewStore.getState().setImage("shots/a-light.png"));
   await flush();
   expect(new URL(location.href).searchParams.get("path")).toBe("shots/");
@@ -151,7 +150,8 @@ test("the Files tab keeps its folder path while image slides replace one history
   act(() => useViewStore.getState().setImage("shots/a-dark.png"));
   await flush();
   expect(push).toHaveBeenCalledTimes(1);
-  expect(replace).toHaveBeenCalledTimes(1);
+  expect(new URL(location.href).searchParams.get("path")).toBe("shots/");
+  expect(new URL(location.href).searchParams.get("image")).toBe("shots/a-dark.png");
   act(() => useViewStore.getState().setImage(null));
   await flush();
   expect(new URL(location.href).searchParams.get("image")).toBeNull();

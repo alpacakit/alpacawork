@@ -25,7 +25,9 @@ type ChatTargets = {
 /** How tall the conversation is laid out (unaffected by open/close scale transforms), and its column bounds (left.css clamps to both). */
 function measure({ column, stage, panel }: ChatTargets) {
   if (!column || !stage || !panel) return null;
-  const tallest = stage.offsetHeight;
+  const header = stage.querySelector<HTMLElement>("[data-inbox-left-head], [data-inbox-search]");
+  const gap = header ? parseFloat(getComputedStyle(stage).rowGap) || 0 : 0;
+  const tallest = Math.max(0, stage.offsetHeight - (header?.offsetHeight ?? 0) - gap);
   const least = Math.min(tallest, LEAST_HEIGHT);
   return { column, drawn: panel.offsetHeight, least, tallest };
 }

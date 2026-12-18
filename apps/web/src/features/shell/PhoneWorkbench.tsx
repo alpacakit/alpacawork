@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useContext, useRef, useState, useSyncExternalStore } from "react";
 import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
 import { useWaited } from "@/components/ui/loadable";
 import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
@@ -25,10 +25,10 @@ import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
-import { barVars, useBar, useBarAutoHide } from "@/state/bar";
+import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, isSearchShown, shownInReader, useViewStore } from "@/state/view-store";
+import { awaitedTask, shownInReader, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 
 /** Fallback phone viewport width used only before layout measurement (e.g. jsdom tests without layout); real viewports measure actual width before paint. */
@@ -36,22 +36,18 @@ const PHONE_FALLBACK_WIDTH = 390;
 
 export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }: WorkbenchParts) {
   const waited = useWaited(!regionReady);
-  const hidden = useBar(state => state.hidden);
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
   const whole = useViewStore(state => state.reader.whole);
-  const search = useViewStore(isSearchShown);
   const covered = reader && !!whole;
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
-  useBarAutoHide(search || covered);
-  useEffect(() => () => useBar.getState().setHidden(false), []);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div data-page data-inbox="sheet" style={barVars(height, hidden)}
+  return <div data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
-    <Bar inert={covered}>
+    <Bar>
       <PhoneListHeader ready={ready} />
       <div className="px-3 has-[[data-workspace-notice]]:pb-2">
         {ready && <WorkspaceNotice />}
@@ -88,7 +84,7 @@ function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
     <div
       data-whole={whole || undefined}
       className="fixed inset-x-0 bottom-0 z-(--layer-reader)"
-      style={sheetHeight !== null ? { height: `${sheetHeight}px` } : undefined}
+      style={{ height: sheetHeight ?? undefined, maxHeight: "calc(100dvh - var(--bar-h))" }}
     >
       <div data-phone-sheet-skeleton className={readerBox("sheet")}>
         <RegionSkeleton shape="sheetReader" className="flex min-h-0 flex-1 flex-col" />

@@ -65,9 +65,8 @@ export function readSpan(value: string | null): Span {
 }
 export const sameSpan = (a: Span, b: Span) => spanText(a) === spanText(b);
 
-type Values = { get: (key: string) => string | null };
 /** The analysis the URL names, or null on the list of tasks. */
-export function readAnalysis(url: Values): AnalysisPlace | null {
+export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
   const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));

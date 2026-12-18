@@ -398,9 +398,7 @@ test("a link to a state of this screen opens in it as a history step; a modified
     const search = screen.getByRole("link", { name: `${location.origin}/?q=invoice` });
     fireEvent.click(search);
     expect(location.search).toBe("?q=invoice");
-    // The list's search is no place in the reader: nothing is behind it for the reader's Back.
     expect(history.state).toMatchObject({ alpacaworkNavigation: 1 });
-    expect(history.state.behind ?? null).toBeNull();
     expect(history.length).toBe(steps + 1);
     fireEvent.click(screen.getByRole("link", { name: `${location.origin}/?project=P100` }), { metaKey: true });
     expect(leftToBrowser).toEqual([false, true]);
