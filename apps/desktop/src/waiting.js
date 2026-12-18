@@ -9,22 +9,27 @@ const setUpdateLocale = connectUpdateBar(shell.updates, initial.locale);
 const waitingTitle = document.getElementById('waiting-title');
 const waitingHint = document.getElementById('waiting-hint');
 const waitingAddress = document.getElementById('waiting-address');
+const waitingSpinner = document.getElementById('waiting-spin');
 const message = document.getElementById('message');
+const settings = document.getElementById('settings');
 
-let target = '';
+let target = params.get('server') ?? '';
+let noInstallation = false;
+let wake = new AbortController();
 
-function showTarget(server) {
-  target = server;
-  const copy = waitingScreenText(text, server);
+function render() {
+  const copy = waitingScreenText(text, target, noInstallation);
   waitingTitle.textContent = copy.title;
   waitingHint.textContent = copy.hint;
   waitingAddress.textContent = copy.address;
   waitingAddress.hidden = !copy.address;
+  waitingSpinner.hidden = !copy.waiting;
+  settings.dataset.text = copy.action;
+  settings.textContent = text[copy.action];
+  settings.className = copy.waiting ? 'quiet left' : 'primary left';
 }
 
-showTarget(params.get('server') ?? '');
-let noInstallation = false;
-let wake = new AbortController();
+render();
 
 async function openSettings(firstRun) {
   message.textContent = '';
@@ -45,7 +50,10 @@ function retryNow() {
 }
 
 function onCheckRequested(server) {
-  if (typeof server === 'string') showTarget(server);
+  if (typeof server === 'string') {
+    target = server;
+    render();
+  }
   retryNow();
 }
 
@@ -58,16 +66,21 @@ async function checkUntilConnected() {
   let delay = 1000;
   while (true) {
     wake = new AbortController();
+    const currentWake = wake;
     const result = await shell.checkConnection().catch(() => 'waiting');
     if (result === 'connected') break;
-    if (result !== 'busy') noInstallation = result === 'notInstalled';
-    if (noInstallation && !firstRunShown) {
+    // A delayed check must not replace a saved connection or reopen setup over it.
+    if (!target && result !== 'busy') {
+      noInstallation = result === 'notInstalled';
+      render();
+    }
+    if (!target && noInstallation && !firstRunShown) {
       firstRunShown = true;
       await openSettings(true);
     }
-    if (!wake.signal.aborted) {
-      const timeout = AbortSignal.timeout(noInstallation ? 3000 : delay);
-      await waitForWake(AbortSignal.any([wake.signal, timeout]));
+    if (!currentWake.signal.aborted) {
+      const timeout = AbortSignal.timeout(noInstallation && !target ? 3000 : delay);
+      await waitForWake(AbortSignal.any([currentWake.signal, timeout]));
       delay = Math.min(delay * 2, 15_000);
     }
   }
@@ -78,8 +91,8 @@ shell.onAppearanceChanged(({ language, theme }) => {
   const appearance = applyAppearance(language, theme);
   text = appearance.text;
   setUpdateLocale(appearance.locale);
-  showTarget(target);
+  render();
 });
 shell.onCheckRequested(onCheckRequested);
 void checkUntilConnected();
-document.getElementById('settings').addEventListener('click', () => void openSettings(noInstallation));
+settings.addEventListener('click', () => void openSettings(noInstallation));

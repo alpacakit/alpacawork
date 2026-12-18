@@ -1013,10 +1013,12 @@
       "lost": "El reconocimiento de voz se interrumpió antes de completarse",
       "noSpeech": "No se oyó ninguna voz",
       "permission": "El acceso al micrófono está bloqueado. Permítelo en la configuración del navegador",
+      "permissionDesktop": "El acceso al micrófono está bloqueado. Permite que alpacawork use el micrófono en la configuración del sistema",
       "refused": "No se pudo iniciar la entrada de voz. Revisa la configuración de voz",
       "tooLarge": "La grabación es demasiado larga. Divídela en partes más cortas",
       "unreachable": "No se pudo conectar con el reconocimiento de voz",
-      "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS"
+      "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS",
+      "unsupportedDesktop": "La entrada de voz no está disponible. Conéctate a una dirección HTTPS para usarla"
     },
     "hint": "Entrada de voz (Alt+Shift+M) · Hasta 60 segundos",
     "start": "Iniciar entrada de voz",
