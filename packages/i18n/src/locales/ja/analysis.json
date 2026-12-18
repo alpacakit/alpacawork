@@ -489,8 +489,8 @@
     "skillUses": "スキル使用回数",
     "tasks": "関わったタスク",
     "tokens": "トークン",
-    "wasted": "中止・確認待ち・保留のトークン",
-    "wastedStalled": "確認待ち・保留のタスク"
+    "wasted": "中止・確認待ち・保留",
+    "wastedStalled": "確認待ち・保留"
   },
   "waitAges": {
     "atLeast7Days": "7日以上",

@@ -510,7 +510,7 @@
     "skillUses": "Skill uses",
     "tasks": "Tasks involved",
     "tokens": "Tokens",
-    "wasted": "Stopped, review or hold tokens",
+    "wasted": "Stopped, awaiting review or on hold",
     "wastedStalled": "Awaiting review or on hold"
   },
   "waitAges": {

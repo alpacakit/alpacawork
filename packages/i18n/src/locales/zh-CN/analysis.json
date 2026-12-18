@@ -489,7 +489,7 @@
     "skillUses": "使用技能的次数",
     "tasks": "涉及的任务",
     "tokens": "令牌",
-    "wasted": "中止、待验收或搁置的令牌",
+    "wasted": "中止、待验收或搁置",
     "wastedStalled": "待验收或搁置"
   },
   "waitAges": {

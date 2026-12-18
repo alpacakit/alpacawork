@@ -531,7 +531,7 @@
     "skillUses": "Usos de skills",
     "tasks": "Tarefas envolvidas",
     "tokens": "Tokens",
-    "wasted": "Tokens em paradas, em revisão ou adiadas",
+    "wasted": "Paradas, aguardando revisão ou adiadas",
     "wastedStalled": "Aguardando revisão ou adiadas"
   },
   "waitAges": {
