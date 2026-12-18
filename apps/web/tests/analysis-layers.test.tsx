@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import {
-  analysisChangesViewSchema, analysisDrilldownViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCheckViewSchema,
+  analysisChangesViewSchema, analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
   analysisTasksCoreViewSchema, analysisTasksProcessViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema,
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
   analysisUsageBreakdownViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
@@ -14,7 +14,7 @@ import { receiveFullIndex } from "../src/data/resources";
 import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData } from "../src/data/workspace-store";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import {
-  AnalysisLiveProvider, FRESH_AFTER_MS, useAnalysisFreshness, useCheckDetail, useCoreLayer, useDrilldown,
+  AnalysisLiveProvider, FRESH_AFTER_MS, drilldownQuery, useAnalysisFreshness, useCheckDetail, useCoreLayer, useDrilldown,
   useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
@@ -148,7 +148,12 @@ function stubAnalysisFetch(): Stub {
       if (view === "rework") return Response.json(reworkPayload(period));
       if (view === "process") return Response.json(processPayload(period));
       if (view === "waiting") return Response.json(waitingPayload(period));
-      if (view === "check") return Response.json(checkPayload(period));
+      if (view === "check") {
+        const detail = checkPayload(period);
+        return Response.json({ ...detail, comparisons: {
+          ...detail.comparisons, cursor: url.searchParams.has("cursor") ? null : "more-comparisons",
+        } });
+      }
       if (view === "breakdown") return Response.json({ head: headOf(period), breakdown: { by: "model", rows: [] } });
       return Response.json(tasksFullPayload(period));
     }
@@ -228,6 +233,7 @@ function LayersHarness({ span, check = null, drill = null }: { span: Span; check
       <output data-value="dimensions">{operations.dimensions.data ? "ready" : "empty"}</output>
     </div>
     <output data-value="check">{checkDetail.data ? "ready" : checkDetail.isError ? "error" : "empty"}</output>
+    {checkDetail.hasNextPage && <button onClick={() => void checkDetail.fetchNextPage()}>More comparisons</button>}
     <output data-value="drilldown">{drilldown.data ? "ready" : "empty"}</output>
   </div>;
 }
@@ -293,6 +299,9 @@ test("only layer 1 is read first; layers 2-4 wait for the viewport and check/dri
   const drillRequest = stub.asks.find(ask => ask.view === "drilldown")!;
   expect(drillRequest.url.searchParams.get("set")).toBe("accepted");
   expect(drillRequest.url.searchParams.get("source")).toBe("checkNg");
+  act(() => { view.getByRole("button", { name: "More comparisons" }).click(); });
+  await waitFor(() => expect(view.queryByRole("button", { name: "More comparisons" })).toBeNull());
+  expect(stub.asks.filter(ask => ask.view === "check").map(ask => ask.url.searchParams.get("cursor"))).toEqual([null, "more-comparisons"]);
 });
 
 test("a revision refetches only visible layers; an off-screen loaded layer refetches when it returns to view", async () => {
@@ -335,6 +344,25 @@ test("a revision refetches only visible layers; an off-screen loaded layer refet
   showLayer(layer("process"));
   await waitFor(() => expect(countOf("/analysis/tasks", "process")).toBe(before.process + 1));
   await waitFor(() => expect(countOf("/analysis/turns", "activity")).toBe(before.activity + 1));
+});
+
+test("a revision does not refetch a panel first opened at the new revision", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const stub = stubAnalysisFetch();
+  const data = screenData();
+  const { client, surface } = setup(data);
+  const span: Span = { period: "7d" };
+  const view = render(surface(data, { span }));
+  await waitFor(() => expect(output(view, "core")).toBe("ready"));
+
+  const index = client.getQueryData<ProjectedIndexDTO>(["index"])!;
+  const nextData = { ...data, info: { ...data.info, rev: data.info.rev + 1 } };
+  act(() => { receiveFullIndex(client, { ...index, rev: index.rev + 1 }); });
+  view.rerender(surface(nextData, { span, check: "K42" }));
+  await waitFor(() => expect(output(view, "check")).toBe("ready"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(FRESH_AFTER_MS + 50); });
+  expect(stub.asks.filter(ask => ask.view === "check")).toHaveLength(1);
+  expect(stub.asks.filter(ask => ask.view === "core")).toHaveLength(2);
 });
 
 test("a hidden tab does not refresh; becoming visible refreshes stale visible layers once and recovers a failed one", async () => {
@@ -449,7 +477,7 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(codec("tasks", "period=7d&view=core")).toBe(analysisTasksCoreViewSchema);
   expect(codec("tasks", "period=7d&view=rework")).toBe(analysisTasksReworkViewSchema);
   expect(codec("tasks", "period=7d&view=waiting")).toBe(analysisTasksWaitingViewSchema);
-  expect(codec("tasks", "period=7d&view=check&check=K42")).toBe(analysisTasksCheckViewSchema);
+  expect(codec("tasks", "period=7d&view=check&check=K42")?.safeParse({ pages: [checkPayload("7d")], pageParams: [null] }).success).toBe(true);
   const processCodec = codec("tasks", "period=7d&view=process&order=firstNg")!;
   expect(processCodec).not.toBe(analysisTasksProcessViewSchema);
   expect(processCodec.safeParse({ pages: [processPayload("7d")], pageParams: [null] }).success).toBe(true);
@@ -478,19 +506,31 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(resolveAnalysisViewCodec(["analysis-view", "P1", "tasks"])).toBeUndefined();
 });
 
-test("check and drill-down URL state round-trips without changing the two-tab URL", () => {
-  const url = new URLSearchParams("face=analysis&span=28d&check=K42&drill=checkNg&drillTab=subjects&drillTask=T5"
-    + "&drillCheck=K42&drillMetric=firstNg&drillCause=model_limit&drillModel=opus&drillEffort=high&drillSubjectMissing=1");
+test("the check history can open above its check detail and close first", () => {
+  const url = new URLSearchParams("face=analysis&span=28d&check=K42&drill=checkNg&drillTab=history&drillTask=T5"
+    + "&drillCheck=K42&drillMetric=firstNg&drillSubjectMissing=1");
   const place = readAnalysis(url)!;
-  expect(place.check).toBe("K42");
-  expect(place.drill).toEqual({ source: "checkNg", tab: "subjects", task: "T5", check: "K42", metric: "firstNg",
-    cause: "model_limit", model: "opus", effort: "high", subjectMissing: true });
+  expect(place.drill).toEqual({ source: "checkNg", tab: "history", task: "T5", check: "K42", metric: "firstNg",
+    cause: null, model: null, effort: null, subjectMissing: true });
   expect(readAnalysis(new URLSearchParams(analysisValues(place)))).toEqual(place);
-  expect(analysisSurfaces(place)).toEqual([
-    "drill:drill=checkNg&drillTab=subjects&drillTask=T5&drillCheck=K42&drillMetric=firstNg&drillCause=model_limit&drillModel=opus&drillEffort=high&drillSubjectMissing=1",
-    "check:K42",
-  ]);
-  expect(analysisSurfaces(belowLayer(place, 1))).toHaveLength(1);
-  expect(belowLayer(place, 0).check).toBeUndefined();
+  expect(analysisSurfaces(belowLayer(place, 1))).toEqual(["check:K42"]);
+  expect(analysisSurfaces(belowLayer(place, 0))).toEqual([]);
+});
+
+test("drill-down links keep only the source's valid tab and filters", () => {
+  const url = new URLSearchParams("face=analysis&drill=runFailures&drillTab=history&drillCheck=K42&drillTask=not-a-task"
+    + "&drillMetric=firstNg&drillCause=model_limit&drillModel=opus&drillEffort=-&drillSubjectMissing=1");
+  const place = readAnalysis(url)!;
+  expect(place.drill).toEqual({ source: "runFailures", tab: "tasks", task: null, check: null, metric: null,
+    cause: "model_limit", model: "opus", effort: "-", subjectMissing: false });
+  const input = drilldownQuery(place.drill!);
+  expect(input.effort).toBeNull();
+  expect(input.effortMissing).toBe("true");
+  expect(analysisListInput.safeParse({
+    ...Object.fromEntries(Object.entries(input).filter(([key, val]) => key !== "effortMissing" && val !== null)),
+    view: "drilldown", period: "7d", effortMissing: true,
+  }).success).toBe(true);
+  expect(new URLSearchParams(analysisValues({ ...place, drill: { ...place.drill!, check: "K42", tab: "history" } })).toString())
+    .toBe("face=analysis&drill=runFailures&drillCause=model_limit&drillModel=opus&drillEffort=-");
   expect(readAnalysis(new URLSearchParams("face=analysis&span=28d"))).toEqual({ look: "tasks", span: { period: "28d" }, list: null, card: null });
 });

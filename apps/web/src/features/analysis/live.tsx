@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { assessRead } from "@/data/resources";
 import { readQuery } from "@/data/read-model";
@@ -18,73 +18,70 @@ export type ProximityLayer = typeof PROXIMITY_LAYERS[number];
 export type PanelLayer = typeof PANEL_LAYERS[number];
 export type AnalysisLiveLayer = ProximityLayer | PanelLayer;
 
-type LayerState = { visible: boolean; queries: Map<string, QueryKey> };
+type LayerState = { visible: boolean; keys: readonly QueryKey[] };
 type LiveController = {
-  registerQuery(layer: AnalysisLiveLayer, key: QueryKey): () => void;
-  setLayerVisible(layer: AnalysisLiveLayer, visible: boolean): void;
+  register(layer: AnalysisLiveLayer, state: LayerState): () => void;
   legacy(active: boolean): () => void;
-  refreshVisible(force: boolean): void;
+  refreshVisible(): void;
+  watchSettled(): () => void;
 };
 
 const LiveContext = createContext<LiveController | null>(null);
-const keyId = (key: QueryKey) => JSON.stringify(key);
+const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function createController(client: QueryClient): LiveController {
   const layers = new Map<AnalysisLiveLayer, LayerState>();
+  const pending = new Set<string>();
   let legacyCount = 0;
-  const stateOf = (layer: AnalysisLiveLayer) => {
-    let state = layers.get(layer);
-    if (!state) { state = { visible: false, queries: new Map() }; layers.set(layer, state); }
-    return state;
+  const cache = client.getQueryCache();
+  const visibleQueries = () => {
+    const queries = new Set([...layers.values()].filter(state => state.visible)
+      .flatMap(state => state.keys.flatMap(key => readQuery(client, key) ?? [])));
+    if (legacyCount > 0) {
+      for (const query of cache.findAll({ type: "active", queryKey: ["analysis-view"] })) queries.add(query);
+    }
+    return queries;
   };
-  const refreshKey = (key: QueryKey, force: boolean) => {
-    const query = readQuery(client, key);
-    if (!query || query.state.fetchStatus !== "idle") return;
-    const failed = query.state.status === "error";
-    const loaded = query.state.data !== undefined;
-    if (!failed && !loaded) return;
-    const assessment = loaded ? assessRead(client, query) : null;
-    if (!failed && !force && !query.state.isInvalidated && !assessment?.needsRead) return;
+  const refresh = (query: NonNullable<ReturnType<typeof readQuery>>) => {
+    if (hidden()) return;
+    if (query.state.fetchStatus !== "idle") {
+      pending.add(query.queryHash);
+      return;
+    }
+    const { data, status, isInvalidated } = query.state;
+    if (status !== "error" && (data === undefined || (!isInvalidated && !assessRead(client, query).needsRead))) return;
     void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
-  const refreshKeys = (keys: Iterable<QueryKey>, force: boolean, seen: Set<string>) => {
-    for (const key of keys) {
-      const id = keyId(key);
-      if (seen.has(id)) continue;
-      seen.add(id);
-      refreshKey(key, force);
-    }
-  };
-  const refreshVisible = (force: boolean) => {
-    const seen = new Set<string>();
-    const visibleKeys = [...layers.values()].filter(state => state.visible).flatMap(state => [...state.queries.values()]);
-    refreshKeys(visibleKeys, force, seen);
-    if (legacyCount > 0) {
-      const active = client.getQueryCache().findAll({ type: "active", predicate: query => query.queryKey[0] === "analysis-view" })
-        .map(query => query.queryKey);
-      refreshKeys(active, force, seen);
-    }
-  };
   return {
-    registerQuery(layer, key) {
-      const id = keyId(key);
-      stateOf(layer).queries.set(id, key);
-      return () => {
-        const state = layers.get(layer);
-        if (state?.queries.get(id) === key) state.queries.delete(id);
-      };
-    },
-    setLayerVisible(layer, visible) {
-      const state = stateOf(layer);
-      if (state.visible === visible) return;
-      state.visible = visible;
-      if (visible) refreshKeys(state.queries.values(), false, new Set());
+    register(layer, state) {
+      layers.set(layer, state);
+      if (state.visible) for (const key of state.keys) {
+        const query = readQuery(client, key);
+        if (query) refresh(query);
+      }
+      return () => { if (layers.get(layer) === state) layers.delete(layer); };
     },
     legacy(active) {
       if (active) legacyCount++;
-      return () => { if (active) legacyCount = Math.max(0, legacyCount - 1); };
+      return () => { if (active) legacyCount--; };
     },
-    refreshVisible,
+    refreshVisible() {
+      for (const query of visibleQueries()) refresh(query);
+    },
+    watchSettled() {
+      let disposed = false;
+      const unsubscribe = cache.subscribe(event => {
+        const { query } = event;
+        if (event.type === "removed") pending.delete(query.queryHash);
+        if (event.type !== "updated" || query.state.fetchStatus !== "idle" || !pending.delete(query.queryHash)) return;
+        if (event.action.type !== "success" || event.action.manual) return;
+        // QueryCache publishes success before the read model records the acquisition proof.
+        queueMicrotask(() => {
+          if (!disposed && visibleQueries().has(query)) refresh(query);
+        });
+      });
+      return () => { disposed = true; unsubscribe(); pending.clear(); };
+    },
   };
 }
 
@@ -95,7 +92,7 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
   const controller = useMemo(() => createController(client), [client]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+    const unwatch = controller.watchSettled();
     const stopTimer = () => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
     const unsubscribe = workspace.subscribe((next, before) => {
       if (next.info.rev === before.info.rev) return;
@@ -103,17 +100,17 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
       timer = setTimeout(() => {
         timer = undefined;
         if (hidden()) return;
-        controller.refreshVisible(true);
+        controller.refreshVisible();
       }, FRESH_AFTER_MS);
     });
     const onVisibility = () => {
-      if (hidden()) return;
       stopTimer();
-      controller.refreshVisible(false);
+      if (!hidden()) controller.refreshVisible();
     };
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVisibility);
     return () => {
       unsubscribe();
+      unwatch();
       stopTimer();
       if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -133,17 +130,11 @@ export function useAnalysisLive(): LiveController {
  * the screen (within half a screen) and never turns false; `visible` follows whether it currently intersects the
  * viewport. Where IntersectionObserver is unavailable both are true at once.
  */
-export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null) {
-  const controller = useAnalysisLive();
+export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null, keys: readonly QueryKey[]) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [near, setNear] = useState(() => layer === "core" || !supported);
   const [visible, setVisible] = useState(() => layer === "core" || !supported);
-  useEffect(() => {
-    if (supported || !node || !root) return;
-    setNear(true);
-    setVisible(true);
-  }, [supported, node, root]);
   useEffect(() => {
     if (!supported || !node || !root || layer === "core" || near) return;
     const observer = new IntersectionObserver(entries => {
@@ -161,20 +152,18 @@ export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null
     observer.observe(node);
     return () => observer.disconnect();
   }, [supported, node, root]);
-  useEffect(() => {
-    controller.setLayerVisible(layer, visible);
-    return () => controller.setLayerVisible(layer, false);
-  }, [controller, layer, visible]);
+  useAnalysisLiveReads(layer, near && visible, near ? keys : []);
   return { ref: setNode, near, visible };
 }
 
-/** An on-demand panel (check detail or drill-down): visible only while open. */
-export function useAnalysisPanel(layer: PanelLayer, open: boolean) {
+export function useAnalysisLiveReads(layer: AnalysisLiveLayer, visible: boolean, keys: readonly QueryKey[]) {
   const controller = useAnalysisLive();
+  const keyRef = useRef(keys);
+  keyRef.current = keys;
+  const keyText = JSON.stringify(keys);
   useEffect(() => {
-    controller.setLayerVisible(layer, open);
-    return () => controller.setLayerVisible(layer, false);
-  }, [controller, layer, open]);
+    if (keyRef.current.length) return controller.register(layer, { visible, keys: keyRef.current });
+  }, [controller, layer, visible, keyText]);
 }
 
 /**

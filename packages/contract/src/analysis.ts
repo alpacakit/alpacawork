@@ -9,6 +9,8 @@ import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/ana
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 import {
+  ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_ORDERS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
+  ANALYSIS_DRILL_TABS, ANALYSIS_FAILURE_CAUSES, analysisDrillAllowsMissingSubject, analysisDrillSources,
   ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
   analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
   analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
@@ -72,15 +74,12 @@ function validateAlone(input: { view?: string | undefined; by?: string | undefin
   if (isBreakdownView(input.view) && !input.by) ctx.addIssue({ code: 'custom', path: ['by'], message: 'This view requires a breakdown' });
 }
 const analysisPage = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
-const checkKey = z.string().min(1).max(160);
-export const analysisCheckOrder = z.enum(['firstNg', 'regressed', 'repeated']);
-export const analysisDrillSource = z.enum(['multipleSendBacks', 'checkNg', 'multipleRevisions', 'runFailures']);
-const drillTab = z.enum(['tasks', 'subjects', 'history', 'sendBacks', 'deliverables', 'runs']);
-export const analysisFailureCause = z.enum([
-  'model_limit', 'weekly_limit', 'session_limit', 'usage_limit', 'authentication', 'not_found',
-  'no_result', 'safety', 'overload', 'cancelled', 'timeout', 'launch', 'other',
-]);
-export const analysisDimensionBy = z.enum(['model', 'skill', 'effort', 'agent', 'tool', 'mcp']);
+const checkKey = z.string().min(1).max(ANALYSIS_CHECK_KEY_MAX_LENGTH);
+export const analysisCheckOrder = z.enum(ANALYSIS_CHECK_ORDERS);
+export const analysisDrillSource = z.enum(ANALYSIS_DRILL_SOURCES);
+const drillTab = z.enum(ANALYSIS_DRILL_TABS);
+export const analysisFailureCause = z.enum(ANALYSIS_FAILURE_CAUSES);
+export const analysisDimensionBy = z.enum(ANALYSIS_DIMENSION_AXES);
 export type AnalysisFailureCause = z.infer<typeof analysisFailureCause>;
 export type AnalysisDimensionBy = z.infer<typeof analysisDimensionBy>;
 
@@ -122,17 +121,14 @@ export const analysisListInput = z.strictObject({
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   const { source, tab = 'tasks', task, check, cause, metric } = input;
   if (input.view === 'drilldown') {
-    if (!source || input.set !== (source === 'runFailures' ? 'used' : 'accepted'))
-      issue('source', 'Choose a drill-down source belonging to the selected set');
+    const selection = source && analysisDrillSources[source];
+    if (!selection || input.set !== selection.set) issue('source', 'Choose a drill-down source belonging to the selected set');
     if (input.by || input.key || input.value) issue('view', 'Use a drill-down selection or a named task value');
-    if ((check || metric) && source !== 'checkNg') issue('check', 'Check filters apply to check NG');
-    if ((tab === 'subjects' || tab === 'history') && source !== 'checkNg') issue('tab', 'This tab requires check NG');
-    if (input.subjectMissing && tab !== 'history') issue('subjectMissing', 'Subject filtering applies to check history');
-    if (tab === 'sendBacks' && source !== 'multipleSendBacks') issue('tab', 'This tab requires multiple send-backs');
-    if (tab === 'deliverables' && source !== 'multipleRevisions' && source !== 'multipleSendBacks')
-      issue('tab', 'This tab requires revisions or send-backs');
-    if (tab === 'runs' && source !== 'runFailures') issue('tab', 'This tab requires Run failures');
-    if ((cause || hasAnalysisUsageFilters(input)) && source !== 'runFailures')
+    if ((check || metric) && !selection?.checkFilters) issue('check', 'Check filters apply to check NG');
+    if (selection && !selection.tabs.includes(tab)) issue('tab', 'This tab is unavailable for the selected source');
+    if (input.subjectMissing && !analysisDrillAllowsMissingSubject(tab))
+      issue('subjectMissing', 'Subject filtering applies to check history');
+    if ((cause || hasAnalysisUsageFilters(input)) && !selection?.runFilters)
       issue('cause', 'Run filters apply to Run failures');
     return;
   }

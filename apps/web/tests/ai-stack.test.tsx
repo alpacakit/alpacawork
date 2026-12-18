@@ -23,9 +23,9 @@ test('rows are added, moved and removed in one ordered list, the same agent on s
     return <AiStack kind="tasks" rows={rows} agents={agents} onChange={next => { latest = next; setRows(next); }} />;
   }
   render(<Form />, withQueries);
-  // The primary cannot move up; an explicit row can be removed.
+  // The primary cannot move up, and the only row for an enabled agent cannot be removed.
   expect(screen.getByRole('button', { name: 'Move Primary up' })).toHaveProperty('disabled', true);
-  expect(screen.getByRole('button', { name: 'Remove Primary' })).toHaveProperty('disabled', false);
+  expect(screen.getByRole('button', { name: 'Remove Primary' })).toHaveProperty('disabled', true);
   // A fallback added starts as a copy of the last row, focused to be edited: it never picks a model by itself.
   fireEvent.click(screen.getByRole('button', { name: '+ Add a fallback AI' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
@@ -38,7 +38,7 @@ test('rows are added, moved and removed in one ordered list, the same agent on s
   expect(writeStack(latest, agents)).toEqual([{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
   // The role goes with the place: the row moved up is now the primary.
   expect(screen.getByLabelText<HTMLSelectElement>('Primary: Agent').value).toBe('codex');
-  expect(screen.getByRole('button', { name: 'Remove Fallback 1' })).toHaveProperty('disabled', false);
+  expect(screen.getByRole('button', { name: 'Remove Fallback 1' })).toHaveProperty('disabled', true);
   fireEvent.change(screen.getByLabelText('Fallback 1: Agent'), { target: { value: 'codex' } });
   fireEvent.click(screen.getByRole('button', { name: 'Remove Fallback 1' }));
   expect(latest.map(row => row.agent)).toEqual(['codex']);
@@ -49,7 +49,7 @@ test('a row the agents no longer run is said on the row and keeps the stack from
   const disabled = agents.map(agent => agent.name === 'codex' ? { ...agent, enabled: false } : agent);
   const issues = stackIssues([...rows, ...readStack([{ agent: 'codex', values: { model: 'gpt-6.2-sol' } }])], disabled);
   expect(issues.map(issue => issue.kind)).toEqual(['value', 'missing']);
-  expect(stackIssues([], agents)).toEqual([]);
+  expect(stackIssues([], agents).map(issue => issue.kind)).toEqual(['empty']);
   render(<AiStack kind="tasks" rows={rows} agents={agents} onChange={() => {}} />, withQueries);
   // Each row the agents no longer run is marked, with its reason under it.
   const shown = [...document.querySelectorAll<HTMLElement>('[data-ai-stack-row]')];

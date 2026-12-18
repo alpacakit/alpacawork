@@ -174,6 +174,12 @@ export const resources = {
     return analysisInfinite(root, "tasks", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.process), page => page.checks.cursor ?? undefined);
   },
+  /** Check detail with cursor-paged artifact comparisons. */
+  analysisCheck: (root: string, input: Record<string, string | null>) => {
+    const query = analysisQuery({ ...input, view: "check" });
+    return analysisInfinite(root, "tasks", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.check), page => page.comparisons.cursor ?? undefined);
+  },
   /** One usage dimension (`analysis usage --view dimensions --by ...`), cursor-paged. */
   analysisDimensions: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery({ ...input, view: "dimensions" });

@@ -47,3 +47,28 @@ export const analysisValuesForSet = (set: AnalysisSet) =>
  * recorded yet.
  */
 export const analysisRecordStart = (head: { firstDay: string | null; today: string }) => head.firstDay ?? head.today;
+
+export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated'] as const;
+export const ANALYSIS_DIMENSION_AXES = ['model', 'skill', 'effort', 'agent', 'tool', 'mcp'] as const;
+export const ANALYSIS_DRILL_SOURCES = ['multipleSendBacks', 'checkNg', 'multipleRevisions', 'runFailures'] as const;
+export const ANALYSIS_DRILL_TABS = ['tasks', 'subjects', 'history', 'sendBacks', 'deliverables', 'runs'] as const;
+export const ANALYSIS_FAILURE_CAUSES = [
+  'model_limit', 'weekly_limit', 'session_limit', 'usage_limit', 'authentication', 'not_found',
+  'no_result', 'safety', 'overload', 'cancelled', 'timeout', 'launch', 'other',
+] as const;
+
+type DrillSource = typeof ANALYSIS_DRILL_SOURCES[number];
+type DrillTab = typeof ANALYSIS_DRILL_TABS[number];
+
+/** The views and filters each drill-down source supports, shared by the URL and the API. */
+export const analysisDrillSources: Record<DrillSource, {
+  set: AnalysisSet; tabs: readonly DrillTab[]; checkFilters?: true; runFilters?: true;
+}> = {
+  multipleSendBacks: { set: 'accepted', tabs: ['tasks', 'sendBacks', 'deliverables'] },
+  checkNg: { set: 'accepted', tabs: ['tasks', 'subjects', 'history'], checkFilters: true },
+  multipleRevisions: { set: 'accepted', tabs: ['tasks', 'deliverables'] },
+  runFailures: { set: 'used', tabs: ['tasks', 'runs'], runFilters: true },
+};
+
+export const analysisDrillAllowsMissingSubject = (tab: DrillTab) => tab === 'history';
+export const ANALYSIS_CHECK_KEY_MAX_LENGTH = 160;

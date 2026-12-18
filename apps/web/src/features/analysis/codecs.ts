@@ -59,7 +59,7 @@ const viewCodecs = {
     rework: analysisSchemas.tasks.rework,
     process: pageReadCodec(analysisSchemas.tasks.process),
     waiting: analysisSchemas.tasks.waiting,
-    check: analysisSchemas.tasks.check,
+    check: pageReadCodec(analysisSchemas.tasks.check),
   },
   usage: {
     full: analysisSchemas.usage.full,

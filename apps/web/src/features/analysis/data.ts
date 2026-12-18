@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
-import { type Bucket, type CheckOrder, type CheckTasksView, type CoreTasksView, type DimensionBy,
-  type DrilldownSelection, type DrilldownView, type Group, type ProcessTasksView, type ReworkTasksView,
+import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
+  type DrilldownSelection, type Group, type ProcessTasksView, type ReworkTasksView,
   type TasksBreakdownView, type TasksView, type TurnsActivityView, type UsageBreakdownView, type UsageDimensionsView,
   type UsageOperationsView, type UsageSeriesView, type UsageView, type WaitingTasksView } from "./contract";
 import { filterQuery, type LaunchFilter, type SeriesBy } from "./series";
-import { cardDays, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
+import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
-import { useAnalysisLayer, useAnalysisLive, useAnalysisPanel, useLegacyAnalysisFreshness, type AnalysisLiveLayer } from "./live";
+import { useAnalysisLayer, useAnalysisLiveReads, useLegacyAnalysisFreshness } from "./live";
 
 export { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer };
 export { AnalysisLiveProvider, useAnalysisLayer } from "./live";
@@ -134,26 +135,16 @@ export function useChanges(project: string | null, span: Span) {
   return useQuery(resources.analysisChanges(root, { ...scope(project, span), limit: "100" }));
 }
 
-function useRegisterAnalysisQuery(layer: AnalysisLiveLayer, key: readonly unknown[]) {
-  const controller = useAnalysisLive();
-  const keyRef = useRef(key);
-  keyRef.current = key;
-  const keyText = JSON.stringify(key);
-  useEffect(() => controller.registerQuery(layer, keyRef.current), [controller, layer, keyText]);
-}
-
 /**
  * Layer 1 (read on first display): the core accepted-task metrics and the conditions changes.
  * The returned `ref` belongs on the layer's viewport wrapper; `near` gates its reads.
  */
 export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const layer = useAnalysisLayer("core", scrollRoot);
   const taskOptions = resources.analysisView<CoreTasksView>(root, "tasks", { ...scope(project, span), view: "core" });
-  useRegisterAnalysisQuery("core", taskOptions.queryKey);
-  const tasks = useQuery({ ...taskOptions, enabled: layer.near });
   const changeOptions = resources.analysisChanges(root, { ...scope(project, span), limit: "100" });
-  useRegisterAnalysisQuery("core", changeOptions.queryKey);
+  const layer = useAnalysisLayer("core", scrollRoot, [taskOptions.queryKey, changeOptions.queryKey]);
+  const tasks = useQuery({ ...taskOptions, enabled: layer.near });
   const changes = useQuery({ ...changeOptions, enabled: layer.near });
   return { ...layer, tasks, changes };
 }
@@ -161,9 +152,8 @@ export function useCoreLayer(project: string | null, span: Span, scrollRoot: HTM
 /** Layer 2 (read when it comes near the viewport): send-backs, questions, recommendations. */
 export function useReworkLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const layer = useAnalysisLayer("rework", scrollRoot);
   const options = resources.analysisView<ReworkTasksView>(root, "tasks", { ...scope(project, span), view: "rework" });
-  useRegisterAnalysisQuery("rework", options.queryKey);
+  const layer = useAnalysisLayer("rework", scrollRoot, [options.queryKey]);
   const rework = useQuery({ ...options, enabled: layer.near });
   return { ...layer, rework };
 }
@@ -171,12 +161,10 @@ export function useReworkLayer(project: string | null, span: Span, scrollRoot: H
 /** Layer 3 (read when near): the check and deliverable process view (cursor-paged) and turn activity. */
 export function useProcessLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null, order: CheckOrder = "firstNg") {
   const root = useWorkspaceInfo(info => info.root);
-  const layer = useAnalysisLayer("process", scrollRoot);
   const processOptions = resources.analysisProcess(root, { ...scope(project, span), order });
-  useRegisterAnalysisQuery("process", processOptions.queryKey);
-  const process = useInfiniteQuery({ ...processOptions, enabled: layer.near });
   const activityOptions = resources.analysisView<TurnsActivityView>(root, "turns", { ...scope(project, span), view: "activity" });
-  useRegisterAnalysisQuery("process", activityOptions.queryKey);
+  const layer = useAnalysisLayer("process", scrollRoot, [processOptions.queryKey, activityOptions.queryKey]);
+  const process = useInfiniteQuery({ ...processOptions, enabled: layer.near });
   const activity = useQuery({ ...activityOptions, enabled: layer.near });
   return { ...layer, process, activity };
 }
@@ -184,15 +172,12 @@ export function useProcessLayer(project: string | null, span: Span, scrollRoot: 
 /** Layer 4 (read when near): Run operations, waiting, and one usage dimensions axis (cursor-paged). */
 export function useOperationsLayer(project: string | null, span: Span, scrollRoot: HTMLElement | null, by: DimensionBy = "model") {
   const root = useWorkspaceInfo(info => info.root);
-  const layer = useAnalysisLayer("operations", scrollRoot);
   const operationsOptions = resources.analysisView<UsageOperationsView>(root, "usage", { ...scope(project, span), view: "operations" });
-  useRegisterAnalysisQuery("operations", operationsOptions.queryKey);
-  const operations = useQuery({ ...operationsOptions, enabled: layer.near });
   const waitingOptions = resources.analysisView<WaitingTasksView>(root, "tasks", { ...scope(project, span), view: "waiting" });
-  useRegisterAnalysisQuery("operations", waitingOptions.queryKey);
-  const waiting = useQuery({ ...waitingOptions, enabled: layer.near });
   const dimensionOptions = resources.analysisDimensions(root, { ...scope(project, span), by });
-  useRegisterAnalysisQuery("operations", dimensionOptions.queryKey);
+  const layer = useAnalysisLayer("operations", scrollRoot, [operationsOptions.queryKey, waitingOptions.queryKey, dimensionOptions.queryKey]);
+  const operations = useQuery({ ...operationsOptions, enabled: layer.near });
+  const waiting = useQuery({ ...waitingOptions, enabled: layer.near });
   const dimensions = useInfiniteQuery({ ...dimensionOptions, enabled: layer.near });
   return { ...layer, operations, waiting, dimensions };
 }
@@ -200,25 +185,19 @@ export function useOperationsLayer(project: string | null, span: Span, scrollRoo
 /** On-demand check detail: read only while a check is selected. */
 export function useCheckDetail(project: string | null, span: Span, check: string | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisView<CheckTasksView>(root, "tasks", { ...scope(project, span), view: "check", ...(check ? { check } : {}) });
-  useRegisterAnalysisQuery("check", options.queryKey);
-  useAnalysisPanel("check", check !== null);
-  return useQuery({ ...options, enabled: check !== null });
+  const options = resources.analysisCheck(root, { ...scope(project, span), check });
+  useAnalysisLiveReads("check", !!check, check ? [options.queryKey] : []);
+  return useInfiniteQuery({ ...options, enabled: !!check });
 }
 
-/** The query parameters of a drill-down selection: `source` fixes the accepted or used set. */
+/** The query parameters of a drill-down selection, normalized to its source. */
 export function drilldownQuery(selection: DrilldownSelection): Record<string, string | null> {
+  const { source, tab, task, check, metric, cause, model, effort, subjectMissing } = normalizeDrill(selection);
   return {
-    set: selection.source === "runFailures" ? "used" : "accepted",
-    source: selection.source,
-    tab: selection.tab ?? "tasks",
-    task: selection.task ?? null,
-    check: selection.check ?? null,
-    metric: selection.metric ?? null,
-    cause: selection.cause ?? null,
-    model: selection.model ?? null,
-    effort: selection.effort ?? null,
-    subjectMissing: selection.subjectMissing ? "true" : null,
+    set: analysisDrillSources[source].set,
+    source, tab, task, check, metric, cause,
+    ...filterQuery({ model, effort }),
+    subjectMissing: subjectMissing ? "true" : null,
     limit: selection.limit === undefined ? null : String(selection.limit),
   };
 }
@@ -226,9 +205,7 @@ export function drilldownQuery(selection: DrilldownSelection): Record<string, st
 /** On-demand common drill-down (`analysis list --view drilldown`): read only while its panel is open. */
 export function useDrilldown(project: string | null, span: Span, selection: DrilldownSelection | null) {
   const root = useWorkspaceInfo(info => info.root);
-  const input: Record<string, string | null> = selection ? { ...scope(project, span), ...drilldownQuery(selection) } : { view: "drilldown" };
-  const options = resources.analysisDrilldown(root, input);
-  useRegisterAnalysisQuery("drilldown", options.queryKey);
-  useAnalysisPanel("drilldown", selection !== null);
-  return useInfiniteQuery({ ...options, enabled: selection !== null });
+  const options = resources.analysisDrilldown(root, selection ? { ...scope(project, span), ...drilldownQuery(selection) } : {});
+  useAnalysisLiveReads("drilldown", !!selection, selection ? [options.queryKey] : []);
+  return useInfiniteQuery({ ...options, enabled: !!selection });
 }

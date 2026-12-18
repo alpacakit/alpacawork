@@ -1,5 +1,13 @@
 import {
+  ANALYSIS_CHECK_KEY_MAX_LENGTH,
+  ANALYSIS_CHECK_ORDERS as CHECK_ORDERS,
+  ANALYSIS_DIMENSION_AXES as DIMENSION_BYS,
+  ANALYSIS_DRILL_SOURCES as DRILL_SOURCES,
+  ANALYSIS_DRILL_TABS as DRILL_TABS,
+  ANALYSIS_FAILURE_CAUSES as FAILURE_CAUSES,
   ANALYSIS_PERIODS,
+  analysisDrillAllowsMissingSubject,
+  analysisDrillSources,
   addAnalysisDays as addDays,
   analysisPeriodDays,
   analysisRecordStart,
@@ -8,6 +16,7 @@ import {
   type AnalysisPeriod,
   type AnalysisValue,
 } from "@alpacawork/contract/analysis-place";
+import { MAX_TASK_ID_LENGTH, TASK_SEGMENT } from "@alpacawork/raw/task-id";
 import type { LaunchFilter } from "./series";
 
 export const PERIODS = ANALYSIS_PERIODS;
@@ -18,20 +27,11 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = AnalysisValue;
-/** The orders of the process view's check list (`analysis tasks --view process --order`). */
-export const CHECK_ORDERS = ["firstNg", "regressed", "repeated"] as const;
+export { CHECK_ORDERS, DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
 export type CheckOrder = typeof CHECK_ORDERS[number];
-/** The axes of the usage dimensions view (`analysis usage --view dimensions --by`). */
-export const DIMENSION_BYS = ["model", "skill", "effort", "agent", "tool", "mcp"] as const;
 export type DimensionBy = typeof DIMENSION_BYS[number];
-/** The starts of the common drill-down (`analysis list --view drilldown --source`). */
-export const DRILL_SOURCES = ["multipleSendBacks", "checkNg", "multipleRevisions", "runFailures"] as const;
 export type DrillSource = typeof DRILL_SOURCES[number];
-export const DRILL_TABS = ["tasks", "subjects", "history", "sendBacks", "deliverables", "runs"] as const;
 export type DrillTab = typeof DRILL_TABS[number];
-/** The failure causes the Run failure drill-down filters by (the analysis failure cause vocabulary). */
-export const FAILURE_CAUSES = ["model_limit", "weekly_limit", "session_limit", "usage_limit", "authentication", "not_found",
-  "no_result", "safety", "overload", "cancelled", "timeout", "launch", "other"] as const;
 export type FailureCause = typeof FAILURE_CAUSES[number];
 /**
  * What the common drill-down asks (`analysis list --view drilldown`). `source` fixes the accepted or used set; `tab`
@@ -118,7 +118,7 @@ export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   // tools, MCP: every launch that used one).
   if (list && (list.group === null ? list.member !== null : list.member === null && !WHOLE_GROUPS.has(list.group))) { list.group = null; list.member = null; }
   const card = url.get("card");
-  const check = url.get("check");
+  const check = validCheck(url.get("check"));
   const drill = readDrill(url);
   const place: AnalysisPlace = { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
   if (check) place.check = check;
@@ -131,11 +131,29 @@ function readDrill(url: URLSearchParams): DrillPlace | null {
   const source = oneOf(DRILL_SOURCES, url.get("drill"));
   if (!source) return null;
   const text = (suffix: string) => { const value = url.get(`drill${suffix}`); return value === null || value === "" ? null : value; };
-  return {
+  return normalizeDrill({
     source, tab: oneOf(DRILL_TABS, url.get("drillTab")) ?? "tasks",
     task: text("Task"), check: text("Check"), metric: oneOf(CHECK_ORDERS, text("Metric")),
     cause: oneOf(FAILURE_CAUSES, text("Cause")), model: text("Model"), effort: text("Effort"),
     subjectMissing: url.get("drillSubjectMissing") === "1",
+  });
+}
+
+const validCheck = (value?: string | null) => value && value.length <= ANALYSIS_CHECK_KEY_MAX_LENGTH ? value : null;
+
+/** Keep only the tab and filters the selected source can use. */
+export function normalizeDrill(selection: DrilldownSelection): DrillPlace {
+  const { source, tab = "tasks", task, check, metric, cause, model, effort, subjectMissing } = selection;
+  const { tabs, checkFilters, runFilters } = analysisDrillSources[source];
+  const selectedTab = tabs.includes(tab) ? tab : "tasks";
+  return {
+    source, tab: selectedTab, task: task && task.length <= MAX_TASK_ID_LENGTH && TASK_SEGMENT.test(task) ? task : null,
+    check: checkFilters ? validCheck(check) : null,
+    metric: checkFilters ? metric ?? null : null,
+    cause: runFilters ? cause ?? null : null,
+    model: runFilters ? model || null : null,
+    effort: runFilters ? effort || null : null,
+    subjectMissing: !!subjectMissing && analysisDrillAllowsMissingSubject(selectedTab),
   };
 }
 
@@ -160,7 +178,7 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
   }
   if (place.check) out.push(["check", place.check]);
   if (place.drill) {
-    const { source, tab, task, check, metric, cause, model, effort, subjectMissing } = place.drill;
+    const { source, tab, task, check, metric, cause, model, effort, subjectMissing } = normalizeDrill(place.drill);
     out.push(["drill", source]);
     if (tab !== "tasks") out.push(["drillTab", tab]);
     if (task) out.push(["drillTask", task]);
@@ -180,8 +198,8 @@ export function analysisSurfaces(place: AnalysisPlace | null): string[] {
   if (!place) return [];
   const out: string[] = [];
   if (place.list) out.push(`list:${surfaceParams(analysisValues({ ...place, card: null, check: undefined, drill: undefined }))}`);
-  if (place.drill) out.push(`drill:${surfaceParams(analysisValues({ ...place, list: null, card: null, check: undefined }))}`);
   if (place.check) out.push(`check:${place.check}`);
+  if (place.drill) out.push(`drill:${surfaceParams(analysisValues({ ...place, list: null, card: null, check: undefined }))}`);
   if (place.card) out.push("card");
   return out;
 }

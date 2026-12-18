@@ -15,7 +15,6 @@ vi.mock('../src/data/queries', () => ({
   useServerSettings: () => given.settings,
   useAgentStatus: () => given.status,
   useSaveServerSettings: () => ({ mutateAsync: async (input: { agents: string }) => { given.saved.push(input); return {}; } }),
-  useSaveModelRoots: () => ({ mutateAsync: async () => ({ rows: [] }) }),
   useWorkspaceInfo: (select: (info: { root: string }) => unknown) => select({ root: '/fixture' }),
 }));
 const telemetry = { status: { data: { state: 'on' } }, choose: async () => true };
@@ -23,7 +22,6 @@ vi.mock('../src/features/telemetry/data', () => ({ useTelemetry: () => telemetry
 // Leaving the step lets the remembered launch agent go on the server; here it just answers.
 vi.mock('../src/features/forms/launch-choice', () => ({ forgetLaunchAgent: async () => {} }));
 
-const modelRoots = { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } };
 const agent = (name: string, enabled: boolean): AgentDraft => ({ id: name, originalName: name, name, adapter: name as AgentDraft['adapter'], enabled, params: [] });
 // config.yaml after a setup has saved once: every kind is listed, the ones not given here off.
 const kinds = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'];
@@ -123,7 +121,7 @@ it('shows the configured agent name while the inspection is still pending', () =
   expect(screen.getByRole('list').textContent).toContain('Claude Code');
   expect(screen.queryByText('writing-assistant')).toBeNull();
 
-  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n', aiStack: [], coordinatorAiStack: [], modelRoots } };
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  writing-assistant:\n    adapter: claude\n' } };
   screen.rerender(step());
   const configured = screen.getByText('writing-assistant').closest('li')!;
   expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
@@ -131,7 +129,7 @@ it('shows the configured agent name while the inspection is still pending', () =
 });
 
 it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
-  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n', aiStack: [], coordinatorAiStack: [], modelRoots } };
+  given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' } };
   given.status = { data: undefined, isPending: true };
   const container = document.createElement('div');
   const client = new QueryClient();
@@ -155,7 +153,7 @@ describe('leaving the agents step', () => {
   it('saves the agents that cannot take work as disabled when the person continues without an agent', async () => {
     // Setup in the terminal enabled Codex; the server's check sees it signed out, and no other agent is usable.
     given.settings = { data: { hash: 'a'.repeat(64), agentsText: 'agents:\n  claude:\n    enabled: false\n  codex: {}\n', agents: {}, catalog: [],
-      limits: { ...DEFAULT_LIMITS }, aiStack: [], coordinatorAiStack: [], modelRoots } };
+      limits: { ...DEFAULT_LIMITS } } };
     given.status = { data: { availability: { codex: seen('signed_out'), claude: seen('signed_out') } }, isPending: false, isFetching: false } as never;
     given.saved = [];
     const next = vi.fn();
@@ -172,7 +170,7 @@ describe('leaving the agents step', () => {
 describe('checking the agents again', () => {
   // The step as it reads config.yaml and the check; Claude Code's CLI stays missing, so the step keeps offering a check.
   const open = async (agentsText: string, grok: AgentAvailability['status'], shown: string) => {
-    given.settings = { data: { hash: 'b'.repeat(64), agentsText, agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS }, aiStack: [], coordinatorAiStack: [], modelRoots } };
+    given.settings = { data: { hash: 'b'.repeat(64), agentsText, agents: {}, catalog: [], limits: { ...DEFAULT_LIMITS } } };
     given.saved = [];
     const check = (status: AgentAvailability['status'], isFetching = false) =>
       ({ data: { availability: { codex: seen('ready'), grok: seen(status), claude: seen('not_found') } }, isPending: false, isFetching }) as never;

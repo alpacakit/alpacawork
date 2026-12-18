@@ -63,19 +63,21 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     else if (saved.node) saved.top = saved.node.scrollTop;
     saved.node = node;
   }, []);
-  const depth = analysisSurfaces(place).length;
-  const closeTopLayer = useCallback(() => closeAnalysisLayer(depth - 1), [depth]);
+  // Only the list and card have a panel body on the two-tab page.
+  const open = cardOpen || !!place.list;
+  const closeAt = cardOpen ? analysisSurfaces(place).length - 1 : 0;
+  const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
   const content = useLazyModule(layersModule);
   const reading = useViewStore(state => storedReaderAddress(state) !== null);
   useEffect(() => {
-    if (!depth || reading) return;
+    if (!open || reading) return;
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeTopLayer(); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [depth, reading, closeTopLayer]);
+  }, [open, reading, closeTopLayer]);
   // A layer that opens takes the focus on its first control; back from a task to its list, the reader gives the focus
   // back to the row that opened it (its returnTo), as every window gives the focus back to what opened it.
-  const rendered = depth > 0 && (!embedded || !!windowHost);
+  const rendered = open && (!embedded || !!windowHost);
   const shown = useRef(false);
   useEffect(() => {
     const first = !shown.current;
@@ -84,7 +86,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
   }, [place.list, place.card, phoneCard, rendered, dockedInStage]);
   // As every window does: what had the focus when the first layer opened gets it back when the last one closes (a
   // chart and its legend give it back to themselves, ChartGroup).
-  const opener = useRef<Element[]>([]), open = depth > 0;
+  const opener = useRef<Element[]>([]);
   useLayoutEffect(() => {
     if (open) { opener.current = openerChain(document.activeElement); return; }
     const chain = opener.current;
@@ -92,7 +94,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     giveFocusBack(chain);
   }, [open]);
   useLayoutEffect(() => { if (!cardOpen) cardScroll.current.top = 0; }, [cardOpen]);
-  if (!depth) return null;
+  if (!open) return null;
   const label = place.card ? t("card.make") : place.list ? listTitle(place.list) : "";
   const contents = <>
       <div className={cn("flex min-h-12 items-center gap-2 pt-3.5 pe-3 pb-1.5 ps-6", narrow && "pt-4.5 pe-2 ps-4")}>
