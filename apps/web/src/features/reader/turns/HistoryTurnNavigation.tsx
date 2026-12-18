@@ -127,6 +127,8 @@ export function HistoryTurnTrigger({ number }: { number: number }) {
   const trigger = useRef<HTMLButtonElement>(null);
   // Popup restores the opener from the document body. A later Tab from another element is a new focus visit.
   const wasOpener = useRef(false);
+  // Clicking the trigger while its list is open closes the non-modal Popover on pointerdown; suppress the following click.
+  const closingOnClick = useRef(false);
   if (!key || !navigation) return null;
   const { surface, setSurface, tipId } = navigation;
   const active = surface?.anchor === trigger.current ? surface.kind : null;
@@ -143,6 +145,9 @@ export function HistoryTurnTrigger({ number }: { number: number }) {
         ? now : { kind: "hover", anchor, key });
     }}
     onPointerLeave={dismiss}
+    onPointerDown={() => {
+      closingOnClick.current = active === "list";
+    }}
     onFocus={event => {
       const { currentTarget: anchor, relatedTarget } = event;
       const restored = wasOpener.current && !relatedTarget;
@@ -151,9 +156,18 @@ export function HistoryTurnTrigger({ number }: { number: number }) {
         setSurface(now => now?.kind === "list" ? now : { kind: "tooltip", anchor, key });
       }
     }}
-    onBlur={dismiss}
+    onBlur={() => {
+      closingOnClick.current = false;
+      dismiss();
+    }}
     onClick={event => {
       const anchor = event.currentTarget;
+      const wasClosing = closingOnClick.current;
+      closingOnClick.current = false;
+      if (wasClosing) {
+        setSurface(now => now?.kind === "list" && now.anchor === anchor ? null : now);
+        return;
+      }
       anchor.focus({ preventScroll: true });
       wasOpener.current = true;
       setSurface(now => now?.kind === "list" && now.anchor === anchor ? null : { kind: "list", anchor, key });

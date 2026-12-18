@@ -500,9 +500,9 @@
   },
   "turns": {
     "navigation": {
-      "heading": "轮次列表",
-      "description": "从提出请求到收到报告或问题，算作一个轮次。",
-      "openHint": "选择即可查看所有轮次。",
+      "heading": "回合列表",
+      "description": "从委托到收到报告或提问为止为一个回合。",
+      "openHint": "选择即可查看所有回合。",
       "waitingQuestion": "等待回答",
       "unreported": "暂无报告"
     },

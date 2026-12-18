@@ -547,6 +547,11 @@ test("History turn navigation uses the card heading and lands on a waiting repor
   await waitFor(() => expect(document.activeElement).toBe(trigger));
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
   fireEvent.click(trigger);
+  expect(within(document.body).getByRole("menu")).not.toBeNull();
+  fireEvent.pointerDown(trigger);
+  fireEvent.click(trigger);
+  await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
+  fireEvent.click(trigger);
   fireEvent.click(within(document.body).getAllByRole("menuitem")[0]!);
   await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
   expect(head.getAttribute("aria-expanded")).toBe("true");
