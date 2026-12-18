@@ -439,7 +439,7 @@ test("loading the analysis face waits, shows a coarse placeholder without per-ba
   });
   for (const [look, shape] of [["tasks", "analysisTasks"], ["usage", "analysisUsage"]] as const) {
     const view = render(<TestWorkspace data={screenData()}>
-      <AnalysisView place={analysisHome(look, { period: "7d" })} mode="side" />
+      <AnalysisView place={analysisHome(look, { period: "7d" })} mode="embedded" />
     </TestWorkspace>);
     expect(view.container.querySelector(`[data-skeleton="${shape}"]`)).toBeNull();
     await act(async () => { vi.advanceTimersByTime(PLACEHOLDER_WAIT_MS); });
