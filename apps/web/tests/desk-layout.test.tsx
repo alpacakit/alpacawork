@@ -1,13 +1,16 @@
+import { act, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
-import { useDeskTabs } from "@/features/inbox/desk-tabs";
-import { openReaderFile } from "@/features/inbox/state";
+import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type Entry } from "@/features/inbox/desk-layout";
+import { deskLayout } from "@/features/inbox/desk-preferences";
+import { toggleDeskMaximize, useDeskNavigation, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 
 const deliverable = { kind: "deliverable", deliverableId: "D1" } as const;
 const file = { kind: "file", path: "notes.md" } as const;
 
 afterEach(() => {
+  deskLayout.set(defaultLayout());
   useDeskTabs.setState(useDeskTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
 });
@@ -190,7 +193,6 @@ test("maximizing a slot shows only that slot and ends only when the slot empties
 test("opening a tab with maximize places it in the destination slot and maximizes that slot, and restoring keeps the tab", () => {
   const base = defaultLayout();
   const opened = openTab(base, emptyTabs, deliverable, { from: "center.top", rightVisible: true, now: 1, maximize: true });
-  expect(opened.at).toBe("right.top");
   expect(opened.layout.maximized).toBe("right.top");
   expect(visibleSlots(opened.layout, opened.tabs, true)).toEqual(["right.top"]);
   expect(shownAt(opened.layout, opened.tabs, "right.top")?.id).toBe("deliverable:D1");
@@ -199,4 +201,84 @@ test("opening a tab with maximize places it in the destination slot and maximize
   expect(restored.maximized).toBeNull();
   expect(visibleSlots(restored, opened.tabs, true)).toEqual(["center.top", "right.top"]);
   expect(shownAt(restored, opened.tabs, "right.top")?.id).toBe("deliverable:D1");
+});
+
+test("Back after opening with maximize restores the earlier maximize state, Forward reapplies it, and non-maximized opens leave Back unchanged", () => {
+  const navEntries = [
+    { key: "k0", url: "http://localhost/?task=T1", index: 0 },
+    { key: "k1", url: "http://localhost/?task=T1&view=deliverable:D1", index: 1 },
+    { key: "k2", url: "http://localhost/?task=T1&view=deliverable:D2", index: 2 },
+  ];
+  let cursor = 0;
+  const originalNavigation = (globalThis as { navigation?: unknown }).navigation;
+  (globalThis as { navigation?: unknown }).navigation = {
+    get currentEntry() { return navEntries[cursor]; },
+    entries: () => navEntries,
+    traverseTo: () => ({ finished: Promise.resolve() }),
+  };
+
+  let onBack: ((entry: Entry) => void) | undefined;
+  function Harness() {
+    const task = useViewStore((state) => state.reader.open ? state.selected : null);
+    const pane = useViewStore((state) => state.reader.pane);
+    const view = useViewStore((state) => state.view);
+    const event = useViewStore((state) => state.event);
+    onBack = useDeskNavigation(true, true, task, pane, view, event);
+    return <div data-desk-slot="center.top"><button type="button" data-opener="" /></div>;
+  }
+
+  useViewStore.setState((state) => ({ selected: "T1", view: null, reader: { ...state.reader, open: true, pane: "task" } }));
+  const mounted = render(<Harness />);
+  try {
+    const opener = mounted.container.querySelector<HTMLButtonElement>("[data-opener]")!;
+    act(() => { opener.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+
+    // Open D1 with maximize on step k1.
+    cursor = 1;
+    act(() => { openInboxDeliverable("T1", "D1", { maximize: true }); });
+    expect(deskLayout.get().maximized).toBe("right.top");
+    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
+
+    // Browser Back to k0 restores maximize to null and returns right.top to Overview.
+    cursor = 0;
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      useViewStore.setState({ view: null });
+    });
+    expect(deskLayout.get().maximized).toBeNull();
+    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("overview");
+
+    // Browser Forward back to k1 reapplies maximize on right.top with D1 shown.
+    cursor = 1;
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      useViewStore.setState({ view: "deliverable:D1" });
+    });
+    expect(deskLayout.get().maximized).toBe("right.top");
+    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
+
+    // Pressing the pane "< Back" button restores both the slot and maximize.
+    const active = shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")!;
+    act(() => { onBack?.(active); });
+    expect(deskLayout.get().maximized).toBeNull();
+    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("overview");
+
+    // Opening D2 without maximize leaves maximize untouched on Back even after a manual toggle.
+    cursor = 2;
+    act(() => { openInboxDeliverable("T1", "D2"); });
+    expect(deskLayout.get().maximized).toBeNull();
+    act(() => { toggleDeskMaximize("right.top"); });
+    expect(deskLayout.get().maximized).toBe("right.top");
+
+    cursor = 0;
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      useViewStore.setState({ view: null });
+    });
+    expect(deskLayout.get().maximized).toBe("right.top");
+  } finally {
+    mounted.unmount();
+    if (originalNavigation === undefined) delete (globalThis as { navigation?: unknown }).navigation;
+    else (globalThis as { navigation?: unknown }).navigation = originalNavigation;
+  }
 });

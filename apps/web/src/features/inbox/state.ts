@@ -4,6 +4,7 @@ import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target"
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
+import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
@@ -92,14 +93,25 @@ function openItem(
   const { view } = address;
   const pane = paneOverride ?? address.pane;
   const reader = useViewStore.getState();
-  const deskTask = reader.selected || taskId;
+  const readerOpen = reader.reader.open && !!reader.selected;
+  const deskTask = readerOpen ? reader.selected : taskId;
   const maximize = !!options?.maximize && !narrow;
-  if (deskTask && !narrow && (maximize || (reader.reader.pane === pane && reader.view === view))) {
+  const sameAddress = readerOpen && reader.reader.pane === pane && reader.view === view;
+  if ((!readerOpen || (maximize && faceOf(reader) !== "use")) && deskTask) {
+    navigate(() => {
+      const current = useViewStore.getState();
+      current.openTask(deskTask, { reader: true, pane, leaveFace: true });
+      if (view) current.setView(view, pane);
+    });
+  } else if (view) {
+    reader.setView(view, pane);
+  } else {
+    reader.setReaderPane(pane);
+  }
+  if (deskTask && !narrow && (maximize || sameAddress)) {
     const deskTab = tabFromView(deskTask, pane, view);
     if (deskTab) openDeskTab(deskTask, deskTab, { maximize });
   }
-  if (view) reader.setView(view, pane);
-  else reader.setReaderPane(pane);
 }
 
 export function openInboxFile(taskId: string, path: string) {
