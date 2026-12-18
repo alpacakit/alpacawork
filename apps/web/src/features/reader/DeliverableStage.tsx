@@ -440,7 +440,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      data-stage-toggle=""
       className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:h-auto narrow:min-h-11"
       onClick={() => {
         setVersion(undefined);

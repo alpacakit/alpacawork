@@ -839,8 +839,8 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
   color: var(--inbox-ink-3);
 }
 
-/* Role: button (the shared Button). */
-:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *)),
+/* Role: button (the shared Button). The deliverable mode bar sets its own control typography. */
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;

@@ -1,5 +1,6 @@
 import type { RunWorkSummary } from "@alpacawork/contract";
 import { ConversationMark } from "@/components/ui/conversation-mark";
+import { TextMark } from "@/components/ui/text-mark";
 import { runModelLabel } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
@@ -28,13 +29,13 @@ export function RunWorkMetaRows({ run }: { run: RunWorkSummary }) {
     <dt>{t("workMeta.conversation")}</dt>
     <dd className={cn("min-w-0", hasChanges ? "flex flex-col gap-1 text-ink" : "text-muted")}>
       {hasChanges ? <>
-        {startedNew && <span className="inline-flex items-center gap-1.5">
-          <ConversationMark kind="new" className="size-3.5" />
-          <span className="cap-box">{t("workMeta.conversationNew")}</span>
+        {startedNew && <span className="flex min-w-0 items-baseline gap-1.5">
+          <TextMark><ConversationMark kind="new" className="size-3.5" /></TextMark>
+          <span className="min-w-0">{t("workMeta.conversationNew")}</span>
         </span>}
-        {compactions > 0 && <span className="inline-flex items-center gap-1.5">
-          <ConversationMark kind="compacted" className="size-3.5" />
-          <span className="cap-box">{t("turns.flow.compactionCount", { count: compactions })}</span>
+        {compactions > 0 && <span className="flex min-w-0 items-baseline gap-1.5">
+          <TextMark><ConversationMark kind="compacted" className="size-3.5" /></TextMark>
+          <span className="min-w-0">{t("turns.flow.compactionCount", { count: compactions })}</span>
         </span>}
       </> : t(run.conversation === null ? "workMeta.notRecorded" : working ? "workMeta.working" : "workMeta.conversationNone")}
     </dd>
