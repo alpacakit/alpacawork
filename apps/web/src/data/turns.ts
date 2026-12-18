@@ -52,7 +52,7 @@ export const turnResources = {
     queryFn: ({ signal }) => api.request(`task/turns?${new URLSearchParams({ task, turns: turn, job })}`, analysisTurnTextSchema, signal),
     staleTime: Infinity, retry: false,
   }),
-  /** The Task's figures over its ended Runs, read again for each `version` of what they used. */
+  /** The Task's figures over its witnessed Runs, read again for each `version` of what they used. */
   stats: (root: string, task: string, scope: 'self' | 'subtree', version: string) => queryOptions({
     queryKey: ['history-run-stats', root, task, scope] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldRunStatsSchema>> =>

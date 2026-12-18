@@ -1,7 +1,11 @@
+import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n } from "@alpacawork/i18n";
 import type { TaskRunStats } from "@alpacawork/contract";
+import { useTaskHistory, useWorkspaceInfo } from "../src/data/queries";
+import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
 import { StatsCard } from "../src/features/inbox/RightPanel";
 import { TaskStats } from "../src/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "../src/features/reader/turns/task-facts";
@@ -17,8 +21,9 @@ afterEach(async () => {
   await i18n.changeLanguage("en");
 });
 
-const historyFor = (taskId: string, self = "v-self", subtree = "v-sub") => ({
-  taskId,
+const historyFor = (_taskId: string, self = "v-self", subtree = "v-sub") => ({
+  generation: "a",
+  sourcePv: 0,
   events: [],
   turns: {},
   live: null,
@@ -154,6 +159,7 @@ test("RowStatus TokenLines displays total row matching sum, orders output before
   const row1Btn = document.querySelector<HTMLElement>('[data-row="T1"] [data-row-status]')!;
   fireEvent.click(row1Btn);
   const tip1 = document.querySelector("[data-time-tip]")!;
+  expect(tip1.querySelector("[data-work-time-note]")?.textContent).toBe("実行中の経過時間を含みます。");
   expect(tip1.querySelector('[data-work-token="total"]')?.textContent).toBe("合計1.0M");
   const keys = Array.from(tip1.querySelectorAll<HTMLElement>("[data-work-token]"), el => el.dataset.workToken);
   expect(keys).toEqual(["total", "output", "input", "cacheWrite", "cacheRead"]);
@@ -163,13 +169,15 @@ test("RowStatus TokenLines displays total row matching sum, orders output before
   fireEvent.click(row2Btn);
   const tip2 = document.querySelector("[data-time-tip]")!;
   expect(tip2.querySelector("[data-work-tokens]")).toBeTruthy();
-  expect(tip2.querySelector('[data-work-token="total"]')).toBeNull();
-  expect(tip2.textContent).toContain("他 2 回の実行はトークン数未取得です。");
+  expect(tip2.querySelector('[data-work-token="total"]')?.textContent).toBe("合計記録なし");
+  expect(tip2.textContent).toContain("トークン数未取得の実行が 2 回あります。");
+  expect(tip2.textContent).not.toContain("終了した実行の合計です。");
+  expect(tip2.textContent).not.toContain("他 2 回");
 });
 
-test("StatsCard clarifies self scope when a task has subtasks and shows no-record for null tokens", async () => {
+test("StatsCard clarifies self scope on desktop, phone, and finished parents, and resyncs when History marks change", async () => {
   await i18n.changeLanguage("ja");
-  const stats: TaskRunStats = {
+  let currentStats: TaskRunStats = {
     ms: 10 * minute,
     runningSince: [now - 5 * minute],
     runs: 3,
@@ -180,21 +188,40 @@ test("StatsCard clarifies self scope when a task has subtasks and shows no-recor
     skills: [],
     mcp: [],
   };
+  let t10Version: [string, string] = ["s1", "all1"];
+  let statsReads = 0;
   vi.stubGlobal("fetch", async (url: string) => {
     const parsed = new URL(String(url), "http://fixture");
-    if (parsed.pathname === "/api/task/history") return Response.json(historyFor(parsed.searchParams.get("task") ?? "T10"));
-    if (parsed.pathname === "/api/task/run-stats") return Response.json(stats);
+    if (parsed.pathname === "/api/task/history") {
+      const task = parsed.searchParams.get("task") ?? "T10";
+      return Response.json(task === "T11" ? historyFor(task, "s1", "s1") : historyFor(task, t10Version[0], t10Version[1]));
+    }
+    if (parsed.pathname === "/api/task/run-stats") {
+      statsReads++;
+      return Response.json(currentStats);
+    }
     throw new Error("Unexpected fetch: " + url);
   });
+  // T10 is a finished parent absent from the live workspace index; T11 is a childless task (self === subtree).
   const data = served(tree({
-    tasks: [dto({ id: "T10", state: "doing" }), dto({ id: "T11", state: "doing" })],
-    children: { T10: { live: 0, finished: 1, states: { todo: 0, doing: 0, error: 0, waiting: 0, held: 0, done: 1, stopped: 0 }, runningBelow: 0, below: 1 } },
-    history: { T10: historyFor("T10") as never, T11: historyFor("T11") as never },
+    tasks: [dto({ id: "T11", state: "doing" })],
+    history: {
+      T10: historyFor("T10", "s1", "all1") as never,
+      T11: historyFor("T11", "s1", "s1") as never,
+    },
   }));
+  function WithHistory({ taskId, children }: { taskId: string; children: ReactNode }) {
+    const root = useWorkspaceInfo(info => info.root);
+    useTaskHistory(root, taskId);
+    return <>{children}</>;
+  }
   const { container } = render(
     <TestWorkspace data={data}>
       <TurnWordsScope>
-        <StatsCard taskId="T10" />
+        <WithHistory taskId="T10">
+          <StatsCard taskId="T10" />
+          <StatsCard taskId="T10" phone />
+        </WithHistory>
         <StatsCard taskId="T11" />
       </TurnWordsScope>
     </TestWorkspace>,
@@ -203,6 +230,28 @@ test("StatsCard clarifies self scope when a task has subtasks and shows no-recor
   const cards = container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]');
   expect(cards[0]?.textContent).toContain("このタスクのみ：実行3回（実行中 1）");
   expect(cards[0]?.textContent).toContain("記録なし");
-  expect(cards[1]?.textContent).toContain("実行3回（実行中 1）");
-  expect(cards[1]?.textContent).not.toContain("このタスクのみ：");
+  expect(cards[1]?.textContent).toContain("記録なし");
+  expect(cards[1]?.textContent).toContain("このタスクのみ：実行3回（実行中 1）");
+  expect(cards[2]?.textContent).toContain("実行3回（実行中 1）");
+  expect(cards[2]?.textContent).not.toContain("このタスクのみ：");
+
+  // When a run finishes and History's figures mark advances, StatsCard refetches via useKeptUp.
+  const readsBefore = statsReads;
+  t10Version = ["s2", "all2"];
+  currentStats = {
+    ...currentStats,
+    ms: 25 * minute,
+    runningSince: [],
+    runs: 4,
+    tokens: { input: 200_000, output: 100_000, cacheWrite: 0, cacheRead: 700_000 },
+    tokensUnknown: 0,
+  };
+  await act(async () => {
+    await queryClient.refetchQueries({ queryKey: resources.history(data.info.root, "T10").queryKey });
+  });
+  await waitFor(() => expect(statsReads).toBeGreaterThan(readsBefore));
+  await waitFor(() => expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("1.0M"));
+  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[0]?.textContent).toContain("このタスクのみ：実行4回");
+  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("1.0M");
+  expect(container.querySelectorAll<HTMLElement>('[data-inbox-widget="stats"]')[1]?.textContent).toContain("このタスクのみ：実行4回");
 });

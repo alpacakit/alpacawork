@@ -140,7 +140,8 @@
       "output": "出力",
       "scope": "終了した実行の合計です。",
       "total": "合計",
-      "unknown_other": "他 {{count}} 回の実行はトークン数未取得です。"
+      "unknown_other": "他 {{count}} 回の実行はトークン数未取得です。",
+      "unknownOnly_other": "トークン数未取得の実行が {{count}} 回あります。"
     },
     "turn": {
       "children": "依頼上限",
@@ -157,6 +158,7 @@
     "work": {
       "heading": "エージェント総稼働時間",
       "hours": "{{hours}}時間{{minutes}}分",
+      "includesRunning": "実行中の経過時間を含みます。",
       "minutes_other": "{{count}}分",
       "own": "このタスクのみ",
       "separator": "、",

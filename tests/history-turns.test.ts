@@ -1042,11 +1042,11 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const tokensA = { input: 100, output: 40, cacheRead: 200, cacheWrite: 60 };
   const tokensB = { input: 50, output: 10, cacheRead: 0, cacheWrite: 25 };
-  const r1 = run('R1', 'T2', 'owner', 'q1', 1, 6, { usage: { conversation: null, run: tokensA, includesEarlier: false } });
-  const r2 = run('R2', 'T2', 'worker', 'q2', 7, 10, { state: 'needs_review', ended_at: null });
+  const r1 = { ...run('R1', 'T2', 'owner', 'q1', 1, 6, { usage: { conversation: null, run: tokensA, includesEarlier: false } }), resultHead: 'Done with owner work.' };
+  const r2 = { ...run('R2', 'T2', 'worker', 'q2', 7, 10, { state: 'needs_review', ended_at: null }), resultHead: 'Worker review result.' };
   const r3 = run('R3', 'T2', 'owner', 'q3', 11, 12, { state: 'running', ended_at: null });
   const r4 = run('R4', 'T2', 'owner', 'q4', 12, 13, { state: 'queued', started_at: null, ended_at: null, pids: { manager: null, agent: null } });
-  const r5 = run('R5', 'T3', 'child', 'q5', 2, 5, { usage: { conversation: null, run: tokensB, includesEarlier: false } });
+  const r5 = { ...run('R5', 'T3', 'child', 'q5', 2, 5, { usage: { conversation: null, run: tokensB, includesEarlier: false } }), resultHead: 'Child finished.' };
   const r6 = run('R6', 'T3', 'child-worker', 'q6', 6, 9, { state: 'running', ended_at: null });
   const task = {
     ...bundle('T2', 'P1'),
@@ -1068,10 +1068,18 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
     ],
     runs: [r5, r6],
   };
-  const records = new FakeRecords([bundle('P1'), task, child]);
+  const bodyReads: string[][] = [];
+  class SpyRecords extends FakeRecords {
+    override requestBodies(ids: readonly string[]) {
+      bodyReads.push([...ids].sort());
+      return super.requestBodies(ids);
+    }
+  }
+  const records = new SpyRecords([bundle('P1'), task, child]);
   const cache = new RunTallyCache(root);
 
   const selfStats = taskRunStatsSchema.parse(await historyRunStats(records, 'T2', 'self', cache));
+  assert.deepEqual(bodyReads.at(-1), ['q2', 'q3'], 'skips owner runs with resultHead (q1) and non-contributing queued runs (q4)');
   const selfCanonical = sumUsage([r1, r2, r3, r4].map(runUsageSource), null);
   const selfStarts = runningSinceOf([r1, r2, r3, r4].map(r => runUsage(runUsageSource(r))));
   assert.equal(selfStats.runs, selfCanonical.runs);
@@ -1082,6 +1090,7 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
   assert.equal(selfStats.usesUnknown, 2, 'only non-live witnessed runs (R1, R2) count toward usesUnknown');
 
   const subtreeStats = taskRunStatsSchema.parse(await historyRunStats(records, 'T2', 'subtree', cache));
+  assert.deepEqual(bodyReads.at(-1), ['q2', 'q3', 'q6'], 'skips child owner run with resultHead (q5) as well');
   const allRuns = [r1, r2, r3, r4, r5, r6];
   const subtreeCanonical = sumUsage(allRuns.map(runUsageSource), null);
   const subtreeStarts = runningSinceOf(allRuns.map(r => runUsage(runUsageSource(r))));

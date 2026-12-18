@@ -182,6 +182,7 @@ export const taskRunStatsSchema = z.object({
   /** Non-live Runs whose use of skills and MCP is not recorded. */
   usesUnknown: count,
   /** Every Run counted, by who ran it: unlike a turn's lines, the figures of the subtree name a child's members apart. */
+  /** Ordered by descending token total (unrecorded last), then run count, then agent name. */
   models: z.array(z.object({
     role: z.enum(['owner', 'member', 'child', 'childMember']),
     agent: z.string(),

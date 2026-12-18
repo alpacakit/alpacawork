@@ -153,7 +153,10 @@
       "total": "Total",
       "unknown_one": "Mais {{count}} execução sem contagem.",
       "unknown_many": "Mais {{count}} execuções sem contagem.",
-      "unknown_other": "Mais {{count}} execuções sem contagem."
+      "unknown_other": "Mais {{count}} execuções sem contagem.",
+      "unknownOnly_one": "{{count}} execução sem contagem.",
+      "unknownOnly_many": "{{count}} execuções sem contagem.",
+      "unknownOnly_other": "{{count}} execuções sem contagem."
     },
     "turn": {
       "children": "Limite de solicitações",
@@ -170,6 +173,7 @@
     "work": {
       "heading": "Tempo total de trabalho dos agentes",
       "hours": "{{hours}}h {{minutes}}min",
+      "includesRunning": "Inclui as execuções ativas.",
       "minutes_one": "{{count}} min",
       "minutes_many": "{{count}} min",
       "minutes_other": "{{count}} min",

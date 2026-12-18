@@ -71,25 +71,38 @@ export async function historyRunStats(records: RecordsReader, task: string, scop
   const groups = new Map<string, Group>();
   const contributions: RunContribution[] = [];
   const tallyTarget: ReadRunRecord[] = [];
-  const bodies = records.requestBodies(family.flatMap(bundle => bundle.requests.map(request => request.id)));
+  type ActiveRun = {
+    run: ReadRunRecord;
+    usage: RunContribution;
+    head: string | null;
+    hasRequest: boolean;
+  };
+  const active: ActiveRun[] = [];
+  const needBodies = new Set<string>();
   for (const bundle of family) {
-    const requests = new Map(bundle.requests.map(request => [request.id, request]));
+    const requestIds = new Set(bundle.requests.map(request => request.id));
     for (const run of bundle.runs) {
       const usage = contributionOf(run);
       if (!usage) continue;
-      contributions.push(usage);
-      if (!usage.live) tallyTarget.push(run);
-      const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
-      const model = { role, agent: run.agent, ...launchModelAndEffort(run.launch) } as const;
-      const key = JSON.stringify(model);
-      const group: Group = groups.get(key) ?? { model, contributions: [], words: [] };
-      group.contributions.push(usage);
-      const head = resultHeadOf(run), request = requests.get(run.requestId);
-      const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
-        : request ? excerpt(requestHeading(bodies.get(request.id)!).words, historyRequestLength).words : '';
-      if (words) group.words.push({ text: words, at: run.ended_at ?? run.started_at ?? run.created_at });
-      groups.set(key, group);
+      const head = resultHeadOf(run);
+      const hasRequest = requestIds.has(run.requestId);
+      if (!(run.role === 'owner' && head !== null) && hasRequest) needBodies.add(run.requestId);
+      active.push({ run, usage, head, hasRequest });
     }
+  }
+  const bodies = needBodies.size > 0 ? records.requestBodies([...needBodies]) : new Map<string, string>();
+  for (const { run, usage, head, hasRequest } of active) {
+    contributions.push(usage);
+    if (!usage.live) tallyTarget.push(run);
+    const role = run.task === task ? run.role === 'owner' ? 'owner' : 'member' : run.role === 'owner' ? 'child' : 'childMember';
+    const model = { role, agent: run.agent, ...launchModelAndEffort(run.launch) } as const;
+    const key = JSON.stringify(model);
+    const group: Group = groups.get(key) ?? { model, contributions: [], words: [] };
+    group.contributions.push(usage);
+    const words = run.role === 'owner' && head !== null ? reportWords(head, head.length === RESULT_HEAD_LENGTH).words
+      : hasRequest ? excerpt(requestHeading(bodies.get(run.requestId)!).words, historyRequestLength).words : '';
+    if (words) group.words.push({ text: words, at: run.ended_at ?? run.started_at ?? run.created_at });
+    groups.set(key, group);
   }
   const uses = await cache.read(tallyTarget, records);
   const skills = new Map<string, number>(), mcp = new Map<string, number>();

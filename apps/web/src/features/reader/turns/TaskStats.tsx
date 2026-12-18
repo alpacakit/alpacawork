@@ -1,25 +1,22 @@
 import { memo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
 import { liveWorkTimeMs, totalTokenCounters as sum, type TaskRunStats } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Rising } from "@/components/ui/rising";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useWorkspaceInfo } from "@/data/queries";
 import { workTimeWords } from "@/domain/work-time-words";
 import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useFadeIn } from "@/lib/motion";
 import { useNow } from "@/state/clock";
-import { turnResources, useKeptUp } from "@/data/turns";
 import { agentModelName } from "@/domain/agent-label";
 import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
 import { Seg } from "@/components/ui/tabs";
 import { Icon } from "@/components/ui/icon";
-import { useTaskMarks } from "./task-facts";
+import { useTaskRunStats } from "./task-facts";
 import { UseMark } from "@/components/ui/use-mark";
 import { useTurnWords } from "./turn-words";
 
@@ -32,14 +29,9 @@ const calls = (list: readonly { calls: number }[]) => list.reduce((total, each) 
  */
 export function TaskStats({ taskId }: { taskId: string }) {
   const { t } = useTurnWords();
-  const root = useWorkspaceInfo(info => info.root);
-  const { self, subtree } = useTaskMarks(taskId);
   const [below, setBelow] = useState(false);
-  const ready = self !== undefined, opened = below && subtree !== undefined;
-  const own = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: ready });
-  const all = useQuery({ ...turnResources.stats(root, taskId, "subtree", subtree ?? ""), enabled: opened });
-  useKeptUp(own, own.data?.of, self, ready);
-  useKeptUp(all, all.data?.of, subtree, opened);
+  const { query: own, ready } = useTaskRunStats(taskId, "self");
+  const { query: all } = useTaskRunStats(taskId, "subtree", below);
   const offline = useOfflineShown(), box = useRef<HTMLDivElement>(null);
   useFadeIn(box, !own.data);
   // Asked again it stays, its press turning: what is under it does not move.
@@ -81,7 +73,7 @@ function TickingWorkTime({ ms, runningSince }: { ms: number; runningSince: reado
 const Figures = memo(function Figures({ stats }: { stats: TaskRunStats }) {
   const { t } = useTurnWords();
   const { t: tu } = useTranslation("ui");
-  const models = [...stats.models].sort((a, b) => (b.tokens ?? -1) - (a.tokens ?? -1) || b.runs - a.runs || a.agent.localeCompare(b.agent));
+  const { models } = stats;
   const most = Math.max(1, ...models.map(model => model.tokens ?? 0));
   const live = stats.runningSince.length;
   const notes = [stats.tokensUnknown > 0 && t("turns.stats.tokensUnknown", { count: stats.tokensUnknown }), stats.usesUnknown > 0 && t("turns.stats.usesUnknown", { count: stats.usesUnknown })].filter(note => note !== false);
@@ -112,9 +104,8 @@ function Said({ of }: { of: "time" | "tokens" }) {
   return <span className="sr-only">{t(`turns.columns.${of}`)} </span>;
 }
 const HEADING = "m-0 min-w-0 text-sm font-semibold text-ink";
-const SHARE_FILL = "color-mix(in oklab, var(--inbox-accent, var(--option-param)) 72%, var(--inbox-sheet, var(--bg)))";
 /** A share of the most, as the bars beside names say it. */
-const Share = ({ of, most, className = "h-1" }: { of: number; most: number; className?: string }) => <span aria-hidden className={`block overflow-hidden rounded-full bg-rule ${className}`}><i className="block h-full rounded-full" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%`, background: SHARE_FILL }} /></span>;
+const Share = ({ of, most, className = "h-1" }: { of: number; most: number; className?: string }) => <span aria-hidden className={`block overflow-hidden rounded-full bg-rule ${className}`}><i className="block h-full rounded-full" style={{ width: `${of ? Math.max(1, of / most * 100) : 0}%`, background: "var(--stats-share)" }} /></span>;
 
 function roleLabel(role: TaskRunStats["models"][number]["role"], t: ReturnType<typeof useTurnWords>["t"]): string {
   if (role === "owner") return t("reportFeed.row.party.self");
@@ -141,16 +132,20 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
 }
 
 /** What the tokens are, from the dearest kind to the least, deeper as it is dearer. */
-const PARTS = [["output", 100], ["input", 74], ["cacheWrite", 50], ["cacheRead", 28]] as const;
-const partColor = (depth: number) => `color-mix(in oklab, var(--inbox-accent, var(--option-param)) ${depth}%, var(--inbox-sheet, var(--bg)))`;
+const PARTS = [
+  ["output", "var(--stats-part-output)"],
+  ["input", "var(--stats-part-input)"],
+  ["cacheWrite", "var(--stats-part-cache-write)"],
+  ["cacheRead", "var(--stats-part-cache-read)"],
+] as const;
 function TokenParts({ tokens }: { tokens: TaskRunStats["tokens"] }) {
   const { t } = useTurnWords();
   if (!tokens) return null;
   const total = sum(tokens);
   if (!total) return null;
   return <section data-stats-token-parts className="mt-5 rounded-lg border border-rule bg-well px-3.5 py-3"><h3 className={`${HEADING} mb-2`}>{t("turns.stats.parts")}</h3>
-    <div aria-hidden className="mb-2.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-rule">{PARTS.map(([kind, depth]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: partColor(depth) }} />)}</div>
-    <dl className="m-0 flex flex-col gap-1 text-sm">{PARTS.map(([kind, depth]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: partColor(depth) }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
+    <div aria-hidden className="mb-2.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-rule">{PARTS.map(([kind, color]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: color }} />)}</div>
+    <dl className="m-0 flex flex-col gap-1 text-sm">{PARTS.map(([kind, color]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: color }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
       <dd className="m-0 grid grid-cols-[4.25rem_3rem] text-right tabular-nums"><span className="text-ink"><Tokens value={tokens[kind]} /></span><span className="text-muted">{percentOf(tokens[kind], total)}</span></dd></div>)}</dl></section>;
 }
 const percentOf = (part: number, total: number) => { const percent = part / total * 100; return part > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`; };

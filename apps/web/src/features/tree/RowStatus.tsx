@@ -118,6 +118,7 @@ function WorkTime({ task }: { task: Task }) {
     body={<>
       <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">{parts.map(part => <div key={part.key} data-work-time={part.key} className="contents">
         <dt className="text-muted">{part.label}</dt><dd className="m-0 text-right font-medium tabular-nums">{part.value}</dd></div>)}</dl>
+      <p data-work-time-note className="m-0 mt-2 text-xs text-muted">{t("status.work.includesRunning")}</p>
       <TokenLines task={task} />
     </>}
     className={still ? "text-muted" : "text-working"} />;
@@ -126,6 +127,7 @@ function WorkTime({ task }: { task: Task }) {
 /** Recorded tokens from finished Runs on this task and its descendants. */
 function TokenLines({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
+  const { t: tu } = useTranslation("ui");
   const { tokens, unknown } = subtreeTokens(task.usage, task.usageBelow);
   if (!tokens && unknown === 0) return null;
   const rows = (keys: readonly (keyof NonNullable<typeof tokens>)[], quiet = false) =>
@@ -135,7 +137,7 @@ function TokenLines({ task }: { task: Task }) {
         <dd className={cn("m-0 text-right tabular-nums", !quiet && "font-medium")}>{tokenText(tokens[key])}</dd></div>)}</dl>;
   return <section data-work-tokens className="mt-3 border-t border-line pt-2">
     <p className="m-0 text-xs font-medium text-muted">{t("status.tokens.heading")}</p>
-    {tokens && <>
+    {tokens ? <>
       <dl className="m-0 mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">
         <div data-work-token="total" className="contents">
           <dt className="font-medium text-ink">{t("status.tokens.total")}</dt>
@@ -150,9 +152,17 @@ function TokenLines({ task }: { task: Task }) {
       </dl>
       <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.cache")}</p>
       {rows(["cacheWrite", "cacheRead"], true)}
+      <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.scope")}</p>
+      {unknown > 0 && <p className="m-0 text-xs text-muted">{t("status.tokens.unknown", { count: unknown })}</p>}
+    </> : <>
+      <dl className="m-0 mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">
+        <div data-work-token="total" className="contents">
+          <dt className="font-medium text-ink">{t("status.tokens.total")}</dt>
+          <dd className="m-0 text-right text-muted">{tu("inbox.widgets.noRecord")}</dd>
+        </div>
+      </dl>
+      <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.unknownOnly", { count: unknown })}</p>
     </>}
-    <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.scope")}</p>
-    {unknown > 0 && <p className="m-0 text-xs text-muted">{t("status.tokens.unknown", { count: unknown })}</p>}
   </section>;
 }
 
