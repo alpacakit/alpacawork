@@ -176,7 +176,7 @@ test('compact search closes with Escape or its button after entering a query', a
   expect(document.documentElement.dataset.input).toBe('keyboard');
   expect(document.querySelector('[data-result-list]')).toBeNull();
   fireEvent.click(toggle); fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
-  fireEvent.click(document.querySelector("[data-inbox-search] > button")!);
+  fireEvent.click(document.querySelector("[data-inbox-search] [data-inbox-icon-button]")!);
   expect(document.querySelector("[data-inbox-search]")).toBeNull();
 });
 
@@ -189,6 +189,56 @@ test('Escape cancels a delayed search', async () => {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
   expect(document.querySelector('[data-result-list]')).toBeNull();
   expect(document.querySelector('[data-inbox-search]')).toBeNull();
+});
+
+test('moving focus from empty search to history back keeps the search header mounted so Back can click', () => {
+  const nav = { canGoBack: true, canGoForward: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
+  const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  try {
+    mountSearch();
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    const search = visibleSearch();
+    const back = document.querySelector<HTMLButtonElement>('[data-inbox-search] [data-history-back]')!;
+    expect(back).toBeTruthy();
+    fireEvent.blur(search, { relatedTarget: back });
+    expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
+    fireEvent.click(back);
+    expect(backSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    delete (window as unknown as { navigation?: unknown }).navigation;
+  }
+});
+
+test('opening the limits popover from an empty search header keeps search and the popover open', async () => {
+  const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
+  queryClient.setQueryData(resources.agentLimits(value.root).queryKey, {
+    agents: [{
+      adapter: 'claude',
+      state: 'ok',
+      account: null,
+      observedAt: new Date().toISOString(),
+      failedAt: null,
+      windows: [{ kind: 'weekly', minutes: 10_080, model: null, usedPercent: 42, resetsAt: null }],
+    }],
+    stack: [{ adapter: 'claude', model: null }],
+  });
+  useViewStore.setState({ query: '', navigationReady: true });
+  useDialogStore.setState({ dialog: null });
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
+    const visible = this.matches('[data-search-toggle]') || this.matches('[data-search-input]');
+    return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
+  });
+  render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn ready coordinatorReady={false} /></TestWorkspace>);
+  fireEvent.keyDown(document, { key: 'k', metaKey: true });
+  const trigger = document.querySelector<HTMLButtonElement>('[data-inbox-search] [data-limits-trigger]')!;
+  expect(trigger).toBeTruthy();
+  fireEvent.click(trigger);
+  await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
+  // Simulate focus moving into the portaled limits popover outside the search header.
+  fireEvent.blur(trigger, { relatedTarget: document.body });
+  expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
 });
 
 test('search shortcut retains an existing query and results', async () => {

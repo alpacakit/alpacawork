@@ -16,14 +16,16 @@ import { useViewStore } from "@/state/view-store";
 import { moveMenuFocus } from "./menu-move";
 import { PresenceGlyph, PresencePopup, usePresenceWords } from "./PresenceMenu";
 import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
-import { ProjectChoices } from "./ProjectMenu";
+import { ProjectChoices, ProjectHeadingContent, useProjectHeading } from "./ProjectMenu";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
-export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
+export function BarMenu({ open, onOpenChange, present, ready = true }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void>; ready?: boolean }) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation(["chrome", "automations"]);
+  const { name, elsewhere, headMark, elsewhereLabel } = useProjectHeading();
   const automations = useViewStore(state => !!state.automations);
   const searchLabel = automations ? t("automations:search.label") : t("toolbar.searchLabel");
   const gearLabel = useGearLabel();
@@ -46,12 +48,19 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {end}
     </button>;
+  const menuLabel = name ? `${t("appBar.menu")}: ${name}` : t("appBar.menu");
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={t("appBar.menu")} title={t("appBar.menu")} className="flex-none narrow:-ms-2 narrow:w-9" onClick={() => onOpenChange(!open)}>
-      {/* A new version is told by ☰'s corner while the gear is in the menu. */}
-      <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
-    </Button>
+    <h1 className="min-w-0 flex-1" title={name ?? undefined}>
+      <Button ref={trigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={menuLabel} aria-description={elsewhereLabel} title={name ?? t("appBar.menu")}
+        className="w-auto max-w-full min-w-0 justify-start gap-2.5 px-2 text-left narrow:w-auto" onClick={() => onOpenChange(!open)}>
+        {/* A new version is told by ☰'s corner while the gear is in the menu. */}
+        <span className="relative inline-flex flex-none text-muted"><Icon name="menu" /><UpdateMark /></span>
+        {ready
+          ? <ProjectHeadingContent name={name} headMark={headMark} elsewhere={elsewhere} />
+          : <RegionSkeleton shape="title" className="min-w-0 flex-1" />}
+      </Button>
+    </h1>
     {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
     {open && <Drawer open onOpenChange={onOpenChange}>
       <DrawerContent data-bar-menu>

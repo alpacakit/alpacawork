@@ -18,9 +18,9 @@ const ROUND = { box: 24, r: 11, width: 2, gap: 4.5 };
  * figure is unknown; drawn in four arcs (not a spinner's ticks) when there is no limit to measure against (an agent that
  * names no window). `round`: what it is drawn round (the mark of the AI whose usage it is).
  */
-export function UsageRing({ percent, tone, open = false, round, className }: { percent: number; tone: LimitTone; open?: boolean; round?: ReactNode; className?: string }) {
+export function UsageRing({ percent, tone, open = false, round, faded = false, className }: { percent: number; tone: LimitTone; open?: boolean; round?: ReactNode; faded?: boolean; className?: string }) {
   const { box, r, width, gap } = round ? ROUND : ALONE, at = box / 2, length = 2 * Math.PI * r;
-  const ring = <svg aria-hidden viewBox={`0 0 ${box} ${box}`} className={round ? "absolute inset-0 -rotate-90" : cn("size-4 flex-none -rotate-90", className)}>
+  const ring = <svg aria-hidden viewBox={`0 0 ${box} ${box}`} className={cn(round ? "absolute inset-0 -rotate-90" : cn("size-4 flex-none -rotate-90", className), faded && "opacity-50")}>
     <circle cx={at} cy={at} r={r} fill="none" strokeWidth={width} className="stroke-line" strokeDasharray={open ? `${length / 4 - gap} ${gap}` : undefined} />
     {percent > 0 && <circle cx={at} cy={at} r={r} fill="none" strokeWidth={width} strokeLinecap="round" className={TONE_STROKE[tone]}
       strokeDasharray={`${length * Math.min(100, percent) / 100} ${length}`} />}

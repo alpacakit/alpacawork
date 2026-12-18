@@ -72,19 +72,16 @@ test("limits show the full account and update time, without the stack's model, o
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {
+  test("the phone drawer opens from the combined menu header and search takes focus on tap", async ({ page, runtime }) => {
     const presence = page.waitForResponse(response =>
       new URL(response.url()).pathname === "/api/presence" && response.request().method() === "POST" && response.ok());
     await page.goto(runtime.origin);
     const drawer = page.locator("[data-bar-menu]");
-    await page.locator("[data-project-trigger]").tap();
+    const menuTrigger = page.locator("[data-bar-menu-trigger]");
+    await menuTrigger.tap();
     await presence;
     await expect(drawer).toBeVisible();
     await expect(drawer.locator("[data-face]")).toHaveCount(3);
-    await page.keyboard.press("Escape");
-    await expect(drawer).toHaveCount(0);
-    await page.locator("[data-bar-menu-trigger]").tap();
-    await expect(drawer).toBeVisible();
     const search = page.locator("input[data-search-input]");
     await drawer.locator("[data-bar-menu-search]").tap();
     await expect(drawer).toHaveCount(0);
@@ -94,7 +91,7 @@ test.describe("phone", () => {
     await page.getByRole("search").getByRole("button").tap();
     await expect(search).toHaveCount(0);
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
-    await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
+    await expect(menuTrigger).toBeFocused();
   });
 
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {

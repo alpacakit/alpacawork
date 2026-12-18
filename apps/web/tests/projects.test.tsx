@@ -184,8 +184,9 @@ test("⌘ and a number narrow to that project; ⌘0 shows every project again", 
   await waitFor(() => expect(rowIds()).toHaveLength(4));
 });
 
+const projectTrigger = () => document.querySelector("[data-project-trigger], [data-bar-menu-trigger]")!;
 const choose = async (id: string) => {
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  fireEvent.click(projectTrigger());
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!));
 };
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
@@ -201,7 +202,7 @@ test("while one project is in view, Waiting for you outside its tree is a dot on
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("alpacawork");
     // Mobile rewrite's tree waits: the dot says only that something waits, for the reader to find in the menu.
     expect(dot()).not.toBeNull();
-    expect(document.querySelector("[data-project-trigger]")!.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
+    expect(projectTrigger().getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
     await choose("all");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.all")));
     expect(dot()).toBeNull();

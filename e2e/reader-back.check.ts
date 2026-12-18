@@ -52,17 +52,16 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     const direct = await page.context().newPage();
     await direct.goto(runtime.origin + "/?agent=1&task=T112");
     await expect(direct.locator("[data-reader-head-row] [data-reader-task-id]")).toHaveText("T112");
-    await expect(back(direct)).toBeDisabled();
-    await expect(forward(direct)).toBeDisabled();
+    await expect(direct.locator("[data-history-buttons]")).toHaveCount(0);
     await direct.close();
 
     await open(page, runtime, "?agent=1");
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
-    await expect(back(page)).toBeDisabled();
-    const position = await back(page).boundingBox();
+    await expect(page.locator("[data-history-buttons]")).toHaveCount(0);
     const inbox = await screen(page);
     await page.locator("[data-inbox-open-other]").click();
     await expect(page.locator('[data-inbox-task-list="other"]')).toBeVisible();
+    const position = await back(page).boundingBox();
     await sameStep(page, inbox);
     await back(page).click();
     await expect.poll(() => screen(page)).toEqual(inbox);
