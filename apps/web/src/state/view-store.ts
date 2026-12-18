@@ -279,8 +279,8 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
 /** The one rule for the summary over a move of the reader: kept unless the move names History or one of its rows. */
-const keptSummary = (reader: ViewState["reader"], move: { event: string | null; history?: boolean }) =>
-  reader.open && reader.summary && !move.event && !move.history;
+export const keptSummary = (summary: boolean | undefined, move: { event: string | null; history?: boolean }) =>
+  !!summary && !move.event && !move.history;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
@@ -337,7 +337,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,

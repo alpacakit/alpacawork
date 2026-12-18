@@ -58,8 +58,8 @@ export function useHistoryReach() {
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
   change: (run: () => void, write?: Write) => void;
-  /** Shows the URL where the browser is, with the place it left when the page itself moved it. */
-  show: (from?: URL) => void;
+  /** Shows the browser's URL, with the source when the person moved Back or Forward. */
+  show: (source?: "history") => void;
   /**
    * What the reader shows (its task, or the address it waits for): until the browser's move there is shown (its
    * popstate), still what it stood on.
@@ -81,7 +81,7 @@ export const showScreen = () => screen?.show();
 /** How an intent's change is written: a step of its own, or over the current step. */
 export type Write = "step" | "over";
 type Intent = { run: () => void; on?: string | null; write?: Write };
-type Move = { target: string; source: string | null; from: URL; landed?: () => void; failed?: () => void };
+type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
 let move: Move | null = null;
 const waiting: Intent[] = [];
@@ -185,7 +185,7 @@ export function goForward() { history.forward(); }
 export function traverse(key: string, landed?: () => void, failed?: () => void) {
   const navigation = navigationApi();
   if (move || !navigation?.entries().some((entry) => entry.key === key)) { failed?.(); return; }
-  const current: Move = move = { target: key, source: currentStepKey(), from: new URL(location.href), landed, failed };
+  const current: Move = move = { target: key, source: currentStepKey(), landed, failed };
   listen();
   navigation.traverseTo(key).finished.catch(() => {
     // Given up. Moved on meanwhile, the popstate says where to (a person's own move); still here, `failed` applies.
@@ -198,7 +198,7 @@ export function traverse(key: string, landed?: () => void, failed?: () => void) 
 
 function arrive(done: Move, pageMoved: boolean) {
   move = null;
-  if (pageMoved) screen?.show(done.from);
+  if (pageMoved) screen?.show();
   // The move's own outcome first (a URL opened straight on the surface written without it), then the intents given
   // meanwhile, in turn.
   if (done.landed) apply({ run: done.landed });
@@ -228,7 +228,7 @@ function listen() {
     move = null;
     waiting.length = 0;
     if (local) return;
-    screen?.show();
+    screen?.show("history");
     for (const listener of [...personMoves]) listener();
   });
 }

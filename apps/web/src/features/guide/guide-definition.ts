@@ -50,8 +50,6 @@ export const PARTS = {
   taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
   /** A phone's Task sheet's grip: the short bar at its top. */
   grip: '[data-guide-part="grip"]',
-  /** A phone's button that closes the Task's sheet, over the end of that row. */
-  sheetClose: "[data-reader-sheet-close]",
 } as const;
 export type GuidePart = keyof typeof PARTS;
 /** What a row awaiting the person awaits (its `data-row-turn`): an answer to a question, or anything else (a report). */
@@ -244,7 +242,7 @@ export const GUIDE: readonly GuideEntry[] = [
   { id: "phone-grip", phase: "phone", part: "grip", side: "top", next: true, show: "sheet",
     when: f => f.open === "question" || f.open === "result",
     say: t => t("tree:guide.say.phoneGrip") },
-  { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "sheetClose", "asked"], side: "top", align: "end", next: true,
+  { id: "phone-swipe", phase: "phone", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true,
     show: "swipe", when: f => f.open === "question" || f.open === "result",
     say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
   { id: "phone-notify", phase: "phone", part: "settingsOverList", side: "bottom", align: "end", next: true, reads: ["push"],

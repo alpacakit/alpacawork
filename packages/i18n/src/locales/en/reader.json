@@ -931,6 +931,7 @@
     "you": "you"
   },
   "viewer": {
+    "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",

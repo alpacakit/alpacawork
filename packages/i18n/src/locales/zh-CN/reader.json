@@ -879,6 +879,7 @@
     "you": "你"
   },
   "viewer": {
+    "collapsePanel": "折叠面板",
     "binary": "不是文本文件，无法打开",
     "cannotOpen": "此文件无法打开",
     "close": "关闭（Esc）",

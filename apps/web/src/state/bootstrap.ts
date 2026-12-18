@@ -1,10 +1,9 @@
-import { captureDesk, changeDesk, showDesk } from "@/features/inbox/desk-tabs";
+import { captureDesk, changeDesk, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
 import { placeFor } from "@/features/inbox/desk-layout";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { isFinished } from "@alpacawork/contract/branch";
 import { taskIdSchema } from "@alpacawork/contract";
 import { viewerTarget } from "@/domain/viewer-target";
 import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
@@ -13,9 +12,9 @@ import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
 import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
-import { taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
+import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { fileOpeningInReader, isNarrow, openingPane, readerOn, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, readerShows, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -24,6 +23,8 @@ import { useHistoryEvent } from "./history-event";
 import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
+
+const TASK_LIST_KEY = "tasks";
 
 /** The same screen showing another URL of it (a link pressed), for the intent applying it to write as its step. */
 let showAt: ((url: URL, whole?: boolean) => void) | null = null;
@@ -146,12 +147,12 @@ function fitProject(before: { project: string | null; selected: string | null },
     useViewStore.setState({ project: null });
 }
 
-function listForOpenedTask(task: string | null, home: WorkspaceInfo["home"], index: TaskIndex) {
-  if (!task) return;
-  const row = home.find(row => row.taskId === task);
-  if (row) return row.section === "review" || row.section === "error" || row.section === "doing" ? "inbox" : "other";
-  const item = index.byId.get(task);
-  if (item && isFinished(item.state)) return "other";
+function listForOpenedTask(id: string | null, home: WorkspaceInfo["home"], index: TaskIndex, root: string) {
+  if (!id) return;
+  const row = home.find(row => row.taskId === id);
+  const task = readerTask(queryClient, root, id) ?? index.byId.get(id);
+  const section = homeTaskSection(row?.section, task?.state);
+  if (section) return section === "review" || section === "doing" ? "inbox" : "other";
 }
 
 /**
@@ -203,9 +204,9 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
   const path = validPath(pane === "files" ? filesPlace(folder, opened, detail) : folder, shown, pane, detail);
   const summary = !!shown && (urlValue("summary", url) === "1"
-    || !!from?.summary && !target.event && (target.pane !== "task" || !!view));
+    || keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view }));
   return { project, task, taskAddress, pane, path, summary,
-    list: url.searchParams.getAll("list").includes("other") ? "other" : "inbox",
+    list: urlValue(TASK_LIST_KEY, url) === "other" ? "other" : "inbox",
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
@@ -230,7 +231,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -238,13 +239,12 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.summary) setUrlValue("summary", "1", url);
   if (task && navigation.path) setUrlValue("path", navigation.path, url);
   if (navigation.query) setUrlValue("q", navigation.query, url);
+  if (navigation.list === "other") setUrlValue(TASK_LIST_KEY, "other", url);
   if (task && navigation.image) setUrlValue("image", navigation.image, url);
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
   for (const [key, value] of [...automationsValues(navigation.automations), ...analysisValues(navigation.analysis),
     ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
-  // Analysis also names its drill-down with this key. Its value comes first.
-  if (navigation.list === "other") url.searchParams.append("list", "other");
   return url;
 }
 
@@ -301,8 +301,8 @@ export function useUrlBootstrap() {
       }
       const navigation = readNavigation(url, index, root, projects, missing, fresh
         ? { turnSequence: false, from: screenNavigation() } : undefined);
-      if (!fresh && !currentEntry() && !url.searchParams.has("list") && !navigation.analysis && !navigation.automations) {
-        navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index) ?? navigation.list;
+      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations) {
+        navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index, root) ?? navigation.list;
       }
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
       const search = useViewStore.getState();
@@ -326,12 +326,14 @@ export function useUrlBootstrap() {
       rememberNavigation(root, canonical, !!navigation.taskAddress);
     };
     /** Where the browser is, shown: Back, Forward, the page's own move there, a link to a state of the screen. */
-    const show = () => {
+    const show = (source?: "history") => {
+      const before = source === "history" ? captureDesk(screenNavigation()) : undefined;
       resume?.cancel();
       // A browser history step is a new navigation. A search edit made while
       // the previous entry was unresolved belongs to that entry alone.
       useViewStore.setState({ queryEditedBeforeNavigation: false, searchOpen: false });
       applyUrl();
+      if (source === "history") flashDeskChange(before, captureDesk(screenNavigation()));
     };
     /**
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
@@ -356,8 +358,8 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !base?.searchParams.has("list")) {
-        after.list = listForOpenedTask(after.task, store.getState().info.home, index) ?? after.list;
+      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !base?.searchParams.has(TASK_LIST_KEY)) {
+        after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
       changeDesk(beforeScreen, after, base !== null);

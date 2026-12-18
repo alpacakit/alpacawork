@@ -984,6 +984,7 @@
     "you": "ti"
   },
   "viewer": {
+    "collapsePanel": "Contraer panel",
     "binary": "No es un archivo de texto, así que no se puede abrir",
     "cannotOpen": "Este archivo no se puede abrir",
     "close": "Cerrar (Esc)",

@@ -40,7 +40,7 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 @property --coordinator-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }
-:root { --foot-gap: 0.5rem; --sheet-close-room: 3.25rem; }
+:root { --foot-gap: 0.5rem; }
 /* Minimum headroom kept above the composer for the conversation or folded row (registered as a length so viewport placement reads it in px). */
 @property --coordinator-head-room { syntax: "<length>"; inherits: true; initial-value: 96px; }
 :root { --coordinator-head-room: max(96px, 5.5rem); }
@@ -60,11 +60,6 @@ html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-grou
 [data-analysis-layer] {
   margin-bottom: calc(var(--coordinator-dock) + var(--foot-gap));
   padding-bottom: 1.5rem;
-}
-/* A phone's task sheet closes from over the input's row (TaskActions SheetClose): its end comes clear of that too. */
-html[data-page-reader-sheet-close] [data-reader-mode="sheet"] :is([data-reader-content], [data-check-catalog-scroll]) {
-  padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
-  scroll-padding-bottom: calc(var(--coordinator-dock) + var(--foot-gap) + var(--sheet-close-room));
 }
 /* The workbench and its scroll containers consume these reservations. Stop their changing inherited values
    at content boundaries so resizing the window or moving the coordinator does not restyle every report and task row,

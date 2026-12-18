@@ -109,9 +109,9 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       <header data-viewer-dock-grip inert={catalogOpen || undefined}>
         <span aria-hidden="true" />
         <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
-        <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.close")}
-          title={t("reader:viewer.close")} onClick={closePhonePanel}>
-          <Icon name="close" />
+        <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.collapsePanel")}
+          title={t("reader:viewer.collapsePanel")} onClick={closePhonePanel}>
+          <Icon name="down" />
         </Button>
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}

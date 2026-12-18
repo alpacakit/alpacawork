@@ -64,14 +64,15 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     saved.node = node;
   }, []);
   const depth = analysisSurfaces(place).length;
+  const closeTopLayer = useCallback(() => closeAnalysisLayer(depth - 1), [depth]);
   const content = useLazyModule(layersModule);
   const reading = useViewStore(state => readerShows(state) !== null);
   useEffect(() => {
     if (!depth || reading) return;
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeAnalysisLayer(depth - 1); } };
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeTopLayer(); } };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
-  }, [depth, reading]);
+  }, [depth, reading, closeTopLayer]);
   // A layer that opens takes the focus on its first control; back from a task to its list, the reader gives the focus
   // back to the row that opened it (its returnTo), as every window gives the focus back to what opened it.
   const rendered = depth > 0 && (!embedded || !!windowHost);
@@ -97,7 +98,7 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
       <div className={cn("flex min-h-12 items-center gap-2 pt-3.5 pe-3 pb-1.5 ps-6", narrow && "pt-4.5 pe-2 ps-4")}>
         <span className="me-auto" />
         <Button variant="ghost" size="icon" aria-label={t("list.close")} title={t("list.close")} data-layer-focus
-          onClick={closeLayers}><Icon name="close" /></Button>
+          onClick={closeTopLayer}><Icon name="close" /></Button>
       </div>
       {/* The card keeps the scrollbar's room from the start, so the picture standing in place while its controls load
           keeps its width when they arrive taller than the window and bring the bar. */}

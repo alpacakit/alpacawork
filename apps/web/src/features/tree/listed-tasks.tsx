@@ -1,7 +1,6 @@
 import { useHomeAttention } from "@/features/automations/AttentionRows";
 import { latestFirst } from "./waiting";
 import { homeRowAt } from "@alpacawork/contract";
-import { isFinished } from "@alpacawork/contract/branch";
 import { useTitleKeys } from "@/features/forms/title-keys";
 import { turnKind } from "@/features/guide/guide-definition";
 import { countPageOpened } from "@/features/telemetry/count";
@@ -19,7 +18,7 @@ import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
-import { pathTo, type TaskIndex } from "@/domain/tasks";
+import { homeTaskSection, pathTo, type TaskIndex } from "@/domain/tasks";
 import { SECTION_MARK } from "./SectionHead";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -30,9 +29,6 @@ export type HomeRow = WorkspaceInfo["home"][number];
 export type Listed = { task: Task; row: HomeRow | null; dated?: boolean };
 
 const waitingAt = ({ task, row }: Listed) => homeRowAt(row?.section ?? "review", task.ball, task.movedAt);
-
-type TaskSection = Exclude<HomeSection, "error">;
-const displaySection = (section: HomeSection): TaskSection => section === "error" ? "review" : section;
 
 export function useWaitingCount() {
   const { counts } = useHomeList();
@@ -51,9 +47,8 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     if (!id) return;
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
-    if (!row) return task && isFinished(task.state) ? "done" : undefined;
-    const section = displaySection(row.section);
-    return section === "review" && task && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : section;
+    const section = homeTaskSection(row?.section, task?.state);
+    return section === "review" && task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : section;
   });
 }
 

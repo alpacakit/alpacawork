@@ -423,10 +423,6 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card] {
 html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::after {
   display: none;
 }
-/* The task's floating close shares this space with the resource panel's close. */
-body:has([data-viewer-dock-sheet]) [data-reader-sheet-close] {
-  visibility: hidden;
-}
 [data-viewer-dock] [data-viewer-dock-sheet] {
   --inbox-here: var(--inbox-sheet);
   position: absolute;

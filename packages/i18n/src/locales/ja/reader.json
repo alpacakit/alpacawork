@@ -879,6 +879,7 @@
     "you": "あなた"
   },
   "viewer": {
+    "collapsePanel": "パネルを折りたたむ",
     "binary": "テキストファイルではないため表示できません",
     "cannotOpen": "このファイルは開けません",
     "close": "閉じる（Esc）",

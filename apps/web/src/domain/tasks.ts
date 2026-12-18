@@ -1,6 +1,7 @@
 import { currentTransition } from "@alpacawork/contract/control";
 import { byTaskNumber } from "@alpacawork/contract/moved";
-import { childWorkProgress, parseTaskId } from "@alpacawork/contract";
+import { isFinished } from "@alpacawork/contract/branch";
+import { childWorkProgress, parseTaskId, type HomeSection } from "@alpacawork/contract";
 import type { Task, TaskState } from "@/data/types";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 
@@ -19,6 +20,12 @@ export type TaskIndex = {
   waitersByTask: ReadonlyMap<string, Task[]>;
   childCounts?: ProjectedIndexDTO["counts"]["children"];
 };
+
+/** The section that shows a task, including finished tasks fetched outside the home rows. */
+export function homeTaskSection(section: HomeSection | undefined, state: TaskState | undefined): Exclude<HomeSection, "error"> | undefined {
+  if (section) return section === "error" ? "review" : section;
+  return state && isFinished(state) ? "done" : undefined;
+}
 
 export function indexTasks(tasks: Task[], childCounts?: TaskIndex["childCounts"]): TaskIndex {
   const byId = new Map<string, Task>();

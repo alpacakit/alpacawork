@@ -12,7 +12,7 @@ test("changing a list or selected tab takes a step; closing and arranging replac
   const to: DeskStep = { ...from, shown: { "right.top": "file:readme.md" } };
   expect(isStep(reader, reader, url, url, undefined, from, to)).toBe(true);
   expect(isStep(reader, reader, url, url, "over", from, to)).toBe(false);
-  expect(isStep(reader, { ...reader, list: "other" }, url, new URL(url + "&list=other"))).toBe(true);
+  expect(isStep(reader, { ...reader, list: "other" }, url, new URL(url + "&tasks=other"))).toBe(true);
   const phone = narrowScreen(true);
   try {
     const first = { ...reader, view: "T1/one.md" }, second = { ...reader, view: "T1/two.md" };
@@ -42,11 +42,17 @@ test("the other tasks list survives a URL round trip, including under an analysi
   const { info } = screenData(tree());
   const read = (url: URL): Navigation => readNavigation(url, { byId: new Map() } as Parameters<typeof readNavigation>[1],
     info.root, info.projects, new Set());
-  for (const search of ["?list=other", "?face=analysis&list=finished&list=other"]) {
-    const url = new URL(search, "https://example.test/");
-    const navigation = read(url);
-    expect(navigation.list).toBe("other");
-    expect(writeNavigation(new URL(url.origin), navigation).href).toBe(url.href);
-    expect(read(writeNavigation(new URL(url.origin), navigation))).toEqual(navigation);
+  const url = (search: string) => new URL(search, "https://example.test/");
+  const other = read(url("?tasks=other"));
+  expect(other.list).toBe("other");
+  expect(writeNavigation(url(""), other).search).toBe("?tasks=other");
+
+  const analysis = read(url("?tasks=other&face=analysis&list=finished"));
+  expect(analysis.list).toBe("other");
+  expect(analysis.analysis?.list?.set).toBe("finished");
+  expect(read(url("?list=finished&face=analysis&tasks=other"))).toEqual(analysis);
+  expect(read(writeNavigation(url(""), analysis))).toEqual(analysis);
+  for (const search of ["?list=other&face=analysis&list=finished", "?list=finished&face=analysis&list=other"]) {
+    expect(read(url(search)).analysis?.list?.set).toBe("finished");
   }
 });

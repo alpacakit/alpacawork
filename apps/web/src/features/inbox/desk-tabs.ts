@@ -3,9 +3,10 @@ import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
+import { reducedMotion } from "@/lib/motion";
 import { useDeviceValue } from "@/lib/device-storage";
 import { faceOf, isNarrow, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
 
@@ -51,7 +52,9 @@ export function activateDeskTab(task: string, tab: Entry) {
     selectDeskTab(task, tab);
     if (tab.ref.kind === "history" || tab.ref.kind === "overview") {
       const addressed = state.tasks[task]?.open.find((entry) => entry.id === urlTabId(task));
-      if (addressed ? addressed.at !== tab.at : tab.ref.kind === "overview") return;
+      const addressedElsewhere = addressed && addressed.at !== tab.at;
+      const unaddressedOverview = !addressed && tab.ref.kind === "overview";
+      if (addressedElsewhere || unaddressedOverview) return;
     }
     addressTab(task, tab);
   }, { bound: true });
@@ -182,6 +185,24 @@ export function captureDesk(navigation: Navigation): DeskStep | undefined {
   const task = deskTask(navigation);
   if (!task) return;
   return deskStepOf(deskLayout.get(), task, useDeskTabs.getState().tasks[task] ?? emptyTabs);
+}
+
+/** Draw attention to the panes whose displayed task or tab changed on a history move. */
+export function flashDeskChange(before: DeskStep | undefined, after: DeskStep | undefined) {
+  if (!after || reducedMotion()) return;
+  const changed = slots.filter(slot => after.shown[slot] &&
+    (before?.task !== after.task || before.shown[slot] !== after.shown[slot]));
+  if (!changed.length) return;
+  requestAnimationFrame(() => {
+    for (const slot of changed) {
+      const pane = document.querySelector<HTMLElement>(`[data-desk-slot="${slot}"]`);
+      if (!pane?.getClientRects().length || pane.closest("[inert]")) continue;
+      pane.animate([
+        { outline: "2px solid var(--working)", outlineOffset: "-2px" },
+        { outlineColor: "transparent", outlineOffset: "-2px" },
+      ], { duration: 550, easing: "ease-out" });
+    }
+  });
 }
 
 const addressedTab = ({ pane, view, path, event }: Navigation, task: string) =>

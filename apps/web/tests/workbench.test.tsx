@@ -162,7 +162,7 @@ test("the phone opens details over the list, lets the reader reach files and res
     await waitFor(() => expect(document.activeElement).toBe(file));
     // The panel's visible close button also returns focus to the file.
     fireEvent.click(file);
-    const closePanel = await screen.findByRole("button", { name: /^Close \(Esc\)$/ });
+    const closePanel = await screen.findByRole("button", { name: "Collapse panel" });
     closePanel.focus();
     fireEvent.click(closePanel);
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());
