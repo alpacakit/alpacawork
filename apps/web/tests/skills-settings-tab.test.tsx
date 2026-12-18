@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { activateLocale, i18n, startI18n } from "@alpacawork/i18n";
-import { SKILL_OFFERS, type SkillJob, type SkillName, type SkillsLatestResponse, type SkillsResponse } from "@alpacawork/contract";
+import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, type SkillJob, type SkillName, type SkillsLatestResponse, type SkillsResponse } from "@alpacawork/contract";
 import { queryClient } from "@/data/query-client";
 import { SkillsSettingsTab } from "@/features/panels/SkillsSettingsTab";
 import { notify } from "@/lib/notify";
@@ -33,7 +33,7 @@ function skillsPayload(
 }
 
 const latestPayload: SkillsLatestResponse = {
-  skills: SKILL_OFFERS.filter(offer => offer.from.kind === "repo").map(offer => ({
+  skills: REPOSITORY_SKILL_OFFERS.map(offer => ({
     name: offer.name,
     latestAt: NEW,
   })),
