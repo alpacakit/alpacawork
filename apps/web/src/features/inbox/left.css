@@ -339,6 +339,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* The task list moves its rows itself when they change (lib/motion.ts useListMotion): its scroller does not also keep a
    row in place by scrolling, which would move them all a second time. Other lists in the column keep the browser's. */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
+/* Use the pane's existing end inset for the native scrollbar. Keep room inside the scroll box too:
+   overlay scrollbars take no layout space and would otherwise cover the rows. */
+[data-inbox-pane]:has(:is([data-inbox-task-list], [data-inbox-list-skeleton])) {
+  margin-inline-end: calc(-1 * var(--inbox-col-pad));
+}
 /* Level 1. Between two sections, and before the list's last line: one step of space, and nothing drawn in it. Over
    the first section the list keeps as much as puts its heading's words as far under the bar as one heading's words
    stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
@@ -346,6 +351,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
    parts the list from the bar. One rule for a computer and a phone, whose step and bar differ. */
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
   padding-block-start: round(calc(var(--inbox-list-gap-section) + (var(--inbox-row-h) - var(--inbox-fs-ui)) / 2 - var(--inbox-list-bar-gap, 0px)), 1px);
+  padding-inline-end: var(--inbox-sp-3);
+  scrollbar-gutter: stable;
 }
 [data-inbox-section] + :is([data-inbox-section], [data-inbox-other-footer]) {
   margin-block-start: var(--inbox-list-gap-section);
