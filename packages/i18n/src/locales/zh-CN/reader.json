@@ -671,7 +671,11 @@
     "fill": "{{fill}} 令牌",
     "filter": {
       "all": "全部显示",
+      "byParticipant": "按{{name}}筛选",
       "clear": "恢复全部显示",
+      "clearParticipant": "取消按{{name}}筛选",
+      "count": "{{shown}}/{{total}}条",
+      "empty": "没有符合条件的记录",
       "jobs": "仅请求和结果",
       "label": "显示范围"
     },
