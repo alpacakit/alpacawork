@@ -105,7 +105,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Elección de modelo optimizada",
-        "what": "El trabajo que pasa por revisión puede probarse primero con un modelo más ligero o con menos esfuerzo. Cuando lo pides, también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez. Si la opción más ligera basta, la IA propone la regla que conviene cambiar en la política del proyecto."
+        "what": "Con tu aprobación, la IA prueba una regla de modelo de la política del proyecto un paso más ligera (un nivel menos de esfuerzo o el siguiente modelo más económico del mismo proveedor). Un revisor comprueba las tres tareas siguientes que usen esa regla: si el ajuste más ligero no provoca correcciones importantes, se mantiene; en caso contrario, vuelve al valor original. Cuando lo pides, la IA también revisa turnos pasados en busca de trabajo con un ajuste inadecuado, repite algunos en una copia aislada para comprobarlo y guarda lo encontrado en el proyecto para la próxima vez."
       },
       "askmeclearly": {
         "title": "Preguntas e informes más breves y fáciles de leer",

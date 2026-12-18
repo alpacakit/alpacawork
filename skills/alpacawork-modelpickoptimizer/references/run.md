@@ -1,14 +1,14 @@
 # Optimization run
 
-A run the user starts: survey past turns, state hypotheses, replay only the turns they need, report, and propose rules as the skill's section 4 says. Its trials are replays only; work in progress is placed as sections 1 and 2 of the skill say.
+Run this procedure when the user asks to optimize from past work. Survey past turns, state hypotheses, replay only the cases needed and report. Use [the marked rule procedure](marked-rule.md) for trials on new work.
 
 ## Survey: where the effect is
 
 Read the records first; trials are paid for after. If the records alone settle a question, do not replay.
 
 - **Start from the ledger.** Each project keeps what runs found at `addons/alpacawork-modelpickoptimizer/ledger.md` in its folder (`task file get --task <project ID> --path … --output <file>`). Read it first: the period already surveyed, and each hypothesis with its state (open, dropped, tried, adopted, taken back), the reason in one line and the task holding the grounds. Pick up open hypotheses first, then survey only the time after the period. With no ledger, this is the first run: survey the last 28 days. Do not raise a dropped hypothesis again unless what dropped it has changed (the models offered, the policy line, the volume of the kind); say which.
-- **Then review marked rules** as [Review the recorded work](marked-rule.md#review-the-recorded-work) says, for every rule under observation.
-- **Current setting: the project policy.** The model and effort the rules give today for that kind of work, not what the old Run happened to use. Where no rule fits the kind, it is what most Runs of the kind used, and a pass proposes a new rule. The rules are also where an already adopted trial shows: do not try a kind whose rule already names a lighter builder and its reviewer.
+- **Then review marked rules** under [the rule trial procedure](marked-rule.md#review-the-recorded-work).
+- **Current setting.** Use the first fitting project policy rule, or the configured default and fallbacks when no rule fits. Use past Runs to measure actual usage. Check the rule's origin mark and trial range before proposing a lighter rule.
 - **Choose by where the tokens are and what could be saved.** Start from `analysis turns` totals (`--by model`, `effort`, `role`, `decision`), then the rows behind the largest. Read tokens as a spread, not every turn. Turns whose result has no recorded verdict count as neither good nor bad; say how many there are.
   - **Few corrections are a hint of excess, not the proof.** Most tasks have none, easy or not, and such work is often small already. Add: how much it uses in total, whether it ended in one Run, and whether a review's findings were later acted on.
   - **Many corrections are a hint the other way.** Read why (an added wish, a misread, findings handed over piece by piece, waiting). Only where misreads by the model are the cause, a heavier setting that gets it right the first time may be the cheaper one. Where they are not, the fix is how the work is run, which no model rule settles: report it.
@@ -25,8 +25,8 @@ Read the records first; trials are paid for after. If the records alone settle a
   4. Saving per month, counted on the kind as described and not on the larger work around it, and what the trial costs: replays, judging, and the owner's own work.
   5. What a failure in daily use costs and who would catch it; from that, the cases (below).
   6. What ends it: the result at which it is dropped.
-- **The setting follows from the reason; it is not one step down for every kind.** Use what "Which to lower" in the skill's section 2 says each change suits, applied to why the hypothesis thinks the current setting is wrong. Start from the cheapest setting that reason supports; when it fails, let how it failed choose the next. At most two settings per kind. A heavier setting is in scope where the records point to it (Survey); propose it as an ordinary rule change, without a trial mark. Weigh the price per token as well when the model changes: tokens alone do not compare two models.
-- **The cases follow from the risk.** A replay cannot prove a failure rate: three passes of three still allow a true rate of up to 63%, five of five 45% (95% bound). It shuts out settings that fail often. The rest is checked by the rule's first ten real cases after the user agrees, as [Review the recorded work](marked-rule.md#review-the-recorded-work) says.
+- **Choose settings that address the hypothesis.** Use [the candidate guidance](marked-rule.md#select-a-candidate) to decide when a change in model or effort fits. Start from the cheapest setting the evidence supports. When it fails, use what went wrong to choose the next. Use at most two settings per kind. If the records point to a heavier setting, propose it as an ordinary rule change. Include per-token prices when comparing models.
+- **Choose the cases by risk.** Three passes of three still allow a true failure rate of up to 63%, and five of five allow up to 45% at a 95% confidence bound. A passing replay can support proposing a [policy trial](marked-rule.md#start-a-trial) for an eligible lighter rule. The trial checks three distinct tasks under the approved rule within 14 days.
 
   | If the kind fails in daily use | Cases |
   |---|---|
@@ -48,7 +48,7 @@ Read the records first; trials are paid for after. If the records alone settle a
 
 ## Compare
 
-- **The current setting judges** (not the daily trial reviewer: the question is whether the lighter result matches what today's setting accepts), in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
+- **The current setting judges the replay** in a new conversation in the same fence, given the instruction verbatim and the two results as A and B in an order chosen at random.
   - Neither author, model nor effort is told, and paths, links and commit names that give the source away are rewritten. A build goes in as two clones of the starting commit, each with one diff applied. The file that says which is A stays outside what the judge can open.
   - It lists every difference the user would notice, situation by situation, and for each result the faults that would need a large fix (change of approach, rework of a large part, missed requirement) and the small ones. It says whether the results differ in the operations the instruction covers, and lists the differences outside them apart.
   - For a review it checks every required finding, and the list of findings acted on (which comes from one of the two), against the code, and whether either wrongly passed the work.
@@ -86,4 +86,4 @@ Cases and criteria are rows, so that no table widens as cases are added. No two 
 
 ## Ledger
 
-- **Update the ledger last**, whether or not a rule changed, with `task file put --expected-digest <digest of the version you read>` (no digest when it is new), in the policy's language: the period now surveyed, and one line per hypothesis touched (state, date, reason, task). A hypothesis left untried (over the cap, or not chosen) stays open. Grounds stay in the task folder; the ledger only points to them. Keep it under about 60 lines by merging hypotheses on the same kind.
+- **Update the ledger last**, whether or not a rule changed, with `task file put --expected-digest <digest of the version you read>` (no digest when it is new), in the policy's language. Record the period now surveyed and one line per hypothesis touched with its state, date, reason and task. A hypothesis left untried stays open. Keep the grounds in the task folder. When merging hypotheses on the same kind, retain [the outcomes of policy trials](marked-rule.md#close-a-trial).

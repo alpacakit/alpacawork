@@ -6,7 +6,7 @@ import { projectIdSchema, runIdSchema, taskIdSchema, taskStateSchema } from './f
 import { deliverableId, versionRef } from './deliverables.js';
 import { validTimeZone } from './personal-settings.js';
 import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
-import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
+import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, placementRuleSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 import {
   ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
@@ -44,6 +44,14 @@ const scope = {
   project: projectIdSchema.optional(),
   timeZone: z.string().refine(validTimeZone, 'Expected an IANA time zone').optional(),
 };
+export const RULE_HISTORY_PERIOD = '28d';
+export const RULE_HISTORY_RECENT_DAYS = 2 * analysisPeriodDays[RULE_HISTORY_PERIOD];
+export const RULE_HISTORY_THRESHOLD = { window: 5, ng: 2 } as const;
+export const analysisRulesInput = z.strictObject({
+  ...scope, period: analysisPeriodSchema.optional(), rule: placementRuleSchema.optional(),
+});
+export type AnalysisRulesInput = z.infer<typeof analysisRulesInput>;
+
 const dates = z.strictObject({
   period: analysisPeriodSchema.optional(), end: analysisDaySchema.optional(),
   from: analysisDaySchema.optional(), to: analysisDaySchema.optional(),
@@ -137,6 +145,24 @@ export const analysisHeadSchema = z.strictObject({
   timeZone: z.string(), today: analysisDaySchema, firstDay: analysisDaySchema.nullable(), project: projectIdSchema.nullable(),
   period: days, previous: days.nullable(),
 });
+
+const ruleCounts = z.strictObject({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
+const ruleGroup = z.strictObject({
+  rule: placementRuleSchema.nullable(), model: z.string().nullable(), effort: z.string().nullable(),
+  agent: z.string().nullable(),
+});
+export const analysisRulesViewSchema = z.strictObject({
+  head: analysisHeadSchema, threshold: z.literal(RULE_HISTORY_THRESHOLD.ng),
+  window: z.literal(RULE_HISTORY_THRESHOLD.window),
+  results: z.array(ruleGroup.extend({
+    period: ruleCounts.extend({ other: z.number().int().nonnegative() }), recent: ruleCounts,
+    thresholdReached: z.boolean(),
+  })),
+  ownerRework: z.array(ruleGroup.extend({
+    accepted: z.number().int().positive(), reworked: z.number().int().nonnegative(), share: z.number().min(0).max(1),
+  })),
+});
+export type AnalysisRulesView = z.infer<typeof analysisRulesViewSchema>;
 
 const turnTokensSchema = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count });
 export const analysisTurnUsageSchema = z.strictObject({

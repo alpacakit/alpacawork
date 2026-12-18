@@ -105,7 +105,7 @@
       },
       "alpacawork-modelpickoptimizer": {
         "title": "Escolha de modelo otimizada",
-        "what": "Testa antes, com um modelo mais leve ou menos esforço, trabalhos que passam por revisão. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez. Se a opção mais leve der conta, ela propõe ajustar a regra na política do projeto."
+        "what": "Com a sua aprovação, a IA testa uma regra de modelo da política do projeto um degrau mais leve (um nível a menos de esforço ou o próximo modelo mais barato do mesmo provedor). Um revisor confere as três tarefas seguintes que usam essa regra: se a configuração mais leve não causar grandes correções, ela é mantida; caso contrário, volta ao valor original. Quando você pede, a IA também busca em turnos passados trabalhos em que a configuração pareça desajustada, refaz alguns em uma cópia isolada para confirmar e guarda o resultado no projeto para continuar de onde parou na próxima vez."
       },
       "askmeclearly": {
         "title": "Perguntas e relatórios mais curtos e fáceis de ler",

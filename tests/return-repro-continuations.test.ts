@@ -46,7 +46,7 @@ test('a responsible ending without a report fails the Task the user asked for, n
     const tree = await readControlTree(h.root);
     const notifications = deriveEvents(new Set(), tree.tasks, tree.balls, { ...defaultSettings(personalSettings), 'push.followup': true });
     assert.deepEqual(notifications.map(item => [item.key.split(':')[0], item.payload.title, item.payload.body, item.payload.url]),
-        [[h.T.id, `${h.T.id} ${h.T.title}`, 'Stopped by an error. Decide whether to retry', `/?task=${h.T.id}`]]);
+        [[h.T.id, `${h.T.id} ${h.T.title}`, 'Stopped by an error. Decide whether to continue or stop', `/?task=${h.T.id}`]]);
     assert.equal(h.store.readReturns().some(row => row.requestId === first.requestId), false, 'the user\'s Request closes into no seat');
     assert.deepEqual((await pass(h.root)).acceptedRequestIds, [], 'nothing retries it by itself');
     const retry = await h.human(h.T.id, h.OT.revision, 'Continue with a report');
@@ -122,7 +122,7 @@ test('a failed worker promoted to child responsible does not answer the parent r
     h.start(worker.runId);
     h.end(child.runId);
     h.end(worker.runId, 'failed', 'output');
-    (await new PlacementCommands(h.root).setResponsible({ placedAs: 'policy', taskId: h.C.id, placementId: h.WC.id,
+    (await new PlacementCommands(h.root).setResponsible({ placedAs: 'policy', placedRule: 'Implementation', taskId: h.C.id, placementId: h.WC.id,
         expectedTaskHash: (await h.current(h.C.id)).hash, expectedPlacementRevision: h.WC.revision },
     { kind: 'placement', placementId: h.OT.id }));
     const wake = (await pass(h.root));

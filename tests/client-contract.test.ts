@@ -37,7 +37,7 @@ test('the CLI contract accepts only its number and returns an old-CLI-readable r
 });
 
 test('the receivers refuse mismatched or missing CLI contracts before reads, command writes or file writes; screen requests pass', async t => {
-  receiverClock(t);
+  const clock = receiverClock(t);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'client-contract-')));
   let server: Awaited<ReturnType<typeof startServer>> | undefined;
   t.after(async () => { await server?.close(); rmSync(root, { recursive: true, force: true }); });
@@ -52,6 +52,9 @@ test('the receivers refuse mismatched or missing CLI contracts before reads, com
   server = await startServer(root, 0);
   const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
   t.after(() => store.close());
+  await clock.until(() => store.read(db => db.prepare(
+    'SELECT event_sequence=sequence AS caught_up FROM automation_cursor, automation_event_tail').get()?.caught_up === 1),
+  'startup automation events settle before taking the write snapshot');
   const snapshot = () => store.read(db => Object.fromEntries(
     db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all()
       .map(row => [String(row.name), db.prepare(`SELECT * FROM "${row.name}"`).all()])));

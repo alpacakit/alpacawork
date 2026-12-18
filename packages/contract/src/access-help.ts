@@ -66,7 +66,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation run.now': [{ label: 'Run once now', action: { name: 'automation.run.now' } }],
   'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
-  'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
+  'analysis.rules': readTree, 'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
   'task.list': readTree, 'run.list': readTree,
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
