@@ -16,7 +16,7 @@ export type TaskNode = {
   kind: 'task' | 'project'; lifecycle: string; requested: boolean; state: TaskBaseState; hold: boolean; created: string;
 };
 export type Unit = {
-  node: TaskNode; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
+  node: TaskNode; taskIds: readonly string[]; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
   childQuestions: UserQuestion[]; questions: number;
   judgments: Judgment[]; correctedBeforeAcceptance: boolean;
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
@@ -29,7 +29,9 @@ export type Unit = {
    */
   instructions: ReturnType<typeof laterInstructionsFrom>;
 };
-export type FactLaunch = Launch & { tallyEligible: boolean };
+type LaunchRecord = Pick<RunRecord, 'state' | 'requestId' | 'resumes' | 'supersededBy'>;
+export type FailureRecord = Pick<RunRecord, 'id' | 'state' | 'reason' | 'session' | 'launch' | 'resumes' | 'availability'>;
+export type FactLaunch = Launch & LaunchRecord & { tallyEligible: boolean; failure: FailureRecord | null };
 export type Waste = keyof AnalysisUsageCounts['wasted'];
 export type AnalysisFacts = {
   nodes: ReadonlyMap<string, TaskNode>; units: ReadonlyMap<string, Unit>; rootOf: ReadonlyMap<string, string>;
@@ -73,7 +75,9 @@ const runFromRow = (row: Record<string, unknown>) => {
     launch: { adapter: record.launch.adapter, values: record.launch.values }, pids: { agent: record.pids.agent },
     usage: record.usage && { run: record.usage.run, includesEarlier: record.usage.includesEarlier } };
   const launch = launchOf(run);
-  return { run, launch: launch && { ...launch, tallyEligible: row.tally_eligible === 1 } };
+  const { id, state, requestId, resumes, supersededBy, reason, session, availability } = record;
+  const failure = state === 'failed' ? { id, state, reason, session, launch: record.launch, resumes, availability } : null;
+  return { run, launch: launch && { ...launch, state, requestId, resumes, supersededBy, failure, tallyEligible: row.tally_eligible === 1 } };
 };
 /** Whether a Run was made before another (by its creation, then its number): a unit's first owner Run is the earliest. */
 const madeBefore = (run: RunEvidence, other: RunEvidence) => {
@@ -184,7 +188,7 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
   const workers = new Set(memberIds);
   // The placement row remembers its final role. Its history retains member assignments before a promotion.
   for (const placementId of own.memberPlacements) workers.add(placementId);
-  return { node, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, correctedBeforeAcceptance, questions: questions.length, asked: questions,
+  return { node, taskIds: ids, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, correctedBeforeAcceptance, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1,
     deliverablePrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { addTokenCounters, requestHeading, sumRunUsage, type RunContribution } from '@alpacawork/contract';
 import { compareRunIds, type CoordinatorRunRecord, type DeepReadonly } from '@alpacawork/contract/run';
-import type { AnalysisTurnCounts, AnalysisTurnDetail, AnalysisTurnInput, AnalysisTurnListInput, AnalysisTurnRole,
+import type { AnalysisTurnsActivityView, AnalysisTurnCounts, AnalysisTurnDetail, AnalysisTurnInput, AnalysisTurnListInput, AnalysisTurnRole,
   AnalysisTurnRow, AnalysisTurnsInput, AnalysisTurnsList, AnalysisTurnsView, AnalysisTurnUsage } from '@alpacawork/contract/analysis';
 import type { Decision } from '../control/recorded-verdicts.js';
 import type { Tally } from '../agents/adapters/tally.js';
@@ -11,6 +11,7 @@ import { excerpt, reportWords } from '../receiver/history-turn-words.js';
 import type { PublishedFrame, RecordsReader } from '../receiver/projection-contract.js';
 import { messageRowOf } from '../receiver/record-queries.js';
 import { calendar, inDays, makeHead } from './calendar.js';
+import { accumulatorAt, metricDays } from './daily-metrics.js';
 import { pageBytes, pageOf } from './paging.js';
 import { median } from './rules.js';
 import { analysisProject, matchingProject } from './scope.js';
@@ -186,9 +187,8 @@ const orderValue = (row: AnalysisTurnRow, value: AnalysisTurnListInput['value'],
   }
 };
 
-async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
-  project: string | null, ownProject: string | null, zone: string, records: RecordsReader, now: number,
-  models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<AnalysisTurnsList> {
+async function turnSelection(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
+  project: string | null, zone: string, now: number, slices: Slices) {
   const date = calendar(zone), today = date(now), candidates: { turn: Turn; task: string; at: number }[] = [];
   let first = Infinity;
   for (const turn of index.turns.values()) {
@@ -209,6 +209,54 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
   }
   const range = input.period || input.from ? input : { ...input, period: input.task ? 'all' as const : '28d' as const };
   const head = makeHead(project, zone, today, Number.isFinite(first) ? date(Math.min(now, first)) : null, range);
+  return { head, inScope, date, candidates };
+}
+
+type TurnActivity = Omit<AnalysisTurnsActivityView, 'head' | 'daily'>;
+const emptyActivity = (): TurnActivity => ({
+  turns: 0, noLaunch: 0, oneLaunch: 0, multipleLaunches: 0,
+  attribution: { assigned: usageOf([], 0), merged: usageOf([], 0), unknown: usageOf([], 0) },
+});
+
+async function turnActivity(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
+  project: string | null, zone: string, now: number, slices: Slices): Promise<AnalysisTurnsActivityView> {
+  const { head, date, inScope, candidates } = await turnSelection(index, input, includes, project, zone, now, slices);
+  const total = emptyActivity(), days = new Map<string, TurnActivity>();
+  for (const { turn, at } of candidates) {
+    const day = date(at);
+    if (!inDays(day, head.period)) continue;
+    const assigned = turn.runs.filter(item => attribution(item.link) === 'assigned' && inScope(item)).map(contribution);
+    const usage = usageOf(assigned, now);
+    for (const bin of [total, accumulatorAt(days, day, emptyActivity)]) {
+      bin.turns++;
+      bin[usage.launches === 0 ? 'noLaunch' : usage.launches === 1 ? 'oneLaunch' : 'multipleLaunches']++;
+      addUsage(bin.attribution.assigned, usage);
+    }
+    if (slices.due) await slices.pause();
+  }
+  for (const item of index.runs) {
+    if (slices.due) await slices.pause();
+    const status = attribution(item.link), run = contribution(item);
+    if (status === 'assigned' || !run || !inScope(item)) continue;
+    const day = date(run.started);
+    if (!inDays(day, head.period)) continue;
+    const usage = usageOf([run], now);
+    addUsage(total.attribution[status], usage);
+    addUsage(accumulatorAt(days, day, emptyActivity).attribution[status], usage);
+  }
+  const daily: AnalysisTurnsActivityView['daily'] = [];
+  const empty = emptyActivity();
+  for (const { day, value } of metricDays(head.period, days)) {
+    daily.push({ day, ...(value ?? empty) });
+    if (slices.due) await slices.pause();
+  }
+  return { head, ...total, daily };
+}
+
+async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (task: string) => boolean,
+  project: string | null, ownProject: string | null, zone: string, records: RecordsReader, now: number,
+  models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>, slices: Slices): Promise<AnalysisTurnsList> {
+  const { head, date, inScope, candidates } = await turnSelection(index, input, includes, project, zone, now, slices);
   const { limit, cursor, ...filters } = input;
   const selection = ['turns', project, ownProject, zone, head.period, Object.entries(filters).sort()];
   const roleKey = input.by === 'role' ? input.key : undefined;
@@ -468,7 +516,7 @@ function answerTurns(
   records: RecordsReader, index: TurnIndex, input: AnalysisTurnsInput, project: string | null, ownProject: string | null,
   includes: (task: string) => boolean, timeZone: string, models: ReadonlyMap<string, string>,
   tallies: ReadonlyMap<string, Tally>, slices: Slices,
-): AnalysisTurnsView | Promise<AnalysisTurnsView> {
+): AnalysisTurnsView | Promise<AnalysisTurnsView | AnalysisTurnsActivityView> {
   const now = Date.now();
   const { turn: id, job, ...selection } = input;
   if (id) {
@@ -476,6 +524,7 @@ function answerTurns(
     if (!turn || ![...turn.tasks].some(includes)) throw new Problem(PROBLEM_CODE.notFound, 'Turn does not exist in the analysis scope');
     return detail(index, turn, { ...selection, turn: id, job }, includes, models, now, records);
   }
+  if (input.view === 'activity') return turnActivity(index, selection, includes, project, input.timeZone ?? timeZone, now, slices);
   return list(index, selection, includes, project, ownProject, input.timeZone ?? timeZone, records, now, models, tallies, slices);
 }
 
@@ -483,7 +532,7 @@ function answerTurns(
 export async function readFullAnalysisTurns(
   frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
   models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>,
-): Promise<AnalysisTurnsView> {
+): Promise<AnalysisTurnsView | AnalysisTurnsActivityView> {
   const { records } = frame, slices = new Slices(20);
   const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
   const materials: TurnMaterial[] = [];
@@ -755,8 +804,8 @@ export class AnalysisTurnReader {
     return index;
   }
 
-  async read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
-    models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>): Promise<AnalysisTurnsView> {
+  async withIndex<T>(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null,
+    read: (index: TurnIndex, scope: ReturnType<typeof scopeSetup>, slices: Slices) => T | Promise<T>): Promise<T> {
     if (this.generation !== frame.generation) {
       this.generation = frame.generation;
       this.latestPv = -1;
@@ -768,7 +817,7 @@ export class AnalysisTurnReader {
       this.latestPv = records.pv;
       if (this.pruneUnreadableScopes(records)) this.pruneCompleted();
     }
-    const { project, allows, isTask, includes } = scopeSetup(records, input, ownProject);
+    const scope = scopeSetup(records, input, ownProject), { project, allows, isTask } = scope;
     const key = JSON.stringify([project, ownProject]);
     let cache = this.snapshots.get(records);
     if (!cache) this.snapshots.set(records, cache = new Map());
@@ -780,6 +829,12 @@ export class AnalysisTurnReader {
     let index: TurnIndex;
     try { index = await reading; }
     catch (error) { if (cache.get(key) === reading) cache.delete(key); throw error; }
-    return answerTurns(records, index, input, project, ownProject, includes, timeZone, models, tallies, slices);
+    return read(index, scope, slices);
+  }
+
+  read(frame: PublishedFrame, input: AnalysisTurnsInput, ownProject: string | null, timeZone: string,
+    models: ReadonlyMap<string, string>, tallies: ReadonlyMap<string, Tally>) {
+    return this.withIndex(frame, input, ownProject, (index, { project, includes }, slices) =>
+      answerTurns(frame.records, index, input, project, ownProject, includes, timeZone, models, tallies, slices));
   }
 }

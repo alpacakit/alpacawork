@@ -12,6 +12,8 @@ import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+  analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
+  analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -39,8 +41,48 @@ const link = 'https://github.com/fictional/app/pull/1';
 const deliverableLink = 'https://github.com/fictional/app/pull/2';
 const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
+function seedProcessChecks(db: DatabaseSync, task: string) {
+  const addDeliverable = db.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,?,'',?)");
+  const addVersion = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES(?,?,?,?,'person')");
+  const draft = Number(addDeliverable.run(task, 'Synthetic draft', instant(10)).lastInsertRowid);
+  const evidenceId = Number(addDeliverable.run(task, 'Synthetic evidence', instant(10)).lastInsertRowid);
+  const versions: number[] = [];
+  for (const second of [11, 12, 19, 33]) {
+    versions.push(Number(addVersion.run(draft, versions.length + 1, versions.at(-1) ?? null, instant(second)).lastInsertRowid));
+  }
+  const evidence = Number(addVersion.run(evidenceId, 1, null, instant(11)).lastInsertRowid);
+  const event = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,detail) VALUES(?,?,?,?,?,?)');
+  const link = db.prepare('INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,?)');
+  const definition = { text: 'Review the draft', pass: 'The synthetic draft is legible.', how: 'self', path: 'Draft',
+    source: { kind: 'catalog', check: 'K42', project, revision: 1, catalogRevision: 1 } };
+  event.run(task, 1, 'added', instant(10), null, JSON.stringify(definition));
+  event.run(task, 2, 'added', instant(34), null, JSON.stringify({ ...definition, text: 'Check after first acceptance' }));
+  const verdict = (kind: 'ok' | 'ng', second: number, generation: number, subject?: number, evidenceVersion?: number) => {
+    const { lastInsertRowid } = event.run(task, 1, kind, instant(second), 1, JSON.stringify({
+      version: 1, generation, receivedVersion: 1, receivedGeneration: generation,
+      how: 'self', via: kind, note: `Synthetic ${kind} at ${second}`,
+    }));
+    if (subject) link.run(lastInsertRowid, subject, 'subject');
+    if (evidenceVersion) link.run(lastInsertRowid, evidenceVersion, 'evidence');
+  };
+  verdict('ng', 13, 0, versions[1], evidence);
+  verdict('ok', 14, 0, versions[2]); // A stale verdict must not end the NG.
+  verdict('ok', 15, 1, versions[1]);
+  verdict('ok', 17, 1, versions[0]); // An older version can never resolve a newer NG.
+  verdict('ok', 21, 1, versions[2]);
+  verdict('ng', 22, 1);
+  verdict('ok', 23, 2, versions[1]);
+  verdict('ng', 24, 2, versions[1]);
+  verdict('ok', 27, 3, versions[1]);
+  verdict('ng', 28, 3, versions[2]);
+  verdict('ok', 29, 4, versions[1]);
+  verdict('ok', 35, 4, versions[3]);
+  return { draft, evidenceId };
+}
+
 function setup(root: string) {
   const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true }));
+  let checked!: ReturnType<typeof seedProcessChecks>;
   try {
     db.exec('BEGIN');
     const insert = db.prepare("INSERT INTO task_log(id,task_id,ordinal,entry) SELECT ?,?,coalesce(max(ordinal),-1)+1,? FROM task_log WHERE task_id=?");
@@ -83,6 +125,7 @@ function setup(root: string) {
         .run(deliverableLink).lastInsertRowid);
       db.prepare("INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,'whole','pr',0,?)")
         .run(versionId, partId);
+      if (n === 2) checked = seedProcessChecks(db, String(row.id));
     }
     // The first unit waits continuously from review into a child's question; the other starts its own review later.
     const transition = (id: string, at: string, fromState: string, toState: string) =>
@@ -159,6 +202,7 @@ function setup(root: string) {
     mcp: { 'fixture:notes': 2, 'fixture:search': 1 }, skills: { one: { call: 1, read: 0 }, two: { call: 0, read: 1 } },
     subagentTools: 0, state: 'complete',
   }));
+  return checked;
 }
 
 test('analysis commands share selection, contribution and tally rules over a small synthetic workspace', { timeout: 30_000 }, async t => {
@@ -169,7 +213,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
     original = createOriginal({ ...profiles.small, seed: 'analysis-command' }, join(temp, 'cache')).root;
     copyWorkspace(original, root);
     rootCreated = true;
-    setup(root);
+    const checked = setup(root);
     const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
     try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
     finally { clock.mock.restore(); }
@@ -219,6 +263,55 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(rework.sendBacks.accepted, core.counts.value.accepted);
         assert.equal(rework.questions.closed, 0);
         assert.deepEqual(rework.daily.map(({ accepted }) => accepted), core.daily.map(({ accepted }) => accepted));
+      });
+      await t.test('process projections agree with their on-demand details at first acceptance', async () => {
+        const selection = { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC' };
+        const process = analysisTasksProcessViewSchema.parse(await read('tasks', { ...selection, view: 'process' }));
+        assert.deepEqual(process.checks.rows.map(row => row.key), ['K42']);
+        assert.equal(process.checks.addedAfterAcceptance, 1);
+        assert.equal(process.checks.verdictsAfterAcceptance, 1);
+        const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
+        assert.deepEqual(process.aiDecisions, rework.decisions.ai);
+        const { judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject } = process.checks.counts;
+        assert.deepEqual({ judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject },
+          { judged: 1, firstNg: 1, regressed: 1, regressedTasks: 1, repeated: 1, ng: 4, verdicts: 10, withSubject: 3, withoutSubject: 1 });
+        assert.equal(process.deliverables.revisedMultiple, 1);
+        assert.equal(process.deliverables.versionsAfterAcceptance, 1);
+        const detail = analysisTasksCheckViewSchema.parse(await read('tasks', { ...selection, view: 'check', check: 'K42' }));
+        assert.equal(detail.diagnostic, undefined);
+        assert.equal(detail.check.verdicts, verdicts);
+        assert.equal(detail.followUp.parallelWorkIncluded, true);
+        const drill = { ...selection, set: 'accepted', view: 'drilldown', source: 'checkNg', check: 'K42' };
+        const comparison = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'subjects' }));
+        assert.equal(comparison.tab, 'subjects');
+        if (comparison.tab !== 'subjects') return assert.fail('Expected subject versions');
+        const refs = comparison.rows.map(row => [row.subject[0]?.status, row.subject[0]?.after, row.evidence]);
+        const draft = `D${checked.draft}`;
+        assert.deepEqual(refs, [['noMatchingOk', null, []], ['sameVersionOk', `${draft}@2`, []],
+          ['revisedOk', `${draft}@3`, [`D${checked.evidenceId}@1`]]]);
+        assert.deepEqual(detail.comparisons.rows.map(row => row.event).sort(), comparison.rows.map(row => row.event).sort());
+        assert.equal(comparison.withoutSubject, 1);
+        assert.deepEqual(comparison.outcomes, { revisedOk: 1, sameVersionOk: 1, noMatchingOk: 1 });
+        assert.equal(comparison.deliverables, 1);
+        assert.equal(comparison.withEvidence, 1);
+        const history = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'history' }));
+        if (history.tab !== 'history') return assert.fail('Expected judgment history');
+        assert.equal(history.rows.length, 11);
+        assert.equal(history.rows[1]!.counted, false);
+        const missing = history.rows.find(row => row.note === 'Synthetic ng at 22');
+        assert.deepEqual([missing?.hasSubject, missing?.run], [false, 'R1']);
+      });
+      await t.test('operations, turns, and dimensions return their own projections', async () => {
+        const ops = analysisUsageOperationsViewSchema.parse(await read('usage', { ...base, view: 'operations' }));
+        assert.equal(ops.usage.launches, ops.usage.measured + ops.usage.tokensUnknown + ops.usage.live);
+        const stopped = await read<AnalysisUnitList>('list', { ...base, set: 'used', value: 'wastedStopped' });
+        assert.equal(ops.wasted.stoppedTasks, stopped.total);
+        assert.equal(ops.wasted.stopped, stopped.rows.reduce((sum, row) => sum + (row.value ?? 0), 0));
+        const activity = analysisTurnsActivityViewSchema.parse(await read('turns', { ...base, view: 'activity' }));
+        assert.equal(activity.turns, activity.noLaunch + activity.oneLaunch + activity.multipleLaunches);
+        const dimension = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' }));
+        assert.equal(dimension.rows.reduce((sum, row) => sum + row.launches, 0), ops.usage.launches);
+        assert.equal(dimension.rows.reduce((sum, row) => sum + row.accepted, 0), tasks.counts.value.accepted);
       });
       const judgments = await read<AnalysisUnitList>('list', { ...base, set: 'judged' });
       assert.deepEqual(judgments.rows.map(({ id, value }) => [id, value]), [['T2', 2], ['T3', 1]]);

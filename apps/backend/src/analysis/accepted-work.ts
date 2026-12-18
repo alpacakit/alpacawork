@@ -16,7 +16,8 @@ export function acceptedReview(unit: Unit) {
 }
 
 function readAcceptedReview({ log, outcome }: Unit) {
-  let submissions = 0, events = 0, afterAcceptance = 0;
+  let submissions = 0, afterAcceptance = 0;
+  const sendBacks: Unit['log'][number][] = [];
   let firstBack: number | null = null, resubmitted = false;
   for (let index = 0; index < log.length; index++) {
     const entry = log[index]!;
@@ -28,16 +29,17 @@ function readAcceptedReview({ log, outcome }: Unit) {
       submissions++;
       resubmitted = true;
     } else if (sendBack(entry)) {
-      events++;
+      sendBacks.push(entry);
       firstBack ??= Date.parse(entry.at);
       resubmitted = false;
     }
   }
+  const events = sendBacks.length;
   let bucket: AnalysisSendBackBucket;
   if (!events) bucket = submissions === 0 ? 'noSubmission' : submissions === 1 ? 'oneSubmission' : 'multipleSubmissions';
   else if (!resubmitted) bucket = 'noResubmission';
   else bucket = events === 1 ? 'once' : events === 2 ? 'twice' : 'threeOrMore';
-  return { submissions, events, afterAcceptance, firstBack, bucket };
+  return { submissions, events, sendBacks, afterAcceptance, firstBack, bucket };
 }
 
 const costs = new WeakMap<Unit, ReturnType<typeof readSendBackCost>>();

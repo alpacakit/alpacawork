@@ -4,27 +4,33 @@ import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runUsageTokens, sumRunUsage, totalTokenCounters } from '@alpacawork/contract';
-import type { ChangeLog } from '@alpacawork/db';
+import { ControlStore, type ChangeLog } from '@alpacawork/db';
 import { addAnalysisDays as addDays, analysisTokenParts, analysisTokenTotal, analysisUserWaitMs,
   hasAnalysisUsageFilters, isAnalysisAxisBy, isAnalysisTallyBy, perAcceptedTask, type AnalysisAcceptedTotals, type AnalysisBucket, type AnalysisDays, type AnalysisHead,
   type AnalysisTurnsInput, type AnalysisAxisBy, type AnalysisJudgment, type AnalysisJudgmentCounts, type AnalysisListInput, type AnalysisListRow, type AnalysisModel, type AnalysisTallyBy, type AnalysisTaskInput, type AnalysisTaskBy,
   type AnalysisTaskCounts, type AnalysisTasksInput, type AnalysisTasksView, type AnalysisWork, type AnalysisUnitList,
   type AnalysisUnitValues, type AnalysisUsageBy, type AnalysisUsageCounts, type AnalysisUsageFilters, type AnalysisUsageInput,
-  type AnalysisTasksBreakdownView, type AnalysisUsageBreakdownView, type AnalysisUsageView } from '@alpacawork/contract/analysis';
+  analysisDimensionBy, type AnalysisDimensionBy, type AnalysisTasksProcessView, type AnalysisTasksWaitingView, type AnalysisTasksBreakdownView, type AnalysisUsageBreakdownView, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { authorize, type Caller } from '../control/authorize.js';
-import { Kept, Slices } from './slices.js';
+import { Kept, SLICE_MS, Slices } from './slices.js';
 import type { Tally } from '../agents/adapters/tally.js';
 import { FactsCache, finishedClock, roundsOf, summedRoundsOf, unitWaits, type AnalysisFacts, type FactLaunch, type Unit, type Waste } from './facts.js';
 import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
-import { CluesSum, waitsOf, waitsOfResult } from './clues.js';
+import { CluesSum, DecisionSum, waitsOf, waitsOfResult } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
 import { readChanges } from './timeline-reads.js';
 import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
-import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
+import { canonicalUsageIdentity, matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
-import { pageOf } from './paging.js';
+import { pageBytes, pageOf } from './paging.js';
+import { checkDetail } from './check-detail.js';
+import { readAcceptedChecks, summarizeChecks, type AcceptedUnit } from './check-metrics.js';
+import { readAcceptedDeliverables } from './deliverable-metrics.js';
+import { dimensionMetrics } from './dimension-metrics.js';
+import { acceptedDrilldown, acceptedMembers, failureDrilldown } from './drilldown.js';
+import { failureRows, operationMetrics } from './operation-metrics.js';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
@@ -140,9 +146,10 @@ function* launchRuns(items: Iterable<DatedLaunch>) {
 }
 
 function addWaste(wasted: AnalysisUsageCounts['wasted'], run: FactLaunch, waste: Waste | undefined) {
-  if (!waste) return;
-  const tokens = runUsageTokens(run);
-  if (tokens) wasted[waste] += totalTokenCounters(tokens);
+  if (!waste) return 0;
+  const counters = runUsageTokens(run), tokens = counters ? totalTokenCounters(counters) : 0;
+  wasted[waste] += tokens;
+  return tokens;
 }
 
 function usageCounts(items: readonly DatedLaunch[], first: ReadonlySet<string>, now: number): AnalysisUsageCounts {
@@ -636,6 +643,100 @@ class ScopedAnalysis {
     return reworkMetrics(this.head(input), this.datedUnits, slices);
   }
 
+  private async acceptedIn(head: AnalysisHead, slices: Slices) {
+    const selected: AcceptedUnit[] = [];
+    for (const { unit, day } of this.datedUnits) {
+      if (unit.outcome.acceptedAt && inDays(day, head.period))
+        selected.push({ unit, at: Date.parse(unit.outcome.acceptedAt) });
+      if (slices.due) await slices.pause();
+    }
+    return selected;
+  }
+
+  async process(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksProcessView> {
+    const head = this.head(input), order = input.order ?? 'firstNg';
+    const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
+    const { items, ...excluded } = await readAcceptedChecks(db, tasks, this.allows, slices);
+    const { counts, rows } = await summarizeChecks(items, order, slices);
+    const checks = pageOf(rows, ['process', head.project, head.timeZone, head.period, order, rows.map(row => row.key)],
+      input.cursor, input.limit ?? 6, { fits: pageBytes(row => row) });
+    const { counts: deliverables } = await readAcceptedDeliverables(db, tasks, slices);
+    const decisions = new DecisionSum();
+    for (const { unit } of units) {
+      decisions.add(unit.instructions);
+      if (slices.due) await slices.pause();
+    }
+    return { head, checks: { counts, ...excluded, ...checks }, deliverables, aiDecisions: decisions.counts().by.ai };
+  }
+
+  async selectedCheck(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices) {
+    const head = this.head(input);
+    const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
+    const { items } = await readAcceptedChecks(db, tasks, this.allows, slices, { check: input.check, refs: true });
+    return { head, items, models: this.models };
+  }
+
+  async waiting(input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksWaitingView> {
+    const head = this.head(input), snapshot = await this.snapshotsFor(new Set([this.today]), slices);
+    return { head, ...snapshot(this.today), grass: this.finishedDays(head) };
+  }
+
+  async operations(root: string, input: AnalysisUsageInput, slices: Slices) {
+    const head = this.head(input), wasted = { stopped: 0, stalled: 0 }, stopped = new Set<string>(), launches = [];
+    for (const item of this.launchesIn(head.period, input)) {
+      // Use the same positive token test and analysis unit as list --set used --value wastedStopped.
+      if (addWaste(wasted, item.run, item.waste) > 0 && item.waste === 'stopped') stopped.add(item.root);
+      launches.push(item);
+      if (slices.due) await slices.pause();
+    }
+    return { head, ...await operationMetrics(root, head, launches, this.now, slices),
+      wasted: { ...wasted, stoppedTasks: stopped.size } };
+  }
+
+  async dimensions(input: AnalysisUsageInput, slices: Slices) {
+    const head = this.head(input), by = analysisDimensionBy.parse(input.by);
+    const keys = (run: FactLaunch, axis: AnalysisDimensionBy) => {
+      if (axis === 'model') return [usageGroup('model', canonicalUsageIdentity(run, this.models).name)];
+      if (axis === 'effort') return [usageGroup('effort', run.effort)];
+      if (axis === 'agent') return single(run.agent);
+      const tally = this.tallyOf(run);
+      return tally ? tallyGroups(tally, axis) : [];
+    };
+    return dimensionMetrics(head, input, by, await this.acceptedIn(head, slices), this.launchesIn(head.period, input),
+      this.models, keys, slices);
+  }
+
+  async drilldownAccepted(db: DatabaseSync, input: AnalysisListInput, slices: Slices) {
+    const head = this.head(input), units = await this.acceptedIn(head, slices);
+    const tasks = await acceptedMembers(units, this.facts, slices);
+    return acceptedDrilldown(db, head, input, tasks, units, this.facts, this.allows, slices);
+  }
+
+  async drilldownFailures(root: string, input: AnalysisListInput, slices: Slices) {
+    const head = this.head(input), byTask = new Map<string, FactLaunch[]>(), candidates: DatedLaunch[] = [];
+    const rootOf = (task: string) => this.facts.usageRootOf.get(task) ?? task;
+    for (const launch of this.launchesIn(head.period, input)) {
+      const { run } = launch;
+      if (run.failure && (!input.task || input.task === run.task || input.task === launch.root)) candidates.push(launch);
+      if (slices.due) await slices.pause();
+    }
+    if (input.tab === 'runs') {
+      const tasks = new Set(candidates.map(({ run }) => run.task));
+      for (const { run } of this.datedLaunches) {
+        if (tasks.has(run.task)) {
+          const entries = byTask.get(run.task);
+          if (entries) entries.push(run);
+          else byTask.set(run.task, [run]);
+        }
+        if (slices.due) await slices.pause();
+      }
+      for (const entries of byTask.values())
+        entries.sort((a, b) => a.started - b.started || Number(a.id.slice(1)) - Number(b.id.slice(1)));
+    }
+    const failed = await failureRows(root, candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
+    return failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
+  }
+
   async tasks(input: AnalysisTasksInput, slices: Slices): Promise<Omit<AnalysisTasksView, 'activeWork'>> {
     // The record's days, none while nothing is recorded (`ever` is null then, as for any span without a record).
     const head = this.head(input), view = this.view!, lifetime = head.firstDay === null ? null : this.head({}).period;
@@ -1044,8 +1145,7 @@ export class AnalysisReader {
    * Reported model names are also fixed before gathering the answer, even if a tally arrives while counting yields.
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
-    apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>): Promise<T> {
-    const slices = new Slices();
+    apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices()): Promise<T> {
     const { facts, extra: { readScope, project } } = await this.readFacts(slices, db => {
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       return { readScope, project: analysisProject(input.project, readScope) };
@@ -1096,6 +1196,38 @@ export class AnalysisReader {
   }
   tasksRework(input: AnalysisTasksInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.rework(input, slices));
+  }
+  // The check and deliverable scans contain synchronous SQLite reads. Leave room for other requests between batches.
+  private detailSlices() { return new Slices(SLICE_MS - 5); }
+
+  private async withDb<T>(read: (db: DatabaseSync) => Promise<T>) {
+    const store = new ControlStore(this.root, { busyTimeoutMs: 10_000 }, true);
+    try { return await store.readAsync(() => read(store.connection)); }
+    finally { store.close(); }
+  }
+
+  tasksProcess(input: AnalysisTasksInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => this.withDb(db => view.process(db, input, slices)), this.detailSlices());
+  }
+  tasksWaiting(input: AnalysisTasksInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.waiting(input, slices));
+  }
+  tasksCheck(frame: PublishedFrame, input: AnalysisTasksInput, caller: Caller, readScope: string | null) {
+    return this.scoped(input, caller, 'scope', async (view, slices) => {
+      const { head, items, models } = await this.withDb(db => view.selectedCheck(db, input, slices));
+      return this.turnReader.withIndex(frame, { project: input.project }, readScope, index =>
+        checkDetail(head, input, items, index, models, this.tallies, slices));
+    }, this.detailSlices());
+  }
+  usageOperations(input: AnalysisUsageInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.operations(this.root, input, slices));
+  }
+  usageDimensions(input: AnalysisUsageInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => view.dimensions(input, slices));
+  }
+  drilldown(input: AnalysisListInput, caller: Caller) {
+    return this.scoped(input, caller, 'scope', (view, slices) => input.source === 'runFailures'
+      ? view.drilldownFailures(this.root, input, slices) : this.withDb(db => view.drilldownAccepted(db, input, slices)), this.detailSlices());
   }
   tasksBreakdown(input: AnalysisTasksInput, caller: Caller) { return this.scoped(input, caller, 'scope', async view => view.tasksBreakdown(input)); }
   usageBreakdown(input: AnalysisUsageInput, caller: Caller) {

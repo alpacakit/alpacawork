@@ -10,8 +10,8 @@ import type { Slices } from './slices.js';
 type DatedUnit = { unit: Unit; day: string };
 type Acceptance = 'withoutChoiceOrCorrection' | 'withChoiceWithoutCorrection' | 'corrected' | 'sentBack';
 
-function acceptanceOf(unit: Unit, events: number): Acceptance {
-  if (events) return 'sentBack';
+export function acceptanceOf(unit: Unit): Acceptance {
+  if (acceptedReview(unit).events) return 'sentBack';
   if (unit.correctedBeforeAcceptance) return 'corrected';
   return unit.asked.some(question => !question.accept) ? 'withChoiceWithoutCorrection' : 'withoutChoiceOrCorrection';
 }
@@ -33,7 +33,7 @@ class CoreCounts {
       if (unit.outcome.stoppedAt) this.stopped++;
       return;
     }
-    const review = acceptedReview(unit), category = acceptanceOf(unit, review.events);
+    const review = acceptedReview(unit), category = acceptanceOf(unit);
     this.accepted++;
     this.categories[category]++;
     if (category === 'withoutChoiceOrCorrection' && !unit.asked.length && review.submissions === 1)

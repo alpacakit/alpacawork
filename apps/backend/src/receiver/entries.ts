@@ -380,19 +380,30 @@ const implementations = {
   ...taskCommands,
   ...checklistCommands,
   ...deliverableCommands,
-  'analysis/tasks': { run: (_root, input, context) => {
+  'analysis/tasks': { run: (root, input, context) => {
     const analysis = context.analysis!, caller = requireCaller(context);
     switch (input.view) {
       case 'breakdown': return analysis.tasksBreakdown(input, caller);
       case 'core': return analysis.tasksCore(input, caller);
       case 'rework': return analysis.tasksRework(input, caller);
+      case 'process': return analysis.tasksProcess(input, caller);
+      case 'waiting': return analysis.tasksWaiting(input, caller);
+      case 'check': {
+        const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+        return answerOnFrame(context, frame => analysis.tasksCheck(frame, input, caller, readScope));
+      }
       default: return analysis.tasks(input, caller, (allows, slices) =>
         answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices)));
     }
   } },
-  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
-    : context.analysis!.usage(input, requireCaller(context)) },
-  'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
+  'analysis/usage': { run: (_root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    if (input.view === 'operations') return analysis.usageOperations(input, caller);
+    if (input.view === 'dimensions') return analysis.usageDimensions(input, caller);
+    return isBreakdownView(input.view) ? analysis.usageBreakdown(input, caller) : analysis.usage(input, caller);
+  } },
+  'analysis/list': { run: (_root, input, context) => input.view === 'drilldown' ? context.analysis!.drilldown(input, requireCaller(context))
+    : context.analysis!.list(input, requireCaller(context)) },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
     run: (root, input, context) => {

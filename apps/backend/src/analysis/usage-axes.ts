@@ -58,3 +58,13 @@ export function tallyGroups(tally: Tally, by: AnalysisTallyBy) {
       { key: JSON.stringify([tally.provider, name]), label: `${name} · ${tally.provider}` }),
   }));
 }
+
+// Claude launch selectors can remain in old Run records even when later measurements name the same model.
+const modelAliases = new Map([
+  ['opus', 'claude-opus-5-5'], ['fable', 'claude-fable-5-2'], ['sonnet', 'claude-sonnet-5-5'],
+]);
+
+export function canonicalUsageIdentity(run: ModelRun, reportedModels: ReadonlyMap<string, string>): UsageIdentity {
+  const model = recordedModelName(run, reportedModels);
+  return { name: model === null ? run.agent : modelAliases.get(model) ?? model, effort: run.effort };
+}

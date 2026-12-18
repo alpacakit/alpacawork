@@ -24,11 +24,11 @@ export function* metricDays<T>(period: AnalysisDays, days: ReadonlyMap<string, T
   }
 }
 
-export function accumulatorAt<T>(days: Map<string, T>, day: string, create: () => T): T {
-  let value = days.get(day);
+export function accumulatorAt<Key, T>(items: Map<Key, T>, key: Key, create: () => T): T {
+  let value = items.get(key);
   if (value === undefined) {
     value = create();
-    days.set(day, value);
+    items.set(key, value);
   }
   return value;
 }
