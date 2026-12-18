@@ -143,21 +143,49 @@
 }
 
 /* A conversation surface's head and foot over what scrolls between them: what passes under either fades into the
-   surface's ground over 16px, as a dialog's last lines do (pane-scroll) and the reader's rows under a day head, so the
-   thread never ends on a ruled cut at an edge that shows no reason for it. The head is sticky over what scrolls; the
-   foot stands after it, over its end. */
+   surface's ground over 16px (`--pane-fade-size`, `--pane-fade-ground`), as a dialog's last lines do (pane-scroll) and
+   the reader's rows under a day head, so scrolled content never ends on a hard cut. The head is sticky over what
+   scrolls; the foot stands after it, over its end. */
 @utility pane-head-fade {
   &::after {
-    content: ""; position: absolute; inset: 100% 0 auto; height: --spacing(4);
-    background: linear-gradient(var(--color-raised), transparent); pointer-events: none;
+    content: ""; position: absolute; inset: 100% 0 auto; height: var(--pane-fade-size, --spacing(4));
+    background: linear-gradient(var(--pane-fade-ground, var(--color-raised)), transparent); pointer-events: none;
   }
 }
 @utility pane-foot-fade {
   position: relative; z-index: 10;
   &::before {
-    content: ""; position: absolute; inset: auto 0 100%; height: --spacing(4);
-    background: linear-gradient(transparent, var(--color-raised)); pointer-events: none;
+    content: ""; position: absolute; inset: auto 0 100%; height: var(--pane-fade-size, --spacing(4));
+    background: linear-gradient(transparent, var(--pane-fade-ground, var(--color-raised))); pointer-events: none;
   }
+}
+/* A vertical scroll frame that fades each edge where more lies beyond (`data-more`: start, end or both), sharing the
+   conversation surface's 16px gradient (`--pane-fade-size`, `--pane-fade-ground`) without masking the scrollbar
+   (`--pane-fade-end`). `data-scroll-fade="start"` draws only the top edge (phone lists keep the foot fade on the
+   docked coordinator). */
+@utility scroll-more-y {
+  position: relative;
+  isolation: isolate;
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    height: var(--pane-fade-size, --spacing(4));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  &::before {
+    inset: var(--pane-fade-top, 0px) var(--pane-fade-end, 0px) auto 0;
+    background: linear-gradient(var(--pane-fade-ground, var(--color-raised)), transparent);
+  }
+  &::after {
+    inset: auto var(--pane-fade-end, 0px) 0 0;
+    background: linear-gradient(transparent, var(--pane-fade-ground, var(--color-raised)));
+  }
+  &[data-more~="start"]::before { opacity: 1; }
+  &[data-more~="end"]::after { opacity: 1; }
+  &[data-scroll-fade="start"]::after { display: none; }
 }
 
 /* The image viewer's seek and volume: white over the picture as its other controls are. A 44px row to press,

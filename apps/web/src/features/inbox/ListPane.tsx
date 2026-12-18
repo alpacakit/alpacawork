@@ -19,17 +19,18 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   const mode = useViewStore(state => state.list);
   const overlaidInset = overlaid ? "-me-3 pe-3" : undefined;
 
+  const fade = overlaid ? "start" : "both";
   let content: ReactNode;
   if (!ready) return <RegionSkeleton shape={widthTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />;
-  if (place === "lookup" && project) content = <ListScroll overlaid={overlaid} data-inbox-list-scroll className={overlaidInset}>
+  if (place === "lookup" && project) content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll className={overlaidInset}>
     <ListPlaceholder project={project} />
   </ListScroll>;
   else if (alternate) return alternate;
-  else if (place === "search" && face === "use") content = <ListScroll overlaid={overlaid} data-inbox-list-scroll
+  else if (place === "search" && face === "use") content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll
     className={overlaid ? overlaidInset : "px-(--inbox-sp-3) py-(--inbox-sp-1)"}>
     <SearchResults />
   </ListScroll>;
-  else if (place === "no-projects" || place === "welcome") content = <ListScroll overlaid={overlaid} data-inbox-list-scroll
+  else if (place === "no-projects" || place === "welcome") content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll
     className={overlaid ? overlaidInset : "px-(--inbox-col-pad)"}>
     <ListPlaceholder place={place} />
   </ListScroll>;

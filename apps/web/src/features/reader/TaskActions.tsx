@@ -76,7 +76,7 @@ function AutoSwipe({ look }: { look: ActionLook }) {
         { id: AUTO_SWIPE_TOAST, detail: t(on ? 'nextQuestion.autoSwipe.toastOffDetail' : 'nextQuestion.autoSwipe.toastOnDetail'), from: event.currentTarget });
     }}>
     <Icon name="autoSwipe" fill={on ? 'currentColor' : 'none'} className="size-4 flex-none" />
-    {look !== 'mark' && <span>{t('nextQuestion.autoSwipe.label')}</span>}
+    {look !== 'mark' && <span className="cap-box">{t('nextQuestion.autoSwipe.label')}</span>}
   </button>;
 }
 
@@ -94,7 +94,7 @@ function ContinueTask({ task, look }: { task: Task; look: ActionLook }) {
     disabled={!writable} className={cn(tool, look === 'mark' && markTool)}
     onClick={(event) => { event.stopPropagation(); taskInDraft(task); }}>
     <Icon name="enter" className="size-4 flex-none" />
-    {look !== 'mark' && <span>{t('taskActions.continue')}</span>}
+    {look !== 'mark' && <span className="cap-box">{t('taskActions.continue')}</span>}
   </button>;
 }
 
@@ -109,6 +109,6 @@ function OpenState({ task, look, ref }: { task: Task; look: ActionLook; ref?: Re
     title={t('reportForm.statePickHint', { id: task.id })} disabled={disabled} className={cn(tool, look === 'mark' && markTool)}
     onClick={(event) => { event.stopPropagation(); openInput({ form: 'report', taskId: task.id, answerCard: card }); }}>
     <Icon name={look === 'mark' ? 'swap' : 'state'} className="size-4 flex-none" />
-    {look !== 'mark' && <span>{t('reportForm.statePick')}</span>}
+    {look !== 'mark' && <span className="cap-box">{t('reportForm.statePick')}</span>}
   </button>;
 }

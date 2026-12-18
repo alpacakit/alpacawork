@@ -1662,9 +1662,9 @@ const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} border [--card-px:calc(v
  * Past turn outcomes (owner reports/reviews and answered user questions) stand on a quiet cool slate card with a
  * hairline border, open and closed alike. Pointed at or lit from elsewhere, the ground goes a step deeper.
  */
-const TURN_PAST_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-line bg-history-turn-ground data-opens:hover:bg-history-turn-hover [&[data-lit]:not(:hover)]:bg-history-turn-hover ${LIT}`;
+const TURN_PAST_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-line bg-history-turn-ground [--card-ground:var(--history-turn-ground)] data-opens:hover:bg-history-turn-hover [&[data-lit]:not(:hover)]:bg-history-turn-hover ${LIT}`;
 /** Turn outcomes still waiting on you (waiting review or open user question) take a deeper cool slate tint and crisper border. */
-const TURN_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-wait-line bg-history-turn-wait data-opens:hover:bg-history-turn-wait-hover [&[data-lit]:not(:hover)]:bg-history-turn-wait-hover ${LIT}`;
+const TURN_WAITING_RECORD = `${FRAMED_RECORD_BOX} border-history-turn-wait-line bg-history-turn-wait [--card-ground:var(--history-turn-wait)] data-opens:hover:bg-history-turn-wait-hover [&[data-lit]:not(:hover)]:bg-history-turn-wait-hover ${LIT}`;
 /** The one place a row's ground is chosen, so each kind's ground is set once and no row builds one of its own. */
 const GROUND: Record<RowGround, string> = { plain: RECORD, yours: YOUR_RECORD, "turn-past": TURN_PAST_RECORD,
   "turn-waiting": TURN_WAITING_RECORD };

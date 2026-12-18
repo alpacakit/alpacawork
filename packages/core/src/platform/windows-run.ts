@@ -126,7 +126,8 @@ export const windowsRun: HostAdapter['run'] = {
     if (group.started === null) return [];
     return jobMembers(groupName(group)) ?? (started(group.pid) === group.started ? [group.pid] : []);
   },
-  cleanupManagerScope: async () => false,
+  // Every Run joins a no-breakaway Windows Job, which terminateAgent already emptied.
+  cleanupManagerScope: async () => 'contained',
   bootId,
   scope: runningJob,
   started: pid => observable(() => started(pid)),

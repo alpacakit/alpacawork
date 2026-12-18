@@ -60,6 +60,6 @@ export function ReviewApprove({ task, look }: { task: Task; look: ActionLook }) 
     aria-label={t('coordinatorCard.complete')} title={t('coordinatorCard.completeHint', { id: task.id })} aria-busy={sending || undefined}
     disabled={steady.disabled || sending || accepted} className={className}
     onClick={steady.press(() => { if (!readerActionsHeld()) void report.complete(); })}>
-    <Icon name={sending ? 'pending' : 'check'} className={cn("size-4", sending && "animate-spin")} />{look !== 'mark' && t('coordinatorCard.done')}
+    <Icon name={sending ? 'pending' : 'check'} className={cn("size-4 flex-none", sending && "animate-spin")} />{look !== 'mark' && <span className="cap-box">{t('coordinatorCard.done')}</span>}
   </button>;
 }

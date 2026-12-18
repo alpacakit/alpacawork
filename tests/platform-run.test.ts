@@ -96,9 +96,9 @@ test('scope path: a recorded unit stops with whatever left its group or moved to
       const mount = readFileSync('/proc/self/mounts', 'utf8').split('\n').map(row => row.split(' ')).find(row => row[2] === 'cgroup2')![1]!;
       nested = join(mount, /^0::(\/.*)$/m.exec(seen.cgroup)![1]!, 'nested');
       mkdirSync(nested); writeFileSync(join(nested, 'cgroup.procs'), String(seen.inside));
-      await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other !== name });
+      assert.equal(await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other !== name }), 'uncontained');
       assert.ok(alive(seen.pid) && alive(seen.away) && alive(seen.inside), 'a unit not named as ours is left alone');
-      await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other === name });
+      assert.equal(await platform.run.cleanupManagerScope({ scope: seen.cgroup, ours: other => other === name }), 'contained');
       // Its parent killed too, the children that left are reaped by whoever adopted them.
       for (const until = performance.now() + 2000; (alive(seen.away) || alive(seen.inside)) && performance.now() < until;) await delay(50);
       assert.ok(!alive(seen.away), 'what left the group stops with the unit');

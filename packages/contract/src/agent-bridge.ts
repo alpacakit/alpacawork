@@ -37,6 +37,8 @@ export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'
 
 export type BridgeEvent =
   | BridgeToolEvent
+  /** A tool event whose provider ID could not be carried: display ignores it, while the adapter records that a tool ran and could not be matched. */
+  | { type: 'tool.started' | 'tool.completed'; id: null }
   | z.infer<typeof bridgeModelOutputSchema>
   | { type: 'usage.observed'; observation: UsageObservation }
   | { type: 'thread.started'; thread_id: string }
