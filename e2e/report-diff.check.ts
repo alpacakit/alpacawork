@@ -66,7 +66,7 @@ const TWO: ReportDiff = { source: source('sample/catalog-labels'), commits: null
 const DESCRIPTION = '見本の案内を2つ作り、図鑑から参照しました。\n\n```\ngit -C /work/repo diff 333333333...sample/catalog-guide\n' +
   'git -C /work/repo diff 333333333...sample/catalog-labels\n```\n\n![diff](diffs/1111111111111111.diff)\n![diff](diffs/2222222222222222.diff)\n\n独立点検は両方合格しています。';
 
-test('a large PR diff follows the right divider without laying out distant files', async ({ page, context, runtime }) => {
+test('a large PR diff supports file jumps, browser search and resizing', async ({ page, context, runtime }) => {
   const url = 'https://github.com/example/catalog/pull/42';
   const paths = Array.from({ length: 59 }, (_, index) => `catalog/sample-${index}.ts`);
   const omitted = paths.at(-1)!;
@@ -95,8 +95,7 @@ test('a large PR diff follows the right divider without laying out distant files
   });
   const distant = section(/sample-58\.ts/);
   await expect(firstRows).toBeInViewport();
-  await expect(distant.getByRole('button')).toHaveCount(1);
-  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
+  await expect(diff.locator(':scope > section')).toHaveCount(60);
 
   const list = page.locator('[data-diff-header]').getByRole('button');
   const openFiles = async () => {
@@ -110,11 +109,10 @@ test('a large PR diff follows the right divider without laying out distant files
     await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
     await expect(choices).toHaveCount(0);
     await expect(distantHead).toBeFocused();
-    // Wait for the tall file above the short last file to replace its estimated height.
-    await expect(section(/sample-57\.ts/).locator('[data-line]').first()).toBeAttached();
     await expect(distantHead).toBeInViewport();
-    await expect(distant.locator('[hidden]')).toHaveCount(0);
-    await expect(distant.getByText('行が大きすぎるため保存されていません。')).toBeVisible();
+    const explanation = distant.getByText('行が大きすぎるため保存されていません。');
+    await expect(explanation).toBeVisible();
+    await expect(explanation).toBeInViewport();
     const command = distant.getByText(/git .*diff .*-- catalog\/sample-58\.ts/);
     await expect(command).toBeVisible();
     await expect(command).toBeInViewport();
@@ -124,28 +122,14 @@ test('a large PR diff follows the right divider without laying out distant files
   await page.reload();
   await expect(firstRows).toBeInViewport();
   const foundFile = section(/sample-45\.ts/);
-  await firstRows.click();
-  const placeholders = diff.locator('[data-diff-placeholder]');
-  const pending = await placeholders.count();
-  expect(pending).toBeGreaterThan(0);
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.evaluate(() => {
-    const selection = window.getSelection();
-    // Let the selectionchange listener handle the select-all before clearing it.
-    return new Promise<void>(resolve => requestAnimationFrame(() => {
-      selection?.removeAllRanges();
-      resolve();
-    }));
-  });
-  await expect(placeholders).toHaveCount(pending);
-
   const findDistantRows = async () => {
-    await expect(foundFile.locator('[data-line]')).toHaveCount(0);
-    await expect(foundFile.locator('[data-diff-placeholder]')).toHaveAttribute('aria-hidden', 'true');
     for (const row of matchRows) {
       expect(await page.evaluate(text => (window as Window & { find?: (text: string) => boolean }).find?.(text) ?? false,
         'CONST REPEATEDNEEDLE')).toBe(true);
       const matching = foundFile.locator('[data-line]').filter({ hasText: `repeatedNeedle${row}` });
+      // Chromium's window.find selects the match in a nested pane but may leave the pane in place.
+      // Reveal the row to exercise the selection through the visible syntax-colouring pass.
+      await matching.scrollIntoViewIfNeeded();
       await expect.poll(() => matching.evaluate(line => {
         const selection = window.getSelection();
         return line.contains(selection?.anchorNode ?? null) && line.contains(selection?.focusNode ?? null)
@@ -153,7 +137,6 @@ test('a large PR diff follows the right divider without laying out distant files
       })).toBe('const repeatedNeedle');
       await expect(matching).toBeInViewport();
     }
-    // Once the selection leaves the file, syntax colours can finish drawing.
     await page.evaluate(() => window.getSelection()?.removeAllRanges());
     await expect(foundFile.locator('[style*="--code-light"]').first()).toBeAttached();
   };
@@ -177,6 +160,8 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
 
   const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  const readingWidth = () => diff.locator('xpath=ancestor::*[@data-reading-column][1]').evaluate(column => column.getBoundingClientRect().width);
+  await expect.poll(readingWidth).toBeLessThan(640);
   await expect(layouts).toHaveCount(0);
   const moveDivider = async (distance: number) => {
     const box = (await edge.boundingBox())!;
@@ -187,10 +172,6 @@ test('a large PR diff follows the right divider without laying out distant files
     await page.mouse.up();
   };
 
-  const middle = section(/sample-20\.ts/);
-  await middle.getByRole('button').scrollIntoViewIfNeeded();
-  await expect(middle.locator('[data-line]').first()).toBeInViewport();
-  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
   await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
   await expect(list).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
@@ -202,6 +183,7 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(distantHead).toHaveAttribute('aria-expanded', 'true');
 
   await moveDivider(-260);
+  await expect.poll(readingWidth).toBeGreaterThanOrEqual(640);
   await expect(layouts).toHaveCount(2);
   const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
   await layouts.first().click();
@@ -234,6 +216,7 @@ test('a large PR diff follows the right divider without laying out distant files
   await layouts.first().click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
   await moveDivider(260);
+  await expect.poll(readingWidth).toBeLessThan(640);
   await expect(layouts).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
   await expect(notesSection.locator('[data-line=add]')).toContainText(ADDED);
@@ -242,7 +225,6 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect(firstRows).toBeInViewport();
   await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
-  await expect(distant.locator('[data-diff-placeholder]')).toBeAttached();
   await jumpToDistant();
   await page.reload();
   await expect(firstRows).toBeInViewport();

@@ -1,12 +1,11 @@
 import { summarizeDiffFiles } from "@alpacawork/contract/report-diff";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
 import { diffDocument, UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
-import * as diffRuntime from "../src/features/reader/diff/diff-runtime";
 import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
@@ -19,7 +18,7 @@ import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
 
 // Fictional seed text keeps Japanese word-diff boundaries and long-paragraph elision.
 const BEFORE = "図鑑の見本は架空の植物を描いた。" + "葉の色は青と緑を交互に並べ、花の形は丸と星で区別する。見本番号を説明の先頭に添え、初めて読む人が図と本文を読み比べられるようにする。図の並びは catalog.md に載せる。";
@@ -75,7 +74,7 @@ const REPORT: ReportDiff = {
 const PLAIN = patchOf("src/a.ts", ["-const a = 1;", "+const a = 2;"]);
 
 test.each([
-  ["numbered", PLAIN, [["1", "−"], ["1", "1", "+"]]],
+  ["numbered", PLAIN, [["1", "−"], ["1", "+"]]],
   ["headerless", "-const a = 1;\n+const a = 2;", [["−"], ["+"]]],
 ] as const)("%s diff viewers keep gutter text out of selected code", (_kind, patch, gutter) => {
   const doc = diffDocument(patch, "file.diff", text => text);
@@ -95,127 +94,15 @@ test.each([
   }
 });
 
-function observeDiffSections() {
-  const observed = new Map<Element, () => void>();
-  vi.stubGlobal("IntersectionObserver", class {
-    private readonly targets = new Set<Element>();
-    constructor(private readonly report: IntersectionObserverCallback) {}
-    observe(element: Element) {
-      this.targets.add(element);
-      observed.set(element, () => this.report([{ target: element, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
-    }
-    unobserve(element: Element) { this.targets.delete(element); observed.delete(element); }
-    disconnect() { for (const element of this.targets) this.unobserve(element); }
-  });
-  return observed;
-}
-
-test("a distant file receives the loaded review highlight when its rows enter the reading area", async () => {
-  const observed = observeDiffSections();
+test("an offscreen diff file has its rows and their review highlight", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("const a = 2;"));
   const patch = Array.from({ length: 6 }, (_, index) => PLAIN.replaceAll("a.ts", `file-${index}.ts`)).join("");
   const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}>
     <UnifiedFileDiff diff={patch} split={false} showSource textHighlight={{ excerptUrl: "/evidence.txt", label: "Review mark", tone: "ng" }} />
   </TestWorkspace>);
-  const sections = container.querySelectorAll("[data-diff-section]");
-  await within(sections[0] as HTMLElement).findByText("Review mark");
-  const distant = sections[5] as HTMLElement;
+  const distant = container.querySelectorAll<HTMLElement>("[data-diff-section]")[5]!;
   expect(within(distant).getByText("file-5.ts")).toBeTruthy();
-  expect(distant.querySelector("[data-line]")).toBeNull();
-  act(() => observed.get(distant)!());
-  expect(within(distant).getByText("Review mark").closest("[data-diff-flagged]")?.getAttribute("data-diff-flagged")).toBe("ng");
-});
-
-test("jumping to the last file keeps it in place when the file above finishes opening", () => {
-  const observed = observeDiffSections();
-  const files: ReportDiff["files"] = Array.from({ length: 6 }, (_, index) => ({
-    path: `src/file-${index}.ts`, oldPath: null, change: "modified", added: 1, deleted: 1, kept: index !== 5,
-  }));
-  const patch = files.filter(file => file.kept).map((file, index) => patchOf(file.path, [
-    " const shared = true;", `-const value = ${index};`, `+const value = ${index + 1};`,
-  ])).join("");
-  const diff = formatReportDiff({ ...REPORT, files, patch });
-  const { container } = render(<TestWorkspace data={screenData(tree())}>
-    <div style={{ overflowY: "auto" }} data-testid="scrollport">
-      <UnifiedFileDiff diff={diff} split={false} showSource />
-    </div>
-  </TestWorkspace>);
-  const scroller = screen.getByTestId("scrollport");
-  const sections = container.querySelectorAll<HTMLElement>("[data-diff-section]");
-  const earlier = sections[4]!, last = sections[5]!;
-  vi.spyOn(scroller, "clientHeight", "get").mockReturnValue(300);
-  vi.spyOn(earlier, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 20, 300, 120));
-  vi.spyOn(last, "getBoundingClientRect").mockImplementation(() => new DOMRect(
-    0, 140 + (earlier.querySelector("[data-line]") ? 200 : 0) - (scroller.scrollTop - 500), 300, 100,
-  ));
-  last.scrollIntoView = vi.fn(() => { scroller.scrollTop = 500; });
-  expect(last.querySelector("[data-diff-placeholder]")).not.toBeNull();
-  const list = container.querySelector<HTMLButtonElement>("[data-diff-header] button")!;
-  fireEvent.click(list);
-  fireEvent.click(within(screen.getByRole("list")).getByRole("button", { name: /file-5\.ts/ }));
-  for (const text of ["The lines were too large to keep.", "View them with this command:", /git .*diff .*-- src\/file-5\.ts/]) {
-    expect(within(last).getByText(text).closest("[hidden]")).toBeNull();
-  }
-  expect(last.getBoundingClientRect().top).toBe(140);
-  act(() => observed.get(earlier)!());
-  expect(scroller.scrollTop).toBe(700);
-  expect(last.getBoundingClientRect().top).toBe(140);
-});
-
-test("search opens only the selected placeholder and keeps the match across painted words", async () => {
-  const observed = observeDiffSections();
-  const colours = vi.spyOn(diffRuntime, "highlightDiff").mockResolvedValue([
-    null, null, null, null, null, [[1, 6, "red", "red"]],
-  ]);
-  const scrollIntoView = vi.fn();
-  const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
-  const originalBounds = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
-  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
-  Object.defineProperty(Range.prototype, "getBoundingClientRect", { configurable: true, value: () => new DOMRect() });
-  try {
-    const patch = Array.from({ length: 6 }, (_, index) => patchOf(`src/file-${index}.ts`, [
-      "-const name = oldValue;", "+const name = replacement + replacement;",
-    ])).join("");
-    const { container } = render(<TestWorkspace data={screenData(tree())}>
-      <UnifiedFileDiff diff={patch} split={false} showSource />
-    </TestWorkspace>);
-    const [earlier, last] = container.querySelectorAll("[data-diff-placeholder]");
-    const selection = document.getSelection()!;
-    act(() => {
-      selection.setBaseAndExtent(earlier!.firstChild!, 0, last!.firstChild!, 20);
-      document.dispatchEvent(new Event("selectionchange"));
-    });
-    expect(container.querySelectorAll("[data-diff-placeholder]")).toHaveLength(2);
-
-    const text = last!.textContent!;
-    const query = "name = replacement";
-    const start = text.indexOf(query);
-    const section = last!.parentElement!;
-    act(() => {
-      selection.setBaseAndExtent(last!.firstChild!, start, last!.firstChild!, start + query.length);
-      document.dispatchEvent(new Event("selectionchange"));
-    });
-    expect(selection.toString()).toBe(query);
-    expect(selection.anchorNode).not.toBe(selection.focusNode);
-    expect(section.querySelector("[data-line=add]")?.contains(selection.anchorNode)).toBe(true);
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: "center" });
-    expect(earlier!.isConnected).toBe(true);
-
-    const rows = section.querySelector("[data-line-rows]")!;
-    await act(async () => observed.get(rows)!());
-    expect(colours).toHaveBeenCalledOnce();
-    expect(selection.toString()).toBe(query);
-    act(() => {
-      selection.removeAllRanges();
-      document.dispatchEvent(new Event("selectionchange"));
-    });
-    expect(rows.querySelector('[style*="--code-light"]')).not.toBeNull();
-  } finally {
-    if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
-    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-    if (originalBounds) Object.defineProperty(Range.prototype, "getBoundingClientRect", originalBounds);
-    else Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
-  }
+  expect((await within(distant).findByText("Review mark")).closest("[data-diff-flagged]")?.getAttribute("data-diff-flagged")).toBe("ng");
 });
 
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {

@@ -32,9 +32,9 @@ export function useDiffColours(diff: StructuredDiffDocument | CodeFile | null, f
       colours => {
         if (!colours || abort.signal.aborted) return;
         const document = frame?.ownerDocument;
-        // Painting replaces text nodes. Keep the reader's selection until they move it out of this block.
         const paint = () => {
           const selection = document?.getSelection();
+          // Shiki replaces text nodes, so wait until the reader releases this selection.
           if (frame && selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(frame)) {
             document?.addEventListener("selectionchange", paint, { signal: abort.signal });
             return;

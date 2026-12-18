@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKind } from "@alpacawork/contract";
 import { summarizeDiffFiles, type DiffSummary, commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
@@ -24,8 +23,7 @@ import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
 import { DIFF_FILE_HEAD, DiffFileHeading, DiffFileName, DiffFileStats, DiffLineCounts, StructuredDiffRows, type DiffTextHighlight } from "./DiffParts";
 import { useDiffColours } from "./diff-colours";
-import { diffLooks, diffSearchText, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
-import { readDiffSelection, diffSelectionRange, scrollDiffSelection } from "./diff-selection";
+import { diffLooks, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
 import type { StructuredDiffDocument } from "./diff-types";
 import type { ExcerptPiece } from "./word-changes";
 
@@ -134,33 +132,10 @@ export function UnifiedFileDiff({
     renderProse={renderProse} textHighlight={textHighlight} />;
 }
 
-const FIRST_DIFF_FILES = 4;
 const EMPTY_NEEDLES: readonly string[] = [];
 
 function initialNavigation(files: readonly DiffEntry[]) {
-  const first = typeof IntersectionObserver === "undefined" ? files : files.slice(0, FIRST_DIFF_FILES);
-  return { files, mounted: new Set(first.map(file => file.key)), closed: new Set<string>(), listed: false };
-}
-
-function findDiffSection(container: HTMLElement | null, key: string) {
-  return container?.querySelector<HTMLElement>(`[data-diff-section="${CSS.escape(key)}"]`);
-}
-
-/** Keep an explicit destination, a visible file heading, or the file spanning the scrollport. */
-function diffScrollAnchor(container: HTMLElement, root: HTMLElement | null, preferred?: string) {
-  if (preferred !== undefined) {
-    const section = findDiffSection(container, preferred);
-    if (section) return section;
-  }
-  const top = root?.getBoundingClientRect().top ?? 0;
-  const bottom = top + (root ?? container.ownerDocument.documentElement).clientHeight;
-  const sections = Array.from(container.children);
-  const index = sections.findIndex(section => section.getBoundingClientRect().bottom > top);
-  const first = sections[index];
-  if (!first || first.getBoundingClientRect().top >= bottom) return;
-  if (first.getBoundingClientRect().top >= top) return first;
-  const next = sections[index + 1];
-  return next && next.getBoundingClientRect().top < bottom ? next : first;
+  return { files, closed: new Set<string>(), listed: false };
 }
 
 const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, renderProse, textHighlight }: {
@@ -174,126 +149,40 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
   const { t } = useTranslation("reader");
   const listId = useId();
   const body = useRef<HTMLDivElement>(null);
-  const destination = useRef<{ key: string; files: readonly DiffEntry[]; pending: "list" | null } | null>(null);
+  const pendingJump = useRef<string | null>(null);
   const [navigation, setNavigation] = useState(() => initialNavigation(files));
   if (navigation.files !== files) setNavigation(initialNavigation(files));
-  const { closed, listed, mounted } = navigation;
+  const { closed, listed } = navigation;
   const multiple = files.length > 1;
   const summary = useMemo(() => summarizeDiffFiles(files), [files]);
   const needles = useEvidenceNeedles(textHighlight?.excerptUrl);
 
-  const openFile = useCallback((key: string) => {
+  const jump = useCallback((key: string) => {
+    pendingJump.current = key;
     setNavigation(previous => {
       const closed = new Set(previous.closed);
       closed.delete(key);
-      return { ...previous, closed, mounted: new Set(previous.mounted).add(key), listed: false };
+      return { ...previous, closed, listed: false };
     });
   }, []);
 
-  const jump = useCallback((key: string) => {
-    destination.current = { key, files, pending: "list" };
-    openFile(key);
-  }, [files, openFile]);
-
-  useEffect(() => {
-    const container = body.current;
-    if (!container || files.length <= FIRST_DIFF_FILES) return;
-    const document = container.ownerDocument;
-    const view = document.defaultView;
-    if (!view?.IntersectionObserver) return;
-    // Observe whole sections so a scrollbar jump into the middle of a tall placeholder still brings in its text.
-    let root: HTMLElement | null = full ? container.parentElement : container;
-    while (root && !/^(auto|scroll)$/.test(view.getComputedStyle(root).overflowY)) root = root.parentElement;
-    const input = root ?? document;
-    const interactionEvents = ["wheel", "touchmove", "pointerdown", "keydown"];
-    // Programmatic scrolls and scroll anchoring leave the chosen file in charge until the reader acts again.
-    const release = () => { destination.current = null; };
-    for (const type of interactionEvents) input.addEventListener(type, release, { passive: true });
-    const revealMatch = () => {
-      const selection = document.getSelection();
-      if (!selection || selection.isCollapsed || !selection.rangeCount) return;
-      const match = readDiffSelection(container, selection);
-      if (match) {
-        destination.current = { key: match.key, files, pending: null };
-        flushSync(() => openFile(match.key));
-        const rendered = match.section.lastElementChild;
-        const range = rendered && diffSelectionRange(rendered, match);
-        if (!range) return;
-        selection.removeAllRanges();
-        selection.addRange(range);
-        scrollDiffSelection(range, root, true);
-        return;
-      }
-      // A subsequent window.find can move the selection without scrolling the reading pane.
-      const position = destination.current;
-      if (position?.files !== files || position.pending) return;
-      const section = findDiffSection(container, position.key);
-      const range = selection.getRangeAt(0);
-      if (section?.lastElementChild?.contains(range.commonAncestorContainer)) scrollDiffSelection(range, root);
-    };
-    document.addEventListener("selectionchange", revealMatch);
-    const observer = new view.IntersectionObserver(entries => {
-      const near = entries.filter(entry => entry.isIntersecting).map(entry => entry.target);
-      for (const section of near) observer.unobserve(section);
-      const placeholders = near.filter(section => section.lastElementChild?.hasAttribute("data-diff-placeholder"));
-      if (!placeholders.length) return;
-      const keys = placeholders.map(section => section.getAttribute("data-diff-section")!);
-      const mount = () => setNavigation(previous => previous.files !== files ? previous : {
-        ...previous, mounted: new Set([...previous.mounted, ...keys]),
-      });
-
-      const scroller = root ?? document.scrollingElement;
-      const preferred = destination.current?.files === files ? destination.current.key : undefined;
-      const anchor = scroller?.scrollTop ? diffScrollAnchor(container, root, preferred) : undefined;
-      const earlier = anchor ? placeholders.filter(section => section.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
-      if (!scroller || !anchor || !earlier.length) {
-        mount();
-        return;
-      }
-
-      const top = anchor.getBoundingClientRect().top;
-      flushSync(mount);
-      // An offscreen body may still use its fallback size until the next paint.
-      // Keep its measured height when restoring content-visibility before correcting the scroll offset.
-      const bodies = earlier.map(section => section.lastElementChild as HTMLElement);
-      for (const element of bodies) element.style.contentVisibility = "visible";
-      const heights = bodies.map(element => {
-        const { paddingBlockStart, paddingBlockEnd } = view.getComputedStyle(element);
-        return element.offsetHeight - parseFloat(paddingBlockStart) - parseFloat(paddingBlockEnd);
-      });
-      bodies.forEach((element, index) => {
-        element.style.containIntrinsicBlockSize = `auto ${heights[index]}px`;
-        element.style.removeProperty("content-visibility");
-      });
-      const offset = anchor.getBoundingClientRect().top - top;
-      if (offset) scroller.scrollTop += offset;
-    }, { root, rootMargin: "800px 0px" });
-    for (const section of Array.from(container.children).slice(FIRST_DIFF_FILES)) observer.observe(section);
-    return () => {
-      observer.disconnect();
-      document.removeEventListener("selectionchange", revealMatch);
-      for (const type of interactionEvents) input.removeEventListener(type, release);
-    };
-  }, [files, full, openFile]);
-
-  // Focus and scroll after the chosen file's rows are mounted and the list no longer takes up space.
+  // Move focus after the file opens and the list closes.
   useLayoutEffect(() => {
-    const position = destination.current;
-    if (!position?.pending || position.files !== files) return;
-    const section = findDiffSection(body.current, position.key);
-    section?.querySelector("button")?.focus({ preventScroll: true });
-    section?.scrollIntoView({ block: "start" });
-    position.pending = null;
-  }, [files, navigation]);
+    const key = pendingJump.current;
+    if (key === null) return;
+    pendingJump.current = null;
+    const heading = body.current?.querySelector<HTMLButtonElement>(
+      `[data-diff-section="${CSS.escape(key)}"] > button[data-diff-file-head]`,
+    );
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }, [navigation]);
 
   const toggle = useCallback((key: string) => {
     setNavigation(previous => {
       const closed = new Set(previous.closed);
-      if (!closed.delete(key)) {
-        closed.add(key);
-        return { ...previous, closed };
-      }
-      return { ...previous, closed, mounted: new Set(previous.mounted).add(key) };
+      if (!closed.delete(key)) closed.add(key);
+      return { ...previous, closed };
     });
   }, []);
   const counts = <SummaryCounts summary={summary} className="shrink-0 text-xs font-medium text-muted" />;
@@ -337,15 +226,14 @@ const UnifiedFiles = memo(function UnifiedFiles({ files, sourceUrl, look, full, 
       {listed && <FileJumpList id={listId} files={files} jump={jump} />}
       <div ref={body} data-unified-diff="" className={cn(
         "min-w-0",
+        // Earlier bodies can grow after a jump. Let the browser anchor to the focused file.
+        "[&>section:has(~section>[data-diff-file-head]:focus)]:[overflow-anchor:none]",
         !full && "max-h-[min(70vh,32rem)] overflow-auto",
       )}>
-        {files.map(file => {
-          const expanded = !closed.has(file.key);
-          const showBody = expanded && mounted.has(file.key);
-          return <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={expanded} toggle={toggle}
-            renderProse={renderProse} look={showBody ? look : null} textHighlight={showBody ? textHighlight : undefined}
-            needles={showBody ? needles : EMPTY_NEEDLES} />;
-        })}
+        {files.map(file => (
+          <DiffFileSection key={file.key} file={file} multiple={multiple} expanded={!closed.has(file.key)} toggle={toggle}
+            renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />
+        ))}
       </div>
     </div>
   );
@@ -372,19 +260,17 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
   expanded: boolean;
   toggle: (key: string) => void;
   renderProse: (text: string) => ReactNode;
-  look: Look | null;
+  look: Look;
   textHighlight?: DiffTextHighlight | null;
   needles: readonly string[];
 }) {
   const { name, place, stats } = diffFilePage(file);
   const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
   const headClass = cn(DIFF_FILE_HEAD, "flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 px-4 py-1.5 text-left text-sm text-ink narrow:px-3");
-  const placeholder = expanded && !look;
   return <section data-diff-section={file.key} className={cn(
     "border-t border-line first:border-t-0 [--diff-head-height:--spacing(9)]",
     multiple && "narrow:[--diff-head-height:--spacing(11)]",
-    placeholder && "[content-visibility:auto] [contain-intrinsic-block-size:calc(var(--diff-head-height)+var(--diff-body-height))]",
-  )} style={placeholder ? { "--diff-body-height": diffBodyEstimate(file) } as CSSProperties : undefined}>
+  )}>
     {multiple ? (
       <button type="button" data-diff-file-head="" aria-expanded={expanded} onClick={() => toggle(file.key)}
         className={cn(headClass, "cursor-pointer hover:bg-hover", !expanded && "border-b-0")}>
@@ -392,25 +278,14 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
         {heading}
       </button>
     ) : <div data-diff-file-head="" className={headClass}>{heading}</div>}
-    {expanded && (look ? <div key="body" className={cn(
+    {expanded && <div className={cn(
       "py-3 has-[>[data-line-rows]:first-child]:pt-0 has-[>[data-line-rows]:last-child]:pb-0",
       file.patch && OFFSCREEN_DIFF_BODY,
     )}>
       <FileChanges file={file} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles} />
-    </div> : (
-      <div key="placeholder" data-diff-placeholder="" aria-hidden="true"
-        className="pointer-events-none h-(--diff-body-height) overflow-clip whitespace-pre font-mono text-sm text-transparent [content-visibility:auto]">
-        {diffSearchText(file)}
-      </div>
-    ))}
+    </div>}
   </section>;
 });
-
-/** Approximate the unified row height, including context lines absent from the file's change counts. */
-function diffBodyEstimate(file: DiffEntry) {
-  const lines = file.patch?.match(/\n/g)?.length ?? 0;
-  return `${Math.max(3, lines - 3) * 1.25}rem`;
-}
 
 /** What changed in one file, read out whole. */
 const FileChanges = memo(function FileChanges({

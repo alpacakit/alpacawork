@@ -4,7 +4,7 @@ import type { DiffSpan } from "../diff/diff-types";
 
 /**
  * A line of a file as the viewer shows it, a file's text and a diff's rows alike: its numbers (one column for a file;
- * the old file's and the new one's for a diff, of which a phone shows only `phone`), its letters, and for a diff the
+ * the old file's and the new one's for a diff, of which a phone shows only the last column), its letters, and for a diff the
  * line's +/− and its ground. `id` names the line within its page: where a line is chosen or remarked on, this is what
  * names it.
  */
@@ -12,7 +12,6 @@ export type Line = {
   kind: "line";
   id: string;
   numbers: readonly (number | null)[];
-  phone: number | null;
   tone?: "add" | "del" | "raw";
   flag?: "ng" | "ok";
   text: ReactNode;
@@ -63,9 +62,7 @@ export function LineRows({ rows, signs, wrap = true, frame, className }: { rows:
         )}
       >
         {tone !== "raw" && <>
-          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, tone && EDGE[tone], columns > 1 && "narrow:hidden")}>{number}</span>)}
-          {/* A phone shows the new file's numbers, with none for a removed line. */}
-          {columns > 1 && <span className={cn(NUMBER, tone && EDGE[tone], "hidden narrow:block")}>{row.phone}</span>}
+          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, tone && EDGE[tone], i < columns - 1 && "narrow:hidden")}>{number}</span>)}
           {gutter && <span aria-hidden="true" className={cn("select-none text-center", columns === 0 && "ps-(--pad)", tone && EDGE[tone],
             signColour)}>{tone && SIGN[tone]}</span>}
         </>}

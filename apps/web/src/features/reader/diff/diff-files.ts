@@ -120,15 +120,6 @@ export function readDiffFile(file: DiffEntry): DiffDocument | null {
 export const hasDiffRows = (doc: DiffDocument | null): doc is StructuredDiffDocument =>
   doc?.kind === "structured" && doc.parts.some(part => part.kind === "body");
 
-/** Plain row text for browser search before a file's rows are rendered. */
-export function diffSearchText(file: DiffEntry): string {
-  if (!file.kept || file.binary || !file.patch) return "";
-  const doc = readFilePatch(file.patch);
-  if (doc.kind !== "structured") return doc.text;
-  return doc.parts.filter(part => part.kind === "body")
-    .map(part => diffLineText(doc, part.line).slice(1)).join("\n");
-}
-
 /** A document's prose rows, derived only when its prose is displayed. Code consumes the document directly. */
 export function proseRows(diff: StructuredDiffDocument): EntryRow[] {
   return diff.parts.flatMap((part): EntryRow[] => {

@@ -148,10 +148,10 @@ export function StructuredDiffRows({
 
     return { kind: "unified", rows: read.flatMap((row): (Line | Band)[] => {
       if (row.kind === "hunk") return band(row);
-      if (row.kind === "raw") return [{ kind: "line", id: `l${row.line}`, numbers: [null, null], phone: null, tone: "raw", text: codeRowText(doc, row) }];
+      if (row.kind === "raw") return [{ kind: "line", id: `l${row.line}`, numbers: [null, null], tone: "raw", text: codeRowText(doc, row) }];
       const flag = flagOf(row);
       const from = signs === "patch" && row.kind === "ctx" ? 0 : 1;
-      return [{ kind: "line", id: `l${row.line}`, numbers: [row.old, row.next], phone: row.next, tone: toneOf(row), flag, text: letters(row, flag, from) }];
+      return [{ kind: "line", id: `l${row.line}`, numbers: [row.old, row.next], tone: toneOf(row), flag, text: letters(row, flag, from) }];
     }) } as const;
   }, [read, doc, colours, split, includeRaw, signs, textHighlight, needles, t]);
   if (!rows.rows.length) return null;

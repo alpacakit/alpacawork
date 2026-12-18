@@ -23,11 +23,11 @@ export function DiffBlock({ text, signs = "patch", className, codeClassName }: {
     if (diff.kind !== "structured" || first?.kind !== "raw") return null;
     const [from, to] = first.source;
     return Array.from({ length: to - from }, (_, i): Line => ({
-      kind: "line", id: `l${from + i}`, numbers: [], phone: null, tone: "raw", text: diffLineText(diff, from + i),
+      kind: "line", id: `l${from + i}`, numbers: [], tone: "raw", text: diffLineText(diff, from + i),
     }));
   }, [diff]);
   const lines = useMemo(() => diff.kind === "lines" ? diff.changes.map((change, i): Line => ({
-    kind: "line", id: `l${i}`, numbers: [], phone: null,
+    kind: "line", id: `l${i}`, numbers: [],
     tone: change === "ctx" ? undefined : change, text: diffLineText(diff, i).slice(change === "ctx" ? 0 : 1),
   })) : null, [diff]);
 
