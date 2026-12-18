@@ -2064,7 +2064,7 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once. The scroll
  * position before a change is read as `deps` change in render, while the painted list is still in place; a change seen
  * only by watching what is drawn (`watchesDrawing`) goes by the last scroll event. A script's scroll in the same commit
- * that lands on the new end glides as the clamp would, since the browser would have put the scroller there anyway.
+ * that lands on the new end, or within a pixel of it, glides as a clamp would.
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
@@ -2490,8 +2490,9 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
         // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since the
         // painted frame, each change's share taken from the position last seen just before it, so a scroll between two
         // changes in one frame shows at once. The scroller does not anchor, so clamping at its end is the only scrolling
-        // layout does, and it leaves the scroller at that end. A script's scroll in the same commit that lands on the new
-        // end counts as clamped too; the browser would have clamped it to the same place.
+        // layout does, and it leaves the scroller at that end. The end is read in whole pixels while the position may be
+        // fractional, so a position within a pixel of it counts as there: a script's scroll in the same commit that lands
+        // there counts as clamped too, and glides by what it moved.
         if (holding) return painting;
         const at = scrollPosition(root);
         const clamped = clampedBefore + (at >= scrollLimit(root) - 1 ? Math.max(0, before - at) : 0);
