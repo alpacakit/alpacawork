@@ -168,11 +168,15 @@ test('a read that fails after a new choice is said in its place with a way to as
   view.unmount();
 });
 
-test('analysis queries reuse fresh cache within staleTime across remounts and still refetch when invalidated', async () => {
+test('analysis queries reuse cache at the same revision, refetch immediately on remount after an away revision bump, and defer active bursts', async () => {
   const changesPayload = { head, runs: { launched: 0, recorded: 0 }, changes: [], total: 0, cursor: null };
+  let taskVersion = 0;
   const asked = vi.fn(async (url: string) => {
     const path = new URL(url, 'http://fixture').pathname;
-    if (path === '/api/commands/analysis/tasks') return Response.json(view);
+    if (path === '/api/commands/analysis/tasks') {
+      taskVersion++;
+      return Response.json({ ...view, counts: { value: { ...finished, finished: finished.finished + taskVersion - 1 }, previous: null } });
+    }
     if (path === '/api/commands/analysis/list') return Response.json(listed_);
     if (path === '/api/commands/analysis/changes') return Response.json(changesPayload);
     throw new Error('Unexpected HTTP ' + url);
@@ -187,16 +191,40 @@ test('analysis queries reuse fresh cache within staleTime across remounts and st
   await qc.fetchQuery(changesOpts);
   expect(asked).toHaveBeenCalledTimes(3);
 
-  // Re-subscribing within staleTime (tab/period switch back) uses cached data with zero extra HTTP calls.
-  const obsView = new QueryObserver(qc, options());
-  const obsChanges = new QueryObserver(qc, changesOpts);
-  cleanup.push(obsView.subscribe(() => {}), obsChanges.subscribe(() => {}));
+  // 1. Same index.rev: remounting (tab/period/screen return) reuses cached data with zero extra HTTP requests.
+  const obsView1 = new QueryObserver(qc, options());
+  const obsChanges1 = new QueryObserver(qc, changesOpts);
+  const stopView1 = obsView1.subscribe(() => {});
+  const stopChanges1 = obsChanges1.subscribe(() => {});
   await new Promise(resolve => setTimeout(resolve, 30));
-  expect(obsView.getCurrentResult().data).toEqual(view);
-  expect(obsChanges.getCurrentResult().data).toEqual(changesPayload);
+  expect(obsView1.getCurrentResult().data?.counts.value.finished).toBe(4);
+  expect(obsChanges1.getCurrentResult().data).toEqual(changesPayload);
   expect(asked).toHaveBeenCalledTimes(3);
 
-  // Explicit invalidation (e.g. after a workspace change) refetches immediately.
-  await qc.invalidateQueries({ queryKey: options().queryKey });
+  // 2. While away (unmounted), workspace index.rev advances (e.g., task approved on another screen).
+  //    No background HTTP fires while inactive, and returning immediately refetches without waiting on any wall-clock timer.
+  stopView1();
+  stopChanges1();
+  receiveFullIndex(qc, { ...index, rev: index.rev + 1 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  const obsView2 = new QueryObserver(qc, options());
+  const stopView2 = obsView2.subscribe(() => {});
+  cleanup.push(stopView2);
+  await waitFor(() => expect(obsView2.getCurrentResult().data?.counts.value.finished).toBe(5));
   expect(asked).toHaveBeenCalledTimes(4);
+
+  // 3. While active, workspace index.rev bursts mark the query invalidated without firing immediate HTTP floods
+  //    (active bursts wait for useAnalysisFreshness); if the user leaves before the debounce and returns, remount refetches immediately.
+  receiveFullIndex(qc, { ...index, rev: index.rev + 2 });
+  receiveFullIndex(qc, { ...index, rev: index.rev + 3 });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  expect(asked).toHaveBeenCalledTimes(4);
+
+  stopView2();
+  const obsView3 = new QueryObserver(qc, options());
+  cleanup.push(obsView3.subscribe(() => {}));
+  await waitFor(() => expect(obsView3.getCurrentResult().data?.counts.value.finished).toBe(6));
+  expect(asked).toHaveBeenCalledTimes(5);
 });

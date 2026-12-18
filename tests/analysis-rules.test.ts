@@ -11,9 +11,9 @@ import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally
 import { DailyUsage, warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
 import { splitWaits } from '@alpacawork/backend/test-dist/analysis/presence.js';
-import { CluesSum } from '@alpacawork/backend/test-dist/analysis/clues.js';
+import { CluesSum, waitsOfResult } from '@alpacawork/backend/test-dist/analysis/clues.js';
 import { recordedVerdicts } from '@alpacawork/backend/test-dist/control/recorded-verdicts.js';
-import { taskWaste, unitFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
+import { taskWaste, unitFacts, type AnalysisFacts, type TaskNode } from '@alpacawork/backend/test-dist/analysis/facts.js';
 
 const epoch = Date.parse('2026-03-08T05:00:00Z');
 const stamp = (offset: number) => new Date(epoch + offset).toISOString();
@@ -584,5 +584,43 @@ test('reviewRounds excludes live-run partial tokens and DailyUsage.count(null) a
     tokensUnknown: 0,
     tasks: 2,
     wasted: { stopped: 10, stalled: 0 },
+  });
+});
+
+test('waitsOfResult reports canonical settled state from splitWaits and caches only settled finished units', () => {
+  const minute = 60_000, at = (m: number) => epoch + m * minute;
+  const created = event('c', 'created', 0);
+  const start = event('s', 'linked', 0, { fromState: 'todo', toState: 'doing' });
+  const submit = event('sub', 'reported', 10 * minute, { fromState: 'doing', toState: 'waiting' });
+  const approved = event('ok', 'review_approved', 20 * minute, { fromState: 'waiting', toState: 'done' });
+  const summary = summarizeTaskLog([created, start, submit, approved]);
+  const node: TaskNode = {
+    internal: 'internal-1', id: 'T1', title: 'Unit', parent: 'P1', project: 'P1',
+    kind: 'task', lifecycle: 'active', requested: true, state: 'done', hold: false, created: created.at,
+  };
+  const unit = unitFacts(node, ['T1'], new Map([['T1', summary]]), new Map(), null, [], new Map(), []);
+
+  // Case 1: no user activity after the wait -> unsettled before AWAY_MS (30 min), settled after.
+  const noAfterFacts = {
+    nodes: new Map([['T1', node]]),
+    units: new Map([['T1', unit]]),
+    rootOf: new Map([['T1', 'T1']]),
+    usageRootOf: new Map([['T1', 'T1']]),
+    first: new Set<string>(),
+    activity: () => [{ at: at(5), task: 'T1' }],
+  } as unknown as AnalysisFacts;
+  const early = waitsOfResult(noAfterFacts, unit, at(25)); // 20 min since last activity (< 30 min)
+  assert.deepEqual(early, { split: { away: 0, otherTasks: 0, thisTask: 10 * minute }, settled: false });
+  const later = waitsOfResult(noAfterFacts, unit, at(40)); // 35 min since last activity (>= 30 min)
+  assert.deepEqual(later, { split: { away: 10 * minute, otherTasks: 0, thisTask: 0 }, settled: true });
+
+  // Case 2: approval itself is recorded in activity -> settled immediately at approval time.
+  const withApprovalFacts = {
+    ...noAfterFacts,
+    activity: () => [{ at: at(5), task: 'T1' }, { at: at(20), task: 'T1' }],
+  } as unknown as AnalysisFacts;
+  assert.deepEqual(waitsOfResult(withApprovalFacts, unit, at(20)), {
+    split: { away: 0, otherTasks: 0, thisTask: 10 * minute },
+    settled: true,
   });
 });

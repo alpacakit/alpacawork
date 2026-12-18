@@ -286,8 +286,8 @@ const usePointed = () => useContext(PointedContext);
  * leads to its tasks. The span changes only from the period's switch. Between two charts the row last pointed at
  * stays. Another step of time, a scroll or a move to another step lets go of the day.
  */
-export function ChartGroup({ bins, span, today, bucket, rows, open, changes, children }: {
-  bins: Bin[]; span: Days; today: string; bucket: Bucket; rows: RowSay[]; open: (list: DayList) => void; changes?: Changes; children: ReactNode;
+export function ChartGroup({ bins, span, today, bucket, rows, open, children }: {
+  bins: Bin[]; span: Days; today: string; bucket: Bucket; rows: RowSay[]; open: (list: DayList) => void; children: ReactNode;
 }) {
   const [pointed, setPointed] = useState<Pointed | null>(null);
   // The day the pointer is passing over while the legend's day waits for it (`pointSoon`): the band stands on it.
@@ -472,7 +472,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
     apply("data-lit", litNodes, litDays);
     apply("data-chosen", chosenNodes, hover.chosen === null ? [] : [hover.chosen]);
   }, [hover.hovered, hover.chosen, bins, narrow, children]);
-  const body = <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
+  return <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
     <div ref={self} className="relative" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
       {!narrow && <Columns layer="back" />}
@@ -487,7 +487,6 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
         if (bins[next]) point(next, shown.row, { ...box, left: box.left + step * width, right: box.right + step * width }); }}
       first={shown.at === 0} last={shown.at === bins.length - 1} />}
   </PointedRowContext></PointedContext></GroupContext>;
-  return changes !== undefined ? <ChangesContext value={changes}>{body}</ChangesContext> : body;
 }
 const useGroup = () => useContext(GroupContext)!;
 

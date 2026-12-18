@@ -402,9 +402,9 @@ test("a bin says each change once, however many agents took it on its days", () 
 test("the changes' line stands while the changes are read, so their arrival moves no chart", () => {
   const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
   const rows = [{ name: "終わったタスク", total: () => "1" }];
-  const group = (changes: Changes) => <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}} changes={changes}>
+  const group = (changes: Changes) => <ChartChanges value={changes}><ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
     <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => [["", 1]]} /></Row>
-  </ChartGroup>;
+  </ChartGroup></ChartChanges>;
   const view = render(group("reading"));
   const strip = () => view.container.querySelector("[data-change-strip]");
   expect(strip()).not.toBeNull();

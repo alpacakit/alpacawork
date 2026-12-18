@@ -16,8 +16,8 @@ import { FactsCache, finishedClock, roundsOf, unitWaits, type AnalysisFacts, typ
 import { bucketStart, buckets, calendar, endOfDay, inDays, makeHead, monday, serverZone } from './calendar.js';
 import { clocks, emptyClock, iso, lastEndedAt, median, shareOf, unitMarks, type ModelRun } from './rules.js';
 import { waitAge, waitAt, waitingSnapshots } from './waiting.js';
-import { CluesSum, waitsOf } from './clues.js';
-import { AWAY_MS, addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
+import { CluesSum, waitsOf, waitsOfResult } from './clues.js';
+import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
 import { readChanges } from './timeline-reads.js';
 import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
 import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
@@ -89,10 +89,11 @@ function creditAcceptedPrs(units: readonly DatedUnit[]): Map<Unit, number> {
   for (const { unit } of first.values()) counts.set(unit, (counts.get(unit) ?? 0) + 1);
   return counts;
 }
-/** `waits`: a unit's waits split by where the user was (clues.waitsOf over the facts counted). */
-type Waits = (unit: Unit) => WaitSplit;
-function acceptedTotals(units: readonly CountedUnit[], waits: Waits): AnalysisAcceptedTotals {
+/** `waits`: a unit's waits split and canonical settled flag (clues.waitsOfResult over the facts counted). */
+type Waits = (unit: Unit) => { split: WaitSplit; settled: boolean };
+function acceptedTotals(units: readonly CountedUnit[], waits: Waits): { accepted: AnalysisAcceptedTotals; settled: boolean } {
   let submits = 0, questions = 0, deliverablePrs = 0, noQuestions = 0, passedNoQuestions = 0;
+  let settled = true;
   const leads: number[] = [], time = emptyClock(), clues = new CluesSum();
   const rounds = { first: { ms: 0, tokens: 0 }, later: { ms: 0, tokens: 0 } };
   for (const { unit, deliverablePrCount } of units) {
@@ -106,13 +107,18 @@ function acceptedTotals(units: readonly CountedUnit[], waits: Waits): AnalysisAc
     }
     const clock = finishedClock(unit)!.time;
     time.review += clock.review; time.answer += clock.answer; time.ai += clock.ai; time.other += clock.other;
-    clues.add(unit, waits(unit));
+    const waitResult = waits(unit);
+    if (!waitResult.settled) settled = false;
+    clues.add(unit, waitResult.split);
     roundsOf(unit, 0).forEach((round, index) => {
       const sum = index ? rounds.later : rounds.first;
       sum.ms += round.to - round.from; sum.tokens += round.tokens;
     });
   }
-  return { leadMedianMs: median(leads), submits, questions, deliverablePrs, time, ...clues.clues(), noQuestions, passedNoQuestions, rounds };
+  return {
+    accepted: { leadMedianMs: median(leads), submits, questions, deliverablePrs, time, ...clues.clues(), noQuestions, passedNoQuestions, rounds },
+    settled,
+  };
 }
 
 /** Counts distinct units (by slot) again and again, each count in one pass, without a set per count. */
@@ -275,7 +281,7 @@ type ScopeView = { allUnits: Unit[]; units: DatedUnit[]; launches: DatedLaunch[]
   dimensions: Map<UsageCountBy, { models: ReadonlyMap<string, string> | null; days: Promise<DimensionDays[]> }>;
   deliverablePrCounts?: Map<Unit, number>; countedUnits?: CountedUnit[]; finishedByDay?: Map<string, number>; clocksWarmed?: boolean;
   waitingSnapshots: Map<number, WaitingSnapshot>; taskSeriesBins: Map<string, TaskSeriesPoint>;
-  everBase?: { today: string; settledAfter: number; counts: AnalysisTaskCounts; accepted: AnalysisAcceptedTotals; judgments: AnalysisJudgmentCounts } };
+  everBase?: { today: string; counts: AnalysisTaskCounts; accepted: AnalysisAcceptedTotals; judgments: AnalysisJudgmentCounts } };
 /**
  * A zone's days for the facts they were made from and, with them, its scopes' (a zone let go takes its scopes and its
  * units' days with it). New facts make the zone's days again from the units' kept days, dating only changed units.
@@ -546,8 +552,8 @@ class ScopedAnalysis {
 
 
   /** A unit's waits split by where the user was, over these facts. */
-  private readonly waits: Waits = unit => waitsOf(this.facts, unit, this.now);
-  private readonly taskTotals = (units: readonly CountedUnit[]) => ({ counts: taskCounts(units), accepted: acceptedTotals(units, this.waits) });
+  private readonly waits: Waits = unit => waitsOfResult(this.facts, unit, this.now);
+  private readonly taskTotals = (units: readonly CountedUnit[]) => ({ counts: taskCounts(units), ...acceptedTotals(units, this.waits) });
 
   /**
    * The requested tasks open now, with their waits for the user so far: from the request, or for one reopened after it
@@ -610,14 +616,11 @@ class ScopedAnalysis {
   private lifetimeTotals(units: readonly CountedUnit[], judgments: readonly DatedJudgment[], lifetime: AnalysisDays, snapshot: WaitingSnapshot) {
     const view = this.view!;
     let base = view.everBase;
-    if (!base || base.today !== this.today || this.now < base.settledAfter) {
+    if (!base || base.today !== this.today) {
       const lifeUnits = within(units, lifetime), lifeJudgments = within(judgments, lifetime);
-      let settledAfter = 0;
-      for (const { unit } of lifeUnits) {
-        if (unit.outcome.acceptedAt) settledAfter = Math.max(settledAfter, Date.parse(unit.outcome.acceptedAt) + AWAY_MS);
-      }
-      base = { today: this.today, settledAfter, ...this.taskTotals(lifeUnits), judgments: judgmentCounts(lifeJudgments) };
-      if (this.now >= settledAfter) view.everBase = base;
+      const { counts, accepted, settled } = this.taskTotals(lifeUnits);
+      base = { today: this.today, counts, accepted, judgments: judgmentCounts(lifeJudgments) };
+      if (settled) view.everBase = base;
     }
     return { counts: base.counts, accepted: base.accepted, judgments: base.judgments, ...snapshot };
   }
@@ -633,8 +636,10 @@ class ScopedAnalysis {
       if (!view.taskSeriesBins.has(binKeys[i]!)) endDays.add(bins[i]!.to);
     }
     const snapshotFor = await this.snapshotsFor(endDays, slices);
-    const taskTotals = (units: readonly CountedUnit[], events: readonly DatedJudgment[], end: string) =>
-      ({ ...this.taskTotals(units), judgments: judgmentCounts(events), ...snapshotFor(end) });
+    const taskTotals = (units: readonly CountedUnit[], events: readonly DatedJudgment[], end: string) => {
+      const { counts, accepted, settled } = this.taskTotals(units);
+      return { point: { counts, accepted, judgments: judgmentCounts(events), ...snapshotFor(end) }, settled };
+    };
     const units = this.countedUnits();
     if (!view.clocksWarmed) {
       for (const { unit } of units) {
@@ -646,8 +651,8 @@ class ScopedAnalysis {
     const current = within(units, head.period);
     const isLifetime = lifetime !== null && head.period.from === lifetime.from && head.period.to === lifetime.to;
     const ever = lifetime ? this.lifetimeTotals(units, judgments, lifetime, snapshotFor(lifetime.to)) : null;
-    const value = isLifetime ? ever! : taskTotals(current, within(judgments, head.period), head.period.to);
-    const before = head.previous && taskTotals(within(units, head.previous), within(judgments, head.previous), head.previous.to);
+    const value = isLifetime ? ever! : taskTotals(current, within(judgments, head.period), head.period.to).point;
+    const before = head.previous && taskTotals(within(units, head.previous), within(judgments, head.previous), head.previous.to).point;
     let series: AnalysisTasksView['series'];
     if (bucket) {
       let uncachedCount = 0;
@@ -661,14 +666,9 @@ class ScopedAnalysis {
         const start = finishedBins ? bucketStart(point.from, bucket) : '';
         const binUnits = within(finishedBins ? finishedBins.get(start)?.items ?? [] : units, point);
         const binJudgments = within(judgmentBins ? judgmentBins.get(start)?.items ?? [] : judgments, point);
-        const computed: TaskSeriesPoint = { ...point, ...taskTotals(binUnits, binJudgments, point.to) };
-        if (point.to < head.today) {
-          let settled = true;
-          for (const { unit } of binUnits) {
-            if (unit.outcome.acceptedAt && Date.parse(unit.outcome.acceptedAt) + AWAY_MS > this.now) { settled = false; break; }
-          }
-          if (settled) view.taskSeriesBins.set(key, computed);
-        }
+        const { point: totals, settled } = taskTotals(binUnits, binJudgments, point.to);
+        const computed: TaskSeriesPoint = { ...point, ...totals };
+        if (point.to < head.today && settled) view.taskSeriesBins.set(key, computed);
         return computed;
       });
       series = { bucket, points };
@@ -838,16 +838,13 @@ class ScopedAnalysis {
   private usageEntry(unit: Unit, items: readonly DatedLaunch[], input: AnalysisListInput): Entry {
     if (!input.value) return entry(unit, null);
     if (input.value === 'calls') return entry(unit, items.reduce((sum, { run }) => sum + this.calls(run, input.by, input.key), 0));
-    const { runs, runMs, tokens } = sumRunUsage(launchRuns(items), this.now);
-    const parts = analysisTokenParts(tokens);
-    let newConversations = 0;
-    const wasted = { stopped: 0, stalled: 0 };
-    for (const { run, waste } of items) {
-      if (this.facts.first.has(run.id)) newConversations++;
-      addWaste(wasted, run, waste);
-    }
-    const values: Record<string, number> = { launches: runs, runMs, newConversations,
-      ...parts, tokens: analysisTokenTotal(parts), wasted: wasted.stopped + wasted.stalled, wastedStopped: wasted.stopped, wastedStalled: wasted.stalled };
+    const counts = this.useCounts(items);
+    const values: Record<string, number> = {
+      launches: counts.launches, runMs: counts.runMs, newConversations: counts.newConversations,
+      ...counts.tokens, tokens: analysisTokenTotal(counts.tokens),
+      wasted: counts.wasted.stopped + counts.wasted.stalled,
+      wastedStopped: counts.wasted.stopped, wastedStalled: counts.wasted.stalled,
+    };
     return entry(unit, values[input.value] ?? null);
   }
 
