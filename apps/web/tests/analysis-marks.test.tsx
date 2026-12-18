@@ -4,7 +4,7 @@ import { analysisHome, type AnalysisPlace } from "../src/features/analysis/place
 import { AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { useState } from "react";
 import { ChartHead, PointerTip, Rule, RuleCard, Rules } from "../src/features/analysis/parts";
-import { BarChart, ChartGroup, changesByBin, Parts, Row, type Changes } from "../src/features/analysis/rows";
+import { BarChart, ChartChanges, ChartGroup, changesByBin, lineDots, linePaths, Parts, Row, type Changes } from "../src/features/analysis/rows";
 import { changesFor } from "../src/features/analysis/TasksLook";
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -472,4 +472,51 @@ test("the pointed day's band follows the pointer at once, even while the legend'
   act(() => { vi.advanceTimersByTime(500); });
   expect(legend()).toContain("11/8");
   expect(drawn).toBe(before);
+});
+
+test("linePaths splits within-span and outside-span segments across null gaps and BarChart renders at most two overlay paths", () => {
+  const { lines } = lineDots([10, 20, null, 30, 40, 50], 50);
+  // Span covers indices 3..5; segment 0->1 is outside, 3->4 and 4->5 are contiguous within.
+  const { withinD, outsideD } = linePaths(lines, at => at >= 3);
+  expect(outsideD.match(/M/g)?.length).toBe(1);
+  expect(outsideD.match(/L/g)?.length).toBe(1);
+  expect(withinD.match(/M/g)?.length).toBe(1);
+  expect(withinD.match(/L/g)?.length).toBe(2);
+
+  const bins = Array.from({ length: 6 }, (_, at) => ({ from: `2026-11-0${at + 1}`, to: `2026-11-0${at + 1}`, complete: true }));
+  const rows = [{ name: "完了", total: () => "1" }];
+  const view = render(<ChartGroup bins={bins} span={{ from: "2026-11-04", to: "2026-11-06" }} today="2026-11-06" bucket="day" rows={rows} open={() => {}}>
+    <Row row={0} left={<span>期間の数</span>}>
+      <BarChart row={0} height="h-16" scale={{ top: 50, label: "50" }} values={() => [["", 10]]}
+        overlay={{ values: [10, 20, null, 30, 40, 50], top: 50, label: "50" }} />
+    </Row>
+  </ChartGroup>);
+  const overlaySvg = view.container.querySelector('svg[viewBox="0 0 100 100"]');
+  expect(overlaySvg).not.toBeNull();
+  expect(overlaySvg!.querySelectorAll("path")).toHaveLength(2);
+  expect(overlaySvg!.querySelectorAll("line")).toHaveLength(0);
+  view.unmount();
+});
+
+test("ChartChanges arrival updates ChangeStrip without redrawing BarChart bars", () => {
+  const bins = [{ from: "2026-11-24", to: "2026-11-24", complete: true }, { from: "2026-11-25", to: "2026-11-25", complete: true }];
+  const rows = [{ name: "終わったタスク", total: () => "1" }];
+  let drawn = 0;
+  let updateChanges!: (next: Changes) => void;
+  function Holder({ children }: { children: React.ReactNode }) {
+    const [changes, setChanges] = useState<Changes>("reading");
+    updateChanges = setChanges;
+    return <ChartChanges value={changes}>{children}</ChartChanges>;
+  }
+  const view = render(<Holder>
+    <ChartGroup bins={bins} span={{ from: "2026-11-24", to: "2026-11-25" }} today="2026-11-25" bucket="day" rows={rows} open={() => {}}>
+      <Row row={0} left={<span>期間の数</span>}><BarChart row={0} height="h-16" scale={{ top: 4, label: "4" }} values={() => { drawn++; return [["", 1]]; }} /></Row>
+    </ChartGroup>
+  </Holder>);
+  const before = drawn;
+  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(0);
+  act(() => { updateChanges([{ day: "2026-11-25", words: ["alpacawork 0.1.6 → 0.1.7"] }]); });
+  expect(view.container.querySelector("[data-change-strip]")!.querySelectorAll("[data-bin]")).toHaveLength(1);
+  expect(drawn).toBe(before);
+  view.unmount();
 });

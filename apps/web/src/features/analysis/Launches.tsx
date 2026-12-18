@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
@@ -45,15 +46,26 @@ export function useLaunches(bins: Bin[], face: Head, answers: LaunchAnswers, spa
   const [chart, inSpan] = own && ownPair ? ownPair : [answers.models, answers.spanModels] as const;
   const current = !own || (!!ownPair && !chartRead.isPlaceholderData && !spanRead.isPlaceholderData && chart === chartRead.data);
   const failed = [efforts, ...own ? [chartRead, spanRead] : []].find(read => read.isError);
-  const bookOf = (axis: SeriesBy) => colourBook(axis, (axis === "model" ? answers.models : effortsShown!).groups);
-  const counts = onBins(chart) ? partsOf(bookOf(chart.by), chart) : null;
+  const modelBook = useMemo(() => colourBook("model", answers.models.groups), [answers.models.groups]);
+  const effortBook = useMemo(() => effortsShown ? colourBook("effort", effortsShown.groups) : null, [effortsShown]);
+  const counts = useMemo(() => {
+    if (!onBins(chart)) return null;
+    const book = chart.by === "model" ? modelBook : effortBook;
+    return book ? partsOf(book, chart) : null;
+  }, [chart, modelBook, effortBook, face.head.project, face.head.today, bins]);
   // The span's numbers, by the same rule: one for other days (read again across midnight, say) is none, and the left
   // then says the use's launches alone, with no parts to open.
-  const spanCounts = onSpan(inSpan) ? partsOf(bookOf(inSpan.by), inSpan) : null;
+  const spanCounts = useMemo(() => {
+    if (!onSpan(inSpan)) return null;
+    const book = inSpan.by === "model" ? modelBook : effortBook;
+    return book ? partsOf(book, inSpan) : null;
+  }, [inSpan, modelBook, effortBook, face.head.project, face.head.today, face.head.period.from, face.head.period.to]);
   const shownBy = chart.by;
   const nameOf = (part: SeriesPart) => shownBy === "effort" && part.value === null ? t("usage.effortNone") : part.label;
-  const choicesOf = (axis: SeriesBy, view: UsageSeriesView | undefined) => view ? partsOf(colourBook(axis, view.groups), { ...view, points: [] }).parts
-    .map(part => [part.value ?? EFFORT_NONE, axis === "effort" && part.value === null ? t("usage.effortNone") : part.label] as const) : [];
+  const modelChoices = useMemo(() => partsOf(modelBook, { ...answers.models, points: [] }).parts
+    .map(part => [part.value ?? EFFORT_NONE, part.label] as const), [modelBook, answers.models]);
+  const effortChoices = useMemo(() => effortBook && effortsShown ? partsOf(effortBook, { ...effortsShown, points: [] }).parts
+    .map(part => [part.value ?? EFFORT_NONE, part.value === null ? t("usage.effortNone") : part.label] as const) : [], [effortBook, effortsShown, t]);
   return {
     by, filter, current, ready: !!counts,
     failure: failed ? { error: failed.error, retry: () => { for (const read of [efforts, chartRead, spanRead]) if (read.isError) void read.refetch(); } } : null,
@@ -67,7 +79,7 @@ export function useLaunches(bins: Bin[], face: Head, answers: LaunchAnswers, spa
     parts: (at: number) => counts ? counts.points[at]!.map(([index, value]) => ({ part: counts.parts[index]!, value })) : [],
     spanParts: () => !spanCounts ? [] : spanCounts.parts.flatMap((part, index) => spanCounts.totals[index]! > 0 ? [{ part, value: spanCounts.totals[index]! }] : []),
     nameOf, member: (part: SeriesPart) => ({ group: shownBy, member: part.key }),
-    choices: { model: choicesOf("model", answers.models), effort: choicesOf("effort", effortsShown ?? undefined) },
+    choices: { model: modelChoices, effort: effortChoices },
   };
 }
 export type Launches = ReturnType<typeof useLaunches>;

@@ -1,7 +1,7 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { decisionEntries } from '../control/recorded-verdicts.js';
 import type { AnalysisJudgment, AnalysisUnitValues, AnalysisWaitKind } from '@alpacawork/contract/analysis';
-import { isReviewMark, runUsage, runUsageMs, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
+import { isReviewMark, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type RunContribution } from '@alpacawork/contract';
 import type { RunRecord, RunUsage } from '@alpacawork/contract/run';
 import { isRequestLog, speaksForUser, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { TaskLog } from '@alpacawork/raw/task-log-schema';
@@ -26,8 +26,7 @@ export type Launch = RunContribution & ModelRun & {
 };
 
 export function launchOf(run: RunEvidence): Launch | null {
-  const usage = runUsage({ startedAt: run.started_at, endedAt: run.ended_at, state: run.state,
-    processStarted: run.pids.agent !== null, usage: run.usage });
+  const usage = runUsage(runUsageSource(run));
   if (!usage) return null;
   return { ...usage, task: run.task, ...modelRun(run),
     role: run.role, provider: run.session?.provider ?? run.launch.adapter, session: run.session?.id ?? null };
@@ -442,10 +441,11 @@ export function reviewRounds(log: readonly AnalysisLogEntry[], questions: readon
   }
   // A Run started after the unit finished (work after its acceptance) is in no round.
   for (const run of launches) {
-    if (!run.tokens || run.started >= to) continue;
+    const tokens = runUsageTokens(run);
+    if (!tokens || run.started >= to) continue;
     let round = rounds[0]!;
     for (const each of rounds) if (run.started >= each.from) round = each;
-    round.tokens += totalTokenCounters(run.tokens);
+    round.tokens += totalTokenCounters(tokens);
   }
   return rounds;
 }

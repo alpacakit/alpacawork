@@ -167,3 +167,36 @@ test('a read that fails after a new choice is said in its place with a way to as
   expect(shownAs(view)).toEqual({ text: '28日のトークン 28日の終わったタスク', answer: 'current' });
   view.unmount();
 });
+
+test('analysis queries reuse fresh cache within staleTime across remounts and still refetch when invalidated', async () => {
+  const changesPayload = { head, runs: { launched: 0, recorded: 0 }, changes: [], total: 0, cursor: null };
+  const asked = vi.fn(async (url: string) => {
+    const path = new URL(url, 'http://fixture').pathname;
+    if (path === '/api/commands/analysis/tasks') return Response.json(view);
+    if (path === '/api/commands/analysis/list') return Response.json(listed_);
+    if (path === '/api/commands/analysis/changes') return Response.json(changesPayload);
+    throw new Error('Unexpected HTTP ' + url);
+  });
+  vi.stubGlobal('fetch', (url: string) => asked(String(url)));
+  const qc = client();
+  receiveFullIndex(qc, index);
+  const changesOpts = resources.analysisChanges(index.root, { project: null, period: 'today' });
+
+  await qc.fetchQuery(options());
+  await qc.fetchInfiniteQuery(listOptions());
+  await qc.fetchQuery(changesOpts);
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // Re-subscribing within staleTime (tab/period switch back) uses cached data with zero extra HTTP calls.
+  const obsView = new QueryObserver(qc, options());
+  const obsChanges = new QueryObserver(qc, changesOpts);
+  cleanup.push(obsView.subscribe(() => {}), obsChanges.subscribe(() => {}));
+  await new Promise(resolve => setTimeout(resolve, 30));
+  expect(obsView.getCurrentResult().data).toEqual(view);
+  expect(obsChanges.getCurrentResult().data).toEqual(changesPayload);
+  expect(asked).toHaveBeenCalledTimes(3);
+
+  // Explicit invalidation (e.g. after a workspace change) refetches immediately.
+  await qc.invalidateQueries({ queryKey: options().queryKey });
+  expect(asked).toHaveBeenCalledTimes(4);
+});

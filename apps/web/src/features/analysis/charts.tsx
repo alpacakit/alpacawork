@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { addDays, dayWithWeekday, monthLabel, weekdayLabel } from "./format";
@@ -46,17 +46,20 @@ export function grassLevels(counts: number[]): (count: number) => number {
 const LEVEL = ["bg-grass-0", "bg-grass-1", "bg-grass-2", "bg-grass-3", "bg-done"];
 
 /** The calendar of finished tasks: a cell a day, a column a week from Monday, deeper with more finished. */
-export function Grass({ from, counts, firstDay, today, span }: { from: string; counts: number[]; firstDay: string | null; today: string; span: Days }) {
+export const Grass = memo(function Grass({ from, counts, firstDay, today, span }: { from: string; counts: number[]; firstDay: string | null; today: string; span: Days }) {
   const { t } = useTranslation("analysis");
-  const level = grassLevels(counts);
+  const level = useMemo(() => grassLevels(counts), [counts]);
   const one = span.from === span.to;
-  const weeks: string[][] = [];
-  // Whole weeks: the days after today close the last one, drawn as the days before the record are.
-  const shown = Math.ceil(counts.length / 7) * 7;
-  for (let at = 0; at < shown; at++) (weeks[Math.floor(at / 7)] ??= []).push(addDays(from, at));
+  const weeks = useMemo(() => {
+    const list: string[][] = [];
+    // Whole weeks: the days after today close the last one, drawn as the days before the record are.
+    const shown = Math.ceil(counts.length / 7) * 7;
+    for (let at = 0; at < shown; at++) (list[Math.floor(at / 7)] ??= []).push(addDays(from, at));
+    return list;
+  }, [from, counts.length]);
   // A month is named over its first week; the first column names its own only when the next does not name the next month.
   const monthStarts = (column: number) => !!weeks[column] && Number(weeks[column]![0]!.slice(8)) <= 7;
-  const names = [0, 3, 6].map(day => [day, weekdayLabel(addDays(from, day))] as const);
+  const names = useMemo(() => [0, 3, 6].map(day => [day, weekdayLabel(addDays(from, day))] as const), [from]);
   const cell = "block size-3.5 rounded-[3px]";
   // A long record is wider than the room: the calendar scrolls inside itself, and shows its latest weeks first.
   const box = useRef<HTMLDivElement>(null);
@@ -85,4 +88,4 @@ export function Grass({ from, counts, firstDay, today, span }: { from: string; c
       {t("tasks.grassFew")}<span className="w-1" />{LEVEL.slice(1).map(color => <i key={color} className={cn("block size-2.5 rounded-xs", color)} />)}<span className="w-1" />{t("tasks.grassMany")}
     </p>
   </div>;
-}
+});

@@ -1,9 +1,9 @@
-import { memo } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { daysBetween, decimalText, delta, format, inUnit, share, shareDelta, shareOf, previousName, unitOf, type Kind } from "./format";
 import { Grass } from "./charts";
 import { BreakdownSection, BreakdownTable, cell, head } from "./BreakdownTable";
-import { BarChart, binsKey, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
+import { BarChart, binsKey, ChartChanges, ChartGroup, DayAxis, inSpanOf, Lead, Leads, lineTop, Parts, Row, spanMost, useLineLabel, useScale, type DayList, type RowSay } from "./rows";
 import { ChartHead, Compare, gapTone, Num, OPEN, OpenMark, Rule, RuleCard, Rules, rowName, Value, tip, useChoices } from "./parts";
 import { analysisJudgmentValues, analysisWaitKinds, analysisWaitAges, analysisRecordStart, analysisTimeMs, analysisUserWaitMs, perAcceptedTask, type AnalysisJudgmentCounts, type AnalysisWaitingCounts } from "@alpacawork/contract/analysis";
 import type { ListSet, ListValue, TasksView } from "./contract";
@@ -14,6 +14,12 @@ import { Waits } from "./Waits";
 import type { Changes } from "./rows";
 import type { ChangesView } from "./contract";
 import { useViewStore } from "@/state/view-store";
+
+function TasksChanges({ span, head, current, children }: { span: Span; head: TasksView["head"]; current: boolean; children: ReactNode }) {
+  const project = useViewStore(state => state.project);
+  const changes = useChangeMarks(useChanges(project, span), head, current);
+  return <ChartChanges value={changes}>{children}</ChartChanges>;
+}
 
 type Days = { from: string; to: string };
 export type Open = (list: Omit<ListPlace, "group" | "member"> & Partial<Pick<ListPlace, "group" | "member">>) => void;
@@ -46,8 +52,6 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
   const whole = analysisRecordStart(view.head) === days.from && view.head.today === days.to;
   const ever = whole ? null : view.ever;
   const time = accepted.time, you = analysisUserWaitMs(time), total = analysisTimeMs(time);
-  const project = useViewStore(state => state.project);
-  const changes = useChangeMarks(useChanges(project, span), view.head, current);
 
   const countGap = before ? delta("tasks", now.passed, before.passed) : null;
   const shareGap = before ? shareDelta(now.share, before.share) : null;
@@ -87,11 +91,13 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
   const steady = (i: number) => at(i).counts.share !== null;
   const finishedParts = useFinishedParts();
   // The per-task lines: the share without fixes (of the tasks accepted), the median time, and checks and questions per task.
-  const per = (amount: (i: number) => number) => points.map((p, i) => perAcceptedTask(amount(i), p.counts.accepted));
-  const lines = {
-    share: points.map(({ counts }) => counts.share ?? perAcceptedTask(counts.passed, counts.accepted)), median: points.map(p => p.accepted.leadMedianMs),
-    submits: per(i => at(i).accepted.submits), questions: per(i => at(i).accepted.questions),
-  };
+  const lines = useMemo(() => {
+    const per = (amount: (i: number) => number) => points.map((p, i) => perAcceptedTask(amount(i), p.counts.accepted));
+    return {
+      share: points.map(({ counts }) => counts.share ?? perAcceptedTask(counts.passed, counts.accepted)), median: points.map(p => p.accepted.leadMedianMs),
+      submits: per(i => points[i]!.accepted.submits), questions: per(i => points[i]!.accepted.questions),
+    };
+  }, [points]);
   // Both scales are the chosen span's: a larger bin or point outside it is cut at the top, and marked so.
   const inSpan = inSpanOf(points, days), most = (amount: (i: number) => number) => spanMost(points, days, amount);
   const tops = { median: lineTop(lines.median, steady, inSpan), submits: lineTop(lines.submits, steady, inSpan), questions: lineTop(lines.questions, steady, inSpan) };
@@ -111,52 +117,54 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
     submits: { values: lines.submits, top: tops.submits, label: lineLabel("times", tops.submits), faint },
     questions: { values: lines.questions, top: tops.questions, label: lineLabel("questions", tops.questions), faint },
   };
-  const acceptedBase = (i: number) => t("window.accepted", { count: at(i).counts.accepted });
-  const ratio = (value: number | null, kind: Kind) => value === null ? "—" : kind === "plain" ? share(value) : format(kind, value);
-  const perText = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), unitOf(kind));
-  const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
-  const say: RowSay[] = [
-    { name: t("tasks.finished"), total: i => format("tasks", at(i).counts.finished), list: onBin("finished", null),
-      parts: i => finishedParts(at(i).counts),
-      // On fewer than ten accepted the share is not given (its point is hollow): the window says the counts instead.
-      line: { name: t("chart.share"), value: i => { const c = at(i).counts;
-        return c.share !== null ? share(c.share) : c.accepted ? t("window.passedOf", { count: c.accepted, passed: c.passed }) : "—"; },
-        base: i => { const c = at(i).counts;
-          return c.share === null && c.accepted ? t("tasks.few") : t("chart.shareTip", { accepted: c.accepted, passed: c.passed }); } } },
-    { name: t("judgments.title"), total: i => format("times", sumJudgments(at(i).judgments)),
-      list: (bin, i) => sumJudgments(at(i).judgments) ? onBin("judged", null)(bin) : null,
-      parts: i => analysisJudgmentValues.map(kind => {
-        const value = at(i).judgments[kind];
-        return { color: judgmentColors[kind], name: t(`judgments.${kind}`), value: format("times", value),
-          list: value ? onBin("judged", kind) : undefined };
-      }) },
-    { name: t("waitingForUser.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
-      list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
-      parts: i => analysisWaitKinds.map(kind => {
-        const count = at(i).waitingForUser[kind];
-        return { color: waitColors[kind], name: t(`time.${kind}`), value: format("tasks", count),
-          list: count ? onBin("waitingForUser", kind) : undefined };
-      }) },
-    { name: t("waitAges.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
-      list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
-      parts: i => analysisWaitAges.map(age => {
-        const count = at(i).waitAges[age];
-        return { color: ageColors[age], name: t(`waitAges.${age}`), value: format("tasks", count),
-          share: shareOf(count, sumWaiting(at(i).waitingForUser)), list: count ? onBin("waitingForUser", age) : undefined };
-      }) },
-    { name: t("time.total"), total: i => format("hours", total_(i)), list: onBin("accepted", "lead"),
-      parts: i => { const [y, a, o] = spent(i), all = total_(i);
-        const day = (value: "you" | "ai" | "other", amount: number) => amount ? onBin("accepted", value) : undefined;
-        return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: shareOf(y, all), list: day("you", y) },
-          { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: shareOf(a, all), list: day("ai", a) },
-          { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: shareOf(o, all), list: day("other", o) }]; },
-      line: { name: t("line.median"), value: i => ratio(lines.median[i]!, "hours"), base: acceptedBase } },
-    { name: t("until.submits"), total: i => format("times", at(i).accepted.submits), list: onBin("accepted", "submits"),
-      line: { name: t("line.perTask"), value: i => perText(lines.submits[i]!, "times"), base: acceptedBase } },
-    { name: t("until.questions"), total: i => format("questions", at(i).accepted.questions), list: onBin("accepted", "questions"),
-      line: { name: t("line.perTask"), value: i => perText(lines.questions[i]!, "questions"), base: acceptedBase } },
-    { name: t("until.deliverablePrs"), total: i => format("prs", at(i).accepted.deliverablePrs), list: onBin("accepted", "deliverablePrs") },
-  ];
+  const say: RowSay[] = useMemo(() => {
+    const acceptedBase = (i: number) => t("window.accepted", { count: at(i).counts.accepted });
+    const ratio = (value: number | null, kind: Kind) => value === null ? "—" : kind === "plain" ? share(value) : format(kind, value);
+    const perText = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), unitOf(kind));
+    const onBin = (set: Parameters<Open>[0]["set"], value: Parameters<Open>[0]["value"]) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
+    return [
+      { name: t("tasks.finished"), total: i => format("tasks", at(i).counts.finished), list: onBin("finished", null),
+        parts: i => finishedParts(at(i).counts),
+        // On fewer than ten accepted the share is not given (its point is hollow): the window says the counts instead.
+        line: { name: t("chart.share"), value: i => { const c = at(i).counts;
+          return c.share !== null ? share(c.share) : c.accepted ? t("window.passedOf", { count: c.accepted, passed: c.passed }) : "—"; },
+          base: i => { const c = at(i).counts;
+            return c.share === null && c.accepted ? t("tasks.few") : t("chart.shareTip", { accepted: c.accepted, passed: c.passed }); } } },
+      { name: t("judgments.title"), total: i => format("times", sumJudgments(at(i).judgments)),
+        list: (bin, i) => sumJudgments(at(i).judgments) ? onBin("judged", null)(bin) : null,
+        parts: i => analysisJudgmentValues.map(kind => {
+          const value = at(i).judgments[kind];
+          return { color: judgmentColors[kind], name: t(`judgments.${kind}`), value: format("times", value),
+            list: value ? onBin("judged", kind) : undefined };
+        }) },
+      { name: t("waitingForUser.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
+        list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
+        parts: i => analysisWaitKinds.map(kind => {
+          const count = at(i).waitingForUser[kind];
+          return { color: waitColors[kind], name: t(`time.${kind}`), value: format("tasks", count),
+            list: count ? onBin("waitingForUser", kind) : undefined };
+        }) },
+      { name: t("waitAges.title"), total: i => format("tasks", sumWaiting(at(i).waitingForUser)),
+        list: (bin, i) => sumWaiting(at(i).waitingForUser) ? onBin("waitingForUser", null)(bin) : null,
+        parts: i => analysisWaitAges.map(age => {
+          const count = at(i).waitAges[age];
+          return { color: ageColors[age], name: t(`waitAges.${age}`), value: format("tasks", count),
+            share: shareOf(count, sumWaiting(at(i).waitingForUser)), list: count ? onBin("waitingForUser", age) : undefined };
+        }) },
+      { name: t("time.total"), total: i => format("hours", total_(i)), list: onBin("accepted", "lead"),
+        parts: i => { const [y, a, o] = spent(i), all = total_(i);
+          const day = (value: "you" | "ai" | "other", amount: number) => amount ? onBin("accepted", value) : undefined;
+          return [{ color: "bg-turn", name: t("time.you"), value: format("hours", y), share: shareOf(y, all), list: day("you", y) },
+            { color: "bg-working", name: t("time.ai"), value: format("hours", a), share: shareOf(a, all), list: day("ai", a) },
+            { color: "bg-rest", name: t("time.other"), value: format("hours", o), share: shareOf(o, all), list: day("other", o) }]; },
+        line: { name: t("line.median"), value: i => ratio(lines.median[i]!, "hours"), base: acceptedBase } },
+      { name: t("until.submits"), total: i => format("times", at(i).accepted.submits), list: onBin("accepted", "submits"),
+        line: { name: t("line.perTask"), value: i => perText(lines.submits[i]!, "times"), base: acceptedBase } },
+      { name: t("until.questions"), total: i => format("questions", at(i).accepted.questions), list: onBin("accepted", "questions"),
+        line: { name: t("line.perTask"), value: i => perText(lines.questions[i]!, "questions"), base: acceptedBase } },
+      { name: t("until.deliverablePrs"), total: i => format("prs", at(i).accepted.deliverablePrs), list: onBin("accepted", "deliverablePrs") },
+    ];
+  }, [points, lines, finishedParts, t]);
   // A part of a row's whole on the left: its number, and (when there are any) its tasks, opened from anywhere on its line.
   const part = (kind: Kind, value: number, list: Parameters<Open>[0]) => ({ value: <Value small kind={kind} value={value} />, onOpen: value ? () => open(list) : undefined });
   // The per-task numbers of the span on the left, against the span before.
@@ -169,8 +177,8 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
   };
   const perGap = (value: number, previous: number) => { const g = Math.round((value - previous) * 100) / 100;
     return g === 0 ? t("same") : `${g > 0 ? "+" : "−"}${decimalText(Math.abs(g), 2)}`; };
-  const openDay = (list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to } });
-  const rows = <ChartGroup bins={points} span={days} today={today} bucket={bucket} rows={say} open={openDay} changes={changes}>
+  const openDay = useCallback((list: DayList) => open({ set: list.set, value: list.value, group: list.group ?? null, member: list.member ?? null, days: { from: list.from, to: list.to } }), [open]);
+  const rows = <TasksChanges span={span} head={view.head} current={current}><ChartGroup bins={points} span={days} today={today} bucket={bucket} rows={say} open={openDay}>
     <div key={binsKey(points)}>
       {/* A row whose number is a lead's above says no span before again (the lead says it). */}
       <Row row={0} className="border-t-0" left={<>
@@ -254,7 +262,7 @@ export const TasksLook = memo(function TasksLook({ view, current, span, root, da
         <DayAxis />
       </Row>
     </div>
-  </ChartGroup>;
+  </ChartGroup></TasksChanges>;
 
   return <>
     {leads}
@@ -332,13 +340,24 @@ export function changesFor(read: { data?: ChangesView; isError: boolean }, head:
     return view.changes;
   return read.isError && current ? "failed" : "reading";
 }
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+function dayFormatter(timeZone: string) {
+  let formatter = dayFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+    dayFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
 /** The changes, by their local days and in words, as the charts' marks. */
 function useChangeMarks(read: { data?: ChangesView; isError: boolean }, head: TasksView["head"], current: boolean): Changes {
   const { t } = useTranslation("analysis");
   const changes = changesFor(read, head, current);
-  if (!Array.isArray(changes)) return changes;
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: head.timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-  return changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
+  return useMemo(() => {
+    if (!Array.isArray(changes)) return changes;
+    const day = dayFormatter(head.timeZone);
+    return changes.map(change => ({ day: day.format(new Date(change.at)), words: change.changes.map(each => changeWords(each, t)) }));
+  }, [changes, head.timeZone, t]);
 }
 /**
  * One change in words: a skill or an instruction file by its name (its versions are digests, which say nothing), the
@@ -355,11 +374,13 @@ function changeWords(change: ChangesView["changes"][number]["changes"][number], 
 export function useFinishedParts() {
   const { t } = useTranslation("analysis");
   // Each part opens its own tasks of the bin's days, as the same part on the left opens the span's.
-  const day = (set: ListSet, value: ListValue | null) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
-  return (counts: { passed: number; reworked: number; stopped: number }) => [
-    { color: "bg-done", name: t("outcome.passed"), value: format("tasks", counts.passed), list: counts.passed ? day("passed", "lead") : undefined },
-    { color: "bg-reworked", name: t("outcome.reworked"), value: format("tasks", counts.reworked), list: counts.reworked ? day("reworked", "lead") : undefined },
-    { color: "bg-stopped-part", name: t("outcome.stopped"), value: format("tasks", counts.stopped), list: counts.stopped ? day("stopped", null) : undefined }];
+  return useCallback((counts: { passed: number; reworked: number; stopped: number }) => {
+    const day = (set: ListSet, value: ListValue | null) => (bin: { from: string; to: string }) => ({ set, value, from: bin.from, to: bin.to });
+    return [
+      { color: "bg-done", name: t("outcome.passed"), value: format("tasks", counts.passed), list: counts.passed ? day("passed", "lead") : undefined },
+      { color: "bg-reworked", name: t("outcome.reworked"), value: format("tasks", counts.reworked), list: counts.reworked ? day("reworked", "lead") : undefined },
+      { color: "bg-stopped-part", name: t("outcome.stopped"), value: format("tasks", counts.stopped), list: counts.stopped ? day("stopped", null) : undefined }];
+  }, [t]);
 }
 
 /** The share without fixes, large enough to read beside its name, opening the accepted tasks. */

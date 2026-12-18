@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
@@ -31,14 +32,17 @@ export function useCalls(bins: Bin[], face: Head, span: Span, bucket: Bucket) {
   const series = answer?.series && answer.series.length === bins.length ? answer.series : null;
   const shownBy = (answer?.by ?? by) as CallsBy;
   const since = answer?.since ?? null;
-  const { parts, partOf, binParts } = nameParts(answer?.groups ?? []);
+  const { parts, partOf, binParts } = useMemo(() => nameParts(answer?.groups ?? []), [answer?.groups]);
   const partName = (part: NamePart, names: number) => part.key === null ? t("usage.otherNames", { count: names }) : part.label;
   const onBin = (at: number) => series?.[at] ? binParts(series[at]!.counts) : [];
-  const spanSums = parts.map(() => 0), spanNames = parts.map(() => 0);
-  for (const row of answer?.rows ?? []) {
-    const part = partOf(row.key);
-    if (part !== undefined && row.calls) { spanSums[part]! += row.calls; spanNames[part]!++; }
-  }
+  const { spanSums, spanNames } = useMemo(() => {
+    const sums = parts.map(() => 0), names = parts.map(() => 0);
+    for (const row of answer?.rows ?? []) {
+      const part = partOf(row.key);
+      if (part !== undefined && row.calls) { sums[part]! += row.calls; names[part]!++; }
+    }
+    return { spanSums: sums, spanNames: names };
+  }, [parts, partOf, answer?.rows]);
   const total = answer?.counted?.value.calls ?? 0;
   return {
     by: shownBy, since, series, current: !!answer && answer.by === by && !read.isPlaceholderData,

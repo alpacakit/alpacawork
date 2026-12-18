@@ -21,10 +21,16 @@ import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, 
 import type { LaunchAnswers } from "./Launches";
 
 /** The zone the days are counted in, by its name in the reader's language. */
+const zoneNames = new Map<string, string>();
 function zoneName(zone: string) {
+  const kept = zoneNames.get(zone);
+  if (kept !== undefined) return kept;
+  let name = zone;
   try {
-    return new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: "long" }).formatToParts(new Date()).find(part => part.type === "timeZoneName")?.value ?? zone;
-  } catch { return zone; }
+    name = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: "long" }).formatToParts(new Date()).find(part => part.type === "timeZoneName")?.value ?? zone;
+  } catch {}
+  zoneNames.set(zone, name);
+  return name;
 }
 
 /**

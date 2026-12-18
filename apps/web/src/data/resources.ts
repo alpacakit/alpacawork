@@ -132,6 +132,7 @@ export const resources = {
       queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey,
         () => api.request(`${commandRoute(`analysis/${name}`)}?${queryKey[3]}`, schema, signal)),
       placeholderData: keepPreviousData,
+      staleTime: 60_000,
     });
   },
   /** The tasks behind one number of the analysis (`analysis list`), a page at a time, read and kept as the face's are. */
@@ -148,6 +149,7 @@ export const resources = {
         )),
       initialPageParam: null as string | null,
       getNextPageParam: page => page.cursor ?? undefined,
+      staleTime: 60_000,
     });
   },
   /** When what Runs ran under changed (`analysis changes`), for what it is asked, kept as the face's are. */
@@ -163,6 +165,7 @@ export const resources = {
           signal,
         )),
       placeholderData: keepPreviousData,
+      staleTime: 60_000,
     });
   },
   personalSettings: (root: string) => queryOptions({

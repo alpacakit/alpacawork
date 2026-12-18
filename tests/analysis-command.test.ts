@@ -871,6 +871,51 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.deepEqual([(await counted(reader)).counts.value.newConversations,
           (await wholly<AnalysisUsageView>(counted)).counts.value.newConversations], [3, 3]);
       });
+
+      await t.test('cached task series and ever totals match a fresh read across periods and settle only after AWAY_MS', async t => {
+        // Warm cache across multiple periods and buckets, then compare against a fresh AnalysisReader.
+        for (const query of [
+          { period: '7d', bucket: 'day', timeZone: 'UTC' },
+          { period: '28d', bucket: 'day', timeZone: 'UTC' },
+          { period: 'all', bucket: 'day', timeZone: 'UTC' },
+          { period: 'all', bucket: 'week', timeZone: 'UTC' },
+        ] as const) {
+          await reader.tasks(query, actor);
+          assert.deepEqual(await reader.tasks(query, actor), await wholly(view => view.tasks(query, actor)), `${query.period}/${query.bucket}`);
+        }
+        // A task accepted on a prior local day whose wait has not yet reached AWAY_MS (30 min) must not be frozen
+        // in taskSeriesBins or everBase before it settles.
+        const acceptedDay = '2026-10-05';
+        const waitStart = Date.parse(`${acceptedDay}T23:40:00.000Z`);
+        const acceptedAt = Date.parse(`${acceptedDay}T23:55:00.000Z`);
+        const { tasks: [recent] } = await new ControlTaskCommands(root, actor).create({
+          parentId: project, userRequested: true, tasks: [{ title: 'Recent unsettled wait' }],
+        });
+        const recentId = recent!.id;
+        patchTask(root, recentId, {
+          state: 'done',
+          logs: [
+            { id: randomUUID(), kind: 'linked', at: new Date(waitStart - 60_000).toISOString(), actor, fromState: 'todo', toState: 'doing', title: null, description: null },
+            { id: randomUUID(), kind: 'reported', at: new Date(waitStart).toISOString(), actor, fromState: 'doing', toState: 'waiting', title: 'Submit', description: null },
+            { id: randomUUID(), kind: 'review_approved', at: new Date(acceptedAt).toISOString(), actor, fromState: 'waiting', toState: 'done', title: 'Approve', description: null },
+          ],
+        });
+        store.write(() => touch(store.connection, { kind: 'task', id: recentId }));
+        const earlyNow = Date.parse('2026-10-06T00:05:00.000Z'); // next day, only 10 min after acceptedAt (< 30 min AWAY_MS)
+        const settledNow = Date.parse('2026-10-06T00:40:00.000Z'); // 45 min after acceptedAt (> 30 min AWAY_MS)
+        const query = { period: '7d', bucket: 'day', timeZone: 'UTC' } as const;
+        t.mock.timers.enable({ apis: ['Date'], now: earlyNow });
+        try {
+          const before = await reader.tasks(query, actor);
+          assert.deepEqual(before, await wholly(view => view.tasks(query, actor)));
+          t.mock.timers.setTime(settledNow);
+          const afterCached = await reader.tasks(query, actor);
+          const afterFresh = await wholly(view => view.tasks(query, actor));
+          assert.deepEqual(afterCached, afterFresh);
+        } finally {
+          t.mock.timers.reset();
+        }
+      });
     } finally { store.close(); reader.close(); tables(); changes.close(); }
   } finally {
     if (original) {

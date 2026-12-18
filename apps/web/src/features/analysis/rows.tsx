@@ -1,6 +1,6 @@
 import type { LaunchFilter } from "./series";
 import { isTokenUnit } from "@/domain/tokens";
-import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -136,11 +136,12 @@ function measureParts(root: HTMLElement, force = false) {
  * its legend), and goes when they leave it.
  */
 export function Row({ row, left, children, className }: { row?: number; left: ReactNode; children?: ReactNode; className?: string }) {
-  const group = useContext(GroupContext), { pointed } = usePointed();
-  const day = group && !group.narrow && row !== undefined && pointed?.row === row ? pointed.at : null;
+  const group = useContext(GroupContext);
   const leave = (to: EventTarget | null) => {
-    if (day === null || to instanceof Node && (self.current?.contains(to) || to instanceof Element && to.closest("[data-day-column]"))) return;
-    group!.point(null);
+    const pointed = group?.pointedNow();
+    if (!group || group.narrow || row === undefined || pointed?.row !== row) return;
+    if (to instanceof Node && (self.current?.contains(to) || to instanceof Element && to.closest("[data-day-column]"))) return;
+    group.point(null);
   };
   const self = useRef<HTMLDivElement>(null);
   return <div ref={self} data-row={row} className={cn(GRID, ANALYSIS_ROW, className)}
@@ -148,17 +149,30 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
     {/* Each in its own place on the grid, so the day's legend (placed over the left) moves neither. The left holds,
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
-    <div data-part-room="" className={cn(LEFT, "row-start-1 grid min-w-0")}>
-      <div className={cn("col-start-1 row-start-1 min-w-0", day !== null && "invisible")}>{left}</div>
-      {group && !group.narrow && row !== undefined && group.rows[row] && <LegendRoom say={group.rows[row]!} names={group.names} />}
-    </div>
+    <RowSpanLeft row={row} left={left} />
     {children && <div className={cn(RIGHT, "row-start-1 narrow:mt-3")}>{children}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
-    {day !== null && <div data-part-room="" className={cn(LEFT, "relative row-start-1 min-w-0")}
-      onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group!.point(null); group!.chartOf(row!)?.focus({ preventScroll: true }); }}>
-      <DayLegend say={group!.rows[row!]!} at={day} day={group!.dayName(day)} onList={list => group!.openDay(list)} />
-    </div>}
+    <RowDayOverlay row={row} />
+  </div>;
+}
+
+function RowSpanLeft({ row, left }: { row?: number; left: ReactNode }) {
+  const group = useContext(GroupContext), pointed = useContext(PointedRowContext);
+  const active = !!group && !group.narrow && row !== undefined && pointed?.row === row;
+  return <div data-part-room="" className={cn(LEFT, "row-start-1 grid min-w-0")}>
+    <div className={cn("col-start-1 row-start-1 min-w-0", active && "invisible")}>{left}</div>
+    {group && !group.narrow && row !== undefined && group.rows[row] && <LegendRoom say={group.rows[row]!} names={group.names} />}
+  </div>;
+}
+
+function RowDayOverlay({ row }: { row?: number }) {
+  const group = useContext(GroupContext), pointed = useContext(PointedRowContext);
+  const day = group && !group.narrow && row !== undefined && pointed?.row === row ? pointed.at : null;
+  if (day === null || !group) return null;
+  return <div data-part-room="" style={group.partStyle()} className={cn(LEFT, "relative row-start-1 min-w-0")}
+    onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.point(null); group.chartOf(row!)?.focus({ preventScroll: true }); }}>
+    <DayLegend say={group.rows[row!]!} at={day} day={group.dayName(day)} onList={list => group.openDay(list)} />
   </div>;
 }
 
@@ -175,7 +189,15 @@ const LegendRoom = memo(function LegendRoom({ say, names }: { say: RowSay; names
 }, (a, b) => a.say === b.say && a.names === b.names);
 
 /** How wide words stand: a full-width letter (Japanese, Chinese) as two. */
-const breadth = (words: string) => [...words].reduce((sum, letter) => sum + (/[\u2e80-\uffef]/.test(letter) ? 2 : 1), 0);
+const breadth = (words: string) => {
+  let sum = 0;
+  for (let i = 0; i < words.length; i++) {
+    const code = words.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < words.length) { sum += 1; i++; continue; }
+    sum += code >= 0x2e80 && code <= 0xffef ? 2 : 1;
+  }
+  return sum;
+};
 const widest = (all: string[]) => {
   let most = "", room = 0;
   for (const words of all) { const each = breadth(words); if (each > room) { most = words; room = each; } }
@@ -233,24 +255,27 @@ export type Changes = ChangeMark[] | "reading" | "failed";
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
  */
-type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean; changes: Changes | undefined;
-  /** Each bin's changes in words (changesByBin), none until they are read. */
-  marks: Map<number, string[]>;
+type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean;
   pointedNow: () => Pointed | null; dayName: (at: number) => string; names: string[]; openDay: (list: (bin: Bin) => DayList) => void;
   /** Shows a day (null: none) at once, dropping a day waiting to be shown. */
   point: (at: number | null, row?: number, box?: Box) => void;
   /** Shows a day after a moment (the pointer passing on its way to the legend), unless anything else comes first. */
   pointSoon: (at: number, row: number) => void; cancel: () => void;
-  press: (at: number, row: number, part?: number) => void; chartOf: (row: number) => HTMLElement | null };
+  press: (at: number, row: number, part?: number) => void; chartOf: (row: number) => HTMLElement | null;
+  partStyle: () => CSSProperties | undefined };
 const GroupContext = createContext<GroupState | null>(null);
+const ChangesContext = createContext<Changes | undefined>(undefined);
+/** Provides change marks independently so their arrival redraws only ChangeStrip (and an open mobile DayWindow). */
+export function ChartChanges({ value, children }: { value: Changes; children: ReactNode }) {
+  return <ChangesContext value={value}>{children}</ChangesContext>;
+}
 /**
- * The day pointed at, read only by what draws it (the band, the points over the bars, the left's legend, the changes'
- * line). `hovered`: the day the band and points stand on, which follows the pointer at once, even while the legend's
- * day (`pointed`) waits for the pointer passing on its way to the legend. `chosen`: the bin whose tasks the open list
- * holds; it stays lit while the list stands beside the charts.
+ * The day pointed at, split into hover (`hovered`/`chosen`, read by Dots and ChangeStrip) and the settled row legend
+ * (`PointedRowContext`, read only by each row's left column) so passing over bins redraws neither charts nor legends.
  */
-type PointedState = { hovered: number | null; chosen: number | null; pointed: Pointed | null };
-const PointedContext = createContext<PointedState>({ hovered: null, chosen: null, pointed: null });
+type PointedState = { hovered: number | null; chosen: number | null };
+const PointedContext = createContext<PointedState>({ hovered: null, chosen: null });
+const PointedRowContext = createContext<Pointed | null>(null);
 const usePointed = () => useContext(PointedContext);
 
 /**
@@ -313,12 +338,12 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
     return () => { removeEventListener("scroll", close, true); removeEventListener("pointerdown", away, true); };
   }, [pointed, narrow]);
   const self = useRef<HTMLDivElement>(null);
-  // The first resize observation has the group's layout. Later commits also measure when they change the words in
-  // the number columns, even if the group's size stays the same.
+  // The first resize observation has the group's layout. Later commits also measure when the chart content changes
+  // (never when only the hovered day moves).
   useLayoutEffect(() => {
     const root = self.current;
     if (root && measuredParts.has(root)) measureParts(root);
-  });
+  }, [bins, span, bucket, rows, narrow, children]);
   useLayoutEffect(() => {
     const root = self.current;
     if (!root) return;
@@ -403,43 +428,75 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, changes, chi
   // latest of the group through `acts`, so the one value stays the same while a day is pointed at.
   const acts = useRef({ point, pointSoon, press, openDay });
   acts.current = { point, pointSoon, press, openDay };
-  const marks = useMemo(() => changesByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
-  const changeRoom = useMemo(() => [...marks.values()], [marks]);
-  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, changes, marks, narrow, names, dayName: (at: number) => names[at]!,
+  const partStyle = (): CSSProperties | undefined => {
+    const widths = self.current && measuredParts.get(self.current)?.widths;
+    return widths ? { "--part-value": widths.value, "--part-share": widths.share } as CSSProperties : undefined;
+  };
+  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, narrow, names, dayName: (at: number) => names[at]!,
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
+    partStyle,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, changes, marks, narrow, names, cancel]);
-  const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen, pointed: shown }), [passing, shown, chosen]);
-  // The day pointed at and the day whose list is open light their bins (`data-bin`) in every chart, the band behind them
-  // and their change mark: only those elements are marked (`data-lit`, `data-chosen`), so following the pointer draws
-  // none of the charts' bins again, however many days they show.
+    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, names, cancel]);
+  const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
+  // Index chart `[data-bin]` nodes once per bin/content commit (excluding ChangeStrip, which lights its own diamonds),
+  // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
+  const binIndex = useRef<Map<number, HTMLElement[]>>(new Map());
+  const litNodes = useRef<HTMLElement[]>([]);
+  const chosenNodes = useRef<HTMLElement[]>([]);
   useLayoutEffect(() => {
     const root = self.current;
-    if (!root) return;
-    const mark = (name: string, days: number[]) => {
-      for (const element of root.querySelectorAll<HTMLElement>(`[${name}]`)) if (!days.includes(Number(element.dataset.bin))) element.removeAttribute(name);
-      for (const at of days) for (const element of root.querySelectorAll<HTMLElement>(`[data-bin="${at}"]`)) element.setAttribute(name, "");
+    const index = new Map<number, HTMLElement[]>();
+    if (root) {
+      for (const element of root.querySelectorAll<HTMLElement>("[data-bin]")) {
+        if (element.closest("[data-change-strip]")) continue;
+        const at = Number(element.dataset.bin);
+        const list = index.get(at);
+        if (list) list.push(element); else index.set(at, [element]);
+      }
+    }
+    binIndex.current = index;
+  }, [bins, narrow, children]);
+  useLayoutEffect(() => {
+    const apply = (name: string, kept: { current: HTMLElement[] }, days: number[]) => {
+      for (const element of kept.current) element.removeAttribute(name);
+      const next: HTMLElement[] = [];
+      for (const at of days) {
+        const list = binIndex.current.get(at);
+        if (!list) continue;
+        for (const element of list) { element.setAttribute(name, ""); next.push(element); }
+      }
+      kept.current = next;
     };
-    mark("data-lit", [hover.hovered, hover.chosen].filter((at): at is number => at !== null));
-    mark("data-chosen", hover.chosen === null ? [] : [hover.chosen]);
-  }, [hover.hovered, hover.chosen, bins]);
-  return <GroupContext value={group}><PointedContext value={hover}>
+    const litDays = hover.hovered === null ? (hover.chosen === null ? [] : [hover.chosen])
+      : hover.chosen === null || hover.chosen === hover.hovered ? [hover.hovered] : [hover.hovered, hover.chosen];
+    apply("data-lit", litNodes, litDays);
+    apply("data-chosen", chosenNodes, hover.chosen === null ? [] : [hover.chosen]);
+  }, [hover.hovered, hover.chosen, bins, narrow, children]);
+  const body = <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
     <div ref={self} className="relative" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
       {!narrow && <Columns layer="back" />}
       <div className="relative">{children}</div>
       {!narrow && <Columns layer="front" />}
     </div>
-    {narrow && shown?.box && <DayWindow day={dayName(shown.at)} changes={marks.get(shown.at)} changeRoom={changeRoom} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
+    {narrow && shown?.box && <MobileDayWindow bins={bins} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
       onPart={openDay}
       // The window steps to the day before or after, as if that day were pressed.
       onStep={step => { const box = shown.box!, width = box.right - box.left, next = shown.at + step;
         if (bins[next]) point(next, shown.row, { ...box, left: box.left + step * width, right: box.right + step * width }); }}
       first={shown.at === 0} last={shown.at === bins.length - 1} />}
-  </PointedContext></GroupContext>;
+  </PointedRowContext></PointedContext></GroupContext>;
+  return changes !== undefined ? <ChangesContext value={changes}>{body}</ChangesContext> : body;
 }
 const useGroup = () => useContext(GroupContext)!;
+
+function MobileDayWindow({ bins, at, ...rest }: Omit<ComponentProps<typeof DayWindow>, "changes" | "changeRoom"> & { bins: Bin[] }) {
+  const changes = useContext(ChangesContext);
+  const marks = useMemo(() => changesByBin(bins, Array.isArray(changes) ? changes : []), [bins, changes]);
+  const changeRoom = useMemo(() => [...marks.values()], [marks]);
+  return <DayWindow {...rest} at={at} changes={marks.get(at)} changeRoom={changeRoom} />;
+}
 
 /** What is under a point of the screen: the chart row (its `data-chart-row`, -1 between charts) and the part of a stacked bar (`data-part`). */
 function under(x: number, y: number, self: Element) {
@@ -453,7 +510,7 @@ function under(x: number, y: number, self: Element) {
  * The group's day columns over the charts' nine grid columns, through every row (a computer's). Behind the charts:
  * the chosen span's band and the day pointed at. In front: a column a day that takes the pointer and the press.
  */
-function Columns({ layer }: { layer: "back" | "front" }) {
+const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
   const group = useGroup();
   const last = useRef<Trace | null>(null);
   const band = banded(group.bins, group.span);
@@ -482,7 +539,7 @@ function Columns({ layer }: { layer: "back" | "front" }) {
           onClick={event => { const { row, part } = under(event.clientX, event.clientY, event.currentTarget); if (row >= 0) group.press(at, row, part); }} />)}
     </div>
   </div>;
-}
+});
 
 /** Where the pointer was last, and the day it is heading for (`move`), deferred or not (`dayIntent`). */
 type Trace = { x: number; y: number; time: number };
@@ -694,13 +751,19 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
 
 /** Each bin's changes, every thing that changed said once (agents that took the same change on the same days say it once). */
 export function changesByBin(bins: readonly Bin[], changes: readonly ChangeMark[]): Map<number, string[]> {
-  const marks = new Map<number, string[]>();
+  const marks = new Map<number, string[]>(), seen = new Map<number, Set<string>>();
   for (const change of changes) {
-    const at = bins.findIndex(bin => bin.from <= change.day && change.day <= bin.to);
+    let low = 0, high = bins.length - 1, at = -1;
+    while (low <= high) {
+      const mid = (low + high) >>> 1, bin = bins[mid]!;
+      if (change.day < bin.from) high = mid - 1;
+      else if (change.day > bin.to) low = mid + 1;
+      else { at = mid; break; }
+    }
     if (at < 0) continue;
-    const words = marks.get(at) ?? [];
-    for (const each of change.words) if (!words.includes(each)) words.push(each);
-    marks.set(at, words);
+    let words = marks.get(at), known = seen.get(at);
+    if (!words) { marks.set(at, words = []); seen.set(at, known = new Set()); }
+    for (const each of change.words) if (!known!.has(each)) { known!.add(each); words.push(each); }
   }
   return marks;
 }
@@ -721,8 +784,9 @@ const ChangeDiamond = ({ className, ...props }: ComponentProps<"i">) => <i aria-
  */
 function ChangeStrip() {
   const { t } = useTranslation("analysis");
-  const group = useGroup(), { hovered } = usePointed();
-  const changes = Array.isArray(group.changes) ? group.changes : null, marks = group.marks;
+  const group = useGroup(), { hovered, chosen } = usePointed(), rawChanges = useContext(ChangesContext);
+  const changes = Array.isArray(rawChanges) ? rawChanges : null;
+  const marks = useMemo(() => changesByBin(group.bins, changes ?? []), [group.bins, changes]);
   const line = useRef<HTMLParagraphElement>(null);
   const [cut, setCut] = useState(false);
   // Under a finger the day's window says its changes.
@@ -737,7 +801,7 @@ function ChangeStrip() {
     watch.observe(element);
     return () => watch.disconnect();
   }, [words]);
-  if (group.changes === undefined) return null;
+  if (rawChanges === undefined) return null;
   const days = changes && changeDays(group.bins, changes);
   return <div data-change-strip="" className="relative mb-2">
     {/* No ellipsis while the list says the changes: it would stand alone where they are unseen. */}
@@ -746,7 +810,7 @@ function ChangeStrip() {
       {at !== null && words ? <><b className="me-3 font-semibold text-ink">{group.dayName(at)}</b>
         {/* Where they do not fit, the list above says them, and they keep only their room here (it is what tells they do not fit). */}
         <span className={cn(cut && "invisible")}>{words.map((each, index) => <span key={each} className="text-ink">{index > 0 && <span aria-hidden className="mx-2 text-soft">/</span>}{each}</span>)}</span></>
-        : group.changes === "failed" ? <span className="text-ink">{t("change.failed")}</span>
+        : rawChanges === "failed" ? <span className="text-ink">{t("change.failed")}</span>
         : days !== null && <span className="text-ink">{days ? t("change.days", { count: days }) : t("change.none")}</span>}
     </p>
     {cut && words && <ul data-change-list="" className="pointer-events-none absolute start-0 bottom-full z-2 mb-1 max-w-full rounded-md border-hairline border-lit-line bg-lit px-2.5 py-1.5 text-sm text-ink shadow-float">
@@ -755,7 +819,7 @@ function ChangeStrip() {
     <div aria-hidden className="mt-1.5 grid h-2.5 auto-cols-[minmax(0,1fr)] grid-flow-col">
       {group.bins.map((bin, each) => <span key={bin.from} className="flex items-center justify-center">
         {/* Within its bin however narrow: a side of 45% of it, turned and grown half again when lit, spans 95% of it. */}
-        {marks.has(each) && <ChangeDiamond data-bin={each} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
+        {marks.has(each) && <ChangeDiamond data-bin={each} data-lit={hovered === each || chosen === each ? "" : undefined} className="w-[min(--spacing(2),45%)] transition-transform duration-(--motion-base) data-lit:scale-150 data-lit:bg-ink" />}
       </span>)}
     </div>
   </div>;
@@ -819,9 +883,12 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
   const density = useWidthBucket<"thin" | "mid" | "points">(
     box,
     (width) => {
-      const perBin = width / Math.max(1, group.bins.length);
-      if (perBin >= 12) return "points";
-      if (width > 0 && perBin < 4) return "thin";
+      // Before clientWidth is measured, start dense records directly in "thin" to avoid mounting per-part bars only to
+      // replace them on the first layout pass.
+      const effective = width || (group.narrow ? 360 : 840);
+      const perBin = effective / Math.max(1, group.bins.length);
+      if (width > 0 && perBin >= 12) return "points";
+      if (perBin < 4) return "thin";
       return "mid";
     },
     { source: "client" },
@@ -872,11 +939,13 @@ export function BarChart({ row, height, scale, values, tone, overlay, uncounted,
     <Bins row={row} uncounted={uncounted} partial={partial} drawn={group.bins.map((_, at) => bars(at))} />
     {overlays.map(({ values, top, faint, color = TREND_COLOR }, index) => {
       const { dots, lines } = lineDots(values, top, faint);
+      const { withinD, outsideD } = linePaths(lines, inSpan);
       return <div key={index} aria-hidden style={{ color }} className="pointer-events-none absolute inset-0">
-        <svg className="absolute inset-0 h-full w-full overflow-visible">
-          {lines.map(({ from, to, at }) => { const within = inSpan(at) && inSpan(at - 1);
-            return <line key={at} x1={`${from.x}%`} y1={`${from.y}%`} x2={`${to.x}%`} y2={`${to.y}%`}
-              className={cn("stroke-current [stroke-linecap:round]", within ? "[stroke-width:2]" : "[stroke-width:1] [stroke-opacity:.68] dark:[stroke-opacity:.45]")} />; })}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+          {outsideD && <path d={outsideD} vectorEffect="non-scaling-stroke"
+            className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:1] [stroke-opacity:.68] dark:[stroke-opacity:.45]" />}
+          {withinD && <path d={withinD} vectorEffect="non-scaling-stroke"
+            className="fill-none stroke-current [stroke-linecap:round] [stroke-linejoin:round] [stroke-width:2]" />}
         </svg>
         <Dots dots={dots} points={points} inSpan={inSpan} />
       </div>;
@@ -918,6 +987,23 @@ export function lineDots(values: (number | null)[], top: number, faint: (at: num
     return dot && before ? [{ from: before, to: dot, at }] : [];
   });
   return { dots, lines };
+}
+
+/** Combine contiguous overlay segments into at most two SVG path strings (within-span and outside-span). */
+export function linePaths(lines: ReturnType<typeof lineDots>["lines"], inSpan: (at: number) => boolean) {
+  let withinD = "", outsideD = "";
+  let prevWithin: { x: number; y: number } | null = null;
+  let prevOutside: { x: number; y: number } | null = null;
+  for (const { from, to, at } of lines) {
+    if (inSpan(at) && inSpan(at - 1)) {
+      withinD += prevWithin === from ? `L${to.x} ${to.y}` : `${withinD ? " " : ""}M${from.x} ${from.y}L${to.x} ${to.y}`;
+      prevWithin = to;
+    } else {
+      outsideD += prevOutside === from ? `L${to.x} ${to.y}` : `${outsideD ? " " : ""}M${from.x} ${from.y}L${to.x} ${to.y}`;
+      prevOutside = to;
+    }
+  }
+  return { withinD, outsideD };
 }
 
 /**
