@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -956,7 +956,7 @@ test('a checklist relates requests by their receiving run and answers by their q
   assert.deepEqual(Object.keys(result.runs), ['R2']);
 });
 
-test('a checklist timeline counts each ended Run\'s tokens and leaves unfinished or unrecorded usage empty', async t => {
+test('a checklist result shares its Run’s token counts and conversation events with its timeline', async t => {
   const root = mkdtempSync(join(tmpdir(), 'checklist-tokens-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const counters = (input: number, cacheRead: number, cacheWrite: number, output: number) => ({ input, cacheRead, cacheWrite, output });
@@ -967,18 +967,31 @@ test('a checklist timeline counts each ended Run\'s tokens and leaves unfinished
     checklist: [
       { kind: 'added' as const, seq: 1, item: 1, at: at(0), run: null, because: null,
         detail: { text: 'Tokens', pass: 'Counted', how: 'self' as const, path: null, source: { kind: 'none' as const } } },
-      verdict(2, 'R1', 'ng'), verdict(3, 'R2', 'ok'), verdict(4, 'R3', 'ng'), verdict(5, 'R4', 'ok'),
+      verdict(2, 'R1', 'ng'), verdict(3, 'R2', 'ok'), verdict(4, 'R3', 'ng'), verdict(5, 'R4', 'ok'), verdict(6, 'R5', 'ok'),
     ],
     runs: [
-      run('R1', 'T2', 'owner', 'first', 1, 5, { usage: { conversation: null, run: counters(100, 200, 300, 400), includesEarlier: false } }),
+      run('R1', 'T2', 'owner', 'first', 1, 5, { usage: { conversation: null, run: counters(100, 200, 300, 400), includesEarlier: false },
+        compactions: [{ at: at(2), beforeTokens: 800, afterTokens: 200, windowTokens: null }] }),
       run('R2', 'T2', 'owner', 'second', 2, 6, { state: 'running', ended_at: null,
         usage: { conversation: null, run: counters(50, 50, 0, 50), includesEarlier: false } }),
-      run('R3', 'T2', 'owner', 'third', 3, 7),
+      run('R3', 'T2', 'owner', 'third', 3, 7, { resumes: 'R1' }),
       run('R4', 'T2', 'owner', 'fourth', 4, 8, { usage: { conversation: null, run: counters(10, 20, 30, 40), includesEarlier: true } }),
+      run('R5', 'T2', 'owner', 'fifth', 5, 9, { pids: { manager: 100, agent: null },
+        usage: { conversation: null, run: counters(10, 20, 30, 40), includesEarlier: false } }),
     ] };
   const result = await checklistTimeline(frame(new FakeRecords([bundle('P1'), current])), 'T2', 'C1', root, new ProjectedHistory());
-  assert.deepEqual(Object.fromEntries(Object.entries(result.runs as Record<string, { tokens: number | null }>).map(([id, context]) => [id, context.tokens])),
-    { R1: 1000, R2: null, R3: null, R4: null });
+  const contexts = Object.entries<ChecklistRunContext>(result.runs);
+  assert.deepEqual(Object.fromEntries(contexts.map(([id, context]) => [id, context.tokens])),
+    { R1: 1000, R2: null, R3: null, R4: null, R5: null });
+  assert.deepEqual(result.runs.R1?.conversation, { startedNew: false, compactions: 1 });
+  assert.deepEqual(result.runs.R2?.conversation, { startedNew: true, compactions: 0 });
+  assert.deepEqual(result.runs.R3?.conversation, { startedNew: false, compactions: 0 });
+  for (const [id, context] of contexts) {
+    const events = result.entries.filter(event => event.kind === 'conversation' && event.run === id)
+      .map(event => event.kind === 'conversation' ? event.change : null);
+    assert.equal(context.conversation?.startedNew, events.includes('new'));
+    assert.equal(context.conversation?.compactions, events.filter(change => change === 'compacted').length);
+  }
 });
 
 test('a History reply marks only the latest deliverable version available in its turn', () => {

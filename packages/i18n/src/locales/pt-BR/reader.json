@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "Agente",
+    "workTime": "Tempo de trabalho",
+    "tokens": "Tokens",
+    "working": "Em andamento",
+    "notRecorded": "Não registrado",
+    "conversation": "Conversa",
+    "conversationNew": "Continuou em uma nova conversa",
+    "conversationNone": "Sem transferência nem compactação"
+  },
   "deliverable": {
     "history": "Histórico de versões",
     "older": "Mostrar versões anteriores",
@@ -39,10 +49,6 @@
     "list": "Entregas",
     "version": "Versão {{n}}",
     "range": "Versão {{from}} → Versão {{to}}",
-    "model": "Modelo",
-    "effort": "Esforço",
-    "elapsed": "Tempo de execução",
-    "tokens": "Tokens",
     "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
     "addressedByNg": "Versão corrigida após este NG",
     "nextChecked": "Próxima versão verificada",
@@ -594,11 +600,6 @@
       "made": "Apenas para esta tarefa",
       "ng": "Reprovadas {{n}}",
       "noCommit": "commit desconhecido",
-      "agent": "Agente",
-      "workTime": "Tempo de trabalho",
-      "tokens": "Tokens",
-      "working": "Em andamento",
-      "notRecorded": "Não registrado",
       "nth": "Resultado {{n}}: {{what}}",
       "ok": "Aprovadas {{ok}}/{{total}}",
       "pass": "Critério de aprovação",

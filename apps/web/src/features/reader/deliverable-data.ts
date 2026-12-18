@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { z } from "zod";
 import {
@@ -8,7 +8,6 @@ import {
   deliverableFrame,
   deliverableReadResult,
   deliverableSummary,
-  totalTokenCounters,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
@@ -51,10 +50,17 @@ export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, pa
   };
 }
 
-export function useDeliverableRead<T>(schema: z.ZodType<T>, params: Record<string, string>, enabled = true, task?: string) {
+export function useDeliverableRead<T>(
+  schema: z.ZodType<T>,
+  params: Record<string, string>,
+  enabled = true,
+  options?: { task?: string } & Pick<UseQueryOptions<T>, "staleTime" | "refetchInterval">,
+) {
   const root = useWorkspaceInfo(info => info.root);
+  const { task, ...freshness } = options ?? {};
   return useQuery({
     ...deliverableReadOptions(root, schema, params, task),
+    ...freshness,
     enabled: enabled && !!root,
   });
 }
@@ -278,7 +284,7 @@ export function useDeliverableReviews(
   version: number | undefined,
   { task, base, enabled = true }: { task: string; base?: number | null; enabled?: boolean },
 ) {
-  const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled && !!task, task);
+  const checks = useDeliverableRead(deliverableChecks, deliverableChecksParams(id), enabled && !!task, { task });
   const review = useMemo(() => versionEvidence(checks.data, id, version), [checks.data, id, version]);
   const previous = useMemo(() => versionEvidence(checks.data, id, base ?? undefined, "final"), [checks.data, id, base]);
   return { review, previous };
@@ -356,7 +362,7 @@ export function useHighlightedLines(url: string, excerptUrl?: string | null) {
 }
 
 /**
- * Shared frame/comparison read and derived view/part/token state used by both DeliverableStage and DeliverableFrame.
+ * Shared frame/comparison read and derived view and part state for DeliverableStage and DeliverableFrame.
  */
 export function useDeliverableFrameState({
   id,
@@ -378,6 +384,11 @@ export function useDeliverableFrameState({
   const read = useDeliverableRead(
     deliverableFrame,
     version ? { id, version: String(version) } : { id },
+    true,
+    {
+      staleTime: query => (query.state.data?.run?.endedAt === null || readDemandPending(query)) ? 0 : Infinity,
+      refetchInterval: query => query.state.data?.run?.endedAt === null ? 30_000 : false,
+    },
   );
   const [held, setHeld] = useState<typeof read.data>(undefined);
   useEffect(() => {
@@ -413,17 +424,6 @@ export function useDeliverableFrameState({
 
   const taskId = frameTask(data);
 
-  const { input, cacheRead, cacheWrite, output } = run?.usage ?? {};
-  const tokens =
-    input?.run != null && cacheRead?.run != null && cacheWrite?.run != null && output?.run != null
-      ? totalTokenCounters({
-          input: input.run,
-          cacheRead: cacheRead.run,
-          cacheWrite: cacheWrite.run,
-          output: output.run,
-        })
-      : null;
-
   return {
     read,
     comparison,
@@ -439,6 +439,5 @@ export function useDeliverableFrameState({
     isComparing: derived.view.mode === "compare",
     canCompare: derived.view.available.compare,
     taskId,
-    tokens,
   };
 }

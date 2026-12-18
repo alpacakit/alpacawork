@@ -8,11 +8,12 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
+import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { OpenTaskTabBody, PresentedItemTab, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
-import type { InboxTab } from "./tab-kinds";
+import { tabAddress, type InboxTab } from "./tab-kinds";
 import { activatePhoneTab, closePhoneTab, usePhonePanel, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
@@ -109,6 +110,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
           title={t("reader:viewer.collapsePanel")} onClick={closePhonePanel}>
           <Icon name="down" />
         </Button>
+        <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>

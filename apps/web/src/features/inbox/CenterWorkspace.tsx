@@ -10,7 +10,7 @@ import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import type { ContextTask } from "@/features/reader/TaskAbout";
 import type { FilesTask } from "@/features/reader/files/FilesTab";
-import { TaskReadingLine } from "@/features/reader/Reader";
+import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useViewStore } from "@/state/view-store";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -24,7 +24,7 @@ import { InboxRightPanel } from "./RightPanel";
 import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { activateDeskTab, closeDeskTab, DeskTabsContext, restoreDeskMaximize, toggleDeskMaximize, useDeskTabs } from "./desk-tabs";
-import { tabAddress, tabFromView, type Slot } from "./tab-kinds";
+import { tabAddress, tabFromView, tabOwner, type Slot } from "./tab-kinds";
 import { useInboxStore } from "./state";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
@@ -137,8 +137,6 @@ export const InboxDesk = memo(function InboxDesk({
       maximized={layout.maximized === at}
       task={task.id}
       project={task.projectId}
-      title={task.title}
-      question={task.question || detail?.questions.find((q) => q.state === "open")?.title}
       detail={active.ref.kind === "files" || active.ref.kind === "context" ? detail : undefined}
       names={names}
       pin={pin}
@@ -247,12 +245,12 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
 }
 
 const DeskSlot = memo(function DeskSlot({
-  at, entries, active, maximized, task, project, title, question, detail, names,
+  at, entries, active, maximized, task, project, detail, names,
   pin, historyHasNew, placeHistory, placeOverview, tabBar, showSource, onShowSource,
 }: {
   at: Slot; entries: Entry[]; active: Entry; maximized: boolean; pin?: ReactNode;
   task: string; project: string;
-  title: string; question?: string; detail: TaskDetail; names: TabNames;
+  detail: TaskDetail; names: TabNames;
   historyHasNew: boolean;
   placeHistory: (slot: HTMLElement | null) => void;
   placeOverview: (slot: HTMLElement | null) => void;
@@ -278,7 +276,7 @@ const DeskSlot = memo(function DeskSlot({
     id: data.id, title: data.title, files: data.files, values: data.values,
     createdAt: data.createdAt, updatedAt: data.updatedAt, kind: data.kind,
   }))(tab.kind === "context" ? detail : undefined);
-  const item = tab.kind !== "history" && tab.kind !== "overview";
+  const item = tab.kind === "history" || tab.kind === "overview" ? null : tab;
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
   return <section data-desk-slot={at} data-inbox-center-pane className={`${columnClass} overflow-hidden`} aria-label={label}>
@@ -290,6 +288,7 @@ const DeskSlot = memo(function DeskSlot({
         activate={activate} close={close}
       />
       <div data-desk-tab-actions className="ms-auto flex flex-none items-center gap-(--inbox-sp-1)">
+        {item && <TaskId id={tabOwner(task, item)} data-desk-task-id="" className="flex-none cap-box text-xs font-medium tabular-nums text-muted" />}
         <button
           type="button"
           data-inbox-icon-button
@@ -304,21 +303,13 @@ const DeskSlot = memo(function DeskSlot({
         </button>
         {pin}
       </div>
+      {item && <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, item).pane} />}
     </div>
-    {item && <div data-inbox-context-strip className="relative flex flex-none items-center gap-(--inbox-sp-2)">
-      <TaskId id={task} className="flex-none font-medium tabular-nums text-muted" />
-      <span aria-hidden className="text-soft">·</span>
-      {question ? <span className="flex min-w-0 flex-1 gap-(--inbox-sp-1)">
-        <span className="flex-none font-medium text-turn">{t("inbox.tabs.waitingQuestion")}</span>
-        <span className="truncate text-ink">{question}</span>
-      </span> : <span className="min-w-0 flex-1 truncate text-muted">{title}</span>}
-      <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
-    </div>}
     <div data-desk-body className={columnClass}>
       {active.ref.kind === "history" && <div className={columnClass} ref={placeHistory} />}
       {active.ref.kind === "overview" && <div className={columnClass} ref={placeOverview} />}
-      {item && <OpenTaskTabBody task={task} project={project} files={files} context={context} activeTab={tab}
-        deliverables={tab.kind === "file" ? names.deliverables : undefined}
+      {item && <OpenTaskTabBody task={task} project={project} files={files} context={context} activeTab={item}
+        deliverables={item.kind === "file" ? names.deliverables : undefined}
         showSource={showSource} onShowSource={setSource} />}
     </div>
   </section>;

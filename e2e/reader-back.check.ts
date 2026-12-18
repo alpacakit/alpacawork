@@ -54,6 +54,36 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     await expect(direct.locator("[data-reader-head-row] [data-reader-task-id]")).toHaveText("T112");
     await expect(back(direct)).toBeDisabled();
     await expect(forward(direct)).toBeDisabled();
+    if (!phone) {
+      const revision = await commandPost(direct.request, runtime.origin + "/api/commands/deliverable/add", {
+        data: { id, change: "Revised draft" },
+      });
+      expect(revision.ok(), await revision.text()).toBe(true);
+      await direct.goto(`${runtime.origin}/?agent=1&task=T112&view=deliverable:${id}@1`);
+      const bar = opening(direct).locator("[data-deliverable-modebar]");
+      const restart = bar.getByRole("button", { name: "Restart from here" });
+      const latest = bar.getByRole("button", { name: "Latest: Version 2" });
+      await expect(restart).toHaveCSS("border-top-style", "solid");
+      await expect(restart).toHaveCSS("height", "28px");
+      await expect(latest).toHaveCSS("height", "28px");
+      await expect(latest).toHaveCSS("text-decoration-line", "underline");
+      await latest.click();
+      await expect(restart).toHaveCount(0);
+
+      await direct.setViewportSize({ width: 390, height: 844 });
+      await direct.goto(`${runtime.origin}/?agent=1&task=T112&view=deliverable:${id}@1`);
+      await expect(restart).toBeVisible();
+      await expect.poll(() => restart.evaluate(button => {
+        const toolbar = button.closest("[data-deliverable-modebar]")!;
+        const { left, right } = toolbar.getBoundingClientRect();
+        const style = getComputedStyle(toolbar);
+        const box = button.getBoundingClientRect();
+        return {
+          startGap: box.left - left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth),
+          endGap: right - box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+        };
+      })).toEqual({ startGap: 0, endGap: 0 });
+    }
     await direct.close();
 
     await open(page, runtime, "?agent=1");

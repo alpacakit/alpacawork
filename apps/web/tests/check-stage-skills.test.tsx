@@ -60,7 +60,8 @@ const entry = (id: string, at: string, skills: string[], endedAt = at) => ({ kin
   actor: { role: "owner" as const, agent: "claude" }, skills, timeSource: "reported" as const, state: "done" as const });
 const runContext = (id: string, extra: Partial<TaskChecklistTimeline["runs"][string]> = {}): TaskChecklistTimeline["runs"][string] => ({
   id, role: "owner", agent: "claude", modelId: "claude-opus-5-5", effort: "high",
-  startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:05:00Z", resumes: null, tokens: 1_200_000, ...extra,
+  startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:05:00Z", resumes: null, tokens: 1_200_000,
+  conversation: { startedNew: false, compactions: 0 }, ...extra,
 });
 const timeline = (runs: TaskChecklistTimeline["runs"] = {}): TaskChecklistTimeline => ({
   task: "T1", item: "C1", runs,
@@ -203,11 +204,12 @@ test("a catalog check whose task project is not known yet is not shown as an anc
 const detailValue = (details: HTMLElement, label: string) =>
   within(details).getByText(label).nextElementSibling as HTMLElement;
 
-test("the check stage shows the confirming agent as model(effort), work time and tokens above the skills read and changes them with the verdict", async () => {
+test("the check stage changes the work summary above the skills with the selected verdict", async () => {
   read.timeline.mockResolvedValue(timeline({
-    R1: runContext("R1"),
+    R1: runContext("R1", { conversation: { startedNew: true, compactions: 2 } }),
     R2: runContext("R2", { agent: "codex", modelId: "gpt-6.2-sol", effort: "medium",
-      startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:12:00Z", tokens: 350_000 }),
+      startedAt: "2026-12-04T10:00:00Z", endedAt: "2026-12-04T10:12:00Z", tokens: 350_000,
+      conversation: { startedNew: false, compactions: 1 } }),
   }));
   read.history.mockResolvedValue(history({ runIds: { ng: "R2", ok: "R1" } }));
   const client = new QueryClient();
@@ -216,7 +218,7 @@ test("the check stage shows the confirming agent as model(effort), work time and
   const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
 
-  const labels = ["エージェント", "作業時間", "トークン"];
+  const labels = ["エージェント", "作業時間", "トークン", "会話"];
   const skills = within(details).getByText("AI が読んだスキル");
   for (const label of labels)
     expect(within(details).getByText(label).compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -226,6 +228,8 @@ test("the check stage shows the confirming agent as model(effort), work time and
   expect(agent.querySelector("[data-agent-effort]")?.textContent).toBe("(high)");
   expect(detailValue(details, "作業時間").textContent).toBe("5分");
   expect(detailValue(details, "トークン").textContent).toBe("1.2M");
+  expect(within(detailValue(details, "会話")).getByText("新しい会話で引き継ぎ")).toBeTruthy();
+  expect(within(detailValue(details, "会話")).getByText("会話の圧縮2回")).toBeTruthy();
 
   fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
   const older = await within(stage).findByRole("button", { name: /1回目 NG/ });
@@ -238,6 +242,7 @@ test("the check stage shows the confirming agent as model(effort), work time and
   await waitFor(() => expect(detailValue(details, "エージェント").textContent).toBe("gpt-6.2-sol(medium)"));
   expect(detailValue(details, "作業時間").textContent).toBe("12分");
   expect(detailValue(details, "トークン").textContent).toBe("350k");
+  expect(detailValue(details, "会話").textContent).toBe("会話の圧縮1回");
 });
 
 test("a running confirming Run shows working time and tokens as working, and an unrecorded model, effort and tokens as History does", async () => {
@@ -249,9 +254,10 @@ test("a running confirming Run shows working time and tokens as working, and an 
   await waitFor(() => expect(within(details).getByText("エージェント")).toBeTruthy());
   expect(detailValue(details, "作業時間").textContent).toBe("作業中");
   expect(detailValue(details, "トークン").textContent).toBe("作業中");
+  expect(detailValue(details, "会話").textContent).toBe("作業中");
   first.unmount();
 
-  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1", { modelId: null, effort: null, tokens: null }) }));
+  read.timeline.mockResolvedValue(timeline({ R1: runContext("R1", { modelId: null, effort: null, tokens: null, conversation: null }) }));
   read.history.mockResolvedValue(history());
   const second = renderStage();
   const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
@@ -260,6 +266,7 @@ test("a running confirming Run shows working time and tokens as working, and an 
   expect(detailValue(details2, "エージェント").textContent).toBe("claude(不明)");
   expect(detailValue(details2, "作業時間").textContent).toBe("5分");
   expect(detailValue(details2, "トークン").textContent).toBe("記録なし");
+  expect(detailValue(details2, "会話").textContent).toBe("記録なし");
 });
 
 test("a result with no confirming Run shows none of the Run rows", async () => {
@@ -269,7 +276,7 @@ test("a result with no confirming Run shows none of the Run rows", async () => {
   const stage = await waitFor(() => { const found = first.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
-  for (const label of ["エージェント", "作業時間", "トークン"])
+  for (const label of ["エージェント", "作業時間", "トークン", "会話"])
     expect(within(details).queryByText(label)).toBeNull();
   first.unmount();
 
@@ -278,7 +285,7 @@ test("a result with no confirming Run shows none of the Run rows", async () => {
   const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details2 = within(stage2).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details2).getByText("AI が読んだスキル")).toBeTruthy());
-  for (const label of ["エージェント", "作業時間", "トークン"])
+  for (const label of ["エージェント", "作業時間", "トークン", "会話"])
     expect(within(details2).queryByText(label)).toBeNull();
 });
 
@@ -300,6 +307,7 @@ test("while the confirming Run is at work the check stage reads the timeline aga
     await vi.advanceTimersByTimeAsync(30_000);
     await waitFor(() => expect(detailValue(details, "作業時間").textContent).toBe("5分"));
     expect(detailValue(details, "トークン").textContent).toBe("1.2M");
+    expect(detailValue(details, "会話").textContent).toBe("引き継ぎ・圧縮なし");
 
     await vi.advanceTimersByTimeAsync(90_000);
     expect(read.timeline).toHaveBeenCalledTimes(3);

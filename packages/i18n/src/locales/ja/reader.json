@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "エージェント",
+    "workTime": "作業時間",
+    "tokens": "トークン",
+    "working": "作業中",
+    "notRecorded": "記録なし",
+    "conversation": "会話",
+    "conversationNew": "新しい会話で引き継ぎ",
+    "conversationNone": "引き継ぎ・圧縮なし"
+  },
   "deliverable": {
     "history": "版の履歴",
     "older": "さらに前の版を表示",
@@ -31,10 +41,6 @@
     "list": "成果物",
     "version": "版 {{n}}",
     "range": "版 {{from}} → 版 {{to}}",
-    "model": "モデル",
-    "effort": "effort",
-    "elapsed": "実行時間",
-    "tokens": "トークン",
     "checksEmpty": "この成果物の版を確認したチェックはまだありません",
     "addressedByNg": "この NG を修正した版",
     "nextChecked": "次に確認した版",
@@ -551,11 +557,6 @@
       "made": "このタスク専用のチェック",
       "ng": "NG {{n}}",
       "noCommit": "コミット不明",
-      "agent": "エージェント",
-      "workTime": "作業時間",
-      "tokens": "トークン",
-      "working": "作業中",
-      "notRecorded": "記録なし",
       "nth": "{{n}}回目の点検で {{what}}",
       "ok": "OK {{ok}}/{{total}}",
       "pass": "合格条件",

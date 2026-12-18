@@ -2,7 +2,7 @@ import { checklistStatus, deliverableId, evidenceInput, versionRef } from './del
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
-import { agentNameSchema, runRoleSchema, taskRunRoleSchema } from './run-contract.js';
+import { agentNameSchema, runRoleSchema, runWorkSummarySchema, taskRunRoleSchema } from './run-contract.js';
 
 const text = z.string().trim().min(1).max(8000);
 const line = z.string().trim().min(1).max(500).regex(/^[^\r\n]+$/u);
@@ -215,16 +215,9 @@ export const checklistTimelineActorSchema = z.strictObject({
 });
 export type ChecklistTimelineActor = z.output<typeof checklistTimelineActorSchema>;
 
-export const checklistRunContextSchema = z.strictObject({
-  id: z.string().min(1),
+export const checklistRunContextSchema = runWorkSummarySchema.extend({
   role: taskRunRoleSchema,
-  agent: agentNameSchema,
-  modelId: z.string().min(1).nullable(),
-  effort: z.string().min(1).nullable(),
-  startedAt: z.iso.datetime({ offset: true }).nullable(),
-  endedAt: z.iso.datetime({ offset: true }).nullable(),
   resumes: z.string().min(1).nullable(),
-  tokens: z.number().int().nonnegative().nullable(),
 });
 export type ChecklistRunContext = z.output<typeof checklistRunContextSchema>;
 
