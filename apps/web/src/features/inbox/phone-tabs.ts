@@ -4,7 +4,7 @@ import { navigate } from "@/lib/history";
 import { closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { placeFor } from "./desk-layout";
-import { tabAddress, type InboxTab } from "./tab-kinds";
+import { tabAddress, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
@@ -25,6 +25,20 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, positions: open?.positions ?? new Map() } } };
   }),
 }));
+
+/** Updates a kept tab's address without opening or selecting the tab. */
+export function updatePhoneTab(task: string, ref: TabRef<ItemKind>) {
+  const id = tabId(ref);
+  usePhoneTabs.setState(state => {
+    const open = state.tasks[task];
+    const previous = open?.tabs.find(tab => tab.id === id);
+    if (!open || !previous) return state;
+    const tab: InboxTab = { ...ref, id, lastUsed: previous.lastUsed };
+    const tabs = open.tabs.map(item => item.id === id ? tab : item);
+    const active = open.active.id === id ? tab : open.active;
+    return { tasks: { ...state.tasks, [task]: { ...open, tabs, active } } };
+  });
+}
 
 export function usePhonePanel() {
   const task = useViewStore(storedReaderTask);

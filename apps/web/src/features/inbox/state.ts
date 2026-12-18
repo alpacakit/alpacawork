@@ -10,6 +10,7 @@ import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
+import { updatePhoneTab } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -166,9 +167,13 @@ export function openInboxTurns(taskId: string, turnKey?: string) {
 
 export function jumpFromInboxTurns(taskId: string, turnKey: string) {
   const narrow = isNarrow();
-  if (narrow) closePhonePanel();
+  const source = { kind: "turns", turnKey } as const;
+  if (narrow) {
+    updatePhoneTab(taskId, source);
+    closePhonePanel();
+  }
   navigate(() => {
-    if (!narrow) showDeskHistoryFrom(taskId, { kind: "turns", turnKey });
+    if (!narrow) showDeskHistoryFrom(taskId, source);
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
     useInboxStore.getState().jumpToTurn(taskId, turnKey, false);
   }, { from: taskId, write: "over" });

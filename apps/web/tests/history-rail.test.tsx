@@ -2,11 +2,12 @@ import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { openInboxTurns, useInboxStore } from "../src/features/inbox/state";
+import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
 import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
 import { Reader } from "@/features/reader/Reader";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -37,7 +38,7 @@ function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
 function TaskHistoryPhone() {
   useUrlBootstrap();
   const inline = usePhoneReaderInline();
-  return <Reader mode="sheet" chrome="full" inline={inline} />;
+  return <><Reader mode="sheet" chrome="full" inline={inline} /><ReopenPhoneTabs /></>;
 }
 
 /**
@@ -628,6 +629,25 @@ test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
       expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
     }
   });
+
+test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
+  const { row } = await twoTurns({ surface: "phone" });
+  const reopen = () => document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]");
+  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.getAttribute("data-turn-index-row");
+  const view = () => new URL(location.href).searchParams.get("view");
+  act(() => jumpFromInboxTurns("T1", "D0"));
+  expect(reopen()).toBeNull();
+
+  fireEvent.click(row("E0").querySelector("[data-history-turn-trigger]")!);
+  await waitFor(() => expect(current()).toBe("D0"));
+  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
+  await waitFor(() => expect(reopen()).not.toBeNull());
+  expect(view()).toBeNull();
+
+  fireEvent.click(reopen()!);
+  await waitFor(() => expect(current()).toBe("D1"));
+  expect(view()).toBe("turns:T1?turn=D1");
+});
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
   await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });

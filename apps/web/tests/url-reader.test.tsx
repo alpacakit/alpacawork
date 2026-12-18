@@ -7,11 +7,12 @@ import { beforeAll, beforeEach, afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useState } from "react";
 import { startI18n } from "@alpacawork/i18n";
-import { useUrlBootstrap, openScreenLink } from "../src/state/bootstrap";
+import { taskIndex } from "../src/data/queries";
+import { useUrlBootstrap, openScreenLink, readNavigation } from "../src/state/bootstrap";
 import { closeReaderStep } from "../src/state/history-step";
 import { useCloseOnBack } from "../src/lib/close-on-back";
-import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace, at, dto, screenData, tree } from "./fixtures";
+import { screenNavigation, useViewStore, type Navigation } from "../src/state/view-store";
+import { TestWorkspace, at, dto, narrowScreen, screenData, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
 const file = (name: string) => ({ name, size: 10, at, revision: "r1" });
@@ -96,6 +97,18 @@ test("a link to another state of the screen is a step: Back shows the task it wa
   await back(); await flush();
   expect(location.search).toBe(before);
   expect(useViewStore.getState().selected).toBe("T1");
+});
+
+test("a turn-list link for another task opens its History from Stats", () => {
+  const desktop = narrowScreen(false);
+  try {
+    const { info, tasks } = data();
+    const from: Navigation = { ...screenNavigation(), task: "T1", pane: "stats" };
+    const url = new URL("https://example.test/?task=T2&view=turns%3AT2%3Fturn%3Dsecond");
+
+    expect(readNavigation(url, taskIndex(tasks), info.root, info.projects, new Set(), { from }))
+      .toMatchObject({ task: "T2", pane: "task", view: "turns:T2?turn=second" });
+  } finally { desktop.restore(); }
 });
 
 test("a reload on B shows B, and Back from it A", async () => {
