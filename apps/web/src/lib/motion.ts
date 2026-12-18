@@ -2060,7 +2060,8 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
  * The scroller around it does not anchor (`overflow-anchor: none`): a browser keeping an item in place by scrolling would
  * move every item a second time. What the scroller's end clamps off as the list gets shorter is counted, so the items
- * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once.
+ * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once, unless it lands
+ * exactly on the new end as the list gets shorter (it then glides as a clamp would).
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
@@ -2477,6 +2478,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       if (stillKey === undefined) {
         // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since that frame.
         // The scroller does not anchor, so clamping at its end is the only scrolling layout does, and it leaves it at that end.
+        // Where it was just before the change cannot be read without laying the old list out again, so a scroll made in the
+        // same task that lands exactly on the new end counts as clamped too: it then glides, by at most what the end lost.
         if (holding) return painting;
         const at = scrollPosition(root);
         const clamped = at >= scrollLimit(root) - 1 ? Math.max(0, snap.scroll - at) : 0;
