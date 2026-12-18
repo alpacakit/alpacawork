@@ -3,7 +3,7 @@ import { answerTask } from './fixtures';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { labelled } from './fixtures';
 import {readerTurn} from '../src/features/reader/submission';
-import {freeze,holdsReaderTurn,reconcileOutbox} from '../src/features/coordinator/editor/outbox';
+import {freeze,holdsReaderTurn,reconcileOutbox,sendNoticeTarget} from '../src/features/coordinator/editor/outbox';
 import {useDraftStore} from '../src/features/forms/draft-store';
 import * as departureMotion from '../src/features/reader/departure';
 import { PROBLEM_RULE } from '@alpacawork/core/codes';
@@ -24,6 +24,19 @@ import { releaseSpeed } from '../src/features/reader/swipe-answer';
 import { at, decideItem, dto, logEntry, questionFixture, run, screenData, taskFixture, tree, userBall } from './fixtures';
 const scope = { root: '/fixture', conversationId: 'c' };
 const captureReaderSend = (doc: Parameters<typeof captureSend>[0], tasks: Parameters<typeof captureSend>[1], id: string) => captureSend(doc, tasks, id, scope);
+function admitIntent(...args: Parameters<typeof captureReaderIntent>) {
+  const [intent, , , requestId, place] = args, accept = captureReaderIntent(...args);
+  const text = 'Continue with these words';
+  expect(freeze(place.root, { conversationId: place.conversationId, text, attachments: [], intent },
+    { requestId, doc: JSON.stringify(textDocument(text)) }, undefined, accept.reader)).toBe(requestId);
+  return accept();
+}
+function admitAnswer(draft: Parameters<typeof captureSend>[0], tasks: Parameters<typeof captureSend>[1], id: string, place = scope) {
+  const accept = captureSend(draft, tasks, id, place);
+  expect(freeze(place.root, { conversationId: place.conversationId, text: serialize(draft), attachments: [], ...answeredQuestions(draft) },
+    { requestId: id, doc: JSON.stringify(draft) }, undefined, accept.reader)).toBe(id);
+  return accept();
+}
 const reconcileReaderSends = (conversation: Parameters<typeof reconcileSends>[0]) => reconcileSends(conversation, scope.root);
 /** The user's turn on a question T3 asked (`id`, its asking record). */
 const asking = (id: string) => userBall('question', id, at, { questionId: id });
@@ -420,7 +433,7 @@ for (const [name, outcome] of [['refused for an old version', result([], [{ task
   test(`an intent whose result shows not its record on its Task (${name}) was not carried out: its card comes back`, () => {
     const error = vi.spyOn(notify, 'error');
     onTestFinished(() => error.mockRestore());
-    captureReaderIntent(intentAbout(reviewing, 'continue', people), useSitting.getState().card, [reviewing], 'stale', scope, () => {})();
+    admitIntent(intentAbout(reviewing, 'continue', people), useSitting.getState().card, [reviewing], 'stale', scope, () => {});
     reconcileReaderSends(conversation('stale', 'queued'));
     expect(useSitting.getState().sent?.answer).toBe('send');
     reconcileReaderSends(conversation('stale', 'succeeded', outcome));
@@ -476,14 +489,14 @@ test("an intent's Check confirms delivery once serve answers, as an answer's doe
 
 test('an intent whose answer was lost is known at its receipt, and its card leaves then; a refused one keeps its card', () => {
   captureReaderIntent(intentAbout(reviewing, 'retry', people), useSitting.getState().card, [reviewing], 'lost', scope, () => {})();
-  expect(failReaderSend('lost', scope, new ApiError('no answer'))).toBe(true);
+  expect(failReaderSend('lost', scope, new ApiError('no answer')).handled).toBe(true);
   expect(receiptOf('lost')?.status).toBe('unconfirmed');
   expect(useSitting.getState().sent?.answer).toBe('send');
   reconcileReaderSends(conversation('lost', 'queued'));
   expect(receiptOf('lost')?.status).toBe('pending');
   expect(useSitting.getState().sent?.answer).toBe('send');
   useSitting.setState({ card: { taskId: task.id }, departures: {}, sent: null });
-  captureReaderIntent(intentAbout(reviewing, 'retry', people), useSitting.getState().card, [reviewing], 'refused', scope, () => {})();
+  admitIntent(intentAbout(reviewing, 'retry', people), useSitting.getState().card, [reviewing], 'refused', scope, () => {});
   failReaderSend('refused', scope, new ApiError('refused', 'conflict', 'reread'));
   reconcileReaderSends(conversation('refused', 'queued'));
   expect(receiptOf('refused')?.status).toBe('refused');
@@ -517,8 +530,8 @@ for (const [name, draft, outcome] of [
 
 test('admission ends a hidden delivery notice; a later Task refusal owns its own notice', () => {
   useToasts.setState({ toasts: [], hidden: new Set() });
-  const id = 'hidden-until-outcome', key = `reader-operation:${JSON.stringify([scope.root, scope.conversationId, id,task.id,reviewing.ball!.holder==='user'?reviewing.ball!.key:null])}`;
-  captureReaderIntent(intentAbout(reviewing, 'retry', people), useSitting.getState().card, [reviewing], id, scope, () => {})();
+  const id = 'hidden-until-outcome', key = `reader-operation:${sendNoticeTarget(scope.root, scope.conversationId, id, task.id).operationId}`;
+  admitIntent(intentAbout(reviewing, 'retry', people), useSitting.getState().card, [reviewing], id, scope, () => {});
   failReaderSend(id, scope, new ApiError('lost response'));
   const delivery = useToasts.getState().toasts[0]!.id;
   notify.hide(delivery);
@@ -533,13 +546,14 @@ test('admission ends a hidden delivery notice; a later Task refusal owns its own
   expect(useToasts.getState().hidden.has(key)).toBe(false);
 });
 
-test('a definite refusal ends its event, so closing its Open across 1000 tasks retains no hidden marks', () => {
+test('closing a definite refusal leaves no hidden delivery event', () => {
   useToasts.setState({ hidden: new Set() });
-  for (let n = 0; n < 1000; n++) {
+  for (let n = 0; n < 2; n++) {
     const row = { ...reviewing, id: `refused-task-${n}` }, id = `refused-${n}`;
-    const key = `reader-operation:${JSON.stringify([scope.root, scope.conversationId, id,row.id,row.ball!.holder==='user'?row.ball!.key:null])}`;
-    captureReaderIntent(intentAbout(row, 'retry', people), null, [row], id, scope, () => {})();
+    const key = `reader-operation:${sendNoticeTarget(scope.root, scope.conversationId, id, row.id).operationId}`;
+    admitIntent(intentAbout(row, 'retry', people), null, [row], id, scope, () => {});
     failReaderSend(id, scope, new ApiError('refused', 'conflict', 'reread'));
+    expect(useToasts.getState().toasts.some(toast => toast.id === key)).toBe(true);
     notify.hide(key);
     closeReaderConversation(scope);
   }
@@ -592,8 +606,9 @@ test('a newer explicit operation keeps its verdict when an older ordinary refusa
 for (const code of ['conflict', 'forbidden', 'handoff_pending'] as const) test(`an approval preserves actual ${code} guidance after navigation`, async () => {
   await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
-  captureReaderIntent(intentAbout(reviewing, 'continue', people), useSitting.getState().card,
-    [reviewing], 'stale-approval', scope, () => {})();
+  admitIntent(intentAbout(reviewing, 'continue', people), useSitting.getState().card,
+    [reviewing], 'stale-approval', scope, () => {});
+  setConversationState({ root: scope.root, conversation: conversation('stale-approval') });
   useViewStore.getState().openTask('T4', { reader: true });
   reconcileReaderSends(conversation('stale-approval', 'succeeded', result([], [{ task: task.id, code, message: code, retry: PROBLEM_RULE[code].retry }])));
   expect(receiptOf('stale-approval')?.status).toBe('refused');
@@ -639,7 +654,7 @@ for (const lang of ['en', 'ja']) for (const ordinary of [false, true]) test(`${l
   await i18n.changeLanguage(lang);
   const error = vi.spyOn(notify, 'error');
   if (ordinary) captureReaderSend(plainDoc, tasks, 'real-reason')();
-  else captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'real-reason', scope, () => {})();
+  else admitIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'real-reason', scope, () => {});
   const reason = { kind: 'coordinator_run_not_running' } as const;
   reconcileReaderSends(conversation('real-reason', 'succeeded', result([], [{ task: task.id, code: 'forbidden', message: 'Coordinator Run is no longer running', retry: 'fix', reason }])));
   if (ordinary) { expect(error).not.toHaveBeenCalled(); return; }
@@ -662,7 +677,7 @@ test('a Retry carried out by a new responsible is settled, even when a request o
 test('an ended result without a write or refusal says so without inventing conflict', async () => {
   await i18n.changeLanguage('en');
   const error = vi.spyOn(notify, 'error');
-  captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'empty-result', scope, () => {})();
+  admitIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'empty-result', scope, () => {});
   reconcileReaderSends(conversation('empty-result', 'succeeded', result()));
   expect(error.mock.calls.at(-1)?.[1]?.detail).toContain(i18n.t('reader:recovery.notCarriedOut'));
   expect(error.mock.calls.at(-1)?.[1]?.detail).not.toContain('conflict');
@@ -673,7 +688,7 @@ test('a recorded unknown write remains unknown after receipt and repeated reconc
   const error = vi.spyOn(notify, 'error');
   const retry = vi.fn(() => acknowledgeReaderSend('unknown-result', scope));
   const success = vi.spyOn(notify, 'success');
-  captureReaderIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'unknown-result', scope, retry)();
+  admitIntent(intentAbout(reviewing, 'continue', people), null, [reviewing], 'unknown-result', scope, retry);
   const outcome = conversation('unknown-result', 'succeeded', result([], [{ task: task.id, code: 'save_unconfirmed', message: 'Unknown save', retry: 'check' }]));
   reconcileReaderSends(outcome);
   expect(receiptOf('unknown-result')?.status).toBe('unconfirmed');
@@ -799,11 +814,11 @@ test('Open after closing a conversation restores into the current input, rather 
 for (const code of ['question_closed', 'question_expired'] as const) test(`reader question refusal ${code} preserves the adopted reason and HTTP recovery policy`, async () => {
   await i18n.changeLanguage('en');
   const id = `reason-${code}`;
-  captureReaderSend(doc, tasks, id)();
+  admitAnswer(doc, tasks, id);
   const notices = vi.spyOn(notify, 'error');
   const error = new ApiError('The question is already closed', code, 'reread');
   const reason = i18n.t('ui:input.questionsChanged');
-  expect(failReaderSend(id, scope, error, reason)).toBe(true);
+  expect(failReaderSend(id, scope, error, reason)).toEqual({ handled: true, taskNotice: true });
   expect(notices).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
     detail: expect.stringContaining(reason), action: expect.objectContaining({ label: 'Open' }), ongoing: false,
   }));

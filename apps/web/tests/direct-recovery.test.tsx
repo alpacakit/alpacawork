@@ -1,17 +1,28 @@
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
-import { notify, useToasts, type ToastOptions } from '../src/lib/notify';
-import { ownRecovery, readerFailure, useDirectWriteRecovery } from '../src/features/reader/recovery';
+import { notify, shownOf, useToasts, type ToastOptions } from '../src/lib/notify';
+import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { ApiError } from '../src/data/client';
 import { intentKey, checkWriteIntent, readWriteIntents, submitWriteIntent, useCheckedHere, useWriteIntentStore, type WriteIntent } from '../src/data/write-intent';
 import { useConnection } from '../src/data/connection';
 import { rememberWriteIdentity } from '../src/data/write-identity';
 import { headOf, TestWorkspace, screenData, tree } from './fixtures';
+import { directNoticeTarget, saveOperationRecords, writeIntentStorage } from '../src/data/task-notice-order';
+import { freeze } from '../src/features/coordinator/editor/outbox';
+import { reconcileReaderSends } from '../src/features/coordinator/reader-send';
+import { textDocument } from '../src/features/coordinator/editor/document';
+import { SERVED, served } from './conversation-fixture';
+import { useDialogStore } from '../src/state/dialog-store';
 
 beforeAll(() => startI18n());
 afterEach(() => { notify.hold(document, false); useToasts.setState({ hidden: new Set() }); cleanup(); vi.restoreAllMocks(); for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); });
 const shown = (id: string) => useToasts.getState().toasts.find(toast => toast.id === id);
+const readerToast = (operationId: string, root = '/fixture') => `reader-operation:${JSON.stringify([root, operationId])}`;
+function saveDirect(entries: Record<string, WriteIntent>) {
+  const admission = Object.values(entries).flatMap(entry => entry.reader ? [directNoticeTarget('/fixture', entry.reader.taskId, entry.operationId)] : []);
+  expect(saveOperationRecords(writeIntentStorage, { version: 1, entries }, admission)).toBe(true);
+}
 const key = intentKey('/fixture', 'project/new', 'foo');
 const unknown: WriteIntent = { status: 'unconfirmed', operationId: 'fixed', transport: 'receipt',
   payload: { kind: 'project', title: 'Foo' }, attempt: 'first', at: '2026-10-17T10:00:00Z',
@@ -33,7 +44,7 @@ test.each(['pending', 'unconfirmed'] as const)('reload checks a saved %s only af
       reader: { taskId: 'T4', title: 'Unproven task', turn: 'turn', phase: 'report', answer: 'done' as const, recovery: 'done' as const } },
   };
   for (const entry of Object.values(entries).slice(0, 4)) rememberWriteIdentity('/fixture', entry.operationId, 'initial');
-  sessionStorage.setItem('alpacawork-write-intents-v5', JSON.stringify({ version: 1, entries }));
+  saveDirect(entries);
   useWriteIntentStore.setState(readWriteIntents());
   useConnection.setState({ state: 'reconnecting', fresh: false, offline: true });
   const responses: ((response: Response) => void)[] = [];
@@ -45,8 +56,8 @@ test.each(['pending', 'unconfirmed'] as const)('reload checks a saved %s only af
   act(() => useConnection.setState({ state: 'live', fresh: true, writable: true, offline: false }));
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(shown('write-intent:fixed')).toBeUndefined();
-  expect(shown('reader-operation:report')).toBeUndefined();
-  for (const [heldKey, id] of [[unproven, 'write-intent:unproven'], [unprovenReport, 'reader-operation:unproven-report']]) {
+  expect(shown(readerToast('report'))).toBeUndefined();
+  for (const [heldKey, id] of [[unproven, 'write-intent:unproven'], [unprovenReport, readerToast('unproven-report')]]) {
     const toast = shown(id!);
     expect(toast).toMatchObject({ kind: 'error', detail: i18n.t('forms:writeFailure.unproven') });
     expect(toast?.action).toBeUndefined();
@@ -63,7 +74,7 @@ test.each(['pending', 'unconfirmed'] as const)('reload checks a saved %s only af
   });
   expect(useWriteIntentStore.getState().entries[key]?.status).toBe('confirmed');
   expect(shown('write-intent:fixed')).toBeUndefined();
-  expect(shown('reader-operation:report')).toMatchObject({ kind: 'error', action: { label: i18n.t('reader:recovery.check') } });
+  expect(shown(readerToast('report'))).toMatchObject({ kind: 'error', action: { label: i18n.t('reader:recovery.check') } });
   error.mockClear();
   act(() => useConnection.setState({ lastReceivedAt: Date.now() }));
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -80,43 +91,66 @@ test('a refusal stands across a reload until the person closes it, and once clos
     useWriteIntentStore.setState(readWriteIntents());
     return renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
   };
-  sessionStorage.setItem('alpacawork-write-intents-v5', JSON.stringify({ version: 1, entries: { [report]: refused } }));
+  saveDirect({ [report]: refused });
+  act(() => notify.hold(document, true));
   let hook = reload();
-  expect(shown('reader-operation:refused-report')).toMatchObject({ kind: 'error', action: { label: i18n.t('reader:recovery.latest') } });
+  expect(shownOf(useToasts.getState(), document)).toEqual([]);
+  expect(useWriteIntentStore.getState().entries[report]?.seen).toBeUndefined();
+  hook.unmount();
+  act(() => notify.hold(document, false));
+  hook = reload();
+  expect(shown(readerToast('refused-report'))).toMatchObject({ kind: 'error', action: { label: i18n.t('reader:recovery.latest') } });
   hook.unmount(); hook = reload();
-  expect(shown('reader-operation:refused-report')).toMatchObject({ kind: 'error' });
-  act(() => notify.hide('reader-operation:refused-report'));
+  expect(shown(readerToast('refused-report'))).toMatchObject({ kind: 'error' });
+  act(() => notify.hide(readerToast('refused-report')));
   hook.unmount(); hook = reload();
   act(() => useCheckedHere.setState({ other: 1 }, true));
-  expect(shown('reader-operation:refused-report')).toBeUndefined();
+  expect(shown(readerToast('refused-report'))).toBeUndefined();
   // The words stay for writing again.
   expect(useWriteIntentStore.getState().entries[report]).toEqual({ ...refused, seen: true });
   hook.unmount();
   act(() => useCheckedHere.setState({}, true));
 });
 
-test('a refusal gives way to a newer operation on its task, and leaves with its workspace without counting as closed', () => {
+test('a refusal gives way to an accepted send and leaves with its workspace without counting as closed', () => {
   const entry = (task: string): WriteIntent => ({ ...unknown, status: 'conflict', operationId: `refused-${task}`,
     failure: { code: 'conflict', message: 'Conflicted with another change', retry: 'reread' },
     reader: { taskId: task, title: `Report ${task}`, turn: 'turn', phase: 'report', answer: 'done', recovery: 'done' } });
   const [first, second] = [intentKey('/fixture', 'task/report', 'T1'), intentKey('/fixture', 'task/report', 'T2')];
-  useWriteIntentStore.setState({ entries: { [first]: entry('T1'), [second]: entry('T2') }, unavailable: false });
+  const entries = { [first]: entry('T1'), [second]: entry('T2') };
+  saveDirect(entries);
+  useWriteIntentStore.setState({ entries, unavailable: false });
   let data = screenData();
   const hook = renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace data={data}>{children}</TestWorkspace> });
-  expect(shown('reader-operation:refused-T1')).toBeDefined();
-  // A send through the coordinator takes the task's notice; the old refusal does not come back over its failure.
-  act(() => ownRecovery('T1', 'newer'));
-  act(() => useCheckedHere.setState({ other: 1 }, true));
-  expect(shown('reader-operation:refused-T1')).toBeUndefined();
-  act(() => { readerFailure({ id: 'T1', title: 'Report T1' }, 'send', new ApiError('Refused', 'conflict', 'reread'), () => {}, 'newer'); });
-  expect(shown('reader-operation:newer')).toBeDefined();
-  expect(useWriteIntentStore.getState().entries[first]?.seen).toBe(true);
+  const oldOpen = shown(readerToast('refused-T2'))!.action!.run;
+  const conversationId = 'c', requestId = 'newer';
+  expect(shown(readerToast('refused-T1'))).toBeDefined();
+  act(() => {
+    expect(freeze('/fixture', { conversationId, text: 'Continue', attachments: [] }, { requestId, doc: JSON.stringify(textDocument('Continue')) },
+      undefined, [{ ...entries[first]!.reader!, kind: 'intent', answer: 'send', expectedWrites: [{ kind: 'request_accepted' }] }])).toBe(requestId);
+    useCheckedHere.setState({ other: 1 }, true);
+  });
+  expect(shown(readerToast('refused-T1'))).toBeUndefined();
+  act(() => reconcileReaderSends(served({ id: conversationId, nextLaunch: { agent: 'claude', values: {} },
+    ...SERVED, busy: false, admitted: {}, turns: [], cancelled: [requestId] }), '/fixture'));
+  const sendNotice = `reader-operation:${JSON.stringify(['/fixture', conversationId, requestId, 'T1'])}`;
+  const sendOpen = shown(sendNotice)!.action!.run;
+  expect(useWriteIntentStore.getState().entries[first]?.seen).toBeUndefined();
   data = screenData(tree({ root: '/other' }));
   hook.rerender();
-  expect(shown('reader-operation:refused-T2')).toBeUndefined();
+  expect(shown(readerToast('refused-T2'))).toBeUndefined();
+  expect(shown(sendNotice)).toBeUndefined();
+  act(() => { oldOpen(); sendOpen(); });
+  expect(useDialogStore.getState().dialog).toBeNull();
   expect(useWriteIntentStore.getState().entries[second]?.seen).toBeUndefined();
+  data = screenData();
+  hook.rerender();
+  expect(shown(readerToast('refused-T1'))).toBeUndefined();
+  expect(shown(readerToast('refused-T2'))).toBeDefined();
+  expect(shown(sendNotice)).toBeDefined();
   act(() => useCheckedHere.setState({}, true));
   hook.unmount();
+  notify.hide(sendNotice);
 });
 
 test('direct recovery observes saved transitions without replaying a notice for unrelated writes, and releases its subscription', () => {
@@ -259,11 +293,11 @@ test.each(['body', 'report', 'settings'] as const)('a held %s notification says 
     ...(kind === 'report' ? { reader: { taskId: 'T1', title: 'Report task', turn: 'turn', phase: 'report', answer: 'done', recovery: 'done' } as const } : {}) };
   rememberWriteIdentity('/fixture', entry.operationId, 'initial');
   useWriteIntentStore.setState({ entries: { [fixedKey]: entry }, unavailable: false });
-  const original = JSON.stringify({ version: 1, entries: { [fixedKey]: entry } });
-  sessionStorage.setItem('alpacawork-write-intents-v5', original);
+  saveDirect({ [fixedKey]: entry });
+  const original = sessionStorage.getItem(writeIntentStorage);
   const pinKey = 'alpacawork-write-identity:' + JSON.stringify(['/fixture', entry.operationId]), pin = sessionStorage.getItem(pinKey);
   renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
-  const id = `${kind === 'report' ? 'reader-operation' : 'write-intent'}:fixed`, was = shown(id)!;
+  const id = kind === 'report' ? readerToast('fixed') : 'write-intent:fixed', was = shown(id)!;
   expect(was.action).toBeTruthy();
   act(() => notify.hold(document, true));
   const fetcher = vi.spyOn(globalThis, 'fetch');

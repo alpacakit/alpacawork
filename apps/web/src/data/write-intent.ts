@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { z } from "zod";
 import { problemErrorSchema } from "@alpacawork/contract/problem";
 import { ApiError, retryOf } from "./client";
+import { directNoticeTarget, saveOperationRecords, taskNoticeHeadsSchema, writeIntentStorage, type TaskOperation } from './task-notice-order';
 
 /** Frozen display identity of a direct state report; it is never an HTTP or conversation intent. */
 const directReaderSchema = z.object({ taskId: z.string(), title: z.string(), turn: z.string(), phase: z.string(),
@@ -49,8 +50,7 @@ export const reloadedWrites = new Set<string>();
 export const reloadedWaiting = new Set<string>();
 const cancellations = new Map<string, () => void>();
 type SavedRequest = { path: string; response: NonNullable<WriteIntent['recovery']>['response']; body: Record<string, unknown> };
-const storageKey = "alpacawork-write-intents-v5";
-const storageSchema = z.object({ version: z.literal(1), entries: z.record(z.string(), entrySchema) }).strict();
+const storageSchema = z.object({ version: z.literal(1), entries: z.record(z.string(), entrySchema), taskNoticeHeads: taskNoticeHeadsSchema.optional() }).strict();
 
 /**
  * One write's place: the workspace, the operation and what it is about (a Task `T42`, a project Task for its settings,
@@ -67,7 +67,7 @@ export function intentKeyParts(key: string) {
 
 export function readWriteIntents(): { entries: Record<string, WriteIntent>; unavailable: boolean } {
   try {
-    const raw = sessionStorage.getItem(storageKey);
+    const raw = sessionStorage.getItem(writeIntentStorage);
     const entries = raw ? storageSchema.parse(JSON.parse(raw)).entries : {};
     // Neither an interrupted request nor a lost response proves the server's result.
     // Recheck every unresolved delivery after connecting, before publishing its old failure.
@@ -106,28 +106,25 @@ export function watchNewWriteConfirmation(key: string, onConfirmed: () => void) 
   return { check, stop: () => { operationId = undefined; stop(); } };
 }
 
-function write(entries: Record<string, WriteIntent>): boolean {
+function write(entries: Record<string, WriteIntent>, admission?: TaskOperation): boolean {
   const state = useWriteIntentStore.getState();
   if (state.unavailable) return false;
-  try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ version: 1, entries }));
-    useWriteIntentStore.setState({ entries });
-    return true;
-  } catch {
+  if (!saveOperationRecords(writeIntentStorage, { version: 1, entries }, admission && [admission])) {
     useWriteIntentStore.setState({ unavailable: true });
     return false;
   }
+  useWriteIntentStore.setState({ entries });
+  return true;
 }
 
-function replace(key: string, entry: WriteIntent | undefined): boolean {
+function replace(key: string, entry: WriteIntent | undefined, admission?: TaskOperation): boolean {
   const entries = { ...useWriteIntentStore.getState().entries };
   if (entry) {
-    // String-key insertion order is the persisted admission order, independent of the wall clock. Settling or
-    // retrying the same operation keeps its place; a new operation in a reused slot takes the newest place.
+    // Keep retained writes in their original order for resume. A new operation in a reused slot goes to the end.
     if (entries[key]?.operationId !== entry.operationId) delete entries[key];
     entries[key] = entry;
   } else delete entries[key];
-  return write(entries);
+  return write(entries, admission);
 }
 
 function finish(key: string, attempt: string, status: WriteIntent["status"], error?: unknown) {
@@ -178,7 +175,7 @@ export function submitWriteIntent<Payload, Result>(key: string, build: (operatio
   if (options?.draft?.choice) facts.subject.action = `report:${options.draft.choice}`;
   const grace = writeOperation(facts).grace === 'deferred' ? writeGraceMs() : 0;
   const record: WriteIntent = { status: grace > 0 ? "waiting" : "pending", due: grace > 0 ? Date.now() + grace : undefined, operationId, transport: "receipt", payload: snapshot(facts.payload), formDraft: options?.formDraft && snapshot(options.formDraft), reader: options?.reader && snapshot(options.reader), draft: (options?.draft ?? draft) && snapshot(options?.draft ?? draft), recovery: recovery && snapshot(recovery), attempt: crypto.randomUUID(), at: new Date().toISOString() };
-  if (!replace(key, record)) return;
+  if (!replace(key, record, record.reader && directNoticeTarget(root, record.reader.taskId, operationId))) return;
   let result: Promise<Result>;
   if (record.status === 'waiting') {
     result = new Promise<Result>((resolve, reject) => {

@@ -92,6 +92,8 @@ const OWN = [INPUT_PORTION, 'due', 'cancelled', 'last', 'submitted', 'stage', 'f
 
 const PREFIX = 'send:';
 export const outgoingKey = (root: string, requestId: string) => draftKey(root, 'coordinator', `${PREFIX}${requestId}`);
+export const sendNoticeTarget = (root: string, conversationId: string, requestId: string, taskId: string) =>
+  ({ root, taskId, operationId: JSON.stringify([root, conversationId, requestId, taskId]) });
 const isOutgoing = (key: string) => draftIdentity(key)[2]?.startsWith(PREFIX) ?? false;
 export const isOutgoingIn = (key: string, root: string) => draftIdentity(key)[0] === root && isOutgoing(key);
 
@@ -99,7 +101,8 @@ export const isOutgoingIn = (key: string, root: string) => draftIdentity(key)[0]
  * The attempts under way in this page (an attempt is live from its press, or resend, until its answer is taken), and
  * the input's way of resending one as it was (the input owns sending; the thread's rows ask it).
  */
-export const useOutbox = create<{ live: ReadonlySet<string>; resend: ((requestId: string, keepalive?: boolean, leaving?: boolean) => Promise<unknown>) | null; cancelled?: (requestId: string) => void }>(() => ({ live: new Set(), resend: null }));
+export const useOutbox = create<{ live: ReadonlySet<string>; resend: ((requestId: string, keepalive?: boolean, leaving?: boolean) => Promise<unknown>) | null;
+  check?: (root: string, requestId: string) => void; cancelled?: (requestId: string) => void }>(() => ({ live: new Set(), resend: null }));
 const liveKey = (key: string, intent: 'ask' | 'withdraw') => `${intent}:${key}`;
 export const isLive = (key: string, intent?: 'ask' | 'withdraw', live = useOutbox.getState().live): boolean =>
   intent ? live.has(liveKey(key, intent)) : isLive(key, 'ask', live) || isLive(key, 'withdraw', live);
@@ -251,8 +254,18 @@ export function restoreReaderDraft(root: string, conversationId: string, taskId:
   const matches = (reader: ReaderSubmission, returned: readonly string[]) => reader.taskId === taskId &&
     returned.includes(readerSubmissionKey(reader)) && (!current || sameReaderTurn(reader, current));
   const item = outgoing(entries, root).find(item => !item.taken && item.reader?.some(reader => matches(reader, item.returned)));
-  if (!item || isLive(item.key)) return false;
+  if (!item) return false;
   const target = item.reader!.find(reader => matches(reader, item.returned))!;
+  return takeReaderDraft(root, conversationId, item.requestId, target);
+}
+
+/** An operation's Open takes back only the words of that submission's returned target. */
+export function takeReaderDraft(root: string, conversationId: string, requestId: string, target: ReaderSubmission): boolean | 'blocked' {
+  const entries = useDraftStore.getState().entries;
+  const item = outgoingItem(entries, root, requestId);
+  if (!item || item.taken || !item.returned.includes(readerSubmissionKey(target))) return false;
+  if (isLive(item.key)) return 'blocked';
+  const destination = draftKey(root, 'coordinator', conversationId);
   return restore(item.key, recoveryPlace(root, entries[item.key]!, destination), undefined, target) || 'blocked';
 }
 
@@ -308,7 +321,8 @@ export function freeze(root: string, fixed: Fixed, values: Record<string, string
     entries[input.from] = { ...draft, values: submitted(draft.values, own.fresh!) };
   }
   entries[key] = { status: 'editing', values: { ...withoutEditableIntent(values), ...own } };
-  if (!commitDrafts(entries)) return null;
+  const admission = [...new Set(reader?.map(binding => binding.taskId))].map(taskId => sendNoticeTarget(root, fixed.conversationId, requestId, taskId));
+  if (!commitDrafts(entries, admission)) return null;
   rememberSent(requestId, named);
   countUse(operationUse(facts));
   return requestId;

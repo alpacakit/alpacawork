@@ -51,7 +51,7 @@ export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTur
   const withdrawButton = inlineCancellation && <button type="button" data-coordinator-withdraw disabled={turn.stage === 'unknown' && disabled} className={LINE_ACTION} onClick={() => void withdraw()}>{t('coordinatorCard.withdraw')}</button>;
   if (turn.stage === 'queued') return <WaitingStatus>{text}{withdrawButton}</WaitingStatus>;
   if (turn.stage === 'unknown') return <div role="alert" className="text-warn">{text}
-    {turn.last !== 'withdraw' && !turn.blocked && <button type="button" data-coordinator-resend disabled={disabled} className={LINE_ACTION} onClick={() => void useOutbox.getState().resend?.(turn.id)}>{t("coordinatorCard.resend")}</button>}
+    {turn.last !== 'withdraw' && !turn.blocked && <button type="button" data-coordinator-resend disabled={disabled} className={LINE_ACTION} onClick={() => useOutbox.getState().check?.(root, turn.id)}>{t("coordinatorCard.resend")}</button>}
     {withdrawButton}</div>;
   const takeBackButton = <button type="button" data-coordinator-take-back disabled={!back} title={back ? undefined : t("coordinatorCard.takeBackHint")} className={LINE_ACTION}
     onClick={() => { if (takeBack(root, turn.id, destination)) focusCoordinator(); }}>{t("coordinatorCard.takeBack")}</button>;

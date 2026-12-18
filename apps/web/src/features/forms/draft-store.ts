@@ -9,6 +9,7 @@ import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
 import { z } from "zod";
 import { useWorkspaceInfo } from "@/data/queries";
+import { draftStorage, saveOperationRecords, taskNoticeHeadsSchema, type TaskOperation } from '@/data/task-notice-order';
 
 const entrySchema = z.object({
   values: z.record(z.string(), z.string()),
@@ -20,7 +21,6 @@ const entrySchema = z.object({
   status: z.enum(["editing", "saved"]),
 }).strict();
 export type DraftEntry = z.infer<typeof entrySchema>;
-const storageKey = "alpacawork-input-drafts-v11";
 const STORED_VERSION = 6;
 /** The inputs a draft is kept for; one of another (an input since removed, such as the body editor) is let go. */
 const INPUTS = ["coordinator", "project"] as const;
@@ -39,7 +39,7 @@ function withoutRemovedInputs(stored: unknown): unknown {
   };
   return { ...stored, entries: Object.fromEntries(Object.entries(stored.entries).filter(([key]) => !removed(key))) };
 }
-const storageSchema = z.object({ version: z.literal(STORED_VERSION), entries: z.record(z.string(), entrySchema) }).strict().superRefine(({ entries }, context) => {
+const storageSchema = z.object({ version: z.literal(STORED_VERSION), entries: z.record(z.string(), entrySchema), taskNoticeHeads: taskNoticeHeadsSchema.optional() }).strict().superRefine(({ entries }, context) => {
   for (const [key, entry] of Object.entries(entries)) {
     try {
       const [, operation, task] = identitySchema.parse(JSON.parse(key));
@@ -54,7 +54,7 @@ const storageSchema = z.object({ version: z.literal(STORED_VERSION), entries: z.
 export const restoredDraftKeys = new Set<string>();
 export function readDrafts(): { entries: Record<string, DraftEntry>; unavailable: boolean } {
   try {
-    const raw = sessionStorage.getItem(storageKey);
+    const raw = sessionStorage.getItem(draftStorage);
     const entries = raw ? storageSchema.parse(withoutRemovedInputs(JSON.parse(raw))).entries : {};
     for (const key of Object.keys(entries)) restoredDraftKeys.add(key);
     return { entries, unavailable: false };
@@ -64,15 +64,13 @@ export const useDraftStore = create<{ entries: Record<string, DraftEntry>; unava
 /** A storage fault keeps every input but closes further draft admission in this tab. */
 export const draftStorageUnavailable = () => useDraftStore.setState({ unavailable: true });
 /** The one storage write: a storage that refuses it is unavailable from then on. Whether the page keeps what it could not store is the caller's. */
-function persist(entries: Record<string, DraftEntry>): boolean {
+function persist(entries: Record<string, DraftEntry>, admission?: readonly TaskOperation[]): boolean {
   if (useDraftStore.getState().unavailable) return false;
-  try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ version: STORED_VERSION, entries }));
-    return true;
-  } catch {
+  if (!saveOperationRecords(draftStorage, { version: STORED_VERSION, entries }, admission)) {
     draftStorageUnavailable();
     return false;
   }
+  return true;
 }
 export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input: string; change: InputEdit }): boolean {
   // Keep the in-memory draft either way. The write intent refuses the request if its own snapshot cannot persist.
@@ -91,9 +89,9 @@ export function hasOriginBoundInput(): boolean {
 }
 
 /** Several entries change in one storage write, published only after it succeeds (`writeDrafts` keeps them in memory instead). */
-export function commitDrafts(entries: Record<string, DraftEntry>): boolean {
+export function commitDrafts(entries: Record<string, DraftEntry>, admission?: readonly TaskOperation[]): boolean {
   entries = remapInputOwnership(useDraftStore.getState().entries, entries);
-  if (!persist(entries)) return false;
+  if (!persist(entries, admission)) return false;
   useDraftStore.setState({ entries });
   return true;
 }

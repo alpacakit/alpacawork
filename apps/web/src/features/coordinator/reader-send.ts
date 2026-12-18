@@ -3,7 +3,7 @@ import { useConversation } from './coordinator';
 import { i18n } from "@alpacawork/i18n";
 import { userTurn } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
-import { acknowledgeRecovery, clearRecovery, dismissRecovery, ownRecovery, readerFailure, readerSubmissionEnded, type RecoveryAnswer } from "@/features/reader/recovery";
+import { acknowledgeRecovery, clearRecovery, dismissRecovery, readerFailure, readerSubmissionEnded, type RecoveryAnswer } from "@/features/reader/recovery";
 import { create } from 'zustand';
 import { useDraftStore } from '@/features/forms/draft-store';
 import type { CoordinatorIntent } from '@alpacawork/contract/coordinator';
@@ -13,7 +13,7 @@ import { crewOf, type PeopleIndex } from '@/domain/people';
 import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTurnHeld, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
 import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
-import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type Fixed } from './editor/outbox';
+import { outgoing, returnReaderSubmission, sendNoticeTarget, takeReaderDraft, useOutbox, type Fixed } from './editor/outbox';
 import { departureRelease, readerActionsHeld } from '@/features/reader/departure';
 import { useViewStore } from '@/state/view-store';
 import { isOtherAnswer, type Question } from '@/domain/questions';
@@ -55,6 +55,7 @@ type Receipt = SendScope & {
 const allReceipts = () => useReaderSend.getState().receipts;
 const receiptKey = (id: string, scope: SendScope & { task?: Pick<Task, 'id'>; binding?: ReaderSubmission }) => JSON.stringify([scope.root, scope.conversationId, id, scope.task?.id, scope.binding?.turn]);
 const keyOf = (receipt: Receipt) => receiptKey(receipt.id, receipt);
+const noticeOf = (receipt: Receipt) => sendNoticeTarget(receipt.root, receipt.conversationId, receipt.id, receipt.task.id);
 const forMessage = (id: string, scope: SendScope) => [...allReceipts().values()].filter(receipt => receipt.id === id && receipt.root === scope.root && receipt.conversationId === scope.conversationId);
 const inConversation = (scope: SendScope) => [...allReceipts().values()].filter(receipt => receipt.root === scope.root && receipt.conversationId === scope.conversationId);
 /** A receipt changed: the departures read it again, and the one reader wakes (`revision`). */
@@ -75,20 +76,25 @@ const recoveryOf = ({ binding }: Receipt): RecoveryAnswer => binding.kind === 'i
  * fault is checked on the Task, never by proving HTTP delivery again.
  */
 function tell(receipt: Receipt, outcome: ReturnType<typeof readerResult>) {
-  const { id, task } = receipt, latest = useSitting.getState().departures[task.id];
-  if (receipt.binding.kind === 'answer' && latest && latest.id !== id) return;
-  if (outcome.status === 'confirmed') clearRecovery(task.id, keyOf(receipt));
+  // An answer reference has a delivery result, even when the same message also carries an explicit write.
+  if (receipt.binding.kind !== 'intent') return;
+  const { id, task } = receipt;
+  if (outcome.status === 'confirmed') clearRecovery(noticeOf(receipt));
   else {
     if (readerOutcome(outcome.status) === 'returned') returnReaderSubmission(receipt.root, id, '', receipt.binding);
-    readerFailure(task, recoveryOf(receipt), outcome.error, () => useViewStore.getState().openTask(task.id, { reader: true }), keyOf(receipt), reopen(receipt));
+    readerFailure(noticeOf(receipt), task, recoveryOf(receipt), outcome.error, {
+      check: () => useViewStore.getState().openTask(task.id, { reader: true }), reopen: reopen(receipt),
+    });
   }
 }
 /** Recovery is requested by the notice, rather than inferred from what the panel happens to show. */
 const reopen = (receipt: Receipt) => () => {
   const current = useConversation.getState();
   // The source submission may belong to a closed conversation; recovery enters the input shown now.
-  return current.root === receipt.root && !!current.conversation &&
-    restoreReaderDraft(receipt.root, current.conversation.id, receipt.task.id) !== 'blocked';
+  if (current.root !== receipt.root || !current.conversation ||
+    takeReaderDraft(receipt.root, current.conversation.id, receipt.id, receipt.binding) === 'blocked') return false;
+  useViewStore.getState().openTask(receipt.task.id, { reader: true });
+  return true;
 };
 /** The outbox accepted this submission; only this opening's animation event is recorded here. */
 function retire(receipt: Receipt, answer: Answer, ball: Task['ball']) {
@@ -179,7 +185,7 @@ export function captureReaderSubmission(fixed: Pick<Fixed, 'intent' | 'answers'>
       if (previous && previous.status !== 'refused') { if (previous.status === 'unconfirmed') previous.status = 'pending'; continue; }
       const { visual: _visual, ...submitted } = snapshot;
       const receipt: Receipt = { ...scope, id: requestId, ...submitted, status: 'pending', admitted: false, retry };
-      allReceipts().set(key, receipt); ownRecovery(task.id, key);
+      allReceipts().set(key, receipt);
       if (snapshot.visual && binding.answer) retired = retire(receipt, binding.answer, task.ball) || retired;
     }
     projectDepartures(); return retired;
@@ -244,20 +250,22 @@ export function cancelLocalReaderSend(requestId: string, scope: SendScope) {
   cancelWorkAfterSend(requestId);
   for (const receipt of forMessage(requestId, scope)) {
     receipt.status = 'cancelled';
-    dismissRecovery(receipt.task.id, keyOf(receipt));
-    restoreReaderDraft(scope.root, scope.conversationId, receipt.task.id);
+    dismissRecovery(noticeOf(receipt));
+    takeReaderDraft(scope.root, scope.conversationId, requestId, receipt.binding);
   }
   publish();
 }
 
 export function failReaderSend(requestId: string, scope: SendScope, error: unknown, reason?: string) {
+  restoreReaderReceipts(scope);
   const items = forMessage(requestId, scope);
+  let taskNotice = false;
   for (const receipt of items) {
     if (receipt.admitted || receipt.status === 'cancelled' || receipt.status === 'closed' || receipt.status === 'confirmed') continue;
     const failure = error instanceof ApiError ? error : Object.assign(new ApiError('Cannot confirm coordinator response'), { cause: error });
     receipt.status = failure.retry === 'check' ? 'unconfirmed' : 'refused';
     if (readerOutcome(receipt.status) === 'returned') returnReaderSubmission(receipt.root, requestId, reason ?? failure.displayMessage, receipt.binding);
-    if (receipt.status !== 'unconfirmed') readerFailure(receipt.task, recoveryOf(receipt), failure, receipt.retry ?? (() => { }), keyOf(receipt), reopen(receipt), reason);
+    if (receipt.status !== 'unconfirmed') taskNotice = readerFailure(noticeOf(receipt), receipt.task, recoveryOf(receipt), failure, { reopen: reopen(receipt) }, reason) || taskNotice;
   }
   const unknown = items.find(receipt => receipt.status === 'unconfirmed' && !receipt.admitted);
   if (unknown) {
@@ -266,7 +274,7 @@ export function failReaderSend(requestId: string, scope: SendScope, error: unkno
       { kind: 'delivery', action: { label: i18n.t('reader:recovery.check'), run: unknown.retry ?? (() => {}) }, confirmation: i18n.t('ui:coordinatorCard.readerConfirmed', { tasks: names }) });
   }
   publish();
-  return items.length > 0;
+  return { handled: items.length > 0, taskNotice };
 }
 
 /** Proven HTTP admission, from its response or a matching snapshot, is independent of the AI's result. */
@@ -277,10 +285,11 @@ function admit(receipt: Receipt) {
   receipt.admitted = true;
   if (receipt.resultKnown) return;
   if (receipt.status === 'unconfirmed') receipt.status = 'pending';
-  if (readerOutcome(receipt.status) === 'kept') acknowledgeRecovery(receipt.task.id, keyOf(receipt));
+  if (readerOutcome(receipt.status) === 'kept') acknowledgeRecovery(noticeOf(receipt));
 }
 /** Serve holds this immutable submission; settle its Check without claiming its expected write happened. */
 export function acknowledgeReaderSend(requestId: string, scope: SendScope) {
+  restoreReaderReceipts(scope);
   const items = forMessage(requestId, scope);
   for (const receipt of items) admit(receipt);
   publish();
@@ -294,7 +303,7 @@ function terminate(receipt: Receipt, status: 'cancelled' | 'closed') {
   cancelWorkAfterSend(receipt.id);
   endDeliveryNotice(receipt.root, receipt.id);
   returnReaderSubmission(receipt.root, receipt.id, '', receipt.binding);
-  readerSubmissionEnded(receipt.task, recoveryOf(receipt), status, keyOf(receipt), reopen(receipt));
+  readerSubmissionEnded(noticeOf(receipt), receipt.task, recoveryOf(receipt), status, reopen(receipt));
   projectDepartures();
 }
 /** Rebuild only the result projection after reload; the outbox owns the submitted turn and original input.
@@ -306,10 +315,9 @@ function restoreReaderReceipts(scope: SendScope) {
       if (item.returned.includes(readerSubmissionKey(binding))) continue;
       const task = { id: binding.taskId, title: binding.title }, key = receiptKey(item.requestId, { ...scope, task, binding });
       if (allReceipts().has(key)) continue;
-      const retry = () => { void useOutbox.getState().resend?.(item.requestId); };
+      const retry = () => useOutbox.getState().check?.(scope.root, item.requestId);
       allReceipts().set(key, { ...scope, id: item.requestId, task, binding, card: null,
         status: 'pending', admitted: item.stage === 'accepted', retry });
-      ownRecovery(task.id, key);
     }
   }
 }
@@ -343,9 +351,9 @@ export function reconcileReaderSends(conversation: CoordinatorConversation, root
 /** Once original input is editable again, its reader recovery entrance has been consumed. Remaining targets keep theirs. */
 export function dismissRecoveredReaderSends(requestId: string, scope: SendScope) {
   const remaining = outgoing(useDraftStore.getState().entries, scope.root, scope.conversationId).find(item => item.requestId === requestId)?.reader ?? [];
-  const keys = new Set(remaining.map(readerSubmissionKey));
+  const tasks = new Set(remaining.map(reader => reader.taskId));
   for (const receipt of forMessage(requestId, scope))
-    if (!keys.has(readerSubmissionKey(receipt.binding))) dismissRecovery(receipt.task.id, keyOf(receipt));
+    if (!tasks.has(receipt.task.id)) dismissRecovery(noticeOf(receipt));
 }
 /** Whether the reader's notices say what became of this send (coordinator.ts then says nothing of its delivery). */
 export const ownsReaderSend = (id: string, scope: SendScope) => {

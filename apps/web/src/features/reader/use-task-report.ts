@@ -129,5 +129,6 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
     void result.catch(() => {});
     return { admission: 'retained', operationId: entry!.operationId, result };
   };
-  return { ready, completeReady, selectable, status, unproven, completion, key, complete, submit, check: () => checkDirectIntent(client, key) };
+  return { ready, completeReady, selectable, status, unproven, completion, key, complete, submit,
+    operationId: entry?.operationId, check: () => checkDirectIntent(client, key) };
 }

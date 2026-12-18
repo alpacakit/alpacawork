@@ -14,10 +14,13 @@ import { useSitting } from '../src/features/reader/next-question';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
-import { useOutbox } from '../src/features/coordinator/editor/outbox';
+import { freeze, sendNoticeTarget, useOutbox } from '../src/features/coordinator/editor/outbox';
+import { textDocument } from '../src/features/coordinator/editor/document';
 import { useTaskActionSlot } from '../src/features/coordinator/task-action-slot';
 import { dismissRecovery, useDirectWriteRecovery } from '../src/features/reader/recovery';
-import { useWriteIntentStore } from '../src/data/write-intent';
+import { intentKeyParts, useWriteIntentStore } from '../src/data/write-intent';
+import { directNoticeTarget } from '../src/data/task-notice-order';
+import { openInput } from '../src/state/open-input';
 import { useDialogStore } from '../src/state/dialog-store';
 import { queryClient } from '../src/data/query-client';
 import { at, homeFixture, logEntry, decideItem, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall } from './fixtures';
@@ -38,8 +41,8 @@ beforeEach(() => {
   useConversation.setState({ root: '/fixture', open: false, expanded: false, engaged: false, error: null, wanted: false, focusRequested: false });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks();
-  for (const entry of Object.values(useWriteIntentStore.getState().entries)) if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
-  for (const receipt of useReaderSend.getState().receipts.values()) dismissRecovery(receipt.task.id, JSON.stringify([receipt.root, receipt.conversationId, receipt.id, receipt.task.id, receipt.binding.turn]));
+  for (const [key, entry] of Object.entries(useWriteIntentStore.getState().entries)) if (entry.reader) dismissRecovery(directNoticeTarget(intentKeyParts(key).root, entry.reader.taskId, entry.operationId));
+  for (const receipt of useReaderSend.getState().receipts.values()) dismissRecovery(sendNoticeTarget(receipt.root, receipt.conversationId, receipt.id, receipt.task.id));
   for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); useToasts.setState({ hidden: new Set() });
 });
 function Recovery() { useDirectWriteRecovery(); return <Toaster />; }
@@ -61,12 +64,50 @@ const shown = () => document.querySelector('[data-reader-task-id]')?.textContent
 
 test('opening a refused card consumes its recovery entrance; another actual hold failure shows it again', async () => {
   await mount(() => refusal()); hold();
-  await waitFor(() => expect(action('Open')).toBeTruthy()); fireEvent.click(action('Open'));
+  await waitFor(() => expect(action('Open')).toBeTruthy());
+  const old = useToasts.getState().toasts[0]!;
+  act(() => {
+    openInput({ form: 'report', taskId: 'T2', answerCard: null });
+    old.action!.run();
+  });
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'input', taskId: 'T2' });
+  expect(Object.values(useWriteIntentStore.getState().entries)[0]?.seen).toBeUndefined();
+  act(() => useDialogStore.getState().close());
+  fireEvent.click(action('Open'));
   await waitFor(() => expect(shown()).toBe('T1')); expect(toast()).toBeNull();
+  expect(Object.values(useWriteIntentStore.getState().entries)[0]?.seen).toBe(true);
   expect(screen.getByRole('dialog', { name: 'Change the state of T1' })).toBeTruthy();
   fireEvent.keyDown(document, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change the state of T1' })).toBeNull()); hold();
   await waitFor(() => expect(action('Open')).toBeTruthy()); expect(shown()).toBe('T2');
+});
+
+test('the report form answers an explicit Check even after a later send takes the task notice', async () => {
+  let requests = 0;
+  await mount(() => { if (++requests === 1) throw new Error('connection lost'); return refusal(); });
+  hold();
+  await waitFor(() => expect(action('Check')).toBeTruthy());
+  const id = toast().dataset.toastId;
+  const openReport = () => {
+    useViewStore.getState().openTask('T1', { reader: true });
+    openInput({ form: 'report', taskId: 'T1', answerCard: null });
+  };
+  act(openReport);
+  expect(toast()).toBeNull();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(toast()?.dataset.toastId).toBe(id));
+  act(() => {
+    openReport();
+    window.__ALPACAWORK_WRITE_GRACE_MS__ = 60_000;
+    expect(freeze('/fixture', { conversationId: cid, text: 'Follow-up', attachments: [] },
+      { requestId: 'follow-up', doc: JSON.stringify(textDocument('Follow-up')) }, undefined,
+      [{ taskId: 'T1', title: 'Review card 1', kind: 'answer', turn: 'Q1', phase: 'report', answer: 'send', expectedWrites: null }])).toBe('follow-up');
+  });
+  const form = screen.getByRole('dialog', { name: 'Change the state of T1' });
+  fireEvent.click(within(form).getByRole('button', { name: 'Check' }));
+  await waitFor(() => expect(form.textContent).toContain(i18n.t('problem.code.conflict')));
+  expect(requests).toBe(2);
+  expect(useToasts.getState().toasts.some(each => each.id === id)).toBe(false);
 });
 
 test('a refused Check replaces the same rendered unknown toast with Open', async () => {

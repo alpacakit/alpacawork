@@ -22,6 +22,8 @@ import { cn } from "@/lib/utils";
 import { useTaskReportTarget, captureReportOpening, useReportOpeningDisabled } from "@/features/reader/use-task-report";
 import { retainedInput, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
 import { reportDefaults, taskReportTarget, sameTaskReportTarget } from "@/data/task-report";
+import { errorText } from "@/data/client";
+import { recordFailure } from "@/lib/notify";
 import { afterSave } from "./drafts";
 import { InlineForm } from "./InlineForm";
 import { useReaderCard, type ReaderCard } from "@/features/reader/next-question";
@@ -83,7 +85,8 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
   const [opening, setOpening] = useState(() => captureReportOpening(client, current));
   const report = useTaskReportTarget(opening, answerCard);
   const ready = report.selectable;
-  useCheckShownHere(report.key, report.status === 'unconfirmed');
+  const [checked, setChecked] = useState<string>();
+  useCheckShownHere(report.key, report.status === 'unconfirmed' || checked !== undefined && checked === report.operationId);
   const restored = retainedInput(useWriteIntentStore.getState().entries[report.key])?.draft;
   const choices = current.facts.choices;
   // The fields open with the choice's own words, as values to send or to write over; a refused draft comes back as written.
@@ -102,10 +105,19 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
       saved();
     },
   });
+  const check = () => {
+    const saved = afterSave(closeInput);
+    setChecked(report.operationId);
+    form.clearErrors('root.server');
+    void report.check().then(saved, error => {
+      recordFailure(error, 'check report');
+      form.setError('root.server', { message: errorText(error) });
+    });
+  };
   return (
     <InlineForm submitLabel={t("reportForm.submit")} error={form.formState.errors.root?.server?.message}
       pending={form.formState.isSubmitting} disabled={!ready || !choices.length}
-      note={report.unproven ? t('writeFailure.unproven') : report.status === 'unconfirmed' ? <Button type="button" variant="outline" onClick={() => { const saved = afterSave(closeInput); void report.check().then(saved, () => {}); }}>{t('reader:recovery.check')}</Button> : undefined}
+      note={report.unproven ? t('writeFailure.unproven') : report.status === 'unconfirmed' ? <Button type="button" variant="outline" onClick={check}>{t('reader:recovery.check')}</Button> : undefined}
       onSubmit={() => void form.save()} onCancel={closeInput}>
       <Controller control={form.control} name="choice" render={({ field, fieldState }) => <>
         <StateChoices task={task} choices={choices} value={field.value} onChange={choice => {

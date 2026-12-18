@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
 import { subscribeReads } from '@/data/read-model';
 import { coordinatorWriteBasis } from '@/data/coordinator';
-import { canSendWrites } from '@/data/connection';
+import { canSendWrites, workspaceWriteBasis } from '@/data/connection';
 import { readerTurn, sameTurn } from '@/features/reader/submission';
 import { onScreen, swipesOnSend, useSitting, useReaderTurnUnadmitted, type ReaderAdmission, type ReaderCard } from '@/features/reader/next-question';
 import { expectWorkAfterSend } from '@/features/reader/work-after-send';
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceSelector, useWorkspaceStore } from '@/data/workspace-store';
 import { notify } from '@/lib/notify';
 import { countUse } from '@/features/telemetry/count';
-import { acknowledgeReaderSend, captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type MissingAnswer, type SendScope, type SentIntent } from './reader-send';
+import { captureReaderSubmission, cancelLocalReaderSend, readerSendReadiness, retryReaderIntent, useReaderSend, type MissingAnswer, type SentIntent } from './reader-send';
 import { userTurn } from '@alpacawork/contract';
 import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
@@ -37,7 +37,7 @@ import type { TriggerChar } from './editor/LabelEditor';
 import { useNewSnippets } from '@/data/snippets';
 import { skillMark, useCoordinatorSkills } from './editor/skills';
 import { deliverOutgoing, SEND_ERROR, sendError } from './deliver';
-import { availableInput, pendingInput, inputDraftFiles, freeze, offerOutgoingUndo, flushLeavingOutbox, holdsReaderTurn, nextDelivery, outgoingKey, useOutbox, type Fixed } from './editor/outbox';
+import { availableInput, pendingInput, inputDraftFiles, freeze, offerOutgoingUndo, flushLeavingOutbox, holdsReaderTurn, nextDelivery, useOutbox, type Fixed } from './editor/outbox';
 import { useShownConversation } from './shown';
 import { /* VoiceInput, */ useVoiceInput } from '@/features/reader/VoiceInput';
 import { cn } from '@/lib/utils';
@@ -199,15 +199,6 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const canSend = canPost && !draftUnavailable && !shared && !recording && !storageUnavailable && !files.attachments.waiting
     && !pending && !heldReady;
   /**
-   * A fixed request's check from the reader: resent as it was while unsettled; settled meanwhile (a snapshot holds it),
-   * serve has it.
-   */
-  const recheck = (requestId: string, scope: SendScope) => () => {
-    const entry = useDraftStore.getState().entries[outgoingKey(root, requestId)];
-    if (entry && entry.values.stage !== 'accepted') void latestDeliver.current(requestId);
-    else acknowledgeReaderSend(requestId, scope);
-  };
-  /**
    * The press, whatever is sent: `doc` (with its files, and what it means: a press's
    * `intent`, or the questions a draft's choices answer, `answers`) becomes a fixed request under the request ID in
    * `values` (outbox.ts), and `accept` is what it answers in the reader once it goes. The Tasks `doc` names (labels,
@@ -222,7 +213,8 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
       skills: [...new Set(inlines(doc).flatMap(node => node.type === 'skillLabel' ? [node.attrs.name] : []))].sort(),
       attachments, ...(replyIn(doc) ? { replyTo: replyIn(doc)!.id } : {}), ...(automationIn(doc) ? { automation: automationIn(doc)!.id } : {}), ...meaning };
     const requestId = values.requestId!, scope = { root, conversationId };
-    const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope, recheck(requestId, scope), card);
+    const accept = captureReaderSubmission(fixed, doc, serverTasksFor(client) ?? [], requestId, scope,
+      () => useOutbox.getState().check?.(root, requestId), card);
     if (accept.reader.some(reader => holdsReaderTurn(useDraftStore.getState().entries, root, reader))) return null;
     const frozen = freeze(root, fixed, values, input, accept.reader, tasks);
     if (!frozen) { sendError(t('input.storageUnavailable')); return null; }
@@ -290,17 +282,20 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
     return fix(conversation.id, doc, [], { intent }, { doc: JSON.stringify(doc), requestId }, undefined, card) ?? 'rejected';
   };
   const place = { root, client, surface, draw: shownConversation.send };
-  const deliver = (requestId: string, keepalive?: boolean, leaving?: boolean) => deliverOutgoing(place, requestId, keepalive, leaving);
+  const deliver = (requestId: string, options?: Parameters<typeof deliverOutgoing>[2]) => deliverOutgoing(place, requestId, options);
   const latestDeliver = useRef(deliver);
   latestDeliver.current = deliver;
   useEffect(() => { if (!unreachable && !closing && next) void latestDeliver.current(next); }, [next, unreachable, closing]);
   useEffect(() => {
-    const resend = (requestId: string, keepalive?: boolean, leaving?: boolean) => latestDeliver.current(requestId, keepalive, leaving);
+    const resend = (requestId: string, keepalive?: boolean, leaving?: boolean) => latestDeliver.current(requestId, { keepalive, leaving });
+    const check = (sourceRoot: string, requestId: string) => {
+      if (workspaceWriteBasis().root === sourceRoot) void latestDeliver.current(requestId, { checking: true });
+    };
     const cancelled = (requestId: string) => cancelLocalReaderSend(requestId, { root, conversationId: useConversation.getState().conversation?.id ?? '' });
-    useOutbox.setState({ resend, cancelled });
+    useOutbox.setState({ resend, check, cancelled });
     const leaving = () => flushLeavingOutbox(root);
     surface.defaultView?.addEventListener('pagehide', leaving);
-    return () => { surface.defaultView?.removeEventListener('pagehide', leaving); if (useOutbox.getState().resend === resend) useOutbox.setState({ resend: null, cancelled: undefined }); };
+    return () => { surface.defaultView?.removeEventListener('pagehide', leaving); if (useOutbox.getState().resend === resend) useOutbox.setState({ resend: null, check: undefined, cancelled: undefined }); };
   }, []);
   // The button's short waits (serve reached again, the last message's admission) do not dim it; a press in one sends once
   // the wait ends, what was written then and no more: written on since, it is not sent (useSteadyControl). Having

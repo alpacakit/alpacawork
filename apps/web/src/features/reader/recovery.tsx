@@ -15,53 +15,67 @@ import { useViewStore } from '@/state/view-store';
 import type { Departure } from './next-question';
 import { writeCheckFailure, intentKeyParts, useCheckedHere, useWriteIntentStore, reloadedWrites, writeIntentFailure, seeWriteRefusal, type WriteIntent } from '@/data/write-intent';
 import type { Task } from '@/data/types';
+import { directNoticeTarget, onTaskOperationAdmission, ownsTaskNotice, taskNoticeSlot, type TaskOperation } from '@/data/task-notice-order';
 
-/** `seen`: a refusal's owner keeps that the person has done with it, so it is not said again, after a reload either. */
-type Notice = { id: string; visible: boolean; confirmation?: ReactNode; seen?: () => void };
-const latestOperation = new Map<string, Notice>();
-const noticeId = (operationId: string) => `reader-operation:${operationId}`;
+/** The presentation of the current operation's result, including while its workspace is away. */
+type Notice = { operation: TaskOperation; draw?: () => void; confirmation?: ReactNode };
+const notices = new Map<string, Notice>();
+const noticeId = ({ operationId }: TaskOperation) => `reader-operation:${operationId}`;
+const inWorkspace = ({ root }: TaskOperation) => workspaceWriteBasis().root === root;
+
 /** What the notice says was done: a card's answer, or Restore (a hold taken back). */
 export type RecoveryAnswer = Departure['answer'] | 'restore';
-/**
- * The task's notice now speaks for `operationId`; owned again (an intent's card leaving at its receipt), it keeps what it
- * says. A refusal it takes the place of is done with: a newer operation on the task speaks instead.
- */
-export function ownRecovery(taskId: string, operationId: string) {
-  const notice = latestOperation.get(taskId);
-  if (notice?.id === operationId) return;
-  if (notice) { notify.dismiss(noticeId(notice.id)); notice.seen?.(); }
-  latestOperation.set(taskId, { id: operationId, visible: false });
+
+function noticeFor(operation: TaskOperation) {
+  const notice = notices.get(taskNoticeSlot(operation));
+  return notice?.operation.operationId === operation.operationId ? notice : undefined;
 }
-/** The notice stops asking for attention; what it was to say next, if anything, is said once. */
-function takeConfirmation(notice: Notice) {
-  notice.visible = false;
-  const confirmation = notice.confirmation;
-  notice.confirmation = undefined;
-  return confirmation;
+
+function publishFailure(operation: TaskOperation, draw: () => void) {
+  const notice: Notice = { operation, draw };
+  notices.set(taskNoticeSlot(operation), notice);
+  if (inWorkspace(operation)) draw();
 }
-export function clearRecovery(taskId: string, operationId: string) {
-  const notice = latestOperation.get(taskId);
-  if (notice?.id !== operationId) return;
-  if (!notice.visible) { notify.end(noticeId(operationId)); return; }
-  const confirmation = takeConfirmation(notice);
-  if (confirmation) notify.success(confirmation, { id: noticeId(operationId) });
-  else notify.dismiss(noticeId(operationId));
-  return !!confirmation;
+
+onTaskOperationAdmission(operations => {
+  for (const operation of operations) {
+    const old = notices.get(taskNoticeSlot(operation));
+    if (old) dismissRecovery(old.operation);
+  }
+});
+
+/** A completed check says its confirmation once, in the same place as the question. */
+export function clearRecovery(operation: TaskOperation) {
+  const notice = noticeFor(operation);
+  if (!notice || !ownsTaskNotice(operation)) return;
+  const { confirmation } = notice;
+  notice.draw = notice.confirmation = undefined;
+  if (confirmation && inWorkspace(operation)) notify.success(confirmation, { id: noticeId(operation) });
+  else notify.dismiss(noticeId(operation));
 }
+
 /** Delivery is known, but its outcome is not: keep the same event hidden until the coordinator's result. */
-export function acknowledgeRecovery(taskId: string, operationId: string) {
-  const notice = latestOperation.get(taskId);
-  if (notice?.id !== operationId || !notice.visible) return;
-  const confirmation = takeConfirmation(notice);
-  if (confirmation) notify.success(confirmation, { id: noticeId(operationId), ongoing: true });
-  else notify.suspend(noticeId(operationId));
-  return !!confirmation;
+export function acknowledgeRecovery(operation: TaskOperation) {
+  const notice = noticeFor(operation);
+  if (!notice?.draw || !ownsTaskNotice(operation)) return;
+  const { confirmation } = notice;
+  notice.draw = notice.confirmation = undefined;
+  if (confirmation && inWorkspace(operation)) notify.success(confirmation, { id: noticeId(operation), ongoing: true });
+  else notify.suspend(noticeId(operation));
 }
-/** A cancelled/closed scope is terminal without claiming successful delivery. */
-export function dismissRecovery(taskId: string, operationId: string) {
-  if (latestOperation.get(taskId)?.id !== operationId) return;
-  notify.dismiss(noticeId(operationId)); latestOperation.delete(taskId);
+
+/** Ending the presentation leaves the admission in place. */
+export function dismissRecovery(operation: TaskOperation) {
+  if (noticeFor(operation)) notices.delete(taskNoticeSlot(operation));
+  notify.dismiss(noticeId(operation));
 }
+
+function suspendRecovery(operation: TaskOperation) {
+  const notice = noticeFor(operation);
+  if (notice) notice.draw = notice.confirmation = undefined;
+  notify.suspend(noticeId(operation));
+}
+
 function recoveryMessage(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, kind: 'refused' | 'unknown' | 'confirmed') {
   const messages = {
     hold: [i18n.t('reader:recovery.refusedHold'), i18n.t('reader:recovery.unknownHold'), i18n.t('reader:recovery.confirmedHold')],
@@ -79,73 +93,66 @@ const recoveryTitle = (task: Pick<Task, 'id' | 'title'>) => `${task.id} ${task.t
 const RecoveryTitle = ({ children }: { children?: ReactNode }) =>
   <span data-recovery-title className="inline-block max-w-[16em] truncate align-bottom">{children}</span>;
 
-/** Every explicit result check, from a toast or the terminal card, answers through the same notice. */
-function checkRecovery(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, operationId: string, check: () => void) {
-  const notice = latestOperation.get(task.id);
-  if (notice?.id === operationId && notice.visible) notice.confirmation = recoveryMessage(task, answer, 'confirmed');
-  check();
-}
-
 /** A reason, ended as a sentence, then the next step: serve's reasons often have no closing stop of their own. */
 export const withNextStep = (reason: string, next: string) => i18n.t('problem.withNext', {
   reason: /[.!?\u3002\uff01\uff1f]$/.test(reason) ? reason : `${reason}${i18n.t('problem.sentenceEnd')}`, next });
 
-export function readerFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, error: unknown, check: () => void, operationId: string, reopen?: () => boolean, displayReason?: string, seen?: () => void) {
+type RecoveryActions = { check?: () => void; reopen?: () => boolean; seen?: () => void };
+export function readerFailure(operation: TaskOperation, task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, error: unknown, actions: RecoveryActions, displayReason?: string) {
+  if (!ownsTaskNotice(operation)) return false;
   recordFailure(error, `reader ${answer}`);
   const retry = retryOf(error), reason = displayReason ?? errorText(error), next = i18n.t(`problem.retry.${retry}`);
-  // The notice's own button opens the latest state (reread) or checks the result (check): it is not said again in words.
+  // The notice has a button for opening the latest state or checking the result.
   const own = error instanceof ApiError && error.code === 'restore_changed' || retry === 'reread' || retry === 'check';
   const detail = reason === next || own ? reason || next : withNextStep(reason, next);
-  return showReaderFailure(task, answer, retryOf(error) === 'check' ? 'unknown' : 'refused', check, operationId, detail, undefined, reopen, seen);
-}
-
-export function readerSubmissionEnded(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, end: 'cancelled' | 'closed', operationId: string, reopen?: () => boolean) {
-  const message = <Trans i18n={i18n} i18nKey={`reader:recovery.${end}`} values={{ title: recoveryTitle(task) }} components={{ title: <RecoveryTitle /> }} />;
-  return showReaderFailure(task, answer, 'refused', () => {}, operationId, '', message, reopen);
-}
-
-/** Its result cannot be checked from this tab: said as unknown, with nothing to press that would refuse. */
-export function readerUnproven(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, operationId: string, failure: ApiError) {
-  const notice = latestOperation.get(task.id);
-  if (notice?.id !== operationId) return false;
-  notice.visible = true;
-  notice.confirmation = undefined;
-  notify.error(recoveryMessage(task, answer, 'unknown'), { id: noticeId(operationId), ongoing: true, detail: failure.displayMessage });
+  const kind = retry === 'check' ? 'unknown' : 'refused';
+  showReaderFailure(operation, task, answer, kind, recoveryMessage(task, answer, kind), detail, actions);
   return true;
 }
 
-/** `seen`: the person has dealt with a refusal (closed it, or opened its words again), so its owner stops saying it. */
-function showReaderFailure(task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, kind: 'unknown' | 'refused', check: () => void, operationId: string, detail: string, message?: ReactNode, reopen?: () => boolean, seen?: () => void) {
-  const notice = latestOperation.get(task.id);
-  if (notice?.id !== operationId) return false;
-  notice.visible = true;
-  notice.confirmation = undefined;
-  const unknown = kind === 'unknown';
-  notice.seen = unknown ? undefined : seen;
-  notify.error(message ?? recoveryMessage(task, answer, kind), {
-    id: noticeId(operationId), ongoing: unknown, detail, closed: notice.seen,
-    // A definite refusal is the terminal result; only an unknown result can be republished while it is pending.
-    action: {
-      label: i18n.t(unknown ? 'reader:recovery.check' : 'reader:recovery.latest'),
-      run: () => {
-        if (unknown) check();
-        else {
-          const restored = reopen?.() ?? true;
-          useViewStore.getState().openTask(task.id, { reader: true });
-          if (!restored) {
-            // Keep the same recovery entrance and original payload until the person makes room in the input.
-            showReaderFailure(task, answer, kind, check, operationId, i18n.t('ui:coordinatorCard.takeBackHint'), message, reopen, seen);
+export function readerSubmissionEnded(operation: TaskOperation, task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, end: 'cancelled' | 'closed', reopen: () => boolean) {
+  if (!ownsTaskNotice(operation)) return;
+  const message = <Trans i18n={i18n} i18nKey={`reader:recovery.${end}`} values={{ title: recoveryTitle(task) }} components={{ title: <RecoveryTitle /> }} />;
+  showReaderFailure(operation, task, answer, 'refused', message, '', { reopen });
+}
+
+function showReaderFailure(operation: TaskOperation, task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer,
+  kind: 'unknown' | 'refused', message: ReactNode, detail: string, { check, reopen, seen }: RecoveryActions) {
+  const id = noticeId(operation), unknown = kind === 'unknown';
+  const current = () => {
+    const notice = noticeFor(operation);
+    return notice?.draw === draw && inWorkspace(operation) && ownsTaskNotice(operation) ? notice : undefined;
+  };
+  const draw = () => {
+    // A definitive result is a new event after an unknown result, even when the person hid the unknown result.
+    if (!unknown) notify.end(id);
+    notify.error(message, { id, ongoing: unknown, detail,
+      closed: unknown ? undefined : () => {
+        if (!current()) return;
+        dismissRecovery(operation);
+        seen?.();
+      },
+      action: unknown ? check && { label: i18n.t('reader:recovery.check'), run: () => {
+        const notice = current();
+        if (!notice) return;
+        notice.confirmation = recoveryMessage(task, answer, 'confirmed');
+        check();
+      } } : {
+        label: i18n.t('reader:recovery.latest'),
+        run: () => {
+          if (!current()) return;
+          if (useDialogStore.getState().dialog?.kind === 'input' || reopen && !reopen()) {
+            showReaderFailure(operation, task, answer, kind, message, i18n.t('ui:coordinatorCard.takeBackHint'), { reopen, seen });
             return;
           }
+          if (!reopen) useViewStore.getState().openTask(task.id, { reader: true });
+          dismissRecovery(operation);
           seen?.();
-          clearRecovery(task.id, operationId);
-          // Opening consumes this entrance; a new admission registers its own recovery.
-          if (latestOperation.get(task.id)?.id === operationId) latestOperation.delete(task.id);
-        }
+        },
       },
-    },
-  });
-  return true;
+    });
+  };
+  publishFailure(operation, draw);
 }
 
 /** Fixed direct requests outlive their originating row/dialog. The existing notice is their check entrance. */
@@ -205,46 +212,47 @@ export function useDirectWriteRecovery() {
       for (const [key, entry] of Object.entries(before?.entries ?? {})) {
         if (intentKeyParts(key).root === root && state.entries[key]?.operationId !== entry.operationId) {
           notify.dismiss(`write-intent:${entry.operationId}`);
-          if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
+          if (entry.reader) dismissRecovery(directNoticeTarget(root, entry.reader.taskId, entry.operationId));
         }
       }
       for (const [key, entry] of Object.entries(state.entries)) {
         // Storage availability changes the check offered by an unknown record, not any settled result.
         if (entry === before?.entries[key] && (entry.status !== 'unconfirmed' || state.unavailable === before?.unavailable)) continue;
         if (intentKeyParts(key).root !== root) continue;
-        if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(`write-intent:${entry.operationId}`); if (entry.reader) notify.suspend(noticeId(entry.operationId)); continue; }
-        if (entry.status === 'cancelled') {
-          notify.dismiss(`write-intent:${entry.operationId}`);
-          if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
-          continue;
-        }
         if (entry.reader) {
-          const reader = entry.reader, operationId = entry.operationId;
-          const task = { id: reader.taskId, title: reader.title };
-          // A refusal stands until the person closes it or opens its words again, as any failure does, across a reload
-          // too: the card has gone, and this notice is the only place that says the report did not land.
-          if (entry.seen) continue;
-          ownRecovery(task.id, operationId);
-          if (entry.status === 'unconfirmed' && useCheckedHere.getState()[key]) { notify.suspend(noticeId(operationId)); continue; }
-          const failure = writeCheckFailure(root, operationId);
-          if (entry.status === 'confirmed') clearRecovery(task.id, operationId);
-          else if (entry.status === 'unconfirmed' && failure) readerUnproven(task, reader.recovery, operationId, failure);
+          const reader = entry.reader, operationId = entry.operationId, operation = directNoticeTarget(root, reader.taskId, operationId);
+          if (entry.seen || entry.status === 'cancelled') { dismissRecovery(operation); continue; }
+          if (!ownsTaskNotice(operation)) continue;
+          if (useCheckedHere.getState()[key] || entry.status === 'unconfirmed' && reloadedWrites.has(key)) {
+            suspendRecovery(operation);
+            continue;
+          }
+          if (entry.status === 'confirmed') clearRecovery(operation);
           else if (entry.status !== 'pending' && entry.status !== 'waiting') {
-            const error = writeIntentFailure(entry)
-              ?? new ApiError(i18n.t('forms:writeFailure.operationUnconfirmed'), 'network_error', 'check');
-            readerFailure(task, reader.recovery, error, () => {
-              checkRecovery(task, reader.recovery, operationId, () => { void checkDirectIntent(client, key).catch(() => {}); });
-            }, operationId, () => {
-              // Keep the fixed draft if another editor is in use; opening must not overwrite newer words.
-              const dialog = useDialogStore.getState().dialog;
-              if (dialog?.kind === 'input') return false;
-              useViewStore.getState().openTask(task.id, { reader: true });
-              openInput({ form: 'report', taskId: task.id, answerCard: null });
-              return true;
-            }, undefined, () => seeWriteRefusal(key, operationId));
+            const unavailable = entry.status === 'unconfirmed' && writeCheckFailure(root, operationId);
+            const task = { id: reader.taskId, title: reader.title };
+            const error = unavailable || writeIntentFailure(entry)
+              || new ApiError(i18n.t('forms:writeFailure.operationUnconfirmed'), 'network_error', 'check');
+            readerFailure(operation, task, reader.recovery, error, {
+              check: unavailable ? undefined : () => {
+                const beforeCheck = useWriteIntentStore.getState();
+                void checkDirectIntent(client, key).catch(() => {
+                  // If the check could not start, there is no transition to say why it is still unknown.
+                  if (active && useWriteIntentStore.getState() === beforeCheck) observe(beforeCheck);
+                });
+              },
+              reopen: () => {
+                useViewStore.getState().openTask(task.id, { reader: true });
+                openInput({ form: 'report', taskId: task.id, answerCard: null });
+                return true;
+              },
+              seen: () => seeWriteRefusal(key, operationId),
+            });
           }
           continue;
         }
+        if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(`write-intent:${entry.operationId}`); continue; }
+        if (entry.status === 'cancelled') { notify.dismiss(`write-intent:${entry.operationId}`); continue; }
         const id = `write-intent:${entry.operationId}`;
         const recovery = entry.recovery;
         if (recovery?.outcomes === 'all' && (entry.status === 'refused' || entry.status === 'conflict')) {
@@ -284,6 +292,10 @@ export function useDirectWriteRecovery() {
     };
     const unsubscribeConnection = useConnection.subscribe(resume);
     resume();
+    // Send results already received in this tab remain available on a return to their workspace.
+    for (const notice of notices.values()) {
+      if (notice.operation.root === root && ownsTaskNotice(notice.operation)) notice.draw?.();
+    }
     observe(useWriteIntentStore.getState());
     return () => {
       active = false;
@@ -292,7 +304,10 @@ export function useDirectWriteRecovery() {
       for (const [key, entry] of Object.entries(useWriteIntentStore.getState().entries)) {
         if (intentKeyParts(key).root !== root) continue;
         notify.dismiss(`write-intent:${entry.operationId}`);
-        if (entry.reader) dismissRecovery(entry.reader.taskId, entry.operationId);
+        if (entry.reader) dismissRecovery(directNoticeTarget(root, entry.reader.taskId, entry.operationId));
+      }
+      for (const notice of notices.values()) {
+        if (notice.operation.root === root) notify.suspend(noticeId(notice.operation));
       }
       notify.dismiss('write-intent-storage');
     };
