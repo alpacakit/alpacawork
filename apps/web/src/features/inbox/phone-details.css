@@ -439,7 +439,6 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   border-radius: var(--inbox-r-sheet) var(--inbox-r-sheet) 0 0;
   background: var(--inbox-here);
   color: var(--inbox-ink);
-  box-shadow: var(--shadow-float);
   pointer-events: none;
 }
 [data-viewer-dock-sheet][data-open] {

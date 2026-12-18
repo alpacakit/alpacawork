@@ -331,7 +331,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
     <div data-inbox="sheet" data-viewer-dock data-open={active || undefined} style={{ top: headerHeight || undefined }}>
       <div ref={frame} data-viewer-dock-frame>
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
-          role="dialog" aria-labelledby={labelledBy}>
+          className="shadow-float" role="dialog" aria-labelledby={labelledBy}>
           {children ?? retained}
         </section>
       </div>

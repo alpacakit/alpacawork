@@ -812,7 +812,7 @@ function DeliverableStageContent({
         {showChangeNote && current?.change && (
           <p
             data-deliverable-change-note=""
-            className="mt-0 mb-(--inbox-sp-4) border-s-2 border-(--inbox-line-strong) ps-(--inbox-sp-3) text-xs leading-relaxed text-muted"
+            className="mt-0 mb-(--inbox-sp-4) border-s-2 border-(--inbox-line-strong) ps-(--inbox-sp-3) text-xs text-muted"
           >
             {current.change}
           </p>
