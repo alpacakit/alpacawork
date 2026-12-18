@@ -166,55 +166,35 @@ export function UnifiedFileDiff({
     );
   }
 
-  const multiple = parsed.files.length > 1;
-  const rows = (
-    <div
-      data-unified-diff=""
-      className={cn(
-        "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
-        !multiple && "py-(--inbox-sp-3)",
-        !full && "max-h-[min(70vh,32rem)] overflow-auto",
-      )}
-    >
-      {parsed.files.map(file => multiple ? (
-        <section key={file.key} className="border-t border-rule first:border-t-0">
-          <div className="flex min-h-11 min-w-0 items-center gap-2 border-b border-rule bg-raised ps-4 pe-2 text-left text-sm narrow:ps-3">
-            <DiffPageHeading {...diffFilePage(file)} />
-          </div>
-          <div className="py-3">
-            <FileChanges
-              file={file}
-              renderProse={renderProse}
-              look={look}
-              textHighlight={textHighlight}
-            />
-          </div>
-        </section>
-      ) : (
-        <FileChanges
-          key={file.key}
-          file={file}
-          renderProse={renderProse}
-          look={look}
-          textHighlight={textHighlight}
-        />
-      ))}
-    </div>
-  );
-  if (!multiple) {
-    if (!sourceUrl) return rows;
-    return (
-      <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
-        <ExternalLinkLine href={sourceUrl} />
-        {rows}
-      </div>
-    );
-  }
   return (
     <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
       {sourceUrl && <ExternalLinkLine href={sourceUrl} />}
-      <SummaryCounts summary={summarizeDiffFiles(parsed.files)} />
-      {rows}
+      {parsed.files.length !== 1 && <SummaryCounts summary={summarizeDiffFiles(parsed.files)} />}
+      {parsed.files.length > 0 && (
+        <div
+          data-unified-diff=""
+          className={cn(
+            "min-w-0 overflow-hidden rounded-(--inbox-r-sm) border border-line bg-lit",
+            !full && "max-h-[min(70vh,32rem)] overflow-auto",
+          )}
+        >
+          {parsed.files.map(file => (
+            <section key={file.key} className="border-t border-rule first:border-t-0">
+              <div className="flex min-h-11 min-w-0 items-center gap-2 border-b border-rule bg-raised ps-4 pe-2 text-left text-sm narrow:ps-3">
+                <DiffPageHeading {...diffFilePage(file)} />
+              </div>
+              <div className="py-3">
+                <FileChanges
+                  file={file}
+                  renderProse={renderProse}
+                  look={look}
+                  textHighlight={textHighlight}
+                />
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

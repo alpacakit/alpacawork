@@ -15,15 +15,19 @@ const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, mess
 const slash = (path: string) => normalize(path).split(sep).join('/');
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-const GITHUB_PULL_REQUEST_PATH = /^\/[^/\s]+\/[^/\s]+\/pull\/[1-9]\d*\/?$/;
-const isGithubPullRequest = (value: string) => {
+type GithubPullRequest = { canonical: string; number: string };
+/** A GitHub pull request URL, including links copied from its files, commits or query/hash views. */
+function githubPullRequest(value: string): GithubPullRequest | null {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === 'github.com' && url.port === '' &&
-      url.username === '' && url.password === '' && url.search === '' && url.hash === '' &&
-      GITHUB_PULL_REQUEST_PATH.test(url.pathname);
-  } catch { return false; }
-};
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.port !== '' ||
+        url.username !== '' || url.password !== '') return null;
+    const match = /^\/([^/\s]+)\/([^/\s]+)\/pull\/([1-9]\d*)(?:\/.*)?$/.exec(url.pathname);
+    if (!match) return null;
+    const owner = match[1]!, repo = match[2]!, number = match[3]!;
+    return { canonical: `https://github.com/${owner}/${repo}/pull/${number}`, number };
+  } catch { return null; }
+}
 
 const GH_OUTPUT_BYTES = 64 * 1024;
 /** Reads a pull request's base and head commits. gh only reads; its process group is bounded by the shared deadline. */
@@ -84,11 +88,13 @@ function pullRequestCommits(url: string, cwd: string, deadline: number): Promise
 }
 
 /** The pull request's three-dot diff (base...head, as GitHub's Files changed) from the CLI's repository. */
-async function pullRequestDiff(url: string, cwd: string, deadline: number): Promise<{ text: string } | { reason: string }> {
-  if (!isGithubPullRequest(url)) return { reason: 'not a GitHub pull request URL' };
-  const commits = await pullRequestCommits(url, cwd, deadline);
+async function pullRequestDiff(url: string, cwd: string, deadline: number): Promise<{ text: string; number: string } | { reason: string }> {
+  const pull = githubPullRequest(url);
+  if (!pull) return { reason: 'not a GitHub pull request URL' };
+  const commits = await pullRequestCommits(pull.canonical, cwd, deadline);
   if ('reason' in commits) return commits;
-  return captureCommitDiff(cwd, { command: url, base: commits.base, head: commits.head, mergeBase: true, url }, deadline);
+  const captured = await captureCommitDiff(cwd, { command: url, base: commits.base, head: commits.head, mergeBase: true, url }, deadline);
+  return 'reason' in captured ? captured : { ...captured, number: pull.number };
 }
 
 function reference(kind: 'commit' | 'url' | 'pr', value: string) {
@@ -176,7 +182,12 @@ export async function prepareParts(command: string, options: Record<string, unkn
           diffs.push({ command: part.ref, attached: false, reason: captured.reason });
           continue;
         }
-        const path = `${part.label}.diff`;
+        const path = `pull-${captured.number}.diff`;
+        if (parts.some(existing => existing.path === path)) {
+          parts.push(part);
+          diffs.push({ command: part.ref, attached: false, reason: `the captured diff path ${path} is already used by another part` });
+          continue;
+        }
         parts.push({ kind: 'file', role: 'whole', label: part.label, path });
         files.push(Buffer.from(captured.text));
         const rows = parseReportDiff(captured.text)!.files;

@@ -113,7 +113,7 @@ function show(text: string, names: string[], served: Record<string, string>, rep
   return { ...render(<TestWorkspace data={data}><MarkdownBody task={task} text={text} report={report} onFollow={() => {}} /></TestWorkspace>), asked, task };
 }
 
-test("a multi-file diff names each file with totals under its page link; a one-file diff has neither heading", () => {
+test("a diff names each file under its page link, totals only when not one file, and stays visible at zero", () => {
   const url = "https://github.com/acme/app/pull/9";
   const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url },
     files: REPORT.files.map((file, index) => index === 0 ? { ...file, oldPath: "catalog/old.md", change: "renamed" } : file) });
@@ -143,8 +143,16 @@ test("a multi-file diff names each file with totals under its page link; a one-f
     <UnifiedFileDiff diff={single} fileName="one.diff" split={false} showSource={false} full />
   </TestWorkspace>);
   expect(one.container.querySelector("[data-diff-counts]")).toBeNull();
-  expect(one.container.querySelector("[data-diff-file-name]")).toBeNull();
-  expect(one.container.querySelector("[data-unified-diff]")).not.toBeNull();
+  const oneNames = [...one.container.querySelectorAll<HTMLElement>("[data-diff-file-name]")];
+  expect(oneNames.map(name => name.getAttribute("data-diff-file-name"))).toEqual(["catalog/plants/catalog.md"]);
+  expect(oneNames[0]!.parentElement?.textContent).toContain("catalog/plants/");
+  cleanup();
+  const none = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={formatReportDiff({ ...REPORT, files: [], patch: "" })} fileName="none.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(none.container.querySelector("[data-unified-diff]")).toBeNull();
+  expect(none.container.querySelector("[data-diff-file-name]")).toBeNull();
+  expect(none.container.querySelector("[data-diff-counts]")?.textContent).toContain("0");
 });
 
 test("a report's diffs are a summary in place of their command block, reading no row; opening one names it in the URL's surfaces", async () => {

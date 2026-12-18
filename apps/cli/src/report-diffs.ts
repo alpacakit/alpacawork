@@ -25,6 +25,8 @@ export type CommitDiffRequest = {
 };
 class DiffRefusal extends Error { constructor(readonly reason: string) { super(reason); } }
 const refuse = (reason: string) => new DiffRefusal(reason);
+/** Suggestions about narrowing paths fit report commands, not a capture asked for one whole comparison. */
+const withoutPathHint = (reason: string) => reason.replace(/; [^;]*-- paths$/, '');
 const refused = (command: string, reason: string) => new Problem(PROBLEM_CODE.invalidInput,
   `git diff cannot be attached: ${command}: ${reason}. Write an existing literal repository and base..head revisions; commit SHAs remain usable after branch deletion.`);
 
@@ -258,7 +260,7 @@ export async function captureCommitDiff(cwd: string, request: CommitDiffRequest,
     return await captureIn(cwd, { command: request.command, directories: [], base: request.base, head: request.head,
       mergeBase: request.mergeBase ?? false, paths: request.paths ?? [], pair: false, url: request.url }, deadline);
   } catch (error) {
-    if (error instanceof DiffRefusal) return { reason: error.reason };
+    if (error instanceof DiffRefusal) return { reason: withoutPathHint(error.reason) };
     throw error;
   }
 }
