@@ -173,7 +173,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     const includes = (target: EventTarget | null) =>
       target instanceof Node && (root.contains(target) || ownedPopovers(root).some((popover) => popover.contains(target)));
 
-    // Overview is portaled into the panel. Use DOM boundaries, including the gutter's hit area.
+    // Overview is portaled into the panel, so decide inside and outside by DOM boundaries, not React's tree.
     const crossesBoundary = (event: globalThis.PointerEvent) =>
       event.pointerType === "mouse" && !(event.relatedTarget instanceof Node && root.contains(event.relatedTarget));
     root.addEventListener("pointerover", (event) => {
