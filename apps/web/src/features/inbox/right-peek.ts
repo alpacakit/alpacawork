@@ -48,10 +48,12 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
   const hover = useRef({
     inside: false,
     waitForLeave: false,
+    waitForMove: false,
     timer: 0,
     closeDue: false,
     watch: null as MutationObserver | null,
   });
+  const wasVisible = useRef(visible);
   const pressed = useRef(new Set<number>());
   const pointerType = useRef("");
 
@@ -92,8 +94,22 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     dismiss();
   }, [dismiss]);
 
+  const open = useCallback((opener: HTMLButtonElement | null, closeOnMouseLeave: boolean) => {
+    cancelHover();
+    trigger.current = opener;
+    setPresentation({ phase: "peek", closeOnMouseLeave });
+  }, [cancelHover]);
+
   // A temporary opening belongs to the strip. Pinning, widening, or hiding the column ends it.
   useLayoutEffect(() => {
+    const appeared = !wasVisible.current && visible;
+    wasVisible.current = visible;
+    const intent = hover.current;
+    if (!visible) {
+      intent.inside = false;
+      intent.waitForLeave = false;
+    }
+    intent.waitForMove = appeared && !pinned;
     cancelHover();
     setPresentation(CLOSED);
   }, [pinned, visible, cancelHover]);
@@ -135,6 +151,18 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     };
     at.addEventListener("pointerup", release, options);
     at.addEventListener("pointercancel", release, options);
+    if (hover.current.waitForMove) {
+      const onMove = (event: globalThis.PointerEvent) => {
+        if (event.pointerType !== "mouse") return;
+        const intent = hover.current;
+        intent.waitForMove = false;
+        at.removeEventListener("pointermove", onMove, options);
+        if (intent.inside && !intent.waitForLeave && root.dataset.inboxRight === "closed") {
+          intent.timer = window.setTimeout(() => open(null, true), PEEK_OPEN_DELAY_MS);
+        }
+      };
+      at.addEventListener("pointermove", onMove, options);
+    }
     at.addEventListener("focusout", (event) => {
       if (root.dataset.inboxRight !== "peek" || !includes(event.target)) return;
       if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
@@ -151,7 +179,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
       });
     }, options);
     return () => listeners.abort();
-  }, [visible, cancelHover, closeAfterLeave, dismiss]);
+  }, [visible, cancelHover, closeAfterLeave, dismiss, open]);
 
   function afterLayout(run: (root: HTMLDivElement) => void) {
     cancelAnimationFrame(frame.current);
@@ -160,19 +188,13 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     });
   }
 
-  function open(opener: HTMLButtonElement | null, closeOnMouseLeave: boolean) {
-    cancelHover();
-    trigger.current = opener;
-    setPresentation({ phase: "peek", closeOnMouseLeave });
-  }
-
   function onPointerEnter(event: PointerEvent) {
     if (event.pointerType !== "mouse") return;
     const intent = hover.current;
     intent.inside = true;
     cancelHover();
     if (!event.buttons) pressed.current.delete(event.pointerId);
-    if (!pinned && !peek && !intent.waitForLeave) {
+    if (!pinned && !peek && !intent.waitForLeave && !intent.waitForMove) {
       const panel = rootRef.current?.querySelector<HTMLElement>(PANEL);
       const fadingOut = panel != null && Number.parseFloat(getComputedStyle(panel).opacity) > 0;
       if (fadingOut) open(null, true);
@@ -185,6 +207,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     const intent = hover.current;
     intent.inside = false;
     intent.waitForLeave = false;
+    intent.waitForMove = false;
     cancelHover();
     if (!peek || !presentation.closeOnMouseLeave) return;
     intent.timer = window.setTimeout(() => {

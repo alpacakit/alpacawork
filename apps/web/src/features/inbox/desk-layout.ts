@@ -59,6 +59,13 @@ export function restoreMaximize(layout: DeskLayout): DeskLayout {
   return layout.maximized ? { ...layout, maximized: null } : layout;
 }
 
+/** End maximize when the current task has no tab in that slot, or a tab was placed elsewhere. */
+export function settleMaximize(layout: DeskLayout, task: TaskTabs, placed?: Slot): DeskLayout {
+  if (!layout.maximized) return layout;
+  if (placed && placed !== layout.maximized) return { ...layout, maximized: null };
+  return tabsAt(layout, task, layout.maximized).length ? layout : { ...layout, maximized: null };
+}
+
 export function visibleSlots(layout: DeskLayout, task: TaskTabs, rightVisible: boolean): Slot[] {
   const occupied = slots.filter((at) => tabsAt(layout, task, at).length);
   if (layout.maximized && occupied.includes(layout.maximized)) return [layout.maximized];
@@ -89,10 +96,10 @@ export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
   if (kinds[ref.kind].fixed) return home;
-  const visible = visibleSlots(layout, task, rightVisible);
-  if (layout.maximized && visible.length === 1 && visible[0] === layout.maximized) return layout.maximized;
+  if (layout.maximized) return layout.maximized;
   const existing = task.open.find((tab) => tab.id === tabId(ref));
   if (existing?.at) return existing.at;
+  const visible = visibleSlots(layout, task, rightVisible);
   const source = from && tabsAt(layout, task, from).length ? from : undefined;
   if (!source) {
     if (!rightVisible && columnOf(home) === "right") return visible[0] ?? "center.top";
@@ -152,9 +159,12 @@ function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?
   return { open, shown: { ...task.shown, [at]: next?.id }, previous: { ...task.previous, [at]: undefined } };
 }
 
+function settleChange(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, placed?: Slot): DeskChange {
+  return { layout: settleMaximize(trimSplits(layout, tasks), tasks[task] ?? emptyTabs, placed), tasks };
+}
+
 function changeTask(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, tabs: TaskTabs): DeskChange {
-  const next = { ...tasks, [task]: tabs };
-  return { layout: trimSplits(layout, next, task), tasks: next };
+  return settleChange(layout, { ...tasks, [task]: tabs }, task);
 }
 
 export function restoreSlot(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, at: Slot, leaving?: string): DeskChange {
@@ -196,24 +206,14 @@ export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs)
   return { ...next, open, shown };
 }
 
-function slotOccupied(layout: DeskLayout, tasks: Record<string, TaskTabs>, at: Slot, task?: string): boolean {
-  if (task !== undefined) return tabsAt(layout, tasks[task] ?? emptyTabs, at).length > 0;
-  return fixedKinds.some((kind) => layout.home[kind] === at)
-    || Object.values(tasks).some((tabs) => tabsAt(layout, tabs, at).length > 0);
-}
-
-export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>, task?: string): DeskLayout {
+export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>): DeskLayout {
   const used = new Set<Slot>([
     ...Object.values(layout.home),
-    ...Object.values(tasks).flatMap((tabs) => tabs.open.flatMap((tab) => tab.at ? [tab.at] : [])),
+    ...Object.values(tasks).flatMap((task) => task.open.flatMap((tab) => tab.at ? [tab.at] : [])),
   ]);
   const split = { ...layout.split };
   for (const column of columns) if (!used.has(`${column}.bottom`)) split[column] = null;
-  const splitChanged = !columns.every((column) => split[column] === layout.split[column]);
-  const nextSplit = splitChanged ? split : layout.split;
-  const maximized = layout.maximized && slotOccupied(layout, tasks, layout.maximized, task) ? layout.maximized : null;
-  if (!splitChanged && maximized === layout.maximized) return layout;
-  return { ...layout, split: nextSplit, maximized };
+  return columns.every((column) => split[column] === layout.split[column]) ? layout : { ...layout, split };
 }
 
 type TabBarTarget = { at: Slot; before?: string };
@@ -248,8 +248,7 @@ function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column
     const open = capSlots(moved);
     nextTasks[task] = { open, shown, previous };
   }
-  const maximized = layout.maximized && columnOf(layout.maximized) === column ? null : layout.maximized;
-  return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio }, maximized }, tasks: nextTasks };
+  return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
 }
 
 /** A single visible pane can split even when a saved layout still remembers two rows. */
@@ -276,7 +275,10 @@ export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, tas
   const { column } = target;
   const top = topOf(column);
   const bottom = `${column}.bottom` as const;
-  if ("merge" in target) return remapColumn(layout, tasks, column, bottom, top, null);
+  if ("merge" in target) {
+    const merged = remapColumn(layout, tasks, column, bottom, top, null);
+    return settleChange(merged.layout, merged.tasks, task, top);
+  }
   const plan = planSplit(layout, tasks[task] ?? emptyTabs, id, target);
   if (!plan) return { layout, tasks };
   const split = plan.occupied === plan.at
@@ -291,8 +293,7 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
   if (!entry || target.before === id) return { layout, tasks };
 
   const fixed = kinds[entry.ref.kind].fixed;
-  const maximized = layout.maximized && target.at !== layout.maximized ? null : layout.maximized;
-  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at }, maximized };
+  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at } };
   const nextTasks = { ...tasks, [task]: tabs };
   for (const [key, current] of Object.entries(nextTasks)) {
     if (!fixed && key !== task) continue;
@@ -312,7 +313,7 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
         tab.ref.kind === "history" || tab.ref.kind === "overview" ? [tab.ref.kind] : []);
     }
   }
-  return { layout: trimSplits(nextLayout, nextTasks, task), tasks: nextTasks };
+  return settleChange(nextLayout, nextTasks, task, target.at);
 }
 
 export function resetLayout(tasks: Record<string, TaskTabs>): DeskChange {
