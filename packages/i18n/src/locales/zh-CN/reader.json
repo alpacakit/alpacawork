@@ -316,7 +316,7 @@
   },
   "overview": {
     "contextHelpLabel": "关于上下文",
-    "contextHelpLead": "将任务的目标、方针和当前进展整理在这里，即使更换 AI 或模型，或重新开启对话，也能顺畅衔接工作。",
+    "contextHelpLead": "AI 会将任务的目标、方针和当前进展自动整理在这里，即使更换其他 AI 或模型，或重新开启对话，也能顺畅衔接工作。",
     "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
     "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
     "contextHelpOwnerBody": "每次发送请求时，都会一并传入当时的内容。",
@@ -324,7 +324,7 @@
     "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",
-    "projectContextHelpLead": "将项目的目的与规则整理在这里，其下所有任务的 AI 都能基于同一前提开展工作，无需每次重复说明。",
+    "projectContextHelpLead": "项目的目的与规则都整理在这里，其下所有任务的 AI 都能基于同一前提开展工作，无需每次重复说明。",
     "projectContextHelpWhatBody": "“项目简介”与“项目准则”",
     "projectContextHelpWhatTitle": "传入内容",
     "projectContextHelpWhenBody": "每当 AI 开始工作时，都会传入当时的内容。",
