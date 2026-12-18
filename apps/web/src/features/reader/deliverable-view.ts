@@ -231,6 +231,9 @@ export function isTextComparableKind(kind: DeliverablePartMediaKind): boolean {
   return kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text";
 }
 
+/** At 640px each half has about 32 monospace characters after its number gutter and padding. */
+export const fitsDeliverableSplit = (width: number) => width >= 640;
+
 /** Parts that support toggling between rendered output and numbered source lines, reusing fileReading's rule (same as fileDocument). */
 export function supportsSourceToggle(part: DeliverablePartLike | null | undefined): boolean {
   return !!part && part.kind === "file" && fileReading(part.path ?? part.label) !== "lines";

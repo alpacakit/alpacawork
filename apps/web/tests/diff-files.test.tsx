@@ -1,6 +1,6 @@
 import { summarizeDiffFiles } from "@alpacawork/contract/report-diff";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
@@ -18,7 +18,7 @@ import { TestWorkspace, dto, screenData, tree } from "./fixtures";
 
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); useViewStore.setState({ view: null }); });
 
 // Fictional seed text keeps Japanese word-diff boundaries and long-paragraph elision.
 const BEFORE = "図鑑の見本は架空の植物を描いた。" + "葉の色は青と緑を交互に並べ、花の形は丸と星で区別する。見本番号を説明の先頭に添え、初めて読む人が図と本文を読み比べられるようにする。図の並びは catalog.md に載せる。";
@@ -92,6 +92,32 @@ test.each([
     expect(changed.map(row => [...row.children].filter(cell => !cell.classList.contains("select-none"))
       .map(cell => cell.textContent))).toEqual([["const a = 1;"], ["const a = 2;"]]);
   }
+});
+
+test("a distant file receives the loaded review highlight when its rows enter the reading area", async () => {
+  const observed = new Map<Element, () => void>();
+  vi.stubGlobal("IntersectionObserver", class {
+    private readonly targets = new Set<Element>();
+    constructor(private readonly report: IntersectionObserverCallback) {}
+    observe(element: Element) {
+      this.targets.add(element);
+      observed.set(element, () => this.report([{ target: element, isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
+    }
+    unobserve(element: Element) { this.targets.delete(element); observed.delete(element); }
+    disconnect() { for (const element of this.targets) this.unobserve(element); }
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("const a = 2;"));
+  const patch = Array.from({ length: 6 }, (_, index) => PLAIN.replaceAll("a.ts", `file-${index}.ts`)).join("");
+  const { container } = render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}>
+    <UnifiedFileDiff diff={patch} split={false} showSource textHighlight={{ excerptUrl: "/evidence.txt", label: "Review mark", tone: "ng" }} />
+  </TestWorkspace>);
+  const sections = container.querySelectorAll("[data-diff-section]");
+  await within(sections[0] as HTMLElement).findByText("Review mark");
+  const distant = sections[5] as HTMLElement;
+  expect(within(distant).getByText("file-5.ts")).toBeTruthy();
+  expect(distant.querySelector("[data-line]")).toBeNull();
+  act(() => observed.get(distant)!());
+  expect(within(distant).getByText("Review mark").closest("[data-diff-flagged]")?.getAttribute("data-diff-flagged")).toBe("ng");
 });
 
 const rowsOf = (file: { patch: string | null; binary: boolean }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { baseName } from "@/domain/task-files";
 import { decodeText } from "@/domain/text-bytes";
 import { formatLogTime } from "@/domain/time";
 import type { DeliverableMode, DeliverableViewerTarget } from "@/domain/viewer-target";
+import { useWidthBucket } from "@/lib/element-width";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
@@ -20,6 +21,7 @@ import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
   classifyDeliverablePart,
+  fitsDeliverableSplit,
   isDeliverableTextPart,
   isTextComparableKind,
   rendersAsLineRows,
@@ -248,11 +250,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
     !!activePartUrl && !!activeFilePart && isDeliverableTextPart(activeFilePart),
   );
   const activePartText = useMemo(
-    () => (activePartBytes.data ? decodeText(activePartBytes.data) : null),
+    () => (activePartBytes.data ? decodeText(activePartBytes.data) : undefined),
     [activePartBytes.data],
   );
   const standaloneDiff = useMemo(
-    () => !isComparing && activeFileKind === "diff" && activePartText !== null ? readDiff(activePartText) : undefined,
+    () => !isComparing && activeFileKind === "diff" && typeof activePartText === "string" ? readDiff(activePartText) : undefined,
     [isComparing, activeFileKind, activePartText],
   );
   const standaloneLooks = useMemo(
@@ -262,12 +264,15 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const canToggleSource = isComparing
     ? !!activeFilePart && !!pair?.diff && readsAsProse(activeFilePart.path ?? activeFilePart.label)
     : !!activeFilePart && (activeFileKind === "diff" ? standaloneLooks?.source : supportsSourceToggle(activeFilePart));
-  const canToggleSplit = !narrow && (isComparing
+  const supportsSplit = isComparing
     ? !!pair?.diff && !!activeFileKind && isTextComparableKind(activeFileKind)
-    : standaloneLooks?.split);
+    : !!standaloneLooks?.split;
+  const readingColumn = useRef<HTMLDivElement>(null);
+  const splitFits = useWidthBucket(readingColumn, fitsDeliverableSplit, { active: !!data && !narrow && supportsSplit });
+  const canToggleSplit = !narrow && supportsSplit && splitFits;
   const takes = useMemo<Takes>(
     () => ({
-      text: activePartText,
+      text: activePartText ?? null,
       save: activePartUrl && activeFilePart
         ? { href: originalUrl(activePartUrl), name: baseName(activeFilePart.path ?? activeFilePart.label) }
         : null,
@@ -386,9 +391,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
         setModeOverride("compare");
       }}
       showSource={showSource}
-      splitDiff={splitDiff && !!canToggleSplit}
+      splitDiff={splitDiff && canToggleSplit}
+      readingColumn={readingColumn}
+      decodedText={activePartText}
       standaloneDiff={standaloneDiff}
-      onSplitDiffChange={setSplitDiff}
       wide={wide}
       useReadingColumn={policy.useReadingColumn}
       showChangeNote={policy.showChangeNote}
@@ -666,8 +672,9 @@ function DeliverableStageContent({
   onCompareBaseChange,
   showSource,
   splitDiff,
+  readingColumn,
+  decodedText,
   standaloneDiff,
-  onSplitDiffChange,
   wide,
   useReadingColumn,
   showChangeNote,
@@ -713,8 +720,9 @@ function DeliverableStageContent({
   onCompareBaseChange: (base: number) => void;
   showSource: boolean;
   splitDiff: boolean;
+  readingColumn: Ref<HTMLDivElement>;
+  decodedText?: string | null;
   standaloneDiff?: ReadDiff;
-  onSplitDiffChange: (split: boolean) => void;
   wide: boolean;
   useReadingColumn: boolean;
   showChangeNote: boolean;
@@ -739,7 +747,7 @@ function DeliverableStageContent({
       {showPartStrip && (
         <PartStrip options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
       )}
-      <div data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
+      <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
         {metadata && current && (
           <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
         )}
@@ -788,7 +796,6 @@ function DeliverableStageContent({
             onCompareBaseChange={onCompareBaseChange}
             showSource={showSource}
             split={splitDiff}
-            onSplitChange={onSplitDiffChange}
             full
             onFollow={onFollow}
             onCompareWholeChange={onCompareWholeChange}
@@ -819,6 +826,7 @@ function DeliverableStageContent({
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
             split={splitDiff}
+            decodedText={decodedText}
             parsedDiff={standaloneDiff}
           />
         ) : current && part ? (
@@ -834,6 +842,7 @@ function DeliverableStageContent({
             textHighlight={effectiveTextHighlight}
             showSource={showSource}
             split={splitDiff}
+            decodedText={decodedText}
             parsedDiff={standaloneDiff}
           />
         ) : !current ? (

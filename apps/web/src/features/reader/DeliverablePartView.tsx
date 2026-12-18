@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
+import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import {
@@ -21,6 +22,7 @@ import { CodeBlock } from "./CodeBlock";
 import { useDeliverableBytes } from "./deliverable-data";
 import {
   classifyDeliverablePart,
+  fitsDeliverableSplit,
   isTextComparableKind,
   pairLook,
   rendersAsLineRows,
@@ -183,6 +185,7 @@ export function DeliverableChangeStack({
   textHighlight,
   showSource = false,
   split = false,
+  decodedText,
   parsedDiff,
 }: {
   id: string;
@@ -196,6 +199,7 @@ export function DeliverableChangeStack({
   textHighlight?: TextHighlight | null;
   showSource?: boolean;
   split?: boolean;
+  decodedText?: string | null;
   parsedDiff?: ReadDiff;
 }) {
   const allVisualMedia =
@@ -248,6 +252,7 @@ export function DeliverableChangeStack({
               textHighlight={textHighlight}
               showSource={showSource}
               split={split}
+              decodedText={parts.length === 1 ? decodedText : undefined}
               parsedDiff={parts.length === 1 ? parsedDiff : undefined}
             />
           </div>
@@ -272,6 +277,7 @@ export function DeliverablePartView({
   textHighlight,
   showSource = false,
   split = false,
+  decodedText,
   parsedDiff,
 }: {
   id: string;
@@ -288,6 +294,7 @@ export function DeliverablePartView({
   textHighlight?: TextHighlight | null;
   showSource?: boolean;
   split?: boolean;
+  decodedText?: string | null;
   parsedDiff?: ReadDiff;
 }) {
   const { t } = useTranslation("reader");
@@ -300,7 +307,7 @@ export function DeliverablePartView({
 
   const formattedText = useMemo(() => {
     if (!bytes.data) return null;
-    const text = decodeText(bytes.data);
+    const text = decodedText === undefined ? decodeText(bytes.data) : decodedText;
     if (text === null) return null;
     if (kind === "json") {
       try {
@@ -310,7 +317,7 @@ export function DeliverablePartView({
       }
     }
     return text;
-  }, [bytes.data, kind]);
+  }, [bytes.data, decodedText, kind]);
 
   if (part.kind !== "file") {
     const href = part.kind === "commit" ? null : part.ref;
@@ -451,7 +458,6 @@ export function DeliverablePartCompare({
   onCompareBaseChange,
   showSource = false,
   split,
-  onSplitChange,
   full = true,
   onFollow,
   onCompareWholeChange,
@@ -482,7 +488,6 @@ export function DeliverablePartCompare({
   showSource?: boolean;
   /** Controlled split state (managed by DeliverableStage's top bar); omitted in inline frames. */
   split?: boolean;
-  onSplitChange?: (split: boolean) => void;
   full?: boolean;
   onFollow?: (taskId: string) => void;
   onCompareWholeChange?: (showWhole: boolean) => void;
@@ -505,7 +510,6 @@ export function DeliverablePartCompare({
   const [localSplit, setLocalSplit] = useState(false);
   const [besideLabel, setBesideLabel] = useState<string | null>(null);
   const splitControlled = split !== undefined;
-  const effectiveSplit = !narrow && (splitControlled ? split : localSplit);
   const showWhole = compareWhole ?? preferWholeCompare;
   const showNoFileChanges = !!fileUnchanged;
   const showBeside = besideLabel === pair.label;
@@ -515,6 +519,11 @@ export function DeliverablePartCompare({
   const hasWhole = !!(fromPart || toPart);
   const usingFocus = hasFocus && !showWhole;
   const showUnifiedDiff = pair.status === "changed" && !!diff && textComparable;
+  const frame = useRef<HTMLDivElement>(null);
+  const localSplitAvailable = !splitControlled && !narrow && showUnifiedDiff;
+  const splitFits = useWidthBucket(frame, fitsDeliverableSplit, { active: localSplitAvailable });
+  const canToggleSplit = localSplitAvailable && splitFits;
+  const effectiveSplit = split ?? (canToggleSplit && localSplit);
   const labeledDiff = useMemo(() => {
     if (!diff) return null;
     const targetPath = sample?.path ?? sample?.label;
@@ -601,7 +610,7 @@ export function DeliverablePartCompare({
   };
 
   return (
-    <div className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
+    <div ref={frame} className="@container/comparison flex min-w-0 flex-col gap-(--inbox-sp-3)">
       <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)">
         <span data-compare-range="" className="text-xs font-medium tabular-nums text-muted">
           {t("deliverable.range", { from: fromVersion, to: toVersion })}
@@ -687,13 +696,10 @@ export function DeliverablePartCompare({
         )}
 
         <div className="ms-auto flex items-center gap-(--inbox-sp-1)">
-          {!splitControlled && !narrow && showUnifiedDiff && (
+          {canToggleSplit && (
             <DiffLayoutToggle
               split={localSplit}
-              onChange={next => {
-                setLocalSplit(next);
-                onSplitChange?.(next);
-              }}
+              onChange={setLocalSplit}
               variant="stage"
               dataTestAttr="data-compare-split-toggle"
             />

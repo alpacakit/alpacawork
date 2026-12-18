@@ -83,9 +83,13 @@ test('a large PR diff follows the right divider without laying out distant files
 
   const diff = page.locator('[data-unified-diff]');
   const firstRows = diff.locator('[data-line-rows]').first();
-  const distantRows = diff.locator('[data-line-rows]').last();
+  const section = (path: RegExp) => diff.locator(':scope > section').filter({
+    has: page.getByRole('button', { name: path }),
+  });
+  const distant = section(/sample-58\.ts/);
   await expect(firstRows).toBeInViewport();
-  await expect.poll(() => distantRows.evaluate(rows => rows.checkVisibility({ contentVisibilityAuto: true }))).toBe(false);
+  await expect(distant.getByRole('button')).toHaveCount(1);
+  await expect(distant.locator('[data-line]')).toHaveCount(0);
 
   const edge = page.locator('[data-inbox-col-edge="right"]');
   const start = (await edge.boundingBox())!;
@@ -102,6 +106,21 @@ test('a large PR diff follows the right divider without laying out distant files
   await edge.press('ArrowRight');
   await expect.poll(async () => Math.round((await edge.boundingBox())!.x - start.x)).toBe(-104);
 
+  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  await expect(layouts).toHaveCount(0);
+  const moveDivider = async (distance: number) => {
+    const box = (await edge.boundingBox())!;
+    const left = box.x + box.width / 2, top = box.y + box.height / 2;
+    await page.mouse.move(left, top);
+    await page.mouse.down();
+    await page.mouse.move(left + distance, top, { steps: 6 });
+    await page.mouse.up();
+  };
+
+  const middle = section(/sample-20\.ts/);
+  await middle.getByRole('button').scrollIntoViewIfNeeded();
+  await expect(middle.locator('[data-line]').first()).toBeInViewport();
+  await expect(distant.locator('[data-line]')).toHaveCount(0);
   await expect(page.locator('[data-diff-header]').getByRole('link')).toHaveAttribute('href', url);
   const list = page.locator('[data-diff-header]').getByRole('button');
   const openFiles = async () => {
@@ -111,24 +130,28 @@ test('a large PR diff follows the right divider without laying out distant files
   };
   await expect(list).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('button', { name: /sample-58\.ts/ })).toHaveCount(1);
-  const distantHead = diff.getByRole('button', { name: /sample-58\.ts/ });
+  const distantHead = distant.getByRole('button');
+  const jumpToDistant = async () => {
+    const choices = await openFiles();
+    await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
+    await expect(choices).toHaveCount(0);
+    await expect(distantHead).toBeFocused();
+    await expect(distantHead).toBeInViewport();
+    await expect(distant.locator('[data-line]').first()).toBeInViewport();
+  };
+  await jumpToDistant();
+  await expect(distant.locator('[data-line]').first()).toContainText('Fictional catalog entry 58');
   await distantHead.click();
   await expect(distantHead).toHaveAttribute('aria-expanded', 'false');
-  await expect(diff.locator('[data-line-rows]')).toHaveCount(58);
-  const choices = await openFiles();
-  await choices.getByRole('button', { name: /sample-58\.ts/ }).click();
-  await expect(choices).toHaveCount(0);
+  await expect(distant.locator('[data-line]')).toHaveCount(0);
+  await jumpToDistant();
   await expect(distantHead).toHaveAttribute('aria-expanded', 'true');
-  await expect(distantHead).toBeFocused();
-  await expect(distantHead).toBeInViewport();
-  const firstDistantLine = distantRows.locator('[data-line]').first();
-  await expect(firstDistantLine).toBeInViewport();
-  await expect(firstDistantLine).toContainText('Fictional catalog entry 58');
 
-  const layouts = page.locator('[data-deliverable-split-toggle]').getByRole('button');
+  await moveDivider(-260);
+  await expect(layouts).toHaveCount(2);
   const sourceView = page.locator('[data-deliverable-source-toggle]').getByRole('button').last();
   await layouts.first().click();
-  const notesSection = diff.locator('section').first();
+  const notesSection = section(/notes\.md/);
   await expect(notesSection.locator('[data-diff-prose=split]')).toContainText(ADDED);
   await sourceView.click();
   await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
@@ -138,6 +161,8 @@ test('a large PR diff follows the right divider without laying out distant files
   await notesSection.scrollIntoViewIfNeeded();
   const changedRows = notesSection.locator('[data-line=del], [data-line=add]');
   await expect(changedRows).toHaveCount(2);
+  await expect(changedRows.last()).toBeInViewport();
+  await expect(changedRows.last().locator('[style*="--code-light"]').first()).toBeVisible();
   const selected = await changedRows.evaluateAll(rows => {
     const first = rows[0]!.lastElementChild!, last = rows.at(-1)!.lastElementChild!;
     const range = document.createRange();
@@ -153,6 +178,11 @@ test('a large PR diff follows the right divider without laying out distant files
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 
   await layouts.first().click();
+  await expect(notesSection.locator('[data-side-rows]')).toContainText(ADDED);
+  await moveDivider(260);
+  await expect(layouts).toHaveCount(0);
+  await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
+  await expect(notesSection.locator('[data-line=add]')).toContainText(ADDED);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-deliverable-split-toggle]')).toHaveCount(0);
   await expect(diff.locator('[data-side-rows]')).toHaveCount(0);
