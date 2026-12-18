@@ -25,6 +25,27 @@ const clear = (page: Page) => page.evaluate(() => {
 test.describe('pc', () => {
   test.use({ viewport: { width: 1440, height: 1000 }, isMobile: false, hasTouch: false });
 
+  test('keeps the right panel open when the mouse moves from its header into Overview', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T1142');
+    const column = page.locator('[data-desk-right]');
+    const surface = column.locator('[data-inbox-right-panel]');
+    const pin = surface.locator('[data-inbox-right-pin]');
+    await pin.click();
+    await page.mouse.move(720, 80);
+    const strip = (await column.locator('[data-inbox-right-strip]').boundingBox())!;
+    await page.mouse.move(strip.x + strip.width / 2, strip.y + 24, { steps: 8 });
+    await expect(widget(page)).toBeVisible();
+    await settleMotion(page, surface, true);
+    const header = (await pin.boundingBox())!;
+    const content = (await surface.locator('[data-widget-right]').boundingBox())!;
+    const x = header.x + header.width / 2;
+    await page.mouse.move(x, header.y + header.height / 2, { steps: 8 });
+    await page.mouse.move(x - 12, content.y + 12, { steps: 8 });
+    // Observe the result after an erroneous leave would have closed the panel.
+    await page.waitForTimeout(350);
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek', { timeout: 500 });
+  });
+
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');

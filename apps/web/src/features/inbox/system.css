@@ -517,11 +517,22 @@ body {
 [data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
   margin-inline-start: 0;
 }
+/* The open preview and the strip are one surface: the preview meets the strip's edge on the strip's own hairline,
+   the corners where they meet go square, and the preview's shadow falls only away from the strip. */
 [data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
   background: transparent;
   border: 0;
-  border-radius: var(--inbox-r-sheet);
-  inset-inline-end: calc(var(--inbox-strip-w) + var(--desk-gutter));
+  border-radius: var(--inbox-r-sheet) 0 0 var(--inbox-r-sheet);
+  inset-inline-end: calc(var(--inbox-strip-w) - var(--inbox-hair));
+  clip-path: inset(calc(-1 * var(--inbox-sp-8)) 0 calc(-1 * var(--inbox-sp-8)) calc(-1 * var(--inbox-sp-8)));
+}
+[data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) [data-desk-slot] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+[data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel][data-state="peek"]) [data-inbox-right-strip] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
 }
 @media (forced-colors: active) {
   [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip]) {

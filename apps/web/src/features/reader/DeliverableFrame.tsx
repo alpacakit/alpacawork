@@ -1,5 +1,6 @@
 import { useVisibleTaskTab } from "../inbox/desk-tabs";
-import { ShowingInColumn } from "../inbox/ShowingInColumn";
+import { iconForFile } from "../inbox/side-preview";
+import { baseName } from "@/domain/task-files";
 import { useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -165,12 +166,36 @@ export function DeliverableFrame(props: Props) {
 
   const caption = props.caption?.trim();
   if (showing && props.size === "inline") {
-    return <button type="button" data-deliverable-shown={id}
-      className="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-hover"
-      onClick={() => openInboxDeliverable(selected, id, { version: props.version, mode: props.show, against: props.against, part: props.part })}>
-      <span className="min-w-0 truncate">{data?.deliverable.name ?? caption ?? id}</span>
-      <ShowingInColumn at={showing} />
-    </button>;
+    const title = lead ?? (name || caption || id);
+    const singleFile = (props.part || wholeParts.length === 1) ? part?.path : null;
+    const fileName = singleFile ? baseName(singleFile) : undefined;
+    const detail = fileName && fileName !== title
+      ? fileName
+      : lead && name && name !== title
+        ? name
+        : current ? t("deliverable.version", { n: current.number }) : undefined;
+    return (
+      <button
+        type="button"
+        data-deliverable-shown={id}
+        className={cn(
+          "flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left hover:bg-hover",
+          props.className,
+        )}
+        onClick={() => openInboxDeliverable(selected, id, { version: props.version, mode: props.show, against: props.against, part: props.part })}
+      >
+        <Icon name={singleFile ? iconForFile(singleFile) : "file"} className="size-(--inbox-list-icon) flex-none text-muted" />
+        <span className="flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-2)">
+          <span className="min-w-0 truncate text-sm font-medium text-ink">{title}</span>
+          {detail && (
+            <span className={cn("min-w-0 truncate text-xs text-muted", fileName && detail === fileName && "font-mono")}>
+              {detail}
+            </span>
+          )}
+        </span>
+        <span className="shrink-0 text-xs font-medium text-muted">{t("deliverable.shownInTab")}</span>
+      </button>
+    );
   }
   if (!data) {
     return (
