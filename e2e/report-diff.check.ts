@@ -128,7 +128,7 @@ test('a large PR diff follows the right divider without laying out distant files
   });
   expect(selectedBeforeSearch).toContain('Fictional catalog entry 0');
   expect(selectedBeforeSearch).not.toContain(searchText);
-  expect(await page.evaluate(text => (window as Window & { find(text: string): boolean }).find(text), searchText)).toBe(true);
+  expect(await page.evaluate(text => (window as Window & { find?: (text: string) => boolean }).find?.(text) ?? false, searchText)).toBe(true);
   await expect(foundFile.locator('[data-line]').first()).toContainText(searchText);
   await expect(foundFile.locator('[data-line]').first()).toBeInViewport();
   await page.reload();
