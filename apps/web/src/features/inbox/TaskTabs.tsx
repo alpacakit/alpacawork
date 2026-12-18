@@ -4,12 +4,12 @@ import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { showInboxHistory, type InboxTab } from "./state";
-import { kinds, tabAddress, type TabRef } from "./tab-kinds";
+import { kinds, tabAddress, tabOwner, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
@@ -251,7 +251,7 @@ export function OpenTaskTabBody({
     const { view } = tabAddress(task.id, activeTab);
     const target = view ? viewerTarget(view) : null;
     const { path } = activeTab;
-    const owner = activeTab.owner ?? task.id;
+    const owner = tabOwner(task.id, activeTab);
     return (
       <ViewerEntryId key={`${fileEntry ?? ""}:${activeTab.id}`} value={fileEntry}>
         {target?.kind === "file" && (target.where === "code" || target.reads === "diff")
@@ -306,7 +306,7 @@ export function OpenTaskTabBody({
     );
   }
 
-  return <OpenTaskChecklistBody taskId={activeTab.owner ?? task.id} itemId={activeTab.itemId} seq={activeTab.seq} />;
+  return <OpenTaskChecklistBody taskId={tabOwner(task.id, activeTab)} itemId={activeTab.itemId} seq={activeTab.seq} />;
 }
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
@@ -354,6 +354,9 @@ function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId
   const { t } = useTranslation("ui");
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistory(root, taskId);
+  const task = useReaderTask(taskId);
+  const { task: readTask } = useReferenceTask(taskId, !task);
+  const projectId = task?.projectId ?? readTask?.projectId;
   const lastCheck = history.data?.pages[0]?.checklist;
   const checkRead = useChecklistRead(taskId, lastCheck);
   const checklist = checkRead.data?.checklist;
@@ -369,6 +372,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq }: { taskId: string; itemId
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
         checklistItem={resolvedEntry?.item ?? null}
+        projectId={projectId}
       />
     );
   }

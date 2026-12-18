@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CheckStatus, ChecklistSummary, TaskChecklistView } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { rememberOpener } from "@/lib/focus-return";
 import { cn } from "@/lib/utils";
@@ -13,6 +14,8 @@ import { checklistAddress } from "@/domain/viewer-target";
 import { closeView } from "@/state/history-step";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useViewStore } from "@/state/view-store";
+import { useProjects } from "@/data/queries";
+import { checkRegistration, followingGlobal, registrationWords } from "@/features/checks/check-registration";
 import { FeedTask } from "../WaitingReportActions";
 import { keepPressedRow } from "../reading-position";
 import { ViewerEntryId, useViewerEntry, useViewerReading } from "../viewer/reading";
@@ -208,10 +211,9 @@ export function Folders({ list, shown, counts = false, inWell = false, headingAc
   list: TaskChecklistView; shown: (item: Item) => Shown | undefined; counts?: boolean; inWell?: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
   openCheckId?: string; openCheckNonce?: number;
 }) {
-  const tagged = madeMarked(list);
   const folders = checkFolders(list, shown);
   return <ChecklistVerdictVersions.Provider value={list.verdictVersions}>
-    {folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} tagged={tagged} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading}
+    {folders.map(({ group, rows }, index) => <Folder key={group.path ?? ""} group={group} rows={rows} count={counts} senders={list.senders} inWell={inWell} headingAction={index === 0 ? headingAction : undefined} reading={reading}
       openCheckId={openCheckId} openCheckNonce={openCheckNonce} />)}
   </ChecklistVerdictVersions.Provider>;
 }
@@ -232,8 +234,8 @@ function Tally({ summary }: { summary: ChecklistSummary }) {
   </span>;
 }
 
-function Folder({ group, rows, count, senders, tagged, inWell, headingAction, reading, openCheckId, openCheckNonce }: {
-  group: Group; rows: Shown[]; count: boolean; senders: Senders; tagged: boolean; inWell: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
+function Folder({ group, rows, count, senders, inWell, headingAction, reading, openCheckId, openCheckNonce }: {
+  group: Group; rows: Shown[]; count: boolean; senders: Senders; inWell: boolean; headingAction?: ReactNode; reading?: ReturnType<typeof useViewerReading>;
   openCheckId?: string; openCheckNonce?: number;
 }) {
   const { t } = useTurnWords();
@@ -241,12 +243,8 @@ function Folder({ group, rows, count, senders, tagged, inWell, headingAction, re
     {/* A folder is a heading under the line above it: quieter than the line, its count right beside its name. */}
     <div className="flex min-h-9 items-center gap-2 font-semibold text-soft narrow:min-h-11"><span className="min-w-0 truncate">{group.path ?? t("turns.checklist.made")}</span>
       {count && <span className="flex-none whitespace-nowrap text-xs font-normal tabular-nums">{t("turns.checklist.ok", { ok: group.summary.ok, total: countChecks(group.summary) })}</span>}{headingAction}</div>
-    <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} tagged={tagged} inWell={inWell} reading={reading} openCheckId={openCheckId} openCheckNonce={openCheckNonce} />)}</ul></li>;
+    <ul className="m-0 list-none p-0 pb-1 pl-3">{rows.map(row => <CheckRow key={row.item.id} {...row} senders={senders} inWell={inWell} reading={reading} openCheckId={openCheckId} openCheckNonce={openCheckNonce} />)}</ul></li>;
 }
-
-/** Only where both kinds are on the list does marking the checks made in this task tell them apart. */
-const madeMarked = (list: TaskChecklistView) =>
-  new Set(list.groups.flatMap(group => group.items.map(item => item.source.kind === "catalog"))).size > 1;
 
 /**
  * Reveal the chosen result with its comment, or the standalone result above the timeline. Use the timeline heading
@@ -265,8 +263,8 @@ export function checklistOpening(well: HTMLElement) {
  * the rest of what it holds is the check as it is. Drawn in a well (`inWell`), what it holds sits on the panel's own
  * ground so it still stands apart.
  */
-function CheckRow({ item, status, at, senders, tagged, inWell, reading, openCheckId, openCheckNonce }: Shown & {
-  senders: Senders; tagged: boolean; inWell: boolean; reading?: ReturnType<typeof useViewerReading>;
+function CheckRow({ item, status, at, senders, inWell, reading, openCheckId, openCheckNonce }: Shown & {
+  senders: Senders; inWell: boolean; reading?: ReturnType<typeof useViewerReading>;
   openCheckId?: string; openCheckNonce?: number;
 }) {
   const { t } = useTurnWords();
@@ -314,13 +312,12 @@ function CheckRow({ item, status, at, senders, tagged, inWell, reading, openChec
       saveChoice(!open, null);
     }} className={CHECK_LINE}>
       <CheckMark status={status} />
-      {/* Most checks are reused ones; those made in this task lead their words with a mark, wherever their folder, so the
-          words keep the line's width and the mark is read with them. */}
+      <CheckOrigin source={item.source} />
       {/* Its results stand beside its words, or on a phone under them, so the words keep the line's width; the current list
           puts them under the words, where the latest round at the end reads with the run it came from. */}
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-start gap-2 narrow:flex-col narrow:gap-0.5">
-          <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{tagged && item.source.kind !== "catalog" && <MadeMark />}{item.text}</span>
+          <span className={`min-w-0 flex-1 ${open ? "break-words" : "line-clamp-2 break-words"} ${status === "excluded" ? "text-muted line-through" : "text-ink"}`}>{item.text}</span>
           {!current && <Runs item={item} at={at} />}
         </span>
         {current && <ResultTrail results={all} status={status} />}
@@ -361,7 +358,6 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
   const { t } = useTurnWords();
   const { all, until, chosen, lead, current, leadInTimeline, sayLead } = state;
   const global = globalCheck(item.source);
-  const reused = item.source.kind === "catalog" ? item.source.check : null;
   const skillNames = useMemo(() => resultSkillNames(item, timelineRead.data), [item, timelineRead.data]);
   const shownSkills = lead && (lead.kind === "ok" || lead.kind === "ng") ? skillNames.get(lead.seq) ?? [] : [];
   return <>
@@ -381,16 +377,38 @@ export function CheckDetailBody({ item, senders, state, timelineRead, inWell, sc
         {global && item.howText && <span data-check-meta-note className="whitespace-pre-wrap wrap-anywhere">{t("turns.checklist.howHere", { how: item.howText })}</span>}
         {global && item.command && <>{!item.howText && <span data-check-meta-note>{t("turns.checklist.howHereCommand")}</span>}
           <code data-check-code className="font-mono wrap-anywhere whitespace-pre-wrap">{item.command}</code></>}</dd>
-      {/* A reused one by its number, opening it in the list of checks, or what this task's own was made from. */}
-      <dt className="text-soft">{t("turns.checklist.sourceLabel")}</dt>
-      <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
+      <CheckSourceMeta item={item} scope={scope} t={t} labelClassName="text-soft" />
+    </dl>
+    <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
+  </>;
+}
+
+/**
+ * Where a check comes from, shown in every detail view: a reused check by its number opening the list at that check,
+ * the project it is registered in, or what made this task's own; then the global check it follows, when it is another.
+ */
+export function CheckSourceMeta({ item, scope, t, labelClassName }: {
+  item: Item; scope: { task: string; project: string } | null; t: TFunction<"reader">; labelClassName?: string;
+}) {
+  const projects = useProjects();
+  const reused = item.source.kind === "catalog" ? item.source.check : null;
+  // A project check's scope waits until the current project is known; never label it as an ancestor meanwhile.
+  const registration = item.source.kind === "catalog" && (item.source.project === null || scope)
+    ? checkRegistration(item.source.project, scope?.project ?? null, projects) : null;
+  const follows = item.source.kind === "catalog"
+    ? followingGlobal(item.source.project, item.source.check, item.source.global) : undefined;
+  return <>
+    <dt className={labelClassName}>{t("turns.checklist.sourceLabel")}</dt>
+    <dd data-check-meta-source className="m-0 flex min-w-0 flex-col items-start text-ink">
+      <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         {reused && scope
           ? <button type="button" data-check-source-btn onClick={() => openCheckCatalog({ ...scope, check: reused, path: item.path })}
               className="-mx-1 cursor-pointer rounded-sm px-1 text-left underline underline-offset-2 hover:bg-hover narrow:-my-3.5 narrow:py-3.5">{sourceWords(item.source, t)}</button>
           : <span>{sourceWords(item.source, t)}</span>}
-        {global && global !== (item.source.kind === "catalog" ? item.source.check : undefined) && <span className="text-soft">{t("turns.checklist.follows", { check: global })}</span>}</dd>
-    </dl>
-    <ResultSkills names={shownSkills} className="border-t border-rule pt-3" />
+        {registration && <span data-check-registration className="text-soft">{registrationWords(registration, t)}</span>}
+      </span>
+      {follows && <span className="text-soft">{t("turns.checklist.follows", { check: follows })}</span>}
+    </dd>
   </>;
 }
 
@@ -502,17 +520,26 @@ function CheckMark({ status }: { status: CheckStatus }) {
     <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span></>;
 }
 
-/** The mark of a check made only for this task, not taken from the list of checks, at the head of its words. */
-function MadeMark() {
+/**
+ * Where a check comes from at the head of its row: a reused check by its number in the list of checks, or a check made
+ * only for this task. The visible word stays short; a screen reader hears the full meaning.
+ */
+export function CheckOrigin({ source }: { source: Item["source"] }) {
   const { t } = useTurnWords();
-  return <span className={`${WORDS_MARK} text-soft`} title={t("turns.checklist.made")}><Icon name="madeHere" className="size-3.5" />
-    <span className="sr-only">{t("turns.checklist.made")}</span></span>;
+  if (source.kind === "catalog") return <span data-check-origin="catalog" className="flex h-lh flex-none items-center whitespace-nowrap">
+    <span aria-hidden className="font-mono text-xs text-working tabular-nums">{source.check}</span>
+    <span className="sr-only">{t("turns.checklist.source.catalog", { check: source.check })}</span>
+  </span>;
+  return <span data-check-origin="task" className="flex h-lh flex-none items-center whitespace-nowrap">
+    <span aria-hidden className="text-xs text-soft">{t("turns.checklist.taskOnly")}</span>
+    <span className="sr-only">{t("turns.checklist.made")}</span>
+  </span>;
 }
 
 /** Where a check comes from, in the words a reader knows: a reused check by its number, or made in this task and from what. */
-export function sourceWords(source: Item["source"], t: ReturnType<typeof useTurnWords>["t"]) {
+export function sourceWords(source: Item["source"], t: TFunction<"reader">) {
   switch (source.kind) {
-    case "catalog": return t(source.project === null ? "turns.checklist.source.global" : "turns.checklist.source.catalog", { check: source.check });
+    case "catalog": return t("turns.checklist.source.catalog", { check: source.check });
     case "none": return t("turns.checklist.source.none");
     default: return t(`turns.checklist.source.${source.kind}`);
   }

@@ -62,7 +62,13 @@ test("an item that follows a global check names it and this project's way of che
     <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
   await waitFor(() => expect(container.querySelectorAll("li li").length).toBe(3));
   const [first, second, third] = [...container.querySelectorAll("li li")] as HTMLElement[];
-  expect(first!.querySelector("button")!.textContent).toBe(second!.querySelector("button")!.textContent!.replace("Lint passes", "Unit tests pass"));
+  // Every catalog row shows its number beside the state, even when all rows come from the list of checks.
+  for (const [row, check] of [[first!, "K12"], [second!, "K13"], [third!, "K14"]] as const) {
+    const origin = row.querySelector<HTMLElement>('[data-check-origin="catalog"]');
+    expect(origin).not.toBeNull();
+    expect(origin!.textContent).toContain(check);
+    expect(row.querySelector('[data-check-origin="task"]')).toBeNull();
+  }
   for (const row of [first!, second!, third!]) row.querySelector("button")!.click();
   await waitFor(() => expect(first!.textContent).toContain("turns.checklist.follows K50"));
   expect(first!.textContent).toContain("turns.checklist.howHere Run pnpm test:webpnpm test");
@@ -122,4 +128,21 @@ test("checklist timeline work lines draw ConversationMark for compaction and new
   expect([...work.querySelectorAll("[data-conversation-mark]")].map(el => el.getAttribute("data-conversation-mark")))
     .toEqual(["compacted", "new"]);
   expect(work.querySelector(".text-conversation")).toBeNull();
+});
+
+test("a check made only for this task shows its task-only mark, even when it is the only check", async () => {
+  useViewStore.setState({ view: "checklist:T1" });
+  const item = { id: "C1", text: "Lint passes", pass: "No warnings", how: "self" as const, path: null, version: 1, generation: 1,
+    status: "unchecked" as const, ngs: 0, events: [], source: { kind: "none" as const } };
+  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+  read.checklist.mockResolvedValueOnce({ summary, senders: {}, groups: [{ path: null, summary, items: [item] }] });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><FeedWords.Provider value={{ reader: t, ui: t, people: t, locale: "en" }}>
+    <Today.Provider value={0}><TaskChecklist taskId="T1" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  const origin = await waitFor(() => {
+    const found = container.querySelector<HTMLElement>('[data-check-origin="task"]');
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(origin.textContent).toContain("turns.checklist.taskOnly");
+  expect(origin.textContent).toContain("turns.checklist.made");
 });

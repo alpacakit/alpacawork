@@ -54,7 +54,10 @@ function renderChecklist() {
   useViewStore.setState({ view: "checklist:T1" });
   return render(ui(<HistoryChecklist />));
 }
-const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => row.textContent!.replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, ""));
+const rowWords = (root: ParentNode) => [...root.querySelectorAll("li li button")].map(row => {
+  const origin = row.querySelector("[data-check-origin]")?.textContent ?? "";
+  return row.textContent!.replace(origin, "").replace(/turns\.checklist\.status\.(ng|ok|unchecked|excluded)/g, "");
+});
 
 test("the checklist lists NG items, then unchecked ones, within each group, and the groups with open items first", async () => {
   const settled = group("Settled", [item("settledOk", "ok"), item("settledOut", "excluded")]);

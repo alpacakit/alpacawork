@@ -74,8 +74,6 @@
     "back": "戻る",
     "count_other": "{{count}}件",
     "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
-    "follows": "全プロジェクト共通の {{check}}",
-    "global": "全プロジェクト共通",
     "noMatch": "このキーワードを含むチェックはありません。",
     "open": "共通のチェックを探す",
     "scope": "{{project}} で使えるチェック",
@@ -85,7 +83,15 @@
     "unread": "チェックを読み込めませんでした",
     "when": "適用場面",
     "howHere": "このプロジェクトでは、{{how}}",
-    "howHereCommand": "このプロジェクトでは、次のコマンドで確認"
+    "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
+    "scopeAll": "すべて",
+    "scopeGlobal": "全体共通",
+    "scopeProject": "プロジェクト",
+    "registration": "登録先",
+    "noFilterMatch": "この条件に合うチェックはありません。",
+    "scopeCurrent": "このプロジェクト · {{project}}",
+    "scopeParent": "親プロジェクト · {{project}}",
+    "scopeAncestor": "上位プロジェクト · {{project}}"
   },
   "delimited": {
     "empty": "このファイルは空です。",
@@ -518,7 +524,7 @@
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
-      "follows": "全プロジェクト共通の {{check}} から作成",
+      "follows": "全体共通の {{check}} に従う",
       "heading": "チェックリスト",
       "how": {
         "review": "別 AI によるレビュー",
@@ -539,13 +545,12 @@
       "reasonLabel": "対象外の理由",
       "source": {
         "catalog": "チェック一覧の {{check}}",
-        "global": "チェック一覧の {{check}}（全プロジェクト共通）",
         "instruction": "あなたの指示",
         "migration": "以前の完了条件",
         "none": "このタスク用に新規作成",
         "policy": "プロジェクトの方針"
       },
-      "sourceLabel": "作成元",
+      "sourceLabel": "出どころ",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -613,7 +618,8 @@
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"
-      }
+      },
+      "taskOnly": "専用"
     },
     "close": "閉じる",
     "columns": {
