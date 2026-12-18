@@ -1,3 +1,4 @@
+import { totalTokenCounters } from "@alpacawork/contract";
 import { OrderTipBody, useOrderWord, useWaitedWord } from "@/features/reader/StartOrder";
 import { tokenText } from "@/domain/tokens";
 import { useViewStore } from "@/state/view-store";
@@ -115,7 +116,7 @@ function WorkTime({ task }: { task: Task }) {
   return <TimeTip data={data} shown={workShort(subtree, t)} heading={t("status.work.heading")}
     long={parts.map(part => `${part.label} ${part.value}`).join(t("status.work.separator"))}
     body={<>
-      <dl className="m-0 mt-2 grid grid-cols-[auto_auto] gap-x-5 gap-y-1">{parts.map(part => <div key={part.key} data-work-time={part.key} className="contents">
+      <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">{parts.map(part => <div key={part.key} data-work-time={part.key} className="contents">
         <dt className="text-muted">{part.label}</dt><dd className="m-0 text-right font-medium tabular-nums">{part.value}</dd></div>)}</dl>
       <TokenLines task={task} />
     </>}
@@ -124,20 +125,32 @@ function WorkTime({ task }: { task: Task }) {
 
 /** Recorded tokens from finished Runs on this task and its descendants. */
 function TokenLines({ task }: { task: Task }) {
-  const { t, i18n } = useTranslation("tree");
+  const { t } = useTranslation("tree");
   const { tokens, unknown } = subtreeTokens(task.usage, task.usageBelow);
-  if (!tokens) return null;
-  const count = { format: tokenText };
-  const rows = (keys: readonly (keyof typeof tokens)[], quiet = false) =>
-    <dl className={cn("m-0 mt-1 grid grid-cols-[auto_auto] gap-x-5 gap-y-1", quiet && "text-muted")}>{keys.map(key =>
+  if (!tokens && unknown === 0) return null;
+  const rows = (keys: readonly (keyof NonNullable<typeof tokens>)[], quiet = false) =>
+    tokens && <dl className={cn("m-0 mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1", quiet && "text-muted")}>{keys.map(key =>
       <div key={key} data-work-token={key} className="contents">
         <dt className={quiet ? undefined : "text-muted"}>{t(`status.tokens.${key}`)}</dt>
-        <dd className={cn("m-0 text-right tabular-nums", !quiet && "font-medium")}>{count.format(tokens[key])}</dd></div>)}</dl>;
+        <dd className={cn("m-0 text-right tabular-nums", !quiet && "font-medium")}>{tokenText(tokens[key])}</dd></div>)}</dl>;
   return <section data-work-tokens className="mt-3 border-t border-line pt-2">
     <p className="m-0 text-xs font-medium text-muted">{t("status.tokens.heading")}</p>
-    {rows(["input", "output"])}
-    <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.cache")}</p>
-    {rows(["cacheRead", "cacheWrite"], true)}
+    {tokens && <>
+      <dl className="m-0 mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">
+        <div data-work-token="total" className="contents">
+          <dt className="font-medium text-ink">{t("status.tokens.total")}</dt>
+          <dd className="m-0 text-right font-semibold text-ink tabular-nums">{tokenText(totalTokenCounters(tokens))}</dd>
+        </div>
+        {(["output", "input"] as const).map(key => (
+          <div key={key} data-work-token={key} className="contents">
+            <dt className="text-muted">{t(`status.tokens.${key}`)}</dt>
+            <dd className="m-0 text-right font-medium tabular-nums">{tokenText(tokens[key])}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.cache")}</p>
+      {rows(["cacheWrite", "cacheRead"], true)}
+    </>}
     <p className="m-0 mt-2 text-xs text-muted">{t("status.tokens.scope")}</p>
     {unknown > 0 && <p className="m-0 text-xs text-muted">{t("status.tokens.unknown", { count: unknown })}</p>}
   </section>;

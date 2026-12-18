@@ -150,6 +150,7 @@
       "input": "Entrada",
       "output": "Saída",
       "scope": "Apenas execuções concluídas.",
+      "total": "Total",
       "unknown_one": "Mais {{count}} execução sem contagem.",
       "unknown_many": "Mais {{count}} execuções sem contagem.",
       "unknown_other": "Mais {{count}} execuções sem contagem."

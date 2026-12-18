@@ -398,10 +398,16 @@ const SHAPES = {
   turnWork: (rows = 2) => <TurnWorkFace rows={rows} />,
   turnWorkLine: () => <TurnWorkLine />,
   embeddedWorkLine: () => <TurnWorkLine embedded />,
-  // The Task's figures on its Stats page: the choice of what they count, its two totals, then its models a row each.
+  // The Task's figures on its Stats page: scope toggle, totals, token breakdown box, then models a row each.
   stats: () => <div className="pt-1"><Bar className="h-8 w-56 rounded-md" />
     <div className="mt-4 flex gap-x-10">{[0, 1].map(each => <div key={each}><Bar className="h-3 w-14" /><Bar className="mt-2 h-8 w-36" /></div>)}</div>
-    <Bar className="mt-2.5 h-3 w-16" /><Bar className="mt-9 mb-2 h-4 w-28" />
+    <Bar className="mt-2.5 h-3 w-16" />
+    <div className="mt-5 rounded-lg border border-rule bg-well px-3.5 py-3">
+      <Bar className="h-3.5 w-24" />
+      <Bar className="mt-2.5 h-1.5 w-full rounded-full" />
+      <div className="mt-2.5 flex flex-col gap-1.5">{[0, 1, 2, 3].map(part => <div key={part} className="flex items-center gap-2"><Bar className="size-2 flex-none rounded-xs" /><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-16" /></div>)}</div>
+    </div>
+    <Bar className="mt-6 mb-2 h-3.5 w-28" />
     {[0, 1, 2].map(row => <div key={row} className={cn("py-3 pe-6", row && "border-t border-rule")}><div className="flex h-5 items-center gap-3"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-14 flex-none" /></div>
       <div className="mt-1.5 flex h-4 items-center"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-12" /></div><Bar className="mt-2.5 h-0.5 w-full rounded-full" /></div>)}</div>,
   // The Task's checklist on its Context page: a line for each check, its mark then its words.

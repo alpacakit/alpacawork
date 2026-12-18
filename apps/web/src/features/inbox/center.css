@@ -233,8 +233,8 @@
 }
 [data-inbox] [data-widget-page] [data-run-stats] h3 {
   color: var(--inbox-ink);
-  font-size: var(--inbox-fs-lead);
-  line-height: var(--inbox-lh-lead);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
   font-weight: var(--inbox-fw-strong);
 }
 [data-inbox] [data-widget-page] :is([data-stats-total] dt, [data-stats-total] p, [data-task-dates], [data-stats-model-meta]) {

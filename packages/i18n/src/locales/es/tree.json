@@ -150,6 +150,7 @@
       "input": "Entrada",
       "output": "Salida",
       "scope": "Solo ejecuciones terminadas.",
+      "total": "Total",
       "unknown_one": "{{count}} ejecución más no tiene recuento.",
       "unknown_many": "{{count}} ejecuciones más no tienen recuento.",
       "unknown_other": "{{count}} ejecuciones más no tienen recuento."

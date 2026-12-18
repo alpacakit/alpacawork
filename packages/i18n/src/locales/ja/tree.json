@@ -139,6 +139,7 @@
       "input": "入力",
       "output": "出力",
       "scope": "終了した実行の合計です。",
+      "total": "合計",
       "unknown_other": "他 {{count}} 回の実行はトークン数未取得です。"
     },
     "turn": {

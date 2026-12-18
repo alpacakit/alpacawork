@@ -72,3 +72,17 @@ export function sumRunUsage(runs: Iterable<RunContribution | null>, now: number 
   }
   return { runs: count, runMs, tokens, tokensUnknown, live };
 }
+
+/** Start timestamps (epoch ms, ascending) of live Runs whose elapsed time is still accruing. */
+export function runningSinceOf(runs: Iterable<RunContribution | null>): number[] {
+  const starts: number[] = [];
+  for (const usage of runs) {
+    if (usage?.live) starts.push(usage.started);
+  }
+  return starts.sort((a, b) => a - b);
+}
+
+/** Combine recorded elapsed time with still-accruing live Runs at `now`. */
+export function liveWorkTimeMs(doneMs: number, runningSince: readonly number[], now: number): number {
+  return runningSince.reduce((total, since) => total + Math.max(0, now - since), doneMs);
+}
