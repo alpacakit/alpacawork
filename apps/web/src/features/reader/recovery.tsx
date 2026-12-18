@@ -205,6 +205,9 @@ export function useDirectWriteRecovery() {
         // Storage availability changes the check offered by an unknown record, not any settled result.
         if (entry === before?.entries[key] && (entry.status !== 'unconfirmed' || state.unavailable === before?.unavailable)) continue;
         if (intentKeyParts(key).root !== root) continue;
+        // A refusal is said once, as it arrives. Its record stays only for the words to write again (retainedInput),
+        // so seeing it again (a reload, a remount, a re-observation without a previous state) says nothing.
+        if (!before && (entry.status === 'refused' || entry.status === 'conflict')) continue;
         if (entry.status === 'unconfirmed' && reloadedWrites.has(key)) { notify.suspend(`write-intent:${entry.operationId}`); if (entry.reader) notify.suspend(noticeId(entry.operationId)); continue; }
         if (entry.status === 'cancelled') {
           notify.dismiss(`write-intent:${entry.operationId}`);
@@ -241,7 +244,6 @@ export function useDirectWriteRecovery() {
           if (useCheckedHere.getState()[key]) { notify.suspend(id); continue; }
           const failure = entry.failure;
           if (!failure || failure.retry === 'check') { notify.dismiss(id); continue; }
-          if (before?.entries[key] === entry || !before) continue;
           notify.failure(writeIntentFailure(entry)!, {
             id, about: `saved ${recovery.label}`,
             ...(failure.issues?.length ? { detail: [recoverySubject(recovery), ...failure.issues.map(issueText)].join(' ') } : {}),

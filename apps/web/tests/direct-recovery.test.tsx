@@ -70,6 +70,23 @@ test.each(['pending', 'unconfirmed'] as const)('reload checks a saved %s only af
   hook.unmount();
 });
 
+test('a refusal saved before a reload is not said again on load or on a later re-observation', () => {
+  const report = intentKey('/fixture', 'task/report', 'T1');
+  const refused = { ...unknown, status: 'conflict' as const, operationId: 'refused-report',
+    failure: { code: 'conflict', message: 'Conflicted with another change', retry: 'reread' as const },
+    reader: { taskId: 'T1', title: 'Report task', turn: 'turn', phase: 'report', answer: 'done' as const, recovery: 'done' as const } };
+  sessionStorage.setItem('alpacawork-write-intents-v5', JSON.stringify({ version: 1, entries: { [report]: refused } }));
+  useWriteIntentStore.setState(readWriteIntents());
+  const hook = renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
+  expect(shown('reader-operation:refused-report')).toBeUndefined();
+  act(() => useCheckedHere.setState({ other: 1 }, true));
+  expect(shown('reader-operation:refused-report')).toBeUndefined();
+  // The words stay for writing again.
+  expect(useWriteIntentStore.getState().entries[report]).toEqual(refused);
+  hook.unmount();
+  act(() => useCheckedHere.setState({}, true));
+});
+
 test('direct recovery observes saved transitions without replaying a notice for unrelated writes, and releases its subscription', () => {
   rememberWriteIdentity('/fixture', 'fixed', 'initial');
   const error = vi.spyOn(notify, 'error');
