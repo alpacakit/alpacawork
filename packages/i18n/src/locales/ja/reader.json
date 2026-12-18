@@ -550,8 +550,6 @@
       "ng": "NG {{n}}",
       "noCommit": "コミット不明",
       "agent": "エージェント",
-      "model": "モデル",
-      "effort": "effort",
       "workTime": "作業時間",
       "tokens": "トークン",
       "working": "作業中",

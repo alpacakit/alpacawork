@@ -593,8 +593,6 @@
       "ng": "Reprovadas {{n}}",
       "noCommit": "commit desconhecido",
       "agent": "Agente",
-      "model": "Modelo",
-      "effort": "Esforço",
       "workTime": "Tempo de trabalho",
       "tokens": "Tokens",
       "working": "Em andamento",

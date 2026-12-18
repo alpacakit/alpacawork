@@ -593,8 +593,6 @@
       "ng": "Fallidas {{n}}",
       "noCommit": "commit desconocido",
       "agent": "Agente",
-      "model": "Modelo",
-      "effort": "Esfuerzo",
       "workTime": "Tiempo de trabajo",
       "tokens": "Tokens",
       "working": "En curso",

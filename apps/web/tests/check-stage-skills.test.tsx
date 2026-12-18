@@ -194,7 +194,7 @@ test("a catalog check whose task project is not known yet is not shown as an anc
 const detailValue = (details: HTMLElement, label: string) =>
   within(details).getByText(label).nextElementSibling as HTMLElement;
 
-test("the check stage shows the confirming agent, model, effort, work time and tokens above the skills read and changes them with the verdict", async () => {
+test("the check stage shows the confirming agent as model(effort), work time and tokens above the skills read and changes them with the verdict", async () => {
   read.timeline.mockResolvedValue(timeline({
     R1: runContext("R1"),
     R2: runContext("R2", { agent: "codex", modelId: "gpt-6.2-sol", effort: "medium",
@@ -207,15 +207,13 @@ test("the check stage shows the confirming agent, model, effort, work time and t
   const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
 
-  const labels = ["エージェント", "モデル", "effort", "作業時間", "トークン"];
+  const labels = ["エージェント", "作業時間", "トークン"];
   const skills = within(details).getByText("AI が読んだスキル");
   for (const label of labels)
     expect(within(details).getByText(label).compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const agent = detailValue(details, "エージェント");
   expect(agent.querySelector("[data-agent-mark]")).toBeTruthy();
-  expect(agent.textContent).toBe("claude");
-  expect(detailValue(details, "モデル").textContent).toBe("claude-opus-5-5");
-  expect(detailValue(details, "effort").textContent).toBe("high");
+  expect(agent.textContent).toBe("claude-opus-5-5(high)");
   expect(detailValue(details, "作業時間").textContent).toBe("5分");
   expect(detailValue(details, "トークン").textContent).toBe("1.2M");
 
@@ -227,14 +225,12 @@ test("the check stage shows the confirming agent, model, effort, work time and t
     <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
   </QueryClientProvider>);
   await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
-  await waitFor(() => expect(detailValue(details, "モデル").textContent).toBe("gpt-6.2-sol"));
-  expect(detailValue(details, "エージェント").textContent).toBe("codex");
-  expect(detailValue(details, "effort").textContent).toBe("medium");
+  await waitFor(() => expect(detailValue(details, "エージェント").textContent).toBe("gpt-6.2-sol(medium)"));
   expect(detailValue(details, "作業時間").textContent).toBe("12分");
   expect(detailValue(details, "トークン").textContent).toBe("350k");
 });
 
-test("a running confirming Run shows working time and tokens as working, and unrecorded model, effort and tokens as not recorded", async () => {
+test("a running confirming Run shows working time and tokens as working, and an unrecorded model, effort and tokens as History does", async () => {
   read.timeline.mockResolvedValue(timeline({ R1: runContext("R1", { endedAt: null, tokens: null }) }));
   read.history.mockResolvedValue(history());
   const first = renderStage();
@@ -251,9 +247,7 @@ test("a running confirming Run shows working time and tokens as working, and unr
   const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details2 = within(stage2).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details2).getByText("エージェント")).toBeTruthy());
-  expect(detailValue(details2, "エージェント").textContent).toBe("claude");
-  expect(detailValue(details2, "モデル").textContent).toBe("記録なし");
-  expect(detailValue(details2, "effort").textContent).toBe("記録なし");
+  expect(detailValue(details2, "エージェント").textContent).toBe("claude(不明)");
   expect(detailValue(details2, "作業時間").textContent).toBe("5分");
   expect(detailValue(details2, "トークン").textContent).toBe("記録なし");
 });
@@ -265,7 +259,7 @@ test("a result with no confirming Run shows none of the Run rows", async () => {
   const stage = await waitFor(() => { const found = first.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details).getByText("AI が読んだスキル")).toBeTruthy());
-  for (const label of ["エージェント", "モデル", "effort", "作業時間", "トークン"])
+  for (const label of ["エージェント", "作業時間", "トークン"])
     expect(within(details).queryByText(label)).toBeNull();
   first.unmount();
 
@@ -274,7 +268,7 @@ test("a result with no confirming Run shows none of the Run rows", async () => {
   const stage2 = await waitFor(() => { const found = second.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details2 = within(stage2).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details2).getByText("AI が読んだスキル")).toBeTruthy());
-  for (const label of ["エージェント", "モデル", "effort", "作業時間", "トークン"])
+  for (const label of ["エージェント", "作業時間", "トークン"])
     expect(within(details2).queryByText(label)).toBeNull();
 });
 
@@ -311,7 +305,7 @@ test("the check stage says when the confirming Run's timeline could not be read 
   const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   const details = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
   await waitFor(() => expect(within(details).getByText("経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）")).toBeTruthy());
-  for (const label of ["エージェント", "モデル", "effort", "作業時間", "トークン"])
+  for (const label of ["エージェント", "作業時間", "トークン"])
     expect(within(details).queryByText(label)).toBeNull();
   const retry = within(details).getByRole("button", { name: "再試行" });
   read.timeline.mockResolvedValueOnce(timeline({ R1: runContext("R1") }));

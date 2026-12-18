@@ -3,7 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type ChecklistRunContext, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { AgentMark } from "@/components/ui/agent-mark";
+import { modelLabel, runAgentLabel } from "@/domain/agent-label";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -499,19 +500,9 @@ function CheckRunMeta({ run }: { run: ChecklistRunContext }) {
     ? Math.max(0, Date.parse(run.endedAt) - Date.parse(run.startedAt)) : null;
   const time = working ? t("turns.checklist.working") : ms === null ? t("turns.checklist.notRecorded") : length(ms);
   const tokens = working ? t("turns.checklist.working") : run.tokens === null ? t("turns.checklist.notRecorded") : tokenText(run.tokens);
-  const missing = t("turns.checklist.notRecorded");
   return <>
     <dt>{t("turns.checklist.agent")}</dt>
-    <dd className="min-w-0 text-ink">
-      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
-        <AgentMark name={run.agent} />
-        <span className="min-w-0 wrap-anywhere">{run.agent}</span>
-      </span>
-    </dd>
-    <dt>{t("turns.checklist.model")}</dt>
-    <dd className="min-w-0 text-ink">{run.modelId === null ? missing : <span className="wrap-anywhere">{run.modelId}</span>}</dd>
-    <dt>{t("turns.checklist.effort")}</dt>
-    <dd className="min-w-0 text-ink">{run.effort === null ? missing : <span className="wrap-anywhere">{run.effort}</span>}</dd>
+    <dd className="min-w-0 text-ink"><AgentLabel data-check-run-agent label={modelLabel(runAgentLabel(run))} agent={run.agent} /></dd>
     <dt>{t("turns.checklist.workTime")}</dt>
     <dd className="tabular-nums text-ink">{time}</dd>
     <dt>{t("turns.checklist.tokens")}</dt>

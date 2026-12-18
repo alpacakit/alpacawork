@@ -550,8 +550,6 @@
       "ng": "未通过 {{n}}",
       "noCommit": "提交未知",
       "agent": "智能体",
-      "model": "模型",
-      "effort": "推理强度",
       "workTime": "工作时间",
       "tokens": "令牌",
       "working": "进行中",

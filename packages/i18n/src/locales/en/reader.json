@@ -571,8 +571,6 @@
       "ng": "Failed {{n}}",
       "noCommit": "commit unknown",
       "agent": "Agent",
-      "model": "Model",
-      "effort": "Effort",
       "workTime": "Work time",
       "tokens": "Tokens",
       "working": "Working",
