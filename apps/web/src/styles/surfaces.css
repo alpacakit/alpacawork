@@ -69,6 +69,7 @@ html[data-page-reader-sheet] :is([data-coordinator-card], [data-coordinator-grou
 }
 /* Placement belongs to the surface consuming it. Its changing dimensions are not inherited by the thread,
    report text or editor descendants. Editor room is written directly on the scrolling editor. */
+@property --coordinator-viewport-foot { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --coordinator-input-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --coordinator-left { syntax: "<length>"; inherits: false; initial-value: 12px; }
 @property --coordinator-width { syntax: "<length>"; inherits: false; initial-value: 440px; }
