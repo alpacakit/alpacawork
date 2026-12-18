@@ -353,7 +353,7 @@
     "waitedTip": "Qué espera a esta tarea"
   },
   "overview": {
-    "contextHelp": "Cada solicitud a la IA de esta tarea incluye este contenido tal como está en ese momento. Las solicitudes a las tareas inferiores también lo incluyen, como contenido de su tarea superior.",
+    "contextHelp": "Cada vez que se acepta una solicitud para una IA asignada a esta tarea (responsable o miembro), se envía junto con la solicitud este contenido tal como está en ese momento. Las solicitudes a subtareas también lo incluyen como contexto de la tarea superior. Las «Instrucciones del usuario» de la tarea de primer nivel se envían con las solicitudes a todas sus tareas inferiores.",
     "contextHelpLabel": "Cómo se usa el contexto",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",

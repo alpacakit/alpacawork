@@ -353,7 +353,7 @@
     "waitedTip": "O que aguarda esta tarefa"
   },
   "overview": {
-    "contextHelp": "Cada solicitação à IA desta tarefa leva este conteúdo como estiver naquele momento. As solicitações às tarefas abaixo dela também o levam, como conteúdo da tarefa superior.",
+    "contextHelp": "Sempre que uma solicitação para uma IA desta tarefa (responsável ou membro) é aceita, este conteúdo, tal como está naquele momento, é enviado junto com a solicitação. As solicitações para subtarefas também o incluem como contexto da tarefa pai. As “Instruções do usuário” da tarefa do topo são enviadas com as solicitações para todas as tarefas abaixo dela.",
     "contextHelpLabel": "Como o contexto é usado",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
