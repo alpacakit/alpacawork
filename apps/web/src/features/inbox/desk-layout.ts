@@ -13,11 +13,13 @@ export type DeskLayout = {
   home: Record<Kind, Slot>;
   fixedOrder: FixedKind[];
   split: Record<Column, number | null>;
+  maximized: Slot | null;
 };
 export const defaultLayout = (): DeskLayout => ({
   home: Object.fromEntries(kindNames.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
   fixedOrder: [...fixedKinds],
   split: { center: null, right: null },
+  maximized: null,
 });
 
 export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
@@ -49,8 +51,17 @@ export function shownAt(layout: DeskLayout, task: TaskTabs, at: Slot, entries = 
   return entries.find((tab) => tab.id === task.shown[at]) ?? entries[0];
 }
 
+export function toggleMaximize(layout: DeskLayout, at: Slot): DeskLayout {
+  return { ...layout, maximized: layout.maximized === at ? null : at };
+}
+
+export function restoreMaximize(layout: DeskLayout): DeskLayout {
+  return layout.maximized ? { ...layout, maximized: null } : layout;
+}
+
 export function visibleSlots(layout: DeskLayout, task: TaskTabs, rightVisible: boolean): Slot[] {
   const occupied = slots.filter((at) => tabsAt(layout, task, at).length);
+  if (layout.maximized && occupied.includes(layout.maximized)) return [layout.maximized];
   const center = occupied.filter((at) => columnOf(at) === "center");
   return rightVisible || !center.length ? occupied : center;
 }
@@ -78,9 +89,10 @@ export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
   if (kinds[ref.kind].fixed) return home;
+  const visible = visibleSlots(layout, task, rightVisible);
+  if (layout.maximized && visible.length === 1 && visible[0] === layout.maximized) return layout.maximized;
   const existing = task.open.find((tab) => tab.id === tabId(ref));
   if (existing?.at) return existing.at;
-  const visible = visibleSlots(layout, task, rightVisible);
   const source = from && tabsAt(layout, task, from).length ? from : undefined;
   if (!source) {
     if (!rightVisible && columnOf(home) === "right") return visible[0] ?? "center.top";
@@ -142,7 +154,7 @@ function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?
 
 function changeTask(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, tabs: TaskTabs): DeskChange {
   const next = { ...tasks, [task]: tabs };
-  return { layout: trimSplits(layout, next), tasks: next };
+  return { layout: trimSplits(layout, next, task), tasks: next };
 }
 
 export function restoreSlot(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, at: Slot, leaving?: string): DeskChange {
@@ -184,14 +196,24 @@ export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs)
   return { ...next, open, shown };
 }
 
-export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>): DeskLayout {
+function slotOccupied(layout: DeskLayout, tasks: Record<string, TaskTabs>, at: Slot, task?: string): boolean {
+  if (task !== undefined) return tabsAt(layout, tasks[task] ?? emptyTabs, at).length > 0;
+  return fixedKinds.some((kind) => layout.home[kind] === at)
+    || Object.values(tasks).some((tabs) => tabsAt(layout, tabs, at).length > 0);
+}
+
+export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>, task?: string): DeskLayout {
   const used = new Set<Slot>([
     ...Object.values(layout.home),
-    ...Object.values(tasks).flatMap((task) => task.open.flatMap((tab) => tab.at ? [tab.at] : [])),
+    ...Object.values(tasks).flatMap((tabs) => tabs.open.flatMap((tab) => tab.at ? [tab.at] : [])),
   ]);
   const split = { ...layout.split };
   for (const column of columns) if (!used.has(`${column}.bottom`)) split[column] = null;
-  return columns.every((column) => split[column] === layout.split[column]) ? layout : { ...layout, split };
+  const splitChanged = !columns.every((column) => split[column] === layout.split[column]);
+  const nextSplit = splitChanged ? split : layout.split;
+  const maximized = layout.maximized && slotOccupied(layout, tasks, layout.maximized, task) ? layout.maximized : null;
+  if (!splitChanged && maximized === layout.maximized) return layout;
+  return { ...layout, split: nextSplit, maximized };
 }
 
 type TabBarTarget = { at: Slot; before?: string };
@@ -226,11 +248,13 @@ function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column
     const open = capSlots(moved);
     nextTasks[task] = { open, shown, previous };
   }
-  return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
+  const maximized = layout.maximized && columnOf(layout.maximized) === column ? null : layout.maximized;
+  return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio }, maximized }, tasks: nextTasks };
 }
 
 /** A single visible pane can split even when a saved layout still remembers two rows. */
 export function planSplit(layout: DeskLayout, task: TaskTabs, id: string, { column, split }: SplitTarget) {
+  if (layout.maximized) return;
   const top = topOf(column);
   const bottom = `${column}.bottom` as const;
   const upper = tabsAt(layout, task, top);
@@ -267,7 +291,8 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
   if (!entry || target.before === id) return { layout, tasks };
 
   const fixed = kinds[entry.ref.kind].fixed;
-  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at } };
+  const maximized = layout.maximized && target.at !== layout.maximized ? null : layout.maximized;
+  const nextLayout = { ...layout, home: { ...layout.home, [entry.ref.kind]: target.at }, maximized };
   const nextTasks = { ...tasks, [task]: tabs };
   for (const [key, current] of Object.entries(nextTasks)) {
     if (!fixed && key !== task) continue;
@@ -287,7 +312,7 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
         tab.ref.kind === "history" || tab.ref.kind === "overview" ? [tab.ref.kind] : []);
     }
   }
-  return { layout: trimSplits(nextLayout, nextTasks), tasks: nextTasks };
+  return { layout: trimSplits(nextLayout, nextTasks, task), tasks: nextTasks };
 }
 
 export function resetLayout(tasks: Record<string, TaskTabs>): DeskChange {

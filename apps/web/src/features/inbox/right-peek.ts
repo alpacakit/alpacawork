@@ -92,11 +92,11 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     dismiss();
   }, [dismiss]);
 
-  // A temporary opening belongs to the strip. Pinning, including by widening the stage, ends it.
+  // A temporary opening belongs to the strip. Pinning, widening, or hiding the column ends it.
   useLayoutEffect(() => {
     cancelHover();
     setPresentation(CLOSED);
-  }, [pinned, cancelHover]);
+  }, [pinned, visible, cancelHover]);
 
   const lastRequest = useRef(request);
   useLayoutEffect(() => {

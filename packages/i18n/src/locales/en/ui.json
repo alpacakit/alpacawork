@@ -523,6 +523,8 @@
       "moveCenter": "Move to center",
       "moveRight": "Move to right",
       "resetLayout": "Reset tab layout",
+      "maximize": "Maximize",
+      "restore": "Restore",
       "showingCenter": "Showing in center",
       "showingRight": "Showing on the right",
       "label": "Center tabs",

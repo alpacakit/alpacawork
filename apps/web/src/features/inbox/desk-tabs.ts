@@ -5,7 +5,7 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { currentStepIndex, currentStepKey, navigate } from "@/lib/history";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
-import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreSlot, showingTab, shownAt, switchTask, trimSplits, visibleSlots, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreMaximize, restoreSlot, showingTab, shownAt, switchTask, toggleMaximize, trimSplits, visibleSlots, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
 
@@ -140,6 +140,21 @@ export function keepSplit(column: Column, ratio: number) {
   if (layout.split[column] !== null) deskLayout.set({ ...layout, split: { ...layout.split, [column]: ratio } });
 }
 
+export function toggleDeskMaximize(at: Slot) {
+  const next = toggleMaximize(deskLayout.get(), at);
+  deskLayout.set(next);
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-desk-slot="${at}"] [data-desk-maximize]`)?.focus({ preventScroll: true });
+  });
+}
+
+export function restoreDeskMaximize() {
+  const layout = deskLayout.get();
+  const next = restoreMaximize(layout);
+  if (next !== layout) deskLayout.set(next);
+}
+
 export function resetDeskLayout(id: string) {
   navigate(() => applyArrangement(resetLayout(useDeskTabs.getState().tasks), useViewStore.getState().selected), { bound: true, write: "over" });
   focusDeskTab(id);
@@ -218,13 +233,18 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
       const step = traversing && remembered?.id === ref.id ? remembered : { task, id: ref.id, from, opener: opener.current };
       lastStep.current = step;
       if (key) steps.current.set(key, step);
-      applyLayout({ layout, tasks: allTabs[task] === tabs ? allTabs : { ...allTabs, [task]: tabs } });
+      const nextTasks = allTabs[task] === tabs ? allTabs : { ...allTabs, [task]: tabs };
+      applyLayout({ layout: trimSplits(layout, nextTasks, task), tasks: nextTasks });
       if (!alreadyShown && sameTask) revealHiddenTab(task, ref.id);
     } else {
       lastStep.current = undefined;
       // Jumps to a History row must reveal History at its current placement.
-      if (event || view !== null) tabs = openTab(layout, tabs, { kind: "history" }, { rightVisible, now: ++tick });
-      applyLayout({ layout, tasks: allTabs[task] === tabs ? allTabs : { ...allTabs, [task]: tabs } });
+      if (event || view !== null) {
+        tabs = openTab(layout, tabs, { kind: "history" }, { rightVisible, now: ++tick });
+        if (layout.maximized && layout.maximized !== layout.home.history) layout = restoreMaximize(layout);
+      }
+      const nextTasks = allTabs[task] === tabs ? allTabs : { ...allTabs, [task]: tabs };
+      applyLayout({ layout: trimSplits(layout, nextTasks, task), tasks: nextTasks });
     }
   }, [active, task, pane, view, event, path, rightVisible]);
 

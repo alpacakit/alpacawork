@@ -537,6 +537,8 @@
       "moveCenter": "Mover para o centro",
       "moveRight": "Mover para a direita",
       "resetLayout": "Restaurar a disposição",
+      "maximize": "Maximizar",
+      "restore": "Restaurar",
       "showingCenter": "Visível no centro",
       "showingRight": "Visível à direita",
       "label": "Abas centrais",
