@@ -126,6 +126,12 @@ export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   return place;
 }
 
+/** The panels the two-tab analysis page can show, also used when reconstructing its history. */
+export function readAnalysisPage(url: URLSearchParams): AnalysisPlace | null {
+  const place = readAnalysis(url);
+  return place && { look: place.look, span: place.span, list: place.list, card: place.card };
+}
+
 /** The common drill-down's URL fields (`drill`, `drillTab`, `drillTask`, ...), or null unless the source is valid. */
 function readDrill(url: URLSearchParams): DrillPlace | null {
   const source = oneOf(DRILL_SOURCES, url.get("drill"));

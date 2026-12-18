@@ -19,7 +19,7 @@ import {
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import {
-  analysisSurfaces, analysisValues, belowLayer, readAnalysis, type DrilldownSelection, type Span,
+  analysisSurfaces, analysisValues, belowLayer, readAnalysis, readAnalysisPage, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
 import { indexOf, screenData, tree } from "./fixtures";
 
@@ -520,6 +520,9 @@ test("the check history can open above its check detail and close first", () => 
   expect(readAnalysis(new URLSearchParams(analysisValues(place)))).toEqual(place);
   expect(analysisSurfaces(belowLayer(place, 1))).toEqual(["check:K42"]);
   expect(analysisSurfaces(belowLayer(place, 0))).toEqual([]);
+  expect(analysisSurfaces(readAnalysisPage(url))).toEqual([]);
+  url.set("card", "7d");
+  expect(analysisSurfaces(readAnalysisPage(url))).toEqual(["card"]);
 });
 
 test("drill-down links keep only the source's valid tab and filters", () => {

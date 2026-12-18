@@ -63,9 +63,9 @@ export function AnalysisLayers({ place, project, days, mode, windowHost, windowO
     else if (saved.node) saved.top = saved.node.scrollTop;
     saved.node = node;
   }, []);
-  // Only the list and card have a panel body on the two-tab page.
-  const open = cardOpen || !!place.list;
-  const closeAt = cardOpen ? analysisSurfaces(place).length - 1 : 0;
+  const depth = analysisSurfaces(place).length;
+  const open = depth > 0;
+  const closeAt = depth - 1;
   const closeTopLayer = useCallback(() => closeAnalysisLayer(closeAt), [closeAt]);
   const content = useLazyModule(layersModule);
   const reading = useViewStore(state => storedReaderAddress(state) !== null);

@@ -22,7 +22,7 @@ import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
 import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
-import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
+import { ANALYSIS_KEYS, analysisValues, readAnalysisPage } from "@/features/analysis/place";
 
 const TASK_LIST_KEY = "tasks";
 
@@ -178,7 +178,7 @@ function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | u
 export function readNavigation(url: URL, index: TaskIndex, root: string, projects: Projects, missing: ReadonlySet<string>,
   { turnSequence = isTurnSequenceNavigation(), from }: { turnSequence?: boolean; from?: Navigation } = {}): Navigation {
   // A task the URL names beside the analysis face is the reader over it.
-  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams);
+  const automations = readAutomations(url.searchParams), analysis = readAnalysisPage(url.searchParams);
   const requestedTask = urlValue("task", url);
   const row = requestedTask ? taskAtAddress(requestedTask, index) ?? readerTask(queryClient, root, requestedTask) : undefined;
   const refusal = requestedTask ? readQuery(queryClient, ['task', root, requestedTask])?.state.error : undefined;
