@@ -152,9 +152,14 @@ export function atHeldScrollLimit(area: HTMLElement, top: number): boolean {
   return scrollRangeIn.get(area)?.covers(top) ?? false;
 }
 
+/** Gives an explicit jump enough room to reach its requested position before the glide starts moving. */
+export function reserveReadingScroll(area: HTMLElement, top: number) {
+  scrollRangeIn.get(area)?.keep(top);
+}
+
 export function restoreHeldScrollLimit(area: HTMLElement, top: number) {
   cancelResetReadingScroll(area);
-  scrollRangeIn.get(area)?.keep(top);
+  reserveReadingScroll(area, top);
   area.scrollTop = top;
   const col = columnsIn.get(area);
   if (col) col.top = area.scrollTop;
@@ -543,7 +548,8 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       clearPressArrival(col);
       col.top = scrollTop;
       anchors = []; pressed = null;
-      if (placing.current || explicitMoves > 0) { keepScrollRange(0); return; }
+      if (placing.current) { keepScrollRange(0); return; }
+      if (explicitMoves > 0) return;
       if (scrollTop <= 0) {
         keepScrollRange(0);
         syncHandoffAnchors(0);
@@ -595,7 +601,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         anchors.push(anchorAt(row, top - scrollTop));
         if (++rows === HELD_ROWS) break;
       }
-      // Only shrink or clear an already lent floor during ordinary scrolling; lending happens when holding a layout change.
+      // Ordinary scrolling can only shrink an existing floor; a held row or an explicit jump can lend room.
       if (scrollFloor > 0) keepScrollRange(anchors.length ? Math.min(scrollFloor, scrollTop) : 0);
     };
     const hasClampHeldAnchor = () =>
@@ -724,7 +730,6 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         dropped = null;
         pressed = null;
         clearPressArrival(col);
-        keepScrollRange(0);
         let active = true;
         return () => {
           if (!active) return;

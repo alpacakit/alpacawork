@@ -11,7 +11,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { useTaskHistory, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
+import { useTaskIndexFor } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
@@ -25,7 +25,7 @@ import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
 import { TurnWordsScope, useTaskMarks, useTaskRunStats } from "@/features/reader/turns/task-facts";
-import { EMPTY_CHECKLIST, tries, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
+import { tries, useTaskTurnChecks, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
 import { cn } from "@/lib/utils";
@@ -371,15 +371,8 @@ const EMPTY_WIDGETS: Widget[] = [];
 
 /** Everything the cards are made from, read for the opened task. */
 export function useWidgets({ task, detail, index, lists, deliverables, deliverableEntities }: OpenTaskData) {
-  const root = useWorkspaceInfo((info) => info.root);
   const { id } = task;
-  const history = useTaskHistory(root, id);
-  const pages = history.data?.pages;
-  const turns = useMemo(() => turnBoundaries(pages), [pages]);
-  const lastCheck = pages?.[0]?.checklist;
-  const checkQuery = useChecklistRead(id, lastCheck);
-  const noChecklist = !!history.data && lastCheck === undefined;
-  const checksLoading = !noChecklist && (history.isPending || checkQuery.isPending);
+  const { turns, checklist, checksLoading, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useTaskTurnChecks(id);
   const automationQuery = useTaskAutomationRuns(id);
   const automationRuns = automationQuery.data;
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -389,8 +382,7 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
   );
   const { self } = useTaskMarks(id);
   const hasStats = self !== undefined;
-  const hasTurns = turns.length > 0;
-  const checklist = checkQuery.data?.checklist ?? (noChecklist && task.kind === "task" && hasTurns ? EMPTY_CHECKLIST : undefined);
+  const hasTurns = turns.length > 0 || hasOlderTurns;
 
   const widgets = useMemo(
     () => widgetsOf({ task, detail, index, lists, checklist, deliverables, deliverableEntities, automationRuns, automationNames, hasStats, hasTurns }),
@@ -403,9 +395,9 @@ export function useWidgets({ task, detail, index, lists, deliverables, deliverab
     loading: detailLoading || checksLoading || automationLoading,
     checklist,
     turns,
-    hasOlderTurns: !!history.hasNextPage,
-    loadOlderTurns: history.fetchNextPage,
-    loadingOlderTurns: history.isFetchingNextPage,
+    hasOlderTurns,
+    loadOlderTurns,
+    loadingOlderTurns,
   };
 }
 
@@ -1119,7 +1111,7 @@ function ChecklistWidgetCard({
     <WidgetSection card={card} label={label} count={card.count} folds={phone}
       action={<CheckCatalogButton taskId={taskId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
-      {checklist && turns.length > 0 ? (
+      {checklist && (turns.length > 0 || hasOlderTurns) ? (
         <TurnCheckIndexList
           taskId={taskId}
           checklist={checklist}
@@ -1129,7 +1121,7 @@ function ChecklistWidgetCard({
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}
           onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
-          onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey)}
+          onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey, true)}
           focusedTurn={turnMode === "index" ? focusedTurn : null}
         />
       ) : flatList}

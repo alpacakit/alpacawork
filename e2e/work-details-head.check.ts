@@ -1,7 +1,8 @@
 /**
- * The work details under a result: folded, its head says how the members' reports were taken beside how long the turn
- * took. At any width these stay readable, on one line where they fit and on two where they do not, never drawn over one
- * another. Opened, each member says its own, and the head is its title and the columns' names on one line.
+ * The work details under a result: folded and opened, its head keeps the title, member report tallies, and turn figures
+ * in place without shifting height or position. At any width these stay readable, on one line where they fit and cleanly
+ * left-aligned on two where they do not, never drawn over one another. Opened, the column labels sit inside the expanded
+ * body aligned over each seat's duration and token figures.
  */
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
@@ -75,14 +76,46 @@ test('work details keeps its summary and column labels readable at phone and PC 
   }
   for (const width of [320, 412, 1440]) {
     await page.setViewportSize({ width, height: 900 });
+    if (width >= 1024) await expect(page.getByRole('complementary', { name: 'Overview' })).toBeVisible();
+    await expect(head).toHaveCount(1);
+    await head.scrollIntoViewIfNeeded();
+    if ((await head.getAttribute('aria-expanded')) === 'true') {
+      await head.click();
+      await expect(head).toHaveAttribute('aria-expanded', 'false');
+    }
+    const beforeHead = (await head.boundingBox())!;
+    const beforeTitle = (await head.locator('.history-footer-title').boundingBox())!;
+    const beforeFigures = (await head.locator('[data-turn-figures]').boundingBox())!;
+    if (beforeFigures.y > beforeTitle.y + beforeTitle.height - 2) {
+      expect(Math.abs(beforeFigures.x - beforeTitle.x), `wrapped figures left edge at ${width}px`).toBeLessThan(2);
+    }
     await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'true');
-    const title = (await head.locator('.history-footer-title').boundingBox())!;
-    for (const label of ['Worked', 'Tokens']) {
-      const column = (await head.getByText(label, { exact: true }).boundingBox())!;
-      expect(Math.abs(title.y + title.height / 2 - column.y - column.height / 2), `${label} at ${width}px`).toBeLessThan(2);
-      expect(column.x, `${label} at ${width}px`).toBeGreaterThanOrEqual(title.x + title.width);
-    }
+    const afterHead = (await head.boundingBox())!;
+    const afterTitle = (await head.locator('.history-footer-title').boundingBox())!;
+    expect(Math.abs(afterHead.height - beforeHead.height), `head height at ${width}px`).toBeLessThan(1);
+    expect(Math.abs(afterTitle.y - beforeTitle.y), `title y at ${width}px`).toBeLessThan(1);
+    await expect(head.locator('[data-turn-tally]')).toBeVisible();
+    await expect(head.locator('[data-turn-tokens]')).toBeVisible();
+
+    const columns = page.locator('[data-turn-seat-columns]').first();
+    await expect(columns).toBeVisible();
+    const firstSeat = page.locator('[data-turn-seat]').first();
+    const [colTime, colTokens] = [
+      (await columns.getByText('Worked', { exact: true }).boundingBox())!,
+      (await columns.getByText('Tokens', { exact: true }).boundingBox())!,
+    ];
+    const seatCols = await firstSeat.evaluate(row => {
+      const cells = [...row.querySelectorAll('.tabular-nums > span')].slice(-2);
+      return cells.map(c => {
+        const r = c.getBoundingClientRect();
+        return { x: r.x, width: r.width };
+      });
+    });
+    expect(Math.abs(colTime.y - colTokens.y), `column row at ${width}px`).toBeLessThan(2);
+    expect(Math.abs((colTime.x + colTime.width) - (seatCols[0]!.x + seatCols[0]!.width)), `Worked right edge at ${width}px`).toBeLessThan(2);
+    expect(Math.abs((colTokens.x + colTokens.width) - (seatCols[1]!.x + seatCols[1]!.width)), `Tokens right edge at ${width}px`).toBeLessThan(2);
+
     await head.click();
     await expect(head).toHaveAttribute('aria-expanded', 'false');
   }

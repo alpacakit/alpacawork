@@ -1,19 +1,21 @@
-import { memo, useMemo, useRef, type ReactNode } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
-import { useChecklistRead } from "@/features/reader/turns/turn-checks";
+import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
+import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
-import { showInboxHistory } from "./state";
+import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
 import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
@@ -146,6 +148,10 @@ export function useTabPresentation(
       case "stats":
         name = t("inbox.page.stats");
         icon = "activity";
+        break;
+      case "turns":
+        name = t("reader:turns.navigation.heading");
+        icon = "checks";
         break;
       case "context":
         name = t("inbox.page.context");
@@ -321,9 +327,39 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     return <CheckCatalog task={{ id: task, projectId: project }} owner={tabOwner(task, activeTab)} view={activeTab} />;
   }
 
+  if (activeTab.kind === "turns") {
+    return <OpenTaskTurnsBody key={task} taskId={task} focusedTurn={activeTab.turnKey} />;
+  }
+
   const owner = tabOwner(task, activeTab);
   return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
 });
+
+function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
+  const { t } = useTranslation("reader");
+  const { turns, checklist, hasOlderTurns, checksLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId);
+  const list = useRef<HTMLDivElement>(null);
+  const hasFocusedRow = !!checklist && turns.some(turn => turn.key === focusedTurn);
+  useLayoutEffect(() => {
+    if (hasFocusedRow) list.current?.querySelector("[data-turn-focused]")?.scrollIntoView?.({ block: "nearest" });
+  }, [hasFocusedRow, focusedTurn]);
+
+  const hasTurns = !!checklist && (turns.length > 0 || hasOlderTurns);
+  return (
+    <div data-widget-page="turns" className="min-h-0 flex-1 overflow-auto px-2 py-1 [scrollbar-gutter:stable]">
+      <div ref={list} data-reading-column="" className={COLUMN.body}>
+        {hasTurns ? <TurnWordsScope>
+          <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
+            focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
+            loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
+            onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
+        </TurnWordsScope> : checksLoading ? <RegionSkeleton shape="checklist" />
+          : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
+        {failure && <ReadFailure error={failure} retry={retry} />}
+      </div>
+    </div>
+  );
+}
 
 /** The Files tab's sheet and the file the URL opens over it, laid out as the reader draws the same pane. */
 function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; project: string; savedPath?: string; inPanel: boolean }) {

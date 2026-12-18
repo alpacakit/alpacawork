@@ -4,6 +4,7 @@ import { fileKind, isAbsolutePath, type CheckListScope } from "@alpacawork/contr
  * What the viewer reads, as the URL's `view` names it:
  * - `<Task ID>/<path>`: a file of that Task's folder (relative) or code location (absolute).
  * - `checklist:<Task ID>[/<C#>[@<seq>]]`: a checklist item (optionally focused on one verdict sequence).
+ * - `turns:<Task ID>[?turn=<key>]`: the turn list, optionally focused on a turn.
  * - `check-catalog:<Task ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to a Task.
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
  * - `automation:<A#>[/<runNumber>]`: one automation run, or an automation's overview when no run is named.
@@ -28,7 +29,8 @@ export type AutomationViewerTarget = {
 };
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
-export type ViewerTarget = CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | AutomationViewerTarget;
+export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
+export type ViewerTarget = CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
 
 export function viewerTarget(value: string): ViewerTarget | null {
   const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?$/.exec(value);
@@ -67,6 +69,11 @@ export function viewerTarget(value: string): ViewerTarget | null {
     return { kind: "check-catalog", task: catalog[1]!, check: catalog[2], path: params.get("path") || undefined,
       scope: scope === "global" || scope === "project" ? scope : undefined };
   }
+  const turns = /^turns:(T\d+)(?:\?(\S+))?$/.exec(value);
+  if (turns) {
+    const turnKey = new URLSearchParams(turns[2]).get("turn");
+    return { kind: "turns", task: turns[1]!, ...(turnKey && { turnKey }) };
+  }
   const at = /^(T\d+)\/(.+)$/.exec(value);
   if (!at || at[2]!.includes("\0")) return null;
   const path = at[2]!, where = isAbsolutePath(path) ? "code" : "task";
@@ -83,6 +90,11 @@ export function automationRunAddress(automationId: string, runNumber?: number): 
 export function checklistAddress(task: string, item?: string, seq?: number): string {
   if (!item) return `checklist:${task}`;
   return seq ? `checklist:${task}/${item}@${seq}` : `checklist:${task}/${item}`;
+}
+
+export function turnsAddress(task: string, turnKey?: string): string {
+  const base = `turns:${task}`;
+  return turnKey ? `${base}?${new URLSearchParams({ turn: turnKey })}` : base;
 }
 
 export function checkCatalogAddress(task: string, { check, path, scope }: CheckCatalogView = {}): string {

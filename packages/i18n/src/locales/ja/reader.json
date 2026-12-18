@@ -505,6 +505,11 @@
     "continueHint": "{{id}} を入力欄に追加します。指示を送信すると、このタスクの続きから実行します"
   },
   "turns": {
+    "navigation": {
+      "heading": "ターン一覧",
+      "openHint": "ターン一覧を開く",
+      "empty": "ターンはまだありません。"
+    },
     "tag": "ターン {{n}}",
     "after": {
       "asked": "修正依頼",
@@ -635,7 +640,7 @@
         "workingLabel": "ターン {{n}} のチェック",
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
-        "goToHistory": "履歴へ",
+        "noReport": "報告なし",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"

@@ -3,8 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import type { TurnHead } from "@alpacawork/contract";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
+import { answerLine } from "@/domain/history-rows";
+import { recordHeading } from "@/domain/report-labels";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 type Event = Item["events"][number];
@@ -33,6 +35,31 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
   const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
   useKeptUp(read, read.data?.of, last, ready);
   return read;
+}
+
+/** Overview and the Turns tab read the same history pages and checklist revision. */
+export function useTaskTurnChecks(taskId: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const history = useTaskHistory(root, taskId);
+  const pages = history.data?.pages;
+  const turns = useMemo(() => turnBoundaries(pages), [pages]);
+  const last = pages?.[0]?.checklist;
+  const checks = useChecklistRead(taskId, last);
+  const hasOlderTurns = !!history.hasNextPage;
+  const checklist = last === undefined
+    ? turns.length || hasOlderTurns ? EMPTY_CHECKLIST : undefined
+    : checks.data?.checklist;
+  const failed = history.error ? history : last !== undefined && checks.error ? checks : null;
+  return {
+    turns,
+    checklist,
+    checksLoading: history.isPending || (last !== undefined && checks.isPending),
+    failure: failed?.error,
+    retry: history.error && history.isFetchNextPageError ? history.fetchNextPage : failed?.refetch,
+    hasOlderTurns,
+    loadOlderTurns: history.fetchNextPage,
+    loadingOlderTurns: history.isFetchingNextPage,
+  };
 }
 
 /** The time a check is drawn as of: the record a request ended with (`at`), or now without it. */
@@ -259,6 +286,7 @@ export type TurnBoundary = {
   to: string | null;
   live: boolean;
   number: number;
+  title: string;
 };
 
 /**
@@ -275,23 +303,56 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
   return heads;
 }
 
+type TitleRecord = TaskHistoryDTO["events"][number];
+
+function turnTitleRecords(pages: readonly TaskHistoryDTO[] | undefined) {
+  const byTurn = new Map<string, { waiting?: TitleRecord; result?: TitleRecord; ask?: TitleRecord }>();
+  // History pages and their events run newest first. Take the latest wait or result and the earliest ask.
+  for (const page of pages ?? []) for (const event of page.events) {
+    const turn = event.turn;
+    if (!turn || event.fromChild) continue;
+    const waiting = event.open && (event.kind === "review" || event.kind === "question");
+    const result = turn.part === "result";
+    const ask = turn.part === "ask" && (event.kind === "dialogue" || event.kind === "request" || event.kind === "answer");
+    if (!waiting && !result && !ask) continue;
+    const records = byTurn.get(turn.key) ?? {};
+    if (waiting) records.waiting ??= event;
+    if (result) records.result ??= event;
+    if (ask) records.ask = event;
+    byTurn.set(turn.key, records);
+  }
+  return byTurn;
+}
+
 /**
  * The loaded History's turn boundaries, newest first, preserving each turn's server-provided end (`head.to`)
  * and canonical 1-based number (`head.number`) regardless of `live` or unloaded older pages.
  */
 export function turnBoundaries(pages: readonly TaskHistoryDTO[] | undefined): TurnBoundary[] {
   const heads = collectTurnHeads(pages);
-  const live = pages?.[0]?.live;
+  const liveKey = pages?.[0]?.live?.key;
+  const records = turnTitleRecords(pages);
+  const heading = (event: TitleRecord | undefined) => {
+    if (!event) return "";
+    const text = event.kind === "answer"
+      ? answerLine(event.quote || event.answerText || event.summary) || event.title
+      : event.title;
+    return recordHeading({ note: event.note, text, taskId: event.taskId });
+  };
   const ordered = [...heads.entries()]
     .map(([key, head]) => ({ key, head }))
     .sort((a, b) => b.head.number - a.head.number || Date.parse(b.head.from) - Date.parse(a.head.from) || a.key.localeCompare(b.key));
-  return ordered.map(({ key, head }) => ({
-    key,
-    from: head.from,
-    to: head.to,
-    live: head.live || live?.key === key,
-    number: head.number,
-  }));
+  return ordered.map(({ key, head }) => {
+    const source = records.get(key);
+    return {
+      key,
+      from: head.from,
+      to: head.to,
+      live: head.live || key === liveKey,
+      number: head.number,
+      title: heading(source?.waiting) || heading(source?.result) || heading(source?.ask),
+    };
+  });
 }
 
 export type IndexedTurn = TurnBoundary & { checks: TurnChecks };

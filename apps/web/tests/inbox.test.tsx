@@ -38,7 +38,7 @@ import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
-import { dto, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
   useDeskPlacement(placement === "pinned");
@@ -481,7 +481,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
   const view = render(<TestWorkspace data={data}><TestInboxDesk placement="pinned" /></TestWorkspace>);
   try {
     const page: TaskHistoryDTO = {
-      events: [], nextBefore: null, live: null,
+      events: historyFixture([{ id: "report", kind: "report", title: "The notes are ready", turn: { key: "first", part: "result" } }]),
+      nextBefore: null, live: null,
       turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
     };
     act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
@@ -493,6 +494,8 @@ test("Overview offers a jump to History while the URL still names a file on the 
     expect(useViewStore.getState().view).toBe("T1/notes.md");
     const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
     expect(jump).not.toBeNull();
+    expect(jump?.textContent).toContain("The notes are ready");
+    expect(jump?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
     fireEvent.click(jump!);
     expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
 

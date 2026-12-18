@@ -11,6 +11,8 @@ import { lightRow } from "../scroll-report";
 import { VerdictSquare } from "../VerdictSquare";
 import { CHECK_MARK, CHECK_TONE, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
+import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
+import { TurnTag } from "./TurnTag";
 import {
   ChecklistOf,
   buildTurnCheckIndex,
@@ -37,42 +39,41 @@ const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
 };
 const countsOf = (checks: TurnChecks): Counts => ({ ok: checks.ok.length, ng: checks.ng.length, unchecked: checks.unchecked.length });
 
-function originSummaryParts(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]): string[] {
+function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
   const parts: string[] = [];
   if (checks.targetCount > 0) {
     const allOk = checks.target.every(entry => entry.status === "ok");
     parts.push(t(allOk ? "turns.checklist.turnView.resolved" : "turns.checklist.turnView.toResolve", { n: checks.targetCount }));
   }
   if (checks.addedCount > 0) parts.push(t("turns.checklist.turnView.newCount", { n: checks.addedCount }));
-  return parts;
+  return parts.join(" · ");
 }
 
-const originSummary = (checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) => originSummaryParts(checks, t).join(" · ");
-
-function TurnCounts({ counts, compactOnNarrow = false }: { counts: Counts; compactOnNarrow?: boolean }) {
+type CompactCounts = "viewport" | "list";
+function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCounts }) {
   const { t } = useTurnWords();
-  const value = (label: string, count: number) => compactOnNarrow ? (
+  const value = (label: string, count: number) => compact ? (
     <>
-      <span className="narrow:sr-only">{label}</span>
-      <span aria-hidden="true" className="hidden narrow:inline">{count}</span>
+      <span className={compact === "list" ? "@max-[340px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
+      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[340px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
     </>
   ) : <span>{label}</span>;
   return (
-    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
+    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
       {counts.ok > 0 && (
-        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-done">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-done">
           <TextMark><VerdictSquare kind="ok" size="sm" /></TextMark>
           {value(t("turns.checklist.turn.ok", { n: counts.ok }), counts.ok)}
         </span>
       )}
       {counts.ng > 0 && (
-        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-(--sent-back)">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back)">
           <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
         </span>
       )}
       {counts.unchecked > 0 && (
-        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-soft">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-soft">
           <TextMark><Icon name="todo" className="size-3" /></TextMark>
           {value(t("turns.checklist.unchecked", { n: counts.unchecked }), counts.unchecked)}
         </span>
@@ -81,19 +82,44 @@ function TurnCounts({ counts, compactOnNarrow = false }: { counts: Counts; compa
   );
 }
 
-function TurnProgress({ counts, thin = false, inline = false }: { counts: Counts; thin?: boolean; inline?: boolean }) {
+function TurnProgress({ counts }: { counts: Counts }) {
   const total = counts.ok + counts.ng + counts.unchecked;
   const width = (n: number) => `${(n / total) * 100}%`;
   return (
     <span
       data-turn-check-progress
       aria-hidden="true"
-      className={`flex overflow-hidden rounded-full bg-line ${inline ? "h-1 w-14 flex-none" : `w-full ${thin ? "h-[3px]" : "h-1"}`}`}
+      className="flex h-1 w-14 flex-none overflow-hidden rounded-full bg-line"
     >
       {total > 0 && counts.ok > 0 && <span className="bg-done transition-[width] duration-(--motion-base)" style={{ width: width(counts.ok) }} />}
       {total > 0 && counts.ng > 0 && <span className="bg-(--sent-back) transition-[width] duration-(--motion-base)" style={{ width: width(counts.ng) }} />}
       {total > 0 && counts.unchecked > 0 && <span className="bg-todo opacity-35 transition-[width] duration-(--motion-base)" style={{ width: width(counts.unchecked) }} />}
     </span>
+  );
+}
+
+function TurnCheckBand({ counts, origin, heading, end, compact, showCounts = true }: {
+  counts: Counts;
+  origin?: string;
+  heading?: ReactNode;
+  end?: ReactNode;
+  compact?: CompactCounts;
+  showCounts?: boolean;
+}) {
+  const { t } = useTurnWords();
+  const empty = counts.ok + counts.ng + counts.unchecked === 0;
+  return (
+    <TurnHeaderLine end={!empty ? <><TurnProgress counts={counts} />{end}</> : end}>
+      {heading}
+      {empty ? (
+        <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
+      ) : (
+        <>
+          {showCounts && <TurnCounts counts={counts} compact={compact} />}
+          {origin && <span className="min-w-0 text-xs break-words text-soft tabular-nums">{origin}</span>}
+        </>
+      )}
+    </TurnHeaderLine>
   );
 }
 
@@ -319,34 +345,19 @@ function TurnHeader({
   dataToggle: string;
   turnKey: string | null;
 }) {
-  const { t } = useTurnWords();
-  const empty = counts.ok + counts.ng + counts.unchecked === 0;
   const heading = quietTitle
     ? <span data-done={done || undefined} className="history-footer-title">{title}</span>
     : <span className={`text-xs font-semibold text-ink ${footerRow ? "" : "min-w-0 break-words text-balance"}`}>{title}</span>;
-  const content = (
-    <span className="flex w-full min-w-0 items-center gap-2">
-      <span className={`flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0.5 ${footerRow ? "items-center" : "items-baseline"}`}>
-        {heading}
-        {empty ? (
-          <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
-        ) : (
-          <>
-            {showCounts && <TurnCounts counts={counts} compactOnNarrow={!footerRow} />}
-            {origin && <span className={`text-xs text-soft tabular-nums ${footerRow ? "" : "min-w-0 break-words"}`}>{origin}</span>}
-          </>
-        )}
-      </span>
-      {!empty && (
-        <span className="ml-auto flex flex-none items-center gap-2">
-          <TurnProgress counts={counts} inline />
-          {footerRow
-            ? <span className="flex w-3.5 justify-end"><DisclosureChevron open={open} /></span>
-            : <CardEnd open={open} />}
-        </span>
-      )}
-    </span>
-  );
+  const content = <TurnCheckBand
+    counts={counts}
+    origin={origin}
+    heading={heading}
+    end={onToggle && (footerRow
+      ? <span className={TURN_HEADER_END}><DisclosureChevron open={open} /></span>
+      : <CardEnd open={open} />)}
+    compact={footerRow ? undefined : "viewport"}
+    showCounts={showCounts}
+  />;
   const baseClass = footerRow ? "history-footer-head" : `${CARD_DISCLOSURE_ROW} py-2`;
   if (!onToggle) {
     return (
@@ -684,7 +695,7 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
         <span>{t("turns.checklist.turnView.earlier", { n: items.length })}</span>
         <DisclosureChevron open={open} />
       </button>
-      <DisclosureBody open={open}>
+      <DisclosureBody open={open} className="mr-0 pr-0">
         <ul className="m-0 flex list-none flex-col p-0">
           {items.map(item => (
             <CheckItemRow
@@ -702,67 +713,42 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
   );
 }
 
-const TURN_SUMMARY_ROW_BASE = "flex w-full min-w-0 flex-col justify-center gap-1 rounded-md border border-transparent px-2 py-1.5 text-left";
+const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1 rounded-md border border-transparent px-2.5 py-2 text-left";
 
-/** Shared layout for overview turn summary rows (index jump row and accordion row, interactive or static). */
-function TurnSummaryRow({
-  row,
-  onClick,
-  trailingHead,
-  trailingMeta,
-  focused,
-  ariaExpanded,
-  dataIndexRow,
-  dataAccordionToggle,
-  dataAccordionStatic,
-  title,
-}: {
+function TurnSummaryRow({ row, onClick, focused, open }: {
   row: IndexedTurn;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-  trailingHead?: ReactNode;
-  trailingMeta?: ReactNode;
   focused?: boolean;
-  ariaExpanded?: boolean;
-  dataIndexRow?: string;
-  dataAccordionToggle?: string;
-  dataAccordionStatic?: string;
-  title?: string;
+  open?: boolean;
 }) {
   const { t, clock } = useTurnWords();
-  const empty = row.checks.total === 0;
-  const counts = countsOf(row.checks);
-  const label = turnHeading(row.number, row.checks.total, t);
-  const timeOrState = row.live ? t("turns.checklist.turnView.currentTurn") : clock(row.from);
-  const metaParts = [timeOrState, ...(empty ? [] : originSummaryParts(row.checks, t))].filter(Boolean);
+  const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
+  const end = onClick && (
+    <span className={TURN_HEADER_END}>
+      {open === undefined ? <Icon name="right" className="size-3 text-muted" /> : <DisclosureChevron open={open} />}
+    </span>
+  );
   const content = (
     <>
       <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <strong className="flex-none font-semibold text-ink">{label}</strong>
-        <span className="ms-auto flex max-w-full min-w-0 items-center gap-1.5">
-          {empty
-            ? <span data-turn-check-empty className="text-xs font-normal text-soft">{t("turns.checklist.turnView.noneInTurn")}</span>
-            : <TurnCounts counts={counts} />}
-          {trailingHead}
-        </span>
+        <TurnTag n={row.number} />
+        {row.live && (
+          <span className="inline-flex items-center gap-1 font-medium text-working">
+            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
+            {t("turns.checklist.turnView.currentTurn")}
+          </span>
+        )}
+        <time dateTime={row.from} className="ms-auto whitespace-nowrap text-soft tabular-nums">{clock(row.from)}</time>
       </span>
-      <TurnProgress counts={counts} thin />
-      {(metaParts.length > 0 || trailingMeta) && (
-        <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-soft tabular-nums">
-          {metaParts.map((part, index) => (
-            <span key={index} className="whitespace-nowrap">{part}</span>
-          ))}
-          {trailingMeta}
-        </span>
+      {title && (
+        <span className={`line-clamp-2 w-full break-words text-sm ${row.title ? "font-medium text-ink" : "text-soft"}`}>{title}</span>
       )}
+      <TurnCheckBand counts={countsOf(row.checks)} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );
   if (!onClick) {
     return (
-      <div
-        data-turn-index-row={dataIndexRow}
-        data-turn-accordion-static={dataAccordionStatic}
-        className={TURN_SUMMARY_ROW_BASE}
-      >
+      <div data-turn-accordion-static={row.key} className={TURN_SUMMARY_ROW}>
         {content}
       </div>
     );
@@ -770,72 +756,35 @@ function TurnSummaryRow({
   return (
     <button
       type="button"
-      data-turn-index-row={dataIndexRow}
-      data-turn-accordion-toggle={dataAccordionToggle}
+      data-turn-index-row={open === undefined ? row.key : undefined}
+      data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
       data-turn-focused={focused || undefined}
-      aria-expanded={ariaExpanded}
-      title={title}
+      aria-current={focused ? "location" : undefined}
+      aria-expanded={open}
       onClick={onClick}
-      className={`${TURN_SUMMARY_ROW_BASE} hover:bg-(--card-hover) data-[turn-focused]:border-line data-[turn-focused]:bg-well focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
+      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:border-lit-line data-[turn-focused]:bg-row-picked data-[turn-focused]:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
     >
       {content}
     </button>
   );
 }
 
-function AccordionTurnRow({
-  row,
-  open,
-  onToggle,
-  onSelectItem,
-}: {
+function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onSelectItem: OpenCheck;
 }) {
-  const empty = row.checks.total === 0;
+  if (row.checks.total === 0) return <TurnSummaryRow row={row} />;
   return (
-    <div data-turn-index-row={row.key} className="rounded-md">
-      <TurnSummaryRow
-        row={row}
-        onClick={empty ? undefined : onToggle}
-        ariaExpanded={empty ? undefined : open}
-        dataAccordionToggle={empty ? undefined : row.key}
-        dataAccordionStatic={empty ? row.key : undefined}
-        trailingHead={empty ? undefined : <DisclosureChevron open={open} />}
-      />
-      {!empty && (
-        <DisclosureBody open={open}>
-          <div className="px-1.5 pb-1">
-            <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
-          </div>
-        </DisclosureBody>
-      )}
-    </div>
-  );
-}
-
-function IndexTurnRow({
-  row,
-  focused,
-  onJump,
-}: {
-  row: IndexedTurn;
-  focused: boolean;
-  onJump: (turnKey: string) => void;
-}) {
-  const { t } = useTurnWords();
-  const label = turnHeading(row.number, row.checks.total, t);
-  return (
-    <TurnSummaryRow
-      row={row}
-      focused={focused}
-      dataIndexRow={row.key}
-      title={label}
-      onClick={() => onJump(row.key)}
-      trailingMeta={<span className="ms-auto flex-none whitespace-nowrap text-micro text-ink">{t("turns.checklist.turnView.goToHistory")} ›</span>}
-    />
+    <>
+      <TurnSummaryRow row={row} onClick={onToggle} open={open} />
+      <DisclosureBody open={open} className="mr-0 pr-0">
+        <div className="px-1.5 pb-1">
+          <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
+        </div>
+      </DisclosureBody>
+    </>
   );
 }
 
@@ -884,9 +833,6 @@ export function TurnCheckIndexList({
   } else if (!openState.ready && visible.length > 0) {
     setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: true });
   }
-  const jump = useCallback((key: string) => {
-    onJumpTurn?.(key);
-  }, [onJumpTurn]);
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
@@ -899,19 +845,22 @@ export function TurnCheckIndexList({
   };
   return (
     <div data-turn-check-index={mode} data-turn-check-task={taskId}>
-      <div className="flex flex-col gap-0.5">
-        {visible.map(row => mode === "index" ? (
-          <IndexTurnRow key={row.key} row={row} focused={focusedTurn === row.key} onJump={jump} />
-        ) : (
-          <AccordionTurnRow
-            key={row.key}
-            row={row}
-            open={openState.keys.has(row.key)}
-            onToggle={event => toggleTurn(row.key, event)}
-            onSelectItem={onSelectItem}
-          />
+      <ul className="@container/turns m-0 list-none divide-y divide-rule p-0">
+        {visible.map(row => (
+          <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-0.5">
+            {mode === "index" ? (
+              <TurnSummaryRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
+            ) : (
+              <AccordionTurnRow
+                row={row}
+                open={openState.keys.has(row.key)}
+                onToggle={event => toggleTurn(row.key, event)}
+                onSelectItem={onSelectItem}
+              />
+            )}
+          </li>
         ))}
-      </div>
+      </ul>
       {hasOlderTurns && onLoadOlder && (
         <button
           type="button"

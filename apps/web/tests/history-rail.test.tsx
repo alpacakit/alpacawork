@@ -2,12 +2,22 @@ import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { useInboxStore } from "../src/features/inbox/state";
+import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
+import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { deskLayout } from "@/features/inbox/desk-preferences";
+import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
+import { usePhoneTabs } from "@/features/inbox/phone-tabs";
+import { Reader } from "@/features/reader/Reader";
+import { useUrlBootstrap } from "@/state/bootstrap";
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
-import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
+import * as scroll from "../src/features/reader/scroll-report";
+import { decideItem,dto,historyFixture,narrowScreen,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
 import { stylesheet } from "./stylesheet";
 
 beforeAll(() => startI18n());
@@ -19,12 +29,24 @@ async function inEnglish() {
   onTestFinished(async () => { await i18n.changeLanguage(was); });
 }
 
+function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
+  useUrlBootstrap();
+  useDeskPlacement(pinned);
+  return <InboxDesk placement={pinned ? "pinned" : "strip"} {...useDeskShape("T1")} />;
+}
+
+function TaskHistoryPhone() {
+  useUrlBootstrap();
+  const inline = usePhoneReaderInline();
+  return <><Reader mode="sheet" chrome="full" inline={inline} /><ReopenPhoneTabs /></>;
+}
+
 /**
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -56,7 +78,24 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
-  render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
+  if (surface) {
+    const layout = deskLayout.get();
+    const screen = narrowScreen(surface === "phone");
+    const url = new URL("/?task=T1&agent=1", location.href);
+    if (turnsUrl) url.searchParams.set("view", turnsUrl);
+    history.replaceState(null, "", url);
+    onTestFinished(() => {
+      screen.restore();
+      history.replaceState(null, "", "/");
+      deskLayout.set(layout);
+      useDeskTabs.setState(useDeskTabs.getInitialState());
+      usePhoneTabs.setState(usePhoneTabs.getInitialState());
+    });
+  }
+  render(<TestWorkspace data={data}><TooltipProvider>
+    {surface === "phone" ? <TaskHistoryPhone /> : surface ? <TaskHistoryDesk pinned={surface === "desk"} />
+      : <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />}
+  </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   await waitFor(() => expect(row("D0")).not.toBeNull());
   const reply = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"]`)!;
@@ -86,10 +125,13 @@ test("no line stands between turns; how long a turn took and its tokens stand un
   expect(work.getAttribute("aria-expanded")).toBe("false");
   // Folded, its title and its chevron share one line at any width: nothing makes the title take a line of its own.
   expect(work.innerHTML).not.toContain("narrow:basis-full");
-  // Opened, the header switches to the column labels and drops the folded compact figures so they are not repeated.
+  // The figures stay with the work summary; the column labels belong to the opened list.
+  const summary = work.textContent;
   fireEvent.click(work);
   await waitFor(() => expect(work.getAttribute("aria-expanded")).toBe("true"));
-  expect(work.querySelector("[data-turn-figures]")).toBeNull();
+  expect(work.textContent).toBe(summary);
+  expect(work.querySelector("[data-turn-figures]")).not.toBeNull();
+  expect(work.closest("[data-turn-work]")?.querySelector("[data-turn-seat-columns]")?.textContent).toContain("Worked");
   expect(work.closest("[data-turn-work]")?.querySelector(".bg-work-frame")).toBeNull();
   // What was passed on has no row of its own: the reply tells it.
   expect(row("R1")).toBeNull();
@@ -437,6 +479,7 @@ test("the checklist drawer lists turns and opens a check's results inline from a
   expect(feedList.className).toContain("hidden");
   const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
   expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
+  expect(turnToggle.textContent).toContain("Empty searches show nothing");
   const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
   fireEvent.click(checkRow);
   const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
@@ -465,7 +508,7 @@ test("checks added after a waiting question or report still appear in that turn'
     });
     expect(qBand.querySelector("[data-turn-check-empty]")).toBeNull();
     expect(qBand.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
-    expect(row.querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+    expect(row.querySelector("button[data-history-turn-trigger] [data-turn-tag]")?.textContent).toBe("Turn 2");
     expect(asked.row("E0").querySelector("[data-turn-check-footer] [data-turn-check-empty]")).not.toBeNull();
     cleanup();
   }
@@ -478,7 +521,7 @@ test("checks added after a waiting question or report still appear in that turn'
   });
   expect(footer.querySelector("[data-turn-check-empty]")).toBeNull();
   expect(footer.querySelector("[data-turn-check-toggle]")?.textContent).toContain("1 check");
-  expect(reported.row("E1").querySelector("button[aria-expanded] [data-turn-tag]")?.textContent).toBe("Turn 2");
+  expect(reported.row("E1").querySelector("button[data-history-turn-trigger] [data-turn-tag]")?.textContent).toBe("Turn 2");
 });
 
 test("jumping to a zero-check awaiting-review turn re-opens a report the user collapsed", async () => {
@@ -494,10 +537,132 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1"); });
+  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1", true); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
+});
+
+test("History turn badges show the shared list hint on hover and keyboard focus", async () => {
+  const { row } = await twoTurns();
+  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+  const tooltip = () => document.querySelector("[data-inbox-tooltip]");
+  const hint = "Open turn list";
+  expect(trigger.getAttribute("title")).toBe(hint);
+
+  fireEvent.pointerOver(trigger, { pointerType: "mouse" });
+  expect(trigger.getAttribute("title")).toBe("");
+  await waitFor(() => expect(tooltip()?.textContent).toBe(hint));
+  expect(trigger.getAttribute("aria-describedby")).toBe(tooltip()?.id);
+  fireEvent.wheel(trigger);
+  expect(tooltip()).toBeNull();
+  fireEvent.pointerOver(document.body, { pointerType: "mouse" });
+  expect(trigger.getAttribute("title")).toBe(hint);
+
+  const root = document.documentElement;
+  const input = root.getAttribute("data-input");
+  onTestFinished(() => {
+    if (input === null) root.removeAttribute("data-input");
+    else root.setAttribute("data-input", input);
+  });
+  root.dataset.input = "keyboard";
+  act(() => trigger.focus());
+  expect(tooltip()?.textContent).toBe(hint);
+  fireEvent.keyDown(trigger, { key: "Escape" });
+  expect(tooltip()).toBeNull();
+  act(() => { trigger.blur(); trigger.focus(); });
+  expect(tooltip()?.textContent).toBe(hint);
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  fireEvent.click(trigger, { detail: 0 });
+  expect(useViewStore.getState().view).toBe("turns:T1?turn=D0");
+  expect(tooltip()).toBeNull();
+});
+
+test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
+  "a turn tab returns from %s to the top of the report without opening its checks", async mode => {
+    const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+    const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
+      source: { kind: "none" }, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
+        { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
+          detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
+      ] };
+    const surface = mode === "strip" || mode === "phone" ? mode : "desk";
+    const { row } = await twoTurns({ surface, reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+    const report = row("E1");
+    const head = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    const checks = report.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+    if (checks.getAttribute("aria-expanded") === "true") fireEvent.click(checks);
+    fireEvent.click(head);
+    const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+    expect(trigger.parentElement?.closest("button")).toBeNull();
+    const placements: (Element | null)[] = [];
+    const originalScroll = scroll.scrollReport;
+    const scrollReport = vi.spyOn(scroll, "scrollReport").mockImplementation((target, block, landed) => {
+      placements.push(target.closest("[hidden]") ?? document.querySelector("[data-viewer-dock-sheet][data-open]"));
+      return originalScroll(target, block, landed);
+    });
+    onTestFinished(() => scrollReport.mockRestore());
+    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
+
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    await waitFor(() => expect(list()).not.toBeNull());
+    expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    if (mode === "maximized") {
+      act(() => toggleDeskMaximize("right.top"));
+      expect(deskLayout.get().maximized).toBe("right.top");
+    }
+    if (mode === "center") {
+      act(() => moveDeskTab("T1", "turns", { at: "center.top" }));
+    }
+    if (mode === "phone") {
+      expect(list()?.closest('[data-phone-panel="turns"]')).not.toBeNull();
+      expect(scrollReport).not.toHaveBeenCalled();
+    }
+    if (mode === "maximized" || mode === "center" || mode === "strip") {
+      expect(report.closest("[hidden]")).not.toBeNull();
+    }
+    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"]')!);
+    await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
+    expect(placements).toEqual([null]);
+    expect(deskLayout.get().maximized).toBeNull();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+    if (mode === "desk" || mode === "maximized") {
+      expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+    }
+  });
+
+test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
+  const { row } = await twoTurns({ surface: "phone" });
+  const reopen = () => document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]");
+  const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.getAttribute("data-turn-index-row");
+  const view = () => new URL(location.href).searchParams.get("view");
+  act(() => jumpFromInboxTurns("T1", "D0"));
+  expect(reopen()).toBeNull();
+
+  fireEvent.click(row("E0").querySelector("[data-history-turn-trigger]")!);
+  await waitFor(() => expect(current()).toBe("D0"));
+  fireEvent.click(document.querySelector('[data-phone-panel="turns"] [data-turn-index-row="D1"]')!);
+  await waitFor(() => expect(reopen()).not.toBeNull());
+  expect(view()).toBeNull();
+
+  fireEvent.click(reopen()!);
+  await waitFor(() => expect(current()).toBe("D1"));
+  expect(view()).toBe("turns:T1?turn=D1");
+});
+
+test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
+  await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
+  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
+  await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
+  expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");
+  expect(tab()?.querySelector('[data-turn-index-row="D0"] [data-turn-tag="1"]')).not.toBeNull();
+  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+  act(() => openInboxTurns("T1", "D1"));
+  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+  expect(document.querySelectorAll('[data-desk-tab="turns"]')).toHaveLength(1);
 });
 
 test("history question rows keep the same surface open and closed and use cool slate hues", async () => {

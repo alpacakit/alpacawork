@@ -5,7 +5,7 @@ import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskIdSchema } from "@alpacawork/contract";
-import { viewerTarget } from "@/domain/viewer-target";
+import { viewerTarget, type ViewerTarget } from "@/domain/viewer-target";
 import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { queryClient } from "@/data/query-client";
@@ -87,14 +87,20 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
   return isMarkdownMediumId(value) ? value : null;
 }
 
-/** The phone panel accepts any named resource. The desk checklist belongs to the current task's History. */
+/** Resources that open over History, some only for the task they name. */
+function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
+  if (!target || !task) return false;
+  if (target.kind === "checklist" || target.kind === "turns") return target.task === task;
+  return target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog";
+}
+
+/** The phone panel accepts any resource it can place. */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
   if (!target) return null;
   if (isNarrow()) return placeFor("phone", { task, pane, view: value }) ? value : null;
   if (target.kind === "file") return value;
-  if (target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog") return task && pane === "task" ? value : null;
-  return target.task === task && pane === "task" ? value : null;
+  return pane === "task" && usesTaskPane(target, task) ? value : null;
 }
 
 /** A report row's key (`log:T1:L2`, `request:Q1`, …) as the column draws it; one it does not have opens nothing. */
@@ -189,8 +195,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
   const pane = shown ? openingPane({ task: shown, ...target,
-    pane: target.pane ?? (addressedView?.kind === "deliverable" || addressedView?.kind === "automation" || addressedView?.kind === "check-catalog"
-      || (addressedView?.kind === "checklist" && addressedView.task === shown) ? "task" : undefined),
+    pane: target.pane ?? (usesTaskPane(addressedView, shown) ? "task" : undefined),
   }, from && { task: readerOn(from), pane: from.pane }) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.

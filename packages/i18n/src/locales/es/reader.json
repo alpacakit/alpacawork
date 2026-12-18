@@ -548,6 +548,11 @@
     "continueHint": "Añade {{id}} al cuadro de texto. Escribe y envía instrucciones, y esta tarea continúa desde donde quedó"
   },
   "turns": {
+    "navigation": {
+      "heading": "Lista de turnos",
+      "openHint": "Abrir la lista de turnos",
+      "empty": "Todavía no hay turnos."
+    },
     "tag": "Turno {{n}}",
     "after": {
       "asked": "corrección solicitada",
@@ -686,7 +691,7 @@
         "checksLabel_many": "{{count}} comprobaciones",
         "checksLabel_other": "{{count}} comprobaciones",
         "currentTurn": "En curso",
-        "goToHistory": "Ir al historial",
+        "noReport": "Sin informe",
         "loadOlder": "Cargar turnos anteriores",
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"

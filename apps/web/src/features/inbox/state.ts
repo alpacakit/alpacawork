@@ -6,10 +6,11 @@ import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
-import { closeReaderStep } from "@/state/history-step";
+import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { openDeskTab, reopenDeskTab } from "./desk-tabs";
+import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
+import { updatePhoneTab } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -40,9 +41,9 @@ type InboxState = {
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
-  /** The latest overview turn jump into History's center column, as a fresh nonce for the same turn to light again. */
-  turnJump: { taskId: string; turnKey: string; nonce: number } | null;
-  jumpToTurn: (taskId: string, turnKey: string) => void;
+  /** The latest turn jump into History, as a fresh nonce for the same turn to light again. */
+  turnJump: { taskId: string; turnKey: string; openChecks: boolean; nonce: number } | null;
+  jumpToTurn: (taskId: string, turnKey: string, openChecks: boolean) => void;
 };
 
 export const useInboxStore = create<InboxState>((set) => ({
@@ -66,9 +67,9 @@ export const useInboxStore = create<InboxState>((set) => ({
       sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
     })),
   turnJump: null,
-  jumpToTurn: (taskId, turnKey) =>
+  jumpToTurn: (taskId, turnKey, openChecks) =>
     set((state) => ({
-      turnJump: { taskId, turnKey, nonce: (state.turnJump?.nonce ?? 0) + 1 },
+      turnJump: { taskId, turnKey, openChecks, nonce: (state.turnJump?.nonce ?? 0) + 1 },
     })),
 }));
 
@@ -158,6 +159,24 @@ export function openInboxAutomationRun(taskId: string, automationId: string, run
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
+}
+
+export function openInboxTurns(taskId: string, turnKey?: string) {
+  openItem(taskId, itemTab({ kind: "turns", turnKey }));
+}
+
+export function jumpFromInboxTurns(taskId: string, turnKey: string) {
+  const narrow = isNarrow();
+  const source = { kind: "turns", turnKey } as const;
+  if (narrow) {
+    updatePhoneTab(taskId, source);
+    closePhonePanel();
+  }
+  navigate(() => {
+    if (!narrow) showDeskHistoryFrom(taskId, source);
+    else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
+    useInboxStore.getState().jumpToTurn(taskId, turnKey, false);
+  }, { from: taskId, write: "over" });
 }
 
 export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {

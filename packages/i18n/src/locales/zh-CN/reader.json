@@ -505,6 +505,11 @@
     "continueHint": "将 {{id}} 添加到输入框。输入指示并发送后，此任务将从上次进度继续"
   },
   "turns": {
+    "navigation": {
+      "heading": "回合列表",
+      "openHint": "打开回合列表",
+      "empty": "暂无回合。"
+    },
     "tag": "第 {{n}} 回合",
     "after": {
       "asked": "已请求修改",
@@ -635,7 +640,7 @@
         "workingLabel": "第 {{n}} 回合的检查",
         "checksLabel_other": "检查 {{count}} 项",
         "currentTurn": "进行中",
-        "goToHistory": "前往历史",
+        "noReport": "无报告",
         "loadOlder": "加载更早的回合",
         "earlier": "更早通过的项目 ({{n}})",
         "openCheck": "打开 {{id}} 的详情"

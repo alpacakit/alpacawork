@@ -1006,7 +1006,8 @@ html[data-inbox-page] [data-inbox-title-tip] {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: var(--inbox-ring);
 }
-:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible {
+:root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible,
+:root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-work-head]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */

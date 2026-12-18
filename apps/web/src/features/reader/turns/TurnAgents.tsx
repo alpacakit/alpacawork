@@ -13,6 +13,7 @@ import { isRunMoving } from "@alpacawork/contract/run";
 import type { PeopleIndex } from "@/domain/people";
 import { keepPressedRow } from "../reading-position";
 import { TaskPeople } from "../working-context";
+import { TURN_END_WIDTH } from "./TurnHeaderLine";
 import { EndWord, Said, SeatGlyph, SENT_BACK_INK, seatModelLabel, Uses, useTurnWords } from "./turn-words";
 
 const NOBODY: ReadonlyMap<string, readonly number[]> = new Map();
@@ -30,8 +31,9 @@ function liveStarts(work: TurnWork, people: PeopleIndex | null): ReadonlyMap<str
   return starts;
 }
 
-/** The columns every row of a turn shares with its heading. */
-export const FIGURES = "grid flex-none grid-cols-[4.25rem_3.5rem] text-right tabular-nums text-soft narrow:grid-cols-[3.75rem_3.5rem]";
+const FIGURES = "grid flex-none grid-cols-[4.25rem_3.5rem] text-right tabular-nums text-soft";
+const SEAT_LINE = "flex items-center gap-2 px-[var(--card-px,var(--history-inset))]";
+const SEAT_ROW = `${SEAT_LINE} min-h-9 border-t border-rule py-1.5 narrow:min-h-11`;
 type Counts = Record<"back" | "failed" | "dropped" | "adopted", number>;
 type Row = { seat: TurnSeat; outcome: SeatOutcome | null; counts: Counts | null };
 /** The rows of a turn's list, each with what became of its own reports: one that another was asked to put right counts there. */
@@ -50,8 +52,8 @@ export const tallyOf = (rows: readonly Row[]) => rows.filter(row => row.counts).
 export const rowKeys = (rows: readonly Row[]) => rows.map(row => row.seat.key).join("\n");
 /**
  * A turn's agents, one line each: who, on what model, how their reports were taken, and how long and how many tokens
- * each took, in the columns the work's head names. Two or more end on their tokens together (`total`), which the head
- * no longer says once it is open; one says them on its own line. Under a timeline, each row is the participant filter
+ * each took, under the list's column labels. Two or more end on their tokens together (`total`).
+ * Under a timeline, each row is the participant filter
  * for that timeline; without one it is a quiet list with nothing to press. What each did is the work under the list.
  */
 const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onSeatFilterChange, projection, interactive }: {
@@ -62,8 +64,14 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
   const { t, role } = useTurnWords();
   const list = useRef<HTMLUListElement>(null);
   useRowsMove(list, rowKeys(rows));
+  if (!rows.length) return null;
   return <ul ref={list} data-turn-seats data-seat-filter={interactive && seatFilter !== null ? "" : undefined}
-    className="turn-seats m-0 flex list-none flex-col p-0">{rows.map(({ seat, counts }) => {
+    className="turn-seats m-0 flex list-none flex-col p-0">
+    <li data-turn-seat-columns aria-hidden="true" className={`${SEAT_LINE} justify-end py-1`}>
+      <span className={FIGURES}><span>{t("turns.columns.time")}</span><span>{t("turns.columns.tokens")}</span></span>
+      <span className={TURN_END_WIDTH} />
+    </li>
+    {rows.map(({ seat, counts }) => {
     const model = seatModelLabel(seat), picked = interactive && flowRowSelected(projection, seatFilter, seat.key);
     const target = flowRowTarget(projection, seat.key);
     const seatName = seat.agents > 1 ? `${role(seat)}${t("turns.people", { count: seat.agents })}` : role(seat);
@@ -77,9 +85,9 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
           <span data-filled={!!model || seat.agents > 1 || undefined} className="flex min-w-0 max-w-full items-baseline whitespace-nowrap text-soft data-filled:before:content-['\200b']">{model && <AgentLabel data-turn-seat-model label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
           {counts && <span data-turn-seat-tally className="flex flex-none items-center gap-x-2.5 self-center tabular-nums"><Tallies counts={counts} said /></span>}</span></span>
       <span className={FIGURES}><span><SeatTime ms={seat.ms} since={starts.get(seat.key)} /></span><span>{seat.tokens === null ? "–" : <Rising value={seat.tokens} say={tokenText} />}</span></span>
-      {/* The room the head's ∨ takes, so the figures stand under its columns' names. Under a timeline, it carries the
+      {/* The space after the figures is shared with the column labels. Under a timeline, it carries the
           close mark when picked and a quiet filter hint on hover when not, without changing the row's width. */}
-      <span aria-hidden className="flow-seat-action flex w-3.5 flex-none items-center justify-center">
+      <span aria-hidden className={`flow-seat-action flex items-center justify-center ${TURN_END_WIDTH}`}>
         {interactive && <Icon name={picked ? "close" : "filter"} className={`size-3.5 ${picked ? "" : "flow-seat-filter-hint"}`} />}
       </span></>;
     if (!interactive) return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key} className={SEAT_ROW}>{content}</li>;
@@ -90,9 +98,8 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
         onClick={() => onSeatFilterChange(picked ? null : target)}>{content}</button></li>;
   })}
     {rows.length > 1 && total !== null && <li data-turn-seats-total className={SEAT_ROW}><span className="min-w-0 flex-1 text-soft">{t("turns.stats.total")}</span>
-      <span className={FIGURES}><span /><span className="text-ink"><Rising value={total} say={tokenText} /></span></span><span aria-hidden className="w-3.5 flex-none" /></li>}</ul>;
+      <span className={FIGURES}><span /><span className="text-ink"><Rising value={total} say={tokenText} /></span></span><span aria-hidden className={TURN_END_WIDTH} /></li>}</ul>;
 });
-const SEAT_ROW = "flex min-h-9 narrow:min-h-11 items-center gap-2 border-t border-rule px-[var(--card-px,var(--history-inset))] py-1.5";
 
 const TALLIES = [["back", "reply", "var(--sent-back)", SENT_BACK_INK], ["failed", "error", "var(--error)", "var(--error)"], ["dropped", "close", "var(--stopped)", "var(--stopped)"], ["adopted", "check", "var(--done)", "var(--done)"]] as const;
 /** Counts by how they were taken: in words, or as a mark and a number whose words are read out. */

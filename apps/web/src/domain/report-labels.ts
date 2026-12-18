@@ -1,3 +1,10 @@
+import { taskStatement } from "@alpacawork/contract/coordinator";
+import type { ReportEvent } from "./report-events";
+
+export const recordHeading = (report: Pick<ReportEvent, "note" | "text" | "taskId">) => taskStatement(
+  (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim(), report.taskId,
+);
+
 export const firstReportLine = (text: string) => {
   for (const [line] of text.matchAll(/[^\n]+/g)) {
     const label = line.replace(/^[-*>#\s]+|\*\*|`/g, '').trim();

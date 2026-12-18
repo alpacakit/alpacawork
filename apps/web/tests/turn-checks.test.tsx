@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import { buildTurnCheckIndex, resultRuns, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
+import { historyFixture } from "./fixtures";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -139,13 +140,65 @@ test("turn boundaries come from loaded History newest first, keeping canonical s
     T3: head(3, instant(120), null),
   })];
   expect(turnBoundaries(pages)).toEqual([
-    { key: "T3", from: instant(120), to: null, live: false, number: 3 },
-    { key: "T2", from: instant(60), to: instant(120), live: false, number: 2 },
-    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1 },
+    { key: "T3", from: instant(120), to: null, live: false, number: 3, title: "" },
+    { key: "T2", from: instant(60), to: instant(120), live: false, number: 2, title: "" },
+    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1, title: "" },
   ]);
   const live = historyPage({ T3: head(3, instant(120), null, true) }, { key: "T3", head: head(3, instant(120), null, true), work: {} });
   expect(turnBoundaries([live])[0]).toMatchObject({ key: "T3", live: true, to: null, number: 3 });
   expect(turnBoundaries(undefined)).toEqual([]);
+});
+
+test("a turn uses its pending question or review, closing result, or first request across loaded pages", () => {
+  const turn = (key: string, part: NonNullable<TaskHistoryDTO["events"][number]["turn"]>["part"]) => ({ key, part });
+  const recent = historyPage({
+    unreported: head(5, instant(240), null),
+    working: head(4, instant(180), instant(240), true),
+    pending: head(3, instant(120), instant(180)),
+    review: head(2, instant(60), instant(120)),
+  });
+  recent.events = historyFixture([
+    { id: "ungiven", kind: "dialogue", at: instant(245), title: "Unrelated conversation", turn: turn("unreported", "after") },
+    { id: "pending-child", kind: "question", fromChild: true, askedTo: "user", at: instant(152), title: "A child's question", turn: turn("pending", "notice") },
+    { id: "pending-result", kind: "report", at: instant(150), title: "A result already exists", turn: turn("pending", "result") },
+    { id: "pending-question", kind: "question", askedTo: "user", at: instant(140), title: "Which receipt should we use?", turn: turn("pending", "notice") },
+    { id: "review-result", kind: "report", at: instant(90), title: "Added the receipt preview", turn: turn("review", "result") },
+    { id: "pending-review", kind: "review", at: instant(85), title: "Confirm the receipt preview", turn: turn("review", "notice") },
+    { id: "review-ask", kind: "request", at: instant(65), title: "Add a receipt preview", turn: turn("review", "ask") },
+    { id: "result", kind: "report", at: instant(30), title: "The receipt is ready", turn: turn("reported", "result") },
+    { id: "second-ask", kind: "request", at: instant(20), title: "Include the date", turn: turn("reported", "ask") },
+  ]);
+  const older = historyPage({ reported: head(1, instant(0), instant(60)) });
+  older.events = historyFixture([
+    { id: "first-ask", kind: "dialogue", at: instant(0), title: "Add a receipt", turn: turn("reported", "ask") },
+  ]);
+  expect(turnBoundaries([recent, older]).map(({ key, title, live }) => ({ key, title, live }))).toEqual([
+    { key: "unreported", title: "", live: false },
+    { key: "working", title: "", live: true },
+    { key: "pending", title: "Which receipt should we use?", live: false },
+    { key: "review", title: "Confirm the receipt preview", live: false },
+    { key: "reported", title: "The receipt is ready", live: false },
+  ]);
+  const withoutResult = { ...recent, events: recent.events.filter(event => event.id !== "result") };
+  expect(turnBoundaries([withoutResult, older]).at(-1)?.title).toBe("Add a receipt");
+});
+
+test("a turn opened by an answer uses the answer's heading", () => {
+  const page = historyPage({ answered: head(1, from, null) });
+  page.events = historyFixture([
+    { id: "answer", kind: "answer", at: from, answerText: "1-Use the original receipt\nKeep the existing date.", turn: { key: "answered", part: "ask" } },
+  ]);
+  expect(turnBoundaries([page])[0]).toMatchObject({ key: "answered", title: "Use the original receipt" });
+});
+
+test("the live History entry marks its turn as working even when its head is not live", () => {
+  const activeHead = head(1, from, to);
+  const page = historyPage({ active: activeHead, unreported: head(2, to, null) },
+    { key: "active", head: activeHead, work: {} });
+  expect(turnBoundaries([page]).map(({ key, live }) => ({ key, live }))).toEqual([
+    { key: "unreported", live: false },
+    { key: "active", live: true },
+  ]);
 });
 
 test("server TurnHead.to and TurnHead.number stay canonical even with unloaded gaps between pages", () => {
@@ -156,8 +209,8 @@ test("server TurnHead.to and TurnHead.number stay canonical even with unloaded g
   })];
   const turns = turnBoundaries(pages);
   expect(turns).toEqual([
-    { key: "T3", from: instant(120), to: null, live: false, number: 3 },
-    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1 },
+    { key: "T3", from: instant(120), to: null, live: false, number: 3, title: "" },
+    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1, title: "" },
   ]);
   const items = [
     item("fixedInGap", [added(instant(10)), sent("ng", instant(20)), sent("ok", instant(90))]),
@@ -176,8 +229,8 @@ test("an earlier turn that is still live keeps its server TurnHead.to so a newer
   }, { key: "T2", head: head(2, instant(60), null, true), work: {} })];
   const turns = turnBoundaries(pages);
   expect(turns).toEqual([
-    { key: "T2", from: instant(60), to: null, live: true, number: 2 },
-    { key: "T1", from: instant(0), to: instant(60), live: true, number: 1 },
+    { key: "T2", from: instant(60), to: null, live: true, number: 2, title: "" },
+    { key: "T1", from: instant(0), to: instant(60), live: true, number: 1, title: "" },
   ]);
   const items = [
     item("t1Check", [added(instant(10)), sent("ng", instant(20))]),

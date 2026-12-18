@@ -1,4 +1,7 @@
+import { render } from "@testing-library/react";
+import { useRef } from "react";
 import { expect, onTestFinished, test, vi } from "vitest";
+import { useReaderReportPosition } from "../src/features/reader/reading-position";
 import { glide, scrollReport } from "../src/features/reader/scroll-report";
 
 // A jump's goal can move while it glides (on a phone, the reading header leaves as the column scrolls down, and the
@@ -47,6 +50,41 @@ test("a column kept in place before the first frame does not jump at the start",
   expect(area.scrollTop).toBeLessThan(45);
   for (let n = 1; frames.length && n < 200; n++) frames.shift()!(1000 + n * 1000 / 60);
   expect(area.scrollTop).toBe(340);
+});
+
+test("a short History can bring an older report to the top without losing the position at the end of the glide", () => {
+  function History() {
+    const area = useRef<HTMLDivElement>(null);
+    const placing = useRef<string | null>(null);
+    useReaderReportPosition(area, "history", placing, () => {});
+    return <div ref={area} data-reader-content><ul data-report-feed><li data-report-key="older" /></ul></div>;
+  }
+
+  const { container } = render(<History />);
+  const area = container.querySelector<HTMLElement>("[data-reader-content]")!;
+  const report = container.querySelector<HTMLElement>("[data-report-key]")!;
+  const naturalHeight = 450, viewportHeight = 400, reportTop = 300;
+  let scrollTop = 0;
+  Object.defineProperties(area, {
+    clientHeight: { value: viewportHeight },
+    scrollHeight: { get: () => Math.max(naturalHeight, viewportHeight + (parseFloat(area.style.getPropertyValue("--reader-scroll-floor")) || 0)) },
+    scrollTop: {
+      get: () => scrollTop,
+      set: (top: number) => { scrollTop = Math.min(top, area.scrollHeight - area.clientHeight); },
+    },
+  });
+  Object.defineProperties(report, { offsetTop: { value: reportTop }, offsetHeight: { value: 80 } });
+  report.getBoundingClientRect = () => new DOMRect(0, reportTop - area.scrollTop, 300, report.offsetHeight);
+  const frames: FrameRequestCallback[] = [];
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => frames.push(callback));
+  onTestFinished(() => frame.mockRestore());
+
+  const landed = vi.fn();
+  scrollReport(report, "start", landed);
+  for (let n = 0; frames.length && n < 150; n++) frames.shift()!(1000 + n * 1000 / 60);
+
+  expect(report.getBoundingClientRect().top).toBe(0);
+  expect(landed).toHaveBeenCalledOnce();
 });
 
 test.each([

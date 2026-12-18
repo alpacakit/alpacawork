@@ -526,6 +526,11 @@
     "continueHint": "Add {{id}} to the input box. Send instructions to continue this task from where it stopped"
   },
   "turns": {
+    "navigation": {
+      "heading": "Turns",
+      "openHint": "Open turn list",
+      "empty": "No turns yet."
+    },
     "tag": "Turn {{n}}",
     "after": {
       "asked": "fix requested",
@@ -660,7 +665,7 @@
         "checksLabel_one": "{{count}} check",
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
-        "goToHistory": "To history",
+        "noReport": "No report",
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
