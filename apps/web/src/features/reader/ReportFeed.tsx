@@ -97,7 +97,6 @@ import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from ".
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HistoryTurnTrigger } from "./turns/HistoryTurnTrigger";
-import { firstTurnAsk, isWaitingReview, questionInBody, recordHeading, turnResult, waitingCheckRecord } from "./turns/history-turn-summary";
 import { turnJumpTarget } from "./turns/turn-jump-target";
 import { HeldCheckFold, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
 import { ClosedQuestion, FeedTask, FeedWaitingActions } from './WaitingReportActions';
@@ -128,6 +127,15 @@ const isCard = (report: ReportEvent) => !!(report.mark || report.userQuestion) &
 const saysMore = (row: HistoryRow) => Boolean(row.report.description || row.report.note || row.report.question || row.report.causes?.length || row.sameTitle || row.older.length);
 const canStand = (report: ReportEvent) => !report.mark && !report.changed && !!report.description
   && ((report.by !== undefined && (isInstruction(report) || report.kind === "answer")) || report.kind === "dialogue");
+
+const recordHeading = (report: ReportEvent) => taskStatement(
+  (report.note?.title ?? report.text).replace(/\bR\d+\b/g, "").replace(/\s+/g, " ").trim(), report.taskId,
+);
+const questionInBody = (report: ReportEvent) => report.note?.description ? undefined : report.question;
+const isWaitingReview = (report: ReportEvent) =>
+  !!report.currentWait && (report.kind === "review" || (report.kind === "report" && report.set === "done"));
+const waitingCheckRecord = (turn: Pick<FeedTurn, "above">) =>
+  turn.above.find(({ report }) => questionInBody(report) || isWaitingReview(report));
 
 /** A closed row's picture: under its ⌄ from the words' line, never up across it, its foot reaching into the head's own
  * room below (-mb-2) so a one-line row is no taller; its column keeps the ⌄ at the right edge every row shares. */
@@ -735,14 +743,15 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     const seen = seenTurnJump.current;
     if (seen.nonce === turnJump.nonce && seen.landedOnRecord) return;
     const turn = everyTurn.find(each => each.key === turnJump.turnKey);
-    const result = turn && turnResult(turn);
-    const destination = turnJumpTarget(feedList.current, turnJump.turnKey, result?.record?.key);
+    const waiting = turn?.head ? waitingCheckRecord(turn) : undefined;
+    const report = waiting ?? (turn && turnEnd(turn));
+    const destination = turnJumpTarget(feedList.current, turnJump.turnKey, report?.key);
     if (!destination) {
       if (historyReady && !history.hasNextPage) seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord: true };
       return;
     }
     const { section, record, working } = destination;
-    if (result?.record && !record) return;
+    if (report && !record) return;
     const firstLanding = seen.nonce !== turnJump.nonce;
     if (!firstLanding && !record) return;
     const target = record || working || section;
@@ -750,7 +759,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       if (!target.isConnected || useInboxStore.getState().turnJump?.nonce !== turnJump.nonce) return;
       const landedOnRecord = !!record || (!working && turn?.head?.live === false && historyReady && !history.hasNextPage);
       seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord };
-      if (result?.waiting) chosenStore.openRow(result.waiting);
+      if (waiting) chosenStore.openRow(waiting);
       if (firstLanding && turnJump.openChecks) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
       scrollReport(target, "start", () => lightRow(target));
     });
@@ -1894,6 +1903,9 @@ type WorkingCardProps = {
 const WorkingRow = memo(function WorkingRow(props: WorkingCardProps) {
   return useContext(HasWorkingRows) ? <WorkingCard {...props} /> : null;
 });
+
+const firstTurnAsk = (asks: readonly HistoryRow[]) =>
+  [...asks].reverse().find(row => row.flow.from.party === "you") ?? asks.at(-1);
 
 /**
  * In its turn (`place`), the card is the owner's row of the turn's work, going on now: on the owner's line, joined to what
