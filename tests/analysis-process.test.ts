@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { revisionsAtAcceptance } from '@alpacawork/backend/test-dist/analysis/deliverable-metrics.js';
 import type { FactLaunch } from '@alpacawork/backend/test-dist/analysis/facts.js';
-import { failureCause } from '@alpacawork/backend/test-dist/analysis/failure-diagnostics.js';
+import { failureCause } from '@alpacawork/backend/test-dist/analysis/failure-cause.js';
 import { followUpOf, launchTotals } from '@alpacawork/backend/test-dist/analysis/operation-metrics.js';
 
 test('revision bands use the first acceptance and separate imports and removals', () => {

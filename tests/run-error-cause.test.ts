@@ -187,6 +187,23 @@ test('synthetic fixture logs reach the live index while opened views carry durab
   assert.equal(JSON.stringify(body).includes(weekly), false);
 });
 
+test('an unchanged log with no diagnostic is read once, then read again when output changes', async t => {
+  const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
+  const { requireRuntimeAdapter } = await import('@alpacawork/backend/test-dist/agents/registry.js');
+  const h = setup(t);
+  const adapter = requireRuntimeAdapter('codex');
+  const read = t.mock.method(adapter, 'read');
+  const stdout = join(h.folder, RUN_FILES.stdout);
+  const run = record();
+  writeFileSync(stdout, prefix);
+  assert.equal(readRunFailure(h.root, run), undefined);
+  assert.equal(readRunFailure(h.root, run), undefined);
+  assert.equal(read.mock.callCount(), 1);
+  writeFileSync(stdout, codex);
+  assert.equal(readRunFailure(h.root, run)?.cause, 'model_capacity');
+  assert.equal(read.mock.callCount(), 2);
+});
+
 test('a later Claude API error replaces an earlier model limit in the same turn', async t => {
   const { readRunFailure } = await import('@alpacawork/backend/test-dist/runs/error-cause.js');
   const h = setup(t);
