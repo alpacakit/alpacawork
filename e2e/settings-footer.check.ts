@@ -63,10 +63,10 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await expect(refusal).toHaveCount(0);
   await expect(foot(page)).toHaveCount(0);
 
-  // A save that goes through leaves nothing unsaved.
+  // A successful save is acknowledged where it was pressed.
   await limit.fill('60');
   await save.click();
-  await expect(foot(page)).toHaveCount(0);
+  await expect(status).toHaveText('Saved');
   // The save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
   await page.locator('#server-advanced > summary').click();

@@ -1,4 +1,5 @@
-import { Activity, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { MIN_WORKSPACE_WIDTH, READER_MIN_WIDTH, readerWidth, urlValue } from "@/state/screen-settings";
@@ -76,7 +77,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
         className="grid min-h-0 min-w-0 flex-1"
       >
         <LeftColumn ready={regionReady} coordinatorReady={ready} />
-        <Activity mode={settingsOpen ? "hidden" : "visible"}>
+        <PreservedSurface shown={!settingsOpen}>
           {regionReady ? (
             <>
               {face === "use" ? (
@@ -130,10 +131,8 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
               )}
             </>
           )}
-        </Activity>
-        {settingsOpen && <div data-inbox-col data-inbox-face-pane data-settings-column className="flex min-h-0 min-w-0 flex-col">
-          <DialogHost inFace />
-        </div>}
+        </PreservedSurface>
+        {settingsOpen && <DialogHost placement="face" />}
       </main>
 
       {!settingsOpen && dialogs}

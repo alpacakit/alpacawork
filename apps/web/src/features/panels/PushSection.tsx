@@ -16,7 +16,7 @@ type Permission = "default" | "granted" | "denied";
 /**
  * The current device's notification switch and the registered devices that can be removed here.
  */
-export function PushSection({ focusHeading = false }: { focusHeading?: boolean }) {
+export function PushSection() {
   const { t, i18n } = useTranslation("panels");
   const desktop = desktopShell();
   const native = desktop?.notifications;
@@ -58,7 +58,7 @@ export function PushSection({ focusHeading = false }: { focusHeading?: boolean }
     <section aria-labelledby="push-title" className="text-base">
       {/* A row of the list it ends: its name and what it says on the left, its one button on the right. */}
       <div className={cn(SETTING_ROW, "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 narrow:gap-x-4")}>
-        <Label asChild><h3 id="push-title" tabIndex={focusHeading ? -1 : undefined} className="m-0 font-normal outline-none">{t("push.title")}</h3></Label>
+        <Label asChild><h3 id="push-title" className="m-0 font-normal outline-none">{t("push.title")}</h3></Label>
         {supported && permission !== "denied" && own !== undefined && devices.data && (ownDevice
           ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)} className="row-span-2 narrow:row-span-1">{t("push.unsubscribe")}</Button>
           : <Button disabled={busy} onClick={start} className="row-span-2 narrow:row-span-1">{t("push.subscribe")}</Button>)}

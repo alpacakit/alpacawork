@@ -2,7 +2,7 @@ import { test, beforeAll, afterEach, expect, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { PushSection } from "../src/features/panels/PushSection";
-import { SettingsDialog } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog } from "./settings-fixture";
 import { deviceLabel, registerServiceWorker } from "../src/data/push";
 import { queryClient } from "../src/data/query-client";
 import { PROJECT_TASK, TestWorkspace, tree, viewsOf } from "./fixtures";

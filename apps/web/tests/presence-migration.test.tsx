@@ -14,7 +14,7 @@ import { i18n,startI18n } from '@alpacawork/i18n';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { openIndexStream } from '../../../tests/index-stream';
 import { RailSettingsControl } from '../src/features/inbox/TenantRail';
-import { SettingsDialog } from '../src/features/panels/SettingsDialog';
+import { SettingsDialog } from './settings-fixture';
 import { Toaster } from '../src/components/ui/toaster';
 import { usePersonalSettings } from '../src/data/personal-settings';
 import { useWriteIntentStore } from '../src/data/write-intent';

@@ -9,7 +9,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { adapterCatalog, DEFAULT_LIMITS, type EnvironmentFile } from "@alpacawork/contract";
 import { AgentSettings } from "../src/features/panels/AgentSettings";
 import { newAgentDraft } from "../src/features/panels/agent-settings-draft";
-import { SettingsBody } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { queryClient } from "../src/data/query-client";
 import { screenData, TestWorkspace, WithQueries } from "./fixtures";
 

@@ -385,9 +385,9 @@
       "label": "Ask in the input",
       "ai": {
         "placeholder": "You can ask for AI changes here",
-        "tasks": "Use Codex for tasks",
-        "coordinator": "Use Claude in the input",
-        "fallback": "Add Claude as a fallback for tasks"
+        "tasks": "Set the task execution AI to Codex",
+        "coordinator": "Set the coordinator AI to Claude",
+        "fallback": "Add Claude as a task execution fallback"
       },
       "snippets": {
         "placeholder": "You can ask for snippet changes here",
@@ -396,8 +396,8 @@
       "notifications": {
         "placeholder": "You can ask for notification changes here",
         "done": "Notify me when a task is done",
-        "review": "Turn off review notifications",
-        "quiet": "Pause notifications from 10 pm to 8 am"
+        "review": "Turn off notifications when a task is awaiting review",
+        "quiet": "Set daily quiet hours from 10 pm to 8 am"
       },
       "general": {
         "placeholder": "You can ask for general settings changes here",
@@ -406,7 +406,7 @@
         "parallel": "Limit concurrent runs to three"
       },
       "project": {
-        "placeholder": "You can ask for changes to {{project}} here",
+        "placeholder": "Ask for settings changes · {{project}}",
         "rename": "Rename “{{project}}” to “Production”",
         "color": "Make “{{project}}” blue"
       },

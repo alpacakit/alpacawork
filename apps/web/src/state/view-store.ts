@@ -191,10 +191,39 @@ function endReaderInput(next: string | null) {
  * The shared cleanup when the full text closes: its input ends, and a jump to an event still on its way
  * is let go (its callers clear `event`).
  */
-function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
+function finishReaderClose() {
   endReaderInput(null);
   useHistoryEvent.getState().pick("", null);
-  return { ...reader, open: false, pane: "task", summary: false, returnTo: null, whole: false };
+}
+
+function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
+  finishReaderClose();
+  return readerWithoutSelection({ reader, selected: null, automation: null }).reader;
+}
+
+type FaceReader = Pick<ViewState, "reader" | "selected" | "automation">;
+
+/** A face taking the task's place starts without a reader selection. */
+function readerWithoutSelection(state: FaceReader): FaceReader {
+  return { selected: null, automation: null, reader: { ...state.reader, open: false, pane: "task", summary: false, returnTo: null, whole: false } };
+}
+
+/** The desktop settings face covers the reader while keeping its place to reveal on close. */
+export function visibleReader(state: FaceReader, dialog = useDialogStore.getState().dialog, narrow = isNarrow()) {
+  return settingsFaceKind(dialog, narrow) ? readerWithoutSelection(state) : state;
+}
+
+export function useVisibleReader<T>(select: (state: FaceReader) => T): T {
+  const narrow = useNarrow();
+  const covered = useDialogStore(state => settingsFaceKind(state.dialog, narrow) !== null);
+  return useViewStore(state => select(covered ? readerWithoutSelection(state) : state));
+}
+
+export function subscribeVisibleReader(onChange: () => void) {
+  const fromView = useViewStore.subscribe(onChange);
+  const fromDialog = useDialogStore.subscribe(onChange);
+  const fromWidth = subscribeNarrow(onChange);
+  return () => { fromView(); fromDialog(); fromWidth(); };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -277,8 +306,10 @@ const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a ===
  */
 function toFace(state: ViewState, face: Face): Partial<ViewState> {
   const moved = automationsMoved(state.automations, face.automations) || !sameAnalysis(state.analysis, face.analysis);
+  const leavesReader = moved && state.reader.open;
+  if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},
-    ...moved && state.reader.open ? { selected: null, ...NO_SURFACE, event: null, reader: closedReader(state.reader) } : {} };
+    ...leavesReader ? { ...readerWithoutSelection(state), ...NO_SURFACE, event: null } : {} };
 }
 /** The face shown by its switch, a link or a notification: coming to a face (not the list's) ends a search too. */
 const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toFace(state, face),

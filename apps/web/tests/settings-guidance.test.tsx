@@ -12,3 +12,14 @@ test("desktop project guidance follows the project picked by its name", () => {
   expect(settingsGuidance(t, opening, false, projects.slice(0, 1))).toBeNull();
   expect(settingsGuidance(t, opening, true, projects)).toBeNull();
 });
+
+test("project guidance keeps long names readable and inserts the full name", () => {
+  const title = "👩🏽‍🎨".repeat(24);
+  const t = ((_key: string, values: { project: string }) => values.project) as unknown as TFunction<"panels">;
+  const opening: ProjectDialogTarget = { kind: "project", project: "P1", request: 1 };
+  const guidance = settingsGuidance(t, opening, false, [{ id: "P1", title }]);
+
+  expect(guidance?.placeholder.endsWith("…")).toBe(true);
+  expect(guidance?.examples.map(example => example.words)).toEqual([title, title]);
+  expect(guidance?.examples.every(example => title.startsWith(example.label.slice(0, -1)))).toBe(true);
+});

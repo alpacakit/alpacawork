@@ -3,7 +3,7 @@ import { afterEach, beforeAll, expect, test } from "vitest";
 import { cleanup, render, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { ServerSettings } from "@alpacawork/contract";
-import { SettingsBody } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { resources } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { screenData, TestWorkspace } from "./fixtures";

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
-import { ProjectDialog } from '../src/features/panels/ProjectDialog';
+import { ProjectDialog } from './settings-fixture';
 import { DialogHost } from '../src/features/shell/DialogHost';
 import { Toaster } from '../src/components/ui/toaster';
 import { useDirectWriteRecovery } from '../src/features/reader/recovery';

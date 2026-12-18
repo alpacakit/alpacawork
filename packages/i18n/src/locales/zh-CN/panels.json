@@ -378,7 +378,7 @@
       "ai": {
         "placeholder": "也可以在这里请求更改 AI 设置",
         "tasks": "让 Codex 处理任务",
-        "coordinator": "在输入框中使用 Claude",
+        "coordinator": "将协调员 AI 设为 Claude",
         "fallback": "将 Claude 添加为任务的备用 AI"
       },
       "snippets": {
@@ -387,18 +387,18 @@
       },
       "notifications": {
         "placeholder": "也可以在这里请求更改通知设置",
-        "done": "开启任务完成通知",
-        "review": "关闭待确认通知",
-        "quiet": "每天晚上 10 点到次日早上 8 点暂停通知"
+        "done": "开启任务完成时的通知",
+        "review": "关闭任务待验收时的通知",
+        "quiet": "将每日免打扰时段设为 22:00 至次日 08:00"
       },
       "general": {
         "placeholder": "也可以在这里请求更改常规设置",
         "theme": "切换到浅色主题",
         "language": "将界面切换为英文",
-        "parallel": "最多同时运行三个任务"
+        "parallel": "将同时运行的 AI 的上限设为 3 个"
       },
       "project": {
-        "placeholder": "也可以在这里请求更改“{{project}}”的设置",
+        "placeholder": "请求更改设置 · {{project}}",
         "rename": "将“{{project}}”重命名为“制作”",
         "color": "将“{{project}}”的颜色改为蓝色"
       },

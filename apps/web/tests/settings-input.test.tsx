@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { SettingsBody } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog as SettingsBody } from "./settings-fixture";
 import { useDialogStore } from "../src/state/dialog-store";
 import { queryClient } from "../src/data/query-client";
 import { screenData, TestWorkspace } from "./fixtures";

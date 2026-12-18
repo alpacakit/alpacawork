@@ -19,7 +19,7 @@ type TaskFixture,fieldList
 import { type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO } from "@alpacawork/contract/control";
 import { indexKey,resources,showWrittenTask } from "../src/data/resources";
-import { ProjectDialog } from "../src/features/panels/ProjectDialog";
+import { ProjectDialog } from "./settings-fixture";
 import { RowProjectTile } from "../src/features/tree/RowProjectTile";
 /** `field get` as the server answers a project: the fields its Tasks use (the default ones here). */
 const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from: null, fields: [...DEFAULT_SCHEMA], version: "v".repeat(64), schema: {} });

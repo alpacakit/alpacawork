@@ -157,7 +157,7 @@ test("a tight machine is the lowest notice and opens Host status", () => {
 
 test("asking for Host status while settings are open moves there and keeps the other tabs mounted", async () => {
   vi.spyOn(api, "request").mockImplementation(async (path: string) => path === "host/status" ? status : { error: "unused" });
-  const { SettingsBody } = await import("../src/features/panels/SettingsDialog");
+  const { SettingsDialog: SettingsBody } = await import("./settings-fixture");
   useDialogStore.getState().open("settings", { tab: "ai" });
   render(<TestWorkspace data={screenData(tree())}><SettingsBody /></TestWorkspace>);
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.ai") }).getAttribute("data-state")).toBe("active");

@@ -1,4 +1,3 @@
-import { useTranslation } from "react-i18next";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
 import {
   defineLazySurface,
@@ -8,19 +7,12 @@ import {
   type LazyModuleFailure,
 } from "@/lib/lazy-surface";
 import { useDialogStore } from "@/state/dialog-store";
-import { SettingsFaceBody, SettingsFaceHeader } from "./SettingsFaceFrame";
-import { useSettingsFaceKind } from "./settings-face";
+import { useSettingsFrame } from "./SettingsFrame";
 
 function DialogLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
   const close = useDialogStore((state) => state.close);
   const { message } = useLazyFailureCopy(failure.recovery);
-  const { t } = useTranslation("panels");
-  const face = useSettingsFaceKind();
   const recovery = <LazyFailureView size="region" failure={failure} retry={retry} reload={reload} />;
-  if (face) return <>
-    <SettingsFaceHeader title={t(face === "settings" ? "settings.title" : face === "create" ? "project.title" : "project.settingsTitle")} />
-    <SettingsFaceBody>{recovery}</SettingsFaceBody>
-  </>;
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent>
@@ -39,10 +31,19 @@ const dialogFailure = {
   ),
 };
 
+const settingsFailure = {
+  renderFailure: (failure: LazyModuleFailure, actions: LazyFailureActions) => <SettingsLoadFailure failure={failure} {...actions} />,
+};
+
+function SettingsLoadFailure({ failure, retry, reload }: { failure: LazyModuleFailure } & LazyFailureActions) {
+  const { Root, Bar, Body } = useSettingsFrame();
+  return <Root><Bar /><Body><LazyFailureView size="region" failure={failure} retry={retry} reload={reload} /></Body></Root>;
+}
+
 export const settingsDialogSurface = defineLazySurface(
   () => import("./SettingsDialog"),
   (mod) => mod.SettingsDialog,
-  dialogFailure,
+  settingsFailure,
 );
 
 export const diagnosticsDialogSurface = defineLazySurface(
@@ -54,7 +55,7 @@ export const diagnosticsDialogSurface = defineLazySurface(
 export const projectDialogSurface = defineLazySurface(
   () => import("./ProjectDialog"),
   (mod) => mod.ProjectDialog,
-  dialogFailure,
+  settingsFailure,
 );
 
 export const runFormDialogSurface = defineLazySurface(

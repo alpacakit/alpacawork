@@ -12,7 +12,7 @@ import { i18n } from "@alpacawork/i18n";
 import { Problem, errorBody } from "@alpacawork/core";
 import { parseAgentsSettings } from "@alpacawork/backend/test-dist/agents-settings.js";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
-import { SettingsDialog } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog } from "./settings-fixture";
 import { Toaster } from "../src/components/ui/toaster";
 import { intentKey, useWriteIntentStore } from "../src/data/write-intent";
 import { TestWorkspace, dto, project, screenData, tree, viewsOf, PROJECT_TASK } from "./fixtures";

@@ -31,6 +31,13 @@ test("the settings shortcut opens the right face from a field and after another 
     await expect(search).toBeFocused();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.keyboard.press("Escape");
+    await expect(settings).toBeVisible();
+    const input = page.locator("[data-one-input]:visible");
+    await input.focus();
+    await page.keyboard.press("Escape");
+    await expect(settings).toBeVisible();
+    await settings.getByRole("button", { name: "Close", exact: true }).focus();
+    await page.keyboard.press("Escape");
     await expect(settings).toHaveCount(0);
   }
   await openDiagnostics(page);

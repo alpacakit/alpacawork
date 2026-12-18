@@ -393,8 +393,8 @@
       "label": "Pide cambios en el campo de texto",
       "ai": {
         "placeholder": "Aquí puedes pedir cambios en los ajustes de IA",
-        "tasks": "Usa Codex para las tareas",
-        "coordinator": "Usa Claude en el campo de texto",
+        "tasks": "Usa Codex como IA de ejecución de tareas",
+        "coordinator": "Usa Claude como IA coordinadora",
         "fallback": "Añade Claude como alternativa para las tareas"
       },
       "snippets": {
@@ -404,8 +404,8 @@
       "notifications": {
         "placeholder": "Aquí puedes pedir cambios en las notificaciones",
         "done": "Activa las notificaciones de tareas completadas",
-        "review": "Desactiva las notificaciones de revisión",
-        "quiet": "Silencia las notificaciones de 22:00 a 08:00"
+        "review": "Desactiva los avisos de tareas por revisar",
+        "quiet": "Configura las horas de silencio de 22:00 a 08:00"
       },
       "general": {
         "placeholder": "Aquí puedes pedir cambios en los ajustes generales",
@@ -414,7 +414,7 @@
         "parallel": "Limita a tres las ejecuciones simultáneas"
       },
       "project": {
-        "placeholder": "Aquí puedes pedir cambios en «{{project}}»",
+        "placeholder": "Pide cambios en los ajustes · {{project}}",
         "rename": "Cambia el nombre de «{{project}}» a «Producción»",
         "color": "Cambia a azul el color de «{{project}}»"
       },

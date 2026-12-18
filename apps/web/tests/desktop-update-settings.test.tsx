@@ -5,7 +5,7 @@ import type { DesktopUpdateState, DesktopUpdatesBridge } from "@alpacawork/contr
 import { activateLocale, i18n, startI18n } from "@alpacawork/i18n";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { queryClient } from "../src/data/query-client";
-import { SettingsDialog } from "../src/features/panels/SettingsDialog";
+import { SettingsDialog } from "./settings-fixture";
 import { UpdateMark, useGearLabel } from "../src/features/update/UpdateView";
 import { APP_VERSION } from "../src/lib/app-version";
 import { notify, useToasts } from "../src/lib/notify";

@@ -4,8 +4,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 import { HostTab } from "./HostTab";
-import { DialogBody } from "@/components/ui/dialog";
-import { PanelDialog } from "./PanelDialog";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
 import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
 import { AppGuideTab } from "./AppGuideTab";
@@ -17,27 +15,22 @@ import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } from "@/features/update/UpdateView";
 
-import { SETTINGS_FACE_COLUMN, SettingsFaceBody, SettingsFaceHeader, SettingsFaceHeading } from "./SettingsFaceFrame";
-import { SettingsPromptChips } from "./SettingsPromptChips";
+import { useSettingsFrame } from "./SettingsFrame";
 
 const TABS = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
 
-export function SettingsDialog({ inFace = false }: { inFace?: boolean }) {
-  const { t } = useTranslation("panels");
-  const content = <>
-    <SettingsBody inFace={inFace} />
-    <UpdateConfirmDialog />
-  </>;
-  return inFace ? content : <PanelDialog title={t("settings.title")} size="large" wide ownBody>{content}</PanelDialog>;
-}
-
-export function SettingsBody({ inFace = false }: { inFace?: boolean }) {
+export function SettingsDialog() {
+  const { Root } = useSettingsFrame();
   const opening = useDialogStore(state => state.dialog);
   if (opening?.kind !== "settings") return null;
-  return <SettingsDraftNavigation kind="settings"><SettingsTabs opening={opening} inFace={inFace} /></SettingsDraftNavigation>;
+  return <Root>
+    <SettingsDraftNavigation kind="settings"><SettingsTabs opening={opening} /></SettingsDraftNavigation>
+    <UpdateConfirmDialog />
+  </Root>;
 }
 
-function SettingsTabs({ opening, inFace }: { opening: Extract<OpenDialog, { kind: "settings" }>; inFace: boolean }) {
+function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
+  const { Bar, Body, Footer, tabListClass, tabClass } = useSettingsFrame();
   const { tab: requestedTab = "ai", request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
@@ -54,9 +47,13 @@ function SettingsTabs({ opening, inFace }: { opening: Extract<OpenDialog, { kind
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
   const body = useRef<HTMLDivElement>(null);
+  const focusedRequest = useRef<number | undefined>(undefined);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [tab]);
   useEffect(() => {
-    if (focusNotifications && tab === "notifications") document.getElementById("settings-notifications")?.focus();
+    if (focusNotifications && tab === "notifications" && request !== undefined && focusedRequest.current !== request) {
+      focusedRequest.current = request;
+      body.current?.querySelector<HTMLElement>("#settings-notifications")?.focus();
+    }
   }, [focusNotifications, request, tab]);
   useEffect(() => {
     const active = list?.querySelector('[data-state="active"]');
@@ -66,11 +63,11 @@ function SettingsTabs({ opening, inFace }: { opening: Extract<OpenDialog, { kind
     bringIntoRow(list, active, clear);
   }, [list, tab]);
 
+  // Translated labels can change the overflow without resizing the row or its active marker.
   const tabList = <TabsList key={i18n.resolvedLanguage} aria-label={t("settings.title")} ref={setList} data-more={tabsMore}
-    className={cn("scroll-more-x border-b-0", inFace
-      ? "min-w-0 flex-auto gap-0.5 py-1 [&_[data-tab-marker]]:bg-(--inbox-tint)" : "-mx-1")}>
+    className={cn("scroll-more-x border-b-0", tabListClass)}>
     {TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
-      className={cn(inFace && "px-1.5", value === "update" && updateMarked
+      className={cn(tabClass, value === "update" && updateMarked
         && "pe-5 before:absolute before:end-2 before:top-1/2 before:size-2 before:-translate-y-1/2 before:rounded-full before:bg-new")}>
       {t(`settings.tabs.${value}`)}
     </TabsTrigger>)}
@@ -88,7 +85,7 @@ function SettingsTabs({ opening, inFace }: { opening: Extract<OpenDialog, { kind
         <SkillsSettingsTab />
       </TabsContent>
       <TabsContent value="notifications">
-        <NotificationSettingsTab focusNotifications={focusNotifications} />
+        <NotificationSettingsTab />
       </TabsContent>
       <TabsContent value="projects">
         <ProjectsSettingsTab />
@@ -114,23 +111,12 @@ function SettingsTabs({ opening, inFace }: { opening: Extract<OpenDialog, { kind
         const destination = value as SettingsTab;
         navigation.leave(() => setTab(destination), destination);
       }}>
-      {inFace ? <>
-        <SettingsFaceHeader title={t("settings.title")}>{tabList}</SettingsFaceHeader>
-        <SettingsFaceBody ref={body}>
-          <SettingsFaceHeading>{t(`settings.tabs.${tab}`)}</SettingsFaceHeading>
-          <SettingsPromptChips ruled />
-          <div className="mt-4">{panels}</div>
-          <div className="mt-8 border-t border-line pt-3 [&>p]:mt-0"><VersionLine /></div>
-        </SettingsFaceBody>
-      </> : <>
-        <div className="flex-none px-6 narrow:px-4.5"><div className="border-b border-line">{tabList}</div></div>
-        <DialogBody ref={body} className="flex flex-col border-t-0 pt-5">
-          {panels}
-          <div className="mt-auto"><VersionLine /></div>
-        </DialogBody>
-      </>}
-      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} inFace={inFace} />}
-      {tab === "snippets" && <div ref={setSnippetActions} className={cn("flex-none", inFace && SETTINGS_FACE_COLUMN)} />}
+      <Bar>{tabList}</Bar>
+      <Body ref={body} heading={t(`settings.tabs.${tab}`)} examples="ruled" version={<VersionLine />}>
+        {panels}
+      </Body>
+      {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
+      {tab === "snippets" && <Footer ref={setSnippetActions} />}
     </Tabs>
   </ServerDraftProvider>;
 }

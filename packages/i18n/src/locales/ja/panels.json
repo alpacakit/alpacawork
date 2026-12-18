@@ -377,19 +377,19 @@
       "label": "入力欄で頼む",
       "ai": {
         "placeholder": "AI の設定もここで頼めます",
-        "tasks": "タスクの AI を Codex にして",
-        "coordinator": "入力欄の AI を Claude にして",
-        "fallback": "タスクの予備 AI に Claude を追加して"
+        "tasks": "タスク実行用 AI を Codex にして",
+        "coordinator": "コーディネーター AI を Claude にして",
+        "fallback": "タスク実行用 AI の予備に Claude を追加して"
       },
       "snippets": {
         "placeholder": "スニペットの設定もここで頼めます",
-        "add": "review で「この変更を点検して」と入力できるようにして"
+        "add": "「この変更を点検して」を review のスニペットに追加して"
       },
       "notifications": {
         "placeholder": "通知の設定もここで頼めます",
         "done": "完了の通知をオンにして",
-        "review": "確認の通知をオフにして",
-        "quiet": "22時から翌朝8時まで通知を止めて"
+        "review": "タスクが確認待ちになったときの通知をオフにして",
+        "quiet": "毎日の通知停止時間帯を22時から翌朝8時にして"
       },
       "general": {
         "placeholder": "一般設定もここで頼めます",
@@ -398,12 +398,12 @@
         "parallel": "同時に動く担当を3つまでにして"
       },
       "project": {
-        "placeholder": "「{{project}}」の設定もここで頼めます",
+        "placeholder": "設定の変更を頼む · {{project}}",
         "rename": "「{{project}}」を「制作」に改名して",
         "color": "「{{project}}」の色を青にして"
       },
       "create": {
-        "placeholder": "作りたいプロジェクトの相談もここでできます",
+        "placeholder": "作りたいプロジェクトを入力してください",
         "project": "「制作」プロジェクトを作って",
         "child": "「制作」の下に「素材」プロジェクトを作って",
         "color": "青いプロジェクト「企画」を作って"

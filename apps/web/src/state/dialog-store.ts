@@ -96,7 +96,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
     settingsTab: "ai",
     // The open Settings' record names the tab it shows, so kept behind another dialog it comes back there.
     rememberSettingsTab: (tab) => set((state) => ({ settingsTab: tab,
-      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab } } : {} })),
+      ...state.dialog?.kind === "settings" && state.dialog.tab !== tab ? { dialog: { ...state.dialog, tab, focus: undefined } } : {} })),
     openRun: (target) => openDialog({ kind: "run", ...target }),
     open: (kind, options) => {
       const { dialog, settingsTab } = get();
@@ -130,10 +130,14 @@ export const useDialogBack = (): (() => void) | undefined => {
   return behind ? back : undefined;
 };
 
-/** The wide workbench draws these openings in its right-hand column. */
-export function settingsFaceKind(dialog: OpenDialog | null, narrow: boolean): "settings" | "project" | "create" | null {
-  if (narrow) return null;
+export const SETTINGS_TITLE = { settings: "settings.title", project: "project.settingsTitle", create: "project.title" } as const;
+export type SettingsSurface = keyof typeof SETTINGS_TITLE;
+
+export function settingsSurfaceKind(dialog: OpenDialog | null): SettingsSurface | null {
   if (dialog?.kind === "settings") return "settings";
   if (dialog?.kind === "project") return dialog.project === undefined ? "create" : "project";
   return null;
 }
+
+/** The wide workbench draws these openings in its right-hand column. */
+export const settingsFaceKind = (dialog: OpenDialog | null, narrow: boolean) => narrow ? null : settingsSurfaceKind(dialog);

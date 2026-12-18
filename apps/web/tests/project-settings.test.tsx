@@ -5,7 +5,7 @@ import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
-import { ProjectDialog } from "../src/features/panels/ProjectDialog";
+import { ProjectDialog } from "./settings-fixture";
 import { DialogHost } from "../src/features/shell/DialogHost";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
