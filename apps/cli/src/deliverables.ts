@@ -226,10 +226,36 @@ export function encodeParts(input: Record<string, unknown>, files: Uint8Array[],
   return Buffer.concat(chunks);
 }
 
+/**
+ * Gives every exported file a relative path that is neither another file nor a folder needed by one.
+ * Normal names stay unchanged; a path that is also a folder prefix or repeated keeps its parent and adds -2, -3, ...
+ */
+function planExportPaths(files: readonly { label: string; path: string }[]) {
+  const directories = new Set<string>();
+  for (const { path } of files) {
+    const parts = path.split('/');
+    for (let index = 1; index < parts.length; index++) directories.add(parts.slice(0, index).join('/'));
+  }
+  const seen = new Set<string>(), renamed: boolean[] = [];
+  for (const { path } of files) {
+    if (directories.has(path) || seen.has(path)) renamed.push(true);
+    else { seen.add(path); renamed.push(false); }
+  }
+  const taken = new Set([...files.map(file => file.path), ...directories]);
+  return files.map(({ label, path }, index) => {
+    if (!renamed[index]) return { label, path };
+    let number = 2, candidate = path + '-' + number;
+    while (taken.has(candidate)) candidate = path + '-' + ++number;
+    taken.add(candidate);
+    return { label, path: candidate };
+  });
+}
+
 export async function exportFiles(result: unknown, destination: string, origin: string, headers: Headers) {
   const { id, files } = parseInput(exportManifest, result);
   const [target, number] = id.split('@');
   for (const { path } of files) if (!validTaskFileName(path) || path.includes(':')) throw invalid('Unsafe export path');
+  const planned = planExportPaths(files);
   const output = resolve(destination);
   try {
     if (!(await lstat(output)).isDirectory() || (await readdir(output)).length)
@@ -237,7 +263,7 @@ export async function exportFiles(result: unknown, destination: string, origin: 
   } catch (error) { if (!hasCode(error, 'ENOENT')) throw error; }
   const staging = await mkdtemp(join(dirname(output), '.deliverable-export-'));
   try {
-    for (const { path, label } of files) {
+    for (const { path, label } of planned) {
       const file = join(staging, path);
       await mkdir(dirname(file), { recursive: true });
       const bytes = await requestBytes(origin, deliverablePartPath(target!, Number(number), label), headers);
@@ -245,5 +271,5 @@ export async function exportFiles(result: unknown, destination: string, origin: 
     }
     await rename(staging, output);
   } finally { await rm(staging, { recursive: true, force: true }); }
-  return { id, path: destination, files };
+  return { id, path: destination, files: planned };
 }
