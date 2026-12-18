@@ -20,44 +20,17 @@ function shortProjectName(title: string) {
   return visible;
 }
 
-const TAB_GUIDANCE = {
-  ai: t => ({
-    placeholder: t("settings.ask.ai.placeholder"),
-    examples: [t("settings.ask.ai.tasks"), t("settings.ask.ai.coordinator"), t("settings.ask.ai.fallback")].map(words => example(words)),
-  }),
-  snippets: t => ({
-    placeholder: t("settings.ask.snippets.placeholder"),
-    examples: [t("settings.ask.snippets.add")].map(words => example(words)),
-  }),
-  skills: t => ({
-    placeholder: t("settings.ask.skills.placeholder"),
-    examples: [],
-  }),
-  notifications: t => ({
-    placeholder: t("settings.ask.notifications.placeholder"),
-    examples: [t("settings.ask.notifications.done"), t("settings.ask.notifications.review"), t("settings.ask.notifications.quiet")].map(words => example(words)),
-  }),
-  projects: t => ({
-    placeholder: t("settings.ask.projects.placeholder"),
-    examples: [],
-  }),
-  general: t => ({
-    placeholder: t("settings.ask.general.placeholder"),
-    examples: [t("settings.ask.general.theme"), t("settings.ask.general.language"), t("settings.ask.general.parallel")].map(words => example(words)),
-  }),
-  apps: t => ({
-    placeholder: t("settings.ask.apps.placeholder"),
-    examples: [],
-  }),
-  host: t => ({
-    placeholder: t("settings.ask.host.placeholder"),
-    examples: [],
-  }),
-  update: t => ({
-    placeholder: t("settings.ask.update.placeholder"),
-    examples: [],
-  }),
-} satisfies Record<SettingsTab, (t: TFunction<"panels">) => Guidance>;
+const TAB_EXAMPLE_KEYS = {
+  ai: ["settings.ask.ai.tasks", "settings.ask.ai.coordinator", "settings.ask.ai.fallback"],
+  snippets: ["settings.ask.snippets.add"],
+  skills: [],
+  notifications: ["settings.ask.notifications.done", "settings.ask.notifications.review", "settings.ask.notifications.quiet"],
+  projects: [],
+  general: ["settings.ask.general.theme", "settings.ask.general.language", "settings.ask.general.parallel"],
+  apps: [],
+  host: [],
+  update: [],
+} as const satisfies Record<SettingsTab, readonly string[]>;
 
 /** Each settings page gives a tailored input placeholder; tabs with quick-insert prompts also list examples. */
 export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null, narrow: boolean,
@@ -82,7 +55,11 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
     };
   }
   if (face !== "settings" || dialog?.kind !== "settings") return null;
-  return TAB_GUIDANCE[dialog.tab ?? "ai"](t);
+  const tab = dialog.tab ?? "ai";
+  return {
+    placeholder: t(`settings.ask.${tab}.placeholder`),
+    examples: TAB_EXAMPLE_KEYS[tab].map(key => example(t(key))),
+  };
 }
 
 export function useSettingsGuidance() {

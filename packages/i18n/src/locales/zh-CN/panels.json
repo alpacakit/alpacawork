@@ -404,13 +404,13 @@
         "parallel": "将同时运行的 AI 的上限设为 3 个"
       },
       "apps": {
-        "placeholder": "可在此请求配置手机访问"
+        "placeholder": "可在此咨询应用或手机访问设置"
       },
       "host": {
         "placeholder": "可在此咨询负载或调整并发数"
       },
       "update": {
-        "placeholder": "可在此咨询更新或暂停任务"
+        "placeholder": "可在此检查或咨询更新"
       },
       "project": {
         "placeholder": "请求更改设置 · {{project}}",

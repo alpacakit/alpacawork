@@ -402,10 +402,10 @@
         "add": "Crie o trecho review com o texto “Revise esta alteração”"
       },
       "skills": {
-        "placeholder": "Consulte ou configure habilidades aqui"
+        "placeholder": "Consulte ou configure skills aqui"
       },
       "notifications": {
-        "placeholder": "Peça ajustes de avisos (ex.: concluir)",
+        "placeholder": "Peça para alterar notificações aqui",
         "done": "Ative as notificações de tarefas concluídas",
         "review": "Desative avisos de tarefas que aguardam revisão",
         "quiet": "Defina o horário de silêncio das 22h às 8h"
@@ -420,13 +420,13 @@
         "parallel": "Limite a três as execuções simultâneas"
       },
       "apps": {
-        "placeholder": "Peça para configurar o acesso no celular"
+        "placeholder": "Consulte sobre o app ou acesso no celular"
       },
       "host": {
         "placeholder": "Consulte carga ou limites aqui"
       },
       "update": {
-        "placeholder": "Consulte atualizações ou pausas aqui"
+        "placeholder": "Consulte ou verifique atualizações aqui"
       },
       "project": {
         "placeholder": "Peça alterações nas configurações · {{project}}",

@@ -397,7 +397,7 @@
         "placeholder": "Ask about or set up skills here"
       },
       "notifications": {
-        "placeholder": "Ask to change alerts (e.g. Done on)",
+        "placeholder": "Edit notifications (e.g. quiet hours)",
         "done": "Notify me when a task is done",
         "review": "Turn off notifications when a task is awaiting review",
         "quiet": "Set daily quiet hours from 10 pm to 8 am"
@@ -412,13 +412,13 @@
         "parallel": "Limit concurrent runs to three"
       },
       "apps": {
-        "placeholder": "Ask to set up phone access here"
+        "placeholder": "Ask about the app or phone setup here"
       },
       "host": {
         "placeholder": "Ask about load or run limits here"
       },
       "update": {
-        "placeholder": "Ask about updates or pausing here"
+        "placeholder": "Ask to check or discuss updates here"
       },
       "project": {
         "placeholder": "Ask for settings changes · {{project}}",

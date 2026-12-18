@@ -389,7 +389,7 @@
         "placeholder": "スキルの相談や設定を頼めます"
       },
       "notifications": {
-        "placeholder": "通知の変更を頼めます（例: 完了をオン）",
+        "placeholder": "通知の変更を頼めます（例: 完了通知をオン）",
         "done": "完了の通知をオンにして",
         "review": "タスクが確認待ちになったときの通知をオフにして",
         "quiet": "毎日の通知停止時間帯を22時から翌朝8時にして"
@@ -404,13 +404,13 @@
         "parallel": "同時に動く担当を3つまでにして"
       },
       "apps": {
-        "placeholder": "スマホ接続の設定を頼めます"
+        "placeholder": "アプリやスマホ接続の相談を頼めます"
       },
       "host": {
         "placeholder": "負荷の相談や同時実行数の変更を頼めます"
       },
       "update": {
-        "placeholder": "アップデートの相談や一時停止を頼めます"
+        "placeholder": "アップデートの確認や相談を頼めます"
       },
       "project": {
         "placeholder": "設定の変更を頼む · {{project}}",
