@@ -391,7 +391,7 @@
   "settings": {
     "ask": {
       "label": "Ejemplos",
-      "placeholder": "Pide cambios o consulta ajustes aquí siempre",
+      "placeholder": "Pide o consulta ajustes aquí cuando quieras",
       "ai": {
         "setup": {
           "label": "Consultar ajuste de IA",
