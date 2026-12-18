@@ -1361,7 +1361,7 @@ test("Context does not list a parent's children: the task tree does", async () =
   expect(document.querySelector("[data-task-about]")?.textContent).not.toContain("Children");
 });
 
-test("Context says one time while the two would read the same, and no line without a time; the empty note keeps its gap", async () => {
+test("Context says one time while the two would read the same, keeps the help mark without a time; the empty note keeps its gap", async () => {
   await inEnglish();
   const data = screenData(tree({}));
   const task = data.tasks[0]!;
@@ -1375,7 +1375,9 @@ test("Context says one time while the two would read the same, and no line witho
   expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Updated .*\d\d:\d\d$/);
   onlyLatest.unmount();
   about({ createdAt: null, updatedAt: "" });
-  expect(document.querySelector("[data-task-dates]")).toBeNull();
+  const dates = document.querySelector<HTMLElement>("[data-task-dates]")!;
+  expect(dates.querySelector("[data-task-created], [data-task-updated]")).toBeNull();
+  expect(within(dates).getByRole("button", { name: "About context" })).toBeTruthy();
 });
 
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {

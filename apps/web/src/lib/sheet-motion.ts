@@ -80,7 +80,7 @@ export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTML
   const reduced = reducedMotion();
   const timing = reduced ? { duration: duration('fast'), easing: easing('out') }
     : speed === undefined ? { duration: duration('base'), easing: easing('in') } : letGo(left, -speed);
-  const { copy: ghost, place } = stillCopy(el);
+  const { copy: ghost, place, remove } = stillCopy(el);
   // These identify live surfaces, including in document-wide :has selectors. The copy is only their picture.
   ghost.removeAttribute('data-sheet');
   ghost.removeAttribute('data-coordinator-panel');
@@ -88,12 +88,11 @@ export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTML
   // React removes the live sheet in this commit. Removing its focused control can flush layout;
   // attach the picture afterwards, before the next paint, so that flush does not lay out both trees.
   queueMicrotask(() => {
-    document.body.append(ghost);
     place();
     const motion = ghost.animate(reduced ? [{ opacity }, { opacity: 0 }]
       : [{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: `translateY(calc(100% + ${below}px))` }],
       { ...timing, fill: 'forwards' });
-    void motion.finished.then(() => ghost.remove(), () => ghost.remove());
+    void motion.finished.then(remove, remove);
   });
 }
 

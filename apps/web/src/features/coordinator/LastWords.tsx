@@ -102,12 +102,12 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
   // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
   // only waits stands beside it (useSoon).
-  if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style}
+  if (soon) return <div data-coordinator-pill data-coordinator-pill-split="" data-coordinator-pill-state="waiting" style={style}
     className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
     <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
       className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
       <SoonRing until={soon.due} /><span role="status" className="min-w-0 truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pr-3.5')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
+    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pl-2.5 pr-3.5 hover:bg-hover')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
   </div>;
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.

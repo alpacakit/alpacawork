@@ -720,32 +720,37 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
-  // The index opens the turn's checks before scrolling so the destination includes the check rows.
-  // If an older page is still loading, the jump lands on the live WorkingCard first and hands off once the
-  // waiting question/review record arrives under the same nonce (without reopening after a manual close).
+  // Each selection opens the checks and lands at the report's own row. A jump can start at the working card
+  // and finish at the report when History links it to the turn, keeping any check disclosure changed in between.
   useEffect(() => {
     if (!turnJump) return;
     const seen = seenTurnJump.current;
     if (seen.nonce === turnJump.nonce && seen.landedOnRecord) return;
     const key = CSS.escape(turnJump.turnKey);
     const turn = everyTurn.find(each => each.key === turnJump.turnKey);
-    const enclosingRecord = turn && turn.head ? waitingCheckRecord(turn) : undefined;
-    const target = feedList.current?.querySelector<HTMLElement>(`[data-turn="${key}"]`);
-    if (!target) {
+    const waiting = turn?.head ? waitingCheckRecord(turn) : undefined;
+    const report = waiting ?? (turn && turnEnd(turn));
+    const section = feedList.current?.querySelector<HTMLElement>(`[data-turn="${key}"]`);
+    if (!section) {
       if (historyReady && !history.hasNextPage) seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord: true };
       return;
     }
-    const isFallbackWorking = target.hasAttribute("data-working-row");
-    if (seen.nonce === turnJump.nonce && !enclosingRecord) return;
-    const landedOnRecord = !!enclosingRecord || (!isFallbackWorking && !!turn?.head && !history.hasNextPage);
-    seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord };
-    if (enclosingRecord) chosenStore.openRow(enclosingRecord);
-    chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
-    requestAnimationFrame(() => {
+    const record = report && section.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(report.key)}"]`);
+    if (report && !record) return;
+    const firstLanding = seen.nonce !== turnJump.nonce;
+    if (!firstLanding && !record) return;
+    const working = section.hasAttribute("data-working-row") ? section
+      : section.querySelector<HTMLElement>(":scope > ol > [data-working-row]:not([data-turn])");
+    const target = record || working || section;
+    const frame = requestAnimationFrame(() => {
       if (!target.isConnected || useInboxStore.getState().turnJump?.nonce !== turnJump.nonce) return;
-      const header = target.querySelector<HTMLElement>(`[data-turn-check-for="${key}"]`);
-      scrollReport(header ?? target, "start", () => lightRow(header ?? target));
+      const landedOnRecord = !!record || (!working && turn?.head?.live === false && historyReady && !history.hasNextPage);
+      seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord };
+      if (waiting) chosenStore.openRow(waiting);
+      if (firstLanding) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
+      scrollReport(target, "start", () => lightRow(target));
     });
+    return () => cancelAnimationFrame(frame);
   }, [turnJump, historyReady, history.hasNextPage, layout, liveWorkingTurn, liveTurn, everyTurn, chosenStore]);
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.

@@ -69,7 +69,12 @@ afterEach(() => {
   cleanup(); queryClient.clear(); vi.restoreAllMocks();
   useViewStore.getState().closeReader();
   // Held flights never end here, so neither does a closed reader's copy going (lib/motion.ts leave).
-  document.querySelectorAll("[data-flying-card], [data-still-copy]").forEach(card => card.remove());
+  for (const copy of document.querySelectorAll<HTMLElement>("[data-flying-card], [data-still-copy]")) {
+    let outer = copy;
+    const into = copy.closest("[data-page]") ?? document.body;
+    while (outer.parentElement && outer.parentElement !== into) outer = outer.parentElement;
+    outer.remove();
+  }
 });
 
 const time = (minute: number) => `2026-09-24T09:${String(minute).padStart(2, "0")}:00Z`;
@@ -253,7 +258,7 @@ test("✔ sends Review OK to the API; once locally saved the card is stamped and
   expect(useViewStore.getState().reader.turnSequence).toBe(true);
   const card = flying()!;
   expect(card.getAttribute("data-flying-card")).toBe("done");
-  expect(card.getAttribute("aria-hidden")).toBe("true");
+  expect(card.closest('[aria-hidden="true"]')).not.toBeNull();
   expect(card.querySelector("[data-stamp]")!.textContent).toBe("Done");
   const flight = await flightOf(card);
   expect(String(flight.keyframes.at(-1)!.transform)).toMatch(/^translate\(\d/);

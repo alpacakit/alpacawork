@@ -43,7 +43,12 @@ beforeAll(async () => {
 });
 afterEach(() => {
   cleanup(); queryClient.clear(); vi.restoreAllMocks(); useViewStore.getState().closeReader();
-  document.querySelectorAll('[data-flying-card]').forEach(card => card.remove());
+  for (const copy of document.querySelectorAll<HTMLElement>('[data-flying-card]')) {
+    let outer = copy;
+    const into = copy.closest('[data-page]') ?? document.body;
+    while (outer.parentElement && outer.parentElement !== into) outer = outer.parentElement;
+    outer.remove();
+  }
 });
 
 /** The screen at `stage` as the server sends it: both Tasks in its project, the held one in Hold while held. */
