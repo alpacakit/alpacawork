@@ -550,7 +550,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       {inPanel ? (
         current && (
           <div
-            data-deliverable-panelbar=""
+            data-deliverable-modebar=""
             className="flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit px-(--inbox-sp-4) py-(--inbox-sp-2) text-xs"
           >
             {hasModes ? (
