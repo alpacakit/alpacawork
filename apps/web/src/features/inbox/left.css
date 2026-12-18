@@ -362,7 +362,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-scroll-fade] {
   --pane-fade-end: var(--inbox-list-scroll-room);
 }
-[data-inbox="columns"] [data-inbox-pane] [data-scroll-fade] {
+[data-inbox-pane] [data-scroll-fade] {
   --pane-fade-end: var(--inbox-sp-3);
 }
 [data-inbox="sheet"] [data-scroll-fade] {
