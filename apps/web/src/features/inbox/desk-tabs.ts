@@ -201,6 +201,7 @@ function deskTask(navigation: Navigation) {
 
 function clearDeskMaximize(navigation: Navigation) {
   if (isNarrow()) return;
+  // A task entry whose task is still being resolved has no desk yet; keep the maximize for it.
   if (faceOf(navigation) === "use" && readerOn(navigation)) return;
   const layout = deskLayout.get();
   const next = restoreMaximize(layout);

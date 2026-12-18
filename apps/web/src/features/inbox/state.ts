@@ -89,15 +89,17 @@ function openItem(
   const { view } = address;
   const pane = paneOverride ?? address.pane;
   const maximize = !!options?.maximize && !narrow;
-  const reader = useViewStore.getState();
-  const readerOpen = reader.reader.open && !!reader.selected;
-  const openingTask = !narrow && (!readerOpen || (maximize && faceOf(reader) !== "use")) && !!(readerOpen ? reader.selected : taskId);
+  const target = (view: ReturnType<typeof useViewStore.getState>) => {
+    const open = view.reader.open && !!view.selected;
+    const task = open ? view.selected : taskId;
+    // The desk needs its task open first when no task is open, or when ⤢ comes from another face.
+    return { task, open, openFirst: !narrow && (!open || (maximize && faceOf(view) !== "use")) && !!task };
+  };
+  const openingTask = target(useViewStore.getState()).openFirst;
   navigate(() => {
     const current = useViewStore.getState();
-    const currentOpen = current.reader.open && !!current.selected;
-    const deskTask = currentOpen ? current.selected : taskId;
-    const openTaskFirst = !narrow && (!currentOpen || (maximize && faceOf(current) !== "use")) && !!deskTask;
-    if (openTaskFirst) {
+    const { task: deskTask, open: currentOpen, openFirst } = target(current);
+    if (openFirst && deskTask) {
       current.openTask(deskTask, { reader: true, pane, leaveFace: true });
       if (view) current.setView(view, pane);
     } else {
@@ -112,7 +114,7 @@ function openItem(
       if (deskTab) {
         openDeskTab(deskTask, deskTab, {
           maximize: true,
-          sameTask: currentOpen && current.selected === deskTask && faceOf(current) === "use",
+          sameTask: currentOpen && faceOf(current) === "use",
         });
       }
     }
