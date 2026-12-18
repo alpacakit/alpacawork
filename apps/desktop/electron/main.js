@@ -8,6 +8,7 @@ import { matchUiLocale } from '@alpacawork/core/ui-language';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { pushPayloadSchema } from '@alpacawork/contract';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
+import { aboutPanelOptions } from './about.js';
 import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
 import { runInstaller, supportsLocalInstall } from './installer.js';
@@ -623,11 +624,7 @@ function setMenu() {
       role: 'windowMenu', label: text.window,
       submenu: [item('minimize'), item('zoom'), separator, item('front')],
     });
-    app.setAboutPanelOptions({
-      applicationName: 'alpacawork',
-      applicationVersion: app.getVersion(),
-      copyright: 'Copyright © alpacakit',
-    });
+    app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text));
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }

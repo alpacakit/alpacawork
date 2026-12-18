@@ -4,6 +4,7 @@ export const labels = {
   en: {
     ...updateMessages.en,
     about: 'About alpacawork',
+    aboutKind: 'Desktop app',
     services: 'Services',
     hide: 'Hide alpacawork',
     hideOthers: 'Hide Others',
@@ -36,6 +37,7 @@ export const labels = {
   ja: {
     ...updateMessages.ja,
     about: 'alpacawork について',
+    aboutKind: 'デスクトップアプリ',
     services: 'サービス',
     hide: 'alpacawork を非表示',
     hideOthers: 'ほかを非表示',
@@ -68,6 +70,7 @@ export const labels = {
   es: {
     ...updateMessages.es,
     about: 'Acerca de alpacawork',
+    aboutKind: 'App de escritorio',
     services: 'Servicios',
     hide: 'Ocultar alpacawork',
     hideOthers: 'Ocultar otros',
@@ -100,6 +103,7 @@ export const labels = {
   'pt-BR': {
     ...updateMessages['pt-BR'],
     about: 'Sobre o alpacawork',
+    aboutKind: 'App de desktop',
     services: 'Serviços',
     hide: 'Ocultar alpacawork',
     hideOthers: 'Ocultar Outros',
@@ -132,6 +136,7 @@ export const labels = {
   'zh-CN': {
     ...updateMessages['zh-CN'],
     about: '关于 alpacawork',
+    aboutKind: '桌面应用',
     services: '服务',
     hide: '隐藏 alpacawork',
     hideOthers: '隐藏其他',
