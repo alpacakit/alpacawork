@@ -3,7 +3,7 @@ import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
-import { TextMark } from "@/components/ui/text-mark";
+import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
@@ -184,31 +184,29 @@ function CheckItemRow({
         data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className={`group/row flex w-full min-w-0 rounded-sm px-1.5 text-left text-sm hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
-          compact ? "min-h-7 items-center gap-2" : "items-start gap-2 py-1"
-        }`}
+        className="group/row flex min-h-7 w-full min-w-0 items-center rounded-sm px-1.5 py-1 text-left text-sm hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       >
-        <span className={`flex flex-none items-center ${CHECK_TONE[status]} ${compact ? "" : "h-lh"}`}>
-          {status === "ok" || status === "ng"
-            ? <VerdictSquare kind={status} size="sm" />
-            : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <TextMark className={CHECK_TONE[status]}>
+            {status === "ok" || status === "ng"
+              ? <VerdictSquare kind={status} size="sm" />
+              : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
+          </TextMark>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
+          <CapCentred><span className="cap-box font-mono text-muted tabular-nums">{id}</span></CapCentred>
+          <CapCentred><CheckOrigin source={source} className="cap-box" /></CapCentred>
+          <span className={`min-w-0 flex-1 text-ink ${compact ? "cap-truncate" : "cap-box break-words"}`}>{text}</span>
+          {tag && (
+            <CapCentred>
+              <span
+                data-turn-check-tag={tag.tone}
+                className={`inline-flex min-h-4 items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-micro font-semibold tabular-nums ${TAG_TONE[tag.tone]}`}
+              >
+                <span className="cap-box">{tag.label}</span>
+              </span>
+            </CapCentred>
+          )}
         </span>
-        <span className={`flex flex-none items-center ${compact ? "" : "h-lh"}`}>
-          <span className="font-mono text-xs text-muted tabular-nums">{id}</span>
-        </span>
-        <CheckOrigin source={source} />
-        <span className={`min-w-0 flex-1 break-words text-ink ${compact ? "truncate whitespace-nowrap" : ""}`}>{text}</span>
-        {tag && (
-          <span className={`flex flex-none items-center ${compact ? "" : "h-lh"}`}>
-            <span
-              data-turn-check-tag={tag.tone}
-              className={`inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-micro font-semibold tabular-nums ${TAG_TONE[tag.tone]}`}
-            >
-              {tag.label}
-            </span>
-          </span>
-        )}
       </button>
     </li>
   );
