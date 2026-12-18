@@ -358,11 +358,12 @@ button.flow-seat[data-lane-matched]::after {
   border-radius: 2px 2px 0 0;
   background: var(--ink);
 }
-/* The agent list sits directly above the timeline bar: lanes stay fixed at one row height while controls stay cohesive
- * beside them (or wrap together cleanly on crowded turns), and the selected pill moves to its own band on phones. */
+/* The agent list sits directly above the timeline bar: wrap-reverse keeps the lane marks anchored on the bottom edge
+ * directly over the timeline tracks (so active underlines and live bars never detach), while crowded controls or the
+ * phone active-participant band wrap above them right beneath the agent rows. */
 .flow-head[data-flow-head-seats] {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap-reverse;
   align-items: center;
   column-gap: 0.375rem;
 }
@@ -370,7 +371,7 @@ button.flow-seat[data-lane-matched]::after {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 2.5rem;
+  min-height: 2.25rem;
   margin-inline-start: auto;
   min-width: 0;
   max-width: 100%;
@@ -410,7 +411,7 @@ button.flow-seat[data-lane-matched]::after {
   width: 100%;
   min-width: 0;
   align-items: center;
-  padding-bottom: 0.5rem;
+  padding-block: 0.375rem 0.125rem;
 }
 .flow-head-active-band .flow-seat-pill { min-height: 2rem; max-width: 100%; padding-inline: 0.5625rem; }
 /* Each agent row under a timeline is the participant filter: left bar on the picked row, dimmed siblings otherwise. */

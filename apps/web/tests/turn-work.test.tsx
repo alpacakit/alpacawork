@@ -409,40 +409,52 @@ test("PC lane headings pick or clear any participant including one outside the a
   expect(phone.container.querySelector(".flow-head-active-band")).toBeNull();
 });
 
-test("two placements of one model keep the aggregate row figures and choose all or one lane consistently", async () => {
+test("two placements of one model keep the aggregate row figures, uniform role marks, and choose all or one lane consistently", async () => {
   const pillsSeat = { ...seat("m", "member"), agents: 2, ms: 120_000, tokens: 1000 };
-  const fixture: Work = { ...work([{ ...job("1", 1), placement: "P1" }, { ...job("2", 2), placement: "P2" }], "v1"),
-    seats: [seat("o", "owner"), pillsSeat] };
+  const thirdSeat = { ...seat("n", "member"), agents: 1, ms: 30_000, tokens: 500 };
+  const fixture: Work = { ...work([{ ...job("1", 1), placement: "P1" }, { ...job("2", 2), placement: "P2" }, { ...jobBy("3", 3, "n", "o"), placement: "P3" }], "v1"),
+    seats: [seat("o", "owner"), pillsSeat, thirdSeat] };
   read.work.mockImplementation(async () => fixture);
-  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 3)} records={records}
+  const { container } = render(page(client(), <TurnWork embedded inTray turnKey="t" head={head("v1", 4)} records={records}
     open={EVERYONE} rowStates={NO_ROW_STATES} onRowOpenChange={none} named={null} setOpen={none} task={task} onFollow={none} />));
   await waitFor(() => expect(container.querySelector("[data-turn-seats]")).not.toBeNull());
   const row = container.querySelector<HTMLButtonElement>('[data-turn-seat="m"] button')!;
+  const thirdRow = container.querySelector<HTMLButtonElement>('[data-turn-seat="n"] button')!;
   const has = (id: string) => container.querySelector(`[data-turn-job="${id}"]`) !== null;
-  // The row keeps the model's aggregate counts once and the role mark rather than a numbered lane glyph.
+  // All member rows keep the uniform role mark (never a jumping lane number) and multi-agent rows keep aggregate counts once.
   expect(row.textContent).toContain("turns.people");
   expect(row.textContent).toContain("1k");
   expect(row.textContent).not.toContain("2k");
   expect(row.querySelector('[data-icon="member"]')).not.toBeNull();
-  expect(container.querySelectorAll("[data-turn-seats] > [data-turn-seat]")).toHaveLength(2);
+  expect(thirdRow.querySelector('[data-icon="member"]')).not.toBeNull();
+  expect(container.querySelectorAll("[data-turn-seats] > [data-turn-seat]")).toHaveLength(3);
   expect(container.querySelector('button[data-lane-mark-of="placement:P1"]')?.textContent).toContain("1");
   expect(container.querySelector('button[data-lane-mark-of="placement:P2"]')?.textContent).toContain("2");
+  expect(container.querySelector('button[data-lane-mark-of="placement:P3"]')?.textContent).toContain("3");
 
+  // Hovering a lane sets attention; clicking an agent row clears that attention cleanly on filter change.
+  const laneThree = container.querySelector<HTMLButtonElement>('button[data-lane-mark-of="placement:P3"]')!;
+  fireEvent.pointerEnter(laneThree, { pointerType: "mouse" });
+  expect(container.querySelector(".flow-dim")).not.toBeNull();
   fireEvent.click(row);
+  expect(container.querySelector(".flow-dim")).toBeNull();
   expect(row.getAttribute("aria-pressed")).toBe("true");
   expect(has("1")).toBe(true);
   expect(has("2")).toBe(true);
-  // Narrowing to one lane keeps the parent row active; pressing the parent row clears the filter.
+  expect(has("3")).toBe(false);
+  // Narrowing to one lane keeps the parent row active and shows the role glyph in the pill without duplicating the number.
   const laneOne = container.querySelector<HTMLButtonElement>('button[data-lane-mark-of="placement:P1"]')!;
   fireEvent.click(laneOne);
   expect(laneOne.getAttribute("aria-pressed")).toBe("true");
   expect(row.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector('[data-flow-seat-pill] [data-icon="member"]')).not.toBeNull();
   expect(has("1")).toBe(true);
   expect(has("2")).toBe(false);
   fireEvent.click(row);
   expect(row.getAttribute("aria-pressed")).toBe("false");
   expect(has("1")).toBe(true);
   expect(has("2")).toBe(true);
+  expect(has("3")).toBe(true);
   expect(container.querySelector("[data-flow-seat-pill]")).toBeNull();
 });
 

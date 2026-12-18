@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { tokenText } from "@/domain/tokens";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { adopted, askedOf, isAsker, listedSeats, seatOutcome, type SeatOutcome } from "@/domain/history-turns";
-import { flowRowNumber, flowRowSelected, flowRowTarget, type FlowProjection } from "@/domain/flow-participants";
+import { flowRowSelected, flowRowTarget, type FlowProjection } from "@/domain/flow-participants";
 import { useNow } from "@/state/clock";
 import { Rising } from "@/components/ui/rising";
 import { useRowsMove } from "@/lib/motion";
@@ -65,12 +65,13 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
   return <ul ref={list} data-turn-seats data-seat-filter={interactive && seatFilter !== null ? "" : undefined}
     className="turn-seats m-0 flex list-none flex-col p-0">{rows.map(({ seat, counts }) => {
     const model = seatModelLabel(seat), picked = interactive && flowRowSelected(projection, seatFilter, seat.key);
-    const number = flowRowNumber(projection, seat.key), target = flowRowTarget(projection, seat.key);
+    const target = flowRowTarget(projection, seat.key);
+    const seatName = seat.agents > 1 ? `${role(seat)}${t("turns.people", { count: seat.agents })}` : role(seat);
     const content = <>
       {/* Where the model or how its reports were taken do not fit beside the name, they go whole to the line under it,
           cut only past that line's width. The counts are said in words: no column names them. The mark stands on the
           name's line, however many lines the rest takes. */}
-      <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh w-3.5 flex-none items-center justify-center"><SeatGlyph role={seat.role} number={number} /></span>
+      <span className="flex min-w-0 flex-1 items-start gap-1.5"><span className="flex h-lh w-3.5 flex-none items-center justify-center"><SeatGlyph role={seat.role} /></span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5"><span className="min-w-0 max-w-full truncate font-semibold text-ink">{role(seat)}</span>
           {/* A model boxed to its capitals is shorter than a line: wrapped alone, a zero-width letter keeps the line's height. */}
           <span data-filled={!!model || seat.agents > 1 || undefined} className="flex min-w-0 max-w-full items-baseline whitespace-nowrap text-soft data-filled:before:content-['\200b']">{model && <AgentLabel data-turn-seat-model label={model} agent={seat.agent ?? undefined} mark={!!seat.agent} />}{seat.agents > 1 && t("turns.people", { count: seat.agents })}</span>
@@ -84,7 +85,7 @@ const TurnSeats = memo(function TurnSeats({ rows, starts, total, seatFilter, onS
     if (!interactive) return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key} className={SEAT_ROW}>{content}</li>;
     return <li key={seat.key} data-moving-row={seat.key} data-turn-seat={seat.key}>
       <button type="button" aria-pressed={picked}
-        title={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: role(seat) })}
+        title={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: seatName })}
         className={`${SEAT_ROW} flow-seat-row`}
         onClick={() => onSeatFilterChange(picked ? null : target)}>{content}</button></li>;
   })}

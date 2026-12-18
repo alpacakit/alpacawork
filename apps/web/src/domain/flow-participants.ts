@@ -98,11 +98,6 @@ export function flowProjection(told: TurnWork, records: readonly HistoryRow[] = 
   };
 }
 
-/** The lenient projection entry point kept for callers that only need the projected work. */
-export function flowParticipants(work: TurnWork): TurnWork {
-  return flowProjection(work).work;
-}
-
 /** The lane keys an aggregate seat key stands for, or the key itself when it was not expanded. */
 export function flowLanes(projection: FlowProjection, seatKey: string): readonly string[] {
   return projection.expanded.get(seatKey) ?? [seatKey];
@@ -130,10 +125,4 @@ export function flowRowSelected(projection: FlowProjection, seatFilter: string |
 export function flowRowTarget(projection: FlowProjection, seatKey: string): string {
   const lanes = flowLanes(projection, seatKey);
   return lanes.length === 1 ? lanes[0]! : seatKey;
-}
-
-/** The running number shown beside a one-lane member row, matching its lane heading. */
-export function flowRowNumber(projection: FlowProjection, seatKey: string): number | undefined {
-  const lanes = flowLanes(projection, seatKey);
-  return lanes.length === 1 ? projection.memberNumbers.get(lanes[0]!) : undefined;
 }

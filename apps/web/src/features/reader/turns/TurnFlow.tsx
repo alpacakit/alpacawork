@@ -19,7 +19,9 @@ import { TurnFlowTrack, type FlowColumn, type GraphFocus } from "./TurnFlowGraph
 import { ConversationSummary } from "./TurnConversation";
 
 type Attention = { row: string } | { seat: string };
-type ActiveSeat = { label: string; role: TurnSeat["role"]; number?: number };
+type ActiveSeat = { label: string; role: TurnSeat["role"] };
+const filterKeyOf = (seatFilter: string | null, jobsOnly: boolean) => `${seatFilter ?? ""}\0${jobsOnly ? 1 : 0}`;
+const orderKeyOf = (oldFirst: boolean, filterKey: string) => `${oldFirst ? 1 : 0}\0${filterKey}`;
 const touches = (row: WorkRow, seat: string) => row.seat === seat || row.to === seat;
 const jobOf = (row: WorkRow) => row.kind === "note" ? row.note.of === "note" ? null : row.note.job : row.job;
 const jobView = (row: WorkRow) => row.kind === "request" || row.kind === "report" || jobOf(row) !== null;
@@ -37,8 +39,20 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   const { t, role, length } = useTurnWords();
   const narrow = useNarrow();
   const restoring = useRestoringReading(taskId);
-  const [showAll, setShowAll] = useState(false);
-  const [attention, setAttention] = useState<Attention | null>(null);
+  const filterKey = filterKeyOf(seatFilter, jobsOnly);
+  const orderKey = orderKeyOf(oldFirst, filterKey);
+  // Key ephemeral UI state to the active filter and order so changes from TurnAgents or TurnFlow reset identically.
+  const [showAllFor, setShowAllFor] = useState<string | null>(null);
+  const [attentionState, setAttentionState] = useState<{ key: string; value: Attention } | null>(null);
+  const showAll = showAllFor === orderKey;
+  const attention = attentionState?.key === filterKey ? attentionState.value : null;
+  const setAttention = useCallback((next: Attention | null | ((current: Attention | null) => Attention | null)) => {
+    setAttentionState(prev => {
+      const current = prev?.key === filterKey ? prev.value : null;
+      const resolved = typeof next === "function" ? next(current) : next;
+      return resolved ? { key: filterKey, value: resolved } : null;
+    });
+  }, [filterKey]);
   const root = useRef<HTMLDivElement>(null);
   const projection = useMemo(() => passedProjection ?? flowProjection(told, records), [passedProjection, told, records]);
   const { source, work, rows: allRows } = projection;
@@ -98,14 +112,14 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   const activeSeat = useMemo<ActiveSeat | null>(() => {
     if (seatFilter === null) return null;
     const column = columns.find(each => each.seat.key === seatFilter);
-    if (column) return { label: column.label, role: column.seat.role, number: column.number };
+    if (column) return { label: column.label, role: column.seat.role };
     const raw = source.seats.find(seat => seat.key === seatFilter);
     if (raw) {
       const label = raw.agents > 1 ? `${role(raw)}${t("turns.people", { count: raw.agents })}` : role(raw);
       return { label, role: raw.role };
     }
     const matched = columns.find(each => flowSeatMatches(projection, seatFilter, each.seat.key));
-    return matched ? { label: matched.label, role: matched.seat.role, number: matched.number }
+    return matched ? { label: matched.label, role: matched.seat.role }
       : { label: seatFilter, role: "member" };
   }, [seatFilter, columns, source.seats, role, t, projection]);
   const read = useMemo(() => ({ task, taskId, turnKey, onFollow, surface }), [task, taskId, turnKey, onFollow, surface]);
@@ -128,7 +142,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
     if (past < 0) { area.scrollTop += past; noteExplicitScroll(area); }
     keepPressedRow(el);
   };
-  const choose = (next: FlowFilter) => { hold(); setAttention(null); setShowAll(false); onFilterChange(next); };
+  const choose = (next: FlowFilter) => { hold(); setAttentionState(null); setShowAllFor(null); onFilterChange(next); };
   const chooseSeat = (next: string | null) => choose({ seatFilter: next, jobsOnly });
   const clearSeat = () => choose({ seatFilter: null, jobsOnly });
   const toggleJobs = () => choose({ seatFilter, jobsOnly: !jobsOnly });
@@ -137,7 +151,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
     const escaped = CSS.escape(id);
     const find = () => root.current?.querySelector<HTMLElement>(kind === "report" ? `[data-flow-row="report:${escaped}"]`
       : `[data-turn-job="${escaped}"], [data-turn-piece="${escaped}"]`);
-    if (!find()) { onFilterChange(NO_FLOW_FILTER); setShowAll(true); }
+    if (!find()) { onFilterChange(NO_FLOW_FILTER); setShowAllFor(orderKeyOf(oldFirst, filterKeyOf(null, false))); }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = find(), container = row?.closest<HTMLElement>("[data-reader-content]"), area = container?.getBoundingClientRect();
       if (!row || !container || !area) return;
@@ -148,12 +162,12 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
       }
       lightRow(row);
     }));
-  }, [onFilterChange]);
+  }, [oldFirst, onFilterChange]);
 
   // Nothing went between anyone and nobody is at work: the list of who worked above it says all there is, so no empty
   // lanes and no word of their absence stand under it. Narrowed to nothing, it keeps its head, the way back to all.
   if (!projection.hasTimeline) return null;
-  const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAll(false); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
+  const order = orders && <button type="button" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }} aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
     className="flow-head-button flex-none text-soft">
     {t(oldFirst ? "turns.order.old" : "turns.order.new")}<Icon name="swap" className="size-3.5 rotate-90" />
   </button>;
@@ -276,7 +290,7 @@ function ActiveSeatPill({ seat, shown, total, onClear }: { seat: ActiveSeat; sho
   const { t } = useTurnWords();
   const clearLabel = t("turns.filter.clearParticipant", { name: seat.label });
   return <button type="button" data-flow-seat-pill aria-label={clearLabel} title={clearLabel} onClick={onClear} className="flow-seat-pill text-xs">
-    <span aria-hidden className="flow-seat-pill-mark flex-none text-soft"><SeatGlyph role={seat.role} number={seat.number} /></span>
+    <span aria-hidden className="flow-seat-pill-mark flex-none text-soft"><SeatGlyph role={seat.role} /></span>
     <span className="flow-seat-pill-name">{seat.label}</span>
     <span className="flow-seat-pill-count text-micro">{t("turns.filter.count", { shown, total })}</span>
     <Icon name="close" className="size-3 flex-none text-soft" />
