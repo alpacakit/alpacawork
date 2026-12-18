@@ -653,3 +653,106 @@ test("long list arrivals and text updates skip measuring offscreen rows while st
   });
   expect(offscreenRead).toEqual([]);
 });
+
+/** A list in a scroller, four rows of 30px in a 90px-tall viewport. */
+function Scrolled({ rows, tick = 0 }: { rows: string[]; tick?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join(), tick]);
+  return (
+    <div data-scroller style={{ overflowY: "auto" }}>
+      <div ref={box} data-list>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>
+    </div>
+  );
+}
+
+test("a row leaving at the foot of a scrolled list moves the rows above from where they were seen, leaves those below still, and fades the gone row where it stood, while an explicit scroll is shown at once", () => {
+  const { moves, at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+  let scrollTop = 30;
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? scrollTop : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-scroller")) scrollTop = value;
+  });
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? this.querySelector("[data-list]")!.children.length * 30 : 0;
+  });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? 90 : 0;
+  });
+  // The viewport's top is 100px down; when a row goes, layout clamps the scroller back a row, as a browser does.
+  layout.mockImplementation(function (this: Element) {
+    const rect = (top: number, height: number) =>
+      ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} }) as DOMRect;
+    if (this.hasAttribute("data-list")) {
+      const height = this.children.length * 30;
+      scrollTop = Math.min(scrollTop, Math.max(0, height - 90));
+      return rect(100 - scrollTop, height);
+    }
+    if (this.hasAttribute("data-motion-key")) {
+      const index = [...this.parentElement!.children].indexOf(this);
+      return rect(100 - scrollTop + index * 30, 30);
+    }
+    return rect(0, 30);
+  });
+  const view = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  at(2000);
+  // "b" goes while scrolled to the foot: the scroller clamps up a row, and the layout moves the list down the screen.
+  view.rerender(<Scrolled rows={["a", "c", "d"]} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
+  const [picture] = pictures(view.container);
+  expect(picture).toBeDefined();
+  expect(picture!.style.top).toBe("100px");
+  picture!.remove();
+  view.unmount();
+  // An explicit scroll of a row, not clamped by the edge, is shown at once and none of the rows glides from its old place.
+  moves.length = 0;
+  scrollTop = 0;
+  at(4000);
+  const explicit = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  scrollTop = 30;
+  at(5000);
+  explicit.rerender(<Scrolled rows={["a", "b", "c", "d"]} tick={1} />);
+  expect(moves).toEqual([]);
+  explicit.unmount();
+  // A script scrolls to the top as the last row goes: the scroller is not at its end, so nothing was clamped off.
+  scrollTop = 90;
+  at(6000);
+  const toTop = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(7000);
+  scrollTop = 0;
+  toTop.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
+  expect(moves).toEqual([]);
+  toTop.unmount();
+  // A script scrolls in a task of its own, short of the new end, before the scroll event and before the last row goes.
+  scrollTop = 90;
+  at(8000);
+  const nearEnd = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(9000);
+  scrollTop = 59;
+  nearEnd.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
+  expect(moves).toEqual([]);
+  nearEnd.unmount();
+  // The same, after an earlier change in the same frame: the scroll between the two changes is shown at once too.
+  scrollTop = 90;
+  at(10000);
+  const twice = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(11000);
+  twice.rerender(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} tick={1} />);
+  scrollTop = 59;
+  twice.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} tick={1} />);
+  expect(moves).toEqual([]);
+  twice.unmount();
+  // A change later in the frame of a clamp draws the rows from where that frame showed them too.
+  scrollTop = 30;
+  at(12000);
+  const clampedThen = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  at(13000);
+  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
+  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} tick={1} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"], ["a", "translateY(-30px)"]]);
+  for (const picture of pictures(document.body)) picture.remove();
+  clampedThen.unmount();
+});

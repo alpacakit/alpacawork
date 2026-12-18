@@ -331,7 +331,7 @@ function FilesPane({ task, savedPath, inPanel }: { task: NonNullable<OpenTaskDat
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3"
+        <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base [overflow-wrap:anywhere]"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
             <FilesTab task={task} path={path} />

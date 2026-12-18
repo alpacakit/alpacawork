@@ -13,6 +13,7 @@ import type { VoiceFailure, VoiceFailureKind } from './voice-stream';
 import { notify, recordFailure } from '@/lib/notify';
 import { ApiError } from '@/data/client';
 import { i18n } from '@alpacawork/i18n';
+import { desktopShell } from '@/lib/desktop-shell';
 import { useHoldReload } from '@/features/update/reload-holds';
 export const VOICE_TRANSACTION = 'coordinator-voice-text';
 
@@ -96,7 +97,8 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
  * pressing again can help. The cause is recorded once (recordFailure). Nothing is left over the input.
  */
 const SAID: Record<VoiceFailureKind, () => string> = {
-  permission: () => i18n.t('reader:voiceInput.failure.permission'), unsupported: () => i18n.t('reader:voiceInput.failure.unsupported'),
+  permission: () => desktopShell() ? i18n.t('reader:voiceInput.failure.permissionDesktop') : i18n.t('reader:voiceInput.failure.permission'),
+  unsupported: () => desktopShell() ? i18n.t('reader:voiceInput.failure.unsupportedDesktop') : i18n.t('reader:voiceInput.failure.unsupported'),
   unreachable: () => i18n.t('reader:voiceInput.failure.unreachable'), refused: () => i18n.t('reader:voiceInput.failure.refused'),
   lost: () => i18n.t('reader:voiceInput.failure.lost'), noSpeech: () => i18n.t('reader:voiceInput.failure.noSpeech'),
   tooLarge: () => i18n.t('reader:voiceInput.failure.tooLarge'), audio: () => i18n.t('reader:voiceInput.failure.audio'),

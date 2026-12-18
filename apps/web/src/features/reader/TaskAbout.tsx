@@ -4,6 +4,7 @@ import { isDefaultField } from "@alpacawork/contract";
 import type { Task, TaskDetail } from "@/data/types";
 import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
+import { HelpTip } from "@/components/ui/tip";
 import { dayClock } from "@/domain/day-clock";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
@@ -41,8 +42,10 @@ export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id:
 /**
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
- * line: seen on opening, on any width, without pushing the goal down or being read before it. Only a fact's heading or
- * the empty note stands beside it: a body may open with code, a table or a picture, so it starts below.
+ * line with the help mark that says when the context is passed on (a project's context has its own wording): seen on
+ * opening, on any width, without pushing the goal down or being read before it. The mark stays when there is no time
+ * to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
+ * so it starts below.
  */
 function TaskDates({ task }: { task: Task }) {
   const { t } = useTranslation("reader");
@@ -52,10 +55,42 @@ function TaskDates({ task }: { task: Task }) {
   const created = when(task.createdAt);
   const updated = when(task.updatedAt);
   const moved = updated && updated !== created;
-  if (!created && !moved) return null;
-  return <p data-task-dates className="float-end mt-0 mb-1 ms-4 pt-0.75 text-xs text-muted tabular-nums">
+  return <p data-task-dates className="float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.75 text-xs text-muted tabular-nums">
     {created && <time data-task-created dateTime={task.createdAt!}>{t("overview.createdAt", { time: created })}</time>}
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
+    <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }} className="w-72">
+      <ContextHelpBody isProject={task.kind === "project"} />
+    </HelpTip>
   </p>;
+}
+
+/**
+ * Structured explanation of what context is for and when it is passed to AIs, laid out with a short lead sentence and
+ * a bullet list so its purpose and each recipient can be scanned without reading a block of prose.
+ */
+function ContextHelpBody({ isProject }: { isProject: boolean }) {
+  const { t } = useTranslation("reader");
+  const lead = isProject ? t("overview.projectContextHelpLead") : t("overview.contextHelpLead");
+  const items = isProject
+    ? [
+      { title: t("overview.projectContextHelpWhatTitle"), body: t("overview.projectContextHelpWhatBody") },
+      { title: t("overview.projectContextHelpWhoTitle"), body: t("overview.projectContextHelpWhoBody") },
+      { title: t("overview.projectContextHelpWhenTitle"), body: t("overview.projectContextHelpWhenBody") },
+    ]
+    : [
+      { title: t("overview.contextHelpOwnerTitle"), body: t("overview.contextHelpOwnerBody") },
+      { title: t("overview.contextHelpOthersTitle"), body: t("overview.contextHelpOthersBody") },
+    ];
+  return <>
+    <p className="m-0 mb-1.5 font-medium text-muted">{t("overview.contextHelpLabel")}</p>
+    <p className="m-0 mb-2.5">{lead}</p>
+    <ul className="m-0 grid list-disc gap-2 ps-3.5">
+      {items.map(item => <li key={item.title}>
+        <span className="block font-semibold">{item.title}</span>
+        <span className="mt-0.5 block text-muted">{item.body}</span>
+      </li>)}
+    </ul>
+    {!isProject && <p className="m-0 mt-2 border-t border-rule pt-2 text-muted">{t("overview.contextHelpUserNote")}</p>}
+  </>;
 }

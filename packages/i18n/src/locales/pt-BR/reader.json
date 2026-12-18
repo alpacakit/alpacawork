@@ -350,8 +350,22 @@
     "waitedTip": "O que aguarda esta tarefa"
   },
   "overview": {
+    "contextHelpLabel": "Sobre o contexto",
+    "contextHelpLead": "A IA reúne aqui automaticamente o objetivo, as diretrizes e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
+    "contextHelpOthersBody": "É passado ao começar um trabalho novo. As subtarefas o recebem como contexto da tarefa pai.",
+    "contextHelpOthersTitle": "Membros (IAs de apoio) e subtarefas",
+    "contextHelpOwnerBody": "Vai junto com o conteúdo atual sempre que uma solicitação é enviada.",
+    "contextHelpOwnerTitle": "IA responsável por esta tarefa",
+    "contextHelpUserNote": "As “Instruções do usuário” da tarefa do topo são passadas às IAs de todas as tarefas abaixo dela.",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
+    "projectContextHelpLead": "O propósito e as regras do projeto ficam reunidos aqui para que as IAs trabalhem com a mesma base em todas as tarefas abaixo dele, sem repetir as mesmas orientações a cada vez.",
+    "projectContextHelpWhatBody": "“Resumo do projeto” e “Política do projeto”",
+    "projectContextHelpWhatTitle": "O que é passado",
+    "projectContextHelpWhenBody": "Sempre que uma IA começa a trabalhar, com o conteúdo atual.",
+    "projectContextHelpWhenTitle": "Quando",
+    "projectContextHelpWhoBody": "As IAs (responsáveis e membros) de todas as tarefas deste projeto e dos projetos abaixo dele",
+    "projectContextHelpWhoTitle": "Quem recebe",
     "updatedAt": "Atualizada: {{time}}"
   },
   "reader": {
@@ -657,6 +671,7 @@
         "tagNgNth": "Falha nº {{n}}",
         "tagRecheck": "Reverificar",
         "turnLabel": "Turno {{n}} ({{k}})",
+        "workingLabel": "Verificações do turno {{n}}",
         "checksLabel_one": "{{count}} verificação",
         "checksLabel_many": "{{count}} verificações",
         "checksLabel_other": "{{count}} verificações",
@@ -1010,10 +1025,12 @@
       "lost": "O reconhecimento de voz foi interrompido antes de concluir",
       "noSpeech": "Nenhuma fala foi detectada",
       "permission": "O acesso ao microfone está bloqueado. Permita o acesso nas configurações do navegador",
+      "permissionDesktop": "O acesso ao microfone está bloqueado. Permita que o alpacawork use o microfone nas configurações do sistema",
       "refused": "Não foi possível iniciar a entrada por voz. Verifique as configurações de voz",
       "tooLarge": "A gravação é longa demais. Divida em partes mais curtas",
       "unreachable": "Não foi possível acessar o reconhecimento de voz",
-      "unsupported": "A entrada por voz não está disponível neste navegador. Abra o app por HTTPS"
+      "unsupported": "A entrada por voz não está disponível neste navegador. Abra o app por HTTPS",
+      "unsupportedDesktop": "A entrada por voz não está disponível. Conecte-se a um endereço HTTPS para usá-la"
     },
     "hint": "Entrada por voz (Alt+Shift+M) · Até 60 segundos",
     "start": "Iniciar entrada por voz",

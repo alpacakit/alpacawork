@@ -254,6 +254,19 @@ function scrollHostOf(root: HTMLElement): HTMLElement | Window {
     : window;
 }
 
+/** Where the list's scroll host is scrolled to now. */
+function scrollPosition(root: HTMLElement): number {
+  const host = scrollHostOf(root);
+  return host instanceof HTMLElement ? host.scrollTop : host.scrollY;
+}
+
+/** The greatest position the list's scroll host can be scrolled to now. */
+function scrollLimit(root: HTMLElement): number {
+  const host = scrollHostOf(root);
+  const scroller = host instanceof HTMLElement ? host : root.ownerDocument.scrollingElement ?? root.ownerDocument.documentElement;
+  return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+}
+
 function isFlowSibling(element: HTMLElement): boolean {
   const style = getComputedStyle(element);
   return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
@@ -1130,18 +1143,17 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   if (reducedMotion()) { mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: easing("out") }); return; }
   const start = from.getBoundingClientRect(), end = mark.getBoundingClientRect();
   if (!start.width || !end.width) return;
-  const { copy } = stillCopy(from);
+  const { copy, place, remove } = stillCopy(from);
   Object.assign(copy.style, { position: "fixed", left: `${start.left}px`, top: `${start.top}px`, width: `${start.width}px`, height: `${start.height}px`,
     margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
-  from.ownerDocument.body.append(copy);
+  place();
   // It lands a little larger than the mark, so it is still a picture when it gets there.
   const scale = Math.max(end.width, CARRIED_PX) / start.width;
   const dx = end.left + end.width / 2 - (start.left + start.width / 2), dy = end.top + end.height / 2 - (start.top + start.height / 2);
   const total = duration("slow") * 1.5;
   const flight = copy.animate([{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { opacity: 1, offset: 0.7 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 }],
     { duration: total, easing: easing("in-out"), fill: "forwards" });
-  const gone = () => copy.remove();
-  void flight.finished.then(gone, gone);
+  void flight.finished.then(remove, remove);
   mark.animate([{ opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1 }], { duration: duration("base"), delay: total * 0.8, easing: easing("pop"), fill: "backwards" });
 }
 /** The width a carried picture lands at, when the mark it lands on is smaller. */
@@ -1153,7 +1165,15 @@ const CARRIED_PX = 28;
  * where it is seen now, and nothing in it moves by the sheet's rules (styles.css). It keeps what draws it (its classes
  * and styles, the attributes the style sheets select on) and nothing that finds it (no ids, no other data-* marks, a
  * plain div at its root), so whatever looks for the original, a script or a check, finds the original alone. No
- * frames or players in it, nothing pressable, unseen by assistive technology. The caller places it.
+ * frames or players in it, nothing pressable, unseen by assistive technology. Around it stand shells of the ancestors
+ * between it and its place (same tags and the attributes that draw them, each `display: contents`): they let the page's
+ * selectors match and its inherited values pass as they did around the original, while making no box, so their
+ * overflow, container, or transform rules neither clip nor move it. `place()` puts the outermost of them (the copy when
+ * there are none) on the page, at the end of the body child that holds the element (the app's `#root`, a popup's
+ * holder), or of `body` when there is none or that child is no longer attached; then it keeps the former place's shell
+ * around it too. Inline on its root it carries the custom properties whose computed values there differ from the
+ * place it was taken from, so it looks where it stood, then restores what is scrolled inside it. `remove()` takes the
+ * outermost away.
  * Only what is seen is copied whole: what a scroller in it holds a screen or more past where it is scrolled to, which the
  * copy never shows, stays as its own empty box of the same size, so the copy is laid out and scrolled as the original
  * while a long history is not styled and laid out a second time for one screen of it.
@@ -1168,6 +1188,11 @@ export function stillCopy(element: HTMLElement) {
     const drawn = getComputedStyle(each);
     return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, rotate: drawn.rotate, scale: drawn.scale }] as const;
   });
+  // Remember every ancestor up to the body child that holds the element; whether that child is still attached is decided when placing.
+  const ancestors: HTMLElement[] = [];
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) ancestors.push(at);
+  const placeIn = ancestors.at(-1)?.parentElement === document.body ? ancestors.at(-1)! : null;
+  const carried = differingCustomProperties(element, placeIn ?? document.body);
   const copy = document.createElement("div");
   for (const { name, value } of element.attributes) copy.setAttribute(name, value);
   const unseen = unseenPast(element, all);
@@ -1181,13 +1206,42 @@ export function stillCopy(element: HTMLElement) {
   stripCopyAttributes(copy, drawing);
   // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
   copy.setAttribute("data-still-copy", "");
-  copy.setAttribute("aria-hidden", "true");
-  copy.inert = true;
   copy.style.pointerEvents = "none";
   copy.querySelectorAll("iframe, video, audio").forEach((each) => each.remove());
+  let outer: HTMLElement = copy;
   // Scrolled as the original only once it is on the page.
-  const place = () => { for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top; };
-  return { copy, place };
+  const place = () => {
+    for (const [name, value] of carried) copy.style.setProperty(name, value);
+    const into = placeIn?.isConnected ? placeIn : document.body;
+    const shelled = into === document.body ? ancestors : ancestors.slice(0, -1);
+    outer = copy;
+    for (const ancestor of shelled) {
+      const shell = document.createElement(ancestor.tagName);
+      for (const { name, value } of ancestor.attributes) shell.setAttribute(name, value);
+      stripCopyAttributes(shell, drawing);
+      shell.style.display = "contents";
+      shell.append(outer);
+      outer = shell;
+    }
+    outer.setAttribute("aria-hidden", "true");
+    outer.inert = true;
+    into.append(outer);
+    for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top;
+  };
+  const remove = () => outer.remove();
+  return { copy, place, remove };
+}
+/** The custom properties `element` computes differently from `host`, where its still copy stands instead. */
+function differingCustomProperties(element: HTMLElement, host: HTMLElement) {
+  const from = getComputedStyle(element), to = getComputedStyle(host);
+  const differing: [string, string][] = [];
+  for (let i = 0; i < from.length; i++) {
+    const name = from.item(i);
+    if (!name.startsWith("--")) continue;
+    const value = from.getPropertyValue(name);
+    if (value !== to.getPropertyValue(name)) differing.push([name, value]);
+  }
+  return differing;
 }
 /** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
 const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
@@ -1942,9 +1996,10 @@ function pictureOf(item: HTMLElement): HTMLElement {
   for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
   return copy;
 }
-/** A list as one frame showed it: where its items stood and at what width, how far each was drawn off its place, the
- * moves under way, how much of each item's foot was hidden and the reveals running. */
-type Painted = { frame: number; was: Map<string, Spot> | null; width: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+/** A list as one frame showed it: where its items stood and at what width, how far layout has clamped its scroll position
+ * since (by the changes made after that frame), how far each was drawn off its place, the moves under way, how much of
+ * each item's foot was hidden and the reveals running. */
+type Painted = { frame: number; was: Map<string, Spot> | null; width: number; clamped: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
@@ -2004,6 +2059,12 @@ type ListChange = { settled: boolean; stayed: HTMLElement[] };
  * move while it is stuck to the top: there it stands still whatever moves under it.
  * Places are read against `box`, so `box` is what the items stand on and move with as one: when something moves the
  * whole list (a pull drawing its sheet down), `box` is that sheet, not the scroller around it, and the move is no change.
+ * The scroller around it does not anchor (`overflow-anchor: none`): a browser keeping an item in place by scrolling would
+ * move every item a second time. What the scroller's end clamps off as the list gets shorter is counted, so the items
+ * still move from where they were seen; a scroll made by a hand or a script is not, and shows at once. The scroll
+ * position before a change is read as `deps` change in render, while the painted list is still in place; a change seen
+ * only by watching what is drawn (`watchesDrawing`) goes by the last scroll event. A script's scroll in the same commit
+ * that lands on the new end, or within a pixel of it, glides as a clamp would.
  */
 export function useListMotion(box: RefObject<HTMLElement | null>, deps: DependencyList,
   news: (item: HTMLElement, change: ListChange) => boolean = (_, { settled }) => settled,
@@ -2018,6 +2079,14 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   // from it (React drawing twice, a change that moved nothing in between), never from places no frame showed.
   const painted = useRef<Painted | null>(null);
   const drawnAt = useRef(0);
+  // Where the list's scroll container was last seen: at a scroll event, as the list was measured, or as a change to it
+  // was rendered. The painted DOM is still in place then, so a script's scroll since that frame is read before the
+  // change can clamp it (as useRowsMove reads its rows).
+  const seenScroll = useRef(0);
+  const committedDeps = useRef<DependencyList | null>(null);
+  const was = committedDeps.current;
+  if (was && box.current && spots.current && (was.length !== deps.length || deps.some((each, at) => !Object.is(each, was[at]))))
+    seenScroll.current = scrollPosition(box.current);
   const decide = useRef(news);
   decide.current = news;
   const held = useRef(holds);
@@ -2226,6 +2295,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     painted.current = null;
     width.current = 0;
     drawnAt.current = 0;
+    seenScroll.current = 0;
     boxes.current.clear();
   };
   // Measure only visible items (via O(log N + V) binary search), active moving/revealing items, and the held anchor:
@@ -2302,6 +2372,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
       boxes.current = movingHeights(root);
       if (syncContents) readContents(root, false);
     }
+    seenScroll.current = scrollPosition(root);
     return { allItems, items, offsets, underWay, now, kept, base };
   };
   // Single owner for deferred re-measurement after passive height transitions, window resizes, or scroll settle.
@@ -2379,6 +2450,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const holding = held.current(root);
     const still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
     const prevKnown = knownKeys.current;
+    // The scroll position just before this change, before measuring brings the last seen one up to date.
+    const before = seenScroll.current;
     let { allItems, items, offsets: drawnNow, underWay: goingNow, now, kept, base } = measure(root, true, false, still);
     const nextKnown = new Map<string, HTMLElement>();
     for (const item of allItems) for (const k of keysOf(item)) nextKnown.set(k, item);
@@ -2390,14 +2463,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
     const snap = hadDirtyHeight
-      ? { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      ? { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
       : painted.current?.frame === frame
         ? painted.current
-        : (painted.current = { frame, was: spots.current, width: width.current, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+        : (painted.current = { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
     // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
     if (hadDirtyHeight) painted.current = null;
     const { offsets, underWay, hidden, revealing } = snap;
     const painting = snap.was;
+    // What earlier changes since the painted frame clamped off; this change adds its own as it is seen (`seenFrom`).
+    const clampedBefore = snap.clamped;
     const sameWidth = snap.width === room;
     commitSpots(kept);
     width.current = room;
@@ -2411,7 +2486,19 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // Where the list's top will be on the screen once the column has moved it (whether or not it has yet).
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
-      if (stillKey === undefined) return painting;
+      if (stillKey === undefined) {
+        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since the
+        // painted frame, each change's share taken from the position last seen just before it, so a scroll between two
+        // changes in one frame shows at once. The scroller does not anchor, so clamping at its end is the only scrolling
+        // layout does, and it leaves the scroller at that end. The end is read in whole pixels while the position may be
+        // fractional, so a position within a pixel of it counts as there: a script's scroll in the same commit that lands
+        // there counts as clamped too, and glides by what it moved.
+        if (holding) return painting;
+        const at = scrollPosition(root);
+        const clamped = clampedBefore + (at >= scrollLimit(root) - 1 ? Math.max(0, before - at) : 0);
+        snap.clamped = clamped;
+        return clamped ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top - clamped }])) : painting;
+      }
       screen = base - (held.current(root)?.shift ?? 0);
       const off = internalHold && holding?.scrollDelta !== undefined
         ? holding.scrollDelta
@@ -2567,6 +2654,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
   };
   useLayoutEffect(() => {
     const root = box.current;
+    committedDeps.current = deps;
     // A list not drawn now (an editor in its place) starts afresh when it is drawn again.
     if (!root) { forget(); return; }
     if (watchesDrawing) {
@@ -2695,6 +2783,7 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     });
     const scrollHost = scrollHostOf(root);
     const onScroll = () => {
+      seenScroll.current = scrollPosition(root);
       if (!spots.current || dirty.height) return;
       markDirty(root, "scroll");
     };
