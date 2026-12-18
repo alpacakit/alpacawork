@@ -96,7 +96,7 @@ function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
 const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
   const [menu, setMenu] = useState(false);
   const present = usePresenceActivity();
-  return <ListHeader phone ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
+  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
     lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />}
     trailing={ready ? PHONE_INBOX_WAITING : PHONE_TRAILING_LOADING} />;
 });

@@ -69,8 +69,7 @@ export const sameSpan = (a: Span, b: Span) => spanText(a) === spanText(b);
 export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
   const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
-  const sets = url.getAll("list");
-  const set = LIST_SETS.find(set => sets.includes(set));
+  const set = oneOf(LIST_SETS, url.get("list"));
   // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {
     set, value: oneOf<ListValue>(analysisValuesForSet(set), url.get("measure")),

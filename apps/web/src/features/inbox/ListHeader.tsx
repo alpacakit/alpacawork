@@ -13,9 +13,8 @@ import { countUse } from "@/features/telemetry/count";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
-export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks", phone = false }: {
+export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, scope = "tasks" }: {
   ready: boolean;
-  phone?: boolean;
   lead?: ReactNode;
   trailing?: ReactNode;
   onProjectOpen?: () => void;
@@ -26,7 +25,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const searchShown = useViewStore(isSearchShown);
   const open = scope === "tasks" && face === "automations" ? searchOpen : searchShown;
   const offline = useOfflineShown();
-  if (open) return <SearchLine scope={scope} phone={phone} />;
+  if (open) return <SearchLine scope={scope} />;
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       <HistoryButtons />
@@ -39,7 +38,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   );
 });
 
-function SearchLine({ scope, phone }: { scope: SearchScope; phone: boolean }) {
+function SearchLine({ scope }: { scope: SearchScope }) {
   const { t } = useTranslation("ui");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

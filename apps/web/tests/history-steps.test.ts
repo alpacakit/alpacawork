@@ -52,7 +52,4 @@ test("the other tasks list survives a URL round trip, including under an analysi
   expect(analysis.analysis?.list?.set).toBe("finished");
   expect(read(url("?list=finished&face=analysis&tasks=other"))).toEqual(analysis);
   expect(read(writeNavigation(url(""), analysis))).toEqual(analysis);
-  for (const search of ["?list=other&face=analysis&list=finished", "?list=finished&face=analysis&list=other"]) {
-    expect(read(url(search)).analysis?.list?.set).toBe("finished");
-  }
 });
