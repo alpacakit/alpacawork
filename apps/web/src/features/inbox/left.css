@@ -141,9 +141,14 @@
 
 /* The list's pane. Row 1 holds the list stage, the folded row, and the open conversation; Row 2 holds the composer. */
 [data-inbox] [data-inbox-left] {
+  --inbox-list-frame-pad: var(--inbox-col-pad);
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
-  padding: 0 var(--inbox-col-pad) var(--inbox-col-pad);
+  padding: 0 var(--inbox-list-frame-pad) var(--inbox-col-pad);
+}
+[data-inbox="sheet"] main#main {
+  --inbox-list-frame-pad: var(--inbox-sp-3);
+  padding-inline: var(--inbox-list-frame-pad);
 }
 /* The list stands --inbox-list-bar-gap under the pane's bar; the list counts it into the room over its first heading
    (Level 1). */
@@ -339,6 +344,21 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* The task list moves its rows itself when they change (lib/motion.ts useListMotion): its scroller does not also keep a
    row in place by scrolling, which would move them all a second time. Other lists in the column keep the browser's. */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
+/* The list reaches the frame edge so its native scrollbar sits outside the rows. The fixed heading
+   and loading rows reserve the same space as the live scroll box, even with classic scrollbars. */
+:is([data-inbox-task-list], [data-inbox-list-skeleton]) {
+  --inbox-list-scroll-room: var(--inbox-sp-3);
+  margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
+}
+:is([data-inbox-task-list], [data-inbox-list-skeleton]) > :is([data-inbox-list-scroll], [data-inbox-other-bar]) {
+  padding-inline-end: var(--inbox-list-scroll-room);
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+[data-inbox-task-list] > [data-inbox-other-bar] {
+  overflow: hidden;
+  padding-inline-end: calc(var(--inbox-list-scroll-room) + var(--inbox-row-inset));
+}
 /* Level 1. Between two sections, and before the list's last line: one step of space, and nothing drawn in it. Over
    the first section the list keeps as much as puts its heading's words as far under the bar as one heading's words
    stand under the last one's when nothing is listed between them: the step, and the half of a heading's bar that is
