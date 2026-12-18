@@ -42,6 +42,9 @@ const en = {
   connecting: 'Connecting to alpacawork',
   connectingHint: 'It will open automatically once connected.',
   changeAddress: 'Change connection',
+  setupTitle: 'Set up alpacawork',
+  setupHint: 'Choose whether to run the AI on this PC or connect to another PC.',
+  startSetup: 'Start setup',
   settingsFailed: 'Couldn’t open connection settings. Try again.',
 };
 
@@ -57,38 +60,41 @@ const ja = {
   appearanceFailed: '言語やテーマを保存できませんでした。もう一度お試しください。',
   local: 'この PC で AI を動かす',
   localHint: 'この PC で自動で準備して始めます（数分）',
-  remote: '別の PC で動いている AI につなぐ',
-  remoteChoiceHint: '別の PC のアドレスを入力してつなぎます',
+  remote: '別の PC で動いている AI に接続する',
+  remoteChoiceHint: '別の PC のアドレスを入力して接続します',
   installing: '準備しています',
   installingHint: '数分かかります。そのままお待ちください。',
   download: 'ダウンロードしています',
-  install: 'alpacawork を入れています',
+  install: 'alpacawork をインストールしています',
   setup: 'alpacawork を設定しています',
-  cancel: 'やめる',
+  cancel: 'キャンセル',
   failed: '準備できませんでした',
-  network: 'インターネットにつながっているか確かめて、もう一度お試しください。',
+  network: 'インターネット接続を確認して、もう一度お試しください。',
   disk: 'この PC の空き容量を増やして、もう一度お試しください。',
   other: 'もう一度お試しください。詳しくは記録で確認できます。',
   unsupported: 'この PC では AI を動かせません',
-  unsupportedHint: 'この PC の環境では AI を動かせません。別の PC で動いている AI にはつなげます。',
+  unsupportedHint: 'この PC の環境では AI を動かせません。別の PC で動いている AI には接続できます。',
   log: '記録を見る',
   logFailed: '記録を開けませんでした。',
   back: '戻る',
-  retry: 'もう一度',
-  remoteHint: 'AI を動かす PC で準備すると、つなぐアドレスが分かります。',
+  retry: '再試行',
+  remoteHint: 'AI を動かす PC で準備すると、接続先のアドレスが分かります。',
   guide: 'ガイド「別の PC で AI を動かす」',
-  guideHint: 'まだ準備していなければ、ガイドに沿って AI を動かす PC に alpacawork を入れてください。ガイドはブラウザで開きます。',
+  guideHint: 'まだ準備していなければ、ガイドに沿って AI を動かす PC に alpacawork をインストールしてください。ガイドはブラウザで開きます。',
   guideFailed: 'ガイドを開けませんでした。もう一度お試しください。',
   address: 'アドレス',
-  connect: 'つなぐ',
+  connect: '接続',
   invalid: 'alpacawork のアドレスを入力してください。',
-  unreachable: 'つながりませんでした。アドレスと、その PC が動いているかを確かめてください。',
-  notAlpacawork: 'このアドレスは alpacawork につながりません。アドレスを確かめてください。',
+  unreachable: '接続できませんでした。アドレスと、その PC が動いているかを確認してください。',
+  notAlpacawork: 'このアドレスでは alpacawork に接続できません。アドレスを確認してください。',
   starting: 'alpacawork を起動しています',
   startingHint: '準備ができたら自動で開きます。',
   connecting: 'alpacawork に接続しています',
   connectingHint: '接続できたら自動で開きます。',
   changeAddress: '接続先を変更',
+  setupTitle: 'alpacawork の準備をします',
+  setupHint: 'この PC で AI を動かすか、別の PC に接続するかを選んでください。',
+  startSetup: '準備を始める',
   settingsFailed: '接続先の設定を開けませんでした。もう一度お試しください。',
 };
 
@@ -136,6 +142,9 @@ const es = {
   connecting: 'Conectando con alpacawork',
   connectingHint: 'Se abrirá automáticamente al conectarse.',
   changeAddress: 'Cambiar conexión',
+  setupTitle: 'Prepara alpacawork',
+  setupHint: 'Elige si quieres ejecutar la IA en este PC o conectar con la IA de otro PC.',
+  startSetup: 'Empezar la preparación',
   settingsFailed: 'No se pudo abrir la configuración de conexión. Inténtalo de nuevo.',
 };
 
@@ -183,6 +192,9 @@ const pt = {
   connecting: 'Conectando ao alpacawork',
   connectingHint: 'Abrirá automaticamente assim que conectar.',
   changeAddress: 'Alterar conexão',
+  setupTitle: 'Prepare o alpacawork',
+  setupHint: 'Escolha se quer rodar a IA neste PC ou conectar à IA de outro PC.',
+  startSetup: 'Iniciar a preparação',
   settingsFailed: 'Não foi possível abrir as configurações de conexão. Tente novamente.',
 };
 
@@ -230,14 +242,31 @@ const zh = {
   connecting: '正在连接 alpacawork',
   connectingHint: '连接成功后会自动打开。',
   changeAddress: '更改连接',
+  setupTitle: '准备使用 alpacawork',
+  setupHint: '请选择在这台电脑上运行 AI，还是连接到另一台电脑上的 AI。',
+  startSetup: '开始准备',
   settingsFailed: '无法打开连接设置。请重试。',
 };
 
 const messages = { en, ja, es, 'pt-BR': pt, 'zh-CN': zh };
 
-export function waitingScreenText(text, server) {
-  if (!server) return { title: text.starting, hint: text.startingHint, address: '' };
-  return { title: text.connecting, hint: text.connectingHint, address: server };
+export function waitingScreenText(text, server, notInstalled = false) {
+  if (server) {
+    return {
+      title: text.connecting, hint: text.connectingHint, address: server,
+      waiting: true, action: 'changeAddress',
+    };
+  }
+  if (notInstalled) {
+    return {
+      title: text.setupTitle, hint: text.setupHint, address: '',
+      waiting: false, action: 'startSetup',
+    };
+  }
+  return {
+    title: text.starting, hint: text.startingHint, address: '',
+    waiting: true, action: 'changeAddress',
+  };
 }
 
 /** Apply the language and any explicit color scheme chosen by the desktop app. */
@@ -267,7 +296,7 @@ export const updateMessages = {
       'not-in-applications': 'Move alpacawork to Applications, then reopen it.',
       signature: 'The update’s signature could not be verified.',
       disk: 'Free up disk space and try again.',
-      network: 'Check your internet connection and try again.',
+      network: 'Could not reach the update service. Try again later.',
       other: 'The update could not be completed.',
     },
   },
@@ -283,7 +312,7 @@ export const updateMessages = {
       'not-in-applications': 'alpacawork を「アプリケーション」フォルダに移動して開き直してください。',
       signature: 'アップデートの署名を確認できませんでした。',
       disk: 'ディスクの空き容量を増やしてから、再試行してください。',
-      network: 'インターネット接続を確認してから、再試行してください。',
+      network: 'アップデート情報にアクセスできませんでした。時間をおいて再試行してください。',
       other: 'アップデートを完了できませんでした。',
     },
   },
@@ -299,7 +328,7 @@ export const updateMessages = {
       'not-in-applications': 'Mueve alpacawork a la carpeta Aplicaciones y vuelve a abrirlo.',
       signature: 'No se pudo verificar la firma de la actualización.',
       disk: 'Libera espacio en el disco e inténtalo de nuevo.',
-      network: 'Comprueba la conexión a internet e inténtalo de nuevo.',
+      network: 'No se pudo conectar con el servicio de actualizaciones. Inténtalo más tarde.',
       other: 'No se pudo completar la actualización.',
     },
   },
@@ -315,7 +344,7 @@ export const updateMessages = {
       'not-in-applications': 'Mova o alpacawork para Aplicativos e abra-o novamente.',
       signature: 'Não foi possível verificar a assinatura da atualização.',
       disk: 'Libere espaço no disco e tente novamente.',
-      network: 'Verifique a conexão com a internet e tente novamente.',
+      network: 'Não foi possível acessar o serviço de atualização. Tente novamente mais tarde.',
       other: 'Não foi possível concluir a atualização.',
     },
   },
@@ -331,7 +360,7 @@ export const updateMessages = {
       'not-in-applications': '请将 alpacawork 移到“应用程序”文件夹，然后重新打开。',
       signature: '无法验证更新签名。',
       disk: '请释放磁盘空间后重试。',
-      network: '请检查网络连接后重试。',
+      network: '暂时无法访问更新服务，请稍后重试。',
       other: '无法完成更新。',
     },
   },

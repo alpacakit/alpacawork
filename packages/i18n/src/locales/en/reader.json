@@ -975,10 +975,12 @@
       "lost": "Speech recognition was interrupted",
       "noSpeech": "No speech detected",
       "permission": "Microphone access is blocked. Allow it in your browser settings",
+      "permissionDesktop": "Microphone access is blocked. Allow alpacawork to use the microphone in your system settings",
       "refused": "Could not start voice input. Check the voice settings",
       "tooLarge": "The recording is too long. Split it into shorter parts",
       "unreachable": "Could not reach speech recognition",
-      "unsupported": "Voice input is not available in this browser. Open the app over HTTPS"
+      "unsupported": "Voice input is not available in this browser. Open the app over HTTPS",
+      "unsupportedDesktop": "Voice input isn’t available. Connect to an HTTPS server address to use it"
     },
     "hint": "Voice input (Alt+Shift+M) · Up to 60 seconds",
     "start": "Start voice input",

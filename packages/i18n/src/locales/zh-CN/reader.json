@@ -923,10 +923,12 @@
       "lost": "语音识别中途停止",
       "noSpeech": "没有听到语音",
       "permission": "麦克风访问被阻止。请在浏览器设置中允许",
+      "permissionDesktop": "麦克风访问被阻止。请在系统设置中允许 alpacawork 使用麦克风",
       "refused": "无法启动语音输入。请检查语音设置",
       "tooLarge": "录音过长。请分成较短的几段",
       "unreachable": "无法连接语音识别",
-      "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用"
+      "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用",
+      "unsupportedDesktop": "无法使用语音输入。请连接到 HTTPS 地址后使用"
     },
     "hint": "语音输入（Alt+Shift+M） · 最长 60 秒",
     "start": "开始语音输入",

@@ -1,12 +1,12 @@
 appId: com.alpacakit.alpacawork
 productName: alpacawork
+copyright: "Copyright © 2026 Masahiro Tonomura"
+icon: ../web/public/icons/icon-512-2c.png
 directories:
   output: dist-packages
 files:
   - dist/**
   - src/**
-  - build/icon.png
-  - build/icon.ico
 npmRebuild: false
 publish:
   provider: github
@@ -19,21 +19,33 @@ linux:
       arch: x64
   executableName: alpacawork-desktop
   syncDesktopName: true
-  category: Office
-  maintainer: alpacakit
+  category: Development
+  synopsis: Run AI agents from one chat, follow progress, and review results
+  maintainer: Masahiro Tonomura
+  vendor: alpacakit
+  desktop:
+    entry:
+      GenericName: AI Agent Manager
+      Keywords: alpacawork;AI;agent;orchestration;tasks;Claude;Codex;
   extraResources:
     - from: installers/unix.sh
       to: unix.sh
+    - from: ../web/public/icons/icon-512-2c.png
+      to: icon.png
 deb:
   packageName: alpacawork-desktop
+  packageCategory: devel
 mac:
   target:
     - target: zip
       arch: arm64
+  category: public.app-category.developer-tools
+  darkModeSupport: true
   identity: '-'
   hardenedRuntime: false
   notarize: false
   extendInfo:
+    CFBundleDevelopmentRegion: en
     NSAudioCaptureUsageDescription: null
     NSBluetoothAlwaysUsageDescription: null
     NSBluetoothPeripheralUsageDescription: null
@@ -49,3 +61,13 @@ win:
   target:
     - target: nsis
       arch: x64
+  executableName: alpacawork
+  extraResources:
+    - from: ../web/public/icons/icon-512-2c.png
+      to: icon.png
+nsis:
+  shortcutName: alpacawork
+  uninstallDisplayName: alpacawork
+  uninstallUrlInfoAbout: https://github.com/alpacakit/alpacawork
+  uninstallUrlHelp: https://github.com/alpacakit/alpacawork/issues
+  uninstallUrlUpdateInfo: https://github.com/alpacakit/alpacawork/releases
