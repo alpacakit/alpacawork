@@ -18,7 +18,7 @@ import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
-import { homeTaskSection, pathTo, type TaskIndex } from "@/domain/tasks";
+import { homeTaskSection, pathTo, type TaskIndex, type TaskSection } from "@/domain/tasks";
 import { SECTION_MARK } from "./SectionHead";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";

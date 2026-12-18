@@ -21,8 +21,10 @@ export type TaskIndex = {
   childCounts?: ProjectedIndexDTO["counts"]["children"];
 };
 
+export type TaskSection = Exclude<HomeSection, "error">;
+
 /** The section that shows a task, including finished tasks fetched outside the home rows. */
-export function homeTaskSection(section: HomeSection | undefined, state: TaskState | undefined): Exclude<HomeSection, "error"> | undefined {
+export function homeTaskSection(section: HomeSection | undefined, state: TaskState | undefined): TaskSection | undefined {
   if (section) return section === "error" ? "review" : section;
   return state && isFinished(state) ? "done" : undefined;
 }
