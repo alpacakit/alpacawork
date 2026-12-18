@@ -1,15 +1,20 @@
-import { announceConversation, SERVED, type FixtureTurn } from './conversation-fixture';
-import { snapshotJson, messageJson } from './conversation-fixture';
+import { announceConversation, SERVED, type FixtureConversation, type FixtureTurn } from './conversation-fixture';
+import { conversationSnapshot, snapshotJson, messageJson } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { coordinatorMessageDigest, type CoordinatorMessageInput } from '@alpacawork/contract/coordinator';
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { useViewStore } from "../src/state/view-store";
 import { analysisHome } from "../src/features/analysis/place";
 import { coordinatorErrorReason } from "../src/features/coordinator/parts";
-import { notify } from "../src/lib/notify";
+import { notify, useToasts } from "../src/lib/notify";
+import { ApiError } from '../src/data/client';
+import { intentKey, readWriteIntents, submitWriteIntent, useWriteIntentStore } from '../src/data/write-intent';
+import { readDrafts, useDraftStore } from '../src/features/forms/draft-store';
+import { useDirectWriteRecovery } from '../src/features/reader/recovery';
 import { markCoordinatorSeen, type CoordinatorTurn } from "../src/data/coordinator";
 import { rememberWriteIdentity } from "../src/data/write-identity";
 import { useConnection } from "../src/data/connection";
@@ -21,7 +26,7 @@ import { activateEditor } from './editor-helper';
 
 const empty = { id: "conversation-1", nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] };
 const turn = { id: "turn-1", at: new Date().toISOString(), ask: "T13 ?",
-  attachments: [], status: "running", waiting: false, answer: null, seen: false, answeredAt: null, error: null, result: null };
+  attachments: [], status: "running" as const, waiting: false, answer: null, seen: false, answeredAt: null, error: null, result: null };
 /** The fetches a test answers; the skills catalog is answered for the AI the conversation goes to, the snippets as none. */
 function stubFetch(fetcher: (...args: any[]) => any) {
   vi.stubGlobal("fetch", (url: string, ...args: any[]) => {
@@ -35,6 +40,13 @@ async function writeEditor(text: string) {
   act(() => field.editor.commands.setContent({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] }));
 }
 const reply = (body: unknown) => new Response(snapshotJson(body), { status: 200 });
+function retryReply(original: FixtureTurn, init: RequestInit) {
+  const input = JSON.parse(String(init.body)) as CoordinatorMessageInput;
+  const inputDigest = coordinatorMessageDigest(input);
+  const conversation: FixtureConversation = { ...empty, turns: [{ ...original, sentAgain: true },
+    { ...turn, id: input.id, ask: input.text, inputDigest, intent: input.intent, answers: input.answers }] };
+  return reply({ ...conversationSnapshot(conversation), message: { id: input.id, status: 'running', inputDigest } });
+}
 beforeAll(() => startI18n());
 // Store-only calls need the same live read basis as calls made by a rendered workspace.
 beforeEach(() => {
@@ -174,12 +186,12 @@ test("a busy turn can be sent again from the card", async () => {
   await i18n.changeLanguage("en");
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: new Date().toISOString(), seen: true };
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
-  const fetcher = vi.fn().mockResolvedValue(reply({ ...empty, turns: [failed, { ...turn, id: "retry-1", status: "queued", waiting: true }] }));
+  const fetcher = vi.fn((_url, init: RequestInit) => Promise.resolve(retryReply(failed, init)));
   stubFetch(fetcher);
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, attachments: [] });
+  expect(JSON.parse(String(fetcher.mock.calls[0]![1].body))).toMatchObject({ conversationId: empty.id, retryOf: turn.id, text: turn.ask, attachments: [] });
 });
 
 test("a turn sent again goes with the reply reference as well as the questions its draft answered", async () => {
@@ -188,14 +200,44 @@ test("a turn sent again goes with the reply reference as well as the questions i
   const answers = ["L-first", "L-second"].map(question => ({ task: "T13", question }));
   const failed: FixtureTurn = { ...turn, status: "failed", waiting: false, error: "conversation_busy", answeredAt: new Date().toISOString(), seen: true, answers, replyTo };
   setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true, read: true });
-  const fetcher = vi.fn().mockResolvedValue(reply({ ...empty, turns: [failed, { ...turn, id: "retry-1", status: "queued", waiting: true, answers }] }));
+  const fetcher = vi.fn((_url, init: RequestInit) => Promise.resolve(retryReply(failed, init)));
   stubFetch(fetcher);
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
   fireEvent.click(await screen.findByRole("button", { name: "Send again" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  const posted = JSON.parse(fetcher.mock.calls[0]![1].body);
+  const posted = JSON.parse(String(fetcher.mock.calls[0]![1].body));
   expect(posted).toMatchObject({ text: turn.ask, replyTo: replyTo.id });
   expect(posted.answers).toEqual(answers);
+});
+
+test('sending a failed task operation again replaces its older refusal even after a reload', async () => {
+  await i18n.changeLanguage('en');
+  const task = dto({ id: 'T13' }), data = screenData(tree({ tasks: [dto(), task] })), root = data.info.root;
+  const failed: FixtureTurn = { ...turn, status: 'failed', error: 'conversation_busy', answeredAt: turn.at, seen: true,
+    intent: { action: 'retry', task: task.id, expectedTaskHash: task.hash } };
+  setConversationState({ conversation: { ...empty, turns: [failed] }, open: true, expanded: true });
+  const post = vi.fn((init: RequestInit) => Promise.resolve(retryReply(failed, init)));
+  stubFetch((url, init) => url === '/api/coordinator/messages' ? post(init) : Promise.resolve(reply({ ...empty, turns: [failed] })));
+  function Recovery() { useDirectWriteRecovery(); return null; }
+  const view = render(<TestWorkspace data={data}><Recovery /><TestCoordinatorCard /></TestWorkspace>);
+  const refusal = new ApiError('Conflicting operation', 'conflict', 'reread');
+  const key = intentKey(root, 'task/report', task.id), operationId = 'older-report';
+  const visible = () => useToasts.getState().toasts.some(toast => toast.id === `reader-operation:${JSON.stringify([root, operationId])}`);
+  await act(async () => {
+    await expect(submitWriteIntent(key, () => ({ task: task.id }), async () => { throw refusal; }, operationId, undefined, undefined,
+      { reader: { taskId: task.id, title: task.title, turn: 'before', phase: 'report', answer: 'done', recovery: 'done' } })).rejects.toBe(refusal);
+  });
+  expect(visible()).toBe(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Send again' }));
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull());
+  expect(visible()).toBe(false);
+
+  view.unmount();
+  useDraftStore.setState(readDrafts());
+  useWriteIntentStore.setState(readWriteIntents());
+  render(<TestWorkspace data={data}><Recovery /></TestWorkspace>);
+  expect(visible()).toBe(false);
 });
 
 test("a server accepted message appears and a later read supplies its answer", async () => {

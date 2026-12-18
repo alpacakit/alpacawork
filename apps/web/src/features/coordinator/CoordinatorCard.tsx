@@ -23,9 +23,10 @@ import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
 import { preloadLabelEditor, usePreloadLabelEditor } from './editor/DeferredLabelEditor';
 import { applyCoordinatorFocus, automationLeftDraft, closeInputDraft, focusCoordinator, observeInputDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from './editor/draft';
-import type { AutomationBadge } from './editor/document';
+import { textDocument, type AutomationBadge } from './editor/document';
 import { useAutomation } from '@/features/automations/home-data';
-import { admitOutgoingIdentity, restoreReaderDraft, useOutbox } from './editor/outbox';
+import { freeze, offerOutgoingUndo, outgoing, restoreReaderDraft, useOutbox, type Fixed } from './editor/outbox';
+import { useDraftStore } from '@/features/forms/draft-store';
 import { useReaderSend } from './reader-send';
 import { composing, emptied } from './editor/lifecycle';
 import { useBar } from '@/state/bar';
@@ -305,7 +306,6 @@ function Card({ column, foldedAccessory }: CardProps) {
   const last = turns.at(-1);
   const mode: PlacementMode = column ? "flow" : "viewport";
   const ceiling = useBar(state => mode === "viewport" ? 8 + (state.hidden ? 0 : state.height) : 12);
-  const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
   const disabled = useWriteDisabled();
   const canWrite = useWorkspaceWritable() && conversationId !== null;
   const launch = useCoordinatorLaunch();
@@ -442,30 +442,30 @@ function Card({ column, foldedAccessory }: CardProps) {
   // Folded, its row over the input holds the task actions by the same rule as the open conversation's foot.
   const foldRow = useRef<HTMLDivElement>(null), foldTools = useRef<HTMLSpanElement>(null);
   useRowWords(foldRow, foldTools, folded, mode === "viewport");
-  const retry = async (turn: typeof turns[number]) => {
-    // Pressed again, the same retry goes with the choice it first went with, and with the press's intent or the answered
-    // questions the turn carried.
+  const retry = (turn: typeof turns[number]) => {
+    if (!conversationId) return;
+    const { root, conversation } = useConversation.getState();
+    if (conversation?.id !== conversationId) return;
+    const pending = outgoing(useDraftStore.getState().entries, root, conversationId)
+      .find(item => item.fixed.retryOf === turn.id && item.stage !== 'refused');
+    if (pending) {
+      if (pending.stage === 'posted') useOutbox.getState().check?.(root, pending.requestId);
+      return;
+    }
     const intent = turn.intent ? coordinatorIntentSchema.safeParse(turn.intent) : null;
     if (intent && !intent.success) { notify.error(t('forms:reportForm.chooseAgain')); return; }
-    const retryKey = JSON.stringify([conversationId!, turn.id]);
-    let again = retryIds.current.get(retryKey);
-    if (!again) {
-      // A known failed turn is a new user admission. Its later presses keep this ID and original pin,
-      // unlike an unanswered outbox request, which only continues its existing admission.
-      again = { conversationId: conversationId!, id: crypto.randomUUID() };
-      if (!admitOutgoingIdentity(useConversation.getState().root, again.id)) { notify.error(t('input.storageUnavailable')); return; }
-      retryIds.current.set(retryKey, again);
-    }
+    const fixed: Fixed = { conversationId, retryOf: turn.id, text: turn.ask, attachments: [],
+      ...(turn.automation ? { automation: turn.automation } : {}), ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}),
+      ...(intent ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) };
+    const requestId = freeze(root, fixed, { requestId: crypto.randomUUID(), doc: JSON.stringify(textDocument(turn.ask)) });
+    if (!requestId) { notify.error(t('input.storageUnavailable')); return; }
+    offerOutgoingUndo(root, requestId, drawn.body.ownerDocument);
     scrollThreadToEnd(drawn.body);
-    try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), attachments: [],
-      ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
-    // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
-    catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }
   };
   // Geometry and draft updates do not change the thread; retries still use the choices at the press.
   const latestRetry = useRef(retry);
   latestRetry.current = retry;
-  const retryTurn = useCallback((turn: typeof turns[number]) => { void latestRetry.current(turn); }, []);
+  const retryTurn = useCallback((turn: typeof turns[number]) => { latestRetry.current(turn); }, []);
   const popOut = async () => {
     if (opening.current) return;
     countUse('coord.pip');

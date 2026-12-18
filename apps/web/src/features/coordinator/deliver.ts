@@ -84,7 +84,13 @@ export function deliverOutgoing({ root, client, surface, draw }: DeliveryPlace, 
       // another conversation, the toast also says where it is.
       const inInput = where === 'restored' && currentId === scope.conversationId;
       if (inInput && !handled) { sendError(i18n.t('ui:coordinatorCard.refused', { reason })); useConversation.getState().setOpen(true); }
-      else if (!handled) notify.error([i18n.t(where === 'restored' ? 'ui:coordinatorCard.refusedRestored' : 'ui:coordinatorCard.refusedKept', { reason }), fileWarning].filter(Boolean).join(' '), { id: deliveryNoticeId(root, requestId), from: 'coordinator' });
+      else if (!handled) {
+        const text = where === 'dropped' ? i18n.t('ui:coordinatorCard.sendFailed')
+          : i18n.t(where === 'restored' ? 'ui:coordinatorCard.refusedRestored' : 'ui:coordinatorCard.refusedKept', { reason });
+        notify.error([text, fileWarning].filter(Boolean).join(' '), {
+          id: deliveryNoticeId(root, requestId), from: 'coordinator', ...(where === 'dropped' ? { detail: reason } : {}),
+        });
+      }
       return "rejected" as const;
     };
     try {

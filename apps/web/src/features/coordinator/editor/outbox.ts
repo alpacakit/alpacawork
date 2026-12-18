@@ -9,7 +9,7 @@ import { countUse } from '@/features/telemetry/count';
 import { expectedTaskWrites, readerResult, readerSubmissionKey, readerSubmissionSchema, readerTurn, sameReaderTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { create } from 'zustand';
 import { z } from 'zod';
-import { coordinatorAnswersInputSchema, coordinatorIntentSchema, coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
+import { coordinatorAnswersInputSchema, coordinatorIntentSchema, coordinatorMessageDigest, coordinatorMessageSchema } from '@alpacawork/contract/coordinator';
 import { commitDrafts, draftStorageUnavailable, draftIdentity, draftKey, restoredDraftKeys, useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import type { Task } from '@/data/types';
@@ -26,8 +26,8 @@ import { clearingConversation } from '../press';
 /**
  * What is sent to the coordinator, from the press until a snapshot of the conversation holds it: one fixed request per
  * request ID, kept on this device (in the drafts' storage, as `coordinator` / `send:<id>`) apart from the input's draft,
- * while the input retains its words until admission is proven. The input's draft and an intent pressed in the reader (its one
- * line and the intent, reader-send.ts) are fixed and sent alike. Every send, resend and resolution passes through here.
+ * while the input retains its words until admission is proven. A draft, a reader intent and a failed turn sent again
+ * from the thread are fixed and sent alike. Every send, resend and resolution passes through here.
  *
  * - `queued`: fixed on this device, awaiting its delivery turn.
  * - `checking`: its answers and skills are being checked and its attachment references copied. Copy receipts resolve
@@ -47,7 +47,8 @@ type Stage = 'queued' | 'checking' | 'posted' | 'accepted' | 'refused';
 const fixedSchema = z.object({ conversationId: z.string(), text: z.string(),
   automation: automationBadgeTargetSchema.optional(),
   skills: z.array(z.string()).optional(), attachments: z.array(z.string()), intent: coordinatorIntentSchema.optional(),
-  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional() });
+  answers: coordinatorAnswersInputSchema.optional(), replyTo: z.string().nullable().optional(),
+  retryOf: coordinatorMessageSchema.shape.retryOf });
 export type Fixed = z.infer<typeof fixedSchema>;
 /** The fixed request and the reader's bindings as this owner stores them in a record's values. */
 const fixedOf = (values: Record<string, string>): Fixed => fixedSchema.parse(JSON.parse(values.submitted!));
@@ -290,7 +291,7 @@ export function returnReaderSubmission(root: string, requestId: string, reason =
  * earlier requests stay ahead in delivery order.
  */
 /** New user admission only. Continuations must read the immutable pin and never call this entrance. */
-export function admitOutgoingIdentity(root: string, requestId: string): boolean {
+function admitOutgoingIdentity(root: string, requestId: string): boolean {
   try { const epoch = writeRestoreId(root); return epoch !== null && rememberWriteIdentity(root, requestId, epoch) !== null; }
   catch { draftStorageUnavailable(); return false; }
 }
@@ -321,7 +322,12 @@ export function freeze(root: string, fixed: Fixed, values: Record<string, string
     entries[input.from] = { ...draft, values: submitted(draft.values, own.fresh!) };
   }
   entries[key] = { status: 'editing', values: { ...withoutEditableIntent(values), ...own } };
-  const admission = [...new Set(reader?.map(binding => binding.taskId))].map(taskId => sendNoticeTarget(root, fixed.conversationId, requestId, taskId));
+  const tasks = new Set([
+    ...(fixed.intent ? [fixed.intent.task] : []),
+    ...(fixed.answers ?? []).map(answer => answer.task),
+    ...(reader ?? []).map(binding => binding.taskId),
+  ]);
+  const admission = [...tasks].map(taskId => sendNoticeTarget(root, fixed.conversationId, requestId, taskId));
   if (!commitDrafts(entries, admission)) return null;
   rememberSent(requestId, named);
   countUse(operationUse(facts));

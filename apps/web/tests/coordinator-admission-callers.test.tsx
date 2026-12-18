@@ -1,9 +1,10 @@
-import { snapshotJson, messageJson, statusJson, served as servedConversation, SERVED } from './conversation-fixture';
+import { conversationSnapshot, snapshotJson, messageJson, statusJson, served as servedConversation, SERVED } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 /** Actual Card.retry and Card -> Input -> refresh recovery, below the public HTTP adapter only. */
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { i18n, startI18n } from '@alpacawork/i18n';
+import { coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
 import { TestCoordinatorCard } from './coordinator-card-fixture';
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { begin, freeze, outgoingKey, useOutbox } from '../src/features/coordinator/editor/outbox';
@@ -44,7 +45,11 @@ afterEach(({ task }) => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'; requests.push({ path: url, method, ...(method === 'POST' ? { body: JSON.parse(String(init?.body)) } : {}) });
       if (url.includes('/task/view')) return refused ? response({}, 403) : response(detail);
-      if (url === '/api/coordinator/messages') { const sent = JSON.parse(String(init?.body)); return new Response(messageJson(conversation([failed, fixedTurn(sent)]), sent.id)); }
+      if (url === '/api/coordinator/messages') {
+        const sent = JSON.parse(String(init?.body)), inputDigest = coordinatorMessageDigest(sent);
+        return response({ ...conversationSnapshot(conversation([{ ...failed, sentAgain: true }, { ...fixedTurn(sent), inputDigest }])),
+          message: { id: sent.id, status: 'queued', inputDigest } });
+      }
       if (url.includes('/skills')) return response({ status: 'unavailable', profile: 'claude', skills: [] });
       return response(conversation([failed]));
     }));
@@ -55,7 +60,7 @@ afterEach(({ task }) => {
     expect(canSendWrites()).toBe(true); expect(canSendWrites(detailWriteBasis('T1', detail.task.hash))).toBe(false);
     // Same actual DOM button; no rerendered disabled flag grants the final transport authority.
     expect(retry).not.toHaveProperty('disabled', true);
-    const failure = vi.spyOn(notify, 'failure'); fireEvent.click(retry);
+    const failure = vi.spyOn(notify, 'error'); fireEvent.click(retry);
     await waitFor(() => expect(failure.mock.calls.length > 0 || requests.some(r => r.path === '/api/coordinator/messages')).toBe(true));
     expect(requests.filter(r => r.path === '/api/coordinator/messages'), JSON.stringify(requests)).toHaveLength(0);
     expect(failure).toHaveBeenCalled();

@@ -97,7 +97,7 @@ const RecoveryTitle = ({ children }: { children?: ReactNode }) =>
 export const withNextStep = (reason: string, next: string) => i18n.t('problem.withNext', {
   reason: /[.!?\u3002\uff01\uff1f]$/.test(reason) ? reason : `${reason}${i18n.t('problem.sentenceEnd')}`, next });
 
-type RecoveryActions = { check?: () => void; reopen?: () => boolean; seen?: () => void };
+type RecoveryActions = { check?: () => void; reopen: () => boolean; seen?: () => void };
 export function readerFailure(operation: TaskOperation, task: Pick<Task, 'id' | 'title'>, answer: RecoveryAnswer, error: unknown, actions: RecoveryActions, displayReason?: string) {
   if (!ownsTaskNotice(operation)) return false;
   recordFailure(error, `reader ${answer}`);
@@ -141,11 +141,10 @@ function showReaderFailure(operation: TaskOperation, task: Pick<Task, 'id' | 'ti
         label: i18n.t('reader:recovery.latest'),
         run: () => {
           if (!current()) return;
-          if (useDialogStore.getState().dialog?.kind === 'input' || reopen && !reopen()) {
+          if (useDialogStore.getState().dialog?.kind === 'input' || !reopen()) {
             showReaderFailure(operation, task, answer, kind, message, i18n.t('ui:coordinatorCard.takeBackHint'), { reopen, seen });
             return;
           }
-          if (!reopen) useViewStore.getState().openTask(task.id, { reader: true });
           dismissRecovery(operation);
           seen?.();
         },
