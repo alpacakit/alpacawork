@@ -1136,7 +1136,7 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   if (reducedMotion()) { mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: duration("fast"), easing: easing("out") }); return; }
   const start = from.getBoundingClientRect(), end = mark.getBoundingClientRect();
   if (!start.width || !end.width) return;
-  const { copy, place } = stillCopy(from);
+  const { copy, place, remove } = stillCopy(from);
   Object.assign(copy.style, { position: "fixed", left: `${start.left}px`, top: `${start.top}px`, width: `${start.width}px`, height: `${start.height}px`,
     margin: "0", zIndex: "var(--layer-popover)", boxShadow: "var(--shadow-float)", willChange: "transform, opacity" });
   place();
@@ -1146,8 +1146,7 @@ export function carry(from: HTMLElement | null, mark: Element | null) {
   const total = duration("slow") * 1.5;
   const flight = copy.animate([{ transform: "translate(0, 0) scale(1)", opacity: 1 }, { opacity: 1, offset: 0.7 }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, opacity: 0 }],
     { duration: total, easing: easing("in-out"), fill: "forwards" });
-  const gone = () => copy.remove();
-  void flight.finished.then(gone, gone);
+  void flight.finished.then(remove, remove);
   mark.animate([{ opacity: 0, scale: 0.75 }, { opacity: 1, scale: 1 }], { duration: duration("base"), delay: total * 0.8, easing: easing("pop"), fill: "backwards" });
 }
 /** The width a carried picture lands at, when the mark it lands on is smaller. */
@@ -1159,10 +1158,13 @@ const CARRIED_PX = 28;
  * where it is seen now, and nothing in it moves by the sheet's rules (styles.css). It keeps what draws it (its classes
  * and styles, the attributes the style sheets select on) and nothing that finds it (no ids, no other data-* marks, a
  * plain div at its root), so whatever looks for the original, a script or a check, finds the original alone. No
- * frames or players in it, nothing pressable, unseen by assistive technology. `place()` puts it on the page, at the end
- * of the `[data-page]` it came from, or `body` when there is none or that page has been detached. Inline on its root it
- * carries the custom properties whose computed values there differ from that place, so it looks where it stood, then
- * restores what is scrolled inside it.
+ * frames or players in it, nothing pressable, unseen by assistive technology. Around it stand shells of the ancestors
+ * between it and its place (same tags and the attributes that draw them, each `display: contents`): they let the page's
+ * selectors match and its inherited values pass as they did around the original, while making no box, so their
+ * overflow, container, or transform rules neither clip nor move it. `place()` puts the outermost of them (the copy when
+ * there are none) on the page, at the end of the `[data-page]` it came from, or `body` when there is none or that page
+ * has been detached. Inline on its root it carries the custom properties whose computed values there differ from that
+ * place, so it looks where it stood, then restores what is scrolled inside it. `remove()` takes the outermost away.
  * Only what is seen is copied whole: what a scroller in it holds a screen or more past where it is scrolled to, which the
  * copy never shows, stays as its own empty box of the same size, so the copy is laid out and scrolled as the original
  * while a long history is not styled and laid out a second time for one screen of it.
@@ -1178,7 +1180,10 @@ export function stillCopy(element: HTMLElement) {
     return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, rotate: drawn.rotate, scale: drawn.scale }] as const;
   });
   const page = element.closest<HTMLElement>("[data-page]");
-  const carried = differingCustomProperties(element, page?.isConnected ? page : document.body);
+  const destination = page?.isConnected ? page : document.body;
+  const ancestors: Element[] = [];
+  for (let at = element.parentElement; at && at !== destination; at = at.parentElement) ancestors.push(at);
+  const carried = differingCustomProperties(element, destination);
   const copy = document.createElement("div");
   for (const { name, value } of element.attributes) copy.setAttribute(name, value);
   const unseen = unseenPast(element, all);
@@ -1192,17 +1197,27 @@ export function stillCopy(element: HTMLElement) {
   stripCopyAttributes(copy, drawing);
   // What moves inside it by the sheet's rules (a placeholder's pulse) stands still, rather than start again (styles.css).
   copy.setAttribute("data-still-copy", "");
-  copy.setAttribute("aria-hidden", "true");
-  copy.inert = true;
   copy.style.pointerEvents = "none";
   copy.querySelectorAll("iframe, video, audio").forEach((each) => each.remove());
+  let outer: HTMLElement = copy;
+  for (const ancestor of ancestors) {
+    const shell = document.createElement(ancestor.tagName);
+    for (const { name, value } of ancestor.attributes) shell.setAttribute(name, value);
+    stripCopyAttributes(shell, drawing);
+    shell.style.display = "contents";
+    shell.append(outer);
+    outer = shell;
+  }
+  outer.setAttribute("aria-hidden", "true");
+  outer.inert = true;
   // Scrolled as the original only once it is on the page.
   const place = () => {
     for (const [name, value] of carried) copy.style.setProperty(name, value);
-    (page?.isConnected ? page : document.body).append(copy);
+    (page?.isConnected ? page : document.body).append(outer);
     for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top;
   };
-  return { copy, place };
+  const remove = () => outer.remove();
+  return { copy, place, remove };
 }
 /** The custom properties `element` computes differently from `host`, where its still copy stands instead. */
 function differingCustomProperties(element: HTMLElement, host: HTMLElement) {

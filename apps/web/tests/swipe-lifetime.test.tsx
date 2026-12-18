@@ -101,32 +101,51 @@ test('hiding a flight removes it once and a hidden receipt creates no copy', () 
   card.remove();
 });
 
-test('a flying card\'s copy stands in the page it came from and carries the custom values that differ where it stands', () => {
+test('a flying card\'s copy stands in its page among boxless ancestor shells, carries the custom values that differ there, and takes the shells away with it', () => {
   const style = document.createElement('style');
   style.textContent = `
     .still-copy-page { --text-xl: 20px; --ink: black; }
-    .still-copy-list .still-copy-card { --text-xl: 18px; --ink: black; }
+    [data-still-copy-pane] [data-still-copy-center] .still-copy-card { --text-xl: 18px; --ink: black; }
   `;
   document.head.append(style);
   const page = document.createElement('div');
   page.className = 'still-copy-page';
   page.setAttribute('data-page', '');
-  const list = document.createElement('div');
-  list.className = 'still-copy-list';
+  const pane = document.createElement('section');
+  pane.setAttribute('data-still-copy-pane', '');
+  pane.id = 'pane';
+  const center = document.createElement('div');
+  center.setAttribute('data-still-copy-center', '');
+  center.setAttribute('data-not-styled', '');
+  center.className = 'still-copy-center';
+  center.style.color = 'red';
   const card = document.createElement('aside');
   card.className = 'still-copy-card';
   card.dataset.readerMode = 'sheet';
-  list.append(card);
-  page.append(list);
+  center.append(card);
+  pane.append(center);
+  page.append(pane);
   document.body.append(page);
   vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
     finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
   flyAway('send', 'Sent');
   const copy = page.querySelector<HTMLElement>('[data-flying-card]')!;
-  expect(copy.parentElement).toBe(page);
+  expect(page.contains(copy)).toBe(true);
+  expect(copy.parentElement).not.toBe(document.body);
+  const shells: HTMLElement[] = [];
+  for (let at = copy.parentElement; at && at !== page; at = at.parentElement) shells.push(at);
+  expect(shells.map(shell => shell.tagName)).toEqual(['DIV', 'SECTION']);
+  expect(shells.every(shell => shell.style.display === 'contents')).toBe(true);
+  expect(shells[0]!.hasAttribute('data-still-copy-center')).toBe(true);
+  expect(shells[1]!.hasAttribute('data-still-copy-pane')).toBe(true);
+  expect(shells[0]!.hasAttribute('data-not-styled')).toBe(false);
+  expect(shells[0]!.className).toBe('still-copy-center');
+  expect(shells[0]!.style.color).toBe('red');
   expect(copy.style.getPropertyValue('--text-xl')).toBe('18px');
   expect(copy.style.getPropertyValue('--ink')).toBe('');
   window.dispatchEvent(new Event('pagehide'));
+  for (const shell of shells) expect(page.contains(shell)).toBe(false);
+  expect(page.querySelector('[data-flying-card]')).toBeNull();
   page.remove();
   style.remove();
 });
