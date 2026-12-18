@@ -6,7 +6,7 @@ A rule with a trial mark is a lighter setting the user approved for observation.
 
 Keep the ordinary review for this work. The trial reviewer is for the experiment before the user agrees to a lighter rule.
 
-1. Pass those settings in `--policy-candidates` on `agent assign`, with `--placed-as policy`. Include the source project and the work key.
+1. Pass those settings in `--policy-candidates` with `--placed-as policy` on `agent assign` and on the initial `task request` so the request record itself carries `placed.code: policy`. Include the source project and the work key.
 2. For a one-off trial launch, pass the trial order in `--ai-stack` on `task request` with `--placed-as exception` and a `--placed-note` identifying the trial.
 3. For follow-up requests to the same placement, use its stored settings. Record what you did with the previous result using `--decision` as usual.
 
