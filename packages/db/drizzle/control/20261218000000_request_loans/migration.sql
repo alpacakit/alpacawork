@@ -15,9 +15,10 @@ CREATE INDEX requests_loan_uses ON requests(loan_request_id) WHERE loan_request_
 CREATE INDEX requests_borrowed_targets ON requests(task_id) WHERE loan_request_id IS NOT NULL;
 --> statement-breakpoint
 -- Loans by the placement that wrote them: a seat's few placements reach its loans without reading its wait cycles or
--- other seats' loans.
-CREATE INDEX requests_loans_by_placement ON requests(CAST(json_extract(author,'$.placementId') AS TEXT),loan_ended_at)
-  WHERE lent_task_id IS NOT NULL;
+-- other seats' loans. It holds every column a lender's read takes from a loan, so SQLite finds it cheaper than reading
+-- the table even where statistics say one placement wrote most loans.
+CREATE INDEX requests_loans_by_placement
+  ON requests(CAST(json_extract(author,'$.placementId') AS TEXT),loan_ended_at,id,lent_task_id) WHERE lent_task_id IS NOT NULL;
 --> statement-breakpoint
 -- The loans that ended, each with the placement that wrote it. Its lender is that placement's seat
 -- (requests_open_cycle makes it the seat of its wait cycle, and placement_lender_kept keeps it there).

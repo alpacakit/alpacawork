@@ -542,8 +542,9 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
   // The lender lists it as sent, reached by key from its own seat, and a Request reaches its lender by key: the reads
   // scan no table and read no wait cycle, so neither a seat's long history nor other seats' loans are walked, without
-  // statistics, after ANALYZE, and with statistics where a few placements wrote many loans among many placements. The
-  // wait check reads each open borrowed Request's lender by its key too, not the handbacks of every closed loan.
+  // statistics, after ANALYZE, and with statistics where a few placements wrote many loans among many placements and
+  // loans far outnumber the Requests they carried or the other way round. The wait check reads each open borrowed
+  // Request's lender by its key too, not the handbacks of every closed loan.
   const plans: string[] = [], waits: string[] = [], prepare = db.prepare.bind(db);
   const explain = (sql: string, ...values: string[]) =>
     prepare('EXPLAIN QUERY PLAN ' + sql).all(...values).map(row => String(row.detail)).join(' ');
@@ -552,16 +553,18 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
     if (sql.includes('AS requester')) waits.push(explain(sql));
     return prepare(sql);
   });
-  // 50,000 Requests, of which `writers` placements wrote 25,000 loans, each carrying one Request, among `placements`.
-  const skewed = (writers: number, placements: number, perSeat: number) => `
-    UPDATE sqlite_stat1 SET stat='50000'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
+  // Statistics of `requests` Requests, of which `writers` placements wrote `loans` loans and `uses` were borrowed,
+  // `perLoan` a loan, among `placements` placements, 3 a seat.
+  const skewed = (requests: number, loans: number, writers: number, uses: number, perLoan: number, placements: number) => `
+    UPDATE sqlite_stat1 SET stat='${requests}'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
     DELETE FROM sqlite_stat1 WHERE idx IN ('requests_loans_by_placement','requests_loan_uses');
-    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','25000 ${25000 / writers} ${25000 / writers}'),
-      ('requests','requests_loan_uses','25000 1');
-    UPDATE sqlite_stat1 SET stat='${placements} ${perSeat} 1' WHERE idx='sqlite_autoindex_placements_2';
+    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','${loans} ${loans / writers} ${loans / writers} 1 1'),
+      ('requests','requests_loan_uses','${uses} ${perLoan}');
+    UPDATE sqlite_stat1 SET stat='${placements} 3 1' WHERE idx='sqlite_autoindex_placements_2';
     UPDATE sqlite_stat1 SET stat='${placements} 1' WHERE idx='sqlite_autoindex_placements_1';
     ANALYZE sqlite_schema;`;
-  for (const statistics of ['', 'ANALYZE', skewed(1, 304, 3), skewed(8, 12000, 3)]) {
+  for (const statistics of ['', 'ANALYZE', skewed(50000, 25000, 1, 25000, 1, 304), skewed(50000, 25000, 8, 25000, 1, 12000),
+    skewed(30000, 25000, 1, 5000, 1, 304), skewed(30000, 5000, 1, 25000, 25000, 304)]) {
     if (statistics) db.exec(statistics);
     plans.length = waits.length = 0;
     assert.deepEqual(unclosedSent(db, '', [lender.id, lender.id]).get(lender.id), [use]);
