@@ -226,9 +226,27 @@ export function encodeParts(input: Record<string, unknown>, files: Uint8Array[],
   return Buffer.concat(chunks);
 }
 
+/** A single path component is limited to 255 UTF-8 bytes, as the contract already limits folder names. */
+const MAX_EXPORT_NAME_BYTES = 255;
+
+/** Fits a renamed basename and its number under the byte limit, stopping at a whole character. */
+function fitExportName(base: string, suffix: string) {
+  const suffixBytes = Buffer.byteLength(suffix);
+  if (Buffer.byteLength(base) + suffixBytes <= MAX_EXPORT_NAME_BYTES) return base + suffix;
+  let kept = '', bytes = suffixBytes;
+  for (const character of base) {
+    const size = Buffer.byteLength(character);
+    if (bytes + size > MAX_EXPORT_NAME_BYTES) break;
+    kept += character;
+    bytes += size;
+  }
+  return kept + suffix;
+}
+
 /**
  * Gives every exported file a relative path that is neither another file nor a folder needed by one.
  * Normal names stay unchanged; a path that is also a folder prefix or repeated keeps its parent and adds -2, -3, ...
+ * Only the basename of such a renamed path is shortened when the numbered name would exceed the component limit.
  */
 function planExportPaths(files: readonly { label: string; path: string }[]) {
   const directories = new Set<string>();
@@ -244,8 +262,9 @@ function planExportPaths(files: readonly { label: string; path: string }[]) {
   const taken = new Set([...files.map(file => file.path), ...directories]);
   return files.map(({ label, path }, index) => {
     if (!renamed[index]) return { label, path };
-    let number = 2, candidate = path + '-' + number;
-    while (taken.has(candidate)) candidate = path + '-' + ++number;
+    const slash = path.lastIndexOf('/'), parent = slash < 0 ? '' : path.slice(0, slash + 1), base = path.slice(slash + 1);
+    let number = 2, candidate = parent + fitExportName(base, '-' + number);
+    while (taken.has(candidate)) candidate = parent + fitExportName(base, '-' + ++number);
     taken.add(candidate);
     return { label, path: candidate };
   });

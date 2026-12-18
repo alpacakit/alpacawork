@@ -147,12 +147,17 @@ test('CLI exports a file and a folder with the same name without overwriting eit
   const f = await taskFlow(t);
   const task = await f.plan('Publish colliding paths');
   const store = new ControlStore(f.root);
+  const longPrefix = 'あ'.repeat(84), longOne = longPrefix + 'あ', longTwo = longPrefix + 'い';
   let version: string;
   try {
     const parts = [
       { kind: 'file', role: 'whole', label: 'fixture', path: 'fixture', bytes: Buffer.from('top level file\n') },
       { kind: 'file', role: 'whole', label: 'pull', path: 'fixture/octo_app/pull-42.diff', bytes: Buffer.from('pull request diff\n') },
       { kind: 'file', role: 'whole', label: 'other', path: 'fixture-2', bytes: Buffer.from('other file\n') },
+      { kind: 'file', role: 'whole', label: 'long-one', path: longOne, bytes: Buffer.from('long file one\n') },
+      { kind: 'file', role: 'whole', label: 'long-two', path: longTwo, bytes: Buffer.from('long file two\n') },
+      { kind: 'file', role: 'whole', label: 'long-one-child', path: longOne + '/child.txt', bytes: Buffer.from('long child one\n') },
+      { kind: 'file', role: 'whole', label: 'long-two-child', path: longTwo + '/child.txt', bytes: Buffer.from('long child two\n') },
     ] as const;
     const { body } = await writeDeliverable(store, { kind: 'human' }, randomUUID(), {
       kind: 'add', target: { task, name: 'Colliding paths' }, ...prepareVersion(f.root, { parts }),
@@ -171,9 +176,17 @@ test('CLI exports a file and a folder with the same name without overwriting eit
       { label: 'fixture', path: 'fixture-3' },
       { label: 'pull', path: 'fixture/octo_app/pull-42.diff' },
       { label: 'other', path: 'fixture-2' },
+      { label: 'long-one', path: longPrefix + '-2' },
+      { label: 'long-two', path: longPrefix + '-3' },
+      { label: 'long-one-child', path: longOne + '/child.txt' },
+      { label: 'long-two-child', path: longTwo + '/child.txt' },
     ]);
     assert.equal(readFileSync(join(destination, 'fixture-3'), 'utf8'), 'top level file\n');
     assert.equal(readFileSync(join(destination, 'fixture/octo_app/pull-42.diff'), 'utf8'), 'pull request diff\n');
     assert.equal(readFileSync(join(destination, 'fixture-2'), 'utf8'), 'other file\n');
+    assert.equal(readFileSync(join(destination, longPrefix + '-2'), 'utf8'), 'long file one\n');
+    assert.equal(readFileSync(join(destination, longPrefix + '-3'), 'utf8'), 'long file two\n');
+    assert.equal(readFileSync(join(destination, longOne, 'child.txt'), 'utf8'), 'long child one\n');
+    assert.equal(readFileSync(join(destination, longTwo, 'child.txt'), 'utf8'), 'long child two\n');
   } finally { await server.close(); }
 });
