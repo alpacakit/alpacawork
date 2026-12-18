@@ -53,3 +53,5 @@ export * from './project.js';
 export * from './documents.js';
 export * from './checklists.js';
 export * from './deliverables.js';
+
+export * from './model-rules.js';

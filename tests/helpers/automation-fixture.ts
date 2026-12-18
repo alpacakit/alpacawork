@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
@@ -151,13 +152,12 @@ export async function automationServerFixture(
   if (options.writeConfig) {
     options.writeConfig(flow.root);
   } else {
-    writeFileSync(join(flow.root, 'config.yaml'), stringify({
+    writeFixtureAgentConfig(join(flow.root, 'config.yaml'), {
       agents: {
         claude: fixtureAgentSetting('claude'),
         codex: fixtureAgentSetting('codex'),
-      },
-      aiStack: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }],
-    }));
+},
+    }, { tasks: [{ agent: 'claude', values: { model: 'haiku', effort: 'low' } }] });
   }
 
   server = await startServer(flow.root, 0, {
@@ -279,7 +279,7 @@ export async function automationOperatorFixture(
   if (options.writeConfig) {
     options.writeConfig(flow.root);
   } else {
-    writeFileSync(join(flow.root, 'config.yaml'), stringify({
+    writeFixtureAgentConfig(join(flow.root, 'config.yaml'), {
       agents: {
         fake: (() => {
           const s = fixtureAgentSetting('claude');
@@ -288,9 +288,8 @@ export async function automationOperatorFixture(
         })(),
         claude: fixtureAgentSetting('claude'),
         codex: fixtureAgentSetting('codex'),
-      },
-      aiStack: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }],
-    }), { mode: 0o600 });
+},
+    }, { tasks: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] }, undefined, { mode: 0o600 });
   }
 
   const createProject = async (title: string) =>

@@ -5,18 +5,18 @@ import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
  * rules as every read (`@alpacawork/contract`), so no writer can leave a config that runs break on. A project's title,
  * body and extracts are its Task's own (task update); its code location is project-settings'.
  */
-import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, type ServerSettings } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
+import { ModelRules, modelRootKey } from './control/model-rules.js';
 import { requirePublished, FileJournal } from './control/file-journal.js';
 
 const decode = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -30,6 +30,19 @@ function agentsBlock(text: string): { start: number; end: number } {
     { reason: { kind: 'config_section_missing', path: CONFIG_FILE, section: 'agents' } });
   return { start: pair.key.range[0]!, end: pair.value.range[2]! };
 }
+const emptyStamp = { latestVersion: 0, activeVersion: null };
+function roots(root: string, config: ReturnType<typeof parseAgentsSettings>) {
+  return readControlDatabase(root, db => {
+    const rules = new ModelRules(db, config);
+    const tasks = rules.view(modelRootKey('*'));
+    const coordinator = rules.view(modelRootKey('coordinator'));
+    const stamp = ({ latestVersion, activeVersion }: typeof tasks) => ({ latestVersion, activeVersion });
+    const prefix = (view: typeof tasks) => view.active ? modelRuleOrderSchema.parse(view.active.content).prefix : [];
+    return { aiStack: prefix(tasks), coordinatorAiStack: prefix(coordinator),
+      modelRoots: { tasks: stamp(tasks), coordinator: stamp(coordinator) } };
+  });
+}
+
 /** The screen's hash is the digest of config.yaml's bytes, so any change to the file refuses a stale save. */
 function view(bytes: Buffer, root: string): ServerSettings {
   const text = decode(bytes);
@@ -38,8 +51,7 @@ function view(bytes: Buffer, root: string): ServerSettings {
   const agentsText = text.slice(block.start, block.end);
   return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
     ...(!platform.run.supportsCommandTimeout && { commandTimeoutUnavailable: true }),
-    ...(config.aiStack === undefined ? {} : { aiStack: config.aiStack }),
-    ...(config.coordinatorAiStack === undefined ? {} : { coordinatorAiStack: config.coordinatorAiStack }), catalog: adapterCatalog(),
+    ...roots(root, config), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
 }
 export async function readServerSettings(root: string): Promise<ServerSettings> {
@@ -49,7 +61,8 @@ export async function readServerSettings(root: string): Promise<ServerSettings> 
     writer = new FileWriter(root);
     return view(requireConfigBytes(writer), root);
   } catch (error) {
-    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, catalog: adapterCatalog(), error: errorBody(error).error };
+    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, aiStack: [], coordinatorAiStack: [],
+      modelRoots: { tasks: emptyStamp, coordinator: emptyStamp }, catalog: adapterCatalog(), error: errorBody(error).error };
   } finally { writer?.close(); }
 }
 
@@ -84,12 +97,6 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       let rewrite = false;
       for (const [key, value] of Object.entries(edit.limits))
         if (value !== current.limits[key as keyof typeof current.limits]) { document.setIn(['limits', key], value); rewrite = true; }
-      for (const key of ['aiStack', 'coordinatorAiStack'] as const) {
-        const edited = edit[key];
-        if (edited === undefined || isDeepStrictEqual(edited, current[key])) continue;
-        document.set(key, edited);
-        rewrite = true;
-      }
       /* Initial release: Jev settings are not editable.
       if (edit.jev !== undefined && JSON.stringify(edit.jev) !== JSON.stringify(parseJevSettings(parseConfig(before).values.jev))) {
         document.set('jev', edit.jev);

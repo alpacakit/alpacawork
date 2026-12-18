@@ -287,18 +287,19 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
     return why ? `${what}${t("colon")}${why}` : what;
   }
   const result = (operation.result ?? {}) as Record<string, unknown>;
+  const modelOrder = typeof result.modelSummary === 'string' ? result.modelSummary : undefined;
   if (operation.name === "tasks.create") {
     const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
     return operation.replaced ? t("operation.wouldCreate", { title }) : t("operation.create", { task: id });
   }
   if (operation.name === "tasks.createAndRequest") {
     const id = typeof result.taskId === "string" ? result.taskId : operation.target, title = typeof input.title === "string" ? input.title : "";
-    const ai = operationAiLabel(input.ai, facts);
+    const ai = modelOrder ?? operationAiLabel(input.ai, facts);
     if (operation.replaced) return ai ? t("operation.wouldCreateAsk", { title, ai }) : t("operation.wouldCreateAskDefault", { title });
     return ai ? t("operation.createAsk", { task: id, ai }) : t("operation.createAskDefault", { task: id });
   }
   if (operation.name === "tasks.request") {
-    const ai = operationAiLabel(input.ai, facts);
+    const ai = modelOrder ?? operationAiLabel(input.ai, facts);
     if (operation.replaced) {
       if (operation.target === null) return ai ? t("operation.wouldRequestNewAi", { ai }) : t("operation.wouldRequestNew");
       return ai ? t("operation.wouldRequestAi", { task: operation.target, ai }) : t("operation.wouldRequest", { task: operation.target });
@@ -314,7 +315,7 @@ export function operationText(t: T, operation: Operation, facts?: Facts): string
   if (operation.name === "agent.run" || operation.name === "coordinator.run") {
     const answer = typeof result.reason === "string" ? result.reason
       : typeof result.reply === "string" ? result.reply : "";
-    return t("operation.ask", { model: operation.usage?.model ?? input.ai ?? "", answer });
+    return t("operation.ask", { model: modelOrder ?? operation.usage?.model ?? input.ai ?? "", answer });
   }
   if (operation.name === "destinations.send")
     return operation.replaced ? t("operation.wouldSend", { host: operation.target ?? "" }) : t("operation.sent", { host: operation.target ?? "" });

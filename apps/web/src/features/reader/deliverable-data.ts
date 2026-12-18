@@ -44,7 +44,7 @@ export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, pa
   return {
     queryKey,
     // Reopen from cache unless a task update still needs a read after the last response.
-    staleTime: params.from || params.check ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
+    staleTime: params.from || params.item ? 0 : (query: Parameters<typeof readDemandPending>[0]) => readDemandPending(query) ? 0 : Infinity,
     queryFn: ({ client, signal }: { client: QueryClient; signal: AbortSignal }) =>
       readDeliverable(client, queryKey, signal, () => api.request(commandRoute("deliverable/get") + "?" + search, schema, signal)),
   };

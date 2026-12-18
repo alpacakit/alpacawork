@@ -22,7 +22,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     if (screen) await w.startScreenRun(url, screen);
     const env = identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation);
     const before = await call(url, ['config', 'get'], env);
-    const limits = { parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
+    const limits = { ...before.limits, parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
       automatic_per_placement: 13, attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
     // Candidates, extra environment names and launch options have no coordinator-only filter.
     const definitions = parse(before.agentsText);
@@ -35,13 +35,11 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     const aiStack = [{ agent: 'codex', values: { model: 'gpt-6.1-sol', effort: 'medium', fast: null } }];
     const coordinatorAiStack = [{ agent: 'codex', values: { model: 'gpt-6.1-terra', effort: 'low', fast: null } }];
     const opId = randomUUID(), began = new Date().toISOString();
-    const args = ['config', 'set', '--config', stringify({ limits, aiStack, coordinatorAiStack }), '--agents', agents,
+    const args = ['config', 'set', '--config', stringify({ limits }), '--agents', agents,
       '--expected-config-hash', before.hash, '--op-id', opId];
     const saved = await call(url, args, env);
     assert.deepEqual(saved.limits, limits);
     assert.equal(saved.agentsText, agents);
-    assert.deepEqual(saved.aiStack, aiStack);
-    assert.deepEqual(saved.coordinatorAiStack, coordinatorAiStack);
     const { availability, detected, ...reread } = await call(url, ['config', 'get'], env);
     assert.deepEqual(reread, saved);
     assert.equal(availability, undefined); assert.equal(detected, undefined);
@@ -59,6 +57,25 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       assert.ok(receipt.audit.at >= began && receipt.audit.at <= new Date().toISOString());
       assert.deepEqual(receipt.body, saved, 'the record retains what was saved');
     } finally { store.close(); }
+    for (const [order, role] of [[aiStack, '*'], [coordinatorAiStack, 'coordinator']] as const) {
+      const write = ['model', 'rules', 'set', '--root', '--role', role, '--ai-stack', JSON.stringify(order),
+        '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Change workspace order', '--op-id', randomUUID()];
+      const result = await call(url, write, env);
+      assert.equal(result.rows[0].active.version, 1);
+      assert.deepEqual(await call(url, write, env), result, 'retry replays the same model version');
+      const { key, active } = result.rows[0];
+      const listed = await call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
+      assert.equal(listed.rows[0].active.id, active.id);
+      if (role === '*') {
+        const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '1',
+          '--expected-active-version', String(active.id), '--reason', 'Restore workspace order'], env);
+        assert.equal(restored.rows[0].active.version, 2);
+        assert.deepEqual(restored.rows[0].active.content.prefix, order);
+      }
+    }
+    const roots = await call(url, ['config', 'get'], env);
+    assert.deepEqual(roots.aiStack, aiStack);
+    assert.deepEqual(roots.coordinatorAiStack, coordinatorAiStack);
     const stale = await run(url, [...args.slice(0, -2), '--op-id', randomUUID()], env);
     assert.equal(JSON.parse(stale.stderr).error.code, 'conflict');
     assert.equal((await call(url, ['config', 'get'], env)).hash, saved.hash);
@@ -81,6 +98,13 @@ test('responsible and member Runs cannot save configuration, even with a current
     assert.equal(result.code, 2, result.stderr);
     assert.equal(JSON.parse(result.stderr).error.code, 'forbidden');
     assert.equal(JSON.parse(result.stderr).error.detail.action, 'config.set');
+    for (const args of [
+      ['set', '--ai-stack', '[]', '--expected-version', '0', '--expected-active-version', 'null'],
+      ['restore', '--to', '1', '--expected-version', '1', '--expected-active-version', '1'],
+    ]) {
+      const rejected = await run(url, ['model', 'rules', args[0]!, '--root', '--reason', 'Edit workspace order', ...args.slice(1)], held.env);
+      assert.equal(JSON.parse(rejected.stderr).error.code, 'forbidden', rejected.stderr);
+    }
     assert.deepEqual(readFileSync(join(w.root, 'config.yaml')), bytes);
   }
 });

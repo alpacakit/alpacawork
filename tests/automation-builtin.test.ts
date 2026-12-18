@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,13 +45,12 @@ console.log('2.1.330');
 `);
   process.env.PATH = installAgentStub(flow.root, 'alpacawork-agent', [process.execPath, stub]);
   process.env.PATH = installAgentStub(flow.root, 'claude', [process.execPath, stub]);
-  const configure = (workerEnabled: boolean, claudeEnabled = false) => writeFileSync(join(flow.root, 'config.yaml'), stringify({
+  const configure = (workerEnabled: boolean, claudeEnabled = false) => writeFixtureAgentConfig(join(flow.root, 'config.yaml'), {
     agents: {
       claude: { ...fixtureAgentSetting('claude'), enabled: claudeEnabled },
       worker: { ...fixtureAgentSetting('codex'), enabled: workerEnabled },
-    },
-    aiStack: [{ agent: 'worker', values: { model: 'gpt-6.2-sol', effort: 'high' } }],
-  }));
+},
+  }, { tasks: [{ agent: 'worker', values: { model: 'gpt-6.2-sol', effort: 'high' } }] });
   // Enable only the non-Claude worker agent to verify the built-in does not require Claude.
   configure(true, false);
   const project = async (title: string) => (await flow.commands.create({ kind: 'project', parentId: flow.project,
@@ -193,10 +193,9 @@ console.log('2.1.330');
 async function a1Fixture(t: TestContext) {
   const writeWorkerConfig = (root: string, enabled = true) => {
     const codex = { ...fixtureAgentSetting('codex'), enabled };
-    writeFileSync(join(root, 'config.yaml'), stringify({
+    writeFixtureAgentConfig(join(root, 'config.yaml'), {
       agents: { worker: codex },
-      aiStack: [{ agent: 'worker', values: { model: 'gpt-6.2-sol', effort: 'high' } }],
-    }));
+    }, { tasks: [{ agent: 'worker', values: { model: 'gpt-6.2-sol', effort: 'high' } }] });
   };
   const f = await automationServerFixture(t, {
     installBuiltinAutomations: true,

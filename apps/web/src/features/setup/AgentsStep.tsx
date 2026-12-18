@@ -13,16 +13,18 @@ import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 import { recordFailure } from "@/lib/notify";
 import { problemText } from "@/features/forms/problem-text";
-import { useAgentStatus, useSaveServerSettings, useServerSettings, useWorkspaceInfo } from "@/data/queries";
+import { useAgentStatus, useServerSettings, useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { useTelemetry } from "@/features/telemetry/data";
 import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink";
 import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupSave } from "./save";
+import { serverSettingsFailureNotice, useServerSettingsWrites } from "@/features/panels/server-settings-write";
+import { ApiError } from "@/data/client";
 import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
 import { FailureLine, Loading, StepButtons } from "./parts";
 
-type Failure = { at: "agents" | "consent" | "check"; detail: string } | null;
+type Failure = { at: "agents" | "consent" | "check"; detail: string; notice?: string } | null;
 
 const agentList = "m-0 -mt-3 list-none divide-y divide-line p-0";
 const agentRow = "grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 py-3";
@@ -43,12 +45,13 @@ const firstAgentHint = "m-0 mt-1 text-xs text-soft";
  */
 export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
   const { t } = useTranslation("setup");
+  const { t: panels } = useTranslation("panels");
   const settings = useServerSettings(true);
   const status = useAgentStatus();
-  const save = useSaveServerSettings({ errorToast: false });
   const telemetry = useTelemetry();
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
+  const writes = useServerSettingsWrites(root, "setup");
   const loaded = settings.data && !settings.data.error && settings.data.hash ? settings.data : undefined;
   const drafts = useMemo(() => {
     const read = loaded ? readServerAgents(loaded.agentsText) : null;
@@ -71,7 +74,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const on = useMemo((): AgentSwitches => Object.fromEntries(rows.map(row => [row.name, canWork(row) && (chosen[row.name] ?? defaults[row.name] ?? false)])),
     [rows, chosen, defaults]);
   const usable = usableAgents(rows, on);
-  const first = firstAgentOf(usable, picked, loaded?.aiStack);
+  const first = firstAgentOf(usable, picked, loaded?.aiStack.filter(row => row !== 'stop'));
   // Asked here until it is answered; a changed consent version is asked again here as well.
   const asksConsent = consentState === "not_asked" || consentState === "needs_reask";
   // Ticked at first; it is saved only once the person goes on, whichever way they leave it.
@@ -94,11 +97,23 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     setBusy(true); setFailure(null);
     try {
       if (drafts && loaded) {
-        // The agents and both AI stacks together: the first AI chosen here is row 1 of each stack the settings show.
-        const saving = setupSave(loaded, drafts, rows, on, first);
-        if (saving) {
-          try { await save.mutateAsync({ yaml: saving.config, agents: saving.agents, expected: loaded.hash! }); }
-          catch (error) { fail("agents", error); void settings.refetch(); return; }
+        if (writes.unconfirmed) {
+          const checked = await writes.check({ retainCheckFailure(error) {
+            fail('agents', error);
+            return true;
+          }, clearFailure() {} });
+          if (checked === 'retained') return;
+          await settings.refetch();
+          return;
+        }
+        const result = await writes.save(loaded as typeof loaded & { hash: string }, setupSave(loaded as typeof loaded & { hash: string }, drafts, rows, on, first));
+        if (result.failed.length) {
+          const { error } = result.failed[0]!;
+          const notice = serverSettingsFailureNotice(result, panels);
+          recordFailure(error, "setup: agents");
+          setFailure({ at: 'agents', notice: notice ?? undefined, detail: problemText(error) });
+          if (error instanceof ApiError && error.retry === 'reread') await settings.refetch();
+          return;
         }
       }
       if (asksConsent) {
@@ -150,7 +165,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
         title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
     </>}
     {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
-    <StepButtons back={onBack && { onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={t("agents.failed.save")} detail={failure.detail} />
+    <StepButtons back={onBack && { onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={failure.notice ?? t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}
       other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
       <Button data-setup-next className={nextButton} disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</Button>

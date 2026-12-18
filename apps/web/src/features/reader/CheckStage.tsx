@@ -64,7 +64,7 @@ export function CheckStage({
   // the reader left it and the last read on screen until the next arrives.
   const historyRead = useQuery({
     ...deliverableReadOptions(root, checkItemHistory, {
-      task: target.task, check: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
+      task: target.task, item: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
     }),
     enabled: !!root,
     placeholderData: keepPreviousData,

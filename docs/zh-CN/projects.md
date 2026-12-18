@@ -55,7 +55,7 @@ alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antig
 - **推进任务的 AI** — `opencode-go/glm-5.3#high`
 - **在输入框对话的 AI（协调员）** — `opencode-go/glm-5.3-flash#low`
 
-如果将 OpenCode 用作备用，请将其放在其他可用智能体之后。OpenCode Go 的用量耗尽时，当前运行会结束，不会自动切换到下一个 AI。也可以通过 `config.yaml` 应用这些设置。[OpenCode Go 配置示例](../opencode-go.yaml)
+如果将 OpenCode 用作备用，请将其放在其他可用智能体之后。OpenCode Go 的用量耗尽时，当前运行会结束，不会自动切换到下一个 AI。可以在 `config.yaml` 中添加 OpenCode 配置和可用模型。在设置中为每种角色选择顺序和模型。[OpenCode Go 配置示例](../opencode-go.yaml)
 
 通过 pi，还可以创建使用本地模型运行的智能体。想添加模型或智能体时，在输入框里提出，协调员就会完成设置（“给 Codex 添加新模型”）。
 

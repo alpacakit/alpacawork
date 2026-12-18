@@ -733,11 +733,11 @@ test('stops and execution interruptions retain their recorded endings without be
 });
 
 test('an initial placement gives its reason and a replacement appears even under ordinary policy', async () => {
-  const assigned = { ...placementChange('assigned', 2, 'child'), reason: { placed: { code: 'lighter' as const } } };
+  const assigned = { ...placementChange('assigned', 2, 'child'), reason: { placed: { code: 'exception' as const, note: 'Try the fallback' } } };
   const child = { ...bundle('T3', 'T2', [assigned, placementChange('replacement', 6, 'replacement')]),
     placements: [place('T3', 'child', at(6)), place('T3', 'replacement')] };
   const { turns } = await parentHistory(parentAsks(), child);
-  assert.deepEqual(turns.start!.notes.filter(note => note.kind === 'placed').map(note => [note.id, note.code]), [['assigned', 'lighter']]);
+  assert.deepEqual(turns.start!.notes.filter(note => note.kind === 'placed').map(note => [note.id, note.code]), [['assigned', 'exception']]);
   assert.deepEqual(turns.start!.notes.filter(note => note.kind === 'responsible').map(note => [note.action, note.placement]),
     [['replaced', 'replacement']]);
 });

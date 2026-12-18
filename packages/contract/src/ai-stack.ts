@@ -28,7 +28,11 @@ export function completeAiStack<Row extends { agent: string }, Agent extends { e
 }
 
 const explicitAiRowSchema = aiRowSchema.partial({ values: true });
-export const aiStackPrefixSchema = z.array(z.union([explicitAiRowSchema, z.literal('stop')])).min(1)
-  .refine(items => items.indexOf('stop') === -1 || items.indexOf('stop') === items.length - 1,
-    'Stop must be the last item');
+const prefix = z.array(z.union([explicitAiRowSchema, z.literal('stop')]));
+const stopsAtEnd = (items: z.infer<typeof prefix>) => {
+  const stop = items.indexOf('stop');
+  return stop === -1 || stop === items.length - 1;
+};
+export const aiStackPrefixSchema = prefix.min(1).refine(stopsAtEnd, 'Stop must be the last item');
+export const modelOrderPrefixSchema = prefix.refine(stopsAtEnd, 'Stop must be the last item');
 export type AiStackPrefix = z.infer<typeof aiStackPrefixSchema>;

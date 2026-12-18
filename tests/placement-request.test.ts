@@ -1,6 +1,7 @@
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
+import { writeFixtureModelRoots } from './helpers/model-rules-fixture.ts';
 import { initializeControlFixture, currentTaskHash } from './helpers/control-fixture.ts';
 /** Agent-authored requests are tested against records without starting an agent. */
 import { test, type TestContext } from 'node:test';
@@ -64,6 +65,7 @@ async function setup(t: TestContext) {
 
 test('direct sending chooses new only when the finished conversation cannot resume, then continues the new one', async t => {
   const h = await setup(t);
+  writeFixtureModelRoots(h.root, { tasks: [{ agent: 'codex' }] });
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
   try {
     store.write(tx => tx.finish({ ...tx.get(h.caller.id)!, state: 'succeeded', ended_at: new Date().toISOString() }, { state: 'present', text: 'fixture reply' }));
@@ -305,7 +307,7 @@ test('a retried first instruction creates one Run with its launch choices', asyn
     expectedTaskHash: shown });
   assert.deepEqual(replay.outcome, accepted.outcome);
   await assert.rejects(h.instruct({ body: 'Do work', opId: 'first', revision: placement.revision,
-    selected: { model: 'large', effort: 'low' }, expectedTaskHash: shown }), /another launch choice/);
+    selected: { model: 'large', effort: 'low' }, expectedTaskHash: shown }), { code: 'idempotency_conflict' });
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
   try {
     assert.equal(store.readRequests().length, 1);
@@ -314,7 +316,7 @@ test('a retried first instruction creates one Run with its launch choices', asyn
   } finally { store.close(); }
 });
 
-test('a continuation keeps the first choices; a new conversation, or a first one without any, takes the defaults', async t => {
+test('per-request choices last for one request, then continuing and new conversations take the defaults', async t => {
   const h = await launchChoices(t);
   const placement = await h.place();
   const first = await h.instruct({ body: 'First', opId: 'first', revision: placement.revision,
@@ -324,7 +326,7 @@ test('a continuation keeps the first choices; a new conversation, or a first one
   const continued = await h.instruct({ body: 'Continue', opId: 'continue', revision: placement.revision,
     expectedTaskHash: await h.hash() });
   assert.equal(continued.outcome.request.conversationRef.headRunId, first.outcome.request.runId);
-  assert.deepEqual(h.values(continued.outcome.request.runId), { model: 'small', effort: 'low' });
+  assert.deepEqual(h.values(continued.outcome.request.runId), { model: 'large', effort: 'high' });
   h.finish(continued.outcome.request.runId);
   const restarted = await h.instruct({ body: 'Restart', opId: 'restart', revision: placement.revision,
     newConversation: true, expectedTaskHash: await h.hash() });

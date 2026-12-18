@@ -1,3 +1,4 @@
+import { seedModelRoots } from './helpers/model-rules-fixture.ts';
 import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 import { reconcileCompletedRunFiles } from '@alpacawork/backend/test-dist/runs/gc.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
@@ -69,6 +70,7 @@ export async function setup(t: TestContext, limits: Partial<AgentsSettings['limi
     },
   };
   writeFileSync(join(root, 'config.yaml'), stringify(config, { aliasDuplicateObjects: false }));
+  seedModelRoots(store.connection, { coordinator: [{ agent: 'plain' }] });
   // A minimal serve projection pump: managers publish facts instead of opening this database.
   let projectionPaused = false;
   // The same transient/review fault policy applies to synchronous projection and

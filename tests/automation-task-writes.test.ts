@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -5,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { stringify } from 'yaml';
 import { automationInputNote } from '@alpacawork/contract/automation';
 import type { AutomationConfig } from '@alpacawork/contract/automation-program';
 import { MAX_INSTRUCTION_BYTES } from '@alpacawork/raw/values';
@@ -16,6 +16,8 @@ import {
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { bundleDailyUsage, bundleLimit, pruneBundleHistory, settleBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleVersionView, prepareAutomationVersion, readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
+import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
@@ -30,14 +32,13 @@ const human = { kind: 'human' } as const;
 const signal = new AbortController().signal;
 
 async function setupWorkspace(t: TestContext) {
-  const writeAgentsConfig = (root: string, disabledAgentEnabled = true) => writeFileSync(join(root, 'config.yaml'), stringify({
+  const writeAgentsConfig = (root: string, disabledAgentEnabled = true) => writeFixtureAgentConfig(join(root, 'config.yaml'), {
     agents: {
       claude: fixtureAgentSetting('claude'),
       codex: fixtureAgentSetting('codex'),
       'disabled-agent': { ...fixtureAgentSetting('claude'), enabled: disabledAgentEnabled },
-    },
-    aiStack: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }],
-  }));
+},
+  }, { tasks: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] });
   const env = await automationOperatorFixture(t, { writeConfig: root => writeAgentsConfig(root, true) });
   return {
     ...env,
@@ -88,7 +89,21 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
     actor: human, caller: () => human,
   }), { code: 'not_found' });
 
-  // 2. First tasks.request omitting ai uses workspace default stack (no explicit ai_prefix).
+  // The preview and admission both use the project's owner row before the workspace root.
+  const settings = readAgentsSettings(env.flow.root);
+  assert.ok(settings.ok);
+  const saved = env.flow.store(store => store.write(() => new ModelRules(store.connection, settings.config).set([{
+    key: { kind: 'order', project: env.flow.project, role: 'owner', work: null, target: null },
+    content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], exclude: [], preferTo: [] },
+    expectedVersion: 0, expectedActiveVersion: null, reason: 'Set an automation project order',
+  }]).rows[0]!));
+  const preview = env.openPreview(automation, config);
+  await preview.operate('run', 'tasks.request', { taskId: created.taskId, instruction: 'Preview the first pass' }, signal);
+  const simulated = env.flow.store(store => store.connection.prepare(`SELECT data FROM automation_operation_data d
+    JOIN automation_operations o ON o.id=d.operation_id WHERE o.preview_id=? AND o.name='tasks.request'`).get(preview.previewId));
+  assert.match(JSON.parse(String(simulated?.data)).result.modelSummary, /owner × \* v1 → codex gpt-6.2-sol low/);
+
+  // 2. First tasks.request omitting ai uses the project rule (no explicit ai_prefix).
   const firstReq = await operate('run', 'tasks.request', {
     taskId: created.taskId,
     instruction: 'First pass',
@@ -100,7 +115,9 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   const firstPlacement = env.flow.store(s => s.connection.prepare(
     'SELECT profile_key, ai_prefix FROM placements WHERE task_id=? AND responsible=1 AND ended_at IS NULL',
   ).get(created.taskId)!);
-  assert.equal(firstPlacement.profile_key, 'claude');
+  assert.equal(firstPlacement.profile_key, 'codex');
+  const receipt = env.flow.store(store => store.connection.prepare('SELECT model_pick FROM requests WHERE task_id=?').get(created.taskId));
+  assert.equal(JSON.parse(String(receipt?.model_pick)).workVersion, saved.activeVersion);
   assert.equal(firstPlacement.ai_prefix, null);
 
   // 3. Second tasks.request on an owned task rejects explicit ai with invalid and leaves no data row.
@@ -191,16 +208,15 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   }, signal), 'temporary', 'no_ai');
 
   // 7. Default AI stack falls through an unavailable first row to an available second row.
-  writeFileSync(join(env.flow.root, 'config.yaml'), stringify({
+  writeFixtureAgentConfig(join(env.flow.root, 'config.yaml'), {
     agents: {
       codex: fixtureAgentSetting('codex'),
       'disabled-agent': { ...fixtureAgentSetting('claude'), enabled: false },
-    },
-    aiStack: [
+},
+  }, { tasks: [
       { agent: 'disabled-agent', values: { model: 'sonnet', effort: 'high' } },
       { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high' } },
-    ],
-  }));
+    ] });
   const fallback = await operate('run', 'tasks.createAndRequest', {
     title: 'Default stack fallback',
     instruction: 'Use second row',

@@ -414,11 +414,13 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     else for (const call of calls) aiFacts.push({ name, ...row, uses: [call.use], purpose: call.purpose, costHint });
   }
   if (defaultUses.length) {
-    const taskDefault = defaultUses.some(call => call.use !== 'coordinator.run') ? resolveDefaultBundleAi(root) : null;
+    const taskDefault = defaultUses.some(call => call.use === 'tasks.request' || call.use === 'tasks.createAndRequest')
+      ? resolveDefaultBundleAi(root, db, project) : null;
+    const agentDefault = defaultUses.some(call => call.use.endsWith('.agent.run')) ? resolveDefaultBundleAi(root, db) : null;
     const coordinatorDefault = defaultUses.some(call => call.use === 'coordinator.run')
       ? resolveCoordinatorBundleAiStack(root, db, null, now.getTime())[0] ?? null : null;
     for (const call of defaultUses) {
-      const resolved = call.use === 'coordinator.run' ? coordinatorDefault : taskDefault;
+      const resolved = call.use === 'coordinator.run' ? coordinatorDefault : call.use.endsWith('.agent.run') ? agentDefault : taskDefault;
       aiFacts.push({
         name: null,
         agent: resolved?.agent ?? 'default',

@@ -1,6 +1,7 @@
 import { deepFreeze } from '@alpacawork/core/freeze';
 import { modelContextSchema } from './agent-context.js';
-import { aiStackSchema } from './ai-stack.js';
+import { modelOrderPrefixSchema } from './ai-stack.js';
+import { modelRuleStampSchema } from './model-rules.js';
 import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, optionsBase } from './agent-adapters.js';
 import { problemErrorSchema } from './problem.js';
@@ -51,7 +52,6 @@ export const DEFAULT_PROJECT_NAME = 'alpacawork';
 /** The part of config.yaml a config/set writes besides the agents block. */
 export const configEditSchema = z.object({
   limits: z.object(limitsShape).strict(),
-  aiStack: aiStackSchema.optional(), coordinatorAiStack: aiStackSchema.optional(),
   /* jev: jevSettingsSchema.optional() */
 }).strict();
 
@@ -108,9 +108,10 @@ export const serverSettingsSchema = z.object({
   agentsText: z.string(),
   /** Effective values at the time of the read or save. */
   agents: agentsSchema,
-  /** The saved AI stack, absent until it has been configured. */
-  aiStack: aiStackSchema.optional(),
-  coordinatorAiStack: aiStackSchema.optional(),
+  /** The two roots' explicit rows and the stamps required to save each one. */
+  aiStack: modelOrderPrefixSchema,
+  coordinatorAiStack: modelOrderPrefixSchema,
+  modelRoots: z.strictObject({ tasks: modelRuleStampSchema, coordinator: modelRuleStampSchema }),
   catalog: adapterCatalogSchema,
   /** What agents have reported of their models' windows, by kind and model (agents/context-limits). */
   reportedContext: z.record(z.string(), z.record(z.string(), modelContextSchema)).optional(),

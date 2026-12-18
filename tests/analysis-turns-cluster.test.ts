@@ -350,7 +350,7 @@ function createHarness(t: TestContext) {
   const taskP2A = createTask('P2 anchor task', proj2.id);
   const taskP2AFirst = insertTaskRequestAndRun({
     taskId: taskP2A.id, placementId: taskP2A.owner, words: 'Initial work in P2.',
-    reason: { placed: { code: 'lighter' } },
+    reason: { placed: { code: 'user' } },
   });
   const taskP3A = createTask('P3 nested task', proj3.id);
   insertTaskRequestAndRun({ taskId: taskP3A.id, placementId: taskP3A.owner, words: 'Initial work in P3.' });
@@ -555,7 +555,7 @@ async function verifyAllInputs(
     await assertEquivalent(reader, frame, { period: 'all', decision, limit: 100 }, null, opts.models, opts.tallies,
       `${opts.stage}/decision:${decision}`);
   }
-  for (const reason of ['decision:shortfall', 'placed:lighter'] as const) {
+  for (const reason of ['decision:shortfall', 'placed:user'] as const) {
     await assertEquivalent(reader, frame, { period: 'all', reason, limit: 100 }, null, opts.models, opts.tallies,
       `${opts.stage}/reason:${reason}`);
   }

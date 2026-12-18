@@ -1,3 +1,4 @@
+import { seedModelRoots } from './helpers/model-rules-fixture.ts';
 import { test, type TestContext } from 'node:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -157,9 +158,10 @@ test('the next coordinator turn follows the saved order and the latest observed 
     const enabled = new Set(rows.map(row => row.agent));
     const configured = Object.fromEntries(Object.entries(profiles ?? agents).map(([name, profile]) =>
       [name, enabled.has(name) ? profile : { ...profile, enabled: false }]));
-    const settings = parseAgentsSettings(stringify({ agents: configured, aiStack: [task], coordinatorAiStack: rows }, { aliasDuplicateObjects: false }));
+    const settings = parseAgentsSettings(stringify({ agents: configured }, { aliasDuplicateObjects: false }));
     // Limits are shared by the whole workspace, so each case starts from its own.
     const fixture = historyFixture(t), history = fixture.history(runs);
+    seedModelRoots(fixture.db, { tasks: [task], coordinator: rows });
     const next = coordinatorLaunchFor(fixture.db, settings, history.id, null, '/bin', now);
     assert.deepEqual(next.row, selected, name);
     if (next.row === null) {
@@ -178,7 +180,6 @@ test('the next coordinator turn follows the saved order and the latest observed 
 });
 
 test('an unsaved coordinator stack starts with the task default and includes other enabled agents', t => {
-  const fixture = historyFixture(t), history = fixture.history([]);
   const claude = { command: process.execPath };
   const codex = { command: process.execPath };
   const agents = { skipped: { adapter: 'claude', enabled: false }, claude, codex };
@@ -197,7 +198,10 @@ test('an unsaved coordinator stack starts with the task default and includes oth
     { name: 'no enabled agents', config: { agents: { skipped: agents.skipped } }, selected: null },
   ];
   for (const { name, config, selected, following } of cases) {
-    const settings = parseAgentsSettings(stringify(config));
+    const { aiStack: tasks, ...settingsInput } = config;
+    const settings = parseAgentsSettings(stringify(settingsInput));
+    const fixture = historyFixture(t), history = fixture.history([]);
+    seedModelRoots(fixture.db, { tasks });
     const next = coordinatorLaunchFor(fixture.db, settings, history.id, null, '/bin');
     assert.deepEqual(next.row, selected, name);
     if (next.row === null) {
@@ -229,10 +233,11 @@ test('the DB decision keeps a plan limit only until the reported reset or the de
   const fixture = historyFixture(t), other = historyFixture(t);
   const primary = { agent: 'first', values: {} }, spare = { agent: 'second', values: {} };
   const setting = { adapter: 'claude', command: process.execPath, params: {} };
-  const config = parseAgentsSettings(stringify({ agents: { first: setting, second: setting }, coordinatorAiStack: [primary, spare] },
+  const config = parseAgentsSettings(stringify({ agents: { first: setting, second: setting } },
     { aliasDuplicateObjects: false }));
   const at = '2026-11-01T00:00:00Z', reset = '2026-11-01T00:10:00Z';
-  const failed = { row: config.coordinatorAiStack![0]!, state: 'failed', started_at: at, ended_at: at, session: null } as const;
+  for (const workspace of [fixture, other]) seedModelRoots(workspace.db, { coordinator: [primary, spare] });
+  const failed = { row: primary, state: 'failed', started_at: at, ended_at: at, session: null } as const;
   for (const [workspace, history, until] of [
     [fixture, fixture.history([{ ...failed, availability: { cause: 'session_limit', resetsAt: reset } }]), Date.parse(reset)],
     [other, other.history([{ ...failed, availability: { cause: 'session_limit' } }]), Date.parse(at) + 3_600_000],
@@ -244,9 +249,11 @@ test('the DB decision keeps a plan limit only until the reported reset or the de
 
 test('a pending reset prevents resuming and its first turn defines the next segment', t => {
   const fixture = historyFixture(t);
-  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: {} } },
-    coordinatorAiStack: [{ agent: 'sample', values: {} }] }));
-  const row = settings.coordinatorAiStack![0]!;
+  const settings = parseAgentsSettings(stringify({ agents: { sample: { adapter: 'claude', command: process.execPath, params: {} } } }));
+  const launch = coordinatorLaunchSnapshot(settings, 'sample', 'start', '/bin');
+  assert.ok(launch.ok);
+  const row = { agent: 'sample', values: { ...launch.launch.values, effort: 'low' } };
+  seedModelRoots(fixture.db, { coordinator: [row] });
   const history = fixture.history([
     { row, state: 'succeeded', started_at: iso(1000), ended_at: iso(1500), session: { provider: 'sample', id: 'earlier' } },
     { row, state: 'queued', started_at: null, ended_at: null, session: { provider: 'sample', id: 'later' } },

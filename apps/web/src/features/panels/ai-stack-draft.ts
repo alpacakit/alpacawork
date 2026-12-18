@@ -1,4 +1,4 @@
-import { completeAiStack, type AiRow } from '@alpacawork/contract';
+import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
 import { InvalidAgentSelection, coordinatorStartValues, offeredChoices, resolveOfferedSelection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft, type AgentsDraft } from './agent-settings-draft';
 
@@ -12,8 +12,7 @@ export type StackRowDraft = { id: string; agent: string; values: Record<string, 
  * Why a row cannot be saved as it is: its agent is not in the settings (`missing`), or one
  * of its values is not among the agent's choices (`value`, with the row's key and the value).
  */
-export type StackIssue = { rowId: string; kind: 'missing' } | { rowId: string; kind: 'value'; key: string; value: string | null }
-  | { rowId: null; kind: 'empty' };
+export type StackIssue = { rowId: string; kind: 'missing' } | { rowId: string; kind: 'value'; key: string; value: string | null };
 
 let sequence = 0;
 const nextId = () => `stack-${sequence++}`;
@@ -23,10 +22,10 @@ const sameValues = (a: Values | null, b: Values) => !!a && Object.keys(a).length
   && Object.entries(a).every(([key, value]) => Object.hasOwn(b, key) && b[key] === value);
 
 /** A reread keeps the identity of each unchanged configured row, including repeated rows in their order. */
-export function readStack(rows: readonly AiRow[] | undefined, previous: readonly StackRowDraft[] = []): StackRowDraft[] {
+export function readStack(rows: Readonly<AiStackPrefix> | undefined, previous: readonly StackRowDraft[] = []): StackRowDraft[] {
   const unmatched = savedStackRows(previous);
-  return (rows ?? []).map(row => {
-    const index = unmatched.findIndex(was => was.agent === row.agent && sameValues(was.values, row.values));
+  return (rows ?? []).filter(row => row !== 'stop').map(row => {
+    const index = unmatched.findIndex(was => was.agent === row.agent && sameValues(was.values, row.values ?? {}));
     const id = index < 0 ? nextId() : unmatched.splice(index, 1)[0]!.id;
     return { id, agent: row.agent, values: { ...row.values } };
   });
@@ -43,12 +42,12 @@ function savedValues(agents: readonly AgentDraft[], row: StackRowDraft): Values 
   const keys = new Set(offer.choices.map(choice => choice.key));
   return Object.fromEntries(Object.entries(row.values).filter(([key]) => keys.has(key)));
 }
-/** Rows written to config.yaml, indexed by the server's validation errors. */
+/** Only explicit rows are written to the model matrix. */
 export const savedStackRows = (rows: readonly StackRowDraft[]): StackRowDraft[] => rows.filter(row => !row.automatic);
-
-/** The stack as config/set receives it, and the one form its rows are checked in: each row's saved values. */
-export const writeStack = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): AiRow[] =>
-  savedStackRows(rows).map(row => ({ agent: row.agent, values: savedValues(agents, row) }));
+export const writeStack = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[], fixed = false): AiStackPrefix => [
+  ...savedStackRows(rows).map(row => ({ agent: row.agent, values: savedValues(agents, row) })),
+  ...(fixed ? ['stop' as const] : []),
+];
 /** The contract's refusal of a value, or nothing: the one check serve makes of a row's values. */
 const refuses = (offer: SelectionOffer, values: Readonly<Values>): boolean => {
   try { resolveOfferedSelection(offer, values); return false; }
@@ -111,16 +110,23 @@ export function activeStackRows(rows: readonly StackRowDraft[], agents: readonly
 }
 
 export function syncAiStacks(stacks: { aiStack: StackRowDraft[]; coordinatorAiStack: StackRowDraft[] },
-  agents: readonly AgentDraft[]) {
-  const aiStack = fillStack(stacks.aiStack, agents, startValues);
+  agents: readonly AgentDraft[], fixed: { tasks: boolean; coordinator: boolean } = { tasks: false, coordinator: false }) {
+  const aiStack = fixed.tasks ? savedStackRows(stacks.aiStack) : fillStack(stacks.aiStack, agents, startValues);
   const first = activeStackRows(aiStack, agents).find(row => agents.some(agent => agent.name === row.agent));
-  return { aiStack, coordinatorAiStack: fillStack(stacks.coordinatorAiStack, agents, coordinatorStart, first?.agent) };
+  return { aiStack, coordinatorAiStack: fixed.coordinator ? savedStackRows(stacks.coordinatorAiStack) : fillStack(stacks.coordinatorAiStack, agents, coordinatorStart, first?.agent) };
 }
 
 /** A direct edit pins the resulting active order and retains any disabled profiles' saved positions. */
 export function pinStackOrder(rows: StackRowDraft[], before: StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
   const disabled = disabledNames(agents);
-  const pinned = rows.map(({ automatic: _automatic, ...row }) => row);
+  const remaining = new Set(rows.map(row => row.id));
+  const beforeActive = activeStackRows(before, agents).filter(row => remaining.has(row.id));
+  // Pin the prefix needed to represent a reorder, or the edited row when its choices change.
+  const changed = rows.map((row, index) => !row.automatic || beforeActive[index]?.id !== row.id
+    || !sameValues(beforeActive[index]?.values ?? null, row.values) || beforeActive[index]?.agent !== row.agent).lastIndexOf(true);
+  const addedLast = changed === rows.length - 1 && rows[changed] && !before.some(row => row.id === rows[changed]?.id);
+  const chosen = addedLast ? [...savedStackRows(rows.slice(0, -1)), rows[changed]!] : rows.slice(0, changed + 1);
+  const pinned = chosen.map(({ automatic: _automatic, ...row }) => row);
   const retained = new Set(pinned.map(row => row.id));
   let index = 0;
   const merged = before.flatMap(row => {
@@ -173,11 +179,9 @@ export function followAgentCards(rows: StackRowDraft[], before: AgentsDraft, aft
   });
 }
 
-/** What keeps the stack from being saved: no row while an agent is enabled, or a row the agents' settings no longer run. */
+/** Explicit rows whose values the current agent settings do not offer. */
 export function stackIssues(rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackIssue[] {
-  // With no enabled agent there is nothing to put in it: the stack waits, empty, for one to be enabled.
-  if (!activeStackRows(rows, agents).length) return agents.some(agent => agent.enabled !== false) ? [{ rowId: null, kind: 'empty' }] : [];
-  return rows.flatMap((row): StackIssue[] => {
+  return savedStackRows(rows).flatMap((row): StackIssue[] => {
     const agent = agents.find(each => each.name === row.agent);
     if (!agent) return [{ rowId: row.id, kind: 'missing' }];
     if (agent.enabled === false) return [];

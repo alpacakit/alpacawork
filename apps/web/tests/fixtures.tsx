@@ -373,7 +373,8 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
       useConnection.setState({ state: 'live', fresh: true, writable: index.writable, offline: false });
     const serverSettings = resources.serverSettings(value.root).queryKey;
     if (!queryClient.getQueryData(serverSettings)) queryClient.setQueryData(serverSettings, {
-      hash: "a".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog(),
+      hash: "a".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog(), aiStack: [], coordinatorAiStack: [],
+      modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
     });
     seedViews(value);
     // The workspace's fields as `field list` answers them: the app's defaults, none changed.

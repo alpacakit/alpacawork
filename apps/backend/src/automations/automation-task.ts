@@ -18,7 +18,8 @@ import { ControlTaskCommands } from '../control/task-commands.js';
 import { reportState } from '../control/task-reports.js';
 import { tasksIn, type ControlTx } from '../control/task-transition.js';
 import { AlpacaworkError } from './bundle-ipc.js';
-import { availableBundleAiCandidates, frozenBundleAiFromSettings, resolveDeclaredAiAliases } from './bundle-ai-selection.js';
+import { selectDefaultModels } from '../control/model-rules.js';
+import { frozenBundleAiFromSettings, resolveDeclaredAiAliases } from './bundle-ai-selection.js';
 import { publicOrigin } from './bundle-run-scope.js';
 import type { BundleAutomation } from './bundle-store.js';
 
@@ -129,22 +130,27 @@ function isUnavailableAiFailure(error: unknown): boolean {
 
 export type ResolvedAutomationTaskAi =
   | { kind: 'keep' }
-  | { kind: 'default'; first: AiRow }
+  | { kind: 'default'; first: AiRow; summary: string }
   | { kind: 'explicit'; rows: readonly AiRow[] };
 
 function resolveDefaultTaskAi(
+  db: DatabaseSync,
+  project: string | null,
   config: AgentsSettings,
   operation: 'tasks.request' | 'tasks.createAndRequest',
 ): ResolvedAutomationTaskAi {
   // Task placement owns selection; Run execution checks command availability and can hand off before delivery.
-  const first = availableBundleAiCandidates(config)[0];
+  const plan = selectDefaultModels(db, config, project);
+  const first = plan.rows[0];
   if (!first)
     throw new AlpacaworkError('temporary', operation, 'No usable AI is configured', 'ai_unavailable', { reason: 'no_ai' });
-  return { kind: 'default', first: { agent: first.agent, values: first.launch.values } };
+  return { kind: 'default', first, summary: plan.summary };
 }
 
 function resolveTaskAi(
   root: string,
+  db: DatabaseSync,
+  project: string | null,
   operation: 'tasks.request' | 'tasks.createAndRequest',
   hasOwner: boolean,
   hasInputAi: boolean,
@@ -162,7 +168,7 @@ function resolveTaskAi(
   }
   const settings = readAgentsSettings(root);
   if (settings.ok === false) throw settings.error;
-  if (selections === null) return resolveDefaultTaskAi(settings.config, operation);
+  if (selections === null) return resolveDefaultTaskAi(db, project, settings.config, operation);
   const rows: AiRow[] = [];
   for (const selection of selections) {
     try {
@@ -181,13 +187,15 @@ function resolveTaskAi(
 /** Resolve AI selection for tasks.request / tasks.createAndRequest against ownership and declared aliases. */
 export function resolveAutomationTaskAi(
   root: string,
+  db: DatabaseSync,
+  project: string | null,
   config: AutomationConfig,
   operation: 'tasks.request' | 'tasks.createAndRequest',
   inputAi: string | readonly string[] | undefined,
   hasOwner: boolean,
 ): ResolvedAutomationTaskAi {
   const selections = hasOwner ? null : resolveDeclaredAiAliases(config, operation, inputAi);
-  return resolveTaskAi(root, operation, hasOwner, inputAi !== undefined, selections, {
+  return resolveTaskAi(root, db, project, operation, hasOwner, inputAi !== undefined, selections, {
     unavailableMessage: 'The declared AI is currently unavailable',
     handleError: error => (isUnavailableAiFailure(error) ? 'skip' : 'rethrow'),
   });
@@ -196,6 +204,8 @@ export function resolveAutomationTaskAi(
 /** Resolve AI selection for external SDK tasks.request / tasks.createAndRequest against configured agents. */
 export function resolveExternalTaskAi(
   root: string,
+  db: DatabaseSync,
+  project: string | null,
   operation: 'tasks.request' | 'tasks.createAndRequest',
   inputAi: SdkAi | readonly SdkAi[] | undefined,
   hasOwner: boolean,
@@ -207,7 +217,7 @@ export function resolveExternalTaskAi(
       model: selection.model ?? null,
       effort: selection.effort ?? null,
     }));
-  return resolveTaskAi(root, operation, hasOwner, inputAi !== undefined, selections, {
+  return resolveTaskAi(root, db, project, operation, hasOwner, inputAi !== undefined, selections, {
     unavailableMessage: 'No usable AI is configured',
     handleError: error => {
       if (error instanceof Problem && error.reason !== undefined) {
@@ -290,8 +300,6 @@ export function requestSdkTask(
       placement = new PlacementCommands(root).placeNewResponsibleIn(tx, {
         taskId: options.taskId,
         expectedTaskHash: current.hash,
-        profileKey: options.ai.first.agent,
-        selected: options.ai.first.values,
       }, actor).placement;
     }
   }

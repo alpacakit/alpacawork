@@ -55,7 +55,7 @@ After connecting OpenCode Go, open Settings → AI. Under **Settings for each ag
 - **AI for tasks** — `opencode-go/glm-5.3#high`
 - **AI for the input box (coordinator)** — `opencode-go/glm-5.3-flash#low`
 
-Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can also apply these choices in `config.yaml`. [OpenCode Go config example](opencode-go.yaml)
+Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model. To add a model or an agent, ask in the input box and the coordinator sets it up ("Add a new model to Codex").
 

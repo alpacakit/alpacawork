@@ -9,8 +9,8 @@ import type { RunRecord } from '@alpacawork/contract/run';
 import { checkAgentsConfigText } from '@alpacawork/contract/config-yaml';
 import { attachmentBytes, DEFAULT_LIMITS, limitsShape,
   compileAgentSetting, prepareAgentLaunch, prepareCoordinatorLaunch,
-  aiStackSchema, agentChoices, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
-  type AiRow, type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';
+  agentChoices, SelectionRequired, InvalidAgentSelection, AgentUnavailable, ConversationAdapterMismatch,
+  type AgentSetting, type ResolvedAgentSetting, type Selection, type LaunchAdmission } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, builtinAdapterIdSchema } from '@alpacawork/contract/agent-adapters';
 import { stringify } from 'yaml';
 import { commandPrefix, launchCommand } from './agents/availability.js';
@@ -34,8 +34,6 @@ const settingsSchema = z.object({
 }).strict();
 export type AgentsSettings = z.infer<typeof settingsSchema> & {
   agents: Record<string, ResolvedAgentSetting>;
-  aiStack?: AiRow[];
-  coordinatorAiStack?: AiRow[];
 };
 export const agentFields = (key: string, agent: AgentSetting) => agentChoices(compileAgentSetting(key, agent));
 /** The selection data is one projection of the validated setting, in its original order. */
@@ -66,25 +64,7 @@ export function parseAgentsSettings(text: string): AgentsSettings {
         { issues: commandIssues, reason: { kind: 'config_invalid', path: CONFIG_FILE, issues: checked.issues.map(issue => ({
           code: issue.kind, path: issue.path, line: issue.line ?? undefined, diagnostic: redactSecrets(issue.message) })) } });
     }
-    const stack = (key: 'aiStack' | 'coordinatorAiStack') => aiStackSchema.optional().parse(values[key])?.map((row, index) => {
-      const setting = Object.hasOwn(agents, row.agent) ? agents[row.agent] : undefined;
-      if (!setting) throw new Error(`${key} names an undefined agent: ${row.agent}`);
-      // Keep the choices of a switched-off profile until it can take work again.
-      if (setting.enabled === false) return row;
-      const compiled = compileAgentSetting(row.agent, setting);
-      try {
-        const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/bin', explicit: row.values });
-        return { agent: row.agent, values: launch.values };
-      } catch (error) {
-        if (!(error instanceof InvalidAgentSelection)) throw error;
-        const path = `${key}.${index}.values.${error.key}`;
-        throw new Problem(PROBLEM_CODE.invalidSettings, `${path}: ${error.message}`, undefined,
-          { cause: error, reason: { kind: 'config_invalid', path: CONFIG_FILE,
-            issues: [{ code: error.code, path, diagnostic: redactSecrets(error.message) }] } });
-      }
-    });
-    return { ...settingsSchema.parse({ limits: values.limits }), agents,
-      aiStack: stack('aiStack'), coordinatorAiStack: stack('coordinatorAiStack') };
+    return { ...settingsSchema.parse({ limits: values.limits }), agents };
   } catch (error) { throw invalid(error); }
 }
 /**

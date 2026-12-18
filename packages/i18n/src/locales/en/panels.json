@@ -5,6 +5,7 @@
     "addAgent": "+ Add agent",
     "addRow": "+ Add row",
     "aiStack": {
+      "fixed": "Fixed order: only the listed AIs are used (other enabled agents are not added automatically).",
       "add": "+ Add a fallback AI",
       "addFirst": "+ Add the primary AI",
       "agentFor": "{{role}}: Agent",
@@ -15,7 +16,6 @@
       "fallback": "Fallback {{n}}",
       "first": "Primary",
       "issue": {
-        "empty": "Add the primary AI.",
         "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
         "value": "{{row}} “{{value}}” is not a value of {{agent}}. Choose again."
       },
@@ -628,7 +628,12 @@
       "save": "Save",
       "saveUnconfirmed": "The save result could not be confirmed. Checking it will save the same changes if they have not been applied.",
       "saveUnproven": "The save result could not be checked. Copy any text you still need before closing these settings.",
-      "yamlExample": "Content to save (YAML)"
+      "yamlExample": "Content to save (YAML)",
+      "configSaved": "Agent and limit settings were saved, but the AI order could not be saved.",
+      "rootsSaved": "The AI order was saved, but agent and limit settings could not be saved.",
+      "configFailed": "Agent and limit settings could not be saved.",
+      "rootsFailed": "The AI order could not be saved.",
+      "bothFailed": "Neither agent and limit settings nor the AI order could be saved."
     },
     "skills": {
       "bulk": {

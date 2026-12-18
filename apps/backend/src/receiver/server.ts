@@ -1,3 +1,4 @@
+import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
@@ -709,7 +710,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     log: line => console.error(line) });
   context.host = host;
   context.limits = new AgentLimitsMonitor({ environment: options.agentInspection,
-    config: async () => { const settings = readAgentsSettings(root); return settings.ok ? settings.config : null; } });
+    config: async () => {
+      const settings = readAgentsSettings(root);
+      return settings.ok ? { agents: settings.config.agents, rows: readControl(db => defaultAiStack(db, settings.config)) } : null;
+    } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
   function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
     try {

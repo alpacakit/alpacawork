@@ -28,8 +28,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   writeFixtureConfig(runtime.root, stringify({
     agents: { claude: { enabled: false }, fake: fixtureAgentSetting('claude'), pi: { enabled: false },
       codex: { enabled: false }, copilot: { enabled: false } },
-    aiStack: [{ agent: 'fake', values: {} }], coordinatorAiStack: [{ agent: 'fake', values: {} }],
-  }, { lineWidth: 0, aliasDuplicateObjects: false }));
+  }, { lineWidth: 0, aliasDuplicateObjects: false }),
+  { tasks: [{ agent: 'fake', values: {} }], coordinator: [{ agent: 'fake', values: {} }] });
   await open(page, runtime);
 
   // A model the adapter does not know is the person's to add: saved, and there after the screen is read again.
@@ -128,9 +128,10 @@ test.describe('AI stack controls on a phone', () => {
         pi: { enabled: true },
         codex: { enabled: true, params: { model: ['gpt-6.3-astra', longModel] } },
       },
-      aiStack: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.3-astra' } }],
-      coordinatorAiStack: [{ agent: 'codex', values: { model: longModel } }],
-    }));
+    }), {
+      tasks: [{ agent: 'pi', values: {} }, { agent: 'codex', values: { model: 'gpt-6.3-astra' } }],
+      coordinator: [{ agent: 'codex', values: { model: longModel } }],
+    });
     await open(page, runtime);
     await page.keyboard.press('Control+,');
     await page.getByRole('tab', { name: 'AI', exact: true }).click();

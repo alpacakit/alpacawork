@@ -766,8 +766,8 @@
     "placed": {
       "default": "按设置",
       "exception": "常规选择的例外",
-      "lighter": "尝试更轻的模型",
-      "policy": "按指定或准则"
+      "user": "用户指定",
+      "policy": "按准则"
     },
     "placedFor": "选用 {{model}} 的理由",
     "placedWhy": "选用此模型的理由",

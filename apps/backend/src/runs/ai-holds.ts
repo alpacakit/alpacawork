@@ -75,24 +75,29 @@ export function laterRows(rows: readonly AiRow[], after: number, holds: readonly
   return (unheld ? later.filter(row => !heldAi(holds, row)) : rowsToTry(later, holds)).map(({ attempt, row }) => ({ attempt, row }));
 }
 
+/** Shared by the scheduler and read-only launch previews. */
+export function checkAiStart(config: AgentsSettings, run: { role: RuntimeRunRecord['role']; launch: Pick<RuntimeRunRecord['launch'], 'path'> }, row: AiRow) {
+  try {
+    const prepared = isCoordinatorRun(run) ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
+      : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
+    if (prepared.ok === false) return { reason: 'The agent is unavailable' };
+    if (prepared.launch.unavailableCommand) return { reason: 'The agent command is unavailable' };
+    if (!isDeepStrictEqual(prepared.launch.values, row.values)) return { reason: 'The configured launch values changed' };
+    return { launch: prepared.launch };
+  } catch (error) {
+    if (error instanceof Problem) return { reason: error.message };
+    throw error;
+  }
+}
+
 /**
  * Of these candidates, in order, those that can start a new conversation now for this Run's role (configured, enabled and
  * with their command found), with their launches.
- * Every move to another AI, and every check of whether one is possible, tries them through here.
  */
-export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role' | 'launch'>,
+export function* startableAis(config: AgentsSettings, run: Pick<RuntimeRunRecord, 'role'> & { launch: Pick<RuntimeRunRecord['launch'], 'path'> },
   candidates: readonly Candidate[]): Generator<Candidate & { launch: RuntimeRunRecord['launch']; session: RuntimeRunRecord['session'] }> {
   for (const { attempt, row } of candidates) {
-    let prepared;
-    try {
-      prepared = isCoordinatorRun(run) ? coordinatorLaunchSnapshot(config, row.agent, 'start', run.launch.path, row.values)
-        : launchSnapshot(config, row.agent, 'start', run.launch.path, row.values);
-    } catch (error) {
-      if (error instanceof Problem) continue;
-      throw error;
-    }
-    // One whose command is missing would only fail to launch.
-    if (prepared.ok === false || prepared.launch.unavailableCommand || !isDeepStrictEqual(prepared.launch.values, row.values)) continue;
-    yield { attempt, row, launch: prepared.launch, session: assignedSession(prepared.launch, row.agent) };
+    const { launch } = checkAiStart(config, run, row);
+    if (launch) yield { attempt, row, launch, session: assignedSession(launch, row.agent) };
   }
 }

@@ -54,7 +54,7 @@ function setup(root: string) {
           { id: 'analysis-start', kind: 'linked', at: instant(10), actor, fromState: 'todo', toState: 'doing' },
           { id: 'analysis-first-placement', kind: 'placement_changed', at: instant(10), actor, fromState: null, toState: null,
             placementId: 'analysis-released-member', placementRevision: 1, placementEffect: 'member',
-            reason: { placed: { code: 'lighter' } } },
+            reason: { placed: { code: 'user' } } },
           { id: 'analysis-first-policy', kind: 'body_updated', at: instant(12), actor, fromState: null, toState: null,
             reason: { trigger: { code: 'found', fields: ['policy'] } } },
           { id: 'analysis-question', kind: 'asked', at: instant(15), askedTo: null, decide: [{ title: 'Choose a synthetic option' }],
@@ -127,8 +127,8 @@ function setup(root: string) {
     }
     db.prepare("UPDATE runs SET record=json_set(record,'$.ended_at',?) WHERE id=6").run(instant(120));
     db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
-      SELECT 'analysis-lighter',task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,?
-      FROM requests WHERE id='fixture-request-1'`).run(JSON.stringify({ placed: { code: 'lighter' } }));
+      SELECT 'analysis-named-model',task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,?
+      FROM requests WHERE id='fixture-request-1'`).run(JSON.stringify({ placed: { code: 'user' } }));
     db.exec('COMMIT');
   } finally { db.close(); }
 
@@ -323,9 +323,9 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(restart.status, 400);
         assert.match((await restart.json()).error.message, /Start again without a cursor/);
 
-        const reason = 'placed:lighter';
+        const reason = 'placed:user';
         const selected = await turns({ reason, limit: '1' });
-        assert.deepEqual(selected.rows?.map(row => row.turn), ['analysis-lighter']);
+        assert.deepEqual(selected.rows?.map(row => row.turn), ['analysis-named-model']);
         assert.deepEqual((await turns({ reason, by: 'project' })).breakdown?.rows.map(row => [row.key, row.turns]), [[project, 1]]);
         assert.deepEqual((await turns({ reason: 'placed:light' })).rows, []);
         const wrongCursor = new URL(commandPath('analysis/turns'), app.url);

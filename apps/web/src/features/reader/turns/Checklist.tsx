@@ -407,7 +407,12 @@ export function CheckSourceMeta({ item, scope, t, labelClassName }: {
           </span>
           {(scope || source.project === null) && <CheckRegistration owner={source.project} current={scope?.project} />}
         </> : <>
-          <span>{t(`turns.checklist.source.${source.kind}`)}</span>
+          <span>{t({
+            instruction: "turns.checklist.source.instruction",
+            policy: "turns.checklist.source.policy",
+            none: "turns.checklist.source.none",
+            migration: "turns.checklist.source.migration",
+          }[source.kind])}</span>
           {source.kind !== "none" && <Tag>{t("turns.checklist.taskOnlyBadge")}</Tag>}
         </>}
       </span>

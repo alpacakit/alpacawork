@@ -88,7 +88,8 @@ const account = existsSync(${JSON.stringify(join(root, 'long'))}) ? 'x'.repeat(3
 console.log(JSON.stringify({ windows: [{ kind: 'weekly', minutes: 10080, model: null, usedPercent: used, resetsAt: null }], account }));\n`);
   let now = 0;
   const config = { agents: { pi: { enabled: true }, codex: { enabled: true }, claude: { enabled: true }, 'claude-chrome': { adapter: 'claude', enabled: true },
-    off: { adapter: 'copilot', enabled: false } }, aiStack: [{ agent: 'claude', values: {} }] };
+    off: { adapter: 'copilot', enabled: false } }, rows: [{ agent: 'claude', values: {} }, { agent: 'codex', values: { model: 'gpt-6.2-sol' } },
+      { agent: 'pi', values: {} }, { agent: 'claude-chrome', values: { model: 'opus' } }] };
   const monitor = new AgentLimitsMonitor({ config: async () => config as never, now: () => now, freshMs: 1000,
     environment: { cwd: root, env: { PATH: bin, HOME: root }, bridge: [process.execPath, bridge] } });
   return { root, monitor, calls: () => readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean), advance: (ms: number) => { now += ms; } };
@@ -138,11 +139,8 @@ test('a failed read keeps the last windows and their time and says when it faile
 
 test('the stack the screen gets is the rows tasks run on: enabled agents in order with their models', () => {
   const agents = { codex: { enabled: true }, claude: { enabled: true }, 'claude-chrome': { adapter: 'claude', enabled: true }, off: { adapter: 'copilot', enabled: false } };
-  assert.deepEqual(limitsStack({ agents: agents as never, aiStack: [{ agent: 'claude', values: { model: 'opus' } }, { agent: 'off', values: {} },
+  assert.deepEqual(limitsStack({ agents: agents as never, rows: [{ agent: 'claude', values: { model: 'opus' } },
     { agent: 'claude-chrome', values: { model: 'fable' } }, { agent: 'codex', values: {} }] }),
   [{ adapter: 'claude', model: 'opus' }, { adapter: 'claude', model: 'fable' }, { adapter: 'codex', model: null }]);
-  // Without saved rows, both enabled agents use their starting values.
-  assert.deepEqual(limitsStack({ agents: { claude: { enabled: true }, codex: { enabled: true } } as never }), [
-    { adapter: 'claude', model: 'opus' }, { adapter: 'codex', model: 'gpt-6.2-sol' },
-  ]);
+
 });

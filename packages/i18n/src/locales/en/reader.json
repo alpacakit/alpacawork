@@ -808,8 +808,8 @@
     "placed": {
       "default": "As configured",
       "exception": "An exception to the usual choice",
-      "lighter": "Trying a lighter model",
-      "policy": "As asked or by policy"
+      "user": "Chosen by the user",
+      "policy": "By project policy"
     },
     "placedFor": "Why {{model}}:",
     "placedWhy": "Why this model:",

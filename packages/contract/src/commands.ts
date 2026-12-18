@@ -1,3 +1,5 @@
+import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
+  modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
 import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
   checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
@@ -116,6 +118,8 @@ const groups: Readonly<Record<string, string>> = {
   'coordinator context': 'Coordinator memo and subsequent user messages',
   field: 'The fields Tasks write: read a Task\'s, choose a project\'s, define the ones every project shares',
   config: 'Server settings in config.yaml',
+  model: 'Model and effort settings',
+  'model rules': 'Versioned orders and defaults for model selection',
   checklist: 'Checks to reuse in Tasks\' checklists: a project\'s own, and the global ones every project can use. A Task\'s own checklist and its OK and NG: task checklist',
   'checklist folder': 'Folders that sort the checks to reuse',
   snippet: 'Saved instructions the user calls in the input',
@@ -242,6 +246,27 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
   text('decision', `How you took the result: ${choices.join(', ')}`),
   text('result', 'Result ID (report, Run or return). When omitted, the server selects the current result.'),
   ...causeOptions,
+];
+const pickOptions = [
+  text('work', 'Work type listed in the model rules'),
+  text('item', 'Main checklist item for the work, such as C1. Requires --work.'),
+  json('exclude', 'Launch choices to exclude as a JSON array'),
+  json('policyCandidates', 'Policy orders with their source project and work scope as a JSON array'),
+];
+const ruleProject = text('project', 'Project ID');
+const ruleRole = text('role', 'Role: owner, make, review, coordinator or *');
+const ruleKind = text('kind', 'Rule kind: order or policy');
+const ruleWork = text('work', 'Work type, or * for all work');
+const ruleKeyOptions = [
+  boolean('root', 'Use the workspace task order, or the coordinator order with --role coordinator'),
+  ruleProject, ruleRole, ruleWork, ruleKind,
+  text('folder', 'Full catalog folder path for a work rule'), text('check', 'Catalog check ID for a work rule, such as K1'),
+];
+const modelWriteOptions = [
+  number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
+  number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
+  text('reason', 'One line on why the rule changed'),
+  boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
   text('placedAs', `Why this agent or launch selection: ${PLACED_AS.join(', ')}`),
@@ -422,7 +447,7 @@ const definitions = {
       number('minTokens', 'Minimum measured tokens assigned to the turn'),
       text('skill', 'Exact skill name'), text('mcp', 'Exact MCP key (JSON [provider, name], from the breakdown)'),
       text('decision', 'Recorded outcome (adopted, fix, redo, dropped, continue, later, none, unknown)'),
-      text('reason', 'Exact reason from a turn’s reasons, such as decision:shortfall or placed:lighter'),
+      text('reason', 'Exact reason from a turn’s reasons, such as decision:shortfall or placed:user'),
       text('by', 'Breakdown (model, effort, role, agent, project, decision, skill, mcp)'),
       text('key', 'Show the turns in this breakdown row; copy its key'),
       text('value', 'Order turns from largest to smallest (tokens, output, runMs, wall, launches); default: newest first'),
@@ -666,7 +691,7 @@ const definitions = {
       'that the Task\'s project sets or inherits, else the workspace root)'),
     json('selected', 'Override launch choices by key. Use a candidate, or null when candidates are absent or start with -.'),
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
-    quote, sourceRequest, expectedTaskHash, placementRevision,
+    ...pickOptions, quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
     ...decisionOptions(REQUEST_DECISIONS), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
@@ -675,14 +700,13 @@ const definitions = {
     'Use --decision continue to ask for more work or a different task while leaving the previous result undecided.',
     'If you have decided to use the result as delivered, choose adopted. If you are still deciding, choose continue.',
     'AI actors give --decision when following up on a result that the requester received and has yet to judge.',
-    'AI actors provide --placed-as when using --selected or --ai-stack.',
+    'AI actors provide --placed-as with a launch choice. Use --policy-candidates with --placed-as policy for project policy. ' +
+      'Use --ai-stack or --selected with --placed-as user or exception for a direct choice.',
     'An ordinary instruction to the responsible closes the old question or review and resumes work. Member instructions leave the responsible’s work as it is.',
     'Changing the model or effort for the same agent can continue its conversation. Use --new-conversation to start fresh, ' +
       'including when a custom resume command cannot pass the new values.',
-    'For fields omitted from --selected, use the starting row of --ai-stack if one is named. Otherwise a continuation keeps the previous values.',
-    'If a request used values outside the placement and server AI order, the next request returns to configured starting values ' +
-      'after --ai-stack or a fallback. It also does so after --selected when Settings > Server has an AI order for tasks.',
-    'A fresh conversation starts with its configured row or first candidates. An implicit first request can also use the placement’s initial choices.',
+    'Each request reads the current model rules. Use --selected to override the first candidate for this request.',
+    'An implicit first request may also use the initial choices given at placement.',
     'With --compact the agent summarizes this conversation with its own model before the instruction and goes on from the summary; --compact-focus names what the summary must keep. As with --new-conversation, it is refused for an unfinished Run; a first request has no conversation to compact.',
     COMPACTION_COST, COMPACTION_REFUSALS,
     'Check agents[].context.compactionThresholdReached in task get to decide whether to compact.') }),
@@ -768,10 +792,11 @@ const definitions = {
     json('aiStack', 'AI rows to use for this placement before the server stack, as JSON, with an optional final "stop"'),
     expectedTaskHash, text('replace', 'Responsible placement to replace'),
     number('expectedPlacementRevision', 'Revision of the responsible placement it replaces'),
-    number('expectedResponsibleRevision', 'Current responsible revision'), ...placementOptions, quote, sourceRequest,
+    number('expectedResponsibleRevision', 'Current responsible revision'), ...pickOptions, ...placementOptions, quote, sourceRequest,
   ], { rules: agentAssignRules, output: taskPlacementResultSchema, help: help(
-    'An AI actor gives with --ai-stack the agent, model and effort that the user\'s words or the project policy name for this work, ' +
-      'and omits it when they name none. Values not given come from the server\'s AI order for tasks.', ...placementMeanings) }),
+    'Pass project policy choices with --policy-candidates and --placed-as policy, so a work rule can take precedence. ' +
+      'Use --ai-stack or --selected with --placed-as user for an explicit user choice, or with --placed-as exception for a one-off exception. ' +
+      'When no choice is given, the model rules select the launch.', ...placementMeanings) }),
   'agent/handover': command('write', 'Transfer responsibility to an active placement; it learns the Task\'s state and open work',
     agentHandoverInput, [taskId, text('agent', 'Placement ID'), expectedTaskHash, placementRevision, ...placementOptions, quote, sourceRequest],
     { output: taskPlacementResultSchema, help: help(...placementMeanings) }),
@@ -853,6 +878,29 @@ const definitions = {
       output: fieldDeleteResultSchema, help: help('A default field, or one a project or another field still uses, is refused.') }),
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
+  'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
+    [ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, update reasons, agents or models'),
+      boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
+  'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
+    [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row')], { output: modelRulesReadResultSchema }),
+  'model/rules/preview': command('read', 'See which model and effort can start for a task, project or the workspace coordinator', modelRulesPreviewInput,
+    [taskId, ruleProject, text('role', 'Role: owner (default), make, review or coordinator'),
+      ...pickOptions.map(option => ({ ...option, kind: 'text' as const })),
+      text('aiStack', 'Direct AI order as JSON, with an optional final stop'), text('selected', 'Launch values as a JSON object to apply to the first candidate')],
+    { output: modelRulesPreviewResultSchema, help: help(
+      'Use --task or --project for owner, make or review. Use --role coordinator without --task, --project, --work or --item for the workspace coordinator.') }),
+  'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
+    [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
+      json('aiStack', 'Explicit order as JSON, with an optional final stop'),
+      json('exclude', 'Launch choices to exclude as a JSON array'),
+      list('preferTo', 'Projects whose policy candidates this work rule may precede'),
+      list('works', 'Work types registered by this policy'), json('efforts', 'Default effort by agent and model as a JSON array'),
+      text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
+      text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
+    { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
+      'Omitted content options keep the base version’s values. Use --changes on its own for a batch.') }),
+  'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
+    [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),
@@ -863,7 +911,7 @@ const definitions = {
       'With --adapter codex --command /absolute/path/to/codex, inspected gives a version-only observation.',
       'A lost response leaves the execution result unknown. The command is never resent automatically.') }),
   'config/set': command('write', 'Save the screen\'s part of config.yaml', configSetShape, [
-    text('config', 'Limits and optional aiStack and coordinatorAiStack as YAML'), text('agents', 'The agents block as written'),
+    text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
     'The agents block is saved as written. Delete a setting to follow the defaults in future updates.',
@@ -916,7 +964,7 @@ const definitions = {
   'deliverable/drop': command('write', 'Drop a deliverable and keep its history', dropInput,
     [deliverable, text('reason', 'Why it is no longer needed')], { output: deliverableReceipt }),
   'deliverable/get': command('read', 'List task deliverables, inspect a version, browse history or compare versions', getDeliverableInput,
-    [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), text('check', 'Checklist item ID'),
+    [deliverable, checklistTask, boolean('checks', 'Include checklist evidence'), checkItem,
       { ...boolean('active', 'Omit dropped deliverables'), apiOnly: true }, number('version', 'Version number'),
       boolean('versions', 'List versions'), number('before', 'Versions before this number'), number('limit', 'Page size'),
       text('only', 'Filter: marked or verdict with --versions; changed with --from and --to'), number('selected', 'Selected version'),

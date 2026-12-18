@@ -1,3 +1,4 @@
+import { modelPickInputs } from './model-rules.js';
 import { controlTaskHead } from './task-dto.js';
 /**
  * task request: an instruction to one Task or an answer to its question. The actor is authorize's, which alone says who may request; this routes the input and checks the
@@ -79,6 +80,7 @@ export class TaskRequestService {
       ...(input.compact ? { compact: { focus: input.compactFocus ?? null } } : {}),
       selected: input.selected,
       aiStack: input.aiStack,
+      ...modelPickInputs(input),
       cwd: input.cwd,
     };
     const requestOptions = {

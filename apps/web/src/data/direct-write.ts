@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { type WriteBasis } from './connection';
 import type { QueryClient } from '@tanstack/react-query';
-import { stopResponseSchema, serverSettingsSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
+import { stopResponseSchema, serverSettingsSchema, modelRulesResultSchema, personalSettingsResponseSchema } from '@alpacawork/contract';
 import { taskWriteResultSchema, taskPlacementResultSchema } from '@alpacawork/contract/control';
 import { automationRuntimeModule } from '@/features/automations/runtime-lazy';
 import { ApiError, requireWriteAccess } from './client';
@@ -13,6 +13,7 @@ type DirectRecovery = NonNullable<WriteIntent['recovery']>;
 const responseSchemas = {
   stop: () => stopResponseSchema,
   settings: () => serverSettingsSchema,
+  modelRules: () => modelRulesResultSchema,
   personal: () => personalSettingsResponseSchema,
   automationTrial: () => automationRuntimeModule.load().then(mod => mod.automationTrialReceiptSchema),
 } as const;

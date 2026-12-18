@@ -30,15 +30,15 @@ export const updateInput = z.strictObject({ id: deliverableId, name: name.option
   .refine(v => v.name || v.note !== undefined || v.restore, 'Supply --name, --note or --restore');
 export const dropInput = z.strictObject({ id: deliverableId, reason: z.string().trim().min(1) });
 export const exportInput = z.strictObject({ id: versionRef });
-export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), check: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
+export const getDeliverableInput = z.strictObject({ task, checks: z.boolean().optional(), active: z.boolean().optional(), item: z.string().regex(/^C[1-9]\d*$/).optional(), id: z.union([deliverableId, versionRef]).optional(),
   version: positive.optional(), versions: z.boolean().optional(), before: positive.optional(), limit: positive.optional(),
   only: z.enum(['marked', 'verdict', 'changed']).optional(), selected: positive.optional(), from: positive.optional(), to: positive.optional(),
   all: z.boolean().optional(), at: positive.optional(),
 }).refine(v => {
   const history = v.before || v.limit || v.only === 'marked' || v.only === 'verdict' || v.selected;
   const compare = v.from || v.to || v.only === 'changed';
-  if (v.at && !v.check) return false;
-  if (v.check) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks && !v.active && !v.all;
+  if (v.at && !v.item) return false;
+  if (v.item) return !!v.task && !v.id && !v.versions && !history && !compare && !v.version && !v.checks && !v.active && !v.all;
   if (!v.id) return !v.versions && !history && !compare && !v.version && !v.all;
   if (v.task || v.active || (v.id.includes('@') && (v.version || v.versions || v.checks || compare))) return false;
   if (v.checks) return !v.versions && !history && !compare && !v.version;

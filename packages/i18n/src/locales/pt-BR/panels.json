@@ -5,6 +5,7 @@
     "addAgent": "+ Adicionar agente",
     "addRow": "+ Adicionar linha",
     "aiStack": {
+      "fixed": "Ordem fixa: apenas as IAs listadas são usadas (outros agentes ativados não são adicionados automaticamente).",
       "add": "+ Adicionar uma IA alternativa",
       "addFirst": "+ Adicionar a IA principal",
       "agentFor": "{{role}}: Agente",
@@ -15,7 +16,6 @@
       "fallback": "Alternativa {{n}}",
       "first": "Principal",
       "issue": {
-        "empty": "Adicione a IA principal.",
         "missing": "Não há agente chamado {{agent}}. Escolha outro agente ou remova esta linha.",
         "value": "{{row}} “{{value}}” não é um valor de {{agent}}. Escolha novamente."
       },
@@ -636,7 +636,12 @@
       "save": "Salvar",
       "saveUnconfirmed": "Não foi possível confirmar o salvamento. Ao verificar, as mesmas alterações serão salvas se ainda não tiverem sido aplicadas.",
       "saveUnproven": "Não foi possível verificar o salvamento. Copie o texto de que precisar antes de fechar estas configurações.",
-      "yamlExample": "Conteúdo a salvar (YAML)"
+      "yamlExample": "Conteúdo a salvar (YAML)",
+      "configSaved": "As configurações de agentes e limites foram salvas, mas não foi possível salvar a ordem das IAs.",
+      "rootsSaved": "A ordem das IAs foi salva, mas não foi possível salvar as configurações de agentes e limites.",
+      "configFailed": "Não foi possível salvar as configurações de agentes e limites.",
+      "rootsFailed": "Não foi possível salvar a ordem das IAs.",
+      "bothFailed": "Não foi possível salvar as configurações de agentes e limites nem a ordem das IAs."
     },
     "skills": {
       "bulk": {

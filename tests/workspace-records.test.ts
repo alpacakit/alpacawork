@@ -1091,6 +1091,10 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   verifyStep('placements UPDATE mutable + owner move', 'placements', ['task_id', 'agent_id', 'ai_prefix', 'ended_at', 'profile_key', 'responsible', 'revision'], () => {
     h.db.prepare(`UPDATE placements SET task_id='T6', ai_prefix='["p"]', ended_at=?, profile_key='alt', revision=2 WHERE id='cov-pl-1'`).run(at);
   });
+  verifyStep('placements UPDATE model selection', 'placements', ['model_pick'], () => {
+    h.db.prepare('UPDATE placements SET model_pick=? WHERE id=?').run(JSON.stringify({ project: null,
+      key: { role: 'make', work: null, target: null }, profile: null, userNamed: false, input: {} }), 'cov-pl-1');
+  });
   const replaceRows = verifyStep('placements INSERT OR REPLACE', 'placements', ['id', 'task_id', 'revision'], () => {
     h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
       VALUES ('cov-pl-1','T5',?,'default',0,3,?,NULL)`).run(agentId, at);
@@ -1165,11 +1169,17 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   }
 
   // 10. requests: INSERT task + coordinator, UPDATE mutable cols, DELETE
-  verifyStep('requests INSERT task request', 'requests', ['ROWID', 'id', 'task_id', 'conversation_id', 'about_run_id', 'answers_question', 'author', 'body', 'head_run_id', 'mode', 'placement_id', 'placement_revision', 'purpose', 'reason', 'reply_to', 'submitted_at', 'task_hash', 'wait_cycle_id', 'delivery_state'], () => {
-    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
-      SELECT 'cov-req-1',task_id,placement_id,placement_revision,task_hash,mode,'Coverage req',purpose,'{"kind":"human"}',submitted_at,'queued'
-      FROM requests WHERE id='fixture-request-4'`).run();
+  verifyStep('requests INSERT task request', 'requests', ['ROWID', 'id', 'task_id', 'conversation_id', 'about_run_id', 'answers_question', 'author', 'body', 'head_run_id', 'mode', 'placement_id', 'placement_revision', 'purpose', 'reason', 'reply_to', 'submitted_at', 'task_hash', 'wait_cycle_id', 'delivery_state', 'model_pick'], () => {
+    h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,model_pick)
+      SELECT 'cov-req-1',task_id,placement_id,placement_revision,task_hash,mode,'Coverage req',purpose,'{"kind":"human"}',submitted_at,'queued',?
+      FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({
+      project: 'P1', key: { role: 'owner', work: null, target: null },
+      workVersion: null, rootVersion: null, policyVersions: [], candidates: [], excluded: [], selected: null,
+      inputs: { request: {}, requestSelected: null, userNamed: false, automation: false, placement: null },
+      summary: 'Workspace defaults',
+    }));
   });
+  assert.throws(() => h.db.prepare("UPDATE requests SET model_pick=NULL WHERE id='cov-req-1'").run(), /request ownership is immutable/);
   const convReqRows = verifyStep('requests INSERT coordinator request', 'requests', ['conversation_id', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
     h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES ('cov-creq-1',?,'new','Coordinator msg','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);

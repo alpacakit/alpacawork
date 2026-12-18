@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -60,14 +61,13 @@ async function realServer(t: TestContext, options: { configureAgents?: boolean; 
   const cleanups: (() => void)[] = [];
   const f = await taskFlow({ after: clean => { cleanups.push(clean); } });
   if (options.configureAgents) {
-    writeFileSync(join(f.root, 'config.yaml'), stringify({
+    writeFixtureAgentConfig(join(f.root, 'config.yaml'), {
       agents: {
         claude: fixtureAgentSetting('claude'),
         codex: fixtureAgentSetting('codex'),
         fake: fixtureAgentSetting('codex'),
-      },
-      aiStack: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }],
-    }), { mode: 0o600 });
+},
+    }, { tasks: [{ agent: 'claude', values: { model: 'sonnet', effort: 'high' } }] }, undefined, { mode: 0o600 });
   }
   // Materialized automation bundles are read-only while they run; restore the directory mode before cleanup.
   t.after(() => {
@@ -919,10 +919,9 @@ test('a retryable refusal is not retried and a check refusal exhausts three atte
 
 test('operateProblem envelopes unwrap inner detail without overwriting reason', async t => {
   const { f, server } = await realServer(t, { configureAgents: false, disablePolling: true });
-  writeFileSync(join(f.root, 'config.yaml'), stringify({
+  writeFixtureAgentConfig(join(f.root, 'config.yaml'), {
     agents: { disabled: { ...fixtureAgentSetting('claude'), enabled: false } },
-    aiStack: [],
-  }), { mode: 0o600 });
+  }, { tasks: [] }, undefined, { mode: 0o600 });
   try {
     const client = new AlpacaworkClient({ server: server.url });
     const created = await client.tasks.create({ projectId: f.project, title: 'No AI configured' });

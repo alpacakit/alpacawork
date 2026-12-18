@@ -1,3 +1,6 @@
+import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
+import { readAgentsSettings } from './agents-settings.js';
+import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
 import { attachmentLimit } from './agents-settings.js';
 import { prepareBlob } from './control/deliverable-blobs.js';
 import { getCheck, getReferencedCheck, listChecks, writeCatalog, type CatalogWrite } from './control/check-catalog.js';
@@ -219,6 +222,18 @@ export function requireCaller(context: Context): Caller {
 function requireActor(context: Context): TaskActor {
   if (!context.actor) throw new Error('server.ts authorizes a write before its entry runs');
   return context.actor;
+}
+
+function modelQueryJson(value: string | undefined, flag: string): unknown {
+  if (value === undefined) return undefined;
+  try { return JSON.parse(value); }
+  catch { throw new Problem(PROBLEM_CODE.invalidInput, `--${flag} must be valid JSON`); }
+}
+
+function modelRules(root: string, db: DatabaseSync) {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  return new ModelRules(db, settings.config);
 }
 
 /** One read of the control database; inside a write, on the write's own connection, which ControlStore borrows. */
@@ -552,7 +567,7 @@ export const taskCommands = {
           }
           assertActive(task);
           const hasOwner = tx.runs.responsiblePlacement(task.id) !== null;
-          const ai = resolveExternalTaskAi(root, 'tasks.request', input.ai, hasOwner);
+          const ai = resolveExternalTaskAi(root, tx.store.connection, tasksIn(tx).projectFor(task.id), 'tasks.request', input.ai, hasOwner);
           const result = requestSdkTask(tx, actor, {
             operation: 'tasks.request',
             taskId: task.id,
@@ -580,7 +595,7 @@ export const taskCommands = {
             title: input.title,
             awaitReview: input.awaitReview ?? false,
           });
-          const ai = resolveExternalTaskAi(root, 'tasks.createAndRequest', input.ai, false);
+          const ai = resolveExternalTaskAi(root, tx.store.connection, input.projectId, 'tasks.createAndRequest', input.ai, false);
           const result = requestSdkTask(tx, actor, {
             operation: 'tasks.createAndRequest',
             taskId: created.id,
@@ -822,7 +837,7 @@ export const taskCommands = {
     act: input => taskAct('agent.assign', input),
     run: async (root, input, context) => {
       const commands = new PlacementCommands(root), actor = requireActor(context);
-      const launch = { selected: input.selected, aiStack: input.aiStack, placedAs: input.placedAs, placedNote: input.placedNote };
+      const launch = { selected: input.selected, aiStack: input.aiStack, ...modelPickInputs(input), placedAs: input.placedAs, placedNote: input.placedNote };
       const agent = input.role === 'responsible'
         ? await commands.placeNewResponsible({ taskId: input.task, profileKey: input.profile,
           ...launch,
@@ -927,6 +942,68 @@ export const taskCommands = {
   'field/delete': {
     act: input => ({ action: { name: 'field.delete' }, task: null, quote: input.quote }),
     run: async (root, input) => deleteField(root, input.field),
+  },
+  'model/rules/list': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+      if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
+      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined });
+    }),
+  },
+  'model/rules/get': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
+      const key = input.key === undefined ? undefined : parseInput(modelRuleKeySchema, modelQueryJson(input.key, 'key'));
+      const project = key?.project ?? input.project;
+      if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
+      const rules = modelRules(root, db);
+      return rules.get(rules.commandKey({ ...input, key }), input.version);
+    }),
+  },
+  'model/rules/preview': {
+    run: (root, input, context) => readControl(root, db => {
+      const caller = requireCaller(context);
+      const role = input.role ?? 'owner';
+      const subject = input.task ?? input.project;
+      if (role === 'coordinator') {
+        if (subject || input.work !== undefined || input.item !== undefined)
+          throw new Problem(PROBLEM_CODE.invalidInput, '--role coordinator does not take --task, --project, --work or --item');
+      } else if (!subject || input.task && input.project) {
+        throw new Problem(PROBLEM_CODE.invalidInput, 'Choose --task or --project');
+      }
+      authorize(db, caller, { name: subject ? 'task.read' : 'task.list' }, { task: subject ?? null, quote: null });
+      const selection = parseInput(modelRulesPreviewLaunchSchema, {
+        exclude: modelQueryJson(input.exclude, 'exclude'), policyCandidates: modelQueryJson(input.policyCandidates, 'policy-candidates'),
+        aiStack: modelQueryJson(input.aiStack, 'ai-stack'), selected: modelQueryJson(input.selected, 'selected'),
+      });
+      const rules = modelRules(root, db);
+      const options = modelPickInputs({ ...selection, work: input.work, item: input.item });
+      const project = subject ? new TaskRepository(root, db).projectFor(subject) : null;
+      const scope = role === 'coordinator' ? coordinatorModelScope()
+        : { project, key: rules.keyFor(input.task, project, role, options) };
+      return rules.preview({ ...scope, input: options, prefix: selection.aiStack,
+        selected: selection.selected, requestSelected: selection.selected, userNamed: true });
+    }),
+  },
+  'model/rules/set': {
+    act: () => ({ action: { name: 'model.rules.write' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const rules = modelRules(root, db);
+      const result = rules.set(rules.commandEdits(input), operationId(context));
+      if (context.changed) context.afterCommit?.(context.changed);
+      return result;
+    }),
+  },
+  'model/rules/restore': {
+    act: () => ({ action: { name: 'model.rules.write' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const rules = modelRules(root, db);
+      const result = rules.restore({ ...input, key: rules.commandKey(input) }, operationId(context));
+      if (context.changed) context.afterCommit?.(context.changed);
+      return result;
+    }),
   },
   'config/get': {
     run: root => readServerSettings(root),

@@ -8,8 +8,7 @@
 import { platform } from '@alpacawork/core';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { limitsReportSchema, type AgentLimits, type AgentLimitsResponse, type LimitsReport, type LimitsStackRow } from '@alpacawork/contract/agent-limits';
-import { AGENT_CHECK_MS } from '@alpacawork/contract';
-import { defaultAiStack } from '../ai-stack.js';
+import { AGENT_CHECK_MS, type AiRow } from '@alpacawork/contract';
 import { settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import type { AgentsSettings } from '../agents-settings.js';
 import { runtimeAdapter } from './registry.js';
@@ -21,13 +20,13 @@ export const LIMITS_FRESH_MS = 5 * 60_000;
 /** Claude's first stream lines list its tools and skills before the answer. */
 const LIMITS_OUTPUT = 1024 * 1024;
 
-export type LimitsConfig = Pick<AgentsSettings, 'agents' | 'aiStack'>;
+export type LimitsConfig = Pick<AgentsSettings, 'agents'> & { rows: readonly AiRow[] };
 type Known = { limits: AgentLimits; at: number };
 
 /** Kinds of agent in task order, using the first profile of each kind. */
 export function limitsAgents(config: LimitsConfig): [BuiltinAdapterId, AgentSetting][] {
   const kinds = new Map<BuiltinAdapterId, AgentSetting>();
-  for (const { agent } of defaultAiStack(config)) {
+  for (const { agent } of config.rows) {
     const setting = config.agents[agent]!;
     const kind = settingAdapter(agent, setting);
     if (kind && !kinds.has(kind)) kinds.set(kind, setting);
@@ -37,7 +36,7 @@ export function limitsAgents(config: LimitsConfig): [BuiltinAdapterId, AgentSett
 
 /** The rows tasks run on (`defaultAiStack`), enabled agents only, as the kind of agent and the model each launches. */
 export function limitsStack(config: LimitsConfig): LimitsStackRow[] {
-  return defaultAiStack(config).flatMap(row => {
+  return config.rows.flatMap(row => {
     const adapter = settingAdapter(row.agent, config.agents[row.agent]!);
     const model = row.values.model;
     return adapter ? [{ adapter, model: typeof model === 'string' && model ? model : null }] : [];

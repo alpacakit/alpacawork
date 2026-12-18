@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 /**
  * Manager admission, sessions, output, environment and timeout policy, and how the execution layer runs the screen's
@@ -257,8 +258,7 @@ async function reserve(h: Runtime) {
 function addInputAgent(h: Runtime): void {
   const path = join(h.root, 'config.yaml'), config = parse(readFileSync(path, 'utf8')) as { agents: Record<string, unknown> };
   config.agents.stdin = fixtureAgentSetting('codex');
-  Object.assign(config, { coordinatorAiStack: [{ agent: 'stdin', values: {} }] });
-  writeFileSync(path, stringify(config));
+  writeFixtureAgentConfig(path, config, { coordinator: [{ agent: 'stdin', values: {} }] });
 }
 /**
  * A coordinator Run on `stdin` whose manager reported it started in a session, having taken its first message: what a
@@ -326,7 +326,7 @@ test('a message sent now does not join a working coordinator whose AI hit a limi
   const h = await setup(t); h.pauseProjection();
   const { run: parent } = await workingCoordinator(h);
   const path = join(h.root, 'config.yaml'), config = parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
-  writeFileSync(path, stringify({ ...config, coordinatorAiStack: [{ agent: 'stdin', values: {} }, { agent: 'plain', values: {} }] }));
+  writeFixtureAgentConfig(path, { ...config }, { coordinator: [{ agent: 'stdin', values: {} }, { agent: 'plain', values: {} }] });
   // Another conversation's turn on the same AI ended at its session limit.
   h.store.write(tx => {
     const conversationId = randomUUID(), requestId = randomUUID(), at = now();

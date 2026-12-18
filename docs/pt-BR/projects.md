@@ -55,7 +55,7 @@ Depois de conectar o OpenCode Go, abra Configurações → IA. Em **Configuraç�
 - **IA das tarefas** — `opencode-go/glm-5.3#high`
 - **IA com quem você fala no campo de mensagem (coordenador)** — `opencode-go/glm-5.3-flash#low`
 
-Se você usa o OpenCode como agente de reserva, coloque-o depois dos outros agentes disponíveis. Quando a cota do OpenCode Go acaba, a execução termina sem passar para a próxima IA. Você também pode aplicar esses ajustes em `config.yaml`. [Exemplo de configuração do OpenCode Go](../opencode-go.yaml)
+Se você usa o OpenCode como agente de reserva, coloque-o depois dos outros agentes disponíveis. Quando a cota do OpenCode Go acaba, a execução termina sem passar para a próxima IA. Você pode adicionar o perfil do OpenCode e os modelos disponíveis em `config.yaml`. Escolha a ordem e o modelo de cada função em Configurações. [Exemplo de configuração do OpenCode Go](../opencode-go.yaml)
 
 Com o pi, você também pode criar um agente que roda com um modelo local. Para adicionar um modelo ou um agente, peça no campo de mensagem, e o coordenador configura (“Adicione um modelo novo ao Codex”).
 

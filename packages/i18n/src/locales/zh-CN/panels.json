@@ -5,6 +5,7 @@
     "addAgent": "+ 添加智能体",
     "addRow": "+ 添加行",
     "aiStack": {
+      "fixed": "固定顺序：仅使用此处列出的 AI（不会自动添加其他已启用的智能体）。",
       "add": "+ 添加备选 AI",
       "addFirst": "+ 添加首选 AI",
       "agentFor": "“{{role}}”的智能体",
@@ -15,7 +16,6 @@
       "fallback": "备选 {{n}}",
       "first": "首选",
       "issue": {
-        "empty": "请添加首选 AI。",
         "missing": "没有名为 {{agent}} 的智能体。请选择其他智能体，或删除这一行。",
         "value": "{{row}}“{{value}}”不是 {{agent}} 的可选值。请重新选择。"
       },
@@ -620,7 +620,12 @@
       "save": "保存",
       "saveUnconfirmed": "无法确认保存结果。确认时，若更改尚未应用，将保存相同的更改。",
       "saveUnproven": "无法核实保存结果。关闭设置前，请复制仍需要的内容。",
-      "yamlExample": "保存内容（YAML）"
+      "yamlExample": "保存内容（YAML）",
+      "configSaved": "已保存智能体与上限设置，但未能保存 AI 顺序。",
+      "rootsSaved": "已保存 AI 顺序，但未能保存智能体与上限设置。",
+      "configFailed": "未能保存智能体与上限设置。",
+      "rootsFailed": "未能保存 AI 顺序。",
+      "bothFailed": "未能保存智能体与上限设置及 AI 顺序。"
     },
     "skills": {
       "bulk": {

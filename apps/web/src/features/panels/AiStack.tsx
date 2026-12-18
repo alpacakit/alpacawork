@@ -12,7 +12,7 @@ import { defaultAgentOrder } from '@alpacawork/contract/agent-adapters';
 import type { AgentDraft } from './agent-settings-draft';
 import { coordinatorStart, startValues, moveRow, newStackRow, repeatedRow, rowChoices, stackIssues, withRowAgent, withRowValue, type StackIssue, type StackRowDraft } from './ai-stack-draft';
 
-/** Which of config.yaml's two AI stacks a list edits: the one tasks run on (`aiStack`), or the input's (`coordinatorAiStack`). */
+/** Which of the two workspace model orders a list edits: the one tasks run on (`aiStack`), or the input's (`coordinatorAiStack`). */
 export type StackKind = 'tasks' | 'coordinator';
 /** The id of each list's heading: the input's AI and the bar's limits open the settings onto theirs (openSettings' `focus`). */
 export const stackHeadingId = (kind: StackKind) => `settings-ai-stack-${kind}`;
@@ -28,8 +28,9 @@ const FOLDED_ROWS = 2;
  * settings change, and keeps the save back. Both stacks are this one list; only their words differ.
  */
 /** `refusedRows`, `refused`: what a save refused, by row ID or for the list as a whole, beside what the list finds itself. */
-export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: {
+export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fixed }: {
   kind: StackKind; rows: StackRowDraft[]; agents: AgentDraft[]; onChange: (rows: StackRowDraft[]) => void;
+  fixed?: boolean;
   refusedRows?: ReadonlyMap<string, string | undefined>; refused?: string;
 }) {
   const { t } = useTranslation('panels');
@@ -70,10 +71,11 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
         {/* Focusable by the screen alone: the input's AI opens the settings onto it. */}
         <h3 id={stackHeadingId(kind)} tabIndex={-1} className="text-base font-semibold">{t(stackTitleKey(kind))}</h3>
         <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>
+        {fixed && <p className="mt-1 text-sm text-muted">{t('agentSettings.aiStack.fixed')}</p>}
       </div>
       <ol id={listId} ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
         {shown.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length} peek={folded && index === FOLDED_ROWS}
-          canRemove={!enabled.some(agent => agent.name === row.agent) || rows.some(other => other !== row && other.agent === row.agent)}
+          canRemove={!row.automatic}
           agents={agents} enabled={enabled} start={start}
           issues={issues.filter(issue => issue.rowId === row.id)} refused={refusedRows?.get(row.id)} repeats={repeatedRow(rows, index, agents)}
           onChange={next => onChange(rows.map(was => was.id === row.id ? next : was))}
@@ -102,7 +104,6 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused }: 
             {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}
           </Button>
         </div>
-        {issues.some(issue => issue.kind === 'empty') && <FieldError className="mt-2">{t('agentSettings.aiStack.issue.empty')}</FieldError>}
         {refused && <FieldError className="mt-2">{refused}</FieldError>}
       </div>
     </section>

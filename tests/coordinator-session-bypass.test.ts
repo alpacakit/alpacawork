@@ -1,3 +1,4 @@
+import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,8 +24,8 @@ test('send now bypasses a waiting message with different choices', () => {
     store = new RunStore(root, { busyTimeoutMs: 1000 });
     const conversation = new CoordinatorConversation(root), cid = conversation.read().id;
     const ask = (effort: string) => {
-      writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: fixtureAgentSetting('codex') },
-        coordinatorAiStack: [{ agent: 'fake', values: { effort } }] }));
+      writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { fake: fixtureAgentSetting('codex') },
+      }, { coordinator: [{ agent: 'fake', values: { effort } }] });
       const id = randomUUID();
       conversation.ask({ conversationId: cid, id, text: `Use effort ${effort}`, attachments: [] });
       return coordinatorRunFor(store!, id);

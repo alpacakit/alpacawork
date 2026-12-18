@@ -31,7 +31,7 @@ import { releaseForEntry, packageVersionForEntry } from '@alpacawork/core';
 import { executionObligations, executionReference } from './execution-obligations.js';
 import { claimCompaction } from './compactions.js';
 import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-holds.js';
-import { defaultCoordinatorAiStack, distinctAiRows } from '../ai-stack.js';
+import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import type { AgentsSettings } from '../agents-settings.js';
 
 /**
@@ -218,7 +218,7 @@ function heldForJoin(db: DatabaseSync, holds: readonly AiHold[], working: Reques
   config: AgentsSettings | null): boolean {
   if (!config || !heldAi(holds, { agent: working.agent, values: working.launch.values })) return false;
   let rows: readonly AiRow[] = [], after = -1;
-  if (isCoordinatorRun(next)) rows = distinctAiRows(config, defaultCoordinatorAiStack(config));
+  if (isCoordinatorRun(next)) rows = defaultCoordinatorAiStack(db, config);
   else {
     const value = db.prepare('SELECT ai_stack FROM requests WHERE id=?').get(next.requestId)?.ai_stack;
     if (typeof value === 'string') { rows = aiStackSchema.parse(JSON.parse(value)); after = next.attempt ?? 0; }
