@@ -20,10 +20,24 @@ type Box = { top: number; bottom: number; left: number; right: number };
  * anywhere on a computer), the conversation's notice over it, and the notices.
  */
 const OVER_READER = "[data-coordinator-card] > *, [data-coordinator-capsule], [data-composer-frame], [data-coordinator-panel], [data-coordinator-pill], [data-toast]";
-/** The section a refused swipe rings: its choices, down to the line under them. */
+/** Visual reach of a CSS outline outside an element's border box (`outline-width + max(0, outline-offset)`). */
+function ringOutset(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  if (style.outlineStyle === "none") return 0;
+  const width = Number.parseFloat(style.outlineWidth) || 0;
+  const offset = Math.max(0, Number.parseFloat(style.outlineOffset) || 0);
+  return width > 0 ? width + offset : 0;
+}
+/** The section a refused swipe rings: its choices including the ring painted around them, down to the line under them. */
 function sectionOf(question: HTMLElement, group: HTMLElement): Box {
   const box = group.getBoundingClientRect(), hint = question.querySelector("[data-ask-hint]")?.getBoundingClientRect();
-  return { top: box.top, bottom: Math.max(box.bottom, hint?.bottom ?? box.bottom), left: box.left, right: box.right };
+  const outset = ringOutset(group);
+  return {
+    top: box.top - outset,
+    bottom: Math.max(box.bottom + outset, hint?.bottom ?? box.bottom + outset),
+    left: box.left - outset,
+    right: box.right + outset,
+  };
 }
 /** What a refused swipe brings into sight: each choice of `group`, and the line under them when it says why. */
 function choicesOf(question: HTMLElement, group: HTMLElement): Box[] {
