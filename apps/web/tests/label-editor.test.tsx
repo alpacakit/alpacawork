@@ -345,7 +345,7 @@ test('the recipient hint follows the first distinct draft label and its language
   act(() => current().commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [other] }] }));
   await waitFor(() => expect(hintText()).toBe('T2 関連の指示・質問'));
   act(() => current().commands.clearContent());
-  await waitFor(() => expect(hintText()).toBe('タスクの管理も作業の依頼も、すべてここで'));
+  await waitFor(() => expect(hintText()).toBe('作業の依頼も設定の変更も、すべてここで'));
 });
 
 

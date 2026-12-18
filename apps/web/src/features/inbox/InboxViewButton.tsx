@@ -2,6 +2,7 @@ import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useWaitingCount } from "@/features/tree/listed-tasks";
+import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
@@ -40,12 +41,13 @@ export function InboxViewButton({
   badge?: number;
   automationsAttention?: boolean;
 }) {
+  const settingsOpen = useSettingsFaceKind() !== null;
   return (
     <button
       type="button"
       data-inbox-icon-button
       data-face={target}
-      aria-pressed={pressed}
+      aria-pressed={pressed && !settingsOpen}
       aria-label={label}
       onClick={() => pickInboxTarget(target)}
       className="relative flex flex-none cursor-pointer items-center justify-center"

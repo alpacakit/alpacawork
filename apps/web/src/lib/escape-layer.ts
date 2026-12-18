@@ -14,6 +14,7 @@ export const ESCAPE_LAYER = {
   input: 90,
   popup: 80,
   dialog: 80,
+  face: 70,
   // Under task cards and dialogs, as it is drawn (--layer-coordinator).
   coordinator: 65,
 } as const;

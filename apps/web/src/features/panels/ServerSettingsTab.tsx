@@ -1,3 +1,4 @@
+import { useSettingsFrame } from "./SettingsFrame";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -276,9 +277,11 @@ export function ServerDraftProvider({ show, focusStack, children }: {
 /** One action row for the server draft, shown with either of its editors. */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
+  const { Footer, keepIdleActions } = useSettingsFrame();
   const { form, actions, reload, recovery, save, discard, showStack, ready, advancedOpen } = useServerDraft();
-  const { isDirty, isSubmitting, errors, dirtyFields } = useFormState({ control: form.control });
-  if (!ready || tab === "general" && !advancedOpen && !isDirty && !recovery) return null;
+  const { isDirty, isSubmitting, isSubmitSuccessful, errors, dirtyFields } = useFormState({ control: form.control });
+  const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
+  if (!ready || (!isDirty && !recovery && (keepIdleActions ? tab === "general" && !advancedOpen : !isSubmitting && !isSubmitSuccessful && !hasIssues))) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
   const changed = PLACE_ORDER.filter(place => Object.keys(dirtyFields).some(name => partOf(name)?.place === place));
@@ -288,8 +291,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   else if (!unconfirmed && isDirty) status = changed.length
     ? t("settings.status.dirtyIn", { places: changed.map(placeName).join(t("settings.status.placeSeparator")) }) : t("settings.status.dirty");
   else if (!recovery) status = t("settings.status.saved");
-  const hasIssues = errors.root?.server || unconfirmed || recovery?.failure || STACK_FIELDS.some(field => errors[field]);
-  return <div data-settings-foot className="flex-none">
+  return <Footer data-settings-foot>
     <SettingsActions status={status} issues={hasIssues && <>
       <SettingsSaveError form={form} reread={reload} unconfirmed={unconfirmed} unproven={recovery?.unproven ?? false} disabled={!actions.reread} />
       {recovery?.failure}
@@ -300,7 +302,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
       <Button type="button" variant="outline" disabled={!actions.discard} onClick={discard}>{t("settings.discard")}</Button>
       <SubmitButton form={form} disabled={!actions.save} label={t("settings.server.save")} onClick={save} />
     </SettingsActions>
-  </div>;
+  </Footer>;
 }
 
 /**
@@ -310,11 +312,9 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
 export function AiSettingsTab() {
   const { t } = useTranslation("panels");
   const { ready, readFailure, actions, environmentFile } = useServerDraft();
-  const scope = <FieldHint className="mb-6">{t("settings.server.aiNote")}</FieldHint>;
-  if (!ready) return <>{scope}{readFailure ? <>{readFailure}<WorkspaceFolderLine /></>
+  if (!ready) return <>{readFailure ? <>{readFailure}<WorkspaceFolderLine /></>
     : <PendingRegion pending shape="settingsAi" />}</>;
   return <>
-    {scope}
     {readFailure}
     <EnvironmentFileProblems file={environmentFile} />
     <AiFields disabled={!actions.edit} environmentFile={environmentFile?.path} />

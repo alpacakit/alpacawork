@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
 import { useSurfaceDocument } from "@/lib/surface";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 
 /* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-lit, lit-line, ink, muted)
  * states: resting (a task reference opens after REST_MS) · open · on the way to it (other cards wait) · leaving (closes after LEAVE_MS)
@@ -92,7 +92,7 @@ export function waitOnTheWay(point: Point, run: () => void, at = document): bool
 
 /** Moving the reader dismisses task-reference cards and anything waiting to open. */
 export function onReaderMove(run: () => void) {
-  return useViewStore.subscribe((state, before) => { if (shownInReader(state) !== shownInReader(before)) run(); });
+  return useViewStore.subscribe((state, before) => { if (storedReaderTask(state) !== storedReaderTask(before)) run(); });
 }
 /** The shared hover lifecycle for task references and ancestor previews. */
 export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown, card, open, close }: {

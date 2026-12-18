@@ -28,7 +28,7 @@ import { ListPane } from "@/features/inbox/ListPane";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
-import { awaitedTask, shownInReader, useViewStore } from "@/state/view-store";
+import { awaitedTask, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 
 /** Fallback phone viewport width used only before layout measurement (e.g. jsdom tests without layout); real viewports measure actual width before paint. */
@@ -155,7 +155,7 @@ function useReaderOpen() {
     // An automation stands in the reader's window as a task does.
     if (view.automation) return true;
     if (!data) return !!urlValue("task") || !!urlValue("automation");
-    const selected = shownInReader(view);
+    const selected = storedReaderTask(view);
     return awaitedTask(view) !== null || selected !== null && readerHasTask(client, data, selected);
   });
 }

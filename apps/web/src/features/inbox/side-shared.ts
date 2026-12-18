@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { deliverableSummary } from "@alpacawork/contract";
 import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { useTaskDeliverables } from "@/features/reader/deliverable-data";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { useFileShelves } from "@/features/reader/files/file-shelves";
@@ -17,7 +17,7 @@ export type SideDeliverable = {
 
 /** Collects the currently opened task and its detail/deliverables without subscribing to related-task indexes. */
 export function useOpenTaskCore() {
-  const selected = useViewStore(shownInReader);
+  const selected = useViewStore(storedReaderTask);
   const task = useReaderTask(selected);
   const { detail } = useTaskDetail(task, false);
   const shelves = useFileShelves(detail);

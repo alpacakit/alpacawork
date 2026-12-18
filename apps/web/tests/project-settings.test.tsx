@@ -5,7 +5,7 @@ import { test, expect, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
-import { ProjectDialog } from "../src/features/panels/ProjectDialog";
+import { ProjectDialog } from "./settings-fixture";
 import { DialogHost } from "../src/features/shell/DialogHost";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { Toaster } from "../src/components/ui/toaster";
@@ -61,7 +61,8 @@ function serve(updates: (Response | (() => Response))[], view = () => goalView("
 }
 
 const openProject = async () => {
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog project={PROJECT_TASK} /><Toaster /></TestWorkspace>);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(body()?.value).toBe("# Goal"));
 };
 
@@ -293,7 +294,7 @@ test("a project opened from Settings' Projects goes back to that list with Back;
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><DialogHost /></TestWorkspace>);
   act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
   fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toEqual({ kind: "project", project: PROJECT_TASK }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
   fireEvent.click(await screen.findByRole("button", { name: "Back" }));
   expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "projects" });
   expect(await screen.findByRole("tab", { name: "Projects", selected: true })).toBeTruthy();
@@ -312,13 +313,13 @@ test("the name menu opens the settings of the project in view, or Project settin
   const view = render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "default settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toEqual({ kind: "project", project: PROJECT_TASK }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
   view.unmount();
   act(() => { useDialogStore.getState().close(); useViewStore.getState().setProject(null); });
   render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "Project settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toEqual({ kind: "project", project: null }));
+  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: null }));
 });
 
 test("confirming a location save whose answer was lost keeps the Task's fields that were not sent", async () => {
@@ -426,7 +427,8 @@ test("a field read the server does not answer (a page older than the server) is 
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     return refusal(404);
   });
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog project={PROJECT_TASK} /></TestWorkspace>);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog /></TestWorkspace>);
   const failure = await screen.findByRole("alert");
   expect(within(failure).getByRole("button", { name: "Retry" })).toBeTruthy();
 });
@@ -435,7 +437,8 @@ test("the settings start from a read made as they open, not a view kept from bef
   // The screen still holds the project as it was (a reload keeps earlier views); serve has it renamed since.
   const fetcher = serve([written(goal("# Goal\n", LATEST, { title: "Renamed again" }))],
     () => goalView("# Goal\n", SAVED_1, { title: "Renamed" }));
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog project={PROJECT_TASK} /><Toaster /></TestWorkspace>);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Renamed"));
   // The live feed has the renamed project too.
   receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), goal("# Goal\n", SAVED_1, { title: "Renamed" })] })), rev: 2 });

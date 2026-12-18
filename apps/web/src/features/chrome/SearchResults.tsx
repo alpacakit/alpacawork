@@ -13,7 +13,7 @@ import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
 import { useMarkShownRead } from "@/features/shell/actions";
 import { BriefLine } from "@/features/reader/BriefLine";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { currentReader, useCurrentReader, useViewStore } from "@/state/view-store";
 import { openGathered, useGathered } from "./gathered";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
@@ -33,7 +33,7 @@ export function SearchResults() {
   const sentinel = useRef<HTMLDivElement>(null);
   usePageSentinel(sentinel, { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, fetchNextPage });
   const needle = words.trim().toLocaleLowerCase();
-  const selected = useViewStore(shownInReader);
+  const selected = useCurrentReader(reader => reader.task);
   const readIds = useReadIds();
   const index = useTaskIndex();
   const markShownRead = useMarkShownRead();
@@ -49,7 +49,7 @@ export function SearchResults() {
     event.preventDefault();
     event.stopPropagation();
     next.focus();
-    if (useViewStore.getState().reader.open) openGathered(next.dataset.result!);
+    if (currentReader().address) openGathered(next.dataset.result!);
   };
   // The conditions, the count and what acts on them head the results and scroll away with them: only the bar (with the
   // search's own field) stays over the list, so a row reached by the keyboard is brought into view below the bar alone.
