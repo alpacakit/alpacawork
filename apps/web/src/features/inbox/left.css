@@ -246,11 +246,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
 }
-[data-inbox-left-head] [data-limits-trigger] {
+[data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
   height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-sp-2);
   border-radius: var(--inbox-r-sm);
 }
-[data-inbox-left-head] [data-project-trigger] {
+[data-inbox-left-head] :is([data-project-trigger], [data-bar-menu-trigger]) {
   margin: 0;
   height: var(--inbox-ctrl-h);
   max-width: 100%;
@@ -263,7 +264,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-ink);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox-left-head] [data-project-trigger]:hover {
+[data-inbox-left-head] :is([data-project-trigger], [data-bar-menu-trigger]):hover {
   background: var(--inbox-hover);
 }
 [data-inbox-views] {
@@ -521,18 +522,48 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* Below 312px (where 32px controls crowd the project name), tighten trailing controls while keeping row-text alignment. */
-@container inbox-left-stage (inline-size < 312px) {
-  [data-inbox-left-head] {
+/* Below 360px (e.g. 1024px viewport or dragged narrow column), wrap into two tidy rows so the project name stays readable and trailing controls never crowd or clip. */
+@container inbox-left-stage (inline-size < 360px) {
+  [data-inbox-left] [data-inbox-left-head] {
     --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--inbox-bar-h);
+    padding-block: var(--inbox-sp-1);
     gap: var(--inbox-sp-0);
+    justify-content: flex-end;
   }
-  [data-inbox-left-head] [data-project-trigger] {
+  [data-inbox-left] [data-inbox-left-head] > h1 {
+    flex: 1 0 100%;
+  }
+  [data-inbox-left] [data-inbox-left-head] [data-project-trigger] {
+    padding-inline: var(--inbox-sp-1);
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
-  [data-inbox-views] {
+  [data-inbox-left] [data-inbox-left-head] [data-history-buttons] {
+    --history-target: 24px;
+  }
+  [data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
+    padding-inline: var(--inbox-sp-1);
     gap: var(--inbox-sp-1);
+  }
+  [data-inbox-views] {
+    gap: var(--inbox-sp-0);
+  }
+}
+/* Below 276px (down to the 240px minimum column width), reclaim horizontal padding and tighten icons so the second row fits on one line without wrapping or clipping. */
+@container inbox-left-stage (inline-size < 276px) {
+  [data-inbox-left] [data-inbox-left-head] {
+    --inbox-ctrl-h: 26px;
+    padding-inline: var(--inbox-sp-2);
+  }
+  [data-inbox-left] [data-inbox-left-head] [data-history-buttons] {
+    --history-target: 22px;
+  }
+  [data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
+    padding-inline: var(--inbox-sp-0);
+    gap: var(--inbox-sp-0);
   }
 }
 
@@ -552,15 +583,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
   font-size: 16px;
 }
 [data-inbox="sheet"] [data-inbox-left-head] [data-bar-menu-trigger] {
-  min-width: 40px;
-  width: 40px;
-  height: var(--inbox-ctrl-h);
-  margin-inline: 0;
-  border-radius: var(--inbox-r-sm);
-  color: var(--inbox-ink-2);
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-project-trigger] {
-  padding-inline: var(--inbox-sp-1) var(--inbox-sp-2);
+  min-width: 0;
+  padding-inline: var(--inbox-sp-2);
 }
 [data-inbox="sheet"] [data-inbox-left-head] [data-limits-trigger] {
   min-width: 0;

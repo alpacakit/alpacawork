@@ -40,6 +40,8 @@ test("with every agent stopped, the bar shows only the one that works again firs
   const { trigger } = open({ agents: [agent("claude", [until(30)]), agent("codex", [until(3)])],
     stack: [{ adapter: "claude", model: "opus" }, { adapter: "codex", model: null }] });
   expect([...trigger.querySelectorAll("[data-limits-agent]")].map(slot => slot.getAttribute("data-limits-agent"))).toEqual(["codex"]);
+  expect(trigger.querySelector("[data-usage-ring] > svg")?.getAttribute("class")).toContain("opacity-50");
+  expect(trigger.querySelector("[data-usage-ring] [data-agent-mark]")?.getAttribute("class")).not.toContain("opacity-50");
   expect(trigger.textContent).toMatch(/\d/);
   cleanup(); queryClient.clear();
   const unknown: AgentLimits = { adapter: "codex", state: "unavailable", windows: [], account: null, observedAt: null, failedAt: null };

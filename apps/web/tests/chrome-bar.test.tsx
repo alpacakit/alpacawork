@@ -176,7 +176,7 @@ test('compact search closes with Escape or its button after entering a query', a
   expect(document.documentElement.dataset.input).toBe('keyboard');
   expect(document.querySelector('[data-result-list]')).toBeNull();
   fireEvent.click(toggle); fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
-  fireEvent.click(document.querySelector("[data-inbox-search] > button")!);
+  fireEvent.click(document.querySelector("[data-inbox-search] [data-inbox-icon-button]")!);
   expect(document.querySelector("[data-inbox-search]")).toBeNull();
 });
 

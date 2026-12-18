@@ -76,36 +76,47 @@ export function useProjectShortcuts() {
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
 
-export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?: () => void }) {
+/** Shared project title state (name, nested-project tile, and elsewhere-turn indicator) used by both desktop ProjectMenu and phone BarMenu. */
+export function useProjectHeading() {
   const { t } = useTranslation("chrome");
   const name = useViewName();
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
-  const [open, setOpen] = useState(false);
-  usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
   // Every project's numbers, as the index counts them once over every project (none is added up here).
   const all = useAllProjectCounts();
   // While one project is in view, Your turn outside its tree is a dot on the name; which and how many are in the menu.
   const elsewhere = project !== null && all.turn > (projects.find(({ id }) => id === project)?.counts.turn ?? 0);
-  const trigger = useRef<HTMLButtonElement>(null);
   const marks = useProjectMarks();
   // The project in view, marked before its name when the list holds more than one project (it has projects nested in it).
   const marksTasks = useMarksTasks();
   const headMark = project !== null && marksTasks ? marks.get(project) : undefined;
+  return { name, elsewhere, headMark, elsewhereLabel: elsewhere ? t("home.turn", { ns: "tree" }) : undefined };
+}
+
+export function ProjectHeadingContent({ name, headMark, elsewhere }: { name: string | null; headMark?: { name: string; color: string }; elsewhere: boolean }) {
+  return <>
+    {headMark && <ProjectTile name={headMark.name} color={headMark.color} size={24} className="mr-2.5 flex-none" />}
+    <span className="relative flex min-w-0">
+      <span dir="auto" className="min-w-0 cap-truncate">{name}</span>
+      {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -end-2 bottom-full size-2.5 rounded-full bg-turn ring-2 ring-bg" />}
+    </span>
+  </>;
+}
+
+export function ProjectMenu({ className }: { className?: string }) {
+  const { t } = useTranslation("chrome");
+  const { name, elsewhere, headMark, elsewhereLabel } = useProjectHeading();
+  const [open, setOpen] = useState(false);
+  usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
+  const trigger = useRef<HTMLButtonElement>(null);
   return <>
     <h1 className={cn("min-w-0", className)} title={name ?? undefined}>
-      <button ref={trigger} type="button" data-project-trigger aria-haspopup={onOpen ? "dialog" : "menu"} aria-expanded={onOpen ? undefined : open}
-        aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
-        onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
-        className={cn("flex h-control-sm max-w-full min-w-0 items-center gap-1 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-11",
-          // Its words keep the line of the list's edge; its padding stands out past it, unless a menu button stands there (folded).
-          !onOpen && "-ms-2 max-w-[calc(100%+0.5rem)]")}>
-        {headMark && <ProjectTile name={headMark.name} color={headMark.color} size={24} className="mr-2.5" />}
-        <span className="relative flex min-w-0">
-          <span dir="auto" className="min-w-0 cap-truncate">{name}</span>
-          {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -end-2 bottom-full size-2.5 rounded-full bg-turn ring-2 ring-bg" />}
-        </span>
-        {!onOpen && <Icon name="down" className={cn("size-4 flex-none text-muted", elsewhere && "ml-2")} />}
+      <button ref={trigger} type="button" data-project-trigger aria-haspopup="menu" aria-expanded={open}
+        aria-description={elsewhereLabel}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-control-sm -ms-2 max-w-[calc(100%+0.5rem)] min-w-0 items-center gap-1 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-11">
+        <ProjectHeadingContent name={name} headMark={headMark} elsewhere={elsewhere} />
+        <Icon name="down" className={cn("size-4 flex-none text-muted", elsewhere && "ml-2")} />
       </button>
     </h1>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>

@@ -105,9 +105,8 @@ function BarAgent({ limit }: { limit: BarLimit }) {
   return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center gap-1">
     {limit.kind === "unknown"
       ? <><AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className="size-3.5" /><span className="w-3 text-center text-xs text-muted">—</span></>
-      : <UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"}
-          round={<AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className="size-3" />}
-          className={cn(limit.kind === "stopped" && "[&>svg]:opacity-50")} />}
+      : <UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} faded={limit.kind === "stopped"}
+          round={<AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className="size-3" />} />}
   </span>;
 }
 
@@ -143,7 +142,7 @@ export function LimitsMenu() {
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
+      className={cn("w-auto flex-none min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
