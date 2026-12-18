@@ -61,7 +61,7 @@ const corePayload = (period: string): AnalysisTasksCoreView => ({
 });
 const reworkPayload = (period: string) => ({
   head: headOf(period),
-  sendBacks: { accepted: 1, all: sendBackCost, multiple: sendBackCost, multipleTokenShare: fraction, multipleAiShare: fraction,
+  sendBacks: { accepted: 1, all: sendBackCost, multipleTokenShare: fraction, multipleAiShare: fraction,
     afterAcceptance: 0, frequency: { zero: sendBackCost, one: sendBackCost, multiple: sendBackCost },
     buckets: { oneSubmission: sendBackCost, multipleSubmissions: sendBackCost, once: sendBackCost,
       twice: sendBackCost, threeOrMore: sendBackCost, noSubmission: sendBackCost, noResubmission: sendBackCost } },
