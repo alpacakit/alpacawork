@@ -1,4 +1,4 @@
-import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableViewOf, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
+import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
 export type InboxPage = "stats" | "context";
@@ -13,6 +13,7 @@ type TabFields = {
   automation: { automationId: string; runNumber?: number };
   "check-catalog": CheckCatalogView & { owner?: string };
   checklist: { itemId: string; seq?: number; owner?: string };
+  turns: { turnKey?: string };
   stats: object;
   context: object;
   files: { path?: string };
@@ -86,6 +87,12 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq, ...(target.task === task ? {} : { owner: target.task }) }
       : null,
     address: (task, tab) => itemAddress(checklistAddress(tabOwner(task, tab), tab.itemId || undefined, tab.seq)),
+  },
+  turns: {
+    ...onRight, scope: "item",
+    fromView: (task, _, target) => target?.kind === "turns" && target.task === task
+      ? { kind: "turns", turnKey: target.turnKey } : null,
+    address: (task, tab) => itemAddress(turnsAddress(task, tab.turnKey)),
   },
   stats: {
     ...onRight, scope: "task",

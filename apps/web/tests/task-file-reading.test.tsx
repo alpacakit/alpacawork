@@ -1,10 +1,26 @@
 import { expect, test } from "vitest";
 import { fileOpening } from "../src/domain/task-files";
-import { deliverableAddress, viewerCopy, viewerTarget } from "../src/domain/viewer-target";
+import { deliverableAddress, turnsAddress, viewerCopy, viewerTarget } from "../src/domain/viewer-target";
+import { kinds, tabAddress, tabFromView } from "@/features/inbox/tab-kinds";
 import { decodeText } from "../src/domain/text-bytes";
 import { fileReading } from "../src/features/reader/viewer/FilePages";
 import { isStep } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
+
+test("turn links keep an opaque turn key and select one item tab for the addressed task", () => {
+  const turnKey = "返事 + &?/#";
+  const address = turnsAddress("T1", turnKey);
+  expect(viewerTarget(address)).toEqual({ kind: "turns", task: "T1", turnKey });
+  expect(viewerTarget(turnsAddress("T1"))).toEqual({ kind: "turns", task: "T1" });
+  expect(viewerTarget("turns:T1/notes.md")).toBeNull();
+  expect(kinds.turns).toMatchObject({ defaultHome: "right.top", scope: "item" });
+  for (const device of ["desk", "phone"] as const) {
+    const tab = tabFromView("T1", "task", address, undefined, device);
+    expect(tab).toMatchObject({ kind: "turns", id: "turns", turnKey });
+    expect(tabAddress("T1", tab!)).toEqual({ pane: "task", view: address });
+    expect(tabFromView("T2", "task", address, undefined, device)).toBeNull();
+  }
+});
 
 test("a Task's folder opens as the Files tab's sheet, a picture as its slide, any other file in the viewer over its folder", () => {
   expect(fileOpening("T1", "")).toEqual({ path: "", image: null, view: null });

@@ -6,10 +6,10 @@ import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
-import { closeReaderStep } from "@/state/history-step";
+import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { openDeskTab, reopenDeskTab } from "./desk-tabs";
+import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -158,6 +158,20 @@ export function openInboxAutomationRun(taskId: string, automationId: string, run
 
 export function openInboxCheck(taskId: string, itemId: string, seq?: number) {
   openItem(taskId, itemTab({ kind: "checklist", itemId, seq }));
+}
+
+export function openInboxTurns(taskId: string, turnKey?: string) {
+  openItem(taskId, itemTab({ kind: "turns", turnKey }));
+}
+
+export function jumpFromInboxTurns(taskId: string, turnKey: string) {
+  const narrow = isNarrow();
+  if (narrow) closePhonePanel();
+  navigate(() => {
+    if (!narrow) showDeskHistoryFrom(taskId, { kind: "turns", turnKey });
+    else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
+    useInboxStore.getState().jumpToTurn(taskId, turnKey, false);
+  }, { from: taskId, write: "over" });
 }
 
 export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {

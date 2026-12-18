@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import type { TurnHead } from "@alpacawork/contract";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
@@ -33,6 +33,31 @@ export function useChecklistRead(taskId: string, last: string | undefined) {
   const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
   useKeptUp(read, read.data?.of, last, ready);
   return read;
+}
+
+/** Overview and the Turns tab read the same history pages and checklist revision. */
+export function useTaskTurnChecks(taskId: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const history = useTaskHistory(root, taskId);
+  const pages = history.data?.pages;
+  const turns = useMemo(() => turnBoundaries(pages), [pages]);
+  const last = pages?.[0]?.checklist;
+  const checks = useChecklistRead(taskId, last);
+  const hasOlderTurns = !!history.hasNextPage;
+  const checklist = last === undefined
+    ? turns.length || hasOlderTurns ? EMPTY_CHECKLIST : undefined
+    : checks.data?.checklist;
+  const failed = history.error ? history : last !== undefined && checks.error ? checks : null;
+  return {
+    turns,
+    checklist,
+    checksLoading: history.isPending || (last !== undefined && checks.isPending),
+    failure: failed?.error,
+    retry: history.error && history.isFetchNextPageError ? history.fetchNextPage : failed?.refetch,
+    hasOlderTurns,
+    loadOlderTurns: history.fetchNextPage,
+    loadingOlderTurns: history.isFetchingNextPage,
+  };
 }
 
 /** The time a check is drawn as of: the record a request ended with (`at`), or now without it. */

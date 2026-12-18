@@ -507,10 +507,8 @@
   "turns": {
     "navigation": {
       "heading": "ターン一覧",
-      "description": "依頼から報告・質問までを1ターンと数えます。",
-      "openHint": "押すと一覧が開きます。",
-      "waitingQuestion": "回答待ち",
-      "unreported": "報告なし"
+      "openHint": "押すとターン一覧をタブで開きます。",
+      "empty": "ターンはまだありません。"
     },
     "tag": "ターン {{n}}",
     "after": {

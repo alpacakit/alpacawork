@@ -2,14 +2,21 @@ import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { useInboxStore } from "../src/features/inbox/state";
+import { openInboxTurns, useInboxStore } from "../src/features/inbox/state";
+import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { deskLayout } from "@/features/inbox/desk-preferences";
+import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
+import { usePhoneTabs } from "@/features/inbox/phone-tabs";
+import { Reader } from "@/features/reader/Reader";
+import { useUrlBootstrap } from "@/state/bootstrap";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
 import * as scroll from "../src/features/reader/scroll-report";
-import { decideItem,dto,historyFixture,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
+import { decideItem,dto,historyFixture,narrowScreen,questionFixture,screenData,taskFixture,TestWorkspace,tree,userBall } from "./fixtures";
 import { stylesheet } from "./stylesheet";
 
 beforeAll(() => startI18n());
@@ -21,12 +28,24 @@ async function inEnglish() {
   onTestFinished(async () => { await i18n.changeLanguage(was); });
 }
 
+function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
+  useUrlBootstrap();
+  useDeskPlacement(pinned);
+  return <InboxDesk placement={pinned ? "pinned" : "strip"} {...useDeskShape("T1")} />;
+}
+
+function TaskHistoryPhone() {
+  useUrlBootstrap();
+  const inline = usePhoneReaderInline();
+  return <Reader mode="sheet" chrome="full" inline={inline} />;
+}
+
 /**
  * Two turns of one day, each your words to the Coordinator, its instruction to the owner and the owner's report; the
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist }: { live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -58,8 +77,23 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
+  if (surface) {
+    const layout = deskLayout.get();
+    const screen = narrowScreen(surface === "phone");
+    const url = new URL("/?task=T1&agent=1", location.href);
+    if (turnsUrl) url.searchParams.set("view", turnsUrl);
+    history.replaceState(null, "", url);
+    onTestFinished(() => {
+      screen.restore();
+      history.replaceState(null, "", "/");
+      deskLayout.set(layout);
+      useDeskTabs.setState(useDeskTabs.getInitialState());
+      usePhoneTabs.setState(usePhoneTabs.getInitialState());
+    });
+  }
   render(<TestWorkspace data={data}><TooltipProvider>
-    <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />
+    {surface === "phone" ? <TaskHistoryPhone /> : surface ? <TaskHistoryDesk pinned={surface === "desk"} />
+      : <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />}
   </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
   await waitFor(() => expect(row("D0")).not.toBeNull());
@@ -535,71 +569,74 @@ test("History turn badges show the shared list hint on hover and keyboard focus"
   expect(tooltip()?.textContent).toBe(hint);
   fireEvent.keyDown(trigger, { key: "Enter" });
   fireEvent.click(trigger, { detail: 0 });
-  expect(within(document.body).getByRole("menu")).not.toBeNull();
-  expect(trigger.hasAttribute("title")).toBe(false);
-  const other = row("E1").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
-  expect(other.hasAttribute("title")).toBe(false);
+  expect(useViewStore.getState().view).toBe("turns:T1?turn=D0");
   expect(tooltip()).toBeNull();
 });
 
-test("History turn navigation uses the card heading and lands on a waiting report without opening its checks", async () => {
-  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
-  const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
-    source: { kind: "none" }, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
-      { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
-        detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
-    ] };
-  const { row } = await twoTurns({ reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
-  const report = row("E1");
-  const head = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-  const checks = report.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
-  if (checks.getAttribute("aria-expanded") === "true") fireEvent.click(checks);
-  fireEvent.click(head);
-  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
-  expect(trigger.parentElement?.closest("button")).toBeNull();
-  const scrollReport = vi.spyOn(scroll, "scrollReport");
+test.each(["desk", "maximized", "center", "strip", "phone"] as const)(
+  "a turn tab returns from %s to the top of the report without opening its checks", async mode => {
+    const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+    const item = { id: "C1", text: "Check the saved file", pass: "It opens", how: "self", path: null,
+      source: { kind: "none" }, version: 1, generation: 1, status: "unchecked", ngs: 0, events: [
+        { seq: 1, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "added",
+          detail: { text: "Check the saved file", pass: "It opens", how: "self", path: null, source: { kind: "none" } } },
+      ] };
+    const surface = mode === "strip" || mode === "phone" ? mode : "desk";
+    const { row } = await twoTurns({ surface, reviewing: true, checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
+    const report = row("E1");
+    const head = report.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    const checks = report.querySelector<HTMLButtonElement>("[data-turn-check-toggle]")!;
+    if (checks.getAttribute("aria-expanded") === "true") fireEvent.click(checks);
+    fireEvent.click(head);
+    const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
+    expect(trigger.parentElement?.closest("button")).toBeNull();
+    const placements: (Element | null)[] = [];
+    const originalScroll = scroll.scrollReport;
+    const scrollReport = vi.spyOn(scroll, "scrollReport").mockImplementation((target, block, landed) => {
+      placements.push(target.closest("[hidden]") ?? document.querySelector("[data-viewer-dock-sheet][data-open]"));
+      return originalScroll(target, block, landed);
+    });
+    onTestFinished(() => scrollReport.mockRestore());
+    const list = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
 
-  fireEvent.click(trigger);
-  const menu = within(document.body).getByRole("menu");
-  const options = within(menu).getAllByRole("menuitem");
-  expect(options.map(option => option.getAttribute("data-history-turn-choice"))).toEqual(["2", "1"]);
-  expect(options[1]?.getAttribute("aria-current")).toBe("location");
-  await waitFor(() => expect(document.activeElement).toBe(options[1]));
-  expect(head.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  await waitFor(() => expect(document.activeElement).toBe(trigger));
-  fireEvent.click(trigger);
-  expect(within(document.body).getByRole("menu")).not.toBeNull();
-  fireEvent.pointerDown(trigger);
-  fireEvent.click(trigger);
-  await waitFor(() => expect(within(document.body).queryByRole("menu")).toBeNull());
-  fireEvent.click(trigger);
-  fireEvent.click(within(document.body).getAllByRole("menuitem")[0]!);
-  await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
-  expect(head.getAttribute("aria-expanded")).toBe("true");
-  expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
-});
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    await waitFor(() => expect(list()).not.toBeNull());
+    expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    if (mode === "maximized") {
+      act(() => toggleDeskMaximize("right.top"));
+      expect(deskLayout.get().maximized).toBe("right.top");
+    }
+    if (mode === "center") {
+      act(() => moveDeskTab("T1", "turns", { at: "center.top" }));
+    }
+    if (mode === "phone") {
+      expect(list()?.closest('[data-phone-panel="turns"]')).not.toBeNull();
+      expect(scrollReport).not.toHaveBeenCalled();
+    }
+    if (mode === "maximized" || mode === "center" || mode === "strip") {
+      expect(report.closest("[hidden]")).not.toBeNull();
+    }
+    fireEvent.click(list()!.querySelector('[data-turn-index-row="D1"]')!);
+    await waitFor(() => expect(scrollReport).toHaveBeenCalledWith(report, "start", expect.any(Function)));
+    expect(placements).toEqual([null]);
+    expect(deskLayout.get().maximized).toBeNull();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    expect(report.querySelector("[data-turn-check-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+    if (mode === "desk" || mode === "maximized") {
+      expect(list()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+    }
+  });
 
-test("a drag off an open turn badge leaves its next keyboard activation available", async () => {
-  const { row } = await twoTurns();
-  const trigger = row("E0").querySelector<HTMLButtonElement>("[data-history-turn-trigger]")!;
-  const menu = () => within(document.body).queryByRole("menu");
-
-  fireEvent.click(trigger);
-  const current = within(menu()!).getByRole("menuitem", { current: "location" });
-  await waitFor(() => expect(document.activeElement).toBe(current));
-  fireEvent.pointerDown(trigger, { pointerType: "mouse", button: 0 });
-  act(() => trigger.focus());
-  fireEvent.pointerOut(trigger, { pointerType: "mouse", relatedTarget: document.body });
-  fireEvent.pointerUp(document.body, { pointerType: "mouse" });
-  fireEvent.click(document.body);
-  await waitFor(() => expect(menu()).toBeNull());
-  expect(document.activeElement).toBe(trigger);
-
-  // jsdom does not synthesize the button click from a key press.
-  fireEvent.keyDown(trigger, { key: "Enter" });
-  fireEvent.click(trigger, { detail: 0 });
-  expect(menu()).not.toBeNull();
+test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
+  await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
+  const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
+  await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
+  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D0");
+  act(() => openInboxTurns("T1", "D1"));
+  expect(tab()?.querySelector('[aria-current="location"]')?.getAttribute("data-turn-index-row")).toBe("D1");
+  expect(document.querySelectorAll('[data-desk-tab="turns"]')).toHaveLength(1);
 });
 
 test("history question rows keep the same surface open and closed and use cool slate hues", async () => {

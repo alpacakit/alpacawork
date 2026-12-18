@@ -67,7 +67,7 @@ import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion"
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
 import {
@@ -96,7 +96,7 @@ import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
 import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
-import { HistoryTurnNavigation, HistoryTurnTrigger } from "./turns/HistoryTurnNavigation";
+import { HistoryTurnTrigger } from "./turns/HistoryTurnTrigger";
 import { firstTurnAsk, isWaitingReview, questionInBody, recordHeading, turnResult, waitingCheckRecord } from "./turns/history-turn-summary";
 import { turnJumpTarget } from "./turns/turn-jump-target";
 import { HeldCheckFold, PastTurnCheckFooter, QuestionTurnChecks, ReviewDoneTurnChecks, WorkingTurnChecks } from "./turns/TurnChecks";
@@ -112,6 +112,7 @@ import { useConnection } from "@/data/connection";
 import { AgentNames, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { openInboxCheck, useInboxStore } from "@/features/inbox/state";
+import { usePhonePanel } from "@/features/inbox/phone-tabs";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
 import { heldReport, keepPressedRow, restoreClampedScroll } from "./reading-position";
 import { readerEventElement } from "./reader-event";
@@ -333,6 +334,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const words = useFeedWordSet();
   const boundaries = useMemo(() => turnBoundaries(pages), [pages]);
   const turnJump = useInboxStore(state => state.turnJump && state.turnJump.taskId === task.id ? state.turnJump : null);
+  const narrow = useNarrow();
+  const phonePanel = usePhonePanel();
+  const panelCoversHistory = narrow && !!phonePanel;
   const seenTurnJump = useRef<{ nonce: number; landedOnRecord: boolean }>({ nonce: 0, landedOnRecord: false });
   const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
@@ -466,7 +470,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
   drawnTurns.current = everyTurn;
   const loadOlder = useCallback(() => void history.fetchNextPage(), [history.fetchNextPage]);
-  const goToHistoryTurn = useCallback((key: string) => useInboxStore.getState().jumpToTurn(task.id, key, false), [task.id]);
   /** The turn the work going on is for: the live projection's active turn when known, else the newest live work turn in History. */
   const liveTurn = liveWorkingTurn
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
@@ -726,8 +729,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const feedList = useRef<HTMLOListElement>(null);
   // A selection lands at the report's own row. A jump can start at the working card
   // and finish at the report when History links it to the turn, keeping any check disclosure changed in between.
+  // Hidden desk History and phone Overview suspend the effect through PreservedSurface. An item panel sits over it.
   useEffect(() => {
-    if (!turnJump) return;
+    if (!turnJump || panelCoversHistory) return;
     const seen = seenTurnJump.current;
     if (seen.nonce === turnJump.nonce && seen.landedOnRecord) return;
     const turn = everyTurn.find(each => each.key === turnJump.turnKey);
@@ -751,7 +755,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       scrollReport(target, "start", () => lightRow(target));
     });
     return () => cancelAnimationFrame(frame);
-  }, [turnJump, historyReady, history.hasNextPage, layout, liveWorkingTurn, liveTurn, everyTurn, chosenStore]);
+  }, [turnJump, panelCoversHistory, historyReady, history.hasNextPage, layout, liveWorkingTurn, liveTurn, everyTurn, chosenStore]);
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);
@@ -811,8 +815,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
-      <HistoryTurnNavigation turns={everyTurn} liveTurnKey={liveWorkingTurn?.key ?? null} hasOlderTurns={!!history.hasNextPage}
-        loadingOlder={history.isFetchingNextPage} onLoadOlder={loadOlder} onSelect={goToHistoryTurn}>
       <ol ref={feedList} hidden={drawerOpen} className={`m-0 ml-2 ${drawerOpen ? "hidden" : "flex"} list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]`}>
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
@@ -824,7 +826,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         namedWork={namedWork} askedNow={askedNow} askedLive={askedLive} liveCard={liveCard} liveWorkingTurn={liveWorkingTurn}
         gallery={gallery} onFollow={onFollow} onToggle={toggle} onSlip={toggleSlip} />}
 </ol>
-      </HistoryTurnNavigation>
       {historyEmpty && !drawerOpen && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </FeedHoldKeys.Provider></FeedChosenContext.Provider></DeliverableOverrideStoreContext.Provider></FeedTask.Provider></FeedAgentNames>
       </>}
@@ -1422,7 +1423,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     <div className="relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-baseline">
       {opens ? <button type="button" aria-expanded={open} onClick={() => onToggle(row, open)} className={`${RECORD_PRESS} rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink`}>{lines}</button>
         : <div data-row-whole className={RECORD_PRESS}>{lines}</div>}
-      {turnNumber !== undefined && <HistoryTurnTrigger number={turnNumber} />}
+      {turnNumber !== undefined && <HistoryTurnTrigger taskId={task.id} number={turnNumber} />}
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
     </div>
     <DisclosureBody key={waits ? "waits" : "measured"} open={open}>{everOpened && <div className={`min-w-0 pb-2.5 font-normal ${LEADING_WORDS}`}>

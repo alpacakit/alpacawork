@@ -1,5 +1,5 @@
 import { frameClock, reducedMotion } from "@/lib/motion";
-import { holdExplicitScroll, noteExplicitScroll } from "./reading-position";
+import { holdExplicitScroll, noteExplicitScroll, reserveReadingScroll } from "./reading-position";
 
 /** How fast a moved goal is caught up with (per second): a critically damped approach, soft and never overshooting. */
 const CATCH = 20;
@@ -41,7 +41,8 @@ const SCROLLPORT = "[data-reader-content]";
 type Alignment = "start" | "center" | { revealFrom?: HTMLElement; revealThrough: HTMLElement };
 /**
  * The scrollTop that brings `target` to `block` in `area` as the page lays out now, by the same CSS rules a native
- * jump follows (the target's scroll-margin, the area's scroll-padding), within the area's scroll range. A reveal
+ * jump follows (the target's scroll-margin, the area's scroll-padding). A start jump can borrow scroll range
+ * to align the target even at the end of a short history. A reveal
  * without `revealFrom` skips the move if the content already fits, and otherwise passes the target only as far as needed
  * to show it. With `revealFrom`, the target always comes to the top, and the content then comes up as far as needed to
  * show it, but never past `revealFrom`.
@@ -66,8 +67,12 @@ function landing(area: HTMLElement, target: HTMLElement, block: Alignment, first
       shift = Math.min(through, head.getBoundingClientRect().top - px(getComputedStyle(head).scrollMarginTop) - top);
     }
   }
-  const max = Math.max(0, area.scrollHeight - area.clientHeight);
   const want = Math.max(area.scrollTop + shift, 0);
+  let max = Math.max(0, area.scrollHeight - area.clientHeight);
+  if (block === "start" && want > max) {
+    reserveReadingScroll(area, want);
+    max = Math.max(0, area.scrollHeight - area.clientHeight);
+  }
   return { goal: Math.min(want, max), clamped: want > max };
 }
 

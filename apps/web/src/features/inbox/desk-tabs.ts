@@ -35,6 +35,23 @@ function addressTab(task: string, tab: { ref: TabRef } | undefined) {
   else reader.setReaderPane(pane);
 }
 
+/** Keep the source tab at its new place in the document and bring History forward if it is covered. */
+export function showDeskHistoryFrom(task: string, source: TabRef) {
+  const state = useDeskTabs.getState();
+  const tabs = state.tasks[task] ?? emptyTabs;
+  const id = tabId(source);
+  const addressed = urlTabId(task);
+  const shown = (kind: string) => {
+    const current = useDeskTabs.getState();
+    return showingTab(deskLayout.get(), current.tasks[task] ?? emptyTabs,
+      current.rightVisible || current.rightPeek, ref => tabId(ref) === kind);
+  };
+  const open = tabs.open.map(entry => entry.id === id ? { ...entry, ref: source } : entry);
+  useDeskTabs.setState({ tasks: { ...state.tasks, [task]: { ...tabs, open } } });
+  if (!shown("history")) openDeskTab(task, { kind: "history" });
+  if (addressed === id || (addressed && !shown(addressed))) addressTab(task, shown(addressed));
+}
+
 function selectDeskTab(task: string, tab: Entry) {
   const state = useDeskTabs.getState();
   const layout = deskLayout.get();

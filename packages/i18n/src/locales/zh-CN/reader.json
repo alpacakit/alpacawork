@@ -507,10 +507,8 @@
   "turns": {
     "navigation": {
       "heading": "回合列表",
-      "description": "从委托到收到报告或提问为止为一个回合。",
-      "openHint": "选择即可查看所有回合。",
-      "waitingQuestion": "等待回答",
-      "unreported": "暂无报告"
+      "openHint": "选择即可在标签页中打开回合列表。",
+      "empty": "暂无回合。"
     },
     "tag": "第 {{n}} 回合",
     "after": {

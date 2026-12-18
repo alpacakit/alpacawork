@@ -20,20 +20,3 @@ export function turnResult(turn: Pick<FeedTurn, "above">) {
 
 export const firstTurnAsk = (asks: readonly HistoryRow[]) =>
   [...asks].reverse().find(row => row.flow.from.party === "you") ?? asks.at(-1);
-
-type TurnStatus = "report" | "question" | "waitingReview" | "waitingQuestion" | "working" | "unreported";
-export type TurnSummary = { key: string; number: number; heading: string; status: TurnStatus; at: string };
-
-export function summarizeTurn(turn: Pick<FeedTurn, "key" | "head" | "above" | "asks">, liveTurnKey?: string | null): TurnSummary | null {
-  const { head, key } = turn;
-  if (!head) return null;
-  const { record } = turnResult(turn);
-  const report = record?.report;
-  const source = report ?? firstTurnAsk(turn.asks)?.report;
-  const status = report
-    ? isWaitingReview(report) ? "waitingReview"
-      : report.kind === "question" ? report.currentWait ? "waitingQuestion" : "question"
-      : "report"
-    : head.live || key === liveTurnKey ? "working" : "unreported";
-  return { key, number: head.number, heading: source ? recordHeading(source) : "", status, at: source?.at ?? head.from };
-}

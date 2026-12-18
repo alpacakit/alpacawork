@@ -550,10 +550,8 @@
   "turns": {
     "navigation": {
       "heading": "Lista de turnos",
-      "description": "Um turno começa com uma solicitação e termina com um relatório ou uma pergunta.",
-      "openHint": "Selecione para ver todos os turnos.",
-      "waitingQuestion": "Aguardando resposta",
-      "unreported": "Sem relatório"
+      "openHint": "Selecione para abrir a lista de turnos em uma aba.",
+      "empty": "Ainda não há turnos."
     },
     "tag": "Turno {{n}}",
     "after": {

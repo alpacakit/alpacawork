@@ -773,6 +773,7 @@ function TurnSummaryRow({
       data-turn-index-row={dataIndexRow}
       data-turn-accordion-toggle={dataAccordionToggle}
       data-turn-focused={focused || undefined}
+      aria-current={focused ? "location" : undefined}
       aria-expanded={ariaExpanded}
       title={title}
       onClick={onClick}
