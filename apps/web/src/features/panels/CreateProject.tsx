@@ -84,7 +84,7 @@ export function CreateProject() {
   const description = t("project.description");
   return <>
     <Bar description={description} />
-    <Body description={description} examples="ruled">
+    <Body description={description} examples>
       <FormContents
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
           disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}

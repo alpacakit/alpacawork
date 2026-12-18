@@ -387,11 +387,11 @@
       "ai": {
         "setup": {
           "label": "Recommend AI setup",
-          "words": "I mostly do design discussions and code implementation. Suggest a coordinator and task-runner AI combination from what is available, explain why, and tell me how switching affects everyone on this server."
+          "words": "I mostly do design discussions and code implementation. Suggest a Coordinator AI and Task execution AI combination from what is available, explain why, and tell me how switching affects everyone on this server."
         },
         "fallback": {
           "label": "Add fallback AI",
-          "words": "In case the task-runner AI hits its usage limit, suggest available fallback candidates and their order. Apply the change after I confirm."
+          "words": "In case the Task execution AI hits its usage limit, suggest available fallback candidates and their order. Apply the change after I confirm."
         },
         "specialist": {
           "label": "Add specialist agent",

@@ -391,25 +391,25 @@
   "settings": {
     "ask": {
       "label": "Ejemplos",
-      "placeholder": "Pregunta o cambia cualquier ajuste aquí",
+      "placeholder": "Pide cambios o consulta ajustes aquí siempre",
       "ai": {
         "setup": {
           "label": "Consultar ajuste de IA",
           "words": "Hago sobre todo diseño e implementación de código. Sugiere una combinación de IA coordinadora y de tareas entre las disponibles, explica el motivo y cómo afecta al resto del servidor."
         },
         "fallback": {
-          "label": "IA de respaldo",
-          "words": "Por si la IA de tareas alcanza su límite de uso, sugiere opciones de respaldo disponibles y su orden. Aplica el cambio cuando lo confirme."
+          "label": "IA alternativa",
+          "words": "Por si la IA de tareas alcanza su límite de uso, sugiere opciones alternativas disponibles y su orden. Aplica el cambio cuando lo confirme."
         },
         "specialist": {
           "label": "Añadir agente dedicado",
-          "words": "Quiero añadir un agente para consultas rápidas. Sugiere modelos disponibles, para qué conviene cada uno y cómo afecta al orden actual de las IA."
+          "words": "Quiero añadir un agente para investigaciones rápidas. Sugiere modelos disponibles, para qué conviene cada uno y cómo afecta al orden actual de las IA."
         }
       },
       "snippets": {
         "review": {
           "label": "Plantilla de revisión",
-          "words": "Crea el snippet `review` para pedir revisiones, con campos para el objetivo y el foco, pidiendo ubicación, impacto y propuesta de corrección. Si ya existe esa clave, muéstrame las diferencias antes de guardar."
+          "words": "Crea el fragmento `review` para pedir revisiones, con campos para el objetivo y el foco, pidiendo ubicación, impacto y propuesta de corrección. Si ya existe esa clave, muéstrame las diferencias antes de guardar."
         }
       },
       "notifications": {

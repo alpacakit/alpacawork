@@ -391,15 +391,15 @@
   "settings": {
     "ask": {
       "label": "Exemplos",
-      "placeholder": "Pergunte ou mude qualquer ajuste aqui",
+      "placeholder": "Peça ou consulte ajustes aqui quando quiser",
       "ai": {
         "setup": {
           "label": "Consultar combinação de IA",
           "words": "Faço principalmente design e implementação de código. Sugira uma combinação de IA coordenadora e de tarefas entre as disponíveis, explique o motivo e como a troca afeta todos no servidor."
         },
         "fallback": {
-          "label": "IA reserva",
-          "words": "Caso a IA de tarefas atinja o limite de uso, sugira opções reservas disponíveis e a ordem entre elas. Aplique a mudança depois que eu confirmar."
+          "label": "IA alternativa",
+          "words": "Caso a IA de tarefas atinja o limite de uso, sugira opções alternativas disponíveis e a ordem entre elas. Aplique a mudança depois que eu confirmar."
         },
         "specialist": {
           "label": "Agente para tarefa específica",
@@ -409,7 +409,7 @@
       "snippets": {
         "review": {
           "label": "Padronizar pedido de revisão",
-          "words": "Crie o snippet `review` para pedidos de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
+          "words": "Crie o trecho `review` para pedidos de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
         }
       },
       "notifications": {

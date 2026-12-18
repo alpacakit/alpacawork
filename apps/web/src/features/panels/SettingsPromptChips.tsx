@@ -4,11 +4,11 @@ import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { cn } from "@/lib/utils";
 import { useSettingsGuidance } from "./settings-guidance";
 
-export function SettingsPromptChips({ ruled = false, className }: { ruled?: boolean; className?: string }) {
+export function SettingsPromptChips({ className }: { className?: string }) {
   const { t } = useTranslation("panels");
   const guidance = useSettingsGuidance();
   if (!guidance || !guidance.examples.length) return null;
-  return <div data-settings-prompts className={cn("mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-2", ruled && "border-b border-line pb-4", className)}>
+  return <div data-settings-prompts className={cn("mb-5 flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line pb-4", className)}>
     <span className="inline-flex h-7 flex-none items-center text-xs font-medium text-soft">{t("settings.ask.label")}</span>
     <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-1.5 p-0">
       {guidance.examples.map(({ label, words }) => <li key={words} className="min-w-0 max-w-full">

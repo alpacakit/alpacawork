@@ -13,10 +13,11 @@ import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { cn } from "@/lib/utils";
 import { SETTINGS_TITLE, useDialogBack, useDialogStore, type SettingsSurface } from "@/state/dialog-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
+import { useSettingsGuidance } from "./settings-guidance";
 
 type BarProps = { title?: ReactNode; description?: string; children?: ReactNode };
 type BodyProps = ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: "ruled" | "plain"; version?: ReactNode;
+  heading?: ReactNode; description?: string; examples?: boolean; version?: ReactNode;
 };
 type FooterProps = ComponentProps<"div">;
 
@@ -114,13 +115,15 @@ function ModalBar({ title, description, children }: BarProps) {
 }
 
 function FaceBody({ children, heading, description, examples, version, ...props }: BodyProps) {
+  const guidance = useSettingsGuidance();
+  const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
     className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-gutter:stable_both-edges]", props.className)}>
     <div className={cn(COLUMN.body, "py-6")}>
-      {heading && <h2 className="m-0 text-lg font-semibold text-ink">{heading}</h2>}
-      {description && <p className={cn("m-0 text-sm text-muted", heading ? "mt-2" : "mt-0", !examples && "mb-5")}>{description}</p>}
-      {examples && <SettingsPromptChips ruled={examples === "ruled"} className={heading || description ? "mt-3" : "mt-0"} />}
-      {version ? <div className="mt-4">{children}</div> : children}
+      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-5")}>{heading}</h2>}
+      {description && <p className={cn("m-0 text-sm text-muted", heading ? "mt-2" : "mt-0", !hasExamples && "mb-5")}>{description}</p>}
+      {hasExamples && <SettingsPromptChips className={heading || description ? "mt-3" : "mt-0"} />}
+      {children}
       {version && <div className="mt-8 border-t border-line pt-3 [&>p]:mt-0">{version}</div>}
     </div>
   </ScrollEdgeBox>;
