@@ -42,9 +42,10 @@ export function TaskAbout({ task, onFollow }: { task: TaskDetail; onFollow: (id:
 /**
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
- * line with the help mark that says when the context is passed on: seen on opening, on any width, without pushing the
- * goal down or being read before it. The mark stays when there is no time to tell. Only a fact's heading or the empty
- * note stands beside it: a body may open with code, a table or a picture, so it starts below.
+ * line with the help mark that says when the context is passed on (a project's context has its own wording): seen on
+ * opening, on any width, without pushing the goal down or being read before it. The mark stays when there is no time
+ * to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
+ * so it starts below.
  */
 function TaskDates({ task }: { task: Task }) {
   const { t } = useTranslation("reader");
@@ -59,7 +60,7 @@ function TaskDates({ task }: { task: Task }) {
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
     <HelpTip label={t("overview.contextHelpLabel")} trigger={{ "data-context-help": true }}>
-      <p className="m-0">{t("overview.contextHelp")}</p>
+      <p className="m-0">{t(task.kind === "project" ? "overview.projectContextHelp" : "overview.contextHelp")}</p>
     </HelpTip>
   </p>;
 }
