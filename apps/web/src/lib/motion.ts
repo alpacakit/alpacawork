@@ -260,6 +260,13 @@ function scrollPosition(root: HTMLElement): number {
   return host instanceof HTMLElement ? host.scrollTop : host.scrollY;
 }
 
+/** The greatest position the list's scroll host can be scrolled to now. */
+function scrollLimit(root: HTMLElement): number {
+  const host = scrollHostOf(root);
+  const scroller = host instanceof HTMLElement ? host : root.ownerDocument.scrollingElement ?? root.ownerDocument.documentElement;
+  return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+}
+
 function isFlowSibling(element: HTMLElement): boolean {
   const style = getComputedStyle(element);
   return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
@@ -1162,9 +1169,11 @@ const CARRIED_PX = 28;
  * between it and its place (same tags and the attributes that draw them, each `display: contents`): they let the page's
  * selectors match and its inherited values pass as they did around the original, while making no box, so their
  * overflow, container, or transform rules neither clip nor move it. `place()` puts the outermost of them (the copy when
- * there are none) on the page, at the end of the `[data-page]` it came from, or `body` when there is none or that page
- * has been detached. Inline on its root it carries the custom properties whose computed values there differ from that
- * place, so it looks where it stood, then restores what is scrolled inside it. `remove()` takes the outermost away.
+ * there are none) on the page, at the end of the body child that holds the element (the app's `#root`, a popup's
+ * holder), or of `body` when there is none or that child is no longer attached; then it keeps the former place's shell
+ * around it too. Inline on its root it carries the custom properties whose computed values there differ from the
+ * place it was taken from, so it looks where it stood, then restores what is scrolled inside it. `remove()` takes the
+ * outermost away.
  * Only what is seen is copied whole: what a scroller in it holds a screen or more past where it is scrolled to, which the
  * copy never shows, stays as its own empty box of the same size, so the copy is laid out and scrolled as the original
  * while a long history is not styled and laid out a second time for one screen of it.
@@ -1179,11 +1188,11 @@ export function stillCopy(element: HTMLElement) {
     const drawn = getComputedStyle(each);
     return [pathIn(element, each), { opacity: drawn.opacity, transform: drawn.transform, translate: drawn.translate, rotate: drawn.rotate, scale: drawn.scale }] as const;
   });
-  const page = element.closest<HTMLElement>("[data-page]");
-  const destination = page?.isConnected ? page : document.body;
-  const ancestors: Element[] = [];
-  for (let at = element.parentElement; at && at !== destination; at = at.parentElement) ancestors.push(at);
-  const carried = differingCustomProperties(element, destination);
+  // Remember every ancestor up to the body child that holds the element; whether that child is still attached is decided when placing.
+  const ancestors: HTMLElement[] = [];
+  for (let at = element.parentElement; at && at !== document.body; at = at.parentElement) ancestors.push(at);
+  const placeIn = ancestors.at(-1)?.parentElement === document.body ? ancestors.at(-1)! : null;
+  const carried = differingCustomProperties(element, placeIn ?? document.body);
   const copy = document.createElement("div");
   for (const { name, value } of element.attributes) copy.setAttribute(name, value);
   const unseen = unseenPast(element, all);
@@ -1200,20 +1209,23 @@ export function stillCopy(element: HTMLElement) {
   copy.style.pointerEvents = "none";
   copy.querySelectorAll("iframe, video, audio").forEach((each) => each.remove());
   let outer: HTMLElement = copy;
-  for (const ancestor of ancestors) {
-    const shell = document.createElement(ancestor.tagName);
-    for (const { name, value } of ancestor.attributes) shell.setAttribute(name, value);
-    stripCopyAttributes(shell, drawing);
-    shell.style.display = "contents";
-    shell.append(outer);
-    outer = shell;
-  }
-  outer.setAttribute("aria-hidden", "true");
-  outer.inert = true;
   // Scrolled as the original only once it is on the page.
   const place = () => {
     for (const [name, value] of carried) copy.style.setProperty(name, value);
-    (page?.isConnected ? page : document.body).append(outer);
+    const into = placeIn?.isConnected ? placeIn : document.body;
+    const shelled = into === document.body ? ancestors : ancestors.slice(0, -1);
+    outer = copy;
+    for (const ancestor of shelled) {
+      const shell = document.createElement(ancestor.tagName);
+      for (const { name, value } of ancestor.attributes) shell.setAttribute(name, value);
+      stripCopyAttributes(shell, drawing);
+      shell.style.display = "contents";
+      shell.append(outer);
+      outer = shell;
+    }
+    outer.setAttribute("aria-hidden", "true");
+    outer.inert = true;
+    into.append(outer);
     for (const [each, top] of scrolls) if (each instanceof HTMLElement) each.scrollTop = top;
   };
   const remove = () => outer.remove();
@@ -2460,10 +2472,10 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
       if (stillKey === undefined) {
-        // Nothing holds a row: move the painted places by how far layout moved the scroll position since that frame.
+        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since that frame.
         if (holding) return painting;
-        const off = scrollPosition(root) - snap.scroll;
-        return off ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top + off }])) : painting;
+        const clamped = Math.max(0, snap.scroll - scrollLimit(root));
+        return clamped ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top - clamped }])) : painting;
       }
       screen = base - (held.current(root)?.shift ?? 0);
       const off = internalHold && holding?.scrollDelta !== undefined

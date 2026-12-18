@@ -101,16 +101,18 @@ test('hiding a flight removes it once and a hidden receipt creates no copy', () 
   card.remove();
 });
 
-test('a flying card\'s copy stands in its page among boxless ancestor shells, carries the custom values that differ there, and takes the shells away with it', () => {
+test('a flying card\'s copy stands among boxless ancestor shells in the body child it came from, survives its page going, carries the custom values that differ there, and takes the shells away with it', async () => {
   const style = document.createElement('style');
   style.textContent = `
     .still-copy-page { --text-xl: 20px; --ink: black; }
-    [data-still-copy-pane] [data-still-copy-center] .still-copy-card { --text-xl: 18px; --ink: black; }
+    [data-page] [data-still-copy-pane] [data-still-copy-center] .still-copy-card { --text-xl: 18px; --ink: black; }
   `;
   document.head.append(style);
+  const root = document.createElement('div');
+  root.className = 'still-copy-page';
   const page = document.createElement('div');
-  page.className = 'still-copy-page';
   page.setAttribute('data-page', '');
+  page.id = 'page';
   const pane = document.createElement('section');
   pane.setAttribute('data-still-copy-pane', '');
   pane.id = 'pane';
@@ -125,28 +127,36 @@ test('a flying card\'s copy stands in its page among boxless ancestor shells, ca
   center.append(card);
   pane.append(center);
   page.append(pane);
-  document.body.append(page);
-  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
-    finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
-  flyAway('send', 'Sent');
-  const copy = page.querySelector<HTMLElement>('[data-flying-card]')!;
-  expect(page.contains(copy)).toBe(true);
+  root.append(page);
+  document.body.append(root);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'running',
+    finished: Promise.resolve(), cancel() {} }) as unknown as Animation);
+  const flight = flyAway('send', 'Sent')!;
+  const copy = root.querySelector<HTMLElement>('[data-flying-card]')!;
+  expect(root.contains(copy)).toBe(true);
   expect(copy.parentElement).not.toBe(document.body);
   const shells: HTMLElement[] = [];
-  for (let at = copy.parentElement; at && at !== page; at = at.parentElement) shells.push(at);
-  expect(shells.map(shell => shell.tagName)).toEqual(['DIV', 'SECTION']);
+  for (let at = copy.parentElement; at && at !== root; at = at.parentElement) shells.push(at);
+  expect(shells.map(shell => shell.tagName)).toEqual(['DIV', 'SECTION', 'DIV']);
   expect(shells.every(shell => shell.style.display === 'contents')).toBe(true);
   expect(shells[0]!.hasAttribute('data-still-copy-center')).toBe(true);
   expect(shells[1]!.hasAttribute('data-still-copy-pane')).toBe(true);
+  expect(shells[2]!.hasAttribute('data-page')).toBe(true);
   expect(shells[0]!.hasAttribute('data-not-styled')).toBe(false);
   expect(shells[0]!.className).toBe('still-copy-center');
   expect(shells[0]!.style.color).toBe('red');
   expect(copy.style.getPropertyValue('--text-xl')).toBe('18px');
   expect(copy.style.getPropertyValue('--ink')).toBe('');
-  window.dispatchEvent(new Event('pagehide'));
-  for (const shell of shells) expect(page.contains(shell)).toBe(false);
-  expect(page.querySelector('[data-flying-card]')).toBeNull();
+  // The page root replaced while the card flies does not take its copy away.
   page.remove();
+  expect(root.contains(copy)).toBe(true);
+  expect(copy.isConnected).toBe(true);
+  flight.leave(true);
+  await Promise.resolve();
+  await Promise.resolve();
+  for (const shell of shells) expect(root.contains(shell)).toBe(false);
+  expect(root.contains(copy)).toBe(false);
+  root.remove();
   style.remove();
 });
 

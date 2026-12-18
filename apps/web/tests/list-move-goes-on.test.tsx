@@ -655,9 +655,9 @@ test("long list arrivals and text updates skip measuring offscreen rows while st
 });
 
 /** A list in a scroller, four rows of 30px in a 90px-tall viewport. */
-function Scrolled({ rows }: { rows: string[] }) {
+function Scrolled({ rows, tick = 0 }: { rows: string[]; tick?: number }) {
   const box = useRef<HTMLDivElement>(null);
-  useListMotion(box, [rows.join()]);
+  useListMotion(box, [rows.join(), tick]);
   return (
     <div data-scroller style={{ overflowY: "auto" }}>
       <div ref={box} data-list>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>
@@ -665,7 +665,7 @@ function Scrolled({ rows }: { rows: string[] }) {
   );
 }
 
-test("a row leaving at the foot of a scrolled list moves the rows above from where they were seen, leaves those below still, and fades the gone row where it stood", () => {
+test("a row leaving at the foot of a scrolled list moves the rows above from where they were seen, leaves those below still, and fades the gone row where it stood, while an explicit scroll is shown at once", () => {
   const { moves, at } = stubMotion();
   const layout = vi.mocked(Element.prototype.getBoundingClientRect);
   let scrollTop = 30;
@@ -690,12 +690,24 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
     }
     return rect(0, 30);
   });
-  const { rerender, container } = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  const view = render(<Scrolled rows={["a", "b", "c", "d"]} />);
   at(2000);
   // "b" goes while scrolled to the foot: the scroller clamps up a row, and the layout moves the list down the screen.
-  rerender(<Scrolled rows={["a", "c", "d"]} />);
+  view.rerender(<Scrolled rows={["a", "c", "d"]} />);
   expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
-  const [picture] = pictures(container);
+  const [picture] = pictures(view.container);
   expect(picture).toBeDefined();
   expect(picture!.style.top).toBe("100px");
+  picture!.remove();
+  view.unmount();
+  // An explicit scroll of a row, not clamped by the edge, is shown at once and none of the rows glides from its old place.
+  moves.length = 0;
+  scrollTop = 0;
+  at(4000);
+  const explicit = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  scrollTop = 30;
+  at(5000);
+  explicit.rerender(<Scrolled rows={["a", "b", "c", "d"]} tick={1} />);
+  expect(moves).toEqual([]);
+  explicit.unmount();
 });
