@@ -17,8 +17,9 @@ import { showable } from "@/domain/task-files";
 import { viewerAddress, viewerCopy, viewerTarget, type FileViewerTarget } from "@/domain/viewer-target";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { textClip } from "@/lib/clipboard";
-import { FLICK, listenSheetPress } from "@/lib/sheet-press";
-import { reducedMotion } from "@/lib/motion";
+import { listenSheetGrip } from "@/lib/sheet-press";
+import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
+import { duration, easing, reducedMotion } from "@/lib/motion";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
@@ -212,55 +213,125 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
   const active = children != null;
   const headerHeight = useBar(state => state.height);
   const [retained, setRetained] = useState<ReactNode>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const motionRef = useRef<ReturnType<typeof sheetMotion> | null>(null);
+  const transitionRef = useRef<Animation | null>(null);
+  const dismissSpeedRef = useRef<number | undefined>(undefined);
+  const wasActiveRef = useRef(false);
+
   useLayoutEffect(() => {
-    if (active) { setRetained(children); return; }
-    const timer = window.setTimeout(() => setRetained(null), 220);
-    return () => window.clearTimeout(timer);
+    if (active) setRetained(children);
   }, [active, children]);
+
   useLayoutEffect(() => {
     const surface = sheet.current;
-    if (!active || !surface) return;
-    const opener = openerChain(document.activeElement);
-    rememberOpener(surface, opener);
-    if (document.documentElement.dataset.input === "keyboard") {
-      surface.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    if (!surface) return;
+    const most = () => frame.current?.clientHeight || surface.offsetHeight || innerHeight;
+    const foot = () => frame.current?.getBoundingClientRect().bottom ?? innerHeight;
+    const stand = () => null;
+
+    if (active) {
+      const opening = !wasActiveRef.current;
+      wasActiveRef.current = true;
+      dismissSpeedRef.current = undefined;
+      let enterFrom: string | null = null;
+      if (transitionRef.current) {
+        const currentTransform = getComputedStyle(surface).transform;
+        enterFrom = currentTransform === "none" ? "translateY(0)" : currentTransform;
+        transitionRef.current.cancel();
+        transitionRef.current = null;
+      }
+      if (opening && typeof surface.animate === "function") {
+        const reduced = reducedMotion();
+        const anim = surface.animate(
+          reduced
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ transform: enterFrom ?? "translateY(100%)" }, { transform: "translateY(0)" }],
+          reduced
+            ? { duration: duration("fast"), easing: easing("out") }
+            : { duration: duration("slow"), easing: easing("out") },
+        );
+        transitionRef.current = anim;
+        void anim.finished.then(() => {
+          if (transitionRef.current === anim) transitionRef.current = null;
+        }, () => {});
+      }
+
+      const opener = openerChain(document.activeElement);
+      rememberOpener(surface, opener);
+      if (document.documentElement.dataset.input === "keyboard") {
+        surface.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+      }
+      const motion = sheetMotion(surface, { most, foot, stand });
+      motionRef.current = motion;
+      const stop = listenSheetGrip(surface, pull => sheetHand(motion, {
+        pull,
+        stand,
+        rests: null,
+        land: (landing, speed) => {
+          if (landing.to === "away") {
+            dismissSpeedRef.current = speed;
+            dismissRef.current();
+            return;
+          }
+          motion.settle(most(), () => {}, stand, speed);
+        },
+      }));
+      return () => {
+        stop();
+        giveFocusBackLater(() => {
+          // The closing frame stays mounted while it slides away.
+          const focused = document.activeElement;
+          if (!surface.hasAttribute("data-open") && focused instanceof HTMLElement && surface.contains(focused)) focused.blur();
+          return opener;
+        }, window);
+      };
     }
-    surface.style.removeProperty("--viewer-pull");
-    const stop = listenSheetPress(surface, (_, target) => target.closest("[data-viewer-dock-grip]") ? {
-      pull: true,
-      take: () => {
-        let pulled = 0;
-        surface.dataset.sheetHeld = "";
-        return {
-          follow: (rise) => {
-            pulled = Math.max(0, -rise);
-            if (!reducedMotion()) surface.style.setProperty("--viewer-pull", `${pulled}px`);
-          },
-          release: (speed) => {
-            delete surface.dataset.sheetHeld;
-            if (speed !== undefined && (speed < -FLICK || pulled + Math.max(0, -speed) * 120 > 72)) onDismiss();
-            else surface.style.removeProperty("--viewer-pull");
-          },
-        };
-      },
-    } : null);
-    return () => {
-      stop();
-      giveFocusBackLater(() => {
-        // The closing frame stays mounted while it slides away.
-        const focused = document.activeElement;
-        if (!surface.hasAttribute("data-open") && focused instanceof HTMLElement && surface.contains(focused)) focused.blur();
-        return opener;
-      }, window);
-    };
-  }, [active, onDismiss]);
+
+    if (!wasActiveRef.current) return;
+    wasActiveRef.current = false;
+    const style = getComputedStyle(surface);
+    const fromTransform = style.transform === "none" ? "translateY(0)" : style.transform;
+    const remaining = Math.max(0, foot() - surface.getBoundingClientRect().top);
+    const speed = dismissSpeedRef.current;
+    dismissSpeedRef.current = undefined;
+    transitionRef.current?.cancel();
+    transitionRef.current = null;
+    motionRef.current?.stop();
+    motionRef.current = null;
+    if (typeof surface.animate !== "function") {
+      setRetained(null);
+      return;
+    }
+    const reduced = reducedMotion();
+    const anim = surface.animate(
+      reduced
+        ? [{ opacity: Number(style.opacity) || 1 }, { opacity: 0 }]
+        : [{ transform: fromTransform }, { transform: "translateY(100%)" }],
+      { ...sheetDepartureTiming(remaining, speed), fill: "forwards" },
+    );
+    transitionRef.current = anim;
+    void anim.finished.then(() => {
+      if (transitionRef.current !== anim) return;
+      transitionRef.current = null;
+      setRetained(null);
+    }, () => {});
+  }, [active]);
+
+  useLayoutEffect(() => () => {
+    transitionRef.current?.cancel();
+    motionRef.current?.stop();
+  }, []);
+
   if (!active && !retained) return null;
   return createPortal(
-    <div data-inbox="sheet" data-viewer-dock style={{ top: headerHeight || undefined }}>
-      <div data-viewer-dock-frame>
+    <div data-inbox="sheet" data-viewer-dock data-open={active || undefined} style={{ top: headerHeight || undefined }}>
+      <div ref={frame} data-viewer-dock-frame>
         <section ref={sheet} data-viewer-dock-sheet data-open={active || undefined} inert={!active}
-          role="dialog" aria-labelledby={labelledBy}>
+          className="shadow-float" role="dialog" aria-labelledby={labelledBy}>
           {children ?? retained}
         </section>
       </div>
@@ -372,8 +443,9 @@ export function SourceViewToggle({
     <div
       role="group"
       aria-label={t("viewer.sourceGroup")}
+      data-view-toggle-group=""
       {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg) rounded-(--inbox-r-sm) bg-(--inbox-fill) p-0.5"
     >
       {([
         { source: false, icon: "preview", label: t("viewer.rendered") },
@@ -388,13 +460,9 @@ export function SourceViewToggle({
           aria-pressed={showSource === source}
           title={label}
           onClick={() => onChange(source)}
-          className={
-            isStage
-              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
-              : "flex cursor-pointer items-center justify-center"
-          }
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
         >
-          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+          <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
         </button>
       ))}
     </div>
@@ -421,8 +489,9 @@ export function DiffLayoutToggle({
     <div
       role="group"
       aria-label={t("viewer.splitGroup")}
+      data-view-toggle-group=""
       {...(dataTestAttr ? { [dataTestAttr]: "" } : undefined)}
-      className="flex shrink-0 items-center gap-(--inbox-gap-seg)"
+      className="flex shrink-0 items-center gap-(--inbox-gap-seg) rounded-(--inbox-r-sm) bg-(--inbox-fill) p-0.5"
     >
       {([
         { split: true, icon: "columns", label: t("viewer.split") },
@@ -437,13 +506,9 @@ export function DiffLayoutToggle({
           aria-pressed={split === option}
           title={label}
           onClick={() => onChange(option)}
-          className={
-            isStage
-              ? "inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted"
-              : "flex cursor-pointer items-center justify-center"
-          }
+          className="inline-flex shrink-0 cursor-pointer items-center justify-center"
         >
-          <Icon name={icon} className={isStage ? "size-4" : "size-(--inbox-list-icon)"} />
+          <Icon name={icon} className={isStage ? "size-3.5" : "size-(--inbox-list-icon)"} />
         </button>
       ))}
     </div>

@@ -103,13 +103,15 @@ export function PhoneItemPanels({ data, tab, checklist }: {
 
   return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
     {tab ? <>
-      <header data-viewer-dock-grip>
-        <span aria-hidden="true" />
-        <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
-        <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.collapsePanel")}
-          title={t("reader:viewer.collapsePanel")} onClick={closePhonePanel}>
-          <Icon name="down" />
-        </Button>
+      <header data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
+        <div data-viewer-dock-pill aria-hidden="true"><span /></div>
+        <div data-viewer-dock-head>
+          <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
+          <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.collapsePanel")}
+            title={t("reader:viewer.collapsePanel")} onClick={closePhonePanel}>
+            <Icon name="down" />
+          </Button>
+        </div>
         <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
       </header>
       <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>

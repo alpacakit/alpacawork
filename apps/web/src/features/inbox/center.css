@@ -126,33 +126,106 @@
   background: var(--inbox-tint-strong);
 }
 
-/* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to 44px. */
+/* Single CSS owner for view toggle buttons inside a segmented track (both desktop and sheet/coarse). */
+[data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
+  min-width: calc(var(--inbox-ctrl-sm-h) - 4px);
+  width: calc(var(--inbox-ctrl-sm-h) - 4px);
+  min-height: calc(var(--inbox-ctrl-sm-h) - 4px);
+  height: calc(var(--inbox-ctrl-sm-h) - 4px);
+  padding: 0;
+  border-radius: calc(var(--inbox-r-sm) - 2px);
+}
+
+/* Stage controls on touch/narrow viewports: keep --inbox-ctrl-h visual height while expanding hit area to --inbox-bar-h (44px). */
 [data-inbox="sheet"] [data-stage-parts] {
   row-gap: var(--inbox-sp-2);
   padding-block: var(--inbox-sp-1);
 }
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
   position: relative;
   height: var(--inbox-ctrl-h);
   min-height: var(--inbox-ctrl-h);
 }
-[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]::after {
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest])::after {
   content: "";
   position: absolute;
   inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
   inset-inline: 0;
 }
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button] {
+  width: var(--inbox-ctrl-h);
+  min-width: var(--inbox-ctrl-h);
+}
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button]::after {
+  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+}
+/* Bordered outline button: absolute ::after positions from the padding box, so compensate for --inbox-hair border. */
+[data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-deliverable-restart]::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2 - var(--inbox-hair));
+  inset-inline: calc(-1 * var(--inbox-hair));
+}
+[data-inbox="sheet"] [data-view-toggle-group] {
+  height: var(--inbox-ctrl-h);
+}
+[data-inbox="sheet"] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
+  position: relative;
+  min-width: calc(var(--inbox-ctrl-h) - 4px);
+  width: calc(var(--inbox-ctrl-h) - 4px);
+  min-height: calc(var(--inbox-ctrl-h) - 4px);
+  height: calc(var(--inbox-ctrl-h) - 4px);
+  padding: 0;
+  border-radius: calc(var(--inbox-r-sm) - 2px);
+}
+[data-inbox="sheet"] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button])::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
+  inset-inline: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+}
 @media (pointer: coarse) {
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
     position: relative;
     height: var(--inbox-ctrl-h);
     min-height: var(--inbox-ctrl-h);
   }
-  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle]::after {
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest])::after {
     content: "";
     position: absolute;
     inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
     inset-inline: 0;
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button] {
+    width: var(--inbox-ctrl-h);
+    min-width: var(--inbox-ctrl-h);
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle][data-inbox-icon-button]::after {
+    inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+  }
+  [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-deliverable-restart]::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2 - var(--inbox-hair));
+    inset-inline: calc(-1 * var(--inbox-hair));
+  }
+  [data-inbox] [data-view-toggle-group] {
+    height: var(--inbox-ctrl-h);
+  }
+  [data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button]) {
+    position: relative;
+    min-width: calc(var(--inbox-ctrl-h) - 4px);
+    width: calc(var(--inbox-ctrl-h) - 4px);
+    min-height: calc(var(--inbox-ctrl-h) - 4px);
+    height: calc(var(--inbox-ctrl-h) - 4px);
+    padding: 0;
+    border-radius: calc(var(--inbox-r-sm) - 2px);
+  }
+  [data-inbox] [data-view-toggle-group] :is([data-stage-toggle], [data-inbox-icon-button])::after {
+    content: "";
+    position: absolute;
+    inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
+    inset-inline: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
   }
 }
 [data-inbox] :is([data-deliverable-stage], [data-check-stage]) [data-stage-rail-row] {
@@ -190,23 +263,12 @@
   line-height: var(--inbox-lh-body);
 }
 /* TaskStats, VersionJournal and DeliverableModeToggle use the shared Seg control. */
-[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
-  height: var(--inbox-ctrl-sm-h);
-  padding-inline: var(--inbox-sp-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
+[data-inbox] [data-deliverable-modes] [role="group"] {
+  border-radius: var(--inbox-r-sm);
+  background: var(--inbox-fill);
+  padding: var(--inbox-sp-0);
 }
-[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
-  height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-sp-2);
-  font-size: var(--inbox-fs-ui);
-  line-height: var(--inbox-lh-ui);
-}
-[data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-}
-[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+[data-inbox] :is(:where([data-widget-page]) [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
@@ -227,6 +289,34 @@
     color: var(--inbox-ink);
     font-weight: var(--inbox-fw-medium);
   }
+}
+[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+  height: var(--inbox-ctrl-sm-h);
+  padding-inline: var(--inbox-sp-2);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox="columns"] [data-deliverable-modes] [role="group"] button {
+  height: calc(var(--inbox-ctrl-sm-h) - 4px);
+  border-radius: calc(var(--inbox-r-sm) - 2px);
+}
+[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
+  position: relative;
+  height: calc(var(--inbox-ctrl-h) - 4px);
+  padding-inline: var(--inbox-sp-2);
+  border-radius: calc(var(--inbox-r-sm) - 2px);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
+}
+[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
+}
+[data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
 }
 [data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
   display: none;
