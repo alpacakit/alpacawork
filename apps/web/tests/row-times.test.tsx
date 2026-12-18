@@ -96,7 +96,8 @@ test.each([
     const tip = document.querySelector("[data-time-tip]")!;
     expect(tip).toBeTruthy();
     expect(tip.querySelector("p")?.textContent).toBe(heading);
-    expect(tip.lastElementChild?.textContent).toBe(explanation);
+    expect(tip.querySelector("dl")?.textContent).toBe(explanation);
+    expect(tip.querySelector("[data-work-time-note]")?.textContent).toBe("Includes active runs.");
     expect(useViewStore.getState().selected).toBe(selected);
     expect(useViewStore.getState().reader).toEqual(reader);
     fireEvent.keyDown(tip, { key: "Escape" });

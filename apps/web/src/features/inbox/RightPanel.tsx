@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -12,8 +11,7 @@ import { Bar, OverviewWidgetFace, RegionSkeleton } from "@/components/ui/skeleto
 import { TaskId } from "@/components/ui/task-id";
 import { TaskIcon } from "@/components/ui/state-label";
 import { taskLook, useTaskLook, type LookTask, type Tone } from "@/components/ui/tone";
-import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
-import { turnResources } from "@/data/turns";
+import { useTaskHistory, useTaskIndexFor, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { startOrderOf, waitersOf } from "@/domain/start-order";
 import { WORK_FOLDER, baseName, folderOf, isMedia, type FileShelves, type TaskFile } from "@/domain/task-files";
@@ -23,10 +21,10 @@ import { tokenText } from "@/domain/tokens";
 import { useCachedAutomationList, useTaskAutomationRuns } from "@/features/automations/home-data";
 import { outcomeWord } from "@/features/automations/home-data";
 import { FamilyTree } from "@/features/reader/FamilyTree";
-import { Worked } from "@/features/reader/turns/TaskStats";
+import { LiveWorkTime } from "@/features/reader/turns/TaskStats";
 import { Thumb } from "@/features/reader/files/FilesTab";
 import { useShelfSheet } from "@/features/reader/files/file-shelves";
-import { TurnWordsScope, useTaskMarks } from "@/features/reader/turns/task-facts";
+import { TurnWordsScope, useTaskMarks, useTaskRunStats } from "@/features/reader/turns/task-facts";
 import { EMPTY_CHECKLIST, tries, turnBoundaries, useChecklistRead, type TurnBoundary } from "@/features/reader/turns/turn-checks";
 import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { useTurnWords } from "@/features/reader/turns/turn-words";
@@ -1960,7 +1958,7 @@ function RelatedRow({ task, role }: { task: RelatedTask; role: DependencyRole })
  * Work time and tokens at a glance; the whole card opens the full stats. The phone says the figures on the heading's
  * line, as its folded cards do; the page it opens has them in full.
  */
-function StatsCard({
+export function StatsCard({
   taskId,
   phone,
 }: {
@@ -1970,15 +1968,23 @@ function StatsCard({
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
   const active = useOverviewTab(taskId, (ref) => ref.kind === "stats");
-  const root = useWorkspaceInfo(info => info.root);
-  const { self } = useTaskMarks(taskId);
-  const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
+  const { query, ready, hasChildren: marksHasChildren } = useTaskRunStats(taskId, "self");
+  const index = useTaskIndexFor(taskId);
+  const hasChildren = marksHasChildren ?? ((index.childCounts?.[taskId]?.below ?? 0) > 0 || childrenOf(taskId, index).length > 0);
   const stats = query.data?.stats;
-  if (self !== undefined && query.isPending) return <RegionSkeleton shape="rows" />;
-  const worked = <Worked taskId={taskId} ended={stats?.ms ?? 0} />;
-  // Null where the runs left no record of their tokens.
-  const tokens = stats && totalTokenCounters(stats.tokens) === 0 && stats.tokensUnknown > 0 ? null : tokenText(stats ? totalTokenCounters(stats.tokens) : 0);
-  const runs = t("turns.stats.runsTimes", { count: stats?.runs ?? 0 });
+  if (ready && query.isPending) return <RegionSkeleton shape="rows" />;
+  const worked = <LiveWorkTime ms={stats?.ms ?? 0} runningSince={stats?.runningSince ?? []} />;
+  // Null where witnessed runs left no token record (still running or unknown).
+  const tokens = stats
+    ? (stats.tokens !== null ? tokenText(totalTokenCounters(stats.tokens)) : stats.runs > 0 ? null : tokenText(0))
+    : tokenText(0);
+  const live = stats?.runningSince.length ?? 0;
+  const runsCount = live > 0
+    ? t("turns.stats.runsTimesLive", { count: stats?.runs ?? 0, live })
+    : t("turns.stats.runsTimes", { count: stats?.runs ?? 0 });
+  const runsLine = hasChildren
+    ? t("turns.stats.runsWithScope", { runs: runsCount, scope: t("turns.stats.self") })
+    : runsCount;
   return (
     <button
       type="button"
@@ -1990,10 +1996,12 @@ function StatsCard({
       <Caption
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
-        count={phone ? <>{worked}{tokens !== null && <> · {tokens}</>} · {runs}</> : undefined}
+        count={phone ? <>{worked} · {tokens ?? tu("inbox.widgets.noRecord")}</> : undefined}
         end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
-      {!phone && (
+      {phone ? (
+        <span data-widget-meta className="pt-(--inbox-sp-1) tabular-nums">{runsLine}</span>
+      ) : (
         <>
           <dl data-widget-figures className="m-0 pt-(--inbox-sp-2)">
             <div className="contents">
@@ -2007,7 +2015,7 @@ function StatsCard({
               </dd>
             </div>
           </dl>
-          <span data-widget-meta className="pt-(--inbox-sp-1) tabular-nums">{runs}</span>
+          <span data-widget-meta className="pt-(--inbox-sp-1) tabular-nums">{runsLine}</span>
         </>
       )}
     </button>
