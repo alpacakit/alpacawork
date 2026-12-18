@@ -454,7 +454,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
 [data-viewer-dock-pill] {
   display: flex;
   justify-content: center;
-  padding-block: var(--inbox-sp-2) var(--inbox-sp-0);
+  padding-block: var(--inbox-sp-2) 0;
 }
 [data-viewer-dock-pill] > span {
   inline-size: 2.25rem;
@@ -467,7 +467,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   align-items: center;
   gap: var(--inbox-sp-2);
   min-block-size: var(--inbox-ctrl-h);
-  padding: var(--inbox-sp-0) var(--inbox-sp-4) var(--inbox-sp-2);
+  padding: var(--inbox-sp-1) var(--inbox-sp-4) var(--inbox-sp-2);
 }
 [data-viewer-dock-head] h2 {
   display: -webkit-box;
@@ -502,6 +502,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   flex: none;
   inline-size: var(--inbox-ctrl-h);
   block-size: var(--inbox-ctrl-h);
+  margin-inline-end: calc(-1 * var(--inbox-sp-2));
   color: var(--inbox-ink-2);
 }
 [data-phone-panel-close]::after {
@@ -518,7 +519,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   display: flex;
   align-items: center;
   gap: var(--inbox-sp-1);
-  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+  padding-block: var(--inbox-sp-2);
   padding-inline-end: var(--inbox-sp-1);
   overflow-x: auto;
   overscroll-behavior-inline: contain;

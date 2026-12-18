@@ -525,7 +525,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       {sourceToggle}
       {diffLayoutToggle}
       {hasViewToggles && hasActionTools && (
-        <span aria-hidden="true" data-tool-divider="" className="mx-0.5 h-4 w-px shrink-0 bg-line" />
+        <span aria-hidden="true" data-tool-divider="" className="mx-1.5 h-4 w-px shrink-0 bg-line" />
       )}
       <HeadTakes takes={takes} words={!narrow} />
       {infoButton}
@@ -534,12 +534,12 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const hasModes = availableModes.length >= 2;
   const panelRowClass = "flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)";
   const panelToolsGroup = (hasViewToggles || hasActionTools) && (
-    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
+    <div className={cn("ms-auto flex flex-wrap items-center gap-0", hasActionTools && "-me-2")}>
       {toolControls}
     </div>
   );
   const panelVersionActions = (historyButton || latestButton) && (
-    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+    <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !latestButton && "-me-2")}>
       {historyButton}
       {latestButton}
     </div>
@@ -551,7 +551,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
         current && (
           <div
             data-deliverable-modebar=""
-            className="flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit px-(--inbox-sp-4) py-(--inbox-sp-2) text-xs"
+            className={cn(
+              "flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit px-(--inbox-sp-4) pt-(--inbox-sp-2) text-xs",
+              restartAction ? "pb-(--inbox-sp-3)" : "pb-(--inbox-sp-2)",
+            )}
           >
             {hasModes ? (
               <>
@@ -637,7 +640,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             onSelect={selectHistoryVersion}
           />
         )}
-        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:px-(--inbox-sp-4) narrow:py-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:px-(--inbox-sp-4) narrow:pt-(--inbox-sp-4) narrow:pb-(--inbox-sp-5)", useDesktopSplit && "h-full overflow-y-auto")}>
           {content}
         </div>
       </div>
@@ -811,7 +814,7 @@ function DeliverableStageContent({
         {showChangeNote && current?.change && (
           <p
             data-deliverable-change-note=""
-            className="mt-0 mb-(--inbox-sp-4) border-s-2 border-(--inbox-line-strong) ps-(--inbox-sp-3) text-xs text-muted"
+            className="mt-0 mb-(--inbox-sp-4) border-s-2 border-(--inbox-line-strong) py-0.5 ps-(--inbox-sp-3) text-xs text-muted narrow:mb-(--inbox-sp-5)"
           >
             {current.change}
           </p>

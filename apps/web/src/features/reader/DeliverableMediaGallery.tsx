@@ -86,7 +86,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
         <p data-gallery-active-label="" className="m-0 min-w-0 flex-1 truncate text-xs font-semibold text-ink">
           {activeLabel}
         </p>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="-me-1.5 flex shrink-0 items-center gap-0 narrow:-me-2">
           <Button
             type="button"
             variant="quiet"
@@ -100,7 +100,7 @@ export function DeliverableMediaGallery(props: GalleryProps) {
           </Button>
           <span
             data-gallery-counter=""
-            className="min-w-[3.5rem] text-center text-xs font-medium tabular-nums text-muted"
+            className="min-w-10 text-center text-xs font-medium tabular-nums text-muted"
           >
             {t("imageSlider.position", { current: activeIndex + 1, total: count })}
           </span>
