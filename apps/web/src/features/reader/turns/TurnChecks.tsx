@@ -3,6 +3,7 @@ import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
+import { TextMark } from "@/components/ui/text-mark";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
@@ -57,22 +58,22 @@ function TurnCounts({ counts, compactOnNarrow = false }: { counts: Counts; compa
     </>
   ) : <span>{label}</span>;
   return (
-    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums">
+    <span data-turn-check-counts className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs tabular-nums">
       {counts.ok > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-done">
-          <VerdictSquare kind="ok" size="sm" />
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-done">
+          <TextMark><VerdictSquare kind="ok" size="sm" /></TextMark>
           {value(t("turns.checklist.turn.ok", { n: counts.ok }), counts.ok)}
         </span>
       )}
       {counts.ng > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back)">
-          <VerdictSquare kind="ng" size="sm" />
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-(--sent-back)">
+          <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
         </span>
       )}
       {counts.unchecked > 0 && (
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-soft">
-          <Icon name="todo" className="size-3" />
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap text-soft">
+          <TextMark><Icon name="todo" className="size-3" /></TextMark>
           {value(t("turns.checklist.unchecked", { n: counts.unchecked }), counts.unchecked)}
         </span>
       )}

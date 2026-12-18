@@ -395,6 +395,18 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
   await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
+  // An unchecked-only count starts with a standalone SVG. Its text still shares the heading's baseline.
+  const countOffset = await currentToggle.evaluate(button => {
+    const textTop = (pattern: RegExp) => {
+      const span = Array.from(button.querySelectorAll('span')).find(each =>
+        each.childElementCount === 0 && pattern.test(each.textContent ?? ''))!;
+      const range = document.createRange();
+      range.selectNodeContents(span);
+      return range.getBoundingClientRect().top;
+    };
+    return textTop(/^Not checked yet 1$/) - textTop(/^Turn \d+ checks$/);
+  });
+  expect(Math.abs(countOffset)).toBeLessThanOrEqual(0.5);
   await keepShot(page, 'desktop-current-turn-checks-revealed');
 
   // At the right panel's minimum width in a longer locale (pt-BR), every metadata token
