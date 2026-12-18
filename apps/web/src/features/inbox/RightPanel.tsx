@@ -40,7 +40,6 @@ import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { ColumnEdge, type RightPlacement } from "./column-width";
 import { useDeskPeekVisibility, useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
-import { ShowingInColumn } from "./ShowingInColumn";
 import type { TabRef } from "./tab-kinds";
 import { useRightPeek } from "./right-peek";
 import {
@@ -826,8 +825,8 @@ function RightStrip({
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
-  const { value, entry } = useVisibleTaskTab(taskId, (ref) => matches(ref) ? true : undefined);
-  return { active: !!value, at: entry?.at };
+  const { value } = useVisibleTaskTab(taskId, (ref) => matches(ref) ? true : undefined);
+  return !!value;
 }
 
 /** The signature changes only when this kind's open items change. */
@@ -985,7 +984,7 @@ function FamilyWidgetCard({
 }
 
 function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widget; label: string }) {
-  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "context");
+  const active = useOverviewTab(taskId, (ref) => ref.kind === "context");
   return (
     <button
       type="button"
@@ -996,7 +995,6 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
     >
       <Icon name={card.icon} data-widget-caption-icon />
       <span data-widget-caption-name className="min-w-0 flex-1 truncate">{label}</span>
-      {at && <ShowingInColumn at={at} />}
       <Icon name="right" data-widget-caption-icon />
     </button>
   );
@@ -1004,7 +1002,7 @@ function ContextWidgetCard({ taskId, card, label }: { taskId: string; card: Widg
 
 function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }) {
   const { t } = useTranslation("reader");
-  const { active } = useOverviewTab(taskId, (ref) => ref.kind === "files");
+  const active = useOverviewTab(taskId, (ref) => ref.kind === "files");
   return (
     <button
       type="button"
@@ -1052,14 +1050,14 @@ function ChecklistWidgetCard({
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
-  const { active: isHistory } = useOverviewTab(taskId, (ref) => ref.kind === "history");
+  const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history");
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
   const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
   const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
   const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
   const openChecks = useOpenTabKeys(taskId, "checklist");
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
-  const { active: sourceShown } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
+  const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
   const originCheckId = !activeCheck && sourceShown ? source?.itemId : undefined;
 
   useEffect(() => {
@@ -1420,7 +1418,7 @@ function ScanFileRow({
   onClick: () => void;
 }) {
   const { i18n } = useTranslation("ui");
-  const { active, at } = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
+  const active = useOverviewTab(task.id, (ref) => ref.kind === "file" && ref.path === file.name);
   const media = isMedia(file.name);
   return (
     <button
@@ -1450,7 +1448,6 @@ function ScanFileRow({
             />
           )}
         </span>
-        {at && <ShowingInColumn at={at} />}
         {sub && <span data-widget-meta className="min-w-0 truncate font-mono">{sub}</span>}
       </span>
       <span className="flex flex-none flex-col items-end gap-(--inbox-sp-0)">
@@ -1692,7 +1689,7 @@ function DeliverableEntityRow({
   onOpen: () => void;
 }) {
   const { t, i18n } = useTranslation("reader");
-  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
+  const active = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === item.id);
   const hasThumb = item.latest !== null && !!item.thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
   const ng = item.verdict_summary?.ng ?? 0;
@@ -1748,7 +1745,6 @@ function DeliverableEntityRow({
               </time>
             )}
           </span>
-          {at && <ShowingInColumn at={at} />}
           <span data-widget-meta className="flex min-w-0 items-center gap-(--inbox-sp-1) tabular-nums">
             {item.latest !== null && <span className="flex-none">{t("deliverable.version", { n: item.latest })}</span>}
             {ng > 0 && (
@@ -1905,7 +1901,7 @@ function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolea
 }
 
 function useAutomationShown(taskId: string, automationId: string, runNumber?: number) {
-  return useOverviewTab(taskId, (ref) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber).active;
+  return useOverviewTab(taskId, (ref) => ref.kind === "automation" && ref.automationId === automationId && ref.runNumber === runNumber);
 }
 
 function MadeRow({ taskId, name, automationId, runNumber, onOpen }: {
@@ -1982,7 +1978,7 @@ function StatsCard({
 }) {
   const { t: tu } = useTranslation("ui");
   const { t } = useTurnWords();
-  const { active, at } = useOverviewTab(taskId, (ref) => ref.kind === "stats");
+  const active = useOverviewTab(taskId, (ref) => ref.kind === "stats");
   const root = useWorkspaceInfo(info => info.root);
   const { self } = useTaskMarks(taskId);
   const query = useQuery({ ...turnResources.stats(root, taskId, "self", self ?? ""), enabled: self !== undefined });
@@ -2004,7 +2000,7 @@ function StatsCard({
         icon="activity"
         label={tu("inbox.widgets.card.stats")}
         count={phone ? <>{worked}{tokens !== null && <> · {tokens}</>} · {runs}</> : undefined}
-        end={at ? <ShowingInColumn at={at} /> : phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
+        end={phone ? <Icon name="right" data-widget-caption-icon /> : undefined}
       />
       {!phone && (
         <>
