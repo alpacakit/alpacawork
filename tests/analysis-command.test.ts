@@ -80,7 +80,7 @@ function seedProcessChecks(db: DatabaseSync, task: string) {
   return { draft, evidenceId };
 }
 
-function setup(root: string) {
+function setup(root: string, drilldownCases = false) {
   const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true }));
   let checked!: ReturnType<typeof seedProcessChecks>;
   try {
@@ -109,6 +109,18 @@ function setup(root: string) {
           { id: 'analysis-submit', kind: 'reported', at: instant(25), actor, fromState: 'doing', toState: 'waiting' },
         ];
         for (const event of milestones) insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
+        if (drilldownCases) for (const second of [26, 28]) {
+          const id = 'analysis-send-back-' + second;
+          db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+            SELECT ?,task_id,placement_id,placement_revision,task_hash,mode,body,'review_send_back',author,?,'recorded_unconfirmed'
+            FROM requests WHERE id='fixture-request-1'`).run(id, instant(second));
+          db.prepare(`INSERT INTO runs(id,record,prompt)
+            SELECT n,json_set(record,'$.id','R' || n,'$.requestId',?,'$.created_at',?,'$.started_at',?,'$.ended_at',?),prompt
+            FROM runs CROSS JOIN (SELECT max(id)+1 AS n FROM runs) WHERE id=1`)
+            .run(id, instant(second), instant(second), instant(second + 1));
+          db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+            SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run(id, row.id, id, row.id);
+        }
         db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('analysis-answer', 'analysis-question');
         db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', longAnswer);
       }
@@ -172,6 +184,31 @@ function setup(root: string) {
     db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
       SELECT 'analysis-named-model',task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,?
       FROM requests WHERE id='fixture-request-1'`).run(JSON.stringify({ placed: { code: 'user' } }));
+    if (drilldownCases) {
+      const asset = db.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,'Deleted target','',?)")
+        .run(deletedChild.id, instant(10)).lastInsertRowid;
+      const version = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES(?,1,NULL,?,'person')")
+        .run(asset, instant(10)).lastInsertRowid;
+      const event = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,detail) VALUES(?,?,?,?,?)');
+      for (const id of ['T2', 'T4']) {
+        const task = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(id)!.id;
+        event.run(task, 3, 'added', instant(10), JSON.stringify({ text: 'Check restored data', pass: 'Valid output', how: 'self',
+          path: 'Draft', source: { kind: 'catalog', check: 'K43', project, revision: 1, catalogRevision: 1 } }));
+        const verdict = (kind: 'ng' | 'ok', second: number, generation: number) => event.run(task, 3, kind, instant(second), JSON.stringify({
+          version: 1, generation, receivedVersion: 1, receivedGeneration: generation, how: 'self', via: kind, note: kind,
+        })).lastInsertRowid;
+        verdict('ok', 11, 0);
+        const ng = verdict('ng', 12, 0);
+        verdict('ok', 13, 1);
+        if (id === 'T2') db.prepare("INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,'subject')").run(ng, version);
+      }
+      const record = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=2').get()!.record));
+      record.launch = inertFixtureLaunch('codex', { model: 'fable' });
+      record.state = 'failed';
+      record.reason = 'exit';
+      record.availability = { cause: 'agent_unavailable' };
+      db.prepare('UPDATE runs SET record=? WHERE id=2').run(JSON.stringify(record));
+    }
     db.exec('COMMIT');
   } finally { db.close(); }
 
@@ -189,6 +226,10 @@ function setup(root: string) {
     ...emptyEvidence(), v: TALLY_VERSION, provider: 'fixture', model: null, tools: { crossing: 1 }, mcp: {}, skills: {},
     subagentTools: 0, state: 'complete',
   }));
+  if (drilldownCases) writeFileSync(join(crossing, RUN_FILES.stdout), [
+    { type: 'thread.started', thread_id: 'synthetic-session-2' }, { type: 'turn.started' },
+    { type: 'turn.failed', error: { message: 'Quota exhausted', cause: 'model_limit' } },
+  ].map(event => JSON.stringify(event)).join('\n') + '\n');
   const recent = runFolder(root, 'R4');
   mkdirSync(recent, { recursive: true });
   writeFileSync(join(recent, RUN_FILES.stdout), [
@@ -204,6 +245,78 @@ function setup(root: string) {
   }));
   return checked;
 }
+
+test('check and Run drill-downs reconcile visible results with aggregate counts', { timeout: 20_000 }, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-drilldown-'));
+  const root = join(temp, 'workspace');
+  let original: string | undefined, rootCreated = false;
+  try {
+    original = createOriginal({ ...profiles.small, seed: 'analysis-drilldown' }, join(temp, 'cache')).root;
+    copyWorkspace(original, root);
+    rootCreated = true;
+    setup(root, true);
+    const app = await startServer(root, 0);
+    try {
+      const range = { from: '2026-09-24', to: '2026-09-25', timeZone: 'UTC' };
+      const read = async (command: string, params: Record<string, string>) => {
+        const url = new URL(commandPath('analysis/' + command), app.url);
+        url.search = new URLSearchParams({ ...range, ...params }).toString();
+        const response = await fetch(url);
+        const body = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(body));
+        return body;
+      };
+      const drill = { view: 'drilldown', set: 'accepted', source: 'checkNg', check: 'K43', metric: 'regressed' };
+      const process = analysisTasksProcessViewSchema.parse(await read('tasks', { view: 'process' }));
+      const check = process.checks.rows.find(row => row.key === 'K43')!;
+      assert.deepEqual([check.regressedTasks, check.withSubject, check.withoutSubject], [2, 0, 2]);
+      const tasks = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'tasks' }));
+      assert.equal(tasks.total, check.regressedTasks);
+      assert.equal(tasks.tab, 'tasks');
+      assert.deepEqual(tasks.rows.map(row => row.task), ['T2', 'T4']);
+      const subjects = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'subjects' }));
+      assert.equal(subjects.tab, 'subjects');
+      assert.equal(subjects.total, check.withSubject);
+      assert.equal(subjects.withoutSubject, check.withoutSubject);
+      const history = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'history', subjectMissing: 'true' }));
+      assert.equal(history.tab, 'history');
+      assert.equal(history.total, subjects.withoutSubject);
+      assert.deepEqual(history.rows.map(row => [row.verdict, row.counted, row.hasSubject]), [
+        ['ng', true, false], ['ng', true, false],
+      ]);
+      const earlier = analysisDrilldownViewSchema.parse(await read('list', {
+        ...drill, check: 'K42', metric: 'firstNg', tab: 'history', subjectMissing: 'true',
+      }));
+      assert.equal(earlier.total, 1);
+
+      const sendBacks = { view: 'drilldown', set: 'accepted', source: 'multipleSendBacks', task: 'T4' };
+      const sentBack = analysisDrilldownViewSchema.parse(await read('list', { ...sendBacks, tab: 'tasks' }));
+      const events = analysisDrilldownViewSchema.parse(await read('list', { ...sendBacks, tab: 'sendBacks' }));
+      assert.equal(sentBack.tab, 'tasks');
+      assert.equal(events.tab, 'sendBacks');
+      assert.deepEqual(sentBack.rows.map(row => [row.task, row.count]), [['T2', 2]]);
+      assert.deepEqual(events.rows.map(row => row.task), ['T2', 'T2']);
+
+      const dimensions = analysisUsageDimensionsViewSchema.parse(await read('usage', { view: 'dimensions', by: 'model' }));
+      const model = dimensions.rows.find(row => row.label === 'claude-fable-5-2')!;
+      assert.equal(model.failed, 1);
+      const failures = { view: 'drilldown', set: 'used', source: 'runFailures', tab: 'runs', model: model.label };
+      const [usage, list] = await Promise.all([
+        read('usage', { view: 'operations', model: model.label }).then(data => analysisUsageOperationsViewSchema.parse(data)),
+        read('list', failures).then(data => analysisDrilldownViewSchema.parse(data)),
+      ]);
+      assert.equal(usage.usage.launches, model.launches);
+      assert.equal(usage.causes.model_limit, 1);
+      assert.equal(list.tab, 'runs');
+      assert.equal(list.total, model.failed);
+      assert.deepEqual(list.rows.map(row => [row.model, row.cause]), [[model.label, 'model_limit']]);
+    } finally { await app.close(); }
+  } finally {
+    if (rootCreated) removeWorkspace(root);
+    if (original) removeWorkspace(original);
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 test('analysis commands share selection, contribution and tally rules over a small synthetic workspace', { timeout: 30_000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'analysis-command-'));
@@ -308,7 +421,9 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(ops.wasted.stoppedTasks, stopped.total);
         assert.equal(ops.wasted.stopped, stopped.rows.reduce((sum, row) => sum + (row.value ?? 0), 0));
         const activity = analysisTurnsActivityViewSchema.parse(await read('turns', { ...base, view: 'activity' }));
-        assert.equal(activity.turns, activity.noLaunch + activity.oneLaunch + activity.multipleLaunches);
+        assert.equal(activity.turns, activity.noRun + activity.oneRun + activity.multipleRuns);
+        const legacyTurns = analysisTurnsListSchema.parse(await read('turns', base));
+        assert.equal(activity.oneRun, legacyTurns.counts.oneRun);
         const dimension = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' }));
         assert.equal(dimension.rows.reduce((sum, row) => sum + row.launches, 0), ops.usage.launches);
         assert.equal(dimension.rows.reduce((sum, row) => sum + row.accepted, 0), tasks.counts.value.accepted);

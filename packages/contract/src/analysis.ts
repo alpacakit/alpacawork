@@ -117,15 +117,15 @@ export const analysisListInput = z.strictObject({
   value: analysisValueSchema.optional(), ...analysisPage,
   view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
   task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
-  order: analysisCheckOrder.optional(), subjectMissing: z.boolean().optional(),
+  metric: analysisCheckOrder.optional(), subjectMissing: z.boolean().optional(),
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine((input, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
-  const { source, tab = 'tasks', task, check, cause, order } = input;
+  const { source, tab = 'tasks', task, check, cause, metric } = input;
   if (input.view === 'drilldown') {
     if (!source || input.set !== (source === 'runFailures' ? 'used' : 'accepted'))
       issue('source', 'Choose a drill-down source belonging to the selected set');
     if (input.by || input.key || input.value) issue('view', 'Use a drill-down selection or a named task value');
-    if ((check || order) && source !== 'checkNg') issue('check', 'Check filters apply to check NG');
+    if ((check || metric) && source !== 'checkNg') issue('check', 'Check filters apply to check NG');
     if ((tab === 'subjects' || tab === 'history') && source !== 'checkNg') issue('tab', 'This tab requires check NG');
     if (input.subjectMissing && tab !== 'history') issue('subjectMissing', 'Subject filtering applies to check history');
     if (tab === 'sendBacks' && source !== 'multipleSendBacks') issue('tab', 'This tab requires multiple send-backs');
@@ -136,7 +136,7 @@ export const analysisListInput = z.strictObject({
       issue('cause', 'Run filters apply to Run failures');
     return;
   }
-  if (source || input.tab || task || check || cause || order || input.subjectMissing) issue('view', 'Use the drilldown view with drill-down filters');
+  if (source || input.tab || task || check || cause || metric || input.subjectMissing) issue('view', 'Use the drilldown view with drill-down filters');
   if (!input.by && input.key) issue('key', 'A key requires a breakdown');
   if (input.by && !input.key && !isAnalysisTallyBy(input.by))
     issue('key', 'Model, effort, role, agent and project breakdowns require a row key');
@@ -823,7 +823,7 @@ export const analysisTasksCheckViewSchema = z.strictObject({
   convergence: z.strictObject({ firstOk: count, oneNgThenOk: count, multipleNgThenOk: count, endedNg: count }),
   followUp: z.strictObject({
     intervals: count, runMs: fraction, tokens: fraction, parallelWorkIncluded: z.literal(true), overlappingRuns: count,
-    measuredRuns: count, tokensUnknownRuns: count, timeUnknownRuns: count,
+    measured: count, tokensUnknown: count, live: count, endedTimeUnknown: count,
   }),
   initialModels: z.array(z.strictObject({ identity: checkModel.nullable(), judged: count, ok: count, okRate: share })),
   topModelSequences: z.array(z.strictObject({
@@ -836,7 +836,7 @@ export const analysisTasksCheckViewSchema = z.strictObject({
 export type AnalysisTasksCheckView = z.infer<typeof analysisTasksCheckViewSchema>;
 
 const turnActivity = z.strictObject({
-  turns: count, noLaunch: count, oneLaunch: count, multipleLaunches: count,
+  turns: count, noRun: count, oneRun: count, multipleRuns: count,
   attribution: z.strictObject({ assigned: analysisTurnUsageSchema, merged: analysisTurnUsageSchema, unknown: analysisTurnUsageSchema }),
 });
 export const analysisTurnsActivityViewSchema = turnActivity.extend({

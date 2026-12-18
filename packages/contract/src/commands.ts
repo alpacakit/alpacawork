@@ -443,8 +443,8 @@ const definitions = {
     text('source', 'Drill-down metric (multipleSendBacks, checkNg, multipleRevisions, runFailures)'),
     text('tab', 'Drill-down records (tasks, subjects, history, sendBacks, deliverables, runs)'),
     text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from the process view'),
-    text('order', 'Select checks by firstNg, regressed or repeated; omit for any NG'),
-    text('cause', 'Run failure cause from the operations view'), boolean('subjectMissing', 'Show only check history without a recorded subject'),
+    text('metric', 'Select checks by firstNg, regressed or repeated; omit for any NG'),
+    text('cause', 'Run failure cause from the operations view'), boolean('subjectMissing', 'Show counted NG judgments without a visible subject'),
   ], { output: z.union([analysisUnitListSchema, analysisDrilldownViewSchema]) }),
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,

@@ -14,11 +14,8 @@ import { writeRunFile } from '../runs/files.js';
 import { tallyEligible, TALLY_STDOUT_BYTES } from './tally-scope.js';
 import { ordinaryFile, readRunTallyObservation, type TallyObservation, type RunTallyObservation } from './tally-file.js';
 
-import { readFailureCause } from './failure-diagnostics.js';
-import type { FailureRecord } from './facts.js';
-
 const BATCH_SIZE = 32;
-const { root, tallySince, diagnostics } = workerData as { root: string; tallySince: number; diagnostics?: FailureRecord[] };
+const { root, tallySince } = workerData as { root: string; tallySince: number };
 const port = parentPort!;
 type TallyRun = { id: string; provider: string; adapter: string; session: string | null; cwd: string; memberReply: string | null };
 const runSource = `SELECT 'R' || id AS id, json_extract(record,'$.agent') AS provider,
@@ -104,10 +101,7 @@ function rescan() {
     .all(tallySince) as TallyRun[]).filter(run => !done.has(run.id));
 }
 
-if (diagnostics) {
-  port.postMessage(diagnostics.map(run => [run.id, readFailureCause(root, run)]));
-  port.close();
-} else port.on('message', (message: { stop?: true; rescan?: true; ids?: string[] }) => {
+port.on('message', (message: { stop?: true; rescan?: true; ids?: string[] }) => {
   if (message.stop) { stopped = true; port.close(); return; }
   if (message.rescan) rescan();
   for (const id of message.ids ?? []) if (runIdSchema.safeParse(id).success && !done.has(id)) pending.add(id);

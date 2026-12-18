@@ -7,15 +7,24 @@ import type { Tally } from '../agents/adapters/tally.js';
 
 export type UsageIdentity = { name: string; effort: string | null };
 
+// Claude launch selectors can remain in old Run records even when later measurements name the same model.
+const modelAliases = new Map([
+  ['opus', 'claude-opus-5-5'], ['fable', 'claude-fable-5-2'], ['sonnet', 'claude-sonnet-5-5'],
+]);
+
+const normalizeModel = (model: string) => modelAliases.get(model) ?? model;
+
 export const recordedModelName = (run: ModelRun, reportedModels: ReadonlyMap<string, string>) =>
-  reportedModels.get(run.id) ?? run.model;
+  canonicalModelOf(reportedModels.get(run.id) ?? run.model);
+
+const canonicalModelOf = (model: string | null) => model === null ? null : normalizeModel(model);
 
 export function usageIdentity(run: ModelRun, reportedModels: ReadonlyMap<string, string>): UsageIdentity {
   return { name: recordedModelName(run, reportedModels) ?? run.agent, effort: run.effort };
 }
 
 export function matchesUsage({ name, effort }: UsageIdentity, filters: AnalysisUsageFilters) {
-  return (filters.model === undefined || filters.model === name) &&
+  return (filters.model === undefined || normalizeModel(filters.model) === name) &&
     (filters.effort === undefined || filters.effort === effort) && (!filters.effortMissing || effort === null);
 }
 
@@ -57,14 +66,4 @@ export function tallyGroups(tally: Tally, by: AnalysisTallyBy) {
     name, calls: tallyCalls(tally, by, name), ...(by === 'skill' ? { key: name, label: name } :
       { key: JSON.stringify([tally.provider, name]), label: `${name} · ${tally.provider}` }),
   }));
-}
-
-// Claude launch selectors can remain in old Run records even when later measurements name the same model.
-const modelAliases = new Map([
-  ['opus', 'claude-opus-5-5'], ['fable', 'claude-fable-5-2'], ['sonnet', 'claude-sonnet-5-5'],
-]);
-
-export function canonicalUsageIdentity(run: ModelRun, reportedModels: ReadonlyMap<string, string>): UsageIdentity {
-  const model = recordedModelName(run, reportedModels);
-  return { name: model === null ? run.agent : modelAliases.get(model) ?? model, effort: run.effort };
 }

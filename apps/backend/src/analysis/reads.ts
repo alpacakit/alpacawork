@@ -22,15 +22,17 @@ import { CluesSum, DecisionSum, waitsOf, waitsOfResult } from './clues.js';
 import { addSplit, emptySplit, splitWaits, type WaitSplit } from './presence.js';
 import { readChanges } from './timeline-reads.js';
 import { analysisChartStart, type AnalysisChangesInput } from '@alpacawork/contract/analysis';
-import { canonicalUsageIdentity, matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
+import { matchesUsage, modelKeyOf, recordedModelName, tallyCalls, tallyGroups, usageGroup, usageIdentity, type UsageIdentity } from './usage-axes.js';
 import { analysisProject, matchingProject } from './scope.js';
 import { pageBytes, pageOf } from './paging.js';
 import { checkDetail } from './check-detail.js';
-import { readAcceptedChecks, summarizeChecks, type AcceptedUnit } from './check-metrics.js';
+import { readAcceptedChecks, summarizeChecks } from './check-metrics.js';
+import { acceptedMembers, type AcceptedUnit } from './accepted-selection.js';
 import { readAcceptedDeliverables } from './deliverable-metrics.js';
 import { dimensionMetrics } from './dimension-metrics.js';
-import { acceptedDrilldown, acceptedMembers, failureDrilldown } from './drilldown.js';
+import { acceptedDrilldown, failureDrilldown } from './drilldown.js';
 import { failureRows, operationMetrics } from './operation-metrics.js';
+import { FailureDiagnostics } from './failure-diagnostics.js';
 import { AnalysisTurnReader } from './turn-reads.js';
 import type { PublishedFrame } from '../receiver/projection-contract.js';
 
@@ -656,7 +658,7 @@ class ScopedAnalysis {
   async process(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices): Promise<AnalysisTasksProcessView> {
     const head = this.head(input), order = input.order ?? 'firstNg';
     const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
-    const { items, ...excluded } = await readAcceptedChecks(db, tasks, this.allows, slices);
+    const { items, ...excluded } = await readAcceptedChecks(db, tasks, this.allows, slices, { countLater: true });
     const { counts, rows } = await summarizeChecks(items, order, slices);
     const checks = pageOf(rows, ['process', head.project, head.timeZone, head.period, order, rows.map(row => row.key)],
       input.cursor, input.limit ?? 6, { fits: pageBytes(row => row) });
@@ -681,7 +683,7 @@ class ScopedAnalysis {
     return { head, ...snapshot(this.today), grass: this.finishedDays(head) };
   }
 
-  async operations(root: string, input: AnalysisUsageInput, slices: Slices) {
+  async operations(diagnostics: FailureDiagnostics, input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input), wasted = { stopped: 0, stalled: 0 }, stopped = new Set<string>(), launches = [];
     for (const item of this.launchesIn(head.period, input)) {
       // Use the same positive token test and analysis unit as list --set used --value wastedStopped.
@@ -689,14 +691,14 @@ class ScopedAnalysis {
       launches.push(item);
       if (slices.due) await slices.pause();
     }
-    return { head, ...await operationMetrics(root, head, launches, this.now, slices),
+    return { head, ...await operationMetrics(diagnostics, head, launches, this.now, slices),
       wasted: { ...wasted, stoppedTasks: stopped.size } };
   }
 
   async dimensions(input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input), by = analysisDimensionBy.parse(input.by);
     const keys = (run: FactLaunch, axis: AnalysisDimensionBy) => {
-      if (axis === 'model') return [usageGroup('model', canonicalUsageIdentity(run, this.models).name)];
+      if (axis === 'model') return [usageGroup('model', usageIdentity(run, this.models).name)];
       if (axis === 'effort') return [usageGroup('effort', run.effort)];
       if (axis === 'agent') return single(run.agent);
       const tally = this.tallyOf(run);
@@ -712,7 +714,7 @@ class ScopedAnalysis {
     return acceptedDrilldown(db, head, input, tasks, units, this.facts, this.allows, slices);
   }
 
-  async drilldownFailures(root: string, input: AnalysisListInput, slices: Slices) {
+  async drilldownFailures(diagnostics: FailureDiagnostics, input: AnalysisListInput, slices: Slices) {
     const head = this.head(input), byTask = new Map<string, FactLaunch[]>(), candidates: DatedLaunch[] = [];
     const rootOf = (task: string) => this.facts.usageRootOf.get(task) ?? task;
     for (const launch of this.launchesIn(head.period, input)) {
@@ -733,7 +735,7 @@ class ScopedAnalysis {
       for (const entries of byTask.values())
         entries.sort((a, b) => a.started - b.started || Number(a.id.slice(1)) - Number(b.id.slice(1)));
     }
-    const failed = await failureRows(root, candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
+    const failed = await failureRows(diagnostics, candidates, task => byTask.get(task) ?? [], this.now, this.models, slices);
     return failureDrilldown(head, input, failed, rootOf, task => this.facts.nodes.get(task)?.title ?? task, slices);
   }
 
@@ -1111,10 +1113,12 @@ export class AnalysisReader {
    * long count, only for what it reads itself, and its slices take their turns with the long count's.
    */
   private factsTurn: Promise<unknown> = Promise.resolve();
+  private readonly diagnostics: FailureDiagnostics;
   constructor(private readonly root: string, private readonly tallySince: number, journal?: ChangeLog) {
     this.facts = new FactsCache(root, tallySince, journal);
+    this.diagnostics = new FailureDiagnostics(root);
   }
-  close() { this.facts.close(); }
+  close() { this.diagnostics.close(); this.facts.close(); }
 
   updateTallies(batch: Iterable<readonly [id: string, tally: Tally | null]>) {
     for (const [id, tally] of batch) {
@@ -1220,14 +1224,14 @@ export class AnalysisReader {
     }, this.detailSlices());
   }
   usageOperations(input: AnalysisUsageInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.operations(this.root, input, slices));
+    return this.scoped(input, caller, 'scope', (view, slices) => view.operations(this.diagnostics, input, slices), this.detailSlices());
   }
   usageDimensions(input: AnalysisUsageInput, caller: Caller) {
-    return this.scoped(input, caller, 'scope', (view, slices) => view.dimensions(input, slices));
+    return this.scoped(input, caller, 'scope', (view, slices) => view.dimensions(input, slices), this.detailSlices());
   }
   drilldown(input: AnalysisListInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => input.source === 'runFailures'
-      ? view.drilldownFailures(this.root, input, slices) : this.withDb(db => view.drilldownAccepted(db, input, slices)), this.detailSlices());
+      ? view.drilldownFailures(this.diagnostics, input, slices) : this.withDb(db => view.drilldownAccepted(db, input, slices)), this.detailSlices());
   }
   tasksBreakdown(input: AnalysisTasksInput, caller: Caller) { return this.scoped(input, caller, 'scope', async view => view.tasksBreakdown(input)); }
   usageBreakdown(input: AnalysisUsageInput, caller: Caller) {

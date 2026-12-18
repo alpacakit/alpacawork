@@ -212,9 +212,11 @@ async function turnSelection(index: TurnIndex, input: AnalysisTurnListInput, inc
   return { head, inScope, date, candidates };
 }
 
+const isOneRun = (launched: number, assigned: number) => launched === 1 && assigned === 1;
+
 type TurnActivity = Omit<AnalysisTurnsActivityView, 'head' | 'daily'>;
 const emptyActivity = (): TurnActivity => ({
-  turns: 0, noLaunch: 0, oneLaunch: 0, multipleLaunches: 0,
+  turns: 0, noRun: 0, oneRun: 0, multipleRuns: 0,
   attribution: { assigned: usageOf([], 0), merged: usageOf([], 0), unknown: usageOf([], 0) },
 });
 
@@ -225,11 +227,12 @@ async function turnActivity(index: TurnIndex, input: AnalysisTurnListInput, incl
   for (const { turn, at } of candidates) {
     const day = date(at);
     if (!inDays(day, head.period)) continue;
-    const assigned = turn.runs.filter(item => attribution(item.link) === 'assigned' && inScope(item)).map(contribution);
+    const launched = turn.runs.filter(item => inScope(item) && contribution(item) !== null);
+    const assigned = launched.filter(item => attribution(item.link) === 'assigned').map(contribution);
     const usage = usageOf(assigned, now);
     for (const bin of [total, accumulatorAt(days, day, emptyActivity)]) {
       bin.turns++;
-      bin[usage.launches === 0 ? 'noLaunch' : usage.launches === 1 ? 'oneLaunch' : 'multipleLaunches']++;
+      bin[usage.launches === 0 ? 'noRun' : isOneRun(launched.length, usage.launches) ? 'oneRun' : 'multipleRuns']++;
       addUsage(bin.attribution.assigned, usage);
     }
     if (slices.due) await slices.pause();
@@ -311,7 +314,7 @@ async function list(index: TurnIndex, input: AnalysisTurnListInput, includes: (t
     if (input.key && !keys.some(key => key.key === input.key)) continue;
     counts.turns++;
     counts.unanswered += Number(reply.resultAt === null);
-    const oneRun = Number(launched.length === 1 && assigned.length === 1);
+    const oneRun = Number(isOneRun(launched.length, assigned.length));
     counts.oneRun += oneRun;
     for (const code of codes) counts.taken[code]++;
     addUsage(counts.usage, usage);
@@ -437,7 +440,7 @@ function mergeScopedIndex(
   onTurnMerged?: (turnId: string, turn: Turn, reused: boolean) => void,
 ): { readonly index: TurnIndex; readonly mergedTurns: Map<string, MergedTurnEntry> } {
   if (parts.length === 0) {
-    return { index: { turns: new Map(), runs: [], returns: new Map() }, mergedTurns: new Map() };
+    return { index: { turns: new Map(), runs: [], runsById: new Map(), returns: new Map() }, mergedTurns: new Map() };
   }
   if (parts.length === 1) {
     return { index: parts[0]!, mergedTurns: new Map() };
@@ -445,6 +448,7 @@ function mergeScopedIndex(
   const turns = new Map<string, Turn>();
   const multiTurns = new Map<string, Turn[]>();
   const runs: LinkedRun[] = [];
+  const runsById = new Map<string, LinkedRun>();
   const returns = new Map<string, TurnIndex['returns'] extends Map<string, infer V> ? V : never>();
   for (const part of parts) {
     for (const [id, turn] of part.turns) {
@@ -461,7 +465,10 @@ function mergeScopedIndex(
         }
       }
     }
-    for (const run of part.runs) runs.push(run);
+    for (const entry of part.runs) {
+      runs.push(entry);
+      runsById.set(entry.run.id, entry);
+    }
     for (const [id, list] of part.returns) returns.set(id, list);
   }
   const mergedTurns = new Map<string, MergedTurnEntry>();
@@ -478,7 +485,7 @@ function mergeScopedIndex(
       onTurnMerged?.(id, merged, false);
     }
   }
-  return { index: { turns, runs, returns }, mergedTurns };
+  return { index: { turns, runs, runsById, returns }, mergedTurns };
 }
 
 const projectNodeOf = (records: RecordsReader) => (id: string) => {

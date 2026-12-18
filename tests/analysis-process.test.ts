@@ -53,5 +53,7 @@ test('a later Run in the same task is only a retry when a recorded relationship 
 test('structured limits and common adapter failure causes are counted independently', () => {
   assert.equal(failureCause('exit', { cause: 'weekly_limit' }), 'weekly_limit');
   assert.equal(failureCause('exit', undefined, { message: 'HTTP 404', cause: 'agent_unavailable' }), 'not_found');
+  assert.equal(failureCause('exit', { cause: 'agent_unavailable' }, { message: 'Quota exhausted', cause: 'model_limit' }), 'model_limit');
+  assert.equal(failureCause('exit', { cause: 'agent_unavailable' }, { message: 'Capacity reached', cause: 'model_capacity' }), 'overload');
   assert.equal(failureCause('output'), 'no_result');
 });

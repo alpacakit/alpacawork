@@ -1,8 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AnalysisDrillDeliverable, AnalysisTasksProcessView } from '@alpacawork/contract/analysis';
-import type { AcceptedUnit } from './check-metrics.js';
+import { acceptedTaskBatches, acceptedTaskRows, type AcceptedTask } from './accepted-selection.js';
 import { accumulatorAt } from './daily-metrics.js';
-import type { TaskNode } from './facts.js';
 import { perAcceptedTask } from '@alpacawork/contract/analysis';
 import type { Slices } from './slices.js';
 
@@ -27,24 +26,24 @@ export function revisionsAtAcceptance(deliverable: Deliverable, at: number): Eli
   return { kind: 'measured', versions: prior.length, latest: prior.at(-1)!.number, later };
 }
 
-export async function readAcceptedDeliverables(db: DatabaseSync, tasks: readonly { node: TaskNode; accepted: AcceptedUnit }[],
+export async function readAcceptedDeliverables(db: DatabaseSync, tasks: readonly AcceptedTask[],
   slices: Slices, { detail = false, task }: { detail?: boolean; task?: string } = {}) {
-  const sql = db.prepare(`SELECT d.id,${detail ? 'd.name,' : ''}d.created_at,d.dropped_at,v.number,v.source,v.created_at AS version_at
-    FROM deliverables d LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id
-    WHERE d.task_id=? AND d.for_item IS NULL ORDER BY d.id,v.number`);
+  const sql = db.prepare(`WITH selected AS (${acceptedTaskRows})
+    SELECT s.task,s.accepted_ms,d.id,${detail ? 'd.name,' : ''}d.created_at,d.dropped_at,v.number,v.source,v.created_at AS version_at
+    FROM selected s JOIN deliverables d ON d.task_id=s.uuid LEFT JOIN deliverable_versions v ON v.deliverable_id=d.id
+    WHERE d.for_item IS NULL ORDER BY d.id,v.number`);
   const counts: AnalysisTasksProcessView['deliverables'] = {
     measured: 0, initialOnly: 0, revisedOnce: 0, revisedMultiple: 0, revisionRate: null,
     addedVersions: 0, revisedAgainVersions: 0, revisedAgainRate: null, droppedBeforeAcceptance: 0,
     importedWithoutHistory: 0, importedTimingUnknown: 0, addedAfterAcceptance: 0, versionsAfterAcceptance: 0, withoutVersions: 0,
   };
   const rows: AnalysisDrillDeliverable[] = [];
-  for (const { node, accepted: { at, unit } } of tasks) {
-    if (task && node.id !== task && unit.node.id !== task) continue;
-    const byId = new Map<number, Deliverable>();
-    for (const row of sql.iterate(node.internal)) {
-      const deliverable = accumulatorAt(byId, Number(row.id), (): Deliverable => ({
-        task: node.id, id: 'D' + row.id, name: detail ? String(row.name) : '',
-        created: Date.parse(String(row.created_at)), dropped: row.dropped_at === null ? null : Date.parse(String(row.dropped_at)), versions: [],
+  for (const { parameters } of acceptedTaskBatches(tasks, task)) {
+    const byId = new Map<number, Deliverable & { acceptedAt: number }>();
+    for (const row of sql.iterate(parameters)) {
+      const deliverable = accumulatorAt(byId, Number(row.id), () => ({
+        task: String(row.task), acceptedAt: Number(row.accepted_ms), id: 'D' + row.id, name: detail ? String(row.name) : '',
+        created: Date.parse(String(row.created_at)), dropped: row.dropped_at === null ? null : Date.parse(String(row.dropped_at)), versions: [] as Version[],
       }));
       if (row.number !== null) deliverable.versions.push({
         number: Number(row.number), at: Date.parse(String(row.version_at)), imported: row.source === 'import',
@@ -52,7 +51,7 @@ export async function readAcceptedDeliverables(db: DatabaseSync, tasks: readonly
       if (slices.due) await slices.pause();
     }
     for (const deliverable of byId.values()) {
-      const revision = revisionsAtAcceptance(deliverable, at);
+      const revision = revisionsAtAcceptance(deliverable, deliverable.acceptedAt);
       counts[revision.kind]++;
       counts.versionsAfterAcceptance += revision.later;
       if (revision.kind === 'measured') {

@@ -3,11 +3,11 @@ import { perAcceptedTask, type AnalysisDimensionBy, type AnalysisHead, type Anal
   type AnalysisUsageInput } from '@alpacawork/contract/analysis';
 import { acceptanceOf } from './core-metrics.js';
 import { accumulatorAt } from './daily-metrics.js';
-import type { AcceptedUnit } from './check-metrics.js';
+import type { AcceptedUnit } from './accepted-selection.js';
 import type { FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
 import type { Slices } from './slices.js';
-import { canonicalUsageIdentity, usageGroup } from './usage-axes.js';
+import { usageIdentity, usageGroup } from './usage-axes.js';
 
 type DimensionKey = { key: string; label: string };
 const noRun = { key: 'run:none', label: 'No recorded launch' };
@@ -16,7 +16,7 @@ type AxisKeys = (run: FactLaunch, axis: AnalysisDimensionBy) => readonly Dimensi
 export function dominantModel(runs: readonly FactLaunch[], models: ReadonlyMap<string, string>, at: number) {
   const byModel = new Map<string, { model: string; runs: FactLaunch[]; ms: number; output: number }>();
   for (const run of runs) {
-    const model = canonicalUsageIdentity(run, models).name;
+    const model = usageIdentity(run, models).name;
     const group = accumulatorAt(byModel, model, () => ({ model, runs: [], ms: 0, output: 0 }));
     group.runs.push(run);
     group.ms += Math.max(0, Math.min(at, run.ended ?? at) - run.started);

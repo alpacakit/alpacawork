@@ -7,7 +7,7 @@ import type { FactLaunch } from './facts.js';
 import { pageBytes, pageOf } from './paging.js';
 import type { Slices } from './slices.js';
 import { attribution, type TurnIndex } from './turns.js';
-import { canonicalUsageIdentity, tallyGroups } from './usage-axes.js';
+import { usageIdentity, tallyGroups } from './usage-axes.js';
 import { launchTotals } from './operation-metrics.js';
 
 type Detail = AnalysisTasksCheckView;
@@ -33,20 +33,10 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
   const { rows: checks } = await summarizeChecks(items, 'firstNg', slices);
   const check = checks[0];
   if (!check) throw new Problem(PROBLEM_CODE.notFound, 'Check does not exist in the selected first-acceptance cohort');
-  const wantedRuns = new Set<string>();
-  for (const item of items) {
-    for (const { event } of item.verdicts) if (event.run) wantedRuns.add(event.run);
-    if (slices.due) await slices.pause();
-  }
-  const byRun = new Map<string, TurnIndex['runs'][number]>();
-  for (const linked of index.runs) {
-    if (wantedRuns.has(linked.run.id)) byRun.set(linked.run.id, linked);
-    if (slices.due) await slices.pause();
-  }
   const modelOf = (verdict: Verdict): Model => {
-    const run = verdict.event.run && byRun.get(verdict.event.run)?.run;
+    const run = verdict.event.run && index.runsById.get(verdict.event.run)?.run;
     if (!run) return null;
-    const { name: model, effort } = canonicalUsageIdentity(run, models);
+    const { name: model, effort } = usageIdentity(run, models);
     return { model, effort };
   };
   const initial = new Map<string, { identity: Model; judged: number; ok: number }>();
@@ -74,7 +64,7 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     const turns = new Map<string, Verdict[]>();
     for (let i = 0; i < verdicts.length; i++) {
       const verdict = verdicts[i]!, { event } = verdict;
-      const link = event.run ? byRun.get(event.run)?.link : undefined;
+      const link = event.run ? index.runsById.get(event.run)?.link : undefined;
       const status = link ? attribution(link) : 'unknown';
       counts[status]++;
       if (status === 'assigned') {
@@ -106,7 +96,7 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     for (const group of turns.values()) convergenceGroups.push(group);
     comparisons.push(...subjectComparisons(item));
   }
-  const usage = launchTotals(costRuns.values(), 0);
+  const usage = launchTotals(costRuns.values(), null);
   const initialModels = [...initial.values()].map(row => ({ ...row, okRate: perAcceptedTask(row.ok, row.judged) }))
     .sort((a, b) => b.judged - a.judged || JSON.stringify(a.identity).localeCompare(JSON.stringify(b.identity)));
   const topModelSequences = [...sequences].sort(([keyA, a], [keyB, b]) => b.items - a.items || keyA.localeCompare(keyB))
@@ -121,8 +111,8 @@ export async function checkDetail(head: AnalysisHead, input: AnalysisTasksInput,
     convergence: convergenceOf(convergenceGroups),
     followUp: { intervals, runMs: fraction(usage.runMs, intervals), tokens: fraction(usage.tokens, intervals),
       overlappingRuns: overlapping.size,
-      parallelWorkIncluded: true, measuredRuns: usage.measured, tokensUnknownRuns: usage.tokensUnknown + usage.live,
-      timeUnknownRuns: [...costRuns.values()].filter(run => run.ended === null).length },
+      parallelWorkIncluded: true, measured: usage.measured, tokensUnknown: usage.tokensUnknown, live: usage.live,
+      endedTimeUnknown: [...costRuns.values()].filter(run => !run.live && run.ended === null).length },
     initialModels, topModelSequences, skills: { runs: runIds.size, recordedRuns, rows: skillRows },
     comparisons: page,
   };

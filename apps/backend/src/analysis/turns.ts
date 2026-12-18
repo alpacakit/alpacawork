@@ -588,6 +588,15 @@ export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: 
     turn.replies.push({ task: bundle.task, at: run.ended_at, id: messageId, run: run.id, kind: 'message', text: answer });
     yield;
   }
-  return { turns, runs: linked.filter(({ run, link }) => run.task !== null || link.origins.some(id => facts.referenced(id))), returns };
+  const visibleRuns: LinkedRun[] = [];
+  const runsById = new Map<string, LinkedRun>();
+  for (const entry of linked) {
+    const { run, link } = entry;
+    if (run.task === null && !link.origins.some(id => facts.referenced(id))) continue;
+    visibleRuns.push(entry);
+    runsById.set(run.id, entry);
+    yield;
+  }
+  return { turns, runs: visibleRuns, runsById, returns };
 }
 export type TurnIndex = ReturnType<typeof turnIndex> extends Generator<unknown, infer Index, unknown> ? Index : never;

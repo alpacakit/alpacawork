@@ -1,13 +1,14 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { checklistId, type ChecklistItem } from '@alpacawork/contract';
 import type { AnalysisCheckSubject, AnalysisCheckVerdict, AnalysisTasksProcessView } from '@alpacawork/contract/analysis';
-import { eventsOf, foldChecklist, type ChecklistEvent } from '../control/checklist-events.js';
-import type { TaskNode, Unit } from './facts.js';
+import { foldChecklist, type ChecklistEvent } from '../control/checklist-events.js';
+import type { Unit } from './facts.js';
+import { runIdOf } from '@alpacawork/contract/run';
+import { acceptedTaskBatches, acceptedTaskRows, type AcceptedTask } from './accepted-selection.js';
 import { perAcceptedTask } from '@alpacawork/contract/analysis';
 import { accumulatorAt } from './daily-metrics.js';
 import type { Slices } from './slices.js';
 
-export type AcceptedUnit = { unit: Unit; at: number };
 type Verdict = Extract<ChecklistEvent, { kind: 'ok' | 'ng' }>;
 type Ref = { id: string; version: number; ref: string };
 type VerdictRefs = { hasSubject: boolean; subjects: Ref[]; evidence: string[] };
@@ -17,7 +18,6 @@ export type AcceptedCheck = {
 };
 type Checks = AnalysisTasksProcessView['checks'];
 export type CheckMetric = 'firstNg' | 'regressed' | 'repeated';
-type AcceptedTask = { node: TaskNode; accepted: AcceptedUnit };
 
 const isVerdict = (event: ChecklistEvent): event is Verdict => event.kind === 'ng' || event.kind === 'ok';
 const noRefs = { hasSubject: false, subjects: [], evidence: [] };
@@ -27,43 +27,41 @@ function keyOf(task: string, item: ChecklistItem) {
   return item.source.kind === 'catalog' ? item.source.check : `${task}:${item.id}`;
 }
 
-export function checksAtAcceptance(events: readonly ChecklistEvent[], at: number, task: string,
-  links: ReadonlyMap<number, VerdictRefs> = new Map(), check?: string) {
-  const before: ChecklistEvent[] = [], after: ChecklistEvent[] = [];
-  for (const event of events) (Date.parse(event.at) <= at ? before : after).push(event);
-  const folded = foldChecklist(before);
+function checksAtAcceptance(events: readonly ChecklistEvent[], task: string, links: ReadonlyMap<number, VerdictRefs>) {
+  const folded = foldChecklist(events);
   const verdicts = new Map<string, SeenVerdict[]>();
-  for (const event of before) if (isVerdict(event)) {
+  for (const event of events) if (isVerdict(event)) {
     accumulatorAt(verdicts, checklistId(event.item), () => []).push({
       event, counted: folded.counted.has(event.seq), links: linkLookup(event, links),
     });
   }
-  const items = folded.items.flatMap(item => {
-    const key = keyOf(task, item);
-    return check && key !== check ? [] : [{ item, key, verdicts: verdicts.get(item.id) ?? [] }];
-  });
-  return { items,
-    addedAfterAcceptance: after.filter(event => event.kind === 'added').length,
-    verdictsAfterAcceptance: after.filter(isVerdict).length };
+  return folded.items.map(item => ({ item, key: keyOf(task, item), verdicts: verdicts.get(item.id) ?? [] }));
 }
 
 function verdictLinkQuery(db: DatabaseSync, includeRefs: boolean) {
-  return db.prepare(includeRefs ? `SELECT vv.event_seq, vv.role, dv.deliverable_id, dv.number, p.external_id AS project, t.lifecycle, p.lifecycle AS project_lifecycle
+  const project = 'coalesce(p.external_id,t.external_id)';
+  const columns = includeRefs
+    ? `vv.event_seq, vv.role, dv.deliverable_id, dv.number, ${project} AS project`
+    : `DISTINCT vv.event_seq, vv.role, ${project} AS project`;
+  return db.prepare(`SELECT ${columns}
     FROM json_each(?) selected JOIN verdict_versions vv ON vv.event_seq=selected.value
     JOIN deliverable_versions dv ON dv.id=vv.version_id JOIN deliverables d ON d.id=dv.deliverable_id
     JOIN tasks t ON t.id=d.task_id LEFT JOIN tasks p ON p.id=t.project_task_id
-    ORDER BY vv.event_seq,dv.deliverable_id,dv.number`
-    : `SELECT DISTINCT vv.event_seq, vv.role FROM json_each(?) selected
-      JOIN verdict_versions vv ON vv.event_seq=selected.value WHERE vv.role='subject'`);
+    WHERE t.lifecycle <> 'deleted' AND (p.id IS NULL OR p.lifecycle <> 'deleted')
+      ${includeRefs ? '' : "AND vv.role='subject'"}
+    ${includeRefs ? 'ORDER BY vv.event_seq,dv.deliverable_id,dv.number' : ''}`);
 }
 
-function verdictLinks(query: StatementSync, seqs: readonly number[], includeRefs: boolean, allows: (project: string) => boolean) {
+async function verdictLinks(query: StatementSync, seqs: readonly number[], includeRefs: boolean,
+  allows: (project: string) => boolean, slices: Slices) {
   const links = new Map<number, VerdictRefs>();
   if (!seqs.length) return links;
   for (const row of query.iterate(JSON.stringify(seqs))) {
+    if (slices.due) await slices.pause();
+    if (!allows(String(row.project))) continue;
     const found = accumulatorAt(links, Number(row.event_seq), (): VerdictRefs => ({ hasSubject: false, subjects: [], evidence: [] }));
     if (row.role === 'subject') found.hasSubject = true;
-    if (!includeRefs || row.lifecycle === 'deleted' || row.project_lifecycle === 'deleted' || !allows(String(row.project))) continue;
+    if (!includeRefs) continue;
     const id = 'D' + row.deliverable_id, version = Number(row.number), ref = `${id}@${version}`;
     if (row.role === 'subject') found.subjects.push({ id, version, ref });
     else found.evidence.push(ref);
@@ -71,27 +69,47 @@ function verdictLinks(query: StatementSync, seqs: readonly number[], includeRefs
   return links;
 }
 
+function checkEventsQuery(db: DatabaseSync, check: string | undefined, countLater: boolean) {
+  const occurredByAcceptance = "round(unixepoch(e.at, 'subsec') * 1000) <= s.accepted_ms";
+  return db.prepare(`WITH selected AS (${acceptedTaskRows})
+    SELECT e.task_id, e.seq, e.item, e.kind, e.at, e.run_id, e.because,
+      CASE WHEN ${occurredByAcceptance} THEN json_remove(e.detail, '$.trial') END AS detail
+    FROM selected s ${check === undefined ? '' : `JOIN checklist_events a ON a.task_id=s.uuid AND a.kind='added' AND (
+      CASE WHEN json_extract(a.detail,'$.source.kind')='catalog' THEN json_extract(a.detail,'$.source.check')
+        ELSE s.task || ':C' || a.item END) = ?`}
+    JOIN checklist_events e ON e.task_id=s.uuid ${check === undefined ? '' : 'AND e.item=a.item'}
+    WHERE ${occurredByAcceptance} ${countLater ? "OR e.kind IN ('added','ng','ok')" : ''}
+    ORDER BY e.task_id,e.seq`);
+}
+
 export async function readAcceptedChecks(db: DatabaseSync, tasks: readonly AcceptedTask[],
-  allows: (project: string) => boolean, slices: Slices, { check, refs = false, task }: {
-    check?: string; refs?: boolean; task?: string;
+  allows: (project: string) => boolean, slices: Slices, { check, refs = false, task, countLater = false }: {
+    check?: string; refs?: boolean; task?: string; countLater?: boolean;
   } = {}) {
   const items: AcceptedCheck[] = [];
-  const linkQuery = verdictLinkQuery(db, refs);
+  const eventsQuery = checkEventsQuery(db, check, countLater), linkQuery = verdictLinkQuery(db, refs);
   let addedAfterAcceptance = 0, verdictsAfterAcceptance = 0;
-  for (const { node, accepted } of tasks) {
-    if (task && task !== node.id && task !== accepted.unit.node.id) continue;
-    const events = eventsOf(db, node.internal);
-    const checkItems = check ? new Set(events.flatMap(event => event.kind === 'added' &&
-      (event.detail.source.kind === 'catalog' ? event.detail.source.check : `${node.id}:${checklistId(event.item)}`) === check
-      ? [event.item] : [])) : null;
-    const selected = checkItems ? events.filter(event => checkItems.has(event.item)) : events;
-    const seqs = selected.flatMap(event => isVerdict(event) && Date.parse(event.at) <= accepted.at ? [event.seq] : []);
-    const links = verdictLinks(linkQuery, seqs, refs, allows);
-    const snapshot = checksAtAcceptance(selected, accepted.at, node.id, links, check);
-    for (const item of snapshot.items) items.push({ ...item, task: node.id, unit: accepted.unit });
-    addedAfterAcceptance += snapshot.addedAfterAcceptance;
-    verdictsAfterAcceptance += snapshot.verdictsAfterAcceptance;
-    if (slices.due) await slices.pause();
+  for (const { members, parameters } of acceptedTaskBatches(tasks, task)) {
+    const byTask = new Map<string, ChecklistEvent[]>(), seqs: number[] = [];
+    for (const row of eventsQuery.iterate(parameters, ...check === undefined ? [] : [check])) {
+      if (slices.due) await slices.pause();
+      if (row.detail === null) {
+        if (row.kind === 'added') addedAfterAcceptance++;
+        else verdictsAfterAcceptance++;
+        continue;
+      }
+      const event = { seq: Number(row.seq), item: Number(row.item), kind: String(row.kind), at: String(row.at),
+        run: runIdOf(row.run_id), because: row.because, detail: JSON.parse(String(row.detail)) } as ChecklistEvent;
+      accumulatorAt(byTask, String(row.task_id), () => []).push(event);
+      if (isVerdict(event)) seqs.push(event.seq);
+    }
+    const links = await verdictLinks(linkQuery, seqs, refs, allows, slices);
+    for (const { node, accepted } of members) {
+      const events = byTask.get(node.internal);
+      if (events) for (const item of checksAtAcceptance(events, node.id, links))
+        items.push({ ...item, task: node.id, unit: accepted.unit });
+      if (slices.due) await slices.pause();
+    }
   }
   return { items, addedAfterAcceptance, verdictsAfterAcceptance };
 }
