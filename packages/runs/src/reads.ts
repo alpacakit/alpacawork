@@ -332,11 +332,8 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id)
       AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
-  // The candidates start from the ended loans (requests_ended_loans), so a seat's long history of wait cycles is not read.
   for (const row of db.prepare(`SELECT h.request_id,h.lender_task_id AS task_id FROM loan_handbacks h
     WHERE h.lender_task_id IN (SELECT value FROM json_each(?))
-      AND h.request_id IN (SELECT used.id FROM requests loan CROSS JOIN requests used ON used.loan_request_id=loan.id
-        WHERE loan.loan_ended_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=h.request_id) ORDER BY h.request_id`).all(JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;

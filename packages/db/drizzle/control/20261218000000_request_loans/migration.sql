@@ -14,13 +14,15 @@ CREATE INDEX requests_loan_uses ON requests(loan_request_id) WHERE loan_request_
 --> statement-breakpoint
 CREATE INDEX requests_borrowed_targets ON requests(task_id) WHERE loan_request_id IS NOT NULL;
 --> statement-breakpoint
--- A lender's handbacks are found from its ended loans, not from every Request its seat sent.
-CREATE INDEX requests_ended_loans ON requests(wait_cycle_id) WHERE loan_ended_at IS NOT NULL;
+-- A lender's ended loans, by the placement that wrote them: a seat's few placements reach them without reading its
+-- wait cycles or other seats' loans.
+CREATE INDEX requests_ended_loans ON requests(CAST(json_extract(author,'$.placementId') AS TEXT)) WHERE loan_ended_at IS NOT NULL;
 --> statement-breakpoint
--- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end.
+-- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end. The
+-- lender is the seat of the placement that wrote the loan (requests_open_cycle keeps it the seat of its wait cycle).
 CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, lender.task_id AS lender_task_id
   FROM requests used JOIN requests loan ON loan.id=used.loan_request_id
-  JOIN wait_cycles lender ON lender.id=loan.wait_cycle_id WHERE loan.loan_ended_at IS NOT NULL;
+  JOIN placements lender ON lender.id=CAST(json_extract(loan.author,'$.placementId') AS TEXT) WHERE loan.loan_ended_at IS NOT NULL;
 --> statement-breakpoint
 DROP INDEX returns_notice;
 --> statement-breakpoint

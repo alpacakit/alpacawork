@@ -539,14 +539,15 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.throws(() => db.prepare('UPDATE requests SET loan_ended_at=NULL WHERE id=?').run(grant), /ends once/);
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
-  // The lender lists it as sent, found from the ended loans and not by walking every wait cycle of its seat.
+  // The lender lists it as sent, reached by key from its own placements: the read scans no table and reads no wait
+  // cycle, so neither its seat's long history nor other seats' ended loans are walked.
   const plans: string[] = [], prepare = db.prepare.bind(db);
   t.mock.method(db, 'prepare', (sql: string) => {
     if (sql.includes('FROM loan_handbacks h')) plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all('[]').map(row => String(row.detail)).join(' '));
     return prepare(sql);
   });
   assert.deepEqual(unclosedSent(db, '', [lender.id]).get(lender.id), [use]);
-  assert.ok(plans.length > 0 && plans.every(plan => !plan.includes('wait_cycles_task')), plans.join('\n'));
+  assert.ok(plans.length > 0 && plans.every(plan => !/\bSCAN (?!json_each)/.test(plan) && !plan.includes('wait_cycles')), plans.join('\n'));
   t.mock.restoreAll();
   close(lender);
 });
