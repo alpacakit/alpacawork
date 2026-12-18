@@ -1375,7 +1375,7 @@ test("Context says one time while the two would read the same, keeps the help ma
   expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Updated .*\d\d:\d\d$/);
   onlyLatest.unmount();
   about({ createdAt: null, updatedAt: "" });
-  const dates = document.querySelector("[data-task-dates]")!;
+  const dates = document.querySelector<HTMLElement>("[data-task-dates]")!;
   expect(dates.querySelector("[data-task-created], [data-task-updated]")).toBeNull();
   expect(within(dates).getByRole("button", { name: "How context is used" })).toBeTruthy();
 });
