@@ -154,7 +154,7 @@ function useAnalysisLiveReads(visible: boolean, keys: readonly QueryKey[]) {
 }
 
 export function useAnalysisReadOptions(key: QueryKey, enabled = true) {
-  const visible = useContext(AnalysisReadVisibility);
-  useAnalysisLiveReads(enabled && visible, [key]);
-  return { enabled, staleTime: "static" as const };
+  const canRead = useContext(AnalysisReadVisibility) && enabled;
+  useAnalysisLiveReads(canRead, [key]);
+  return { enabled: canRead, staleTime: "static" as const };
 }

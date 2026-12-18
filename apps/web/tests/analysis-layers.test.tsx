@@ -19,6 +19,7 @@ import {
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
+import { AnalysisReadVisibility } from "../src/features/analysis/live";
 import {
   analysisSurfaces, analysisValues, belowLayer, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
@@ -463,6 +464,27 @@ test("the open detail and task list refresh once while a closed detail stays idl
   await waitFor(() => expect(counts()).toEqual([2, 2]));
   await advance(2, false);
   await waitFor(() => expect(counts()).toEqual([2, 3]));
+});
+
+test("an open detail reads a new period when it comes back into view", async () => {
+  const stub = stubAnalysisFetch();
+  const data = screenData();
+  const { client, store } = setup(data);
+  function Detail({ span }: { span: Span }) {
+    const { data: view } = useTasksView(null, span, "day", null);
+    return <output>{view?.head.period.from}</output>;
+  }
+  const surface = (period: "7d" | "28d", visible: boolean) => <Surface client={client} store={store} data={data}>
+    <AnalysisReadVisibility value={visible}><Detail span={{ period }} /></AnalysisReadVisibility>
+  </Surface>;
+  const view = render(surface("7d", true));
+  await view.findByText("2026-12-12");
+  await act(async () => { view.rerender(surface("28d", false)); });
+  const periods = () => stub.asks.map(ask => ask.url.searchParams.get("period"));
+  expect(periods()).toEqual(["7d"]);
+  view.rerender(surface("28d", true));
+  await view.findByText("2026-11-21");
+  expect(periods()).toEqual(["7d", "28d"]);
 });
 
 test("a hidden tab does not refresh; becoming visible refreshes stale visible layers once and recovers a failed one", async () => {

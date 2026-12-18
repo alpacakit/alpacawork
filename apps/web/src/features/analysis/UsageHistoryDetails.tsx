@@ -102,7 +102,7 @@ function useLaunchBreakdown(project: string | null, span: Span, bucket: Bucket, 
 
 /** Whole-record model and effort lists, read without a bucket only to name and colour launch groups and fill the filters. */
 /**
- * Tokens, launches, run time and finished tasks for the selected span, with the span before and the whole record on the
+ * Tokens, launches and run time for the selected span, with the span before and the whole record on the
  * same row, and their whole-record trend by day, week or month. Per-finished values show the tasks finished in each
  * interval as their denominator; the wasted share is the part of tokens spent by stopped tasks and tasks awaiting
  * review or on hold. Launches are stacked by model or effort under a filter that every opened task list keeps. Skills,
@@ -238,13 +238,12 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const inSpan = (at: number) => startsInSpan(at);
   const spanMost = (read: (at: number) => number) =>
     Math.max(0, ...bins.map((_, at) => startsInSpan(at) ? read(at) : 0));
-  const countUnit = (kind: "times" | "tasks") => t("unit.countWords") === "no" ? ""
-    : t(kind === "times" ? "unit.times_other" : "unit.tasks_other", { count: 2 });
+  const countUnit = t("unit.countWords") === "no" ? "" : t("unit.times_other", { count: 2 });
   const unitOf = (kind: Kind, top: number): [number, string, boolean] => {
     const step = kind === "tokens" ? tokenStep(top) : null;
     if (kind === "hours") return [HOUR, t("unit.hours"), false];
     if (step) return [step.at, step.unit, false];
-    return [1, kind === "times" ? countUnit("times") : kind === "tasks" ? countUnit("tasks") : "", true];
+    return [1, kind === "times" ? countUnit : "", true];
   };
   const scaleArgs = (key: Amount) => {
     const most = spanMost(amount[key]);
@@ -252,7 +251,6 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     return [most, unit, name, wholeOnly] as const;
   };
   const scales = {
-    finished: useScale(spanMost(finishedOn), 1, countUnit("tasks"), true),
     tokens: useScale(...scaleArgs("tokens")),
     runMs: useScale(...scaleArgs("runMs")),
     launches: useScale(...scaleArgs("launches")),
@@ -263,7 +261,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   };
   const lineLabel = (kind: Amount, top: number) => kind === "tokens" ? format("tokens", top)
     : kind === "runMs" ? format("hours", top)
-    : inUnit(numberText(Math.round(top * 100) / 100), countUnit("times"));
+    : inUnit(numberText(Math.round(top * 100) / 100), countUnit);
   const overlay = (key: Amount) => {
     const values = per[key], top = lineTop(values, steady, inSpan);
     return { values, top, label: lineLabel(key, top), faint: (at: number) => !steady(at) };
@@ -325,7 +323,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   });
   const onBin = (list: ListPlace) => (bin: Bin): DayList => dayList(bin, list);
 
-  const tokenSpanParts = allTokenParts.map(({ color, name, value, read }) => {
+  const tokenSpanParts = tokenParts.map(({ color, name, value, read }) => {
     const amount = read(now);
     return { color, name, value: <Value small kind="tokens" value={amount} />,
       onOpen: amount ? () => openList(listOf("used", value)) : undefined };
@@ -334,21 +332,6 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     gap: <span className="text-muted">{shareDelta(currentShare, before ? wastedShare(before) : null)}</span> };
   const spanPerTokens = perEntry("tokens");
 
-  const finishedParts = (counts: { passed: number; reworked: number; stopped: number }) => [
-    { color: "bg-done", name: t("outcome.passed"), value: format("tasks", counts.passed),
-      list: counts.passed ? onBin(listOf("passed", "lead")) : undefined },
-    { color: "bg-reworked", name: t("outcome.reworked"), value: format("tasks", counts.reworked),
-      list: counts.reworked ? onBin(listOf("reworked", "lead")) : undefined },
-    { color: "bg-stopped-part", name: t("outcome.stopped"), value: format("tasks", counts.stopped),
-      list: counts.stopped ? onBin(listOf("stopped", null)) : undefined },
-  ];
-
-  const finishedSay: RowSay | null = taskPoints ? {
-    name: t("tasks.finished"),
-    total: at => format("tasks", finishedOn(at)),
-    list: bin => dayList(bin, listOf("finished", null)),
-    parts: at => finishedParts(taskPoints[at]!.counts),
-  } : null;
   const tokenSay: RowSay = {
     name: t("usage.tokens"),
     total: at => format("tokens", amount.tokens(at)),
@@ -402,8 +385,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     ],
   };
 
-  const first = taskPoints ? 1 : 0;
-  const rows: RowSay[] = [...(finishedSay ? [finishedSay] : []), tokenSay, runMsSay, launchesSay];
+  const rows = [tokenSay, runMsSay, launchesSay];
   const openDay = (entry: DayList) => {
     if ("drill" in entry) return;
     const { from, to, set, value, group = null, member = null, filter } = entry;
@@ -413,30 +395,14 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   return <div className="space-y-2">
     <ChartGroup bins={bins} span={days} today={today} bucket={dataBucket} rows={rows} open={openDay}>
       <div key={`${bins.length}:${bins[0]?.from ?? ""}:${bins.at(-1)?.to ?? ""}`}>
-        {taskPoints && finishedSay && <Row row={0} className="border-t-0" left={<>
-          <UsageValue label={t("tasks.finished")} kind="tasks" value={finished.finished} previous={finishedBefore?.finished ?? null}
-            ever={whole ? null : tasks.ever?.counts.finished} length={length}
-            onOpen={() => openList(listOf("finished", null))} />
-          <Parts items={[
-            { color: "bg-done", name: t("outcome.passed"), ...partOf("tasks", finished.passed, "passed", "lead") },
-            { color: "bg-reworked", name: t("outcome.reworked"), ...partOf("tasks", finished.reworked, "reworked", "lead") },
-            { color: "bg-stopped-part", name: t("outcome.stopped"), ...partOf("tasks", finished.stopped, "stopped", null) },
-          ]} />
-        </>}>
-          <BarChart row={0} height="h-22 narrow:h-18" scale={scales.finished} grow
-            values={at => {
-              const counts = taskPoints[at]!.counts;
-              return [["bg-done", counts.passed, 0], ["bg-reworked", counts.reworked, 1], ["bg-stopped-part", counts.stopped, 2]];
-            }} />
-        </Row>}
-        <Row row={first} className={taskPoints ? undefined : "border-t-0"} left={<>
+        <Row row={0} className="border-t-0" left={<>
           <UsageValue label={t("usage.tokens")} kind="tokens" value={tokens(now)} previous={before ? tokens(before) : null}
             ever={lifetime ? tokens(lifetime) : null} length={length}
             onOpen={() => openList(listOf("used", "tokens"))} />
           {now.tokensUnknown > 0 && <p className="mt-1 text-xs text-soft">{t("details.tokensUnknown", { count: now.tokensUnknown })}</p>}
           <Parts items={tokenSpanParts} line={[spanShare, ...(spanPerTokens ? [spanPerTokens] : [])]} />
         </>}>
-          <BarChart row={first} height="h-56 narrow:h-22" scale={scales.tokens} tone="working" grow
+          <BarChart row={0} height="h-56 narrow:h-22" scale={scales.tokens} tone="working" grow
             overlay={[shareOverlay, ...(overlays ? [overlays.tokens] : [])]}
             values={at => {
               const counts = points[at]!.counts;
@@ -445,16 +411,16 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
               return [...waste, ["", tokens(counts) - wasted(counts)] as [string, number]];
             }} />
         </Row>
-        <Row row={first + 1} left={<>
+        <Row row={1} left={<>
           <UsageValue label={t("usage.runMs")} kind="hours" value={now.runMs} previous={before?.runMs ?? null}
             ever={lifetime?.runMs} length={length}
             onOpen={() => openList(listOf("used", "runMs"))} />
           <Parts line={perEntry("runMs")} />
         </>}>
-          <BarChart row={first + 1} height="h-20 narrow:h-16" scale={scales.runMs} tone="working" grow
+          <BarChart row={1} height="h-20 narrow:h-16" scale={scales.runMs} tone="working" grow
             overlay={overlays?.runMs} values={at => [["", amount.runMs(at)]]} />
         </Row>
-        <Row row={first + 2} left={<>
+        <Row row={2} left={<>
           <UsageValue label={t("usage.launches")} kind="times" value={isFiltered ? spanLaunchTotal : now.launches}
             previous={isFiltered ? null : before?.launches ?? null}
             ever={whole ? null : isFiltered ? everLaunchTotal : lifetime?.launches} length={length}
@@ -464,7 +430,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
           <Parts items={[...launchSpanParts, ...(!isFiltered ? [newConversationsPart] : [])]}
             line={!isFiltered ? perEntry("launches") : undefined} />
         </>}>
-          <BarChart row={first + 2} height="h-30 narrow:h-24" scale={scales.launches} grow
+          <BarChart row={2} height="h-30 narrow:h-24" scale={scales.launches} grow
             overlay={overlays?.launches}
             values={at => launchBinCounts[at]!.map(([index, value]) => {
               const part = launchParts[index]!;

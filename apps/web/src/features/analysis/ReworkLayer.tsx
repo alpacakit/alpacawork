@@ -32,11 +32,14 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
   const costBuckets = ["one", "multiple"] as const;
   return <><LayerTitle name="rework" />
     <MetricTrend name="sendBacks" head={head} daily={daily} open={open} selection={{ source: "acceptance" }}
-      headline={<Figure label={metric("sentBack")} value={`${sendBacks.all.tasks}/${sendBacks.accepted} · ${percent(sendBacks.accepted ? sendBacks.all.tasks / sendBacks.accepted : null)}`}
-        open={sendBacks.all.tasks ? () => open({ source: "acceptance", facet: "sentBack" }) : undefined} />}
+      headline={<Figure label={metric("sentBack")} value={`${sendBacks.all.tasks}/${sendBacks.accepted} · ${percent(sendBacks.accepted ? sendBacks.all.tasks / sendBacks.accepted : null)}`} />}
       info={<>
-        {(["oneSubmission", "multipleSubmissions", "noSubmission", "noResubmission"] as const).map(bucket => <Figure key={bucket}
-          label={metric(bucket)} value={format("tasks", sendBacks.buckets[bucket].tasks)} />)}
+        <div>
+          <h4 className="text-sm font-medium">{metric("submissionsWithoutSendBack")}</h4>
+          {(["oneSubmission", "multipleSubmissions", "noSubmission"] as const).map(bucket => <Figure key={bucket}
+            label={metric(bucket)} value={format("tasks", sendBacks.buckets[bucket].tasks)} />)}
+        </div>
+        <Figure label={metric("noResubmission")} value={format("tasks", sendBacks.buckets.noResubmission.tasks)} />
         <Figure label={metric("afterAcceptance")} value={format("times", sendBacks.afterAcceptance)} />
       </>}
       series={[
