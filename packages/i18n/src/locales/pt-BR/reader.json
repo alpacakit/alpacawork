@@ -354,8 +354,22 @@
     "waitedTip": "O que aguarda esta tarefa"
   },
   "overview": {
+    "contextHelpLabel": "Sobre o contexto",
+    "contextHelpLead": "A IA reúne aqui automaticamente o objetivo, as diretrizes e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
+    "contextHelpOthersBody": "É passado ao começar um trabalho novo. As subtarefas o recebem como contexto da tarefa pai.",
+    "contextHelpOthersTitle": "Membros (IAs de apoio) e subtarefas",
+    "contextHelpOwnerBody": "Vai junto com o conteúdo atual sempre que uma solicitação é enviada.",
+    "contextHelpOwnerTitle": "IA responsável por esta tarefa",
+    "contextHelpUserNote": "As “Instruções do usuário” da tarefa do topo são passadas às IAs de todas as tarefas abaixo dela.",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
+    "projectContextHelpLead": "O propósito e as regras do projeto ficam reunidos aqui para que as IAs trabalhem com a mesma base em todas as tarefas abaixo dele, sem repetir as mesmas orientações a cada vez.",
+    "projectContextHelpWhatBody": "“Resumo do projeto” e “Política do projeto”",
+    "projectContextHelpWhatTitle": "O que é passado",
+    "projectContextHelpWhenBody": "Sempre que uma IA começa a trabalhar, com o conteúdo atual.",
+    "projectContextHelpWhenTitle": "Quando",
+    "projectContextHelpWhoBody": "As IAs (responsáveis e membros) de todas as tarefas deste projeto e dos projetos abaixo dele",
+    "projectContextHelpWhoTitle": "Quem recebe",
     "updatedAt": "Atualizada: {{time}}"
   },
   "reader": {

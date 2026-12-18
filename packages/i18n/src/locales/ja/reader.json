@@ -316,8 +316,22 @@
     "waitedTip": "このタスクを待っているもの"
   },
   "overview": {
+    "contextHelpLabel": "コンテキストの役割",
+    "contextHelpLead": "AI がタスクの目的や方針、今の状況をここに自動でまとめるため、別の AI やモデルに切り替えたり会話を始め直したりしても、作業をスムーズに引き継げます。",
+    "contextHelpOthersBody": "新しく作業を始めるときに渡ります。子タスクには親タスクの内容として届きます。",
+    "contextHelpOthersTitle": "作業者（手伝う AI）・子タスク",
+    "contextHelpOwnerBody": "依頼のたびに、そのときの内容が渡ります。",
+    "contextHelpOwnerTitle": "このタスクの責任者 AI",
+    "contextHelpUserNote": "一番上のタスクの「ユーザーの指示文」は、その下のすべてのタスクの AI に渡ります。",
     "createdAt": "作成 {{time}}",
     "empty": "本文はまだありません。",
+    "projectContextHelpLead": "プロジェクトの目的やルールがここにまとまっているため、この下のどのタスクでも毎回説明し直さずに同じ前提で AI に任せられます。",
+    "projectContextHelpWhatBody": "「プロジェクトの概要」「プロジェクト方針」",
+    "projectContextHelpWhatTitle": "渡る内容",
+    "projectContextHelpWhenBody": "AI が動き出すたびに、そのときの内容が渡ります。",
+    "projectContextHelpWhenTitle": "タイミング",
+    "projectContextHelpWhoBody": "このプロジェクトとその下のプロジェクトにあるすべてのタスクの AI（責任者・作業者）",
+    "projectContextHelpWhoTitle": "渡る相手",
     "updatedAt": "更新 {{time}}"
   },
   "reader": {
