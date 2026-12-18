@@ -14,6 +14,17 @@ test('a report diff reads back as written, the patch untouched even where it sta
   assert.deepEqual(parseReportDiff(formatReportDiff(diff)), diff);
 });
 
+test('a diff taken from a page writes and reads its URL, and refuses a link that is not http or https', () => {
+  const url = 'https://github.com/acme/app/pull/7';
+  const linked: ReportDiff = { ...diff, source: { ...diff.source, url } };
+  const text = formatReportDiff(linked);
+  assert.match(text, /"url":"https:\/\/github\.com\/acme\/app\/pull\/7"/);
+  assert.deepEqual(parseReportDiff(text), linked);
+  assert.equal(parseReportDiff(formatReportDiff(diff))?.source.url, undefined);
+  assert.equal(parseReportDiff(text.replace(url, 'file:///tmp/app')), null);
+  assert.equal(parseReportDiff(text.replace(`"url":"${url}"`, '"url":null')), null);
+});
+
 test('a report diff with the commits it holds reads back as written; one written without them has none', () => {
   const named: ReportDiff = { ...diff, commits: { title: 'Merge T4: docs', total: 3,
     list: [{ sha: 'c'.repeat(40), date: '2026-11-01T10:00:00+09:00', subject: 'docs: fix' }] } };

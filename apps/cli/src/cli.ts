@@ -408,7 +408,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       const values = await inputFor(cliOptions, options);
       if (typeof options.dir === 'string' && (spec.id === 'automation/new' || spec.id === 'automation/save' || spec.id === 'automation/preview'))
         values.files = await readAutomationBundle(options.dir);
-      const uploads = await prepareParts(spec.id, options, values);
+      const { files: uploads, diffs: preparedDiffs } = await prepareParts(spec.id, options, values);
       const pinsCheck = spec.id === 'task/checklist/test' || spec.id === 'task/checklist/ok' || spec.id === 'task/checklist/ng';
       const parsed = pinsCheck ? null : spec.parse(values);
       const { server: origin } = await selectedServer();
@@ -418,6 +418,8 @@ async function runMain(args: string[], installedServer?: string): Promise<number
         const pulled = parseInput(automationPullResultSchema, result);
         result = { digest: pulled.digest, ...await writeAutomationBundle(options.dir, pulled.files, pulled.declarations) };
       }
+      if (preparedDiffs.length && result && typeof result === 'object')
+        result = { ...(result as Record<string, unknown>), diffs: preparedDiffs };
       for (const message of warningMessages(result)) process.stderr.write(`warning: ${message}\n`);
       if (result !== undefined) process.stdout.write(JSON.stringify(result) + '\n');
       process.exitCode = spec.id === 'task/checklist/test' ? Number(input.exitCode) : defaultPolicy.exitCode(result);

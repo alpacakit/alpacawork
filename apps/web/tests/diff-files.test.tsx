@@ -5,6 +5,7 @@ import { startI18n, i18n } from "@alpacawork/i18n";
 import { formatReportDiff, reportDiffHead, type ReportDiff } from "@alpacawork/contract/report-diff";
 import type { TaskDetail } from "../src/data/types";
 import { MarkdownBody } from "../src/features/reader/MarkdownBody";
+import { UnifiedFileDiff } from "../src/features/reader/diff/DiffPages";
 import { codeRows, groupFiles, proseChanges, proseRows, readFilePatch, readDiff, sideBySide } from "../src/features/reader/diff/diff-files";
 import { describeDiff } from "../src/features/reader/diff/diff-source";
 import type { StructuredDiffDocument } from "../src/features/reader/diff/diff-types";
@@ -111,6 +112,23 @@ function show(text: string, names: string[], served: Record<string, string>, rep
   });
   return { ...render(<TestWorkspace data={data}><MarkdownBody task={task} text={text} report={report} onFollow={() => {}} /></TestWorkspace>), asked, task };
 }
+
+test("a diff taken from a page shows its link above the rows; a git command diff has no link", () => {
+  const url = "https://github.com/acme/app/pull/9";
+  const linked = formatReportDiff({ ...REPORT, source: { ...REPORT.source, url } });
+  const withLink = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={linked} fileName="pr.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  const link = withLink.container.querySelector<HTMLAnchorElement>(`a[href="${url}"]`);
+  expect(link?.textContent).toContain(url);
+  expect(withLink.container.querySelector("[data-unified-diff]")).not.toBeNull();
+  cleanup();
+  const withoutLink = render(<TestWorkspace data={screenData(tree())}>
+    <UnifiedFileDiff diff={formatReportDiff(REPORT)} fileName="pr.diff" split={false} showSource={false} full />
+  </TestWorkspace>);
+  expect(withoutLink.container.querySelector("a")).toBeNull();
+  expect(withoutLink.container.querySelector("[data-unified-diff]")).not.toBeNull();
+});
 
 test("a report's diffs are a summary in place of their command block, reading no row; opening one names it in the URL's surfaces", async () => {
   const text = "Made guide.md.\n\n```sh\ngit -C /r diff 333333333...sample/catalog-guide\ngit -C /r diff main..sample/other\n```\n\n![diff](diffs/one.diff)\n![diff](diffs/two.diff)\n\nAfter.";

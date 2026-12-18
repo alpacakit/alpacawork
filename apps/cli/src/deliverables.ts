@@ -2,15 +2,94 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, normalize, resolve, sep } from 'node:path';
+import { externalGroupEntry } from '../../../scripts/app-root.mjs';
 import { MAX_FILE_BYTES, deliverablePartPath, exportManifest } from '@alpacawork/contract';
 import { validTaskFileName } from '@alpacawork/contract/inputs';
-import { hasCode, parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { parseReportDiff, REPORT_DIFF_SECONDS, summarizeDiffFiles } from '@alpacawork/contract/report-diff';
+import { hasCode, parseInput, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { boundedFile, tooLarge } from './byte-upload.js';
+import { captureCommitDiff, type DiffSummary } from './report-diffs.js';
 import { requestBytes } from './transport.js';
 
 const invalid = (message: string) => new Problem(PROBLEM_CODE.invalidInput, message);
 const slash = (path: string) => normalize(path).split(sep).join('/');
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+const GITHUB_PULL_REQUEST_PATH = /^\/[^/\s]+\/[^/\s]+\/pull\/[1-9]\d*\/?$/;
+const isGithubPullRequest = (value: string) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'github.com' && url.port === '' &&
+      url.username === '' && url.password === '' && url.search === '' && url.hash === '' &&
+      GITHUB_PULL_REQUEST_PATH.test(url.pathname);
+  } catch { return false; }
+};
+
+const GH_OUTPUT_BYTES = 64 * 1024;
+/** Reads a pull request's base and head commits. gh only reads; its process group is bounded by the shared deadline. */
+function pullRequestCommits(url: string, cwd: string, deadline: number): Promise<{ base: string; head: string } | { reason: string }> {
+  return new Promise(resolveResult => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) { resolveResult({ reason: 'gh pr view timed out' }); return; }
+    let launched: ReturnType<typeof platform.run.spawnGroup>;
+    try {
+      launched = platform.run.spawnGroup('gh', ['pr', 'view', url, '--json', 'baseRefOid,headRefOid'], {
+        cwd, env: { ...process.env, GH_PROMPT_DISABLED: '1' }, shell: false, stdio: ['ignore', 'pipe', 'pipe'],
+      }, externalGroupEntry(import.meta.url));
+    } catch (error) {
+      resolveResult({ reason: hasCode(error, 'ENOENT') ? 'gh is not available' : 'gh pr view could not start' });
+      return;
+    }
+    const { child, group } = launched;
+    const stop = () => { if (group) platform.run.forceStop(group); };
+    const chunks: Buffer[] = [];
+    let size = 0, stderr = '', timedOut = false, tooLarge = false, settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: { base: string; head: string } | { reason: string }) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      stop();
+      resolveResult(result);
+    };
+    timer = setTimeout(() => { timedOut = true; stop(); }, remaining);
+    child.stdout!.on('data', (chunk: Buffer) => {
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > GH_OUTPUT_BYTES) { tooLarge = true; stop(); return; }
+      chunks.push(chunk);
+    });
+    child.stderr!.on('data', (chunk: Buffer) => { if (stderr.length < 2048) stderr += chunk.toString('utf8').slice(0, 2048 - stderr.length); });
+    child.once('error', error => finish({ reason: hasCode(error, 'ENOENT') ? 'gh is not available' : 'gh pr view could not start' }));
+    child.once('exit', stop);
+    child.once('close', code => {
+      if (timedOut) { finish({ reason: 'gh pr view timed out' }); return; }
+      if (tooLarge) { finish({ reason: 'gh pr view output exceeds the limit' }); return; }
+      if (code !== 0) {
+        const detail = stderr.trim().split('\n')[0];
+        finish({ reason: detail || `gh pr view failed${code === null ? '' : ` with exit code ${code}`}` });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { baseRefOid?: unknown; headRefOid?: unknown };
+        const base = typeof parsed.baseRefOid === 'string' ? parsed.baseRefOid.trim() : '';
+        const head = typeof parsed.headRefOid === 'string' ? parsed.headRefOid.trim() : '';
+        if (!/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(base) || !/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(head)) {
+          finish({ reason: 'gh pr view did not return the pull request commits' }); return;
+        }
+        finish({ base, head });
+      } catch { finish({ reason: 'gh pr view returned an invalid answer' }); }
+    });
+  });
+}
+
+/** The pull request's three-dot diff (base...head, as GitHub's Files changed) from the CLI's repository. */
+async function pullRequestDiff(url: string, cwd: string, deadline: number): Promise<{ text: string } | { reason: string }> {
+  if (!isGithubPullRequest(url)) return { reason: 'not a GitHub pull request URL' };
+  const commits = await pullRequestCommits(url, cwd, deadline);
+  if ('reason' in commits) return commits;
+  return captureCommitDiff(cwd, { command: url, base: commits.base, head: commits.head, mergeBase: true, url }, deadline);
+}
 
 function reference(kind: 'commit' | 'url' | 'pr', value: string) {
   const split = value.lastIndexOf('=');
@@ -42,9 +121,9 @@ function annotation(value: string, evidence: boolean) {
 
 /** Expand local paths before the shared command schema validates the JSON metadata. */
 export async function prepareParts(command: string, options: Record<string, unknown>, input: Record<string, unknown>) {
-  const files: Uint8Array[] = [];
+  const files: Uint8Array[] = [], diffs: DiffSummary[] = [];
   const add = command === 'deliverable/add';
-  if (!add && command !== 'task/checklist/ok' && command !== 'task/checklist/ng') return files;
+  if (!add && command !== 'task/checklist/ok' && command !== 'task/checklist/ng') return { files, diffs };
   const parts: ({ label?: string; path?: string } & Record<string, unknown>)[] = [];
   let remaining = MAX_FILE_BYTES;
   const values = (key: string) => (options[key] ?? []) as string[];
@@ -85,8 +164,26 @@ export async function prepareParts(command: string, options: Record<string, unkn
       }
     }
   }
-  if (add) for (const kind of ['commit', 'pr', 'url'] as const)
-    for (const value of values(kind)) parts.push(reference(kind, value));
+  if (add) {
+    const deadline = Date.now() + REPORT_DIFF_SECONDS * 1000;
+    for (const kind of ['commit', 'pr', 'url'] as const) {
+      for (const value of values(kind)) {
+        const part = reference(kind, value);
+        if (kind !== 'pr') { parts.push(part); continue; }
+        const captured = await pullRequestDiff(part.ref, process.cwd(), deadline);
+        if ('reason' in captured) {
+          parts.push(part);
+          diffs.push({ command: part.ref, attached: false, reason: captured.reason });
+          continue;
+        }
+        const path = `${part.label}.diff`;
+        parts.push({ kind: 'file', role: 'whole', label: part.label, path });
+        files.push(Buffer.from(captured.text));
+        const rows = parseReportDiff(captured.text)!.files;
+        diffs.push({ command: part.ref, path, ...summarizeDiffFiles(rows), omitted: rows.filter(file => !file.kept).length });
+      }
+    }
+  }
   const labels = new Set(parts.map(part => part.label));
   for (const part of parts) {
     if (part.label !== undefined) continue;
@@ -97,7 +194,7 @@ export async function prepareParts(command: string, options: Record<string, unkn
     labels.add(label);
   }
   if (parts.length) input[add ? 'parts' : 'evidence'] = parts;
-  return files;
+  return { files, diffs };
 }
 
 /** Restore pins compare the complete request across CLI invocations, including its MIME boundary. */

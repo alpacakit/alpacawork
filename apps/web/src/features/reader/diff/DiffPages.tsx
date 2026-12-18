@@ -13,6 +13,7 @@ import { textClip } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { CodeBlock } from "../CodeBlock";
+import { ExternalLinkLine } from "../ExternalLinkLine";
 import { lineMatchesEvidence, useEvidenceNeedles } from "../deliverable-data";
 import { MarkdownFile } from "../files/MarkdownFile";
 import { COLUMN } from "../reading-column";
@@ -134,6 +135,7 @@ export function UnifiedFileDiff({
   onFollow?: (taskId: string) => void;
 }) {
   const parsed = useMemo(() => readDiff(diff), [diff]);
+  const sourceUrl = useMemo(() => parseReportDiff(diff)?.source.url, [diff]);
   const renderProse = useMemo(
     () => (words: string) => <MarkdownFile text={words} task={null} sourceFile={fileName ?? ""} onFollow={onFollow ?? (() => {})} />,
     [fileName, onFollow],
@@ -148,7 +150,7 @@ export function UnifiedFileDiff({
     );
   }
 
-  return (
+  const rows = (
     <div
       data-unified-diff=""
       className={cn(
@@ -165,6 +167,13 @@ export function UnifiedFileDiff({
           textHighlight={textHighlight}
         />
       ))}
+    </div>
+  );
+  if (!sourceUrl) return rows;
+  return (
+    <div className="flex min-w-0 flex-col gap-(--inbox-sp-2)">
+      <ExternalLinkLine href={sourceUrl} />
+      {rows}
     </div>
   );
 }

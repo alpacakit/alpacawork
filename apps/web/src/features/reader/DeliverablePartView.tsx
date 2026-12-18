@@ -34,6 +34,7 @@ import {
   type PairTag,
 } from "./deliverable-view";
 import { DeliverableMediaGallery } from "./DeliverableMediaGallery";
+import { ExternalLinkLine } from "./ExternalLinkLine";
 import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
 import { VerdictSquare } from "./VerdictSquare";
 import { UnifiedFileDiff } from "./diff/DiffPages";
@@ -304,17 +305,7 @@ export function DeliverablePartView({
   if (part.kind !== "file") {
     const href = part.kind === "commit" ? null : part.ref;
     if (href && /^https?:\/\//i.test(href)) {
-      return (
-        <a
-          className="inline-link inline-flex min-h-11 items-center gap-1.5 break-all text-sm"
-          href={href}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Icon name="expand" className="size-3.5 shrink-0 text-muted" />
-          <span>{href}</span>
-        </a>
-      );
+      return <ExternalLinkLine href={href} />;
     }
     return (
       <div className="inline-flex min-h-11 items-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) px-(--inbox-sp-3) py-1.5 text-sm">
