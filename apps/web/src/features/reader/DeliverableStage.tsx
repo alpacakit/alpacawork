@@ -533,13 +533,13 @@ export function DeliverableStage(props: DeliverableStageProps) {
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
           <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-          {(historyButton || latestButton || restartAction) && (
+          {(historyButton || latestButton) && (
             <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
               {historyButton}
               {latestButton}
-              {restartAction}
             </div>
           )}
+          {restartAction}
         </div>
       )}
 

@@ -69,6 +69,20 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await expect(latest).toHaveCSS("text-decoration-line", "underline");
       await latest.click();
       await expect(restart).toHaveCount(0);
+
+      await direct.setViewportSize({ width: 390, height: 844 });
+      await direct.goto(`${runtime.origin}/?agent=1&task=T112&view=deliverable:${id}@1`);
+      await expect(restart).toBeVisible();
+      await expect.poll(() => restart.evaluate(button => {
+        const toolbar = button.closest("[data-deliverable-modebar]")!;
+        const { left, right } = toolbar.getBoundingClientRect();
+        const style = getComputedStyle(toolbar);
+        const box = button.getBoundingClientRect();
+        return {
+          startGap: box.left - left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth),
+          endGap: right - box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+        };
+      })).toEqual({ startGap: 0, endGap: 0 });
     }
     await direct.close();
 
