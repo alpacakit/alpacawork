@@ -4,12 +4,14 @@ import { FLICK, letGo, type SheetPress } from './sheet-press';
 const screenHeight = () => innerHeight;
 export const SHEET_SHARE_RANGE = [0.25, 0.85] as const;
 
-/** One owner of a sheet's drawn height, return and departure. Coordinates grow upwards from its bottom edge. */
-export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = screenHeight }: { most?: () => number; stand?: () => number | null } = {}) {
+/** One owner of a sheet's drawn height, return and departure. Coordinates grow upwards from its bottom edge (`foot`). */
+export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = screenHeight, foot = screenHeight }: {
+  most?: () => number; stand?: () => number | null; foot?: () => number;
+} = {}) {
   let settling: Animation | undefined;
   let held: { size: number; standing: number; scrolls: HTMLElement[] } | undefined;
   const shift = (height: number) => (held?.size ?? most()) - height;
-  const shown = () => innerHeight - el.getBoundingClientRect().top;
+  const shown = () => foot() - el.getBoundingClientRect().top;
   // Held, the sheet is its own layer (will-change), moved by the compositor: at a fraction of a screen pixel its one-pixel
   // top edge would be shared between two pixel rows and fade out. It moves by whole screen pixels, so the edge stays one
   // row, as it is at rest.
@@ -45,7 +47,7 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     follow(height);
   };
   const settle = (height: number, then: () => void = () => {}, fit: () => number | null = () => height, speed?: number) => {
-    if (reducedMotion()) {
+    if (reducedMotion() || typeof el.animate !== 'function') {
       release(fit);
       then();
       return;
@@ -62,9 +64,15 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
       then();
     }, () => {});
   };
-  return { shown, hold, follow, settle,
+  return { shown, most, foot, hold, follow, settle,
     stop: () => release(stand),
   };
+}
+
+/** Shared timing for a sheet's slide away: carried at the finger's speed when swiped, otherwise the base departure curve. */
+export function sheetDepartureTiming(distance: number, speed?: number) {
+  if (reducedMotion()) return { duration: duration('fast'), easing: easing('out') };
+  return speed === undefined ? { duration: duration('base'), easing: easing('in') } : letGo(distance, -speed);
 }
 
 /**
@@ -78,8 +86,7 @@ export function leaveSheet(el: HTMLElement, speed?: number, unname?: (copy: HTML
   const below = Number.parseFloat(style.bottom) || 0;
   const left = innerHeight - el.getBoundingClientRect().top;
   const reduced = reducedMotion();
-  const timing = reduced ? { duration: duration('fast'), easing: easing('out') }
-    : speed === undefined ? { duration: duration('base'), easing: easing('in') } : letGo(left, -speed);
+  const timing = sheetDepartureTiming(left, speed);
   const { copy: ghost, place, remove } = stillCopy(el);
   // These identify live surfaces, including in document-wide :has selectors. The copy is only their picture.
   ghost.removeAttribute('data-sheet');
@@ -134,12 +141,13 @@ export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand,
     take: () => {
       // The pointer reports viewport coordinates. Keep the original edge in that space
       // when browser chrome or orientation changes the distance from the bottom.
-      const top = innerHeight - motion.shown();
+      const top = motion.foot() - motion.shown();
       let rise = 0;
-      const from = () => innerHeight - top;
+      const from = () => motion.foot() - top;
       const height = () => {
+        const max = motion.most();
         const raw = from() + rise;
-        return raw > innerHeight ? innerHeight + (raw - innerHeight) / 4 : Math.max(0, raw);
+        return raw > max ? max + (raw - max) / 4 : Math.max(0, raw);
       };
       const resize = () => motion.hold(height());
       motion.hold(from());
@@ -153,7 +161,7 @@ export function sheetHand(motion: ReturnType<typeof sheetMotion>, { pull, stand,
           removeEventListener("resize", resize);
           const start = from();
           if (speed === undefined) return motion.settle(stand() ?? start, rested, stand);
-          land(sheetLanding({ height: height(), from: start, speed, screen: innerHeight, rests: rests(start) }), speed, start);
+          land(sheetLanding({ height: height(), from: start, speed, screen: motion.most(), rests: rests(start) }), speed, start);
         },
       };
     },

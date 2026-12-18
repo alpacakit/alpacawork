@@ -453,7 +453,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:h-auto narrow:min-h-11"
+      className="relative h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:h-(--inbox-ctrl-h) narrow:min-h-(--inbox-ctrl-h) narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-1.5 narrow:after:content-['']"
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
@@ -517,47 +517,109 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   const useDesktopSplit = !narrow && !inPanel;
   const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
+  const hasViewToggles = !!(sourceToggle || diffLayoutToggle);
+  const hasActionTools = !!(takes.text !== null || takes.save || infoButton);
+  const toolControls = (
+    <>
+      {sourceToggle}
+      {diffLayoutToggle}
+      {hasViewToggles && hasActionTools && (
+        <span aria-hidden="true" data-tool-divider="" className="mx-0.5 h-4 w-px shrink-0 bg-line" />
+      )}
+      <HeadTakes takes={takes} words={!narrow} />
+      {infoButton}
+    </>
+  );
+  const hasModes = availableModes.length >= 2;
 
   return (
     <div data-deliverable-stage={id} data-deliverable-view={mode} className="flex min-h-0 flex-1 flex-col bg-lit text-ink">
-      <div data-inbox-subbar="" className={cn("flex flex-none items-center bg-lit", !inPanel && "flex-wrap gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) py-(--inbox-sp-1)")}>
-        {!inPanel && <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-(--inbox-sp-2)">
-          <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
-            {data.deliverable.name}
-          </h2>
-          {!showSecondaryBar && current && (
-            <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} />
-          )}
-        </div>}
-        <div data-resource-tools={inPanel ? "" : undefined} className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-(--inbox-sp-1)", !inPanel && "ms-auto justify-end")}>
-          {sourceToggle}
-          {diffLayoutToggle}
-          <HeadTakes takes={takes} words={!narrow} />
-          {infoButton}
-        </div>
-      </div>
+      {inPanel ? (
+        current && (
+          <div
+            data-deliverable-panelbar=""
+            className="flex flex-none flex-col gap-(--inbox-sp-2) border-b border-line bg-lit px-(--inbox-sp-4) py-(--inbox-sp-2) text-xs"
+          >
+            {hasModes ? (
+              <>
+                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                  <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
+                  {(hasViewToggles || hasActionTools) && (
+                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
+                      {toolControls}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                  <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+                  {(historyButton || latestButton) && (
+                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
+                      {historyButton}
+                      {latestButton}
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1)" data-resource-tools="">
+                  <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+                  {(hasViewToggles || hasActionTools) && (
+                    <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-0)">
+                      {toolControls}
+                    </div>
+                  )}
+                </div>
+                {(historyButton || latestButton) && (
+                  <div className="flex flex-wrap items-center justify-end gap-(--inbox-sp-1)" data-resource-tools="">
+                    {historyButton}
+                    {latestButton}
+                  </div>
+                )}
+              </>
+            )}
+            {restartAction}
+          </div>
+        )
+      ) : (
+        <>
+          <div data-inbox-subbar="" className="flex flex-none flex-wrap items-center gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-1) bg-lit py-(--inbox-sp-1)">
+            <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-(--inbox-sp-2)">
+              <h2 className="m-0 min-w-0 truncate text-sm font-semibold text-ink">
+                {data.deliverable.name}
+              </h2>
+              {!showSecondaryBar && current && (
+                <VersionMeta current={current} latest={data.latest} hasMultipleVersions={false} />
+              )}
+            </div>
+            <div className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-(--inbox-sp-1)">
+              {toolControls}
+            </div>
+          </div>
 
-      {/* Secondary deliverable bar: mode switcher, version/time metadata, version history toggle, and version actions. */}
-      {(showSecondaryBar || inPanel) && current && (
-        <div
-          data-deliverable-modebar=""
-          data-resource-tools={inPanel ? "" : undefined}
-          className="flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
-        >
-          <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
-          <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-          {(historyButton || latestButton) && (
-            <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !inPanel && !latestButton && !restartAction && "-me-1.5")}>
-              {historyButton}
-              {latestButton}
+          {/* Secondary deliverable bar: mode switcher, version/time metadata, version history toggle, and version actions. */}
+          {showSecondaryBar && current && (
+            <div
+              data-deliverable-modebar=""
+              className="flex flex-none flex-wrap items-center gap-x-1.5 gap-y-(--inbox-sp-1) border-b border-line bg-lit px-(--inbox-pad-read) py-1.5 text-xs narrow:px-(--inbox-sp-3)"
+            >
+              <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
+              <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
+              {(historyButton || latestButton) && (
+                <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !latestButton && !restartAction && "-me-1.5")}>
+                  {historyButton}
+                  {latestButton}
+                </div>
+              )}
+              {restartAction}
             </div>
           )}
-          {restartAction}
-        </div>
+        </>
       )}
 
       {/* Content area: desktop split rail + stage, narrow single scroll */}
       <div
+        data-sheet-scroll={!useDesktopSplit ? "" : undefined}
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit
@@ -576,7 +638,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
             onSelect={selectHistoryVersion}
           />
         )}
-        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
+        <div className={cn("min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:px-(--inbox-sp-4) narrow:py-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           {content}
         </div>
       </div>
@@ -748,7 +810,12 @@ function DeliverableStageContent({
         )}
 
         {showChangeNote && current?.change && (
-          <p className="mt-0 mb-(--inbox-sp-3) text-sm font-medium text-ink">{current.change}</p>
+          <p
+            data-deliverable-change-note=""
+            className="mt-0 mb-(--inbox-sp-4) border-s-2 border-(--inbox-line-strong) ps-(--inbox-sp-3) text-xs leading-relaxed text-muted"
+          >
+            {current.change}
+          </p>
         )}
 
         {/* Version-level NG reason callout: single clickable banner without internal check IDs */}

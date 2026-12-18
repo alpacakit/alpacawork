@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sheetLanding, sheetMotion } from '../src/lib/sheet-motion';
+import { render, cleanup } from '@testing-library/react';
+import { sheetHand, sheetLanding, sheetMotion } from '../src/lib/sheet-motion';
+import { DockedViewerSheet } from '../src/features/reader/viewer/Viewer';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('a held sheet', () => {
   // Its one-pixel top edge is drawn on one row of screen pixels only while the sheet stands on whole pixels.
@@ -16,6 +21,36 @@ describe('a held sheet', () => {
       expect(Math.abs(y - (860 - height))).toBeLessThanOrEqual(0.5 / 2.625 + 1e-9);
     }
   });
+
+  it('tracks height and landing against a docked frame whose foot sits above the viewport bottom', () => {
+    const el = document.createElement('div');
+    // Dock frame: top=48, bottom=748, height=700 inside an 844px viewport.
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 48, 390, 700));
+    const motion = sheetMotion(el, { most: () => 700, foot: () => 748, stand: () => null });
+    expect(motion.shown()).toBe(700);
+
+    const landings: ReturnType<typeof sheetLanding>[] = [];
+    const press = sheetHand(motion, {
+      pull: true,
+      stand: () => null,
+      rests: () => null,
+      land: (landing) => landings.push(landing),
+    });
+
+    // Small pull (30px < 10% of 700px) returns whole.
+    const hand1 = press.take();
+    hand1.follow(-30, 10);
+    expect(el.style.transform).toBe('translateY(30px)');
+    hand1.release(0);
+    expect(landings.at(-1)).toEqual({ to: 'whole' });
+
+    // Deeper pull (120px > 10% of 700px) dismisses away.
+    const hand2 = press.take();
+    hand2.follow(-120, 20);
+    expect(el.style.transform).toBe('translateY(120px)');
+    hand2.release(0);
+    expect(landings.at(-1)).toEqual({ to: 'away' });
+  });
 });
 
 describe('a sheet let go', () => {
@@ -25,5 +60,70 @@ describe('a sheet let go', () => {
     expect(sheetLanding({ height: 500, from: 800, speed: 0, screen, rests })).toEqual({ to: 'rest', height: 500 });
     expect(sheetLanding({ height: 500, from: 800, speed: 0, screen, rests: null })).toEqual({ to: 'away' });
     expect(sheetLanding({ height: 790, from: 800, speed: -1, screen, rests: null })).toEqual({ to: 'away' });
+  });
+});
+
+function swipe(target: Element, { fromX = 160, fromY = 200, toX = 160, toY = 380, pointerType = 'touch' } = {}) {
+  const mk = (type: string, clientX: number, clientY: number) =>
+    new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, button: 0, pointerId: 1, pointerType, clientX, clientY });
+  target.dispatchEvent(mk('pointerdown', fromX, fromY));
+  window.dispatchEvent(mk('pointermove', fromX + (toX - fromX) * 0.25, fromY + (toY - fromY) * 0.25));
+  window.dispatchEvent(mk('pointermove', toX, toY));
+  window.dispatchEvent(mk('pointerup', toX, toY));
+}
+
+describe('DockedViewerSheet pull-to-dismiss', () => {
+  function mountDocked(onDismiss: () => void, scrollTop = 0) {
+    render(
+      <DockedViewerSheet labelledBy="doc-title" onDismiss={onDismiss}>
+        <header data-viewer-dock-grip="" data-task-sheet-grab="">
+          <h2 id="doc-title">Spec</h2>
+        </header>
+        <div data-testid="scroller" style={{ overflowY: 'auto' }}>
+          <p data-testid="body">Body</p>
+        </div>
+      </DockedViewerSheet>,
+    );
+    const frame = document.querySelector<HTMLElement>('[data-viewer-dock-frame]')!;
+    const sheet = document.querySelector<HTMLElement>('[data-viewer-dock-sheet]')!;
+    const scroller = document.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const body = document.querySelector<HTMLElement>('[data-testid="body"]')!;
+    const grip = document.querySelector<HTMLElement>('[data-viewer-dock-grip]')!;
+    Object.defineProperty(frame, 'clientHeight', { value: 700, configurable: true });
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 48, 390, 700));
+    vi.spyOn(sheet, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 48, 390, 700));
+    sheet.setPointerCapture = vi.fn();
+    sheet.hasPointerCapture = vi.fn(() => false);
+    sheet.releasePointerCapture = vi.fn();
+    Object.defineProperty(scroller, 'scrollHeight', { value: 1200, configurable: true });
+    Object.defineProperty(scroller, 'clientHeight', { value: 500, configurable: true });
+    Object.defineProperty(scroller, 'scrollTop', { value: scrollTop, configurable: true });
+    return { grip, body };
+  }
+
+  it('dismisses when pulled down from the content at scrollTop=0 or from the grip', () => {
+    const onDismiss = vi.fn();
+    const { body } = mountDocked(onDismiss, 0);
+    swipe(body, { fromY: 220, toY: 380 });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    const onDismissGrip = vi.fn();
+    const { grip } = mountDocked(onDismissGrip, 240);
+    swipe(grip, { fromY: 70, toY: 230, pointerType: 'mouse' });
+    expect(onDismissGrip).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not dismiss when the content is scrolled down, swiped horizontally, or swiped upward', () => {
+    const onDismiss = vi.fn();
+    const { body } = mountDocked(onDismiss, 120);
+    swipe(body, { fromY: 220, toY: 380 });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    cleanup();
+    const { body: topBody } = mountDocked(onDismiss, 0);
+    swipe(topBody, { fromX: 80, fromY: 220, toX: 260, toY: 235 });
+    swipe(topBody, { fromY: 360, toY: 160 });
+    expect(onDismiss).not.toHaveBeenCalled();
   });
 });

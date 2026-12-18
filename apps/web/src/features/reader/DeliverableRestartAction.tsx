@@ -50,7 +50,7 @@ export function DeliverableRestartAction({
     <Button
       variant="outline"
       data-deliverable-restart={`${deliverableId}@${version}`}
-      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-2.5 text-xs narrow:h-auto narrow:min-h-11 narrow:w-full narrow:justify-center"
+      className="relative h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-2.5 text-xs narrow:h-9 narrow:min-h-9 narrow:w-full narrow:justify-center narrow:after:absolute narrow:after:inset-x-0 narrow:after:-inset-y-1 narrow:after:content-['']"
       onClick={handleRestart}
     >
       <Icon name="reply" className="size-3.5" />

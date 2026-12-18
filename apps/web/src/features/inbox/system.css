@@ -204,7 +204,7 @@ html[data-inbox-page="columns"] body {
 [data-inbox="sheet"] {
   --inbox-here: var(--app-bg);
 }
-[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-col]) {
+[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-col], [data-viewer-dock-sheet]) {
   --inbox-here: var(--inbox-sheet);
 }
 /* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface.
@@ -216,7 +216,7 @@ html[data-inbox-page] body > :not([id="root"]) {
 /* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
    sticky date heading, the ring round a dot on History's line) matches what it stands on. */
 [data-inbox],
-[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-left], [data-inbox-col], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-left], [data-inbox-col], [data-viewer-dock-sheet], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
 html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --lit: var(--inbox-here);

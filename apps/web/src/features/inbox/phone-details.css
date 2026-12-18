@@ -397,11 +397,12 @@
 }
 
 /* The sheet rises within this viewport, so even the moving surface stops above the input. */
-[data-viewer-dock] {
+[data-inbox][data-viewer-dock] {
   --resource-foot: max(var(--screen-foot), var(--coordinator-foot, 0px));
   position: fixed;
   z-index: var(--layer-resource-panel);
   inset: calc(var(--screen-top) + var(--inbox-sp-8)) 0 0;
+  background: transparent;
   pointer-events: none;
 }
 /* One solid surface under the folded controls and composer while the resource sheet is present. */
@@ -411,72 +412,77 @@
   inset: auto 0 0;
   height: var(--resource-foot);
   background: var(--inbox-sheet);
+  opacity: 0;
+  transition: opacity 160ms var(--inbox-ease-in);
+}
+[data-viewer-dock][data-open]::before {
+  opacity: 1;
 }
 [data-viewer-dock-frame] {
   position: absolute;
   inset: 0 var(--screen-right) var(--resource-foot) var(--screen-left);
   overflow: clip;
 }
-html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card] {
+html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinator-card] {
   --foot-ground: var(--inbox-sheet);
 }
-html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::after {
+html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinator-card]::after {
   display: none;
 }
 [data-viewer-dock] [data-viewer-dock-sheet] {
-  --inbox-here: var(--inbox-sheet);
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   overflow: clip;
-  border: var(--inbox-hair) solid var(--inbox-line);
+  border-top: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-sheet) var(--inbox-r-sheet) 0 0;
   background: var(--inbox-here);
   color: var(--inbox-ink);
-  opacity: 0;
-  transform: translateY(100%);
-  transition: transform 210ms var(--inbox-ease-in), opacity 160ms var(--inbox-ease-in);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
 }
 [data-viewer-dock-sheet][data-open] {
-  opacity: 1;
-  transform: translateY(var(--viewer-pull, 0px));
-  transition-timing-function: var(--inbox-ease-out);
   pointer-events: auto;
-}
-[data-viewer-dock-sheet][data-sheet-held] { transition: none; }
-@starting-style {
-  [data-viewer-dock-sheet][data-open] { transform: translateY(100%); opacity: .65; }
 }
 [data-viewer-dock-grip] {
   position: relative;
-  display: grid;
+  display: flex;
   flex: none;
-  min-block-size: var(--inbox-bar-h);
-  align-content: start;
-  justify-items: center;
-  gap: var(--inbox-sp-1);
+  flex-direction: column;
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
-  padding: var(--inbox-sp-2) 44px var(--inbox-sp-1);
-  touch-action: none;
 }
-[data-viewer-dock-grip] > span {
+[data-viewer-dock-pill] {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--inbox-sp-2) var(--inbox-sp-0);
+}
+[data-viewer-dock-pill] > span {
   inline-size: 2.25rem;
   block-size: var(--inbox-sp-1);
-  border-radius: 999px;
+  border-radius: var(--inbox-r-full);
   background: var(--inbox-line-strong);
 }
-[data-viewer-dock-grip] h2 {
+[data-viewer-dock-head] {
+  display: flex;
+  align-items: center;
+  gap: var(--inbox-sp-2);
+  min-block-size: var(--inbox-ctrl-h);
+  padding: var(--inbox-sp-0) var(--inbox-sp-4) var(--inbox-sp-2);
+}
+[data-viewer-dock-head] h2 {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  max-inline-size: 100%;
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-size: var(--inbox-fs-ui);
+  font-size: var(--inbox-fs-body);
+  line-height: var(--inbox-lh-body);
   font-weight: var(--inbox-fw-strong);
-  text-align: center;
+  text-align: start;
 }
 [data-phone-panel] {
   display: flex;
@@ -489,16 +495,20 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--inbox-sp-1);
   border-top: var(--inbox-hair) solid var(--inbox-line);
-  padding-inline-start: var(--inbox-sp-1);
+  padding-inline: var(--inbox-sp-4);
 }
 [data-phone-panel-close] {
+  position: relative;
+  flex: none;
+  inline-size: var(--inbox-ctrl-h);
+  block-size: var(--inbox-ctrl-h);
+  color: var(--inbox-ink-2);
+}
+[data-phone-panel-close]::after {
+  content: "";
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  width: 44px;
-  height: 44px;
+  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
 }
 [data-phone-tab-rail] {
   position: relative;
@@ -509,16 +519,16 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
   display: flex;
   align-items: center;
   gap: var(--inbox-sp-1);
-  padding-block: var(--inbox-sp-1);
-  padding-inline-end: var(--inbox-sp-2);
+  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+  padding-inline-end: var(--inbox-sp-1);
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-padding-inline: var(--inbox-bar-h);
-  scrollbar-width: thin;
-  scrollbar-color: var(--inbox-line-strong) transparent;
+  scrollbar-width: none;
 }
-[data-phone-panel-tabs][data-scroll-start] { --tab-fade-start: var(--inbox-sp-4); }
-[data-phone-panel-tabs][data-scroll-end] { --tab-fade-end: var(--inbox-sp-4); }
+[data-phone-panel-tabs]::-webkit-scrollbar { display: none; }
+[data-phone-panel-tabs][data-scroll-start] { --tab-fade-start: var(--inbox-sp-8); }
+[data-phone-panel-tabs][data-scroll-end] { --tab-fade-end: var(--inbox-sp-8); }
 [data-phone-panel-tabs]:is([data-scroll-start], [data-scroll-end]) {
   mask-image: linear-gradient(90deg, transparent,
     black var(--tab-fade-start, 0px), black calc(100% - var(--tab-fade-end, 0px)), transparent);
@@ -530,18 +540,27 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
 [data-phone-hidden-tabs] {
   position: absolute;
   z-index: 1;
-  inset-block-start: var(--inbox-sp-1);
+  inset-block: 0;
   display: grid;
   place-items: center;
   inline-size: var(--inbox-bar-h);
-  block-size: var(--inbox-bar-h);
-  border-radius: var(--inbox-r-sm);
-  background: var(--inbox-here);
   color: var(--inbox-ink-2);
   cursor: pointer;
 }
-[data-phone-hidden-tabs="start"] { inset-inline-start: 0; }
-[data-phone-hidden-tabs="end"] { inset-inline-end: 0; }
+[data-phone-hidden-tabs="start"] {
+  inset-inline-start: 0;
+  background: linear-gradient(90deg, var(--inbox-here) 65%, transparent);
+}
+[data-phone-hidden-tabs="end"] {
+  inset-inline-end: 0;
+  background: linear-gradient(270deg, var(--inbox-here) 65%, transparent);
+}
+[data-phone-hidden-tabs="start"]:dir(rtl) {
+  background: linear-gradient(270deg, var(--inbox-here) 65%, transparent);
+}
+[data-phone-hidden-tabs="end"]:dir(rtl) {
+  background: linear-gradient(90deg, var(--inbox-here) 65%, transparent);
+}
 [data-phone-hidden-tabs] > span {
   display: grid;
   place-items: center;
@@ -556,10 +575,20 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
 }
 [data-phone-hidden-tabs]:active > span { background: var(--inbox-tint); }
 [data-inbox] [data-phone-panel-tabs] [data-inbox-tab] {
+  position: relative;
   flex: 0 0 auto;
   max-inline-size: clamp(8rem, 56vw, 14rem);
-  block-size: var(--inbox-bar-h);
+  block-size: var(--inbox-ctrl-h);
   padding-inline-end: 0;
+}
+[data-inbox] [data-phone-panel-tabs] [data-inbox-tab] [role="tab"] {
+  position: relative;
+}
+[data-inbox] [data-phone-panel-tabs] [data-inbox-tab] [role="tab"]::after {
+  content: "";
+  position: absolute;
+  inset-block: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
+  inset-inline: 0;
 }
 [data-inbox] [data-phone-panel-tabs] [data-inbox-tab][data-active] {
   outline: var(--inbox-hair) solid var(--inbox-line);
@@ -567,9 +596,15 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
   background: var(--inbox-selected);
 }
 [data-inbox] [data-phone-panel-tabs] [data-inbox-tab-close] {
+  position: relative;
   opacity: 1;
-  inline-size: var(--inbox-bar-h);
-  block-size: 100%;
+  inline-size: var(--inbox-ctrl-h);
+  block-size: var(--inbox-ctrl-h);
+}
+[data-inbox] [data-phone-panel-tabs] [data-inbox-tab-close]::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
 }
 [data-phone-panel-tabs] button:focus-visible,
 [data-phone-hidden-tabs]:focus-visible {
@@ -579,27 +614,30 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
 
 [data-phone-panel] [data-inbox-subbar] {
   min-height: var(--inbox-bar-h);
-  padding-inline: var(--inbox-sp-3);
+  padding-inline: var(--inbox-sp-4);
+  padding-block: var(--inbox-sp-1);
   border-block-end: var(--inbox-hair) solid var(--inbox-line);
   font-size: var(--inbox-fs-meta);
 }
-[data-phone-panel] [data-resource-tools],
-[data-phone-panel] [data-resource-tools] [role="group"] {
-  gap: var(--inbox-sp-1);
-}
-/* Both document toolbars use one touch size, including controls with text labels. */
-[data-viewer-dock] [data-phone-panel] [data-resource-tools] :is([data-stage-toggle], [data-seg], [data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+/* Compact 32px visual controls with 44px touch targets across all phone panel toolbars.
+   Wrapped in :where() so center.css remains the sole owner of [data-view-toggle-group] inner buttons. */
+:where([data-viewer-dock] [data-phone-panel] [data-resource-tools]) :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download]) {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: var(--inbox-bar-h);
-  min-height: var(--inbox-bar-h);
-  height: var(--inbox-bar-h);
+  min-width: var(--inbox-ctrl-h);
+  width: var(--inbox-ctrl-h);
+  min-height: var(--inbox-ctrl-h);
+  height: var(--inbox-ctrl-h);
+  padding: 0;
   border-radius: var(--inbox-r-sm);
 }
-[data-viewer-dock] [data-phone-panel] [data-resource-tools] :is([data-stage-toggle], [data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
-  content: none;
+:where([data-viewer-dock] [data-phone-panel] [data-resource-tools]) :is([data-inbox-icon-button], [data-viewer-copy-text], [data-viewer-download])::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--inbox-ctrl-h) - var(--inbox-bar-h)) / 2);
 }
 [data-phone-panel] [data-resource-tools] [data-inbox-icon-button]:not([data-stage-toggle])[aria-pressed="true"] {
   background: var(--inbox-tint);
@@ -667,9 +705,6 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock]) [data-coordinator-card]::a
 [data-phone-tabs-reopen]:focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
   outline-offset: calc(-1 * var(--inbox-ring));
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-viewer-dock] [data-viewer-dock-sheet] { transform: none; transition-property: opacity; }
 }
 
 @media (width < 375px) {
