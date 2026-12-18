@@ -50,7 +50,9 @@ function SearchLine({ scope, ready }: { scope: SearchScope; ready: boolean }) {
       data-inbox-controls
       className="flex flex-none items-center gap-(--inbox-sp-1)"
       onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        const next = event.relatedTarget as Element | null;
+        if (event.currentTarget.contains(next)) return;
+        if (event.currentTarget.querySelector('[data-limits-trigger][aria-expanded="true"]')) return;
         const view = useViewStore.getState();
         const empty = scope === "tasks" && faceOf(view) === "automations"
           ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value

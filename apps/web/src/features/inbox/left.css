@@ -548,12 +548,18 @@ html[data-page-inbox-chat-held] [data-inbox] {
     padding-inline: var(--inbox-sp-1);
     gap: var(--inbox-sp-1);
   }
+  [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-stopped-text] {
+    font-size: var(--inbox-fs-meta);
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   [data-inbox-views] {
     gap: var(--inbox-sp-0);
   }
 }
-/* Below 276px (down to the 240px minimum column width), reclaim horizontal padding and tighten controls so the second row fits on one line even when all agents are stopped. */
-@container inbox-left-stage (inline-size < 276px) {
+/* Below 320px (down to the 240px minimum column width), reclaim horizontal padding and tighten controls so the second row never wraps to a third row, even when all agents are stopped. */
+@container inbox-left-stage (inline-size < 320px) {
   [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
     --inbox-ctrl-h: 24px;
     padding-inline: var(--inbox-sp-1);
@@ -566,10 +572,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
     gap: var(--inbox-sp-0);
   }
   [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-stopped-text] {
-    font-size: var(--inbox-fs-meta);
     max-width: 52px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
@@ -584,6 +587,16 @@ html[data-page-inbox-chat-held] [data-inbox] {
   height: calc(var(--inbox-ctrl-h) + var(--inbox-sp-1));
   padding-inline: var(--inbox-sp-2);
   gap: var(--inbox-sp-0);
+}
+[data-inbox="sheet"] [data-inbox-search] {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: calc(var(--inbox-ctrl-h) + var(--inbox-sp-1));
+  padding-block: var(--inbox-sp-0);
+  justify-content: flex-end;
+}
+[data-inbox="sheet"] [data-inbox-search] > [role="search"] {
+  flex: 1 1 200px;
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
