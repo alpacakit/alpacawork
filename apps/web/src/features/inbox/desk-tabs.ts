@@ -5,7 +5,7 @@ import { viewerTarget } from "@/domain/viewer-target";
 import { currentStepIndex, currentStepKey, navigate } from "@/lib/history";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useViewStore, type ReaderPane } from "@/state/view-store";
-import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreMaximize, restoreSlot, settleMaximize, showingTab, shownAt, switchTask, toggleMaximize, trimSplits, visibleSlots, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, emptyTabs, moveTab, openTab, resetLayout, restoreMaximize, restoreSlot, settleMaximize, showingTab, shownAt, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskLayout, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { deskLayout } from "./desk-preferences";
 import { tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
 
@@ -15,17 +15,6 @@ export const DeskTabsContext = createContext(false);
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
-let pendingMaximize: { task: string; id: string } | null = null;
-
-export function setPendingDeskMaximize(target: { task: string; id: string } | null) {
-  pendingMaximize = target;
-}
-
-function consumePendingMaximize() {
-  const next = pendingMaximize;
-  pendingMaximize = null;
-  return next;
-}
 
 const slotOf = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined : undefined;
@@ -48,11 +37,11 @@ function addressTab(task: string, tab: { ref: TabRef } | undefined) {
   else reader.setReaderPane(pane);
 }
 
-function selectDeskTab(task: string, tab: Entry, maximize?: boolean) {
+function selectDeskTab(task: string, tab: Entry) {
   const state = useDeskTabs.getState();
   const layout = deskLayout.get();
   const current = state.tasks[task] ?? emptyTabs;
-  const next = openTab(layout, current, tab.ref, { from: tab.at, rightVisible: state.rightVisible, now: ++tick, maximize });
+  const next = openTab(layout, current, tab.ref, { from: tab.at, rightVisible: state.rightVisible, now: ++tick });
   applyLayout({ layout: next.layout, tasks: state.tasks[task] === next.tabs ? state.tasks : { ...state.tasks, [task]: next.tabs } });
 }
 
@@ -80,18 +69,27 @@ function revealHiddenTab(task: string, id: string) {
   }
 }
 
-export function reopenDeskTab(task: string, id: string, options?: { maximize?: boolean }) {
+function shownMatchingTab(layout: DeskLayout, tabs: TaskTabs, task: string, ref: TabRef, rightVisible: boolean) {
+  const id = tabId(ref);
+  const desired = tabAddress(task, ref);
+  return showingTab(layout, tabs, rightVisible, (candidate) => {
+    if (tabId(candidate) !== id) return false;
+    const address = tabAddress(task, candidate);
+    return address.pane === desired.pane && address.view === desired.view && address.path === desired.path;
+  });
+}
+
+export function openDeskTab(task: string, ref: TabRef, options?: { maximize?: boolean }) {
   const state = useDeskTabs.getState();
-  const tabs = state.tasks[task];
-  if (!tabs) return;
   const maximize = !!options?.maximize;
+  if (!maximize && !state.tasks[task]) return;
+  const current = state.tasks[task] ?? emptyTabs;
   const layout = deskLayout.get();
-  const shown = showingTab(layout, tabs, state.rightVisible || state.rightPeek, (ref) => tabId(ref) === id);
+  const shown = shownMatchingTab(layout, current, task, ref, state.rightVisible || state.rightPeek);
   if (shown && (!maximize || layout.maximized === shown.at)) return;
-  const entry = tabs.open.find((tab) => tab.id === id);
-  if (!entry?.at) return;
-  selectDeskTab(task, { ...entry, at: entry.at }, maximize);
-  if (!maximize) revealHiddenTab(task, id);
+  const next = openTab(layout, current, ref, { from: focusedSlot, rightVisible: state.rightVisible, now: ++tick, maximize });
+  applyLayout({ layout: next.layout, tasks: state.tasks[task] === next.tabs ? state.tasks : { ...state.tasks, [task]: next.tabs } });
+  if (!maximize) revealHiddenTab(task, tabId(ref));
 }
 
 export function closeDeskTab(task: string, tab: Entry) {
@@ -191,13 +189,12 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
     document.addEventListener("pointerdown", note, options);
     document.addEventListener("focusin", note, options);
     window.addEventListener("popstate", () => { traversed.current = true; }, options);
-    return () => { listeners.abort(); focusedSlot = undefined; pendingMaximize = null; };
+    return () => { listeners.abort(); focusedSlot = undefined; };
   }, [active]);
 
   useLayoutEffect(() => {
     if (useDeskTabs.getState().rightVisible !== rightVisible) useDeskTabs.setState({ rightVisible });
     if (!active || !task) {
-      pendingMaximize = null;
       before.current = null;
       lastStep.current = undefined;
       return;
@@ -232,20 +229,13 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
       if (leaving.opener?.isConnected && leaving.opener.getClientRects().length) requestAnimationFrame(() => leaving.opener?.focus({ preventScroll: true }));
       else focusSlot(leaving.from);
     }
-    const pending = consumePendingMaximize();
-    const maximize = !traversing && !!ref && pending?.task === task && pending.id === ref.id;
     let opened = false;
     if (ref) {
       const from = sameTask ? (traversing ? remembered?.from : focusedSlot) : undefined;
-      const desired = tabAddress(task, ref);
-      const alreadyShown = !!showingTab(layout, tabs, true, (candidate) => {
-        if (tabId(candidate) !== ref.id) return false;
-        const address = tabAddress(task, candidate);
-        return address.pane === desired.pane && address.view === desired.view && address.path === desired.path;
-      });
+      const alreadyShown = !!shownMatchingTab(layout, tabs, task, ref, true);
       // A task switch has already resolved what each slot should show. Only an explicit link into it overrides that.
-      if ((!alreadyShown || maximize) && (sameTask || view !== null || !previous || useViewStore.getState().reader.entry === "navigation")) {
-        const next = openTab(layout, tabs, ref, { from, rightVisible, now: ++tick, maximize });
+      if (!alreadyShown && (sameTask || view !== null || !previous || useViewStore.getState().reader.entry === "navigation")) {
+        const next = openTab(layout, tabs, ref, { from, rightVisible, now: ++tick });
         layout = next.layout;
         tabs = next.tabs;
         opened = sameTask;
@@ -264,7 +254,7 @@ export function useDeskNavigation(active: boolean, rightVisible: boolean, task: 
     }
     const nextTasks = allTabs[task] === tabs ? allTabs : { ...allTabs, [task]: tabs };
     applyLayout({ layout: trimSplits(layout, nextTasks), tasks: nextTasks }, task);
-    if (ref && opened && !maximize) revealHiddenTab(task, ref.id);
+    if (ref && opened) revealHiddenTab(task, ref.id);
   }, [active, task, pane, view, event, path, rightVisible]);
 
   return useCallback((entry: Entry) => {

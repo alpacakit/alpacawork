@@ -4,12 +4,11 @@ import { deliverableViewOf, type DeliverableView } from "@/domain/viewer-target"
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
-import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { reopenDeskTab, setPendingDeskMaximize } from "./desk-tabs";
+import { openDeskTab } from "./desk-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -92,20 +91,15 @@ function openItem(
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
+  const reader = useViewStore.getState();
+  const deskTask = reader.selected || taskId;
   const maximize = !!options?.maximize && !narrow;
-  navigate(() => {
-    const reader = useViewStore.getState();
-    const deskTask = reader.selected || taskId;
-    if (deskTask && !narrow) {
-      if (reader.reader.pane === pane && reader.view === view) {
-        reopenDeskTab(deskTask, tab.id, { maximize });
-      } else {
-        setPendingDeskMaximize(maximize ? { task: deskTask, id: tab.id } : null);
-      }
-    }
-    if (view) reader.setView(view, pane);
-    else reader.setReaderPane(pane);
-  }, { bound: true });
+  if (deskTask && !narrow && (maximize || (reader.reader.pane === pane && reader.view === view))) {
+    const deskTab = tabFromView(deskTask, pane, view);
+    if (deskTab) openDeskTab(deskTask, deskTab, { maximize });
+  }
+  if (view) reader.setView(view, pane);
+  else reader.setReaderPane(pane);
 }
 
 export function openInboxFile(taskId: string, path: string) {
