@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
+import { PendingRegion } from "@/components/ui/loadable";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { useViewStore } from "@/state/view-store";
 import { later as scheduleLater } from "@/lib/later";
@@ -14,7 +15,6 @@ import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlac
 import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
 import { TasksLook } from "./TasksLook";
-import { FaceSkeleton } from "./FaceSkeleton";
 import { UsageLook } from "./UsageLook";
 import { WorkBand } from "./WorkBand";
 import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, type UsageView } from "./contract";
@@ -101,7 +101,7 @@ export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
     {/* One part, whichever look: the usage look draws the tasks' answer too (its finished tasks), so it is drawn once both
         have come and each for what is chosen now (ReadPart); nothing is put in above what is drawn later. */}
     <ReadPart set={set}
-      skeleton={<FaceSkeleton look={place.look} span={place.span} bucket={bucket} />}>
+      skeleton={<PendingRegion key={place.look} pending shape={place.look === "tasks" ? "analysisTasks" : "analysisUsage"} />}>
       {([first, finished]) => !days || !head ? null : <>
         {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
         {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
