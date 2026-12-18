@@ -613,6 +613,7 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
+        "workingLabel": "ターン {{n}} のチェック",
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",

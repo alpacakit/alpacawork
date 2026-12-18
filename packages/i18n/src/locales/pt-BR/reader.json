@@ -662,6 +662,7 @@
         "tagNgNth": "Falha nº {{n}}",
         "tagRecheck": "Reverificar",
         "turnLabel": "Turno {{n}} ({{k}})",
+        "workingLabel": "Verificações do turno {{n}}",
         "checksLabel_one": "{{count}} verificação",
         "checksLabel_many": "{{count}} verificações",
         "checksLabel_other": "{{count}} verificações",

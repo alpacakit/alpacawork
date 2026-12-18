@@ -637,6 +637,7 @@
         "tagNgNth": "Fail #{{n}}",
         "tagRecheck": "Recheck",
         "turnLabel": "Turn {{n}} ({{k}})",
+        "workingLabel": "Turn {{n}} checks",
         "checksLabel_one": "{{count}} check",
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",

@@ -662,6 +662,7 @@
         "tagNgNth": "Fallo n.º {{n}}",
         "tagRecheck": "Revisar",
         "turnLabel": "Turno {{n}} ({{k}})",
+        "workingLabel": "Comprobaciones del turno {{n}}",
         "checksLabel_one": "{{count}} comprobación",
         "checksLabel_many": "{{count}} comprobaciones",
         "checksLabel_other": "{{count}} comprobaciones",
