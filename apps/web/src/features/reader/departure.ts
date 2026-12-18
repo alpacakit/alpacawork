@@ -48,7 +48,7 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   const transform = style.transform || "none";
   const width = card.offsetWidth, height = card.offsetHeight;
   // The phone's sheet is a positioned ancestor. Convert the transformed card to viewport coordinates before
-  // placing its decorative copy in body; offsetTop/Left belong to that ancestor, not to the screen.
+  // placing its decorative copy on the page; offsetTop/Left belong to that ancestor, not to the screen.
   const rect = card.getBoundingClientRect();
   const [ox, oy] = (style.transformOrigin || "0 0").split(" ").map(Number.parseFloat);
   const matrix = transform === "none" ? null : new DOMMatrix(transform);
@@ -74,7 +74,6 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   words.textContent = stamp;
   mark.append(words);
   ghost.append(mark);
-  document.body.append(ghost);
   place();
   flights++;
   // A card still coming in (opened a moment ago) goes on coming in as its copy: from as it was seen to whole and in

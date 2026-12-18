@@ -101,6 +101,36 @@ test('hiding a flight removes it once and a hidden receipt creates no copy', () 
   card.remove();
 });
 
+test('a flying card\'s copy stands in the page it came from and carries the custom values that differ where it stands', () => {
+  const style = document.createElement('style');
+  style.textContent = `
+    .still-copy-page { --text-xl: 20px; --ink: black; }
+    .still-copy-list .still-copy-card { --text-xl: 18px; --ink: black; }
+  `;
+  document.head.append(style);
+  const page = document.createElement('div');
+  page.className = 'still-copy-page';
+  page.setAttribute('data-page', '');
+  const list = document.createElement('div');
+  list.className = 'still-copy-list';
+  const card = document.createElement('aside');
+  card.className = 'still-copy-card';
+  card.dataset.readerMode = 'sheet';
+  list.append(card);
+  page.append(list);
+  document.body.append(page);
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ startTime: null, playState: 'paused',
+    finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+  flyAway('send', 'Sent');
+  const copy = page.querySelector<HTMLElement>('[data-flying-card]')!;
+  expect(copy.parentElement).toBe(page);
+  expect(copy.style.getPropertyValue('--text-xl')).toBe('18px');
+  expect(copy.style.getPropertyValue('--ink')).toBe('');
+  window.dispatchEvent(new Event('pagehide'));
+  page.remove();
+  style.remove();
+});
+
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 86px
   render(<Swipe />);

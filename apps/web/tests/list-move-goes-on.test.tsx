@@ -653,3 +653,49 @@ test("long list arrivals and text updates skip measuring offscreen rows while st
   });
   expect(offscreenRead).toEqual([]);
 });
+
+/** A list in a scroller, four rows of 30px in a 90px-tall viewport. */
+function Scrolled({ rows }: { rows: string[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  useListMotion(box, [rows.join()]);
+  return (
+    <div data-scroller style={{ overflowY: "auto" }}>
+      <div ref={box} data-list>{rows.map(row => <div key={row} data-motion-key={row} />)}</div>
+    </div>
+  );
+}
+
+test("a row leaving at the foot of a scrolled list moves the rows above from where they were seen, leaves those below still, and fades the gone row where it stood", () => {
+  const { moves, at } = stubMotion();
+  const layout = vi.mocked(Element.prototype.getBoundingClientRect);
+  let scrollTop = 30;
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) {
+    return this.hasAttribute("data-scroller") ? scrollTop : 0;
+  });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) {
+    if (this.hasAttribute("data-scroller")) scrollTop = value;
+  });
+  // The viewport's top is 100px down; when a row goes, layout clamps the scroller back a row, as a browser does.
+  layout.mockImplementation(function (this: Element) {
+    const rect = (top: number, height: number) =>
+      ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} }) as DOMRect;
+    if (this.hasAttribute("data-list")) {
+      const height = this.children.length * 30;
+      scrollTop = Math.min(scrollTop, Math.max(0, height - 90));
+      return rect(100 - scrollTop, height);
+    }
+    if (this.hasAttribute("data-motion-key")) {
+      const index = [...this.parentElement!.children].indexOf(this);
+      return rect(100 - scrollTop + index * 30, 30);
+    }
+    return rect(0, 30);
+  });
+  const { rerender, container } = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  at(2000);
+  // "b" goes while scrolled to the foot: the scroller clamps up a row, and the layout moves the list down the screen.
+  rerender(<Scrolled rows={["a", "c", "d"]} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
+  const [picture] = pictures(container);
+  expect(picture).toBeDefined();
+  expect(picture!.style.top).toBe("100px");
+});
