@@ -38,4 +38,3 @@ function changeWords(change: ChangesView["changes"][number]["changes"][number], 
     return t(change.from === null ? "change.added" : change.to === null ? "change.removed" : "change.updated", { what, name: change.name ?? "" });
   return t("change.fromTo", { what, from: change.from ?? "—", to: change.to ?? "—" });
 }
-

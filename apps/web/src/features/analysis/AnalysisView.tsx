@@ -35,6 +35,8 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
   const span = place.span;
   const core = useCoreLayer(project, span, root);
   const set = useReadSet("core", [core.tasks]);
+  // Measure proximity against the overview once its loading placeholder has been replaced.
+  const lowerRoot = set.data || core.tasks.isError ? root : null;
   const head = (set.data?.[0] as CoreTasksView | undefined)?.head;
   const days = head?.period ?? null;
   const length = days ? daysBetween(days.from, days.to) : 0;
@@ -77,7 +79,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
             {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes} current={set.current} open={open} />}
           </ReadPart>
         </section>
-        <LowerLayers project={project} span={span} root={root} open={open} openList={openList} openCheck={openCheck} />
+        <LowerLayers project={project} span={span} root={lowerRoot} open={open} openList={openList} openCheck={openCheck} />
       </div>
     </ListScroll>
     <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />

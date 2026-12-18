@@ -117,9 +117,8 @@ export function useAnalysisLive(): LiveController {
 }
 
 /**
- * Observes one proximity layer in the analysis scroll root. `near` latches true the first time the layer comes near
- * the screen (within half a screen) and never turns false; `visible` follows whether it currently intersects the
- * viewport. Where IntersectionObserver is unavailable both are true at once.
+ * Observes one proximity layer in the analysis scroll root. `near` stays true after the layer reaches the
+ * prefetch margin. `visible` follows the actual viewport for revision refreshes.
  */
 export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null, keys: readonly QueryKey[]) {
   const [node, setNode] = useState<HTMLElement | null>(null);
@@ -130,7 +129,7 @@ export function useAnalysisLayer(layer: ProximityLayer, root: HTMLElement | null
     if (!supported || !node || !root || layer === "core" || near) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) setNear(true);
-    }, { root, rootMargin: "50% 0px" });
+    }, { root, rootMargin: "80px 0px" });
     observer.observe(node);
     return () => observer.disconnect();
   }, [supported, layer, node, root, near]);

@@ -192,19 +192,19 @@ class MockIntersectionObserver {
   takeRecords(): IntersectionObserverEntry[] { return []; }
 }
 const observerInstances: MockIntersectionObserver[] = [];
-function observeLayer(element: Element, margin: string, isIntersecting: boolean) {
+function observeLayer(element: Element, prefetch: boolean, isIntersecting: boolean) {
   act(() => {
     for (const observer of observerInstances) {
-      if (observer.rootMargin === margin && observer.targets.has(element)) {
+      if ((parseFloat(observer.rootMargin) > 0) === prefetch && observer.targets.has(element)) {
         observer.callback([{ target: element, isIntersecting, intersectionRatio: isIntersecting ? 1 : 0 } as IntersectionObserverEntry],
           observer as unknown as IntersectionObserver);
       }
     }
   });
 }
-const nearLayer = (element: Element) => observeLayer(element, "50% 0px", true);
-const showLayer = (element: Element) => observeLayer(element, "0px", true);
-const hideLayer = (element: Element) => observeLayer(element, "0px", false);
+const nearLayer = (element: Element) => observeLayer(element, true, true);
+const showLayer = (element: Element) => observeLayer(element, false, true);
+const hideLayer = (element: Element) => observeLayer(element, false, false);
 
 function LayersHarness({ span, check = null, drill = null }: { span: Span; check?: string | null; drill?: DrilldownSelection | null }) {
   const [scrollRoot, setScrollRoot] = useState<HTMLElement | null>(null);

@@ -191,7 +191,7 @@ test('analysis queries reuse cache at the same revision, refetch immediately on 
   await qc.fetchQuery(changesOpts);
   expect(asked).toHaveBeenCalledTimes(3);
 
-  // 1. Same index.rev: remounting (tab/period/screen return) reuses cached data with zero extra HTTP requests.
+  // 1. Same index.rev: remounting reuses cached data with zero extra HTTP requests.
   const obsView1 = new QueryObserver(qc, options());
   const obsChanges1 = new QueryObserver(qc, changesOpts);
   const stopView1 = obsView1.subscribe(() => {});
@@ -216,7 +216,7 @@ test('analysis queries reuse cache at the same revision, refetch immediately on 
   expect(asked).toHaveBeenCalledTimes(4);
 
   // 3. While active, workspace index.rev bursts mark the query invalidated without firing immediate HTTP floods
-  //    (active bursts wait for useAnalysisFreshness); if the user leaves before the debounce and returns, remount refetches immediately.
+  //    while the live provider waits to coalesce the updates. Remounting refetches immediately.
   receiveFullIndex(qc, { ...index, rev: index.rev + 2 });
   receiveFullIndex(qc, { ...index, rev: index.rev + 3 });
   await new Promise(resolve => setTimeout(resolve, 30));
