@@ -332,9 +332,10 @@ function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<strin
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id)
       AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
-  for (const row of db.prepare(`SELECT h.request_id,h.lender_task_id AS task_id FROM loan_handbacks h
-    WHERE h.lender_task_id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=h.request_id) ORDER BY h.request_id`).all(JSON.stringify(seats)))
+  // The seats lead (CROSS JOIN fixes the order): with statistics SQLite would otherwise start from the borrowed Requests.
+  for (const row of db.prepare(`SELECT h.request_id,h.lender_task_id AS task_id FROM json_each(?) seat
+    CROSS JOIN loan_handbacks h ON h.lender_task_id=seat.value
+    WHERE NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=h.request_id) ORDER BY h.request_id`).all(JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;
 }
