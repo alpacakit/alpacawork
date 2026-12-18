@@ -28,6 +28,6 @@ export function ParkedReturn({ folded = false }: { folded?: boolean }) {
     else focusCoordinator();
   };
   return <button type="button" data-coordinator-take-back-parked className={cn(conversationTool, ROW_GIVES_WAY, 'pointer-events-auto')} onClick={take}>
-    <Icon name="up" className="size-3 flex-none" /><span className="min-w-0 truncate">{t('coordinatorCard.takeBackParked', { task: taskId })}</span>
+    <Icon name="up" className="size-3.5 flex-none" /><span className="min-w-0 cap-truncate">{t('coordinatorCard.takeBackParked', { task: taskId })}</span>
   </button>;
 }

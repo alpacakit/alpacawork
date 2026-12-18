@@ -165,8 +165,8 @@ function KeptTabsButton({ task: taskId, tab, count }: { task: string; tab: Inbox
   return <button type="button" data-phone-tabs-reopen data-coordinator-pill aria-label={label} title={label}
     onClick={() => activatePhoneTab(taskId, tab.id)}>
     <Icon name={icon} aria-hidden="true" />
-    <span data-phone-tabs-reopen-name>{name}</span>
-    <span data-phone-tabs-count aria-hidden="true">{new Intl.NumberFormat(i18n.language).format(count)}</span>
+    <span data-phone-tabs-reopen-name className="min-w-0 cap-truncate">{name}</span>
+    <span data-phone-tabs-count aria-hidden="true"><span className="cap-box">{new Intl.NumberFormat(i18n.language).format(count)}</span></span>
   </button>;
 }
 

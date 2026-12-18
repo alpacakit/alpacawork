@@ -43,7 +43,7 @@ export function ThreadQueue({ area }: { area: RefObject<HTMLDivElement | null> }
         }}
         style={open ? { visibility: "hidden" } : undefined}
         className={cn(conversationTool, "pointer-events-auto whitespace-nowrap")}>
-        {label}<Icon name="up" className="size-3" />
+        <span className="cap-box">{label}</span><Icon name="up" className="size-3.5 flex-none" />
       </button>);
   return <>
     {control}
@@ -123,7 +123,7 @@ function QueueOver({ queue, from, area, byKey, close }: { queue: Waiting; from: 
         <button type="button" data-coordinator-queue-fold aria-expanded onPointerDown={event => event.preventDefault()} onClick={close}
           style={{ marginLeft: "var(--queue-fold-left, 0px)" }}
           className={cn(conversationTool, "border-transparent")}>
-          {t("coordinatorCard.waitingCount", { count: queue.count })}<Icon name="down" className="size-3" />
+          <span className="cap-box">{t("coordinatorCard.waitingCount", { count: queue.count })}</span><Icon name="down" className="size-3" />
         </button>
       </div>
     </div>

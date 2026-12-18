@@ -9,6 +9,6 @@ export function ReplyReturn() {
   if (!back) return null;
   return <button type="button" data-reply-return className={conversationTool}
     onClick={returnFromReply}>
-    <Icon name="down" className="size-4" />{t('coordinatorCard.returnFromReply', { time: messageTime(back.at, i18n.language) })}
+    <Icon name="down" className="size-4" /><span className="cap-box">{t('coordinatorCard.returnFromReply', { time: messageTime(back.at, i18n.language) })}</span>
   </button>;
 }
