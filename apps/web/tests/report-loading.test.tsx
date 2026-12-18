@@ -5,11 +5,12 @@ import { historyCursor, projectionVersionSchema } from "@alpacawork/contract";
 import { AnnotatedImage } from "../src/features/reader/AnnotatedMedia";
 import { useDeliverableReviews, useTaskDeliverables } from "../src/features/reader/deliverable-data";
 import { DeliverableFrame } from "../src/features/reader/DeliverableFrame";
+import { VersionJournal } from "../src/features/reader/VersionJournal";
 import { Reader } from "../src/features/reader/Reader";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { usePhoneReaderInline } from "../src/features/inbox/PhoneDetails";
 import { queryClient } from "../src/data/query-client";
-import { applyReadEvidence, assessRead, indexKey, receiveFullIndex, resources } from "../src/data/resources";
+import { applyReadEvidence, assessRead, indexKey, receiveFullIndex, recoverReads, resources } from "../src/data/resources";
 import { refuseRead, recordReadProof, getReadProof } from "../src/data/read-model";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { viewerTarget } from "../src/domain/viewer-target";
@@ -162,6 +163,48 @@ test("repeated task updates allow a deliverable to display and catch up with one
   view.rerender(<TestWorkspace data={data}>{frame}</TestWorkspace>);
   await view.findByText("Updated visitor guide");
   expect(calls).toHaveLength(3);
+});
+
+test("loading earlier deliverable versions keeps the latest update in both history filters", async () => {
+  const { data, index } = prepare();
+  const calls = transport();
+  const view = render(<TestWorkspace data={data}>{null}</TestWorkspace>);
+  for (const [i, filter] of (["all", "verdict"] as const).entries()) {
+    const versions = (latest: number) =>
+      Array.from({ length: latest }, (_, offset) => latest - offset).filter(version => filter === "all" || version !== 2);
+    const read = async (before: number | null, latest: number) => {
+      await waitFor(() => expect(calls, `Pending history read for ${filter}, before ${before}`).toHaveLength(1));
+      const call = calls.shift()!;
+      const params = new URL(call.url, location.origin).searchParams;
+      expect(params.get("before")).toBe(before === null ? null : String(before));
+      expect(params.get("only")).toBe(filter === "verdict" ? "verdict" : null);
+      await act(async () => call.answer(versions(before === null ? latest : before - 1).slice(0, 200).map(number => ({
+        number, created_at: "2026-10-10T12:00:00Z", thumbnail: null, source: "person",
+        run_id: null, change: null, turn: null, verdict_counts: { ok: 1, ng: 0 },
+      }))));
+    };
+    const latest = 201 + i;
+    view.rerender(<TestWorkspace data={data}><VersionJournal
+      id="D1" task="T1" selected={201} filter={filter} onFilterChange={() => {}} onSelect={() => {}}
+    /></TestWorkspace>);
+    await read(null, latest);
+    const older = await view.findByRole("button", { name: "Show earlier versions" });
+    const updated = {
+      ...index, rev: index.rev + i + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(i + 1) } },
+    };
+    act(() => {
+      if (filter === "all") applyReadEvidence(queryClient, updated);
+      else receiveFullIndex(queryClient, updated);
+      fireEvent.click(older);
+      if (filter === "verdict") void recoverReads(queryClient);
+    });
+    await read(latest - 199, latest);
+    await waitFor(() => expect(view.container.querySelector('[data-version-row="1"]')).not.toBeNull());
+    await read(null, latest + 1);
+    await read(latest - 198, latest + 1);
+    await waitFor(() => expect(Array.from(view.container.querySelectorAll("[data-version-row]"),
+      row => Number(row.getAttribute("data-version-row")))).toEqual(versions(latest + 1)));
+  }
 });
 
 test("the first deliverable list and review reads reflect a newer full index received while loading", async () => {
