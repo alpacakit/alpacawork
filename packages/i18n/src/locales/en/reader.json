@@ -335,7 +335,7 @@
   },
   "overview": {
     "contextHelp": "Each time a request is sent to this task's owner AI, this content is included as it stands when the request is accepted. Members (helper AIs) and subtasks receive it when they start new work, with subtasks getting it as the parent task's context. The top task's “User instructions” are sent to the AIs of every task under it.",
-    "projectContextHelp": "“Project summary” and “Project policy” are passed to the AIs (owners and members) of every task in this project and the projects under it, with the current content each time an AI starts. The summary also appears beside the project name in the list, where it is read when choosing which project a new request goes under.",
+    "projectContextHelp": "“Project summary” and “Project policy” are passed to the AIs (owners and members) of every task in this project and the projects under it, with the current content each time an AI starts.",
     "contextHelpLabel": "How context is used",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",

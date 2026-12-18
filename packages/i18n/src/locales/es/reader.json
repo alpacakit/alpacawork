@@ -353,8 +353,8 @@
     "waitedTip": "Qué espera a esta tarea"
   },
   "overview": {
-    "contextHelp": "Cada vez que se envía una solicitud a la IA responsable de esta tarea, se incluye este contenido tal como está al aceptarse. Los miembros (IA de apoyo) y las subtareas lo reciben al empezar un trabajo nuevo; en las subtareas llega como contexto de la tarea superior. Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus tareas inferiores.",
-    "projectContextHelp": "El «Resumen del proyecto» y la «Política del proyecto» se pasan a las IA (responsables y miembros) de todas las tareas de este proyecto y de los proyectos que están debajo, con su contenido actual cada vez que una IA se pone en marcha. El resumen también aparece junto al nombre del proyecto en la lista y se lee al elegir en qué proyecto colocar una nueva solicitud.",
+    "contextHelp": "Cada vez que se envía una solicitud a la IA responsable de esta tarea, se incluye este contenido tal como está cuando se acepta la solicitud. Los miembros (IA de apoyo) y las subtareas lo reciben al empezar un trabajo nuevo; en las subtareas llega como contexto de la tarea superior. Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus tareas inferiores.",
+    "projectContextHelp": "El «Resumen del proyecto» y la «Política del proyecto» se pasan a las IA (responsables y miembros) de todas las tareas de este proyecto y de los proyectos que están debajo, con su contenido actual cada vez que una IA se pone en marcha.",
     "contextHelpLabel": "Cómo se usa el contexto",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",

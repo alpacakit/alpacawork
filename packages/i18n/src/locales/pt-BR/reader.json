@@ -354,7 +354,7 @@
   },
   "overview": {
     "contextHelp": "Sempre que uma solicitação é enviada à IA responsável por esta tarefa, este conteúdo vai junto como está quando a solicitação é aceita. Membros (IAs de apoio) e subtarefas recebem esse conteúdo ao começar um trabalho novo; nas subtarefas, ele chega como contexto da tarefa pai. As “Instruções do usuário” da tarefa do topo são passadas às IAs de todas as tarefas abaixo dela.",
-    "projectContextHelp": "O “Resumo do projeto” e a “Política do projeto” são passados às IAs (responsáveis e membros) de todas as tarefas deste projeto e dos projetos abaixo dele, com o conteúdo atual sempre que uma IA começa a trabalhar. O resumo também aparece ao lado do nome do projeto na lista e é lido ao escolher em qual projeto colocar uma nova solicitação.",
+    "projectContextHelp": "O “Resumo do projeto” e a “Política do projeto” são passados às IAs (responsáveis e membros) de todas as tarefas deste projeto e dos projetos abaixo dele, com o conteúdo atual sempre que uma IA começa a trabalhar.",
     "contextHelpLabel": "Como o contexto é usado",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
