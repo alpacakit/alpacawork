@@ -438,7 +438,7 @@ test('when the order save fails, the saved configuration stays active and the or
   fireEvent.change(model, { target: { value: 'sonnet' } });
   fireEvent.change(parallel(), { target: { value: '3' } });
   fireEvent.click(save());
-  await screen.findByText('Configuration saved. The AI order could not be saved.');
+  await screen.findByText(i18n.t('panels:settings.server.configSaved'));
   const requests = fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/model/rules/set') || String(url).includes('/api/commands/config/set'));
   expect(requests.map(([url]) => new URL(String(url), window.location.href).pathname)).toEqual(['/api/commands/config/set', '/api/commands/model/rules/set']);
   const order = JSON.parse(String((requests[1]?.[1] as RequestInit).body));

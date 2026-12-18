@@ -41,6 +41,7 @@ export const modelRootKey = (role: '*' | 'coordinator'): ModelRuleKey => ({ kind
 const orderOf = (version: ModelRuleVersion | null): ModelRuleOrder => version ? modelRuleOrderSchema.parse(version.content) : EMPTY_ORDER;
 const policyOf = (version: ModelRuleVersion | null): ModelRulePolicy => version ? modelRulePolicySchema.parse(version.content) : EMPTY_POLICY;
 const explicitRows = (prefix: AiStackPrefix): AiPrefixRow[] => prefix.filter(row => row !== 'stop');
+const lookupRows = (order: ModelRuleOrder, root = EMPTY_ORDER) => [...explicitRows(order.prefix), ...explicitRows(root.prefix)];
 const taskKey = (role: ModelWorkKey['role']): ModelWorkKey => ({ role, work: null, target: null });
 const candidatesOf = (scope: ModelPickInputs, key: ModelWorkKey, project: string | null) =>
   (scope.policyCandidates ?? []).filter(entry => entry.project === project && isDeepStrictEqual(entry.key, key));
@@ -114,15 +115,25 @@ type SolveInput = {
   preparingPlacement?: boolean;
 };
 
+type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
+type ViewCache = {
+  efforts: Map<string | null, ModelRulePolicy['efforts']>;
+  catalogs: Map<string, ReturnType<typeof catalogView>>;
+};
+
+function coversTarget(scope: OrderKey['target'], target: OrderKey['target']): boolean {
+  if (scope === null) return true;
+  if (target === null) return false;
+  return scope.kind === 'check' ? isDeepStrictEqual(scope, target)
+    : target.folder === scope.folder || target.folder.startsWith(scope.folder + '/');
+}
+
 function matchingRank(rule: ModelRuleKey, key: ModelWorkKey): number {
   if (rule.kind !== 'order' || (rule.role !== key.role && rule.role !== '*')) return Infinity;
   if (rule.work === null) return 10_000;
-  if (rule.work !== key.work) return Infinity;
+  if (rule.work !== key.work || !coversTarget(rule.target, key.target)) return Infinity;
   if (rule.target === null) return 9_999;
-  if (key.target === null) return Infinity;
-  if (rule.target.kind === 'check') return isDeepStrictEqual(rule.target, key.target) ? 0 : Infinity;
-  const path = rule.target.folder;
-  return key.target.folder === path || key.target.folder.startsWith(path + '/') ? 9_998 - path.split('/').length : Infinity;
+  return rule.target.kind === 'check' ? 0 : 9_998 - rule.target.folder.split('/').length;
 }
 
 /** Owns the durable model matrix, rules in effect at one instant, and the candidate order frozen at admission. */
@@ -250,13 +261,13 @@ export class ModelRules {
       ...placementPolicies.map(p => ({ prefix: p.prefix, source: candidateSource('placement_policy', null, false, p.source) })),
       ...preferWork ? [] : [{ prefix: order.prefix, source: candidateSource('work', work) }],
     ];
-    const defaults = [...explicitRows(order.prefix), ...explicitRows(rootOrder.prefix)];
+    const defaults = lookupRows(order, rootOrder);
     const filters: Filter[] = [];
     addFilter(filters, 'request', null, input.exclude ?? []);
     addFilter(filters, 'placement', null, placing?.input.exclude ?? []);
     for (const row of policyRows) addFilter(filters, 'policy', row, policyOf(row).exclude);
     addFilter(filters, 'work', work, order.exclude);
-    if (!coordinator) addFilter(filters, 'root', root, rootOrder.exclude);
+    addFilter(filters, 'root', root, rootOrder.exclude);
     const excluded: Rejection[] = [], accepted: Candidate[] = [];
     const unavailable = (row: AiPrefixRow, source: Source, rank: number, error: Error) => excluded.push(
       rejectCandidate({ source, rank }, row.agent, error.message, { source: 'unavailable', index: null, version: source.version }));
@@ -366,12 +377,19 @@ export class ModelRules {
     return Date.parse(version.expiresAt!) - Date.parse(this.now) <= 86_400_000;
   }
 
-  private unavailable(version: ModelRuleVersion | null) {
+  private unavailable(version: ModelRuleVersion | null, cache?: ViewCache) {
     if (!version || version.key.kind !== 'order') return [];
-    const prefix = explicitRows(orderOf(version).prefix);
-    const { efforts } = this.inherited(this.policies(version.key.project));
-    return prefix.flatMap(row => {
-      try { resolveAiRow(this.config, row, { rows: prefix, efforts }); return []; }
+    const order = orderOf(version);
+    const { project } = version.key;
+    const root = project === null ? EMPTY_ORDER : orderOf(this.effective(this.find(modelRootKey('*'))));
+    const rows = lookupRows(order, root);
+    let efforts = cache?.efforts.get(project);
+    if (!efforts) {
+      efforts = this.inherited(this.policies(project)).efforts;
+      cache?.efforts.set(project, efforts);
+    }
+    return explicitRows(order.prefix).flatMap(row => {
+      try { resolveAiRow(this.config, row, { rows, efforts }); return []; }
       catch (error) {
         if (!expectedSelectionError(error)) throw error;
         return [{ agent: row.agent, reason: error.message }];
@@ -379,20 +397,28 @@ export class ModelRules {
     });
   }
 
-  private targetNeedsReview(key: ModelRuleKey) {
+  private targetNeedsReview(key: ModelRuleKey, cache?: ViewCache) {
     if (key.kind !== 'order' || !key.target || key.project === null) return false;
-    const view = catalogView(this.db, catalogProjects(this.db, key.project));
+    let view = cache?.catalogs.get(key.project);
+    if (!view) {
+      view = catalogView(this.db, catalogProjects(this.db, key.project));
+      cache?.catalogs.set(key.project, view);
+    }
     const target = key.target;
     if (target.kind === 'folder') return !view.folders.has(target.folder);
     const check = view.registrations.get(target.check);
     return !check || check.project !== target.project || check.path !== target.folder;
   }
 
-  view(key: ModelRuleKey, latest = this.find(key)): ModelRuleView {
+  view(key: ModelRuleKey): ModelRuleView {
+    return this.rowView(key, this.find(key));
+  }
+
+  private rowView(key: ModelRuleKey, latest: ModelRuleVersion | null, cache?: ViewCache): ModelRuleView {
     const active = this.effective(latest);
     const expiry = latest?.expiresAt ? latest.expiresAt <= this.now ? 'expired' : this.ending(latest) ? 'ending' : 'active' : null;
     return { key, latestVersion: latest?.version ?? 0, activeVersion: active?.id ?? null, latest, active, expiry,
-      unavailable: this.unavailable(active), reviewTarget: this.targetNeedsReview(key) };
+      unavailable: this.unavailable(active, cache), reviewTarget: this.targetNeedsReview(key, cache) };
   }
 
   get(input: { project?: string; key?: ModelRuleKey; version?: number }) {
@@ -402,8 +428,9 @@ export class ModelRules {
       return { rows: [this.view(input.key)], ...(version ? { version } : {}) };
     }
     if (input.version !== undefined) throw invalid('A version requires a rule key');
-    const scopes = input.project ? this.chain(input.project) : [null, ...allCatalogProjects(this.db).map(scope => scope.id)];
-    return { rows: scopes.flatMap(scope => this.latestIn(scope).map(row => this.view(row.key, row))) };
+    const scopes = input.project ? this.chain(input.project) : allCatalogProjects(this.db).map(scope => scope.id);
+    const cache: ViewCache = { efforts: new Map(), catalogs: new Map() };
+    return { rows: scopes.flatMap(scope => this.latestIn(scope).map(row => this.rowView(row.key, row, cache))) };
   }
 
   private assertWritable(edit: Pick<ModelRuleEdit, 'key' | 'expectedVersion' | 'expectedActiveVersion' | 'replaceTemporary'>) {
@@ -411,9 +438,9 @@ export class ModelRules {
     const latest = this.find(edit.key);
     const active = this.effective(latest);
     if ((latest?.version ?? 0) !== edit.expectedVersion || (active?.id ?? null) !== edit.expectedActiveVersion)
-      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', this.view(edit.key, latest));
+      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', this.rowView(edit.key, latest));
     if (active && active.state !== 'normal' && !edit.replaceTemporary)
-      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', this.view(edit.key, latest));
+      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', this.rowView(edit.key, latest));
     return latest;
   }
 
@@ -429,8 +456,18 @@ export class ModelRules {
       throw invalid('The model rule expiry requires a time zone');
     const until = edit.until === undefined ? null : new Date(edit.until).toISOString();
     if (until !== null && until <= this.now) throw invalid('The model rule expiry must be in the future');
-    if (edit.trial && !until) throw invalid('A trial requires an expiry');
     const normal = this.latestNormal(latest);
+    if (edit.trial) {
+      if (!until) throw invalid('A trial requires an expiry');
+      if (key.kind !== 'order' || key.project === null || key.role !== 'make' || key.work === null || !normal)
+        throw invalid('A trial requires a project work rule for make with an existing normal version');
+      const { efforts } = this.inherited(this.policies(key.project));
+      try { resolveAiRow(this.config, edit.trial.reviewer, { rows: [], efforts }); }
+      catch (error) {
+        if (!expectedSelectionError(error)) throw error;
+        throw invalid(`The trial reviewer is unavailable: ${error.message}`);
+      }
+    }
     const parse = <T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, input: unknown): T => {
       const parsed = schema.safeParse(input);
       if (!parsed.success) throw invalid('The model rule content must match its key');
@@ -440,7 +477,7 @@ export class ModelRules {
     if ('prefix' in edit) {
       if (key.kind !== 'order' || key.project !== null || key.work !== null || !['*', 'coordinator'].includes(key.role))
         throw invalid('A prefix edit requires a workspace root');
-      input = { ...orderOf(this.effective(latest)), prefix: edit.prefix };
+      input = { ...orderOf(until ? this.effective(latest) : normal), prefix: edit.prefix };
     } else input = edit.content;
     let content: ModelRuleOrder | ModelRulePolicy;
     if (key.kind === 'policy') {
@@ -477,12 +514,20 @@ export class ModelRules {
     const rows: ModelRuleView[] = [];
     for (const kind of ['policy', 'order'] as const)
       for (const [index, edit] of changes.entries()) if (edit.key.kind === kind) rows[index] = this.insert(edit, latest[index]!, changeId);
-    const hidden = rows.flatMap(({ key }) => {
-      if (key.kind !== 'order' || key.project === null || key.work !== null) return [];
-      return projectsAbove(this.db, key.project).flatMap(scope => this.latestIn(scope).filter(row =>
-        row.key.kind === 'order' && (key.role === '*' || row.key.role === key.role) && this.effective(row)).map(row => row.key));
-    });
-    return { rows, hidden, changeId };
+    const hidden = new Map<string, ModelRuleKey>();
+    for (const { key } of rows) {
+      if (key.kind !== 'order' || key.project === null) continue;
+      for (const scope of projectsAbove(this.db, key.project)) {
+        for (const row of this.latestIn(scope)) {
+          const parent = row.key;
+          if (parent.kind === 'order' && (key.role === '*' || parent.role === key.role) &&
+              (key.work === null || parent.work === key.work) && coversTarget(key.target, parent.target) && this.effective(row)) {
+            hidden.set(keyId(parent), parent);
+          }
+        }
+      }
+    }
+    return { rows, hidden: [...hidden.values()], changeId };
   }
 
   restore(input: Pick<ModelRuleEdit, 'key' | 'expectedActiveVersion' | 'expectedVersion' | 'reason' | 'replaceTemporary'> & { to: number },

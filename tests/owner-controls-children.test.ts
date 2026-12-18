@@ -86,10 +86,10 @@ test('the parent responsible Run places, replaces, hands over and releases a chi
   const h = await setup(t);
   const place = new PlacementCommands(h.root);
   const actor = h.asOwner;
-  const first = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const first = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id) }, h.asOwner);
   assert.deepEqual((await lastLog(h.root, h.child.id)).actor, actor);
-  const replaced = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const replaced = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id), replacePlacementId: first.placement.id,
     expectedPlacementRevision: first.placement.revision }, h.asOwner);
   assert.equal(replaced.previousPlacement?.active, false);
@@ -111,7 +111,7 @@ test('the parent responsible Run places, replaces, hands over and releases a chi
 test('a child at work changes its responsible only by replacement or handover, which tells the new one', async t => {
   const h = await setup(t);
   const place = new PlacementCommands(h.root);
-  const first = (await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const first = (await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id) }, h.asOwner)).placement;
   // Its Run ends with no end, no question and no open Request: the child is in error, still at work.
   const run = runningRun(h.root, h.child.id, first.id);
@@ -127,7 +127,7 @@ test('a child at work changes its responsible only by replacement or handover, w
   await assert.rejects(place.release({ taskId: h.child.id, placementId: first.id,
     expectedTaskHash: await hash(h.root, h.child.id), expectedPlacementRevision: first.revision }, h.asOwner),
   { code: 'handover_required', detail: { task: h.child.id, hasChildren: false, state: 'error' } });
-  const replaced = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const replaced = await place.placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id), replacePlacementId: first.id,
     expectedPlacementRevision: first.revision }, h.asOwner);
   const replacement = await lastLog(h.root, h.child.id);
@@ -144,25 +144,25 @@ test('a child at work changes its responsible only by replacement or handover, w
   assert.deepEqual(handovers(h.root, h.child.id).sort(), [replacement.id, handover.id].sort(), 'so does a handover');
 });
 
-test('the parent responsible Run chooses launch values with each instruction to a child; one left out keeps the last', async t => {
+test('the parent can choose launch values for a child request and each later request reads its own defaults', async t => {
   const h = await setup(t);
-  const placed = await new PlacementCommands(h.root).placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const placed = await new PlacementCommands(h.root).placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id) }, h.asOwner);
   const requests = new TaskRequestService(h.root);
   const request = (input: Parameters<TaskRequestService['request']>[0]) => requests.request(input, h.asOwner, h.ownerCaller);
   const first = await request({ task: h.child.id, body: 'Do work', opId: 'owner-first',
-    selected: { model: 'small' }, placedAs: 'policy', expectedTaskHash: await hash(h.root, h.child.id),
+    selected: { model: 'large' }, placedAs: 'policy', expectedTaskHash: await hash(h.root, h.child.id),
     expectedPlacementRevision: placed.placement.revision });
   assert.equal(first.outcome.kind, 'request_accepted');
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
   try {
     const run = store.read().find(item => item.task === h.child.id)!;
-    assert.deepEqual(run.launch.values, { model: 'small', effort: null });
+    assert.deepEqual(run.launch.values, { model: 'large', effort: null });
     assert.deepEqual(store.readRequests().find(item => item.id === 'owner-first')?.author,
       { kind: 'placement', placementId: h.owner.id });
   } finally { store.close(); }
   const second = await request({ task: h.child.id, body: 'More', opId: 'owner-second',
-    selected: { model: 'large' }, placedAs: 'policy', expectedTaskHash: await hash(h.root, h.child.id),
+    selected: { model: 'small' }, placedAs: 'policy', expectedTaskHash: await hash(h.root, h.child.id),
     expectedPlacementRevision: placed.placement.revision });
   assert.equal(second.outcome.kind, 'request_accepted');
   const third = await request({ task: h.child.id, body: 'Again', opId: 'owner-third',
@@ -171,13 +171,13 @@ test('the parent responsible Run chooses launch values with each instruction to 
   const later = new RunStore(h.root, { busyTimeoutMs: 0 });
   try {
     const runOf = (id: string) => later.read().find(item => item.id === later.readRequests().find(request => request.id === id)?.runId)!;
-    assert.deepEqual(runOf('owner-second').launch.values, { model: 'large', effort: null });
+    assert.deepEqual(runOf('owner-second').launch.values, { model: 'small', effort: null });
     assert.deepEqual(runOf('owner-third').launch.values, { model: 'large', effort: null });
   } finally { later.close(); }
   // Sent again under its ID, an instruction keeps the choice it was admitted with.
   await assert.rejects(request({ task: h.child.id, body: 'More', opId: 'owner-second',
-    selected: { model: 'small' }, placedAs: 'policy', expectedTaskHash: second.task.hash,
-    expectedPlacementRevision: placed.placement.revision }), /another launch choice|different input/);
+    selected: { model: 'large' }, placedAs: 'policy', expectedTaskHash: second.task.hash,
+    expectedPlacementRevision: placed.placement.revision }), { code: 'idempotency_conflict' });
   // An automatic return carries no choice.
   await assert.rejects(new RequestService(h.root).request({ taskId: h.child.id, requestId: 'return-choice', body: 'Replies',
     expectedTaskHash: await hash(h.root, h.child.id), expectedPlacementRevision: placed.placement.revision,
@@ -187,7 +187,7 @@ test('the parent responsible Run chooses launch values with each instruction to 
 
 test('HTTP run stop from the parent responsible Run stops a child and records who asked', async t => {
   const h = await setup(t);
-  const placed = await new PlacementCommands(h.root).placeNewResponsible({ placedAs: 'default', taskId: h.child.id, profileKey: 'zeta',
+  const placed = await new PlacementCommands(h.root).placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id) }, h.asOwner);
   const childRun = runningRun(h.root, h.child.id, placed.placement.id);
   const grandchild = (await new ControlTaskCommands(h.root, human).create({ parentId: h.child.id, userRequested: false,

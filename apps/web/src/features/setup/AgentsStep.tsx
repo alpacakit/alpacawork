@@ -19,7 +19,7 @@ import { useTelemetry } from "@/features/telemetry/data";
 import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink";
 import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupSave } from "./save";
-import { useServerSettingsWrites } from "@/features/panels/server-settings-write";
+import { serverSettingsFailureNotice, useServerSettingsWrites } from "@/features/panels/server-settings-write";
 import { ApiError } from "@/data/client";
 import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
 import { FailureLine, Loading, StepButtons } from "./parts";
@@ -108,13 +108,10 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
         }
         const result = await writes.save(loaded as typeof loaded & { hash: string }, setupSave(loaded as typeof loaded & { hash: string }, drafts, rows, on, first));
         if (result.failed.length) {
-          const { part, error } = result.failed[0]!;
-          const rejected = result.failed.length > 1 ? panels('settings.server.bothFailed')
-            : part === 'config' ? panels('settings.server.configFailed') : panels('settings.server.rootsFailed');
-          const saved = result.saved.includes('config') ? panels('settings.server.configSaved')
-            : result.saved.includes('roots') ? panels('settings.server.rootsSaved') : '';
+          const { error } = result.failed[0]!;
+          const notice = serverSettingsFailureNotice(result, panels);
           recordFailure(error, "setup: agents");
-          setFailure({ at: 'agents', notice: [saved, rejected].filter(Boolean).join(' '), detail: problemText(error) });
+          setFailure({ at: 'agents', notice: notice ?? undefined, detail: problemText(error) });
           if (error instanceof ApiError && error.retry === 'reread') await settings.refetch();
           return;
         }
@@ -178,7 +175,6 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
 
 function AgentChoicesLoading({ firstChoices, recheck }: { firstChoices: readonly string[]; recheck: boolean }) {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   if (firstChoices.length < 2 && !recheck) return null;
   return <Loading className={loadingAnimation}>
     {recheck && <div className="pt-1">
@@ -199,7 +195,6 @@ function AgentChoicesLoading({ firstChoices, recheck }: { firstChoices: readonly
 
 function ConsentLoading() {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   return <Loading className={loadingAnimation}>
     <ConsentLayout
       check={<Bar className="size-4.5" />}
@@ -211,7 +206,6 @@ function ConsentLoading() {
 
 function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string; pending: boolean }) {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   const status = pending ? "checking" : row.status;
   const statusText = (value: StartAgent["status"]) => value === "missing"
     ? t("agents.missing", { command: row.command ?? row.name }) : t(`agents.${value}`);
@@ -233,7 +227,6 @@ function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string
 
 function AgentSwitchState({ on, pending }: { on: boolean; pending: boolean }) {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   // Keep both labels in the same cell with their own weights so checking, on and off reserve one width.
   return <span aria-hidden className={switchState}>
     <span data-setup-agent-switch-state={!pending && on ? "" : undefined}
@@ -247,7 +240,6 @@ function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
   row: StartAgent; on: boolean; pending: boolean; onChange: (on: boolean) => void; onRecheck: () => Promise<boolean>; rechecking: boolean;
 }) {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   const [how, setHow] = useState(false);
   // A check that answered and still found it signed out says so, so the press is seen to have looked.
   const [checked, setChecked] = useState(false);
@@ -296,7 +288,6 @@ function ConsentLayout({ check, label, details, children, ...props }: {
 
 function Consent({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   const { t } = useTranslation("setup");
-  const { t: panels } = useTranslation("panels");
   const id = useId();
   const [open, setOpen] = useState(false);
   const rows = [[t("consent.rows.sentKey"), t("consent.rows.sent")], [t("consent.rows.notSentKey"), t("consent.rows.notSent")],

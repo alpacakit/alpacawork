@@ -72,7 +72,7 @@ export const modelRuleEditSchema = z.union([
   z.strictObject({ ...editFields, prefix: modelOrderPrefixSchema }),
 ]);
 export const modelRulesGetInput = z.strictObject({
-  scope: projectIdSchema.optional(), key: z.string().min(1).optional(), version: version.optional(),
+  project: projectIdSchema.optional(), key: z.string().min(1).optional(), version: version.optional(),
   root: z.boolean().optional(), role: modelRuleRoleSchema.or(z.literal('*')).optional(),
 });
 export const modelRulesSetInput = z.strictObject({

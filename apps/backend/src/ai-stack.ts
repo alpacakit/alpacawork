@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { InvalidAgentSelection, compileAgentSetting, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
+import { InvalidAgentSelection, SelectionRequired, compileAgentSetting, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
   type AiRow, type AiStackPrefix, type ModelRulePolicy, type Selection } from '@alpacawork/contract';
 import { type AgentsSettings } from './agents-settings.js';
 
@@ -20,12 +20,11 @@ export function resolveAiRow(config: AgentsSettings, row: AiPrefixRow, options: 
       resolveAgentSelection(compiled, candidate.values ?? {});
       return true;
     } catch (error) {
-      if (!(error instanceof InvalidAgentSelection)) throw error;
+      if (!(error instanceof InvalidAgentSelection || error instanceof SelectionRequired)) throw error;
       return false;
     }
   });
-  const implicit = agentRows.find(candidate => candidate.values?.model === undefined ||
-    modelChoice?.candidates.includes(candidate.values.model))?.values?.model;
+  const implicit = agentRows.find(candidate => candidate.values?.model !== undefined)?.values?.model;
   const defaultModel = implicit !== undefined ? implicit : modelChoice?.initial;
   const model = row.values?.model !== undefined ? row.values.model : defaultModel;
   const sameModel = agentRows.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);

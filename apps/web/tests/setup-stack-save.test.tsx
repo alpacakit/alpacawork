@@ -2,11 +2,13 @@ import { ControlStore } from '@alpacawork/db';
 import { ModelRules } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { writeFixtureAgentConfig } from '../../../tests/helpers/model-rules-fixture.ts';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { i18n } from '@alpacawork/i18n';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentAvailability, AiStackPrefix } from '@alpacawork/contract';
+import { modelRulesSetInput, type AgentAvailability, type AiStackPrefix, type ModelRuleEdit } from '@alpacawork/contract';
 import { configSetInput } from '@alpacawork/contract/config-yaml';
 import { randomUUID } from 'node:crypto';
 import { fixtureAgentSetting, installAgentStub } from '../../../tests/helpers/agent-stub.ts';
@@ -19,6 +21,11 @@ import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
 import { setupSave } from '../src/features/setup/save';
 import { newAgentDraft } from '../src/features/panels/agent-settings-draft';
+import { AgentsStep } from '../src/features/setup/AgentsStep';
+import { TestWorkspace } from './fixtures';
+import { answer, refusal, setupForms } from './forms-fixture';
+
+setupForms();
 
 const roots: string[] = [];
 // The fixture points PATH at its stub agents: each test gets the PATH it started with back.
@@ -50,6 +57,15 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
   writeFixtureAgentConfig(join(root, 'config.yaml'), { limits: { parallel: 4 }, agents: { claude, codex } }, { tasks });
   return root;
 }
+
+function saveRoots(root: string, changes: ModelRuleEdit[]) {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
+  try { return store.write(db => new ModelRules(db, settings.config).set(changes)); }
+  finally { store.close(); }
+}
+
 /**
  * Leaves the setup's agents step with these switches and this first AI through the real config/set save. Answers the
  * saved tasks' stack, the input's stack, the first choice a placement offers, and the agent and values the first message
@@ -64,13 +80,7 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
   const saving = setupSave({ ...loaded, hash: loaded.hash }, drafts.value, rows, on, first);
   if (saving.config) await saveServerSettings(root, configSetInput.parse({ config: saving.config.yaml,
     agents: saving.config.agents, expectedConfigHash: saving.config.expected }));
-  if (saving.roots) {
-    const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
-    const settings = readAgentsSettings(root);
-    if (!settings.ok) throw settings.error;
-    try { store.write(db => new ModelRules(db, settings.config).set(saving.roots!.changes)); }
-    finally { store.close(); }
-  }
+  if (saving.roots) saveRoots(root, saving.roots.changes);
   const saved = await readServerSettings(root);
   const stack = saved.aiStack.flatMap(row => row === 'stop' ? [] : [row.agent]);
   const coordinator = saved.coordinatorAiStack;
@@ -112,4 +122,47 @@ test('Antigravity is the third built-in candidate after Claude and Codex', () =>
     detected: { claude: ready, codex: ready, agy: ready, grok: ready },
   }, false);
   expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'agy', 'grok']);
+});
+
+test.each([
+  { refused: 'AI order', notice: 'settings.server.configSaved', detail: 'settings.server.rootsFailed' },
+  { refused: 'config', notice: 'settings.server.rootsSaved', detail: 'settings.server.configFailed' },
+] as const)('setup shows one partial save message when the $refused write is refused', async ({ refused, notice, detail }) => {
+  const root = await workspace();
+  const settings = await readServerSettings(root);
+  const paths: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const path = new URL(String(url), window.location.href).pathname;
+    if (path === '/api/commands/config/get') return answer(await readServerSettings(root));
+    if (path === '/api/commands/config/inspect') return answer({
+      ...await readServerSettings(root), availability: { claude: ready, codex: ready },
+    });
+    if (path === '/api/telemetry/status') return answer({ state: 'blocked', blockedBy: 'test', digest: null, id: null });
+    paths.push(path);
+    const input: unknown = JSON.parse(String(init?.body));
+    if (path === '/api/commands/config/set')
+      return refused === 'config' ? refusal(409) : answer(await saveServerSettings(root, configSetInput.parse(input)));
+    if (path === '/api/commands/model/rules/set')
+      return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, modelRulesSetInput.parse(input).changes!));
+    throw new Error(`Unexpected setup request: ${path}`);
+  });
+  const onNext = vi.fn();
+  const { container } = render(<TestWorkspace><AgentsStep onNext={onNext} /></TestWorkspace>);
+  const next = await waitFor(() => {
+    const button = container.querySelector<HTMLButtonElement>('[data-setup-next]');
+    expect(button?.disabled).toBe(false);
+    return button!;
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  fireEvent.click(next);
+
+  const t = i18n.getFixedT(null, 'panels');
+  const alert = within(await screen.findByRole('alert'));
+  expect(alert.getByText(t(notice)).textContent).toBe(t(notice));
+  expect(alert.queryByText(t(detail))).toBeNull();
+  expect(paths).toEqual(['/api/commands/config/set', '/api/commands/model/rules/set']);
+  const saved = await readServerSettings(root);
+  expect(saved.hash === settings.hash).toBe(refused === 'config');
+  expect(saved.aiStack[0]).toMatchObject({ agent: refused === 'config' ? 'codex' : 'claude' });
+  expect(onNext).not.toHaveBeenCalled();
 });

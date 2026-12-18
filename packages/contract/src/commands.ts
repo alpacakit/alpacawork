@@ -872,7 +872,7 @@ const definitions = {
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'model/rules/get': command('read', 'Read model rules and effective versions', modelRulesGetInput,
-    [text('key', 'Rule key as JSON'), ...ruleKeyOptions.slice(1), text('scope', 'Project whose rules and inherited rules to read'),
+    [text('key', 'Rule key as JSON'), ...ruleKeyOptions.slice(1), text('project', 'Project whose rules and inherited rules to read'),
       number('version', 'An earlier version of the named row')], { output: modelRulesResultSchema }),
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
     [...ruleKeyOptions, ...modelWriteOptions, json('content', 'Rule content as JSON'),

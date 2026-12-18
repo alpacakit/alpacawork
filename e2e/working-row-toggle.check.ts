@@ -331,7 +331,7 @@ runningRunsTest('moving a new turn into History and ending the last Run preserve
     const ownerActor = { kind: 'placement' as const, placementId: owner.id };
     const runActor = (runId: string) => ({ kind: 'run' as const, runId, placementId: owner.id, taskId: made.id, role: 'owner' as const, responsible: true });
     const placeMember = async () => (await placements.placeMember({
-      taskId: made.id, profileKey: 'fake', placedAs: 'default',
+      taskId: made.id, placedAs: 'default',
       expectedTaskHash: (await taskStore.get(made.id)).hash,
       expectedResponsibleRevision: store.write(tx => tx.getPlacement(owner.id)!.revision),
     }, ownerActor)).placement;

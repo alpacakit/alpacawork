@@ -31,7 +31,7 @@ import { serverDraftActions } from "./server-draft-actions";
 import { WorkspaceFolderLine } from "./WorkspaceFolderLine";
 import { YamlTab } from "./YamlTab";
 import { configYaml, rootChanges, serverDraft, type ServerDraft } from "./settings-draft";
-import { useServerSettingsWrites } from "./server-settings-write";
+import { serverSettingsFailureNotice, useServerSettingsWrites } from "./server-settings-write";
 import type { SettingsTab } from "@/state/dialog-store";
 
 /** The settings tabs that show a part of the config.yaml draft: AI its stacks and agents, General its limits. */
@@ -173,13 +173,12 @@ export function ServerDraftProvider({ show, focusStack, children }: {
         const keepConfig = !!edits.config && !result.saved.includes('config');
         const keepRoots = !!edits.roots && !result.saved.includes('roots');
         applySettings(result.settings, { config: keepConfig, roots: keepRoots });
-        if (result.failed.length && result.saved.length) {
-          setPartialSave(true);
-          setSaveNotice(result.saved.includes('config') ? t('settings.server.configSaved') : t('settings.server.rootsSaved'));
-        }
+        if (result.failed.length && result.saved.length) setPartialSave(true);
       }
       const first = result.failed.find(part => part.error instanceof ApiError && part.error.retry === 'check') ?? result.failed[0];
       if (!first) return;
+      const notice = serverSettingsFailureNotice(result, t);
+      if (notice && (!result.saved.length || answer.sameDraft())) setSaveNotice(notice);
       const { error } = first;
       if (error instanceof ApiError && valid.agents.ok && first.part === 'config') {
         const refused = refusedCommands(error.issues, valid.agents.value);
@@ -189,8 +188,6 @@ export function ServerDraftProvider({ show, focusStack, children }: {
           afterPaint(() => form.setFocus('agents'));
         }
       }
-      if (result.failed.length > 1) setSaveNotice(t('settings.server.bothFailed'));
-      else if (!result.saved.length) setSaveNotice(first.part === 'config' ? t('settings.server.configFailed') : t('settings.server.rootsFailed'));
       throw error;
     },
   });

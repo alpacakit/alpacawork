@@ -398,6 +398,9 @@ export function run() { return { summary: 'Reviewed' }; }
       execution: true, allowed: [200] }, allow: proxies },
     { act: 'config.set', call: post('/api/commands/config/set', { config: stringify({ limits: settings.limits }),
       agents: settings.agentsText, expectedConfigHash: STALE }), allow: proxies },
+    { act: 'model.rules.write', call: post('/api/commands/model/rules/set', {
+      root: true, aiStack: [], expectedVersion: 100, expectedActive: 'none', reason: 'Replace the root order',
+    }), allow: proxies },
     // These two change what they stop: the first allowed stop ends the queued Run, a later one finds none.
     { act: 'run.stop', call: { ...post('/api/commands/run/stop', { run: h.stops.C }, true), allowed: [200, 404] }, allow: ['A', ...proxies],
       note: 'run stop carries the same verified proxy quote as other Task management' },
@@ -588,7 +591,7 @@ test('the services write as the actor authorize decided: who may act is decided 
   const project = (await new ControlTaskCommands(f.root, asS).create({ kind: 'project', color: '#39659b', parentId: f.project,
     userRequested: null, tasks: [{ title: 'By a Run' }] })).tasks[0];
   assert.deepEqual([project.kind, currentTaskLog(f.root, project.id)[0]!.actor], ['project', asS]);
-  const placed = await new PlacementCommands(f.root).placeNewResponsible({ placedAs: 'default', taskId: C.id, profileKey: 'fake',
+  const placed = await new PlacementCommands(f.root).placeNewResponsible({ placedAs: 'default', taskId: C.id,
     expectedTaskHash: (await f.get(C.id)).hash, replacePlacementId: C.placementId, expectedPlacementRevision: 1 }, asS);
   assert.equal(placed.previousPlacement?.id, C.placementId);
   await new TaskReportService(f.root).report({ task: C.id, state: 'stopped', title: 'Stopped', opId: randomUUID(),

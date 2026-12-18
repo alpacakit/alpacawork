@@ -949,7 +949,8 @@ export const taskCommands = {
   },
   'model/rules/get': {
     run: (root, input, context) => readControl(root, db => {
-      const { readScope } = authorize(db, requireCaller(context), { name: 'task.list' }, { task: null, quote: null });
+      const caller = requireCaller(context);
+      const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       let selectedKey: ModelRuleKey | undefined;
       if (input.key !== undefined) {
         let value: unknown;
@@ -958,11 +959,10 @@ export const taskCommands = {
         selectedKey = parseInput(modelRuleKeySchema, value);
       }
       const key = input.root || selectedKey || input.role ? modelCommandKey({ ...input, key: selectedKey }) : undefined;
-      if (key && input.scope) throw new Problem(PROBLEM_CODE.invalidInput, 'Pass --scope or a rule key');
-      const askedProject = key ? key.project : input.scope;
-      if (readScope && askedProject && askedProject !== readScope)
-        throw new Problem(PROBLEM_CODE.forbidden, 'Read model rules through your own project');
-      return modelRules(root, db).get({ version: input.version, key, project: readScope ?? input.scope });
+      if (key && input.project) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose a project or a rule key');
+      const askedProject = key ? key.project : input.project;
+      if (askedProject) authorize(db, caller, { name: 'task.read' }, { task: askedProject, quote: null });
+      return modelRules(root, db).get({ version: input.version, key, project: input.project ?? readScope ?? undefined });
     }),
   },
   'model/rules/set': {
