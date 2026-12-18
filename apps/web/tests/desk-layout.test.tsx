@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, showingTab, shownAt, switchTask, tabsAt, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { useDeskTabs } from "@/features/inbox/desk-tabs";
 import { openReaderFile } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
@@ -153,4 +153,36 @@ test("clicking a fixed tab keeps its position in front of an open item", () => {
     expect(tabsAt(layout, picked, at).map(({ id }) => id)).toEqual([kind, "deliverable:D1"]);
     expect(shownAt(layout, picked, at)?.id).toBe(kind);
   }
+});
+
+test("maximizing a slot shows only that slot and ends only when the slot empties or another slot is placed", () => {
+  const base = defaultLayout();
+  const opened = openTab(base, emptyTabs, deliverable, { from: "center.top", rightVisible: true, now: 1 });
+  const maxCenter = toggleMaximize(base, "center.top");
+  expect(visibleSlots(maxCenter, opened, true)).toEqual(["center.top"]);
+  expect(placeFor(maxCenter, opened, file, { from: "center.top", rightVisible: true })).toBe("center.top");
+  expect(placeFor(maxCenter, opened, deliverable, { from: "center.top", rightVisible: true })).toBe("center.top");
+  expect(planSplit(maxCenter, openTab(maxCenter, opened, file, { from: "center.top", rightVisible: true, now: 2 }), "file:notes.md", { column: "center", split: "bottom" })).toBeUndefined();
+  expect(settleMaximize(maxCenter, opened, "right.top").maximized).toBeNull();
+  expect(toggleMaximize(maxCenter, "center.top").maximized).toBeNull();
+
+  const split = moveTab(base, { T1: opened }, "T1", "deliverable:D1", { column: "right", split: "bottom" });
+  const maxSplit = toggleMaximize(split.layout, "right.bottom");
+  expect(visibleSlots(maxSplit, split.tasks.T1!, true)).toEqual(["right.bottom"]);
+  // Reload starts with empty open tabs; split trimming keeps maximize until the task's tab loads, then settles it.
+  const preLoad = trimSplits(maxSplit, {});
+  expect(preLoad.maximized).toBe("right.bottom");
+  const reloaded = openTab(preLoad, emptyTabs, deliverable, { rightVisible: true, now: 3 });
+  expect(settleMaximize(preLoad, reloaded, "right.bottom").maximized).toBe("right.bottom");
+  expect(settleMaximize(preLoad, emptyTabs).maximized).toBeNull();
+
+  const closed = closeTab(maxSplit, split.tasks, "T1", "deliverable:D1");
+  expect(closed.layout.maximized).toBeNull();
+  expect(visibleSlots(closed.layout, closed.tasks.T1!, true)).toEqual(["center.top", "right.top"]);
+
+  const movedAway = moveTab(maxSplit, split.tasks, "T1", "deliverable:D1", { at: "center.top" });
+  expect(movedAway.layout.maximized).toBeNull();
+
+  const merged = moveTab(maxSplit, split.tasks, "T1", "deliverable:D1", { column: "right", merge: true });
+  expect(merged.layout.maximized).toBeNull();
 });

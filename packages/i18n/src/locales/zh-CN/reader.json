@@ -12,6 +12,7 @@
     "compareFailed": "无法加载与第 {{n}} 版的比较",
     "production": "创建信息",
     "open": "打开",
+    "shownInTab": "已在标签页打开",
     "latest": "最新：第 {{n}} 版",
     "added": "第 {{n}} 版新增",
     "removed": "第 {{n}} 版移除",
