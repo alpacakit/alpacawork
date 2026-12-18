@@ -1996,9 +1996,10 @@ function pictureOf(item: HTMLElement): HTMLElement {
   for (const each of copy.querySelectorAll(":scope > [data-motion-foot-room]")) each.remove();
   return copy;
 }
-/** A list as one frame showed it: where its items stood and at what width, the scroll position it was seen at, how far
- * each was drawn off its place, the moves under way, how much of each item's foot was hidden and the reveals running. */
-type Painted = { frame: number; was: Map<string, Spot> | null; width: number; scroll: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
+/** A list as one frame showed it: where its items stood and at what width, how far layout has clamped its scroll position
+ * since (by the changes made after that frame), how far each was drawn off its place, the moves under way, how much of
+ * each item's foot was hidden and the reveals running. */
+type Painted = { frame: number; was: Map<string, Spot> | null; width: number; clamped: number; offsets: Map<string, number>; underWay: Map<string, UnderWay>;
   hidden: Map<string, number>; revealing: Map<string, Reveal & { started: Animation["startTime"] }> };
 /** An item still showing its new part: the key of the item under it, and the clip's frames, as it runs. */
 type Reveal = { item: HTMLElement; box: HTMLElement; /** How far a ground shrunk (its foot, `footUnder`), or 0. */ shrunk: number; under: string; frames: Keyframe[]; timing: KeyframeAnimationOptions; animation: Animation };
@@ -2449,8 +2450,8 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     const holding = held.current(root);
     const still = holding?.row.closest<HTMLElement>("[data-motion-key]") ?? null;
     const prevKnown = knownKeys.current;
-    // The scroll position the painted frame showed, before measuring brings the last seen one up to date.
-    const paintedScroll = seenScroll.current;
+    // The scroll position just before this change, before measuring brings the last seen one up to date.
+    const before = seenScroll.current;
     let { allItems, items, offsets: drawnNow, underWay: goingNow, now, kept, base } = measure(root, true, false, still);
     const nextKnown = new Map<string, HTMLElement>();
     for (const item of allItems) for (const k of keysOf(item)) nextKnown.set(k, item);
@@ -2462,14 +2463,16 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     // callbacks shares it with tasks after that frame is painted too, so a later change there may plan from that frame's start.
     const frame = Number(document.timeline?.currentTime ?? performance.now());
     const snap = hadDirtyHeight
-      ? { frame, was: spots.current, width: width.current, scroll: paintedScroll, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
+      ? { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn }
       : painted.current?.frame === frame
         ? painted.current
-        : (painted.current = { frame, was: spots.current, width: width.current, scroll: paintedScroll, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
+        : (painted.current = { frame, was: spots.current, width: width.current, clamped: 0, offsets: drawnNow, underWay: goingNow, hidden: hiding, revealing: revealsOn });
     // Do not retain stale pre-height-change coordinates in painted.current for a subsequent change in the same frame.
     if (hadDirtyHeight) painted.current = null;
     const { offsets, underWay, hidden, revealing } = snap;
     const painting = snap.was;
+    // What earlier changes since the painted frame clamped off; this change adds its own as it is seen (`seenFrom`).
+    const clampedBefore = snap.clamped;
     const sameWidth = snap.width === room;
     commitSpots(kept);
     width.current = room;
@@ -2484,13 +2487,15 @@ export function useListMotion(box: RefObject<HTMLElement | null>, deps: Dependen
     let screen = base;
     const seenFrom = (now: Map<string, Spot>) => {
       if (stillKey === undefined) {
-        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position last seen
-        // before the change. The scroller does not anchor, so clamping at its end is the only scrolling layout does, and
-        // it leaves the scroller at that end. A script's scroll in the same commit that lands on the new end counts as
-        // clamped too; the browser would have clamped it to the same place.
+        // Nothing holds a row: move the painted places by only what layout clamped off the scroll position since the
+        // painted frame, each change's share taken from the position last seen just before it, so a scroll between two
+        // changes in one frame shows at once. The scroller does not anchor, so clamping at its end is the only scrolling
+        // layout does, and it leaves the scroller at that end. A script's scroll in the same commit that lands on the new
+        // end counts as clamped too; the browser would have clamped it to the same place.
         if (holding) return painting;
         const at = scrollPosition(root);
-        const clamped = at >= scrollLimit(root) - 1 ? Math.max(0, snap.scroll - at) : 0;
+        const clamped = clampedBefore + (at >= scrollLimit(root) - 1 ? Math.max(0, before - at) : 0);
+        snap.clamped = clamped;
         return clamped ? new Map([...painting].map(([key, spot]) => [key, { ...spot, top: spot.top - clamped }])) : painting;
       }
       screen = base - (held.current(root)?.shift ?? 0);

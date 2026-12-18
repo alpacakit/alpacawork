@@ -734,4 +734,25 @@ test("a row leaving at the foot of a scrolled list moves the rows above from whe
   nearEnd.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} />);
   expect(moves).toEqual([]);
   nearEnd.unmount();
+  // The same, after an earlier change in the same frame: the scroll between the two changes is shown at once too.
+  scrollTop = 90;
+  at(10000);
+  const twice = render(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} />);
+  at(11000);
+  twice.rerender(<Scrolled rows={["a", "b", "c", "d", "e", "f"]} tick={1} />);
+  scrollTop = 59;
+  twice.rerender(<Scrolled rows={["a", "b", "c", "d", "e"]} tick={1} />);
+  expect(moves).toEqual([]);
+  twice.unmount();
+  // A change later in the frame of a clamp draws the rows from where that frame showed them too.
+  scrollTop = 30;
+  at(12000);
+  const clampedThen = render(<Scrolled rows={["a", "b", "c", "d"]} />);
+  at(13000);
+  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"]]);
+  clampedThen.rerender(<Scrolled rows={["a", "c", "d"]} tick={1} />);
+  expect(moves.map(({ key, from }) => [key, from])).toEqual([["a", "translateY(-30px)"], ["a", "translateY(-30px)"]]);
+  for (const picture of pictures(document.body)) picture.remove();
+  clampedThen.unmount();
 });
