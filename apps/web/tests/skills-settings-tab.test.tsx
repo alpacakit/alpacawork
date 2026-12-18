@@ -158,6 +158,12 @@ test("Update all sends only behind installed repository skills, tracks progress,
   expect(failedBulk.querySelector("[data-skills-bulk-failed-list]")?.textContent).toContain(
     i18n.t("setup:skills.items.agent-desktop.title"),
   );
+  // Clicking a failed skill chip jumps directly to that skill's row and focuses its retry control.
+  const scrollIntoViewSpy = vi.fn();
+  desktopRow.scrollIntoView = scrollIntoViewSpy;
+  fireEvent.click(within(failedBulk).getByRole("button", { name: i18n.t("setup:skills.items.agent-desktop.title") }));
+  expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(within(desktopRow).getByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
   expect(desktopRow.textContent).toContain(
     i18n.t("panels:settings.skills.updateFailedIncomplete", { reason: i18n.t("panels:settings.skills.updateReason.npm") }),
   );
