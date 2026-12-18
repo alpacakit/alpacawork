@@ -78,7 +78,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // folding and opening a wide coordinator leaves them where they are.
   // Its round action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).
   const round = "relative size-8 flex-none rounded-full p-0 active:scale-90 pointer-coarse:size-10 pointer-coarse:before:absolute pointer-coarse:before:-inset-0.5 pointer-coarse:before:content-['']";
-  return <div data-coordinator-capsule className={cn(COORDINATOR_CAPSULE_FRAME, "keys:has-[[data-coordinator-write]:focus-visible]:border-muted")}>
+  return <div data-coordinator-capsule className={COORDINATOR_CAPSULE_FRAME}>
     <div data-reading-column className={cn(COLUMN.body, 'flex items-center gap-1')}>
     {/* What it says is its name (the draft, where to write); a press brings the input up. */}
     <button type="button" data-coordinator-write title={t('coordinatorCard.open')} disabled={!writing && !loading}

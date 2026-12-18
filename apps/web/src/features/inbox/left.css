@@ -623,30 +623,30 @@ html[data-inbox-page="columns"] {
     background: transparent;
     color: var(--inbox-ink-2);
   }
-  & [data-coordinator-fold-area] button[data-coordinator-pill] {
+  & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]) {
     /* Its mark stands on the rows' mark line. */
     padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
   }
   @media (hover: hover) {
-    & [data-coordinator-fold-area] button[data-coordinator-pill]:hover {
+    & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]):hover {
       background: var(--inbox-hover);
     }
   }
   /* Split pill during the send-grace window: the container carries no hover fill; each action stands apart. */
-  & [data-coordinator-fold-area] [data-coordinator-pill]:not(button) {
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] {
     padding-inline: 0;
     gap: var(--inbox-sp-1);
   }
-  & [data-coordinator-fold-area] [data-coordinator-pill]:not(button) [data-coordinator-expand] {
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-expand] {
     padding-inline: var(--inbox-list-lead) var(--inbox-sp-2);
     color: var(--inbox-ink-2);
   }
-  & [data-coordinator-fold-area] [data-coordinator-pill]:not(button) [data-coordinator-cancel-unsent] {
+  & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-cancel-unsent] {
     padding-inline: var(--inbox-sp-2);
     color: var(--inbox-ink-2);
   }
   @media (hover: hover) {
-    & [data-coordinator-fold-area] [data-coordinator-pill]:not(button) :is([data-coordinator-expand], [data-coordinator-cancel-unsent]):hover {
+    & [data-coordinator-fold-area] [data-coordinator-pill-split] :is([data-coordinator-expand], [data-coordinator-cancel-unsent]):hover {
       background: var(--inbox-hover);
       color: var(--inbox-ink);
     }
