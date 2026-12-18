@@ -147,8 +147,8 @@ export function LimitsMenu() {
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
       {stopped && <>
-        <span className="hidden text-sm whitespace-nowrap text-error @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
-        <span className="text-sm whitespace-nowrap text-error @min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
+        <span data-limits-stopped-text className="hidden text-sm whitespace-nowrap text-error @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
+        <span data-limits-stopped-text className="text-sm whitespace-nowrap text-error @min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
       </>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top

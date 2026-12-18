@@ -25,7 +25,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, show
   const searchShown = useViewStore(isSearchShown);
   const open = scope === "tasks" && face === "automations" ? searchOpen : searchShown;
   const offline = useOfflineShown();
-  if (open) return <SearchLine scope={scope} />;
+  if (open) return <SearchLine scope={scope} ready={ready} />;
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
       {lead}
@@ -38,7 +38,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, show
   );
 });
 
-function SearchLine({ scope }: { scope: SearchScope }) {
+function SearchLine({ scope, ready }: { scope: SearchScope; ready: boolean }) {
   const { t } = useTranslation("ui");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -49,19 +49,19 @@ function SearchLine({ scope }: { scope: SearchScope }) {
       data-inbox-search
       data-inbox-controls
       className="flex flex-none items-center gap-(--inbox-sp-1)"
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        const view = useViewStore.getState();
+        const empty = scope === "tasks" && faceOf(view) === "automations"
+          ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
+          : !view.query;
+        if (empty) dismissSearch(scope);
+      }}
     >
       <div
         ref={ref}
         role="search"
         className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-1)"
-        onBlur={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-          const view = useViewStore.getState();
-          const empty = scope === "tasks" && faceOf(view) === "automations"
-            ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
-            : !view.query;
-          if (empty) dismissSearch(scope);
-        }}
       >
         <SearchField scope={scope} className="min-w-0 flex-1" />
         <button
@@ -76,6 +76,7 @@ function SearchLine({ scope }: { scope: SearchScope }) {
         </button>
       </div>
       <HistoryButtons />
+      {ready && <LimitsMenu />}
     </header>
   );
 }

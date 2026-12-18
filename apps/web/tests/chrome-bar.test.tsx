@@ -191,6 +191,25 @@ test('Escape cancels a delayed search', async () => {
   expect(document.querySelector('[data-inbox-search]')).toBeNull();
 });
 
+test('moving focus from empty search to history back keeps the search header mounted so Back can click', () => {
+  const nav = { canGoBack: true, canGoForward: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
+  const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  try {
+    mountSearch();
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    const search = visibleSearch();
+    const back = document.querySelector<HTMLButtonElement>('[data-inbox-search] [data-history-back]')!;
+    expect(back).toBeTruthy();
+    fireEvent.blur(search, { relatedTarget: back });
+    expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
+    fireEvent.click(back);
+    expect(backSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    delete (window as unknown as { navigation?: unknown }).navigation;
+  }
+});
+
 test('search shortcut retains an existing query and results', async () => {
   mountSearch('Invoice');
   const search = visibleSearch();

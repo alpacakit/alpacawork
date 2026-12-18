@@ -246,7 +246,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-project-pad: var(--inbox-sp-2);
   gap: var(--inbox-sp-1);
 }
-[data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
+[data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
   height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-sp-2);
   border-radius: var(--inbox-r-sm);
@@ -522,9 +522,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* Below 360px (e.g. 1024px viewport or dragged narrow column), wrap into two tidy rows so the project name stays readable and trailing controls never crowd or clip. */
-@container inbox-left-stage (inline-size < 360px) {
-  [data-inbox-left] [data-inbox-left-head] {
+/* Below 460px (e.g. 384px column, 1024px viewport, or dragged narrow column), wrap into two tidy rows so the project name or search field keeps full width and trailing controls never crowd or clip. */
+@container inbox-left-stage (inline-size < 460px) {
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
     --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
     flex-wrap: wrap;
     height: auto;
@@ -533,7 +533,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
     gap: var(--inbox-sp-0);
     justify-content: flex-end;
   }
-  [data-inbox-left] [data-inbox-left-head] > h1 {
+  [data-inbox-left] :is([data-inbox-left-head] > h1, [data-inbox-search] > [role="search"]) {
     flex: 1 0 100%;
   }
   [data-inbox-left] [data-inbox-left-head] [data-project-trigger] {
@@ -541,10 +541,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
-  [data-inbox-left] [data-inbox-left-head] [data-history-buttons] {
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) [data-history-buttons] {
     --history-target: 24px;
   }
-  [data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
+  [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
     padding-inline: var(--inbox-sp-1);
     gap: var(--inbox-sp-1);
   }
@@ -552,18 +552,24 @@ html[data-page-inbox-chat-held] [data-inbox] {
     gap: var(--inbox-sp-0);
   }
 }
-/* Below 276px (down to the 240px minimum column width), reclaim horizontal padding and tighten icons so the second row fits on one line without wrapping or clipping. */
+/* Below 276px (down to the 240px minimum column width), reclaim horizontal padding and tighten controls so the second row fits on one line even when all agents are stopped. */
 @container inbox-left-stage (inline-size < 276px) {
-  [data-inbox-left] [data-inbox-left-head] {
-    --inbox-ctrl-h: 26px;
-    padding-inline: var(--inbox-sp-2);
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
+    --inbox-ctrl-h: 24px;
+    padding-inline: var(--inbox-sp-1);
   }
-  [data-inbox-left] [data-inbox-left-head] [data-history-buttons] {
-    --history-target: 22px;
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) [data-history-buttons] {
+    --history-target: 20px;
   }
-  [data-inbox] [data-inbox-left-head] [data-limits-trigger][data-slot="button"] {
+  [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger][data-slot="button"] {
     padding-inline: var(--inbox-sp-0);
     gap: var(--inbox-sp-0);
+  }
+  [data-inbox] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-stopped-text] {
+    font-size: var(--inbox-fs-meta);
+    max-width: 52px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -586,7 +592,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   min-width: 0;
   padding-inline: var(--inbox-sp-2);
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-limits-trigger] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger] {
   min-width: 0;
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
