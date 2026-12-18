@@ -1,127 +1,191 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
-import { test, expect, openReference, revealReaderHeader } from "./fixtures.ts";
-import { patchTask, taskFolder } from "./fixture/task-state.ts";
+import type { Page } from "@playwright/test";
+import { commandPost } from "./command-post.ts";
+import { questionRow } from "./fixture/list-rows.ts";
+import { expect, open, test } from "./fixtures.ts";
 
-/**
- * The reader's one Back: every step inside the open reader (another task, a folder, the files) keeps the place it left
- * and where the reader was in it, and Back (as the browser's Back) lands there as it was: the same row open, at the
- * same scroll. Context links open in the other desktop slot and in the viewer over the phone sheet.
- */
-test.use({ isolated: true });
+test.use({ isolated: true, runtimePrepare: async ({}, use) => {
+  await use(root => questionRow(root, "T112"));
+} });
 
-const reading = "This fictional field guide describes twelve imaginary plants. Each sample has a leaf drawing, a flower drawing, and a short invented description.\n\n";
-function prepare(root: string) {
-  const folder = taskFolder(root, "T113");
-  mkdirSync(join(folder, "docs"), { recursive: true });
-  writeFileSync(join(folder, "docs", "steps.md"), `# Steps\n\n${"Steps explained.\n\n".repeat(80)}End of steps.\n`);
-  writeFileSync(join(folder, "notes.md"), "# Note\n");
-  // A long note around a link into the Task's folder and a reference to another Task.
-  patchTask(root, "T113", { values: { notes: `${reading.repeat(10)}[Pinned version steps](docs/steps.md)\n\n関連タスク: T114\n\n${reading.repeat(10)}`.trim() } });
-}
+const back = (page: Page) => page.locator("[data-history-back]");
+const forward = (page: Page) => page.locator("[data-history-forward]");
+const opening = (page: Page) => page.locator('[data-deliverable-stage]:visible');
+const length = (page: Page) => page.evaluate(() => history.length);
 
-const reader = (page: Page) => page.locator("aside[data-reader-mode]:visible");
-const contextBody = (page: Page, phone: boolean) => page.locator(phone ? "[data-reader-content]:visible" : '[data-widget-page="context"][data-reader-content]:visible');
-const scroll = (area: Locator) => area.evaluate(element => Math.round(element.scrollTop));
-const param = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);
-const inView = (target: Locator) => target.evaluate(element => {
-  const box = element.getBoundingClientRect(), area = element.closest("[data-reader-content]")!.getBoundingClientRect();
-  return box.top >= area.top && box.bottom <= area.bottom;
-});
-/** Back as a person presses it: on a phone the head may have folded away while reading down, so they read up a little first. */
-async function pressBack(page: Page, phone: boolean, item = false) {
-  if (phone) {
-    await revealReaderHeader(reader(page));
-  }
-  await (item ? page.locator("[data-desk-slot] [data-reader-back]:visible") : reader(page).locator("[data-reader-back]")).click();
-  // Back's replacement can put a parent reference under the stationary pointer. Leave that hover before the next
-  // press: its card covers Context, and a locator click jumps onto the card and keeps it open instead of leaving it.
-  if (!phone) {
-    await page.mouse.move(0, 0);
-    await expect(page.locator("[data-badge-card]")).toHaveCount(0);
-  }
-}
-/** Read down to `target` in the middle, and say where the reader stands. */
-async function readTo(page: Page, target: Locator, area: Locator) {
-  await target.evaluate(element => element.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(300);
-  return scroll(area);
-}
-
-for (const [name, viewport, phone] of [["computer", { width: 1440, height: 900 }, false], ["phone", { width: 390, height: 844 }, true]] as const) {
-  test.describe(`on a ${name}`, () => {
-    test.use({ viewport, isMobile: phone, hasTouch: phone });
-
-    test("a file opened from Context and another task followed from it: Back lands on Context, at the same scroll; Forward and Back step the same way", async ({ page, runtime }) => {
-      prepare(runtime.root);
-      const taskId = page.locator("[data-reader-task-id]:visible");
-      await page.goto(`${runtime.origin}/?task=T113&agent=1&tab=about`);
-      await expect(taskId).toHaveText("T113");
-      await expect.poll(() => param(page, "tab")).toBe("about");
-      const context = contextBody(page, phone);
-      const link = context.getByRole("link", { name: "Pinned version steps" }).first();
-      // Context is short here, so its place may be the top: what matters is that Back finds the same place.
-      const before = await readTo(page, link, context);
-
-      await link.click();
-      await expect.poll(() => param(page, "view")).toBe("T113/docs/steps.md");
-      // Read down the file, then return to the same place in Context.
-      const viewer = page.locator("[data-inbox-file-scroll]");
-      await expect(viewer.getByText("End of steps.", { exact: true })).toBeAttached();
-      await viewer.evaluate(element => element.scrollTo(0, 900));
-      await page.goBack();
-      await expect.poll(() => param(page, "view")).toBeNull();
-      await expect(viewer).toHaveCount(0);
-      await expect.poll(() => param(page, "tab")).toBe("about");
-      await expect.poll(() => scroll(context)).toBe(before);
-      expect(await inView(link)).toBe(true);
-      // On desktop, Context offers header Back to History; on a phone sheet, the tab row returns to History while header Back is reserved for cross-task steps.
-      if (phone) {
-        await expect(page.locator("[data-reader-back]:visible")).toHaveCount(0);
-        await expect(page.locator('[data-inbox-tab="context"][data-active]:visible')).toHaveCount(1);
-      } else {
-        await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
-      }
-
-      const reference = context.locator('[data-task-reference="T114"]').first();
-      const atReference = await readTo(page, reference, context);
-      await openReference(reference);
-      await expect(taskId).toHaveText("T114");
-      await pressBack(page, phone);
-      await expect(taskId).toHaveText("T113");
-      await expect.poll(() => scroll(context)).toBe(atReference);
-      // The browser's Forward and Back are the same steps.
-      await page.goForward();
-      await expect(taskId).toHaveText("T114");
-      await page.goBack();
-      await expect(taskId).toHaveText("T113");
-      await expect.poll(() => scroll(context)).toBe(atReference);
-      expect(await inView(reference)).toBe(true);
-    });
-
-    if (!phone) test("a file opened straight from its URL: Back goes to the reports over its step, and × closes the reader", async ({ page, runtime }) => {
-      prepare(runtime.root);
-      // A link written when files opened in the Files tab: the file opens in the viewer over its folder.
-      await page.goto(`${runtime.origin}/?task=T113&tab=files&path=docs%2Fsteps.md&agent=1`);
-      await expect(page.locator("[data-viewer]").getByText("End of steps.", { exact: true })).toBeAttached();
-      expect([param(page, "path"), param(page, "view")]).toEqual(["docs/", "T113/docs/steps.md"]);
-      await expect(page.locator("[data-reader-back]:visible")).toHaveCount(1);
-      const length = await page.evaluate(() => history.length);
-      await pressBack(page, false, true);
-      await expect.poll(() => param(page, "tab")).toBeNull();
-      expect(param(page, "view")).toBeNull();
-      expect(await page.evaluate(() => history.length)).toBe(length);
-      await expect(reader(page).locator("[data-reader-back]")).toHaveCount(0);
-      // Follow a Context link, switch to History, then close the whole reader.
-      await page.locator("[data-inbox-right]").hover();
-      await page.locator("[data-inbox-widget=context]").click();
-      await contextBody(page, false).getByRole("link", { name: "Pinned version steps" }).first().click();
-      await expect.poll(() => param(page, "view")).toBe("T113/docs/steps.md");
-      await page.locator("[data-inbox-tab=history]").click();
-      await reader(page).locator("header").getByRole("button", { name: "Close details" }).click();
-      await expect(reader(page)).toHaveCount(0);
-      expect(param(page, "task")).toBeNull();
-    });
+function screen(page: Page) {
+  return page.evaluate(() => {
+    const drawn = (query: string) => [...document.querySelectorAll<HTMLElement>(query)]
+      .filter(node => node.getClientRects().length && !node.closest("[inert]"));
+    return {
+      url: location.search,
+      task: drawn("[data-reader-head-row] [data-reader-task-id]").map(node => node.textContent),
+      list: drawn("[data-inbox-task-list]").map(node => node.dataset.inboxTaskList),
+      desk: drawn("[data-desk-slot] [data-desk-tab] [aria-selected=true]").map(node =>
+        [node.closest<HTMLElement>("[data-desk-slot]")!.dataset.deskSlot, node.closest<HTMLElement>("[data-desk-tab]")!.dataset.deskTab]),
+      phone: drawn("[data-phone-tab][aria-current=page], [data-phone-panel]").map(node => node.dataset.inboxTab ?? node.dataset.phonePanel),
+    };
   });
 }
+
+async function sameStep(page: Page, before: Awaited<ReturnType<typeof screen>>) {
+  const after = await screen(page);
+  await page.goBack();
+  await expect.poll(() => screen(page)).toEqual(before);
+  await page.goForward();
+  await expect.poll(() => screen(page)).toEqual(after);
+  await back(page).click();
+  await expect.poll(() => screen(page)).toEqual(before);
+  await forward(page).click();
+  await expect.poll(() => screen(page)).toEqual(after);
+}
+
+for (const phone of [false, true]) test.describe(phone ? "phone history" : "desktop history", () => {
+  test.use({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    isMobile: phone, hasTouch: phone, reducedMotion: "reduce" });
+
+  test("the fixed controls traverse the same list, task and deliverable entries as the browser", async ({ page, runtime }) => {
+    const response = await commandPost(page.request, runtime.origin + "/api/commands/deliverable/add", {
+      data: { task: "T112", new: "Synthetic preview", change: "First draft" },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const { id } = await response.json();
+    const direct = await page.context().newPage();
+    await direct.goto(runtime.origin + "/?agent=1&task=T112");
+    await expect(direct.locator("[data-reader-head-row] [data-reader-task-id]")).toHaveText("T112");
+    await expect(back(direct)).toBeDisabled();
+    await expect(forward(direct)).toBeDisabled();
+    if (!phone) {
+      const revision = await commandPost(direct.request, runtime.origin + "/api/commands/deliverable/add", {
+        data: { id, change: "Revised draft" },
+      });
+      expect(revision.ok(), await revision.text()).toBe(true);
+      await direct.goto(`${runtime.origin}/?agent=1&task=T112&view=deliverable:${id}@1`);
+      const bar = opening(direct).locator("[data-deliverable-modebar]");
+      const restart = bar.getByRole("button", { name: "Restart from here" });
+      const latest = bar.getByRole("button", { name: "Latest: Version 2" });
+      await expect(restart).toHaveCSS("border-top-style", "solid");
+      await expect(restart).toHaveCSS("height", "28px");
+      await expect(latest).toHaveCSS("height", "28px");
+      await expect(latest).toHaveCSS("text-decoration-line", "underline");
+      await latest.click();
+      await expect(restart).toHaveCount(0);
+
+      await direct.setViewportSize({ width: 390, height: 844 });
+      await direct.goto(`${runtime.origin}/?agent=1&task=T112&view=deliverable:${id}@1`);
+      await expect(restart).toBeVisible();
+      await expect.poll(() => restart.evaluate(button => {
+        const toolbar = button.closest("[data-deliverable-modebar]")!;
+        const { left, right } = toolbar.getBoundingClientRect();
+        const style = getComputedStyle(toolbar);
+        const box = button.getBoundingClientRect();
+        return {
+          startGap: box.left - left - parseFloat(style.paddingLeft) - parseFloat(style.borderLeftWidth),
+          endGap: right - box.right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth),
+        };
+      })).toEqual({ startGap: 0, endGap: 0 });
+    }
+    await direct.close();
+
+    await open(page, runtime, "?agent=1");
+    await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
+    await expect(back(page)).toBeDisabled();
+    const position = await back(page).boundingBox();
+    const inbox = await screen(page);
+    await page.locator("[data-inbox-open-other]").click();
+    await expect(page.locator('[data-inbox-task-list="other"]')).toBeVisible();
+    await sameStep(page, inbox);
+    await back(page).click();
+    await expect.poll(() => screen(page)).toEqual(inbox);
+
+    await page.locator('[data-read="T112"]:visible').first().click();
+    await expect(page.locator("[data-reader-head-row] [data-reader-task-id]")).toHaveText("T112");
+    await sameStep(page, inbox);
+    const task = await screen(page);
+    if (phone) {
+      await page.locator("[data-phone-switch]").click();
+      await expect(page.locator("[data-phone-switch]")).toHaveAttribute("aria-current", "page");
+      await sameStep(page, task);
+      await page.locator('[data-inbox-widget="artifacts"] [data-widget-fold-head]').click();
+    }
+
+    const overview = await screen(page);
+    await page.locator(`[data-deliverable-row="${id}"]:visible`).click();
+    await expect(opening(page)).toBeVisible();
+    await sameStep(page, overview);
+    const item = await screen(page);
+    await page.reload();
+    await expect(opening(page)).toBeVisible();
+    await expect.poll(() => screen(page)).toEqual(item);
+    await sameStep(page, overview);
+    expect(await back(page).boundingBox()).toEqual(position);
+
+    if (phone) {
+      await page.locator("[data-phone-panel-close]").click();
+      await expect(opening(page)).toHaveCount(0);
+      await expect.poll(() => screen(page)).toEqual(overview);
+      await forward(page).click();
+      await expect(opening(page)).toBeVisible();
+      for (const previous of [overview, task, inbox]) {
+        await back(page).click();
+        await expect.poll(() => screen(page)).toEqual(previous);
+      }
+    } else {
+      const deliverable = page.locator('[data-desk-tab^="deliverable:"]');
+      const historyTab = page.locator('[data-desk-slot="center.top"] [data-desk-tab="history"] [role=tab]');
+      await historyTab.click();
+      await expect(historyTab).toHaveAttribute("aria-selected", "true");
+      await sameStep(page, item);
+      await back(page).click();
+      await expect.poll(() => screen(page)).toEqual(item);
+      await deliverable.getByRole("tab").click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Move to right" }).click();
+      await expect(page.locator('[data-desk-slot="right.top"]').getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
+      await deliverable.getByRole("tab").click({ button: "right" });
+      const beforeSplit = await length(page);
+      await page.getByRole("menuitem", { name: "Split below" }).click();
+      await expect(page.locator('[data-desk-slot="right.bottom"]')).toBeVisible();
+      expect(await length(page)).toBe(beforeSplit);
+      expect(await back(page).boundingBox()).toEqual(position);
+
+      const rail = page.locator("[data-inbox-rail-body]");
+      const pin = rail.locator("[data-inbox-rail-pin]");
+      const historyReceivesPresses = () => page.locator("[data-history-buttons]").evaluate(group =>
+        [...group.querySelectorAll("button")].every(button => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }),
+      );
+      await page.mouse.move(2, 40);
+      await expect.poll(async () => (await rail.boundingBox())?.x).toBe(0);
+      await expect.poll(historyReceivesPresses).toBe(true);
+      expect(await back(page).boundingBox()).toEqual(position);
+      await pin.click();
+      await expect(pin).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(historyReceivesPresses).toBe(true);
+      expect(await back(page).boundingBox()).toEqual(position);
+      await pin.click();
+      await expect(pin).toHaveAttribute("aria-pressed", "false");
+
+      const splitItem = await screen(page);
+      const close = page.locator('[data-desk-tab^="deliverable:"] [data-inbox-tab-close]');
+      await close.click();
+      await expect(opening(page)).toHaveCount(0);
+      expect(await length(page)).toBe(beforeSplit);
+      const closed = await screen(page);
+      await page.goBack();
+      const previousTab = await screen(page);
+      await page.goForward();
+      await expect.poll(() => screen(page)).toEqual(closed);
+      await back(page).click();
+      await expect.poll(() => screen(page)).toEqual(previousTab);
+      await forward(page).click();
+      await expect.poll(() => screen(page)).toEqual(closed);
+      expect(closed.url).not.toBe(splitItem.url);
+
+      for (const previous of [overview, inbox]) {
+        await back(page).click();
+        await expect.poll(() => screen(page)).toEqual(previous);
+      }
+    }
+  });
+});

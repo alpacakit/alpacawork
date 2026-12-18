@@ -19,7 +19,7 @@ import { TaskIcon } from '@/components/ui/state-label';
 import { isComposingKey, observeComposition } from '@/components/ui/composing';
 import { taskIndex, useProjects } from '@/data/queries';
 import { useWorkspaceStore } from '@/data/workspace-store';
-import { shownInReader, useViewStore } from '@/state/view-store';
+import { currentReader, useCurrentReader } from '@/state/view-store';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { useSurfaceDocument } from '@/lib/surface';
@@ -286,7 +286,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   const projects = useProjects();
   const [menu, setMenu] = useState<Menu | null>(null), menuRef = useRef<Menu | null>(null);
   // The task suggestions follow the detail panel only while their menu is being read.
-  const viewing = useViewStore(state => menu?.kind === 'task' ? shownInReader(state) : null);
+  const viewing = useCurrentReader(reader => menu?.kind === 'task' ? reader.task : null);
   // Read once the person turns to the coordinator, as its skills are, not with the page.
   const snippets = useSnippets(useConversation(state => state.engaged)), saved = snippets.data?.snippets;
   const open = useConversation(state => state.open);
@@ -310,7 +310,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         label: <><ProjectTile name={project.title} color={project.color} size={16} /><span dir="auto" className="max-w-[9em] truncate">{project.title}</span></> }));
   };
   const taskItems = (query: string): Item[] => {
-    const foldedQuery = fold(query), selected = shownInReader(useViewStore.getState());
+    const foldedQuery = fold(query), selected = currentReader().task;
     return [...projectItems(query), ...[...readIndex().byId.values()].filter(task => task.kind !== 'project' && fold(`${task.id} ${task.title}`).includes(foldedQuery)).sort((a, b) => Number(b.id === selected) - Number(a.id === selected) || Number(!!userTurn(b.ball)) - Number(!!userTurn(a.ball)) || Number(b.id.slice(1)) - Number(a.id.slice(1))).slice(0, 12).map(task => {
       return { id: task.id, apply: insert('taskLabel', { id: task.id, title: task.title }), label: <><TaskIcon task={task} className="size-4" /><span className="flex-none text-muted">{task.id}</span><span className="min-w-0 flex-1 truncate">{task.title}</span></> };
     })];

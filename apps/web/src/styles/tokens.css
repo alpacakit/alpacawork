@@ -56,7 +56,6 @@
      the work is read in (the list's notes, the bar, the reader); what is opened for a moment (a task's card, a toast, an
      edit, a dialog or sheet, a menu, an image) comes over it, so nothing opened is drawn under it while it takes the
      presses. Esc closes in the same order (ESCAPE_LAYER, lib/escape-layer.ts). */
-  --layer-bar: 16;
   --layer-reader: 20;
   /* The reader's column at its widest, for every pane: about 50 characters of Japanese a line at the reading size. */
   --reading-column: 48rem;
@@ -68,6 +67,7 @@
   /* The coordinator's input, one over its conversation, so the conversation's shadow passes under it. */
   --layer-coordinator-input: 26;
   --layer-project-rail: 27;
+  --layer-bar: 28;
   --layer-card: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */
@@ -211,6 +211,12 @@
      theme, so nothing behind shows through it and its ink keeps 4.5:1. A toast's own pressed step is from its paper. */
   --press: color-mix(in oklab, var(--ink) 22%, var(--raised));
   --press-line: var(--muted);
+  /* Task stats bar fills: aligned with the inbox accent in four clear steps from dearest (output) to cache read. */
+  --stats-share: color-mix(in oklab, var(--inbox-accent, var(--option-param)) 72%, var(--inbox-sheet, var(--lit)));
+  --stats-part-output: var(--inbox-accent, var(--option-param));
+  --stats-part-input: color-mix(in oklab, var(--inbox-accent, var(--option-param)) 74%, var(--inbox-sheet, var(--lit)));
+  --stats-part-cache-write: color-mix(in oklab, var(--inbox-accent, var(--option-param)) 50%, var(--inbox-sheet, var(--lit)));
+  --stats-part-cache-read: color-mix(in oklab, var(--inbox-accent, var(--option-param)) 30%, var(--inbox-sheet, var(--lit)));
   --rest-time: var(--lit-line);
 }
 
@@ -283,6 +289,12 @@
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181;
   --series-other: oklch(52% 0.01 260);
   --effort-1: #184f95; --effort-2: #256abf; --effort-3: #3987e5; --effort-4: #86b6ef; --effort-5: #b7d3f6; --effort-6: #e6f0fc;
+  /* Dark theme keeps even the lightest cache-read step distinctly above --well. */
+  --stats-share: color-mix(in oklab, var(--inbox-accent, var(--option-param)) 82%, var(--inbox-sheet, var(--lit)));
+  --stats-part-output: oklch(82% 0.13 262);
+  --stats-part-input: oklch(70% 0.12 262);
+  --stats-part-cache-write: oklch(58% 0.10 262);
+  --stats-part-cache-read: oklch(46% 0.075 262);
   --effort-none: oklch(40% 0.008 260);
   --trend: oklch(76% 0.11 295);
   --wasted-trend: oklch(74% 0.11 25);

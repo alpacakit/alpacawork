@@ -16,17 +16,24 @@ const eventAt = (row: Record<string, unknown>, received: string) => {
 export class ToolResults {
   private readonly pending = new Set<string>();
   private unknown = false;
+  private any = false;
 
   observe(events: readonly Pick<ActivityEvent, 'id' | 'kind'>[]): void {
     for (const { id, kind } of events) {
       if (kind === 'tool_start') {
-        if (typeof id !== 'string' || this.pending.has(id)) this.unknown = true;
+        this.any = true;
+        if (typeof id !== 'string' || !id || this.pending.has(id)) this.unknown = true;
         else this.pending.add(id);
-      } else if (kind === 'tool_end' && typeof id === 'string') this.pending.delete(id);
+      } else if (kind === 'tool_end') {
+        this.any = true;
+        if (typeof id !== 'string' || !id) this.unknown = true;
+        else this.pending.delete(id);
+      }
     }
   }
 
   get complete(): boolean { return !this.unknown && this.pending.size === 0; }
+  get used(): boolean { return this.any; }
 }
 
 const firstText = (...values: unknown[]) => values.find((value): value is string => typeof value === 'string' && value !== '');

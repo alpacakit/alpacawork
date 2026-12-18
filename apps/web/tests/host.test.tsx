@@ -1,5 +1,5 @@
 import { test, beforeAll, afterEach, expect, vi } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import type { HostEpisodeMinutes, HostStatus } from "@alpacawork/contract";
 import { api } from "../src/data/resources";
@@ -157,10 +157,11 @@ test("a tight machine is the lowest notice and opens Host status", () => {
 
 test("asking for Host status while settings are open moves there and keeps the other tabs mounted", async () => {
   vi.spyOn(api, "request").mockImplementation(async (path: string) => path === "host/status" ? status : { error: "unused" });
-  const { SettingsBody } = await import("../src/features/panels/SettingsDialog");
-  const view = render(<TestWorkspace data={screenData(tree())}><SettingsBody initialTab="ai" request={1} /></TestWorkspace>);
+  const { SettingsDialog: SettingsBody } = await import("./settings-fixture");
+  useDialogStore.getState().open("settings", { tab: "ai" });
+  render(<TestWorkspace data={screenData(tree())}><SettingsBody /></TestWorkspace>);
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.ai") }).getAttribute("data-state")).toBe("active");
-  view.rerender(<TestWorkspace data={screenData(tree())}><SettingsBody initialTab="host" request={2} /></TestWorkspace>);
+  act(() => useDialogStore.getState().open("settings", { tab: "host" }));
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.host") }).getAttribute("data-state")).toBe("active");
   expect(document.querySelector('[role="tabpanel"][hidden]'), "the server draft stays mounted while hidden").toBeTruthy();
 });

@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "Agent",
+    "workTime": "Work time",
+    "tokens": "Tokens",
+    "working": "Working",
+    "notRecorded": "Not recorded",
+    "conversation": "Conversation",
+    "conversationNew": "Handed over to a new conversation",
+    "conversationNone": "No handover or compaction"
+  },
   "deliverable": {
     "history": "Version history",
     "older": "Show earlier versions",
@@ -12,6 +22,8 @@
     "compareFailed": "Could not load the comparison with version {{n}}",
     "production": "Creation info",
     "open": "Open",
+    "openInTab": "Open in a tab",
+    "openMaximized": "Open maximized",
     "shownInTab": "Open in tab",
     "latest": "Latest: Version {{n}}",
     "added": "Added in version {{n}}",
@@ -33,10 +45,6 @@
     "list": "Deliverables",
     "version": "Version {{n}}",
     "range": "Version {{from}} → Version {{to}}",
-    "model": "Model",
-    "effort": "Effort",
-    "elapsed": "Run time",
-    "tokens": "Tokens",
     "checksEmpty": "No checks have inspected a version of this deliverable yet",
     "addressedByNg": "Fixed after this NG",
     "nextChecked": "Next checked version",
@@ -76,28 +84,24 @@
     "recommended": "Recommended"
   },
   "checkCatalog": {
-    "back": "Back",
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. An AI registers a check once the same check was needed in two tasks.",
     "noMatch": "No checks match these keywords.",
-    "open": "Find shared checks",
+    "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
     "search": "Filter by keyword",
     "sources": "Source tasks",
     "title": "List of checks",
     "unread": "Could not load the checks",
     "when": "Applies when",
-    "howHere": "In this project: {{how}}",
-    "howHereCommand": "In this project, checked with this command",
     "scopeAll": "All",
     "scopeGlobal": "Global",
     "scopeProject": "Project",
     "registration": "Registration scope",
     "noFilterMatch": "No checks match these filters.",
-    "scopeCurrent": "This project · {{project}}",
-    "scopeParent": "Parent project · {{project}}",
-    "scopeAncestor": "Ancestor project · {{project}}"
+    "scopeParent": "{{project}} (parent)",
+    "scopeAncestor": "{{project}} (ancestor)"
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -359,6 +363,8 @@
   },
   "readerHeader": {
     "back": "Back",
+    "forward": "Forward",
+    "navigation": "History navigation",
     "close": "Close details",
     "closeShort": "Close",
     "insert": "Add {{id}} to the input box",
@@ -560,15 +566,13 @@
       },
       "excluded": "Excluded {{n}}",
       "exit": "exit code {{code}}",
-      "follows": "Follows global check {{check}}",
+      "follows": "Follows global {{check}}",
       "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
         "self": "Self-check by working AI",
         "test": "Test run"
       },
-      "howHere": "In this project: {{how}}",
-      "howHereCommand": "In this project, checked with this command",
       "howLabel": "Check method",
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
@@ -580,13 +584,14 @@
       "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
-        "catalog": "{{check}} in the list of checks",
+        "catalog": "Registered check {{check}}",
         "instruction": "Your instructions",
         "migration": "Earlier done conditions",
         "none": "Created for this task",
-        "policy": "The project policy"
+        "policy": "Project policy",
+        "registered": "Registered check"
       },
-      "sourceLabel": "Source",
+      "sourceLabel": "Origin",
       "status": {
         "excluded": "Excluded",
         "ng": "Failed",
@@ -660,7 +665,8 @@
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"
       },
-      "taskOnly": "Task only"
+      "taskOnly": "Task only",
+      "taskOnlyBadge": "Task only"
     },
     "close": "Close",
     "columns": {
@@ -691,7 +697,11 @@
     "fill": "{{fill}} tokens",
     "filter": {
       "all": "Everything",
+      "byParticipant": "Filter by {{name}}",
       "clear": "Show everything",
+      "clearParticipant": "Clear filter for {{name}}",
+      "count": "{{shown}}/{{total}}",
+      "empty": "No matching records",
       "jobs": "Requests and results only",
       "label": "Display filter"
     },
@@ -875,20 +885,28 @@
     "stats": {
       "cacheRead": "Cache read",
       "cacheWrite": "Cache write",
-      "ended": "Work time includes active Runs too. Other figures count finished Runs only.",
+      "ended": "Work time and Run counts include active Runs. Tokens, skills, and MCP count finished Runs only.",
       "fewer": "Show fewer",
       "input": "Input",
       "models": "Models used",
       "more_one": "and {{count}} more",
       "more_other": "and {{count}} more",
-      "none": "No Run has ended yet.",
+      "none": "No Runs recorded yet.",
       "output": "Output",
       "outputOf": "output tokens {{tokens}}",
       "parts": "Tokens by kind",
+      "role": {
+        "childMember": "Subtask member"
+      },
       "roleRuns_one": "{{role}} · {{count}} Run",
       "roleRuns_other": "{{role}} · {{count}} Runs",
+      "roleRunsLive_one": "{{role}} · {{count}} Run ({{live}} active)",
+      "roleRunsLive_other": "{{role}} · {{count}} Runs ({{live}} active)",
       "runsTimes_one": "{{count}} Run",
       "runsTimes_other": "{{count}} Runs",
+      "runsTimesLive_one": "{{count}} Run ({{live}} active)",
+      "runsTimesLive_other": "{{count}} Runs ({{live}} active)",
+      "runsWithScope": "{{scope}}: {{runs}}",
       "self": "This task only",
       "subtree": "With tasks below",
       "times_one": "{{count}} use",
@@ -945,6 +963,7 @@
     "you": "you"
   },
   "viewer": {
+    "collapsePanel": "Collapse panel",
     "binary": "Not a text file, so it cannot be opened",
     "cannotOpen": "This file cannot be opened",
     "close": "Close (Esc)",

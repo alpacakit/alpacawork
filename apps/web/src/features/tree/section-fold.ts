@@ -16,17 +16,16 @@ export const foldsOpen = deviceValue<Choices>("alpacawork.homeSections", jsonCod
 }), {});
 
 /** Revealing a linked task changes this visit only. Only an explicit toggle changes the device preference. */
-export function useSections(target: Section | undefined, show: (mode: "inbox" | "other") => void) {
+export function useSections(target: Section | undefined) {
   const stored = useDeviceValue(foldsOpen);
   const [revealed, reveal] = useState<Choices>({});
   useLayoutEffect(() => {
     if (!target) return;
     const earlier = target === "review/earlier";
     const section = earlier ? "review" : target;
-    show(section === "review" || section === "doing" ? "inbox" : "other");
     const opened = earlier ? { review: true, "review/earlier": true } : { [section]: true };
     reveal(opened);
-  }, [target, show]);
+  }, [target]);
   const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {
     const next = { ...stored, [key]: !openSections[key] };

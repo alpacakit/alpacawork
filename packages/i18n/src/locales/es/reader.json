@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "Agente",
+    "workTime": "Tiempo de trabajo",
+    "tokens": "Tokens",
+    "working": "En curso",
+    "notRecorded": "Sin registrar",
+    "conversation": "Conversación",
+    "conversationNew": "Continuó en una nueva conversación",
+    "conversationNone": "Sin traspaso ni compactación"
+  },
   "deliverable": {
     "history": "Historial de versiones",
     "older": "Mostrar versiones anteriores",
@@ -12,6 +22,8 @@
     "compareFailed": "No se pudo cargar la comparación con la versión {{n}}",
     "production": "Datos de creación",
     "open": "Abrir",
+    "openInTab": "Abrir en pestaña",
+    "openMaximized": "Abrir maximizado",
     "shownInTab": "Abierto en pestaña",
     "latest": "Última versión: {{n}}",
     "added": "Añadido en la versión {{n}}",
@@ -37,10 +49,6 @@
     "list": "Entregables",
     "version": "Versión {{n}}",
     "range": "Versión {{from}} → Versión {{to}}",
-    "model": "Modelo",
-    "effort": "Esfuerzo",
-    "elapsed": "Tiempo de ejecución",
-    "tokens": "Tokens",
     "checksEmpty": "Aún no hay comprobaciones que hayan revisado una versión de este entregable",
     "addressedByNg": "Versión corregida tras este NG",
     "nextChecked": "Siguiente versión comprobada",
@@ -80,29 +88,25 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Volver",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
-    "open": "Buscar comprobaciones comunes",
+    "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
     "search": "Filtrar por palabras",
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
     "when": "Cuándo aplica",
-    "howHere": "En este proyecto: {{how}}",
-    "howHereCommand": "En este proyecto se comprueba con este comando",
     "scopeAll": "Todas",
     "scopeGlobal": "Global",
     "scopeProject": "Proyecto",
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
-    "scopeCurrent": "Este proyecto · {{project}}",
-    "scopeParent": "Proyecto padre · {{project}}",
-    "scopeAncestor": "Proyecto superior · {{project}}"
+    "scopeParent": "{{project}} (padre)",
+    "scopeAncestor": "{{project}} (superior)"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -378,6 +382,8 @@
   },
   "readerHeader": {
     "back": "Atrás",
+    "forward": "Avanzar",
+    "navigation": "Navegación por el historial",
     "close": "Cerrar detalles",
     "closeShort": "Cerrar",
     "insert": "Añadir {{id}} al cuadro de texto",
@@ -589,8 +595,6 @@
         "self": "Autoverificación de la IA asignada",
         "test": "Ejecución de prueba"
       },
-      "howHere": "En este proyecto: {{how}}",
-      "howHereCommand": "En este proyecto se comprueba con este comando",
       "howLabel": "Método de comprobación",
       "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
@@ -602,11 +606,12 @@
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
-        "catalog": "{{check}} de la lista de comprobaciones",
+        "catalog": "Comprobación registrada {{check}}",
         "instruction": "Tus instrucciones",
         "migration": "Condiciones de finalización anteriores",
         "none": "Creada para esta tarea",
-        "policy": "La política del proyecto"
+        "policy": "Política del proyecto",
+        "registered": "Comprobación registrada"
       },
       "sourceLabel": "Origen",
       "status": {
@@ -686,7 +691,8 @@
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
       },
-      "taskOnly": "Solo esta tarea"
+      "taskOnly": "Solo esta tarea",
+      "taskOnlyBadge": "Solo para esta tarea"
     },
     "close": "Cerrar",
     "columns": {
@@ -717,7 +723,11 @@
     "fill": "{{fill}} tokens",
     "filter": {
       "all": "Todo",
+      "byParticipant": "Filtrar por {{name}}",
       "clear": "Mostrar todo",
+      "clearParticipant": "Quitar filtro de {{name}}",
+      "count": "{{shown}}/{{total}}",
+      "empty": "No hay registros que coincidan",
       "jobs": "Solo solicitudes y resultados",
       "label": "Filtro de vista"
     },
@@ -918,23 +928,33 @@
     "stats": {
       "cacheRead": "Lectura de caché",
       "cacheWrite": "Escritura de caché",
-      "ended": "El tiempo de trabajo incluye las ejecuciones en curso. Lo demás cuenta las terminadas.",
+      "ended": "El tiempo de trabajo y el número de ejecuciones incluyen las ejecuciones en curso. Los tokens, skills y MCP cuentan solo las terminadas.",
       "fewer": "Mostrar menos",
       "input": "Entrada",
       "models": "Modelos utilizados",
       "more_one": "y {{count}} más",
       "more_many": "y {{count}} más",
       "more_other": "y {{count}} más",
-      "none": "Todavía no ha terminado ninguna ejecución.",
+      "none": "Todavía no hay ejecuciones registradas.",
       "output": "Salida",
       "outputOf": "tokens de salida {{tokens}}",
       "parts": "Tokens por tipo",
+      "role": {
+        "childMember": "Miembro de subtarea"
+      },
       "roleRuns_one": "{{role}} · {{count}} ejecución",
       "roleRuns_many": "{{role}} · {{count}} ejecuciones",
       "roleRuns_other": "{{role}} · {{count}} ejecuciones",
+      "roleRunsLive_one": "{{role}} · {{count}} ejecución ({{live}} en curso)",
+      "roleRunsLive_many": "{{role}} · {{count}} ejecuciones ({{live}} en curso)",
+      "roleRunsLive_other": "{{role}} · {{count}} ejecuciones ({{live}} en curso)",
       "runsTimes_one": "{{count}} ejecución",
       "runsTimes_many": "{{count}} ejecuciones",
       "runsTimes_other": "{{count}} ejecuciones",
+      "runsTimesLive_one": "{{count}} ejecución ({{live}} en curso)",
+      "runsTimesLive_many": "{{count}} ejecuciones ({{live}} en curso)",
+      "runsTimesLive_other": "{{count}} ejecuciones ({{live}} en curso)",
+      "runsWithScope": "{{scope}}: {{runs}}",
       "self": "Solo esta tarea",
       "subtree": "Con las tareas inferiores",
       "times_one": "{{count}} uso",
@@ -998,6 +1018,7 @@
     "you": "ti"
   },
   "viewer": {
+    "collapsePanel": "Contraer panel",
     "binary": "No es un archivo de texto, así que no se puede abrir",
     "cannotOpen": "Este archivo no se puede abrir",
     "close": "Cerrar (Esc)",

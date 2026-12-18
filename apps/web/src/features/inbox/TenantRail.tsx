@@ -16,6 +16,7 @@ import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/up
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
 import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
+import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
@@ -36,6 +37,7 @@ export const TenantRail = memo(function TenantRail() {
   const { t: tc } = useTranslation("chrome");
   const projects = useProjects();
   const currentProject = useViewStore((state) => state.project);
+  const creating = useSettingsFaceKind() === "create";
   const marks = useProjectMarks();
   const allCounts = useAllProjectCounts();
 
@@ -99,6 +101,7 @@ export const TenantRail = memo(function TenantRail() {
         <button
           type="button"
           data-inbox-rail-add
+          aria-pressed={creating}
           aria-label={tc("projects.new")}
           {...preloadOnIntent(projectDialogSurface)}
           onClick={() => useDialogStore.getState().openProject()}
@@ -243,6 +246,7 @@ export function RailSettingsControl() {
     usePresenceControls({ open, anchorRef, present, onClose: () => setOpen(false) });
   const openSettings = useOpenSettingsFromGear();
   const gear = useGearLabel();
+  const settingsShown = useSettingsFaceKind() === "settings";
   const howShown = useHowItWorksShown();
   const projects = useProjects();
   const currentProject = useViewStore((state) => state.project);
@@ -262,6 +266,7 @@ export function RailSettingsControl() {
             ref={anchorRef}
             type="button"
             data-inbox-settings
+            aria-current={settingsShown ? "page" : undefined}
             data-guide-part="settings"
             data-inbox-rail-hold={open || howOpen || undefined}
             aria-label={`${gear} (${title})`}

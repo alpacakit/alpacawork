@@ -16,7 +16,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { openInboxCheck } from "../inbox/state";
+import { openInboxCheck, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
 import {
@@ -33,6 +33,7 @@ import {
   type PartStripOption,
 } from "./deliverable-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
+import { DeliverableOpenActions } from "./DeliverableOpenActions";
 import {
   DeliverableChangeStack,
   DeliverablePartCompare,
@@ -65,7 +66,7 @@ export type CheckSubjectOverlay = {
   /** Verdict-scoped text evidence highlight; when defined, overrides deliverable-wide active NG highlight. */
   textHighlight?: TextHighlight | null;
   /** Opens this subject deliverable in its own full center tab. */
-  onOpenDeliverable?: () => void;
+  onOpenDeliverable?: (options?: OpenItemOptions) => void;
 };
 
 type StagePresentation = "pane" | "panel" | "embedded";
@@ -205,10 +206,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
     part,
     pair,
     taskId,
-    tokens,
   } = frame;
 
   const { review, previous } = useDeliverableReviews(id, current?.number, {
+    task: taskId,
     base: isComparing ? base : undefined,
     enabled: policy.loadDeliverableReviews,
   });
@@ -399,7 +400,6 @@ export function DeliverableStage(props: DeliverableStageProps) {
       useReadingColumn={policy.useReadingColumn}
       showChangeNote={policy.showChangeNote}
       metadata={policy.allowMetadata && metadata}
-      tokens={tokens}
       ngVerdicts={ngVerdicts}
       onFollow={onFollow}
       onOpenSlide={openStageSlide}
@@ -436,16 +436,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
             {diffLayoutToggle}
             <HeadTakes takes={takes} words={false} />
             {checkOverlay?.onOpenDeliverable && (
-              <Button
-                type="button"
-                variant="quiet"
-                data-open-inspected-deliverable=""
-                onClick={checkOverlay.onOpenDeliverable}
-                className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) gap-1 px-(--inbox-sp-2) text-xs whitespace-nowrap text-muted hover:text-ink"
-              >
-                <span>{t("deliverable.open")}</span>
-                <Icon name="right" className="size-3.5 shrink-0" />
-              </Button>
+              <DeliverableOpenActions name={data.deliverable.name}
+                onOpenInTab={() => checkOverlay.onOpenDeliverable?.()}
+                onOpenMaximized={() => checkOverlay.onOpenDeliverable?.({ maximize: true })} />
             )}
           </div>
         </header>
@@ -460,14 +453,14 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const latestButton = isPast ? (
     <Button
       variant="ref"
-      className="min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:min-h-11"
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) px-1.5 text-xs narrow:h-auto narrow:min-h-11"
       onClick={() => {
         setVersion(undefined);
         setModeOverride(undefined);
         setAgainstOverride(undefined);
       }}
     >
-      {t("deliverable.latest", { n: data.latest })}
+      <span className="cap-box">{t("deliverable.latest", { n: data.latest })}</span>
     </Button>
   ) : null;
 
@@ -492,8 +485,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
       className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1 px-1.5 text-xs whitespace-nowrap"
     >
       <Icon name="history" className="size-3.5" />
-      <span>{t("deliverable.history")}</span>
-      <span className="tabular-nums text-muted">{data.latest}</span>
+      <span className="cap-box">{t("deliverable.history")}</span>
+      <span className="cap-box tabular-nums text-muted">{data.latest}</span>
     </Button>
   ) : null;
 
@@ -553,13 +546,13 @@ export function DeliverableStage(props: DeliverableStageProps) {
         >
           <DeliverableModeToggle availableModes={availableModes} mode={mode} onSelect={setModeOverride} />
           <VersionMeta current={current} latest={data.latest} hasMultipleVersions={hasMultipleVersions} />
-          {(historyButton || latestButton || restartAction) && (
-            <div className={cn("ms-auto flex items-center gap-1", !inPanel && !latestButton && !restartAction && "-me-1.5")}>
+          {(historyButton || latestButton) && (
+            <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !inPanel && !latestButton && !restartAction && "-me-1.5")}>
               {historyButton}
               {latestButton}
-              {restartAction}
             </div>
           )}
+          {restartAction}
         </div>
       )}
 
@@ -629,18 +622,18 @@ function VersionMeta({
 }) {
   const { t, i18n } = useTranslation("reader");
   return (
-    <span data-version-meta="" className="inline-flex shrink-0 items-baseline gap-x-1.5 whitespace-nowrap">
-      <span className="inline-flex items-baseline gap-0.5 text-xs tabular-nums text-muted">
-        <strong className="font-semibold text-ink">
+    <div data-version-meta="" className="inline-flex min-h-(--inbox-ctrl-sm-h) shrink-0 items-center gap-x-1.5 whitespace-nowrap">
+      <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-muted">
+        <strong className="cap-box font-semibold text-ink">
           {t("deliverable.version", { n: current.number })}
         </strong>
-        {hasMultipleVersions && latest !== null && <span>/{latest}</span>}
+        {hasMultipleVersions && latest !== null && <span className="cap-box">/{latest}</span>}
       </span>
-      <time className="text-xs tabular-nums text-soft" dateTime={current.created_at}>
+      <time className="cap-box text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}
       </time>
       {current.turn && <TurnTag n={current.turn.number} />}
-    </span>
+    </div>
   );
 }
 
@@ -683,7 +676,6 @@ function DeliverableStageContent({
   useReadingColumn,
   showChangeNote,
   metadata,
-  tokens,
   ngVerdicts,
   onFollow,
   onOpenSlide,
@@ -731,7 +723,6 @@ function DeliverableStageContent({
   useReadingColumn: boolean;
   showChangeNote: boolean;
   metadata: boolean;
-  tokens: FrameState["tokens"];
   ngVerdicts: ReviewState["review"]["ngVerdicts"];
   onFollow?: (taskId: string) => void;
   onOpenSlide: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
@@ -753,7 +744,7 @@ function DeliverableStageContent({
       )}
       <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
         {metadata && current && (
-          <ProductionMeta run={run} source={current.source} tokens={tokens} className="mb-(--inbox-sp-3)" />
+          <ProductionMeta run={run} source={current.source} className="mb-(--inbox-sp-3)" />
         )}
 
         {showChangeNote && current?.change && (

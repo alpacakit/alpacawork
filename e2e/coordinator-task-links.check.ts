@@ -67,7 +67,9 @@ for (const screen of [
     if (screen.phone) {
       await expect(page.locator('[data-sheet]')).toHaveAttribute('data-whole', 'true');
       const sheet = (await page.locator('[data-sheet]').boundingBox())!;
-      expect(sheet.y).toBe(0); expect(sheet.height).toBe(screen.height);
+      const bar = (await page.locator('[data-bar]').boundingBox())!;
+      expect(sheet.y).toBe(bar.y + bar.height);
+      expect(sheet.y + sheet.height).toBe(screen.height);
       expect(Math.abs(geometry.panel.y - screen.height / 2)).toBeLessThanOrEqual(1);
       // Making room for the task, the conversation's top edge comes down over it: what was pressed stays where it was.
       expect(Math.abs((await link.boundingBox())!.y - pressedAt!)).toBeLessThanOrEqual(1);
@@ -129,7 +131,6 @@ for (const screen of [
 
     if (screen.phone) {
       // On a phone sheet opened directly from the list, Close details closes the reader (header Back is reserved for cross-task steps).
-      await expect(reader(page).locator('[data-reader-back]')).toHaveCount(0);
       await reader(page).getByRole('button', { name: 'Close details', exact: true }).tap();
       await expect(reader(page)).toHaveCount(0);
       await page.locator('[data-inbox-task-list] [data-read="T11"]').tap();

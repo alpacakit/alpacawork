@@ -1,3 +1,4 @@
+import { useSettingsFrame } from "./SettingsFrame";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FormProvider, useFormContext, useFormState, useWatch } from "react-hook-form";
@@ -36,10 +37,11 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
+  const { keepIdleActions } = useSettingsFrame();
   const { form, base, task, query, tasksSchema, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
-  const { isDirty, isSubmitting, errors } = useFormState({ control: form.control });
+  const { isDirty, isSubmitting, isSubmitSuccessful, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
   let status = "";
   if (isSubmitting) status = t("settings.personal.saving");
@@ -61,6 +63,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const issues = errors.root?.server || unconfirmed;
   return <FormProvider {...form}>
     <div className="py-1" data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
@@ -88,9 +91,9 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
       <ProjectArchiveSection project={{ id: project.id, title: task.title, hash: task.hash }} dirty={dirty} saving={saving}
         onArchived={onArchived} />
     </div>
-    {actions && createPortal(<div data-project-save>
+    {actions && (keepIdleActions || dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
       <SettingsActions status={status}
-        issues={(errors.root?.server || unconfirmed) &&
+        issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
         <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}

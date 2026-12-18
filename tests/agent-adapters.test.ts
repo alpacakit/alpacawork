@@ -10,12 +10,13 @@ import { AgentInputChannel } from '@alpacawork/backend/test-dist/runs/input.js';
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 import { MAX_LINE } from '@alpacawork/backend/test-dist/runs/readers/jsonl.js';
-import { RUN_FILES, RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
+import { RUN_FILES, RUN_RESULT_LIMIT, RUN_TOOL_ID_LIMIT } from '@alpacawork/contract/run';
 import { compileAgentSetting, defaultAgentSetting, prepareAgentLaunch } from '@alpacawork/contract';
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { claudeLimit } from '@alpacawork/backend/test-dist/agents/adapters/claude.js';
 import { copilotFailure } from '../apps/agent-cli/test-dist/copilot.js';
 import { codexFailure, codexUsage } from '../apps/agent-cli/test-dist/codex.js';
+import { emitToolEnd, emitToolStart } from '../apps/agent-cli/test-dist/tool-activity.js';
 import { tokenUsage } from '../apps/agent-cli/test-dist/usage.js';
 import { recordedRun } from '@alpacawork/backend/test-dist/runs/run-view.js';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
@@ -112,9 +113,98 @@ test('Codex overload cannot hand off an unfinished tool', t => {
         ...finished ? [{ type: 'item.completed', item }] : [],
         { type: 'turn.failed', error: { cause: 'model_capacity' } });
       const observed = adapters.codex.read(resume, f.folder, failed);
+      assert.equal(observed.toolsUsed, true, type);
       const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true });
       assert.equal(end.availability?.cause, 'model_capacity');
       assert.equal(end.handoffSafe, finished ? true : undefined, type);
+    }
+  }
+});
+
+test('tool completion events without a non-empty ID mark tools as used and unsettled across adapters', t => {
+  const f = fixture(t), failed = { code: 1, signal: null };
+  const cases = [
+    {
+      name: 'claude missing tool_use_id',
+      adapter: adapters.claude,
+      rows: [
+        { type: 'system', subtype: 'init', session_id: 'session' },
+        { type: 'user', session_id: 'session', message: { content: [{ type: 'tool_result', content: 'ok' }] } },
+        { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'usage_limit_reached',
+          api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } }, message: { content: [] } },
+        { type: 'result', session_id: 'session', is_error: true, result: 'Weekly limit reached' },
+      ],
+    },
+    {
+      name: 'claude empty tool_use_id',
+      adapter: adapters.claude,
+      rows: [
+        { type: 'system', subtype: 'init', session_id: 'session' },
+        { type: 'user', session_id: 'session', message: { content: [{ type: 'tool_result', tool_use_id: '', content: 'ok' }] } },
+        { type: 'assistant', session_id: 'session', is_api_error_message: true, api_error: 'usage_limit_reached',
+          api_error_params: { rate_limit_info: { rateLimitType: 'seven_day' } }, message: { content: [] } },
+        { type: 'result', session_id: 'session', is_error: true, result: 'Weekly limit reached' },
+      ],
+    },
+    {
+      name: 'codex missing item id',
+      adapter: adapters.codex,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'item.completed', item: { type: 'command_execution', aggregatedOutput: 'ok', exitCode: 0 } },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+    {
+      name: 'codex empty item id',
+      adapter: adapters.codex,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'item.completed', item: { id: '', type: 'command_execution', aggregatedOutput: 'ok', exitCode: 0 } },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+    {
+      name: 'grok missing tool id',
+      adapter: adapters.grok,
+      rows: [
+        { type: 'thread.started', thread_id: 'session' },
+        { type: 'tool.completed', tool: 'command_execution', name: 'bash', result: 'ok', failed: false },
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
+      ],
+    },
+  ];
+  for (const { name, adapter, rows } of cases) {
+    f.stream(...rows);
+    const observed = adapter.read(resume, f.folder, failed);
+    assert.equal(observed.toolsUsed, true, name);
+    assert.equal(observed.toolsSettled, false, name);
+    for (const processCleanup of ['contained', 'uncontained'] as const) {
+      const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true, processCleanup });
+      assert.equal(end.availability?.cause, 'weekly_limit', `${name} (${processCleanup})`);
+      assert.equal(end.handoffSafe, undefined, `${name} (${processCleanup})`);
+    }
+  }
+  for (const [label, emitInvalid] of [
+    ['missing start id', (emit: (event: unknown) => void) => emitToolStart({ emit }, 'mcp_tool_call', undefined, 'bash', {})],
+    ['empty end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', '', 'bash', 'ok', false)],
+    ['oversized end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', 'x'.repeat(RUN_TOOL_ID_LIMIT + 1), 'bash', 'ok', false)],
+  ] as const) {
+    const emitted: unknown[] = [];
+    emitInvalid((...events: unknown[]) => emitted.push(...events));
+    assert.equal(emitted.length, 1, label);
+    for (const id of ['grok', 'pi', 'copilot'] as const) {
+      f.stream({ type: 'thread.started', thread_id: 'session' }, ...emitted,
+        { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } });
+      const observed = adapters[id].read(resume, f.folder, failed);
+      assert.equal(observed.toolsUsed, true, `${id} ${label}`);
+      assert.equal(observed.toolsSettled, false, `${id} ${label}`);
+      assert.equal(adapters[id].activity(emitted[0], '2026-01-01T00:00:00Z').length, 0, `${id} display ignores ${label}`);
+      for (const processCleanup of ['contained', 'uncontained'] as const) {
+        const end = readEnd({ observed, outcome: observed.outcome, exit: failed, measured: true, processCleanup });
+        assert.equal(end.availability?.cause, 'weekly_limit', `${id} ${label} (${processCleanup})`);
+        assert.equal(end.handoffSafe, undefined, `${id} ${label} (${processCleanup})`);
+      }
     }
   }
 });
@@ -131,6 +221,16 @@ test('any error the AI ends with goes to the next AI, unless a tool was cut off 
     { name: 'a crash by a signal', observed: observed({}), exit: { code: null, signal: 'SIGSEGV' }, handoff: true },
     { name: 'a signal alpacawork sent', observed: observed({ failure: error }), exit: { code: null, signal: 'SIGKILL' }, interrupted: true,
       handoff: false },
+    { name: 'contained cleanup after completed tool calls', observed: observed({ failure: { ...error, cause: 'weekly_limit' }, toolsUsed: true }),
+      processCleanup: 'contained' as const, handoff: true, cause: 'weekly_limit' },
+    { name: 'uncontained host with no tool calls and clean group', observed: observed({ failure: { ...error, cause: 'weekly_limit' }, toolsUsed: false }),
+      processCleanup: 'uncontained' as const, handoff: true, cause: 'weekly_limit' },
+    { name: 'uncontained host after completed tool calls', observed: observed({ failure: { ...error, cause: 'weekly_limit' }, toolsUsed: true }),
+      processCleanup: 'uncontained' as const, handoff: false, cause: 'weekly_limit' },
+    { name: 'uncontained host with residual group processes', observed: observed({ failure: { ...error, cause: 'weekly_limit' }, toolsUsed: false }),
+      processCleanup: 'uncontained_residual' as const, handoff: false, cause: 'weekly_limit' },
+    { name: 'uncontained host when tool usage is unknown', observed: observed({ failure: { ...error, cause: 'weekly_limit' } }),
+      processCleanup: 'uncontained' as const, handoff: false, cause: 'weekly_limit' },
     { name: 'a turn that finished its work', observed: observed({ failure: error, turnCompleted: true }), handoff: false },
     { name: 'an adapter that cannot tell its tools', observed: observed({ failure: error, toolsSettled: undefined }), handoff: false },
     { name: 'a lost manager', observed: observed({ failure: error }), exit: null, handoff: false },
@@ -142,7 +242,7 @@ test('any error the AI ends with goes to the next AI, unless a tool was cut off 
   for (const { name, observed, handoff, ...rest } of cases) {
     const outcome = 'outcome' in rest ? rest.outcome : observed.outcome;
     const end = readEnd({ observed, outcome, exit: 'exit' in rest ? rest.exit : failed, measured: true,
-      interrupted: 'interrupted' in rest });
+      interrupted: 'interrupted' in rest, processCleanup: 'processCleanup' in rest ? rest.processCleanup : undefined });
     assert.equal(end.handoffSafe, handoff ? true : undefined, name);
     assert.equal(end.availability?.cause, 'cause' in rest ? rest.cause : undefined, name);
   }

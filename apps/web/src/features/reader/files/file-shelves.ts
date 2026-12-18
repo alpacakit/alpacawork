@@ -3,7 +3,8 @@ import { WORK_FOLDER, folderSheet, listFolder, fileShelves, type FileShelves, ty
 
 /** The task's files sorted into task folder files and work files (fileShelves), as its tab, chips and lists read them. */
 export function useFileShelves(task: ShelvedTask | undefined): FileShelves | undefined {
-  return useMemo(() => task && fileShelves(task), [task]);
+  const files = task?.files;
+  return useMemo(() => files && fileShelves({ files }), [files]);
 }
 
 /** The folder chips and files shown on the active Files tab sheet. */

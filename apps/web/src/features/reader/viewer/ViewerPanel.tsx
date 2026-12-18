@@ -1,16 +1,15 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { BackButton } from "@/components/ui/back-button";
 import { Button, HEAD_MARK } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { backInViewer, closeView, subscribeStep, viewerBackStep } from "@/state/history-step";
+import { closeView } from "@/state/history-step";
 
 /** The desktop viewer's frame, shared by everything read in it. The reader sets its available width. */
 export function ViewerPanel({ kind, label, children }: {
-  kind: "file" | "diff"; label: string; children: ReactNode;
+  kind: "file" | "diff" | "check-catalog"; label: string; children: ReactNode;
 }) {
-  // Menus and the catalog can stand over this panel.
+  // Menus can stand over this panel.
   useEscapeLayer(true, ESCAPE_LAYER.dialog - 1, closeView);
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -28,10 +27,4 @@ export function ViewerDesktopClose() {
   const label = t("viewer.close");
   return <Button variant="ghost" size="icon" data-viewer-close="" aria-label={label} title={label} className={HEAD_MARK}
     onClick={closeView}><Icon name="close" /></Button>;
-}
-
-export function ViewerDesktopBack() {
-  const { t } = useTranslation("reader");
-  const previous = useSyncExternalStore(subscribeStep, viewerBackStep);
-  return previous && <BackButton data-viewer-back label={t("readerHeader.back")} onClick={backInViewer} />;
 }

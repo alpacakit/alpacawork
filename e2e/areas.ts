@@ -86,6 +86,7 @@ export const e2eAreas = {
     "invalidation-history",
     "report-arrival",
     "review-times",
+    "work-details-head",
   ],
   "files": [
     "delimited-files",
@@ -104,6 +105,7 @@ export const e2eAreas = {
     "day-line",
     "family-panel",
     "list-row-fade",
+    "list-scrollbar",
     "navigation-resume",
     "presence",
     "project-shelf-core",

@@ -12,7 +12,7 @@ import { taskIndex, useServerTask, useServerTasks, useWorkspaceInfo } from "@/da
 import { sameItems, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { withinProjectFilter } from "@/domain/tasks";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cancelWorkAfterSend } from "./work-after-send";
 
@@ -148,7 +148,7 @@ export const leaveAnsweredCard = () => useSitting.setState(state => state.emptie
 /** `card` is the card on screen now: the reader is open on its task, and it is the opening the reader last handed out. */
 export function onScreen(card: ReaderCard | null, taskId: string): card is ReaderCard {
   const view = useViewStore.getState();
-  return !!card && card.taskId === taskId && shownInReader(view) === taskId && useSitting.getState().card === card;
+  return !!card && card.taskId === taskId && storedReaderTask(view) === taskId && useSitting.getState().card === card;
 }
 
 /**
@@ -220,7 +220,7 @@ export function projectDepartures() {
     const emptied = returning.length ? null : state.emptied;
     if (state.emptied && returning.length) {
       const view = useViewStore.getState();
-      if (shownInReader(view) === state.emptied.taskId)
+      if (storedReaderTask(view) === state.emptied.taskId)
         restore = state.order.find(id => returning.includes(id)) ?? returning[0];
     }
     return outcomeKey === state.outcomeKey && emptied === state.emptied ? state : { outcomeKey, emptied,

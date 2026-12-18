@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
-import { conversationChanges, type ConversationChange } from '@alpacawork/contract/run';
+import { conversationChangesByRun, recordedConversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
 import { answerReceipts, recordedVerdicts, type Decision } from '../control/recorded-verdicts.js';
@@ -68,16 +68,8 @@ function sourceOf(bundle: HistoryBundle): Source {
   }
   let cached = runChanges.get(bundle.runs);
   if (cached?.log !== log) {
-    const byRun = new Map<RunId, ConversationChange[]>();
-    const raw = conversationChanges(bundle.runs.map(run => ({
-      id: run.id, placementId: run.placementId, resumes: run.resumes, state: run.state, startedAt: run.started_at,
-      supersededBy: run.supersededBy, newConversation: run.newConversation, compactions: run.compactions,
-    })));
-    for (const change of nameConversationReports(raw, id => logIndex(log).get(id)?.title)) {
-      const list = byRun.get(change.run) ?? [];
-      list.push(change);
-      byRun.set(change.run, list);
-    }
+    const raw = recordedConversationChanges(bundle.runs);
+    const byRun = conversationChangesByRun(nameConversationReports(raw, id => logIndex(log).get(id)?.title));
     cached = { log, changes: byRun };
     runChanges.set(bundle.runs, cached);
   }

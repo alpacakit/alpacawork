@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
-import { faceOf, readerShows, useViewStore, type FaceName } from "@/state/view-store";
+import { currentReader, faceOf, useViewStore, type FaceName } from "@/state/view-store";
 import { closeAnalysisLayer } from "@/state/history-step";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
@@ -28,7 +28,7 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
   const press = (next: FaceName) => {
     if (next !== face) show(next);
     // Analysis pressed while something is open over it (a list, the card, a task): they close as × closes them.
-    else if (face === "analysis" && (analysisSurfaces(analysis).length || readerShows(useViewStore.getState()))) closeAnalysisLayer(0);
+    else if (face === "analysis" && (analysisSurfaces(analysis).length || currentReader().address)) closeAnalysisLayer(0);
     onChose?.();
   };
   // On a phone the three faces sit closer, so they stay whole beside the name in a longer language too.

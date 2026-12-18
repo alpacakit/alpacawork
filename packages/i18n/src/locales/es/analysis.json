@@ -241,7 +241,6 @@
   "list": {
     "asOfDay": "Al cierre del {{day}}",
     "asOfNow": "En este momento",
-    "back": "Volver a la lista",
     "close": "Cerrar",
     "count_one": "{{n}} tarea",
     "count_many": "{{n}} tareas",

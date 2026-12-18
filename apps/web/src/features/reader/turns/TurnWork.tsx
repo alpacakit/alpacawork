@@ -11,6 +11,7 @@ import { readQuery } from "@/data/read-model";
 import { turnResources, useKeptUp } from "@/data/turns";
 import { tokenText } from "@/domain/tokens";
 import { adopted, listedSeats, notUsed, workItems } from "@/domain/history-turns";
+import { flowProjection, type FlowFilter } from "@/domain/flow-participants";
 import type { HistoryRow } from "@/domain/history-rows";
 import { reducedMotion } from "@/lib/motion";
 import { useNow } from "@/state/clock";
@@ -144,10 +145,10 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
       return base.oldFirst === oldFirst ? prev : { ...base, oldFirst };
     });
   }, [turnKey]);
-  const setFilter = useCallback((filter: string) => {
+  const setFilter = useCallback((next: FlowFilter) => {
     setFlowView(prev => {
       const base = viewFor(prev, turnKey);
-      return base.filter === filter ? prev : { ...base, filter };
+      return base.seatFilter === next.seatFilter && base.jobsOnly === next.jobsOnly ? prev : { ...base, seatFilter: next.seatFilter, jobsOnly: next.jobsOnly };
     });
   }, [turnKey]);
   const effectiveOpenRows = useMemo<ReadonlySet<string>>(() => {
@@ -159,21 +160,24 @@ export function useTurnWork(turn: TurnWorkProps | null, box: RefObject<HTMLDivEl
   const handleRowOpenChange = useCallback((rowKey: string, nextOpen: boolean) => {
     onRowOpenChange?.(turnKey, rowKey, nextOpen);
   }, [onRowOpenChange, turnKey]);
+  const projection = useMemo(() => work ? flowProjection(work, records) : null, [work, records]);
   /** Everyone's work in one flow: the only place the turn's hand-overs are read, in its details and in the working card alike. */
-  const flow = useCallback(() => work && task && onFollow && <TurnFlow work={work} records={records} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow}
+  const flow = useCallback((hasSeatList = false) => work && projection && task && onFollow && <TurnFlow work={work} records={records} projection={projection} named={named} task={task} taskId={task.id} turnKey={turnKey} onFollow={onFollow}
     surface={inView ? "live-flow" : "history"} openRows={effectiveOpenRows} onRowOpenChange={handleRowOpenChange}
-    oldFirst={currentView.oldFirst} onOldFirstChange={setOldFirst} filter={currentView.filter} onFilterChange={setFilter} />, [
-    work, records, named, task, turnKey, onFollow, inView, effectiveOpenRows, handleRowOpenChange,
-    currentView.oldFirst, setOldFirst, currentView.filter, setFilter,
+    oldFirst={currentView.oldFirst} onOldFirstChange={setOldFirst} seatFilter={currentView.seatFilter} jobsOnly={currentView.jobsOnly}
+    onFilterChange={setFilter} hasSeatList={hasSeatList} />, [
+    work, records, projection, named, task, turnKey, onFollow, inView, effectiveOpenRows, handleRowOpenChange,
+    currentView.oldFirst, setOldFirst, currentView.seatFilter, currentView.jobsOnly, setFilter,
   ]);
   const hasOpenDetail = effectiveOpenRows.size > 0 || (!work && hasExplicitOpenRow);
-  return { read, head, work, gone, worked, near: prefetched, pickAll, flow, hasOpenDetail };
+  return { read, head, work, projection, gone, worked, near: prefetched, pickAll, flow, hasOpenDetail,
+    seatFilter: currentView.seatFilter, jobsOnly: currentView.jobsOnly, onFilterChange: setFilter };
 }
-type FlowView = { turnKey: string; oldFirst: boolean; filter: string };
+type FlowView = { turnKey: string; oldFirst: boolean } & FlowFilter;
 const NONE: readonly HistoryRow[] = [];
 const NO_ROW_STATES: ReadonlyMap<string, boolean> = new Map();
 const NO_OPEN_ROWS: ReadonlySet<string> = new Set();
-const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: false, filter: "" });
+const initialFlowView = (turnKey: string): FlowView => ({ turnKey, oldFirst: false, seatFilter: null, jobsOnly: false });
 const viewFor = (prev: FlowView, turnKey: string): FlowView => prev.turnKey === turnKey ? prev : initialFlowView(turnKey);
 
 /**
@@ -184,7 +188,7 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
   const { embedded, inTray = false, figures, turnKey, open, explicitClosed, setOpen } = props;
   const { t, length } = useTurnWords();
   const box = useRef<HTMLDivElement>(null);
-  const { read, head: effectiveHead, work, gone, worked, near, flow, hasOpenDetail } = useTurnWork(props, box, false, props.liveWork), offline = useOfflineShown(), waitFrom = useWaitFrom();
+  const { read, head: effectiveHead, work, projection, gone, worked, near, flow, hasOpenDetail, seatFilter, jobsOnly, onFilterChange } = useTurnWork(props, box, false, props.liveWork), offline = useOfflineShown(), waitFrom = useWaitFrom();
   // Wherever it stands, it stays folded until opened explicitly or carried open by an expanded detail row in this turn.
   const shown = open !== null || (!explicitClosed && hasOpenDetail);
   const head = effectiveHead ?? props.head;
@@ -246,8 +250,6 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
       ? <div ref={box} data-turn-work={turnKey} data-row-cut="" className={`${divider} py-2 text-xs text-soft`}><WorkingSince from={head.from} /></div>
       : <div ref={box} data-turn-work={turnKey} />;
   }
-  // How the reports were taken, all together: folded on the head, then each seat says its own when open. It stays in the
-  // head folded open too, unseen and out of the reading, so the head's lines do not change when the body opens.
   const tallies = tallyOf(rows);
   // How its result was answered goes with that result, above the work: never as a part of it. Embedded, the work is
   // inside the result card and the verdicts stay under the record they were given on (HeldVerdicts).
@@ -264,9 +266,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
           <span className="history-footer-title shrink-0 whitespace-nowrap">{t("turns.work")}</span>
           {head.live && <span className="text-soft"><WorkingSince from={head.from} /></span>}
         </span>
-        {tallies && <span inert={shown || undefined}
-          className={`min-w-0 flex-1 transition-opacity duration-(--motion-base) ${shown ? "opacity-0" : ""}`}>
-          <span data-turn-tally className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tallies} said /></span></span>}
+        {/* Each seat shows its own counts when opened. Leave room for the column labels instead of reserving
+            space for a hidden tally. When folded, size the tally by its words so the figures can wrap below it. */}
+        {tallies && !shown && <span data-turn-tally className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums"><Tallies counts={tallies} said /></span>}
         <span className="ml-auto flex min-w-0 max-w-full items-center justify-end gap-2">
           {!shown && !quiet && figures}
           {columns}
@@ -284,7 +286,9 @@ export const TurnWork = memo(function TurnWork(props: TurnWorkProps) {
         {summed && <span className="hidden min-w-0 flex-1 text-soft narrow:block">{total}</span>}
         {/* Its ∨ stands where the rows' own do, past the columns' names. */}
         <span className="ml-auto flex flex-none items-center gap-2">{columns}<span className="flex w-3.5 justify-end"><DisclosureChevron open={shown} /></span></span></span>;
-  const details = <>{!quiet && <LiveSeats live={head.live} work={work} rows={rows} />}<div data-turn-flow-all>{flow()}</div></>;
+  const hasSeatList = !quiet && rows.length > 0 && !!projection?.hasTimeline;
+  const details = <>{!quiet && projection && <LiveSeats live={head.live} work={work} rows={rows} seatFilter={seatFilter}
+    onSeatFilterChange={next => onFilterChange({ seatFilter: next, jobsOnly })} projection={projection} interactive={hasSeatList} />}<div data-turn-flow-all>{flow(hasSeatList)}</div></>;
   // Opened, each agent's time and tokens stand in a list at its top, and everyone's work under it, open as it is.
   // Only standalone TurnWork owns its own fold surface; embedded TurnWork glides with the enclosing tray and card frame.
   return <>{!embedded && verdicts.length > 0 && <TurnVerdicts verdicts={verdicts} byOf={verdict => verdictBy(verdict, t)} result={props.result} taskId={props.task.id} />}

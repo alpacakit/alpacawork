@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { useOfflineShown } from "@/data/reach";
+import { HistoryButtons } from "@/features/chrome/HistoryButtons";
 import { LimitsMenu } from "@/features/chrome/LimitsMenu";
 import { OfflineMark } from "@/features/chrome/OfflineMark";
 import { ProjectMenu } from "@/features/chrome/ProjectMenu";
@@ -27,6 +28,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   if (open) return <SearchLine scope={scope} />;
   return (
     <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
+      <HistoryButtons />
       {lead}
       {ready ? <ProjectMenu onOpen={onProjectOpen} className="min-w-0 flex-1 truncate text-left" /> : <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />}
       {offline && <OfflineMark />}
@@ -42,7 +44,6 @@ function SearchLine({ scope }: { scope: SearchScope }) {
   useEffect(() => {
     ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
   }, []);
-  const close = () => dismissSearch(scope);
   return (
     <div
       ref={ref}
@@ -56,9 +57,10 @@ function SearchLine({ scope }: { scope: SearchScope }) {
         const empty = scope === "tasks" && faceOf(view) === "automations"
           ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
           : !view.query;
-        if (empty) close();
+        if (empty) dismissSearch(scope);
       }}
     >
+      <HistoryButtons />
       <SearchField scope={scope} className="min-w-0 flex-1" />
       <button
         type="button"

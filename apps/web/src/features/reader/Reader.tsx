@@ -1,8 +1,6 @@
 import { UrlViewer } from "./viewer/Viewer";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
 import { endTime } from '@/features/telemetry/count';
@@ -12,8 +10,8 @@ import { ReaderSwipe } from './swipe-answer';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
-import { closeReaderStep, isTurnSequenceNavigation } from "@/state/history-step";
-import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useTaskRefreshing, useReaderTask, useWorkspaceInfo } from "@/data/queries";
+import { closeReaderStep } from "@/state/history-step";
+import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,7 +19,7 @@ import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { useDialogStore, type OpenInput } from "@/state/dialog-store";
-import { readerOpenedByPress, readerShows, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
+import { readerOpenedByPress, storedReaderAddress, readerStartsWithHeading, useViewStore, type ReaderPane } from "@/state/view-store";
 import { ResponsibleSection } from "@/features/forms/ResponsibleInputs";
 import { MoveSection } from "@/features/forms/MoveInputs";
 import { HoldKey } from "./HoldKey";
@@ -52,7 +50,7 @@ import { useReaderReportPosition } from "./reading-position";
 import { cancelWorkAfterSend } from "./work-after-send";
 import { useReaderRestoration } from "./reading-restoration";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadingLine } from "@/features/chrome/ProgressLine";
+import { TaskReadingLine } from "./TaskReadingLine";
 import { TurnReason } from "./TurnReason";
 import { ReaderPanel, ReaderPanelSlot } from "./ReaderPanel";
 import { ReaderEntries } from "./ReaderEntries";
@@ -87,8 +85,6 @@ export type ReaderInline = {
   pane?: ReaderPane;
   /** True while the item panel renders the URL's view target in place of UrlViewer. */
   handlesUrlView: boolean;
-  /** True while a docked item panel stands over the inline details, owning any overlay opened from it. */
-  itemOpen?: boolean;
   /** Inline content whose folds keep their place within the visible scroll range. */
   foldFlow?: RefObject<HTMLElement | null>;
   /**
@@ -129,7 +125,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
   const open = readerOpen && !!task;
-  const coveredByCatalog = useCheckCatalog(state => !!state.place);
   const openingInput = useDialogStore(state => state.dialog?.kind === "input" && state.dialog.taskId === selected ? state.dialog : null);
   const stageBody = surfaceShown && mode !== "sheet" && !openingInput;
   const { titleRef, formRef } = useFocusOnOpen(open, openingInput);
@@ -156,7 +151,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const box = useRef<HTMLElement>(null);
   const sheet = mode === "sheet";
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
-  const awaited = useViewStore(readerShows);
+  const awaited = useViewStore(storedReaderAddress);
   const follow = openTaskLink;
   // The same keyed panel survives moving through a task still being looked up.
   const shownTask = useRef(task);
@@ -167,7 +162,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
     <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><AwaitedSurface address={awaited} mode={mode} /></ReaderFrame></ReaderStatusPeopleContext>
     </ReaderCardContext>}{family}{sitting}</>;
 
-  const walking = turnSequence || isTurnSequenceNavigation();
   const inlinePlace = inline?.place ?? null;
   // A task named here is the reader's next step, on a phone too: `follow`.
   // Whether a finger may carry this card sideways (ReaderSwipe): its content then leaves the browser only up and down and
@@ -186,8 +180,8 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       className={readerBox(mode)}
     >
       <EmptyDeck taskId={task.id} />
-      {/* Keep the reading layout when a completion card or the catalog covers it, and expose only the visible surface. */}
-      <div className="contents" inert={completed || coveredByCatalog} aria-hidden={completed || coveredByCatalog || undefined}>
+      {/* Keep the reading layout when a completion card covers it, and expose only the visible surface. */}
+      <div className="contents" inert={completed} aria-hidden={completed || undefined}>
       <PreservedSurface shown={surfaceShown}>
         <ReaderSurface
           task={task}
@@ -202,7 +196,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
           people={people}
           detailRead={detailRead}
           stageBody={stageBody}
-          walking={walking}
           swipeable={swipeable}
           titleRef={titleRef}
           box={box}
@@ -214,8 +207,6 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
       {/* The reader owns Change state and Done, drawn in the conversation's row over its input. */}
       <TaskActions task={task} phone={sheet} />
       </div>
-      {/* The reader owns the check catalog when it is outside the three-column workspace's center pane. */}
-      {!inline?.itemOpen && (tabs || sheet) && <CheckCatalogLayer />}
     </aside>
     <PreservedSurface shown={surfaceShown}>
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
@@ -239,7 +230,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  */
 function ReaderSurface({
   task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, shownPath, filePath, people, detailRead,
-  stageBody, walking, swipeable, titleRef, box, readArea, content,
+  stageBody, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
   mode: ReaderMode;
@@ -253,7 +244,6 @@ function ReaderSurface({
   people: ReturnType<typeof useReaderPeople>;
   detailRead: TaskDetailRead;
   stageBody: boolean;
-  walking: boolean;
   swipeable: boolean;
   titleRef: RefObject<HTMLHeadingElement | null>;
   box: RefObject<HTMLElement | null>;
@@ -322,7 +312,7 @@ function ReaderSurface({
   // Kept while `follow` is: the viewer reads its document again only when what it read changes.
   const renderProse = useCallback((words: string) => <MarkdownBody text={words} task={null} onFollow={follow} />, [follow]);
   const wide = looksWide(shownPath);
-  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} walking={walking} pane={pane} ownsWithinBack={!deskOwnsView} />;
+  const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
   const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
@@ -334,11 +324,11 @@ function ReaderSurface({
       <StandingGrip />{header}
       <ResponsibleSection task={task} /><MoveSection task={task} />
     </div>
-    {/* Under the head: the reports, and a diff or a file the URL names over them while the reader takes the screen (UrlViewer). */}
+    {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
-        className={`reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3`}>
+        className="reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3">
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
@@ -496,18 +486,6 @@ function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean;
 }
 
 /**
- * What an open task shows being read again (useTaskRefreshing: History's reads too on its pane), on the line along the
- * bottom edge of the task's head: the rule between what names the task and the tab it shows and that tab's content, on
- * every tab and every layout, as History's head has it. Place it last in that head, a positioned box. Its own component
- * so background fetch flips never redraw the surface around it.
- */
-export const TaskReadingLine = memo(function TaskReadingLine({ taskId, pane }: { taskId: string; pane: ReaderPane }) {
-  const root = useWorkspaceInfo((info) => info.root);
-  const refreshing = useTaskRefreshing(root, taskId, pane === "task");
-  return <ReadingLine reading={refreshing} className="absolute inset-x-0 top-full z-1" />;
-});
-
-/**
  * The reader's sitting, kept beside what it draws: which questions it goes on through and what it reads ahead follow
  * the home list and the list's rows, and none of those changes redraws the reader.
  */
@@ -563,7 +541,7 @@ function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolea
     [sheet, control.frame, control.grip, control.toggleWhole, whole],
   );
   return <SheetControlContext value={sheetControl}>
-    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20 } : undefined}>{children}</BottomSheetFrame>
+    <BottomSheetFrame ref={control.frame} whole={whole} on={sheet} style={sheet ? { zIndex: 20, maxHeight: "calc(100dvh - var(--bar-h, 0px))" } : undefined}>{children}</BottomSheetFrame>
   </SheetControlContext>;
 }
 

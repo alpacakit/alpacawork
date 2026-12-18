@@ -24,7 +24,7 @@ const test = base.extend<{ supplements: number; navigationFixture: boolean }>({
     await withFixtureCleanup(async () => {
       seedHistoryRequest(root, supplements);
       if (navigationFixture) {
-        // Files and their History link belong to the fixture before serve's first projection, as in reader-back.
+        // Files and their History link belong to the fixture before serve's first projection.
         writeFileSync(join(taskFolder(root, 'T9001'), 'navigation.md'), '# A different reading pane');
         patchTask(root, 'T9001', { logs: [{ id: 'navigation-target', kind: 'reported', at: '2001-02-04T00:00:00Z',
           title: 'Navigation target', description: `Read ${historyReferenceId}. [Open navigation file](/api/tasks/T9001/file?path=navigation.md)`,
@@ -141,7 +141,7 @@ async function checkAcquiredRows(page: Page, origin: string) {
 test.describe('history over three pages', () => {
   test.use({ supplements: 245 });
 
-    // Back passes through a width branch in state/bootstrap.ts; the phone side is run, the docked column is left to reader-back.
+    // A long phone reader must recover its row even after the initial History page no longer holds it.
     for (const width of [390]) test(`Back and Forward reacquire the reference row and retain its read position at ${width}px`, async ({ page, runtime }, info) => {
       await page.setViewportSize({ width, height: 1000 });
       const noteKey = 'log:T9001:screen-legitimate-comment';

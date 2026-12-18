@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
 import { navigate } from "@/lib/history";
-import { useDialogStore } from "./dialog-store";
+import { settingsFaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
@@ -41,7 +41,9 @@ export function openingPane({ task, pane, event, image }: { task: string; pane?:
  * What the URL shows. A task it names that is still being looked up is kept as the URL names it
  * (`taskAddress`, with `task` null): the screen waits for it, and writes it back as it is.
  */
-export type Navigation = { project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
+export type TaskList = "inbox" | "other";
+
+export type Navigation = { list: TaskList; summary: boolean; project: string | null; task: string | null; taskAddress: string | null; pane: ReaderPane; path: string | null; query: string; image: string | null;
   /** The document read in the viewer (see viewer-target.ts), a surface as `image` is. */
   view: string | null; event: string | null; turnSequence?: boolean;
   /** The automations face (its table or its runs); null on another face. A task may be open over any face. */
@@ -95,12 +97,14 @@ type ViewState = {
   project: string | null;
   /** Narrow the list to one project, or show every project. */
   setProject: (project: string | null) => void;
+  list: TaskList;
+  setList: (list: TaskList) => void;
   query: string;
   /** Whether the first URL navigation has been applied to this screen. */
   navigationReady: boolean;
   /** An edit before that navigation takes precedence over the initial URL, including an empty query. */
   queryEditedBeforeNavigation: boolean;
-  /** The task selected from the list or shown in the full-text panel. */
+  /** The underlying task selection. Use the current reader for controls beside the face. */
   selected: string | null;
   /** The image named by the URL in either the report or file slider. */
   image: string | null;
@@ -191,10 +195,49 @@ function endReaderInput(next: string | null) {
  * The shared cleanup when the full text closes: its input ends, and a jump to an event still on its way
  * is let go (its callers clear `event`).
  */
-function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
+function finishReaderClose() {
   endReaderInput(null);
   useHistoryEvent.getState().pick("", null);
-  return { ...reader, open: false, pane: "task", summary: false, returnTo: null, whole: false };
+}
+
+function closedReader(reader: ViewState["reader"]): ViewState["reader"] {
+  finishReaderClose();
+  return readerWithoutSelection({ reader, selected: null, automation: null }).reader;
+}
+
+type FaceReader = Pick<ViewState, "reader" | "selected" | "automation">;
+
+/** A face taking the task's place starts without a reader selection. */
+function readerWithoutSelection(state: FaceReader): FaceReader {
+  return { selected: null, automation: null, reader: { ...state.reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: false } };
+}
+
+type CurrentReader = { task: string | null; address: string | null; automation: OpenAutomation | null };
+const NO_CURRENT_READER: CurrentReader = { task: null, address: null, automation: null };
+
+function visibleReader(state: FaceReader, covered: boolean): CurrentReader {
+  if (covered) return NO_CURRENT_READER;
+  const task = storedReaderTask(state);
+  return { task, address: task ?? awaitedTask(state), automation: state.automation };
+}
+
+/** The selection shown beside the current face. A covered reader keeps its own place in the store. */
+export function currentReader() {
+  const covered = settingsFaceKind(useDialogStore.getState().dialog, isNarrow()) !== null;
+  return visibleReader(useViewStore.getState(), covered);
+}
+
+export function useCurrentReader<T>(select: (reader: CurrentReader) => T): T {
+  const narrow = useNarrow();
+  const covered = useDialogStore(state => settingsFaceKind(state.dialog, narrow) !== null);
+  return useViewStore(state => select(visibleReader(state, covered)));
+}
+
+export function subscribeCurrentReader(onChange: () => void) {
+  const fromView = useViewStore.subscribe(onChange);
+  const fromDialog = useDialogStore.subscribe(onChange);
+  const fromWidth = subscribeNarrow(onChange);
+  return () => { fromView(); fromDialog(); fromWidth(); };
 }
 
 /** Return to the list row that opened the reader, or its regular task control. */
@@ -234,10 +277,10 @@ export const readerStartsWithHeading = ({ reader, event }: Pick<ViewState, "read
 export const awaitedTask = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) =>
   reader.open && !selected ? reader.address ?? null : null;
 
-/** The task the reader shows, once it is known. */
-export const shownInReader = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) => reader.open ? selected : null;
-/** What the reader shows: its task, or the address it waits for. */
-export const readerShows = (state: Pick<ViewState, "reader" | "selected">) => shownInReader(state) ?? awaitedTask(state);
+/** The task kept by the reader, including while covered. Screen controls use the current reader instead. */
+export const storedReaderTask = ({ reader, selected }: Pick<ViewState, "reader" | "selected">) => reader.open ? selected : null;
+/** The stored reader's task or the URL address it waits for. */
+export const storedReaderAddress = (state: Pick<ViewState, "reader" | "selected">) => storedReaderTask(state) ?? awaitedTask(state);
 
 
 /** A search edit made before the first URL navigation takes precedence over that URL (`queryEditedBeforeNavigation`). */
@@ -253,6 +296,18 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
   return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args) });
 }
 
+/** Replacing the right-hand face is a leave, even when it was opened without a modal. */
+export function leaveSettingsFace(move: () => void) {
+  const dialogs = useDialogStore.getState();
+  if (settingsFaceKind(dialogs.dialog, isNarrow())) dialogs.close(move);
+  else move();
+}
+
+function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean) {
+  const move = intent(change, bound);
+  return (...args: A) => leaveSettingsFace(() => move(...args));
+}
+
 /** The face shown and what is open on it: the automations, the analysis, or neither (the list of tasks). */
 type Face = Pick<Navigation, "automations" | "analysis">;
 const NO_FACE: Face = { automations: null, analysis: null };
@@ -265,8 +320,10 @@ const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a ===
  */
 function toFace(state: ViewState, face: Face): Partial<ViewState> {
   const moved = automationsMoved(state.automations, face.automations) || !sameAnalysis(state.analysis, face.analysis);
+  const leavesReader = moved && state.reader.open;
+  if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},
-    ...moved && state.reader.open ? { selected: null, ...NO_SURFACE, event: null, reader: closedReader(state.reader) } : {} };
+    ...leavesReader ? { ...readerWithoutSelection(state), ...NO_SURFACE, event: null } : {} };
 }
 /** The face shown by its switch, a link or a notification: coming to a face (not the list's) ends a search too. */
 const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toFace(state, face),
@@ -275,15 +332,17 @@ const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toF
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
 /** The one rule for the summary over a move of the reader: kept unless the move names History or one of its rows. */
-const keptSummary = (reader: ViewState["reader"], move: { event: string | null; history?: boolean }) =>
-  reader.open && reader.summary && !move.event && !move.history;
+export const keptSummary = (summary: boolean | undefined, move: { event: string | null; history?: boolean }) =>
+  !!summary && !move.event && !move.history;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
   ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
-  setProject: intent((project) => set({ project })),
+  setProject: faceIntent((project) => set({ project })),
+  list: "inbox",
+  setList: intent((list) => set({ list })),
   query: "",
   navigationReady: false,
   queryEditedBeforeNavigation: false,
@@ -315,7 +374,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: intent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
+  openTask: faceIntent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
@@ -323,7 +382,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: readerShows(state), pane: state.reader.pane });
+      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: storedReaderAddress(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
@@ -331,7 +390,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
@@ -359,11 +418,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
     focus();
   }, true),
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
-  setReaderSummary: (summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })),
+  setReaderSummary: intent((summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
-  openTaskFile: intent((taskId, path) => {
+  openTaskFile: faceIntent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);
-    if (opening.view && readerShows(get())) {
+    if (opening.view && storedReaderAddress(get())) {
       set({ view: opening.view });
       return;
     }
@@ -377,33 +436,31 @@ export const useViewStore = create<ViewState>((set, get) => ({
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
-  openAutomation: intent((id, pane = "about") => {
+  openAutomation: faceIntent((id, pane = "about") => {
     set((state) => ({ automation: { id, pane }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
   }),
   setAutomationPane: intent((pane) => set((state) => state.automation ? { automation: { ...state.automation, pane } } : {}), true),
   analysis: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it
   // closes the task over it. Changing a filter or the look of the current face keeps the reader open.
-  showAutomations: intent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
-  showAnalysis: intent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
+  showAutomations: faceIntent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
+  showAnalysis: faceIntent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
-    const { project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
+    const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
     endReaderInput(task);
     if (task) markRead(task);
     // The reader shows the task the URL names, or waits for it while it is looked up (`awaitedTask`).
     const shown = readerOn(navigation);
     const returnFocus = !shown && get().reader.open ? readerFocusReturn() : null;
     set((state) => {
-      // Following a document can keep the same History row beneath Overview.
-      const row = shown === state.selected && state.event === event && (state.view || view) ? null : event;
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        project, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
+        project, list, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
-          summary: !!shown && keptSummary(state.reader, { event: row }), entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
+          summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
           whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
@@ -415,10 +472,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
 /** What the screen shows, as the URL would say it: `applyNavigation` the other way round. */
 export function screenNavigation(): Navigation {
   const view = useViewStore.getState();
-  const task = shownInReader(view);
+  const task = storedReaderTask(view);
   const taskAddress = awaitedTask(view);
   const shown = task ?? taskAddress;
-  return { project: view.project, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
+  return { project: view.project, list: view.list, summary: !!shown && view.reader.summary, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
     event: shown && view.reader.pane === "task" ? view.event : null,
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
     query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis };

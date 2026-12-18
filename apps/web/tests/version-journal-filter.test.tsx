@@ -21,6 +21,7 @@ vi.mock("@/data/queries", async original => ({
 vi.mock("@/data/resources", async original => ({
   ...(await original<object>()),
   api: { request: mockRequest },
+  readDeliverable: (_client: unknown, _key: unknown, _signal: unknown, load: () => Promise<unknown>) => load(),
 }));
 
 import { DeliverableStage } from "@/features/reader/DeliverableStage";

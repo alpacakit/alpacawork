@@ -47,7 +47,7 @@ export const TELEMETRY_OPS = [
   // The coordinator's window.
   'coord.pip', 'coord.max', 'coord.fold', 'coord.clear', 'coord.sendNow',
   // Reading and moving around.
-  'tree.go', 'tree.fold', 'tree.more', 'reader.back', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
+  'tree.go', 'tree.fold', 'tree.more', 'history.back', 'history.forward', 'search', 'project.filter', 'strips', 'markAllRead', 'undo', 'attach', 'voice',
   'key.focus', 'key.settings', 'key.search', 'key.hold', 'pick.model', 'pick.option',
   // Outcomes outside the screen: the update it started, and the effort chosen for each Run (from the DB at sending).
   'update.ok', 'update.failed',

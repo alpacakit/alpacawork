@@ -92,10 +92,10 @@ test.describe('pc', () => {
     await keepShot(page, 'family-panel-pc-4-picked-again');
 
     // The reader's Back, twice: the tree stays visible and its selection follows the reader back to the grandchild.
-    await reader(page).locator('[data-reader-back]').click();
+    await page.locator('[data-history-back]').click();
     await shown(page, 'T1111');
     await expect(row(page, 'T1111')).toHaveAttribute('data-family-here', 'true');
-    await reader(page).locator('[data-reader-back]').click();
+    await page.locator('[data-history-back]').click();
     await shown(page, 'T1142');
     await expect(row(page, 'T1142')).toHaveAttribute('data-family-here', 'true');
     await expect.poll(() => content.evaluate((el) => el.scrollTop)).toBe(reading);

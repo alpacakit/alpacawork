@@ -686,11 +686,14 @@ export function useHeldHistoryMarks(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
     const key = resources.history(root, id).queryKey, index = readIndex(client);
-    const data = readState(client, key).assessment.state === "current" ? readQuery(client, key)?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined : undefined;
+    const heldData = readQuery(client, key)?.state.data as { pages?: { figures?: { self: string; subtree: string } }[] } | undefined;
+    const data = readState(client, key).assessment.state === "current" ? heldData : undefined;
     const first = data?.pages?.[0];
+    const lastFigures = heldData?.pages?.[0]?.figures;
+    const hasChildren = lastFigures ? lastFigures.self !== lastFigures.subtree : undefined;
     const history = index ? `${index.generation}:${index.requiredPv.history[id] ?? 0}` : undefined;
-    return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree };
-  }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree, [root, id]);
+    return { held: !!first, history, self: first?.figures?.self, subtree: first?.figures?.subtree, hasChildren };
+  }, (a, b) => a.held === b.held && a.history === b.history && a.self === b.self && a.subtree === b.subtree && a.hasChildren === b.hasChildren, [root, id]);
 }
 /** One Task's reads as one group (resources.taskReadState): its view, and its History when the reports are shown. */
 export function useTaskReadState(root: string, id: string, reports: boolean) {

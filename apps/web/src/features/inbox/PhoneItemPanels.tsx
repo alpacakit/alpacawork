@@ -2,27 +2,26 @@ import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "re
 import { useTranslation } from "react-i18next";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
-import { BackButton } from "@/components/ui/back-button";
+import { Button } from "@/components/ui/button";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
-import { CheckCatalogLayer } from "@/features/checks/CheckCatalog";
-import { useCheckCatalog } from "@/state/check-catalog";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
-import { shownInReader, useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
+import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { OpenTaskTabBody, PresentedItemTab, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
-import type { InboxTab } from "./tab-kinds";
+import { tabAddress, type InboxTab } from "./tab-kinds";
 import { activatePhoneTab, closePhoneTab, usePhonePanel, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
 type TabEdge = "start" | "end";
 const noTabs: InboxTab[] = [];
 
-export function PhoneItemPanels({ data, tab, checklist, overview }: {
-  data: PanelData; tab: InboxTab | null; checklist: TaskChecklistView | undefined; overview: boolean;
+export function PhoneItemPanels({ data, tab, checklist }: {
+  data: PanelData; tab: InboxTab | null; checklist: TaskChecklistView | undefined;
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const task = data.task.id;
@@ -102,25 +101,26 @@ export function PhoneItemPanels({ data, tab, checklist, overview }: {
     });
   }
 
-  const rootTitle = t(overview ? "inbox.side" : "inbox.history");
-  const catalogOpen = useCheckCatalog(state => !!tab && !!state.place);
-  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}
-    overlay={<CheckCatalogLayer />}>
+  return <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={closePhonePanel}>
     {tab ? <>
-      <header data-viewer-dock-grip inert={catalogOpen || undefined}>
+      <header data-viewer-dock-grip>
         <span aria-hidden="true" />
         <PanelTitle id={`${id}-title`} tab={tab} describe={describe} />
+        <Button variant="ghost" size="icon" data-phone-panel-close aria-label={t("reader:viewer.collapsePanel")}
+          title={t("reader:viewer.collapsePanel")} onClick={closePhonePanel}>
+          <Icon name="down" />
+        </Button>
+        <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
       </header>
-      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}
-        inert={catalogOpen || undefined}>
+      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
-          <OpenTaskTabBody key={tab.id} {...data} activeTab={tab} inPanel sourceByTab={sources}
-            onShowSource={(id, next) => setSources((current) => ({ ...current, [id]: next }))} />
+          <OpenTaskTabBody key={tab.id} task={task} project={data.task.projectId}
+            files={tab.kind === "files" ? data.detail : undefined} context={tab.kind === "context" ? data.detail : undefined}
+            deliverables={tab.kind === "file" ? data.deliverables : undefined} activeTab={tab} inPanel showSource={!!sources[tab.id]}
+            onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))} />
         </ViewerReadingScope>
       </div>
-      <div data-phone-panel-footer inert={catalogOpen || undefined}>
-        <BackButton data-phone-panel-back label={rootTitle} labelClassName="truncate"
-          aria-label={`${t("reader:readerHeader.back")} · ${rootTitle}`} onClick={closePhonePanel} />
+      <div data-phone-panel-footer>
         <div data-phone-tab-rail>
           <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
           <div ref={bar} data-phone-panel-tabs
@@ -149,7 +149,7 @@ function HiddenTabsButton({ edge, count, onReveal }: { edge: TabEdge; count: num
 }
 
 export function ReopenPhoneTabs() {
-  const task = useViewStore(shownInReader);
+  const task = useViewStore(storedReaderTask);
   const shown = usePhonePanel();
   const open = usePhoneTabs(state => task ? state.tasks[task] : undefined);
   return !shown && task && open ? <KeptTabsButton task={task} tab={open.active} count={open.tabs.length} /> : null;
@@ -167,8 +167,8 @@ function KeptTabsButton({ task: taskId, tab, count }: { task: string; tab: Inbox
   return <button type="button" data-phone-tabs-reopen data-coordinator-pill aria-label={label} title={label}
     onClick={() => activatePhoneTab(taskId, tab.id)}>
     <Icon name={icon} aria-hidden="true" />
-    <span data-phone-tabs-reopen-name>{name}</span>
-    <span data-phone-tabs-count aria-hidden="true">{new Intl.NumberFormat(i18n.language).format(count)}</span>
+    <span data-phone-tabs-reopen-name className="min-w-0 cap-truncate">{name}</span>
+    <span data-phone-tabs-count aria-hidden="true"><span className="cap-box">{new Intl.NumberFormat(i18n.language).format(count)}</span></span>
   </button>;
 }
 

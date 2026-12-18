@@ -75,15 +75,22 @@ export function requestOlder(query: Query): Promise<void> {
 }
 export function planRead(query: Query): ReadExecution {
   const s = stateFor(query), pages = (query.state.data as { pages?: unknown[] } | undefined)?.pages;
-  if (query.queryKey[0] !== 'task-history' && query.state.fetchMeta?.fetchMore) {
+  const historyWindow = query.queryKey[0] === 'task-history';
+  const appending = !historyWindow && !!pages?.length && !!query.state.fetchMeta?.fetchMore;
+  // Native pagination reads only its cursor, even when a refresh of the head is already queued.
+  const headPending = fullReadPending(s);
+  const through = appending && headPending ? s.served : s.requested;
+  const recovery = appending && headPending ? s.recovered : s.recovery;
+  if (appending) {
     const last = (query.state.data as { pages?: { nextAfter?: string | null; nextBefore?: string | null }[] } | undefined)?.pages?.at(-1);
-    s.older = { through: s.requested, before: last?.nextAfter ?? last?.nextBefore ?? '', depth: (pages?.length ?? 0) + 1 };
+    s.older = { through, before: last?.nextAfter ?? last?.nextBefore ?? '', depth: pages.length + 1 };
   }
-  const depth = Math.max(1, pages?.length ?? 1, (s.requested > s.failedThrough ? s.older?.depth : undefined) ?? 1);
-  // Reading the newest part again comes first; a wider window is asked for once that has landed.
-  const plan: ReadPlan = fullReadPending(s) || !s.older || s.requested <= s.failedThrough || !pages?.length
-    ? { kind: 'full', depth } : { kind: 'older', before: s.older.before, depth: s.older.depth };
-  const run = { through: s.requested, recovery: s.recovery, plan };
+  // A History window chooses its next range itself. Native refetches restart at the first held page.
+  const depth = Math.max(1, pages?.length ?? 1, historyWindow && s.requested > s.failedThrough ? s.older?.depth ?? 1 : 1);
+  const readOlder = appending || historyWindow && !headPending && s.requested > s.failedThrough && !!pages?.length;
+  const plan: ReadPlan = s.older && readOlder
+    ? { kind: 'older', before: s.older.before, depth: s.older.depth } : { kind: 'full', depth };
+  const run = { through, recovery, plan };
   s.running = run;
   return run;
 }

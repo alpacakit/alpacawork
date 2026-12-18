@@ -75,6 +75,7 @@ const paths = {
       <path d="m15 15 5 5" />
     </>
   ),
+  filter: <path d="M3 6h18M6 12h12M10 18h4" />,
   activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
   /* An instruction the agent has not read yet: a clock, as a chat marks a message still on its way. */
   unread: (
@@ -89,8 +90,6 @@ const paths = {
   /* The same lines kept whole: the middle line runs on past the edge. */
   unwrap: <path d="M4 6.5h16M4 12h16.5M18 9.5l2.5 2.5-2.5 2.5M4 17.5h9" />,
   expand: <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" />,
-  /* Opens an external page: a frame with an arrow leaving its top-right corner. */
-  externalLink: <path d="M14.5 4.5h5v5M10.5 13.5l9-9M18.5 13v4.5a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 17.5V7a1.5 1.5 0 0 1 1.5-1.5H11" />,
   /* Every part opened: two chevrons pointing apart, as code screens draw "expand all". */
   unfold: <path d="m7 9 5-5 5 5M7 15l5 5 5-5" />,
   /* Every part closed: the same two chevrons pointing together. */
@@ -103,6 +102,8 @@ const paths = {
   code: <path d="m8.5 7.5-4.5 4.5 4.5 4.5M15.5 7.5l4.5 4.5-4.5 4.5M13.25 5.5l-2.5 13" />,
   /* Whole screen: one arrow out to the top right, one to the bottom left. */
   maximize: <path d="M14.5 3.5h6v6M20.5 3.5l-7 7M9.5 20.5h-6v-6M3.5 20.5l7-7" />,
+  /* Open in a separate tab or view: an arrow leaving a frame to the top right. */
+  externalLink: <path d="M11 4.5H5.5A1.5 1.5 0 0 0 4 6v12.5A1.5 1.5 0 0 0 5.5 20H18a1.5 1.5 0 0 0 1.5-1.5V13M14.5 4H20v5.5M20 4l-8.5 8.5" />,
   /* Back to a sheet: the same two arrows, pointing in. */
   minimize: <path d="M19.5 10.5h-6v-6M13.5 10.5l7-7M4.5 13.5h6v6M10.5 13.5l-7 7" />,
   human: (

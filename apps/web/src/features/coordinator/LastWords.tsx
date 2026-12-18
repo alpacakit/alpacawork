@@ -102,12 +102,12 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   // beside it takes the message back: the rest of the pill, the space before that word included, opens the conversation
   // as at any other time. Short of room, its words give way and the word that takes it back stays whole; nothing that
   // only waits stands beside it (useSoon).
-  if (soon) return <div data-coordinator-pill data-coordinator-pill-state="waiting" style={style}
+  if (soon) return <div data-coordinator-pill data-coordinator-pill-split="" data-coordinator-pill-state="waiting" style={style}
     className={cn(ROW_GIVES_WAY, "pointer-events-auto relative flex h-9 max-w-full items-center rounded-full border border-lit-line bg-raised text-sm shadow-float")}>
     <button type="button" data-coordinator-expand title={t('coordinatorCard.expand')} onClick={() => useConversation.getState().setExpanded(true)}
       className={cn(TOUCH_BELOW, "flex h-full min-w-0 items-center gap-2 rounded-l-full px-3 text-muted hover:bg-hover")}>
-      <SoonRing until={soon.due} /><span role="status" className="min-w-0 truncate">{t('coordinatorCard.soon')}</span></button>
-    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pr-3.5')}>{i18n.t('undo.toast.undo')}</CancelUnsent>
+      <SoonRing until={soon.due} /><span role="status" className="min-w-0 cap-truncate">{t('coordinatorCard.soon')}</span></button>
+    <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pl-2.5 pr-3.5 hover:bg-hover')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
   </div>;
   return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
@@ -115,10 +115,10 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
     style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
     {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
       : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
-      : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} />
-      : <Icon name="chat" className="size-3.5 flex-none text-muted" />}
+      : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
+      : <Icon name="chat" className="size-4 flex-none text-muted" />}
     {/* At work only its dot pulses: the words stay as legible as the rest. */}
-    <span className={cn("min-w-0 flex-1 truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
+    <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
       {running ? saying : said ?? t("coordinatorCard.expand")}</span>
   </button>;
 }

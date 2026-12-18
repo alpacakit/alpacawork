@@ -160,9 +160,9 @@ describe("deliverable media slider", () => {
     fireEvent.load(sliderImg);
     await waitFor(() => expect(document.querySelector('[data-image-slider-current] [data-annotation="change"]')).not.toBeNull());
 
-    // Header button still routes to DeliverableStage rather than opening the slider.
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-    fireEvent.click(document.querySelector('[data-frame-title]')!);
+    expect(document.querySelector('[data-frame-maximize]')).not.toBeNull();
+    fireEvent.click(document.querySelector('[data-frame-open]')!);
     expect(viewerTarget(useViewStore.getState().view!)).toMatchObject({ kind: "deliverable", id: "D1", version: 2, mode: "compare" });
   });
 

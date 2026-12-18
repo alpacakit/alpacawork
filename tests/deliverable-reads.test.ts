@@ -13,6 +13,8 @@ import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, 
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { classifyPair, effectiveStatus } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
+import { inertFixtureLaunch } from './helpers/agent-stub.ts';
+import { record } from './runs-fixtures.ts';
 
 const human = { kind: 'human' } as const;
 const denied = { kind: 'program', stage: 'condition', project: null, previewActor: human, attemptId: 'test' } as const;
@@ -114,7 +116,7 @@ test('classifies compared parts, summarizes changes, finds earlier parts by vers
   assert.throws(() => compareDeliverableVersions(store, denied, id, 1, 2));
 });
 
-test('history pages retain marked and selected versions and resolve actual neighbors and Run totals', async t => {
+test('history pages retain marked and selected versions and resolve actual neighbors', async t => {
   const { store, task, internal, run, write } = fixture(t);
   const { id } = (await write({ kind: 'declare', task, name: 'History' })).body;
   const at = new Date().toISOString();
@@ -127,10 +129,6 @@ test('history pages retain marked and selected versions and resolve actual neigh
       versions.push(Number(add.run(id, n, n === 4 ? versions[0]! : versions.at(-1) ?? null, at,
         byRun ? 'run' : 'person', byRun ? run : null, n === 5 ? 'Revised' : null).lastInsertRowid));
     }
-    const observation = { unit: 'call', id: 'sample', parentId: null, time: null, stepIds: [], scope: 'run',
-      counters: { input: null, cacheRead: null, cacheWrite: null, output: 12 }, reason: null, final: true };
-    db.prepare('INSERT INTO run_usage_observations(run_no,evidence) VALUES(?,?)').run(run,
-      JSON.stringify({ issues: [], observations: [observation, { ...observation, id: 'unfinished', final: false }] }));
     db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
       VALUES(?,1,'added',?,'Missing',?)`).run(internal, at, JSON.stringify({ text: 'Check', pass: 'It holds', how: 'self', path: null, source: { kind: 'none' } }));
     const event = db.prepare(`INSERT INTO checklist_events(task_id,item,kind,at,because,detail)
@@ -152,14 +150,52 @@ test('history pages retain marked and selected versions and resolve actual neigh
   assert.equal(frame.following, 5);
   assert.equal(frame.addresses[0]?.because, 'Needs revision');
   assert.deepEqual(frame.verdicts, []);
-  assert.equal(frame.run?.versionCount, 2);
-  assert.equal(frame.run?.id, 'R' + run);
-  assert.equal(frame.run?.agent, 'fixture');
-  assert.equal(frame.run?.usage.output.observed, 12);
   assert.equal(readDeliverable(store, human, id, 3).verdicts[0]?.role, 'subject');
   assert.equal(readDeliverable(store, human, id, 1).preceding, null);
   assert.equal(readDeliverable(store, human, id).following, null);
   assert.equal(readDeliverable(store, human, id).run, null);
+});
+
+test('a version reports work from its recorded Run and counts conversation changes within its placement', async t => {
+  const { store, task, run, write } = fixture(t);
+  const { id } = (await write({ kind: 'declare', task, name: 'Work summaries' })).body;
+  const started = '2026-09-25T00:05:00Z';
+  const ended = '2026-09-25T00:08:00Z';
+  const usage = { conversation: null, run: { input: 100, cacheRead: 200, cacheWrite: 300, output: 400 }, includesEarlier: false };
+  store.write(db => {
+    const first = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=?').get(run)!.record));
+    db.prepare('UPDATE runs SET record=? WHERE id=?').run(JSON.stringify({ ...first, usage,
+      pids: { manager: null, agent: 100 }, newConversation: { because: 'asked' } }), run);
+    const addRequest = db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+      SELECT ?,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,?,'recorded_unconfirmed' FROM requests WHERE id=?`);
+    const addRun = db.prepare('INSERT INTO runs(id,record) VALUES(?,?)');
+    const addVersion = db.prepare(`INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source,run_id)
+      VALUES(?,?,?,?,'run',?)`);
+    const base = addVersion.run(id, 1, null, started, run).lastInsertRowid;
+    const common = { task, placementId: first.placementId, agent: 'claude', cwd: store.root,
+      launch: inertFixtureLaunch('claude', { model: 'claude-sonnet-5-5', effort: 'medium' }),
+      created_at: started, started_at: started, ended_at: ended, state: 'succeeded' as const, usage,
+      pids: { manager: null, agent: 100 } };
+    const compactions = [{ at: started, beforeTokens: 800, afterTokens: 200, windowTokens: null }];
+    const saves = [
+      record('R101', { ...common, requestId: 'handover', compactions }),
+      record('R102', { ...common, requestId: 'failed', state: 'failed', reason: 'exit', resumes: 'R101', supersededBy: 'R103' }),
+      record('R103', { ...common, requestId: 'replacement', started_at: ended }),
+      record('R104', { ...common, requestId: 'live', state: 'running', ended_at: null, resumes: 'R103' }),
+    ];
+    saves.forEach((saved, index) => {
+      const number = Number(saved.id.slice(1));
+      addRequest.run(saved.requestId, started, first.requestId);
+      addRun.run(number, JSON.stringify(saved));
+      addVersion.run(id, index + 2, base, started, number);
+    });
+  });
+  const meta = (n: number) => readDeliverable(store, human, id, n).run;
+  assert.deepEqual(meta(1)?.conversation, { startedNew: false, compactions: 0 });
+  assert.deepEqual(meta(2), { id: 'R101', agent: 'claude', modelId: 'claude-sonnet-5-5', effort: 'medium',
+    startedAt: started, endedAt: ended, tokens: 1000, conversation: { startedNew: true, compactions: 1 } });
+  assert.deepEqual(meta(4)?.conversation, { startedNew: false, compactions: 0 });
+  assert.equal(meta(5)?.tokens, null);
 });
 
 test('a historical snapshot identifies the latest and base by deliverable-local number', async t => {

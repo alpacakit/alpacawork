@@ -67,8 +67,13 @@ for (const delivery of ['running','queued then running'] as const) for (const me
       return new Response(snapshotJson(receiptSnapshot??conversation));
     });
     if(meanwhile.includes('unresolved')){history.replaceState(null,'','/?agent=1&'+'task'+'=T999');sessionHistory();}
+    const fromList = meanwhile === 'close before receipt' || meanwhile === 'closed before receipt';
+    if (fromList) history.replaceState(null, '', '/?agent=1');
     render(<TestWorkspace data={data}><Workbench /></TestWorkspace>); await flush();
-    if(meanwhile.includes('unresolved')){act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
+    if (fromList || meanwhile.includes('unresolved')) {
+      act(() => useViewStore.getState().openTask('T1', { reader: true }));
+      await flush();
+    }
     else if(meanwhile.includes('person Back')) {act(()=>useViewStore.getState().openTask('T2',{reader:true}));await flush();act(()=>useViewStore.getState().openTask('T1',{reader:true}));await flush();}
     await waitFor(()=>expect(document.querySelector('[data-one-input]')).toBeTruthy());
     const input = await activateEditor();

@@ -29,7 +29,7 @@ const next = (page: Page) => head(page).locator('[data-list-next]');
 const stepBoxes = async (page: Page) => ({ previous: await previous(page).boundingBox(), next: await next(page).boundingBox() });
 
 async function fits(page: Page, width: number) {
-  const controls = head(page).locator('[data-reader-back], [data-reader-task-id], [data-reader-task-id] + button, [data-list-pager] button, [data-reader-frame-buttons] button');
+  const controls = head(page).locator('[data-reader-task-id], [data-reader-task-id] + button, [data-list-pager] button, [data-reader-frame-buttons] button');
   const boxes = await controls.evaluateAll(els => els.map(el => {
     const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
   }));
@@ -87,8 +87,7 @@ async function language(page: Page, origin: string, lang: 'en' | 'ja') {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-// The head's own branches are widths (ReaderHeader.tsx: its container at 20rem, 24rem, 480 and 600; narrow at 700). The language has
-// none: it changes Back's word and the names, so each width runs once, and Japanese stands at 412, where its word is drawn.
+// The detail header lays out its controls according to the available width.
 for (const [lang, width] of [['en', 1440]] as ['en' | 'ja', number][]) test.describe(`detail list steps ${lang} ${width}px`, () => {
   test.use({ locale: lang === 'ja' ? 'ja-JP' : 'en-US', viewport: { width, height: 900 }, isMobile: width < 700, hasTouch: width < 700 });
   test('drawn order, child rows, continuous steps, boundaries, Back/Forward, reload and header geometry', async ({ page, runtime }) => {
@@ -127,15 +126,13 @@ for (const [lang, width] of [['en', 1440]] as ['en' | 'ja', number][]) test.desc
     }
     const stationary = await stepBoxes(page);
     const headHeight = (await head(page).boundingBox())!.height;
-    await expect(head(page).locator('[data-reader-back]')).toHaveCount(0);
+    const back = page.locator('[data-history-back]');
+    await expect(back).toBeDisabled();
     await keepShot(page, `detail-${lang}-${width}-before`);
     const to = order[order.indexOf('T112') - 1]!;
     await previous(page).click(); await shown(page, to); await fits(page, width);
-    const back = head(page).locator('[data-reader-back]');
-    await expect(back).toBeVisible();
+    await expect(back).toBeEnabled();
     await expect(back).toHaveAccessibleName(lang === 'ja' ? '戻る' : 'Back');
-    if (width === 320) await expect(back.locator('span')).toBeHidden();
-    else await expect(back.locator('span')).toBeVisible();
     expect(await stepBoxes(page)).toEqual(stationary);
     expect((await head(page).boundingBox())!.height).toBe(headHeight);
     await keepShot(page, `detail-${lang}-${width}-after`);
@@ -176,7 +173,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   const expectContext = async (page: Page, id: string) => {
     if (phone) await shown(page, id);
     else {
-      await expect(page.locator('[data-inbox-context-strip] [data-reader-task-id]')).toHaveText(id);
+      await expect(page.locator('[data-desk-task-id]').getByText(id, { exact: true })).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.get('task')).toBe(id);
     }
     await expect.poll(() => tab(page)).toBe('about');
@@ -190,9 +187,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
   };
   const close = (page: Page) => head(page).getByRole('button', { name: 'Close details' }).click();
   const back = async (page: Page) => {
-    await page.locator('[data-reader-back]:visible').click();
-    // History puts the parent's ID where Back was: a pointer resting there shows that task's card, which takes the next Escape.
-    await page.mouse.move(0, 0);
+    await page.locator('[data-history-back]').click();
   };
   const closeFromContext = async (page: Page, id: string) => {
     await page.keyboard.press('Escape');
@@ -201,6 +196,34 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     else await close(page);
     await expect(reader(page)).toHaveCount(0);
   };
+
+  test('an open files tab shows a slow task refresh at the heading edge', async ({ page, runtime }) => {
+    await open(page, runtime, '?agent=1&task=T114&tab=files');
+    const files = page.locator('[data-widget-page="files"]:visible');
+    await expect(files).toBeVisible();
+    const heading = phone ? page.locator('[data-viewer-dock-grip]:visible')
+      : page.locator('[data-desk-slot]').filter({ has: files }).locator('[data-inbox-tabbar]');
+    const line = heading.locator('[data-reading-line="loading"]');
+    const { task } = await (await page.request.get(runtime.origin + '/api/task/view?task=T114')).json();
+    let releaseRead = () => {};
+    const held = new Promise<void>(resolve => { releaseRead = resolve; });
+    await page.route('**/api/task/view?task=T114', async route => {
+      await held;
+      await route.continue();
+    });
+    try {
+      const changed = await commandPost(page.request, runtime.origin + '/api/commands/task/update', {
+        data: { task: 'T114', title: 'Updated task with files open', expectedTaskHash: task.hash },
+      });
+      expect(changed.ok(), await changed.text()).toBe(true);
+      await expect(line).toBeVisible();
+      const [lineBox, headingBox] = await Promise.all([line.boundingBox(), heading.boundingBox()]);
+      expect(Math.abs(lineBox!.y - headingBox!.y - headingBox!.height)).toBeLessThanOrEqual(1);
+    } finally {
+      releaseRead();
+    }
+    await expect(line).toHaveCount(0);
+  });
 
   test('Context follows task selections while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');

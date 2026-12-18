@@ -244,7 +244,7 @@ export function runMark(run: TurnRun) {
   if (mark === undefined) {
     const tokens = run.usage?.run;
     mark = [run.id, run.state, run.reason, run.supersededBy, run.started_at, run.ended_at, run.pids.agent !== null,
-      tokens ? totalTokenCounters(tokens) : '', JSON.stringify(run.newConversation ?? null), JSON.stringify(run.compactions ?? []), resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
+      tokens ? `${tokens.input}:${tokens.output}:${tokens.cacheRead}:${tokens.cacheWrite}` : '', JSON.stringify(run.newConversation ?? null), JSON.stringify(run.compactions ?? []), resultHeadOf(run.task === null ? undefined : run) ?? ''].join('\u0001');
     marks.set(run, mark);
   }
   return mark;

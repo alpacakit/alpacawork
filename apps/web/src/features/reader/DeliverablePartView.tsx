@@ -177,7 +177,7 @@ export function DeliverableChangeStack({
   id,
   version,
   parts,
-  full,
+  full = false,
   titlePrefix,
   onFollow,
   onOpenPart,
@@ -191,7 +191,7 @@ export function DeliverableChangeStack({
   id: string;
   version: number;
   parts: readonly StoredPart[];
-  full: boolean;
+  full?: boolean;
   titlePrefix: string;
   onFollow?: (taskId: string) => void;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
@@ -266,7 +266,7 @@ export function DeliverablePartView({
   id,
   version,
   part,
-  full,
+  full = false,
   title,
   onFollow,
   imageAnnotations,
@@ -283,7 +283,7 @@ export function DeliverablePartView({
   id: string;
   version: number;
   part: StoredPart;
-  full: boolean;
+  full?: boolean;
   title?: string;
   onFollow?: (taskId: string) => void;
   imageAnnotations?: readonly MediaAnnotation[];

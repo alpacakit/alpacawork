@@ -1,4 +1,14 @@
 {
+  "workMeta": {
+    "agent": "Agente",
+    "workTime": "Tempo de trabalho",
+    "tokens": "Tokens",
+    "working": "Em andamento",
+    "notRecorded": "Não registrado",
+    "conversation": "Conversa",
+    "conversationNew": "Continuou em uma nova conversa",
+    "conversationNone": "Sem transferência nem compactação"
+  },
   "deliverable": {
     "history": "Histórico de versões",
     "older": "Mostrar versões anteriores",
@@ -12,6 +22,8 @@
     "compareFailed": "Não foi possível carregar a comparação com a versão {{n}}",
     "production": "Dados de criação",
     "open": "Abrir",
+    "openInTab": "Abrir em aba",
+    "openMaximized": "Abrir maximizado",
     "shownInTab": "Aberto na aba",
     "latest": "Mais recente: versão {{n}}",
     "added": "Adicionado na versão {{n}}",
@@ -37,10 +49,6 @@
     "list": "Entregas",
     "version": "Versão {{n}}",
     "range": "Versão {{from}} → Versão {{to}}",
-    "model": "Modelo",
-    "effort": "Esforço",
-    "elapsed": "Tempo de execução",
-    "tokens": "Tokens",
     "checksEmpty": "Nenhuma verificação inspecionou uma versão desta entrega ainda",
     "addressedByNg": "Versão corrigida após este NG",
     "nextChecked": "Próxima versão verificada",
@@ -80,29 +88,25 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Voltar",
     "count_one": "{{count}} verificação",
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
     "empty": "Nenhuma ainda. Uma IA registra uma verificação quando a mesma foi necessária em duas tarefas.",
     "noMatch": "Nenhuma verificação tem essas palavras.",
-    "open": "Buscar verificações comuns",
+    "open": "Abrir a lista de verificações",
     "scope": "Verificações que {{project}} pode usar",
     "search": "Filtrar por palavras",
     "sources": "Tarefas de origem",
     "title": "Lista de verificações",
     "unread": "Não foi possível carregar as verificações",
     "when": "Quando se aplica",
-    "howHere": "Neste projeto: {{how}}",
-    "howHereCommand": "Neste projeto, verificado com este comando",
     "scopeAll": "Todas",
     "scopeGlobal": "Global",
     "scopeProject": "Projeto",
     "registration": "Escopo de registro",
     "noFilterMatch": "Nenhuma verificação corresponde a estes filtros.",
-    "scopeCurrent": "Este projeto · {{project}}",
-    "scopeParent": "Projeto pai · {{project}}",
-    "scopeAncestor": "Projeto superior · {{project}}"
+    "scopeParent": "{{project}} (pai)",
+    "scopeAncestor": "{{project}} (ancestral)"
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",
@@ -378,6 +382,8 @@
   },
   "readerHeader": {
     "back": "Voltar",
+    "forward": "Avançar",
+    "navigation": "Navegação pelo histórico",
     "close": "Fechar detalhes",
     "closeShort": "Fechar",
     "insert": "Adicionar {{id}} ao campo de mensagem",
@@ -589,8 +595,6 @@
         "self": "Autoverificação da IA responsável",
         "test": "Execução de teste"
       },
-      "howHere": "Neste projeto: {{how}}",
-      "howHereCommand": "Neste projeto, verificado com este comando",
       "howLabel": "Método de verificação",
       "skillsLabel": "Skills lidas pela IA",
       "made": "Apenas para esta tarefa",
@@ -602,11 +606,12 @@
       "passedBefore": "Aprovadas antes desta solicitação ({{n}})",
       "reasonLabel": "Motivo da exclusão",
       "source": {
-        "catalog": "{{check}} da lista de verificações",
+        "catalog": "Verificação registrada {{check}}",
         "instruction": "Suas instruções",
         "migration": "Condições de conclusão anteriores",
         "none": "Criada para esta tarefa",
-        "policy": "A política do projeto"
+        "policy": "Política do projeto",
+        "registered": "Verificação registrada"
       },
       "sourceLabel": "Origem",
       "status": {
@@ -686,7 +691,8 @@
         "earlier": "Aprovadas anteriormente ({{n}})",
         "openCheck": "Abrir detalhes de {{id}}"
       },
-      "taskOnly": "Só esta tarefa"
+      "taskOnly": "Só esta tarefa",
+      "taskOnlyBadge": "Só para esta tarefa"
     },
     "close": "Fechar",
     "columns": {
@@ -717,7 +723,11 @@
     "fill": "{{fill}} tokens",
     "filter": {
       "all": "Tudo",
+      "byParticipant": "Filtrar por {{name}}",
       "clear": "Mostrar tudo",
+      "clearParticipant": "Limpar filtro de {{name}}",
+      "count": "{{shown}}/{{total}}",
+      "empty": "Nenhum registro correspondente",
       "jobs": "Apenas solicitações e resultados",
       "label": "Filtro de exibição"
     },
@@ -918,23 +928,33 @@
     "stats": {
       "cacheRead": "Leitura de cache",
       "cacheWrite": "Gravação de cache",
-      "ended": "O tempo de trabalho inclui as execuções em andamento. O resto conta as encerradas.",
+      "ended": "O tempo de trabalho e a contagem de execuções incluem execuções em andamento. Tokens, skills e MCP contam apenas as concluídas.",
       "fewer": "Mostrar menos",
       "input": "Entrada",
       "models": "Modelos usados",
       "more_one": "e mais {{count}}",
       "more_many": "e mais {{count}}",
       "more_other": "e mais {{count}}",
-      "none": "Nenhuma execução terminou ainda.",
+      "none": "Nenhuma execução registrada ainda.",
       "output": "Saída",
       "outputOf": "tokens de saída {{tokens}}",
       "parts": "Tokens por tipo",
+      "role": {
+        "childMember": "Membro de subtarefa"
+      },
       "roleRuns_one": "{{role}} · {{count}} execução",
       "roleRuns_many": "{{role}} · {{count}} execuções",
       "roleRuns_other": "{{role}} · {{count}} execuções",
+      "roleRunsLive_one": "{{role}} · {{count}} execução ({{live}} em andamento)",
+      "roleRunsLive_many": "{{role}} · {{count}} execuções ({{live}} em andamento)",
+      "roleRunsLive_other": "{{role}} · {{count}} execuções ({{live}} em andamento)",
       "runsTimes_one": "{{count}} execução",
       "runsTimes_many": "{{count}} execuções",
       "runsTimes_other": "{{count}} execuções",
+      "runsTimesLive_one": "{{count}} execução ({{live}} em andamento)",
+      "runsTimesLive_many": "{{count}} execuções ({{live}} em andamento)",
+      "runsTimesLive_other": "{{count}} execuções ({{live}} em andamento)",
+      "runsWithScope": "{{scope}}: {{runs}}",
       "self": "Apenas esta tarefa",
       "subtree": "Com as tarefas abaixo",
       "times_one": "{{count}} uso",
@@ -998,6 +1018,7 @@
     "you": "você"
   },
   "viewer": {
+    "collapsePanel": "Recolher painel",
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
     "cannotOpen": "Este arquivo não pode ser aberto",
     "close": "Fechar (Esc)",
