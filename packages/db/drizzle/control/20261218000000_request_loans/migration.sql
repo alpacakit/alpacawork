@@ -18,15 +18,18 @@ CREATE INDEX requests_borrowed_targets ON requests(task_id) WHERE loan_request_i
 -- other seats' loans.
 CREATE INDEX requests_loans_by_placement ON requests(CAST(json_extract(author,'$.placementId') AS TEXT)) WHERE lent_task_id IS NOT NULL;
 --> statement-breakpoint
--- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end. The
--- lender is the seat of the placement that wrote the loan (requests_open_cycle makes it the seat of its wait cycle, and
--- placement_lender_kept keeps it there).
-CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, lender.task_id AS lender_task_id
-  FROM requests used JOIN requests loan ON loan.id=used.loan_request_id
-  JOIN placements lender ON lender.id=CAST(json_extract(loan.author,'$.placementId') AS TEXT)
+-- The loans that ended, each with its lender: the seat of the placement that wrote it (requests_open_cycle makes it the
+-- seat of its wait cycle, and placement_lender_kept keeps it there).
+CREATE VIEW ended_loans AS SELECT loan.id AS loan_id, lender.task_id AS lender_task_id
+  FROM requests loan JOIN placements lender ON lender.id=CAST(json_extract(loan.author,'$.placementId') AS TEXT)
   WHERE loan.lent_task_id IS NOT NULL AND loan.loan_ended_at IS NOT NULL;
 --> statement-breakpoint
-CREATE TRIGGER placement_lender_kept BEFORE UPDATE OF task_id ON placements WHEN NEW.task_id IS NOT OLD.task_id AND EXISTS
+-- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end.
+CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, loan.lender_task_id
+  FROM requests used JOIN ended_loans loan ON loan.loan_id=used.loan_request_id;
+--> statement-breakpoint
+CREATE TRIGGER placement_lender_kept BEFORE UPDATE OF id,task_id ON placements
+WHEN (NEW.id IS NOT OLD.id OR NEW.task_id IS NOT OLD.task_id) AND EXISTS
   (SELECT 1 FROM requests WHERE CAST(json_extract(author,'$.placementId') AS TEXT)=OLD.id AND lent_task_id IS NOT NULL)
 BEGIN SELECT RAISE(ABORT,'a placement that lent stays on its seat'); END;
 --> statement-breakpoint

@@ -540,23 +540,30 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
   // The lender lists it as sent, reached by key from its own seat: the read scans no table and reads no wait cycle, so
-  // neither its seat's long history nor other seats' loans are walked, with or without statistics (ANALYZE).
+  // neither its seat's long history nor other seats' loans are walked, without statistics, after ANALYZE, and with
+  // statistics where one placement wrote many loans and one loan carried many Requests.
   const plans: string[] = [], prepare = db.prepare.bind(db);
   t.mock.method(db, 'prepare', (sql: string) => {
-    if (sql.includes('h.lender_task_id=')) plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all('[]').map(row => String(row.detail)).join(' '));
+    if (sql.includes('ended_loans loan')) plans.push(prepare('EXPLAIN QUERY PLAN ' + sql).all('[]').map(row => String(row.detail)).join(' '));
     return prepare(sql);
   });
-  for (const statistics of [false, true]) {
-    if (statistics) db.exec('ANALYZE');
+  // 50,000 Requests, of which one placement wrote 25,000 loans, each carrying one Request.
+  const skewed = `UPDATE sqlite_stat1 SET stat='50000'||substr(stat,instr(stat,' ')) WHERE tbl='requests' AND instr(stat,' ')>0;
+    DELETE FROM sqlite_stat1 WHERE idx IN ('requests_loans_by_placement','requests_loan_uses');
+    INSERT INTO sqlite_stat1 VALUES ('requests','requests_loans_by_placement','25000 25000'),('requests','requests_loan_uses','25000 1');
+    ANALYZE sqlite_schema;`;
+  for (const statistics of ['', 'ANALYZE', skewed]) {
+    if (statistics) db.exec(statistics);
     plans.length = 0;
-    assert.deepEqual(unclosedSent(db, '', [lender.id]).get(lender.id), [use]);
-    assert.ok(plans.length > 0 && plans.every(plan => !/\bSCAN (?!(json_each|seat)\b)/.test(plan) && !plan.includes('wait_cycles')),
+    assert.deepEqual(unclosedSent(db, '', [lender.id, lender.id]).get(lender.id), [use]);
+    assert.ok(plans.length > 0 && plans.every(plan => !/\bSCAN (?!(json_each|seat|loans)\b)/.test(plan) && !plan.includes('wait_cycles')),
       plans.join('\n'));
   }
   t.mock.restoreAll();
   // The placement that wrote the loan stays on the lender's seat, so the Requests cannot move to another seat or vanish.
   const lending = String(db.prepare("SELECT json_extract(author,'$.placementId') AS id FROM requests WHERE id=?").get(grant)!.id);
   assert.throws(() => db.prepare('UPDATE placements SET task_id=? WHERE id=?').run(borrower.id, lending), /a placement that lent stays on its seat/);
+  assert.throws(() => db.prepare('UPDATE placements SET id=? WHERE id=?').run(randomUUID(), lending), /a placement that lent stays on its seat/);
   assert.throws(() => db.prepare('DELETE FROM placements WHERE id=?').run(lending), /a placement that lent stays on its seat/);
   close(lender);
 });

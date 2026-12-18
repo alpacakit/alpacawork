@@ -326,16 +326,18 @@ export function closedRequestIds(db: DatabaseSync, ids: readonly string[]): Set<
  * carried (loan_handbacks): they leave the borrower and come to the lender.
  */
 function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
-  const result = new Map(seats.map(seat => [seat, [] as string[]]));
+  const result = new Map(seats.map(seat => [seat, [] as string[]])), keys = JSON.stringify([...result.keys()]);
   for (const row of db.prepare(`SELECT caller.task_id,r.request_id FROM runs caller JOIN runs r ON r.caller_run='R'||caller.id
     JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose<>'return_continuation' AND caller.task_id IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id)
-      AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
+      AND NOT EXISTS (SELECT 1 FROM loan_handbacks h WHERE h.request_id=r.request_id) ORDER BY r.id`).all(keys))
     result.get(String(row.task_id))!.push(String(row.request_id));
-  // The seats lead (CROSS JOIN fixes the order): with statistics SQLite would otherwise start from the borrowed Requests.
-  for (const row of db.prepare(`SELECT h.request_id,h.lender_task_id AS task_id FROM json_each(?) seat
-    CROSS JOIN loan_handbacks h ON h.lender_task_id=seat.value
-    WHERE NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=h.request_id) ORDER BY h.request_id`).all(JSON.stringify(seats)))
+  // The handbacks of the seats' ended loans: the loans are settled first, then their Requests (CROSS JOIN fixes the
+  // order), so statistics never lead SQLite through other seats' loans or borrowed Requests.
+  for (const row of db.prepare(`WITH loans AS MATERIALIZED (SELECT loan.loan_id,loan.lender_task_id FROM json_each(?) seat
+      CROSS JOIN ended_loans loan ON loan.lender_task_id=seat.value)
+    SELECT used.id AS request_id,loans.lender_task_id AS task_id FROM loans CROSS JOIN requests used ON used.loan_request_id=loans.loan_id
+    WHERE NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=used.id) ORDER BY used.id`).all(keys))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;
 }
