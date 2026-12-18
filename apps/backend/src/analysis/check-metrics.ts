@@ -71,13 +71,14 @@ async function verdictLinks(query: StatementSync, seqs: readonly number[], inclu
 
 function checkEventsQuery(db: DatabaseSync, check: string | undefined, countLater: boolean) {
   const occurredByAcceptance = "round(unixepoch(e.at, 'subsec') * 1000) <= s.accepted_ms";
+  // Keep the selected task and check item outside the event scan so SQLite can use the item index.
   return db.prepare(`WITH selected AS (${acceptedTaskRows})
     SELECT e.task_id, e.seq, e.item, e.kind, e.at, e.run_id, e.because,
       CASE WHEN ${occurredByAcceptance} THEN json_remove(e.detail, '$.trial') END AS detail
-    FROM selected s ${check === undefined ? '' : `JOIN checklist_events a ON a.task_id=s.uuid AND a.kind='added' AND (
+    FROM selected s ${check === undefined ? '' : `CROSS JOIN checklist_events a ON a.task_id=s.uuid AND a.kind='added' AND (
       CASE WHEN json_extract(a.detail,'$.source.kind')='catalog' THEN json_extract(a.detail,'$.source.check')
         ELSE s.task || ':C' || a.item END) = ?`}
-    JOIN checklist_events e ON e.task_id=s.uuid ${check === undefined ? '' : 'AND e.item=a.item'}
+    CROSS JOIN checklist_events e ON e.task_id=s.uuid ${check === undefined ? '' : 'AND e.item=a.item'}
     WHERE ${occurredByAcceptance} ${countLater ? "OR e.kind IN ('added','ng','ok')" : ''}
     ORDER BY e.task_id,e.seq`);
 }
