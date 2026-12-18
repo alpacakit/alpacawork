@@ -599,12 +599,13 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
    */
   private endLoan(loan: StoredRequest, at: string, finished: boolean): void {
     this.change({ kind: 'request', id: loan.id }, 'UPDATE requests SET loan_ended_at=? WHERE id=?', at, loan.id);
-    const uses = this.db.prepare(`SELECT q.id,r.id AS result FROM requests q LEFT JOIN returns r ON r.request_id=q.id
-      WHERE q.loan_request_id=? AND q.delivery_state<>'aborted'`).all(loan.id);
-    if (!uses.length) return;
+    const uses = this.db.prepare(`SELECT q.id,q.delivery_state,r.id AS result FROM requests q LEFT JOIN returns r ON r.request_id=q.id
+      WHERE q.loan_request_id=?`).all(loan.id);
     for (const use of uses) touch(this.db, { kind: 'request', id: String(use.id) });
+    const live = uses.filter(use => use.delivery_state !== 'aborted');
+    if (!live.length) return;
     if (!finished) this.reconcileDeliveries({ tasks: new Set([loan.taskId]) });
-    const results = this.tx.getReturns(uses.flatMap(use => use.result === null ? [] : [String(use.result)]))
+    const results = this.tx.getReturns(live.flatMap(use => use.result === null ? [] : [String(use.result)]))
       .filter(result => returnDisposition(result) !== 'disposed');
     const unknown = finished ? new Set<string>() : unknownReceipts(this.db, results.flatMap(result => activeDelivery(result) ?? []));
     for (const result of results) {

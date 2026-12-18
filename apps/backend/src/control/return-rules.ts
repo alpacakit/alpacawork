@@ -28,7 +28,7 @@ export type RunFacts = Pick<ReadRunRecord, 'id' | 'task' | 'role' | 'requestId' 
 export type Closing = { readonly id: string; readonly at: number; readonly outcome: 'moved' | 'succeeded' | 'stopped' | 'failed' };
 /** A Task as these rules read it; `responsible` is whether an active responsible placement holds it now. */
 export type TaskFacts = { id: string; kind: TaskKind; parentId: string | null; lifecycle: TaskLifecycle;
-  userRequested: boolean; closings: readonly Closing[]; responsible: boolean; baseState?: TaskBaseState };
+  userRequested: boolean; closings: readonly Closing[]; responsible: boolean; baseState: TaskBaseState };
 /** Minimal Task metadata needed to construct `TaskFacts`. */
 export type TaskMetaForReturnFacts = Pick<TaskFacts, 'id' | 'kind' | 'parentId' | 'lifecycle' | 'userRequested' | 'baseState'> & {
   readonly log: readonly TaskLog[];

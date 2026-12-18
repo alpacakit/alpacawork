@@ -14,6 +14,9 @@ CREATE INDEX requests_loan_uses ON requests(loan_request_id) WHERE loan_request_
 --> statement-breakpoint
 CREATE INDEX requests_borrowed_targets ON requests(task_id) WHERE loan_request_id IS NOT NULL;
 --> statement-breakpoint
+-- A lender's handbacks are found from its ended loans, not from every Request its seat sent.
+CREATE INDEX requests_ended_loans ON requests(wait_cycle_id) WHERE loan_ended_at IS NOT NULL;
+--> statement-breakpoint
 -- Once a loan ended, its lender holds every Request the loan carried: the only record of it is the loan's end.
 CREATE VIEW loan_handbacks AS SELECT used.id AS request_id, lender.task_id AS lender_task_id
   FROM requests used JOIN requests loan ON loan.id=used.loan_request_id

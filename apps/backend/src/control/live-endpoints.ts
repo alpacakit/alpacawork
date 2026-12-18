@@ -73,7 +73,12 @@ export function liveEndpoints(db: DatabaseSync, root: string, ids: readonly stri
     SELECT id,external_id,parent_id FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
     UNION SELECT t.id,t.external_id,t.parent_id FROM tasks t JOIN up ON t.id=up.parent_id
   ) SELECT external_id FROM up ORDER BY external_id`).all(JSON.stringify(seeds)).map(row => String(row.external_id));
-  const seats = ancestry(selected), facts = admissions(db, root, seats), requests = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
+  // Work is traced from the read Tasks up to their own project; the ancestors above it only complete the hierarchy.
+  const seats = db.prepare(`WITH RECURSIVE up(id,external_id,parent_id,kind) AS (
+    SELECT id,external_id,parent_id,kind FROM tasks WHERE external_id IN (SELECT value FROM json_each(?))
+    UNION SELECT t.id,t.external_id,t.parent_id,t.kind FROM tasks t JOIN up ON t.id=up.parent_id WHERE up.kind='task'
+  ) SELECT external_id FROM up ORDER BY external_id`).all(JSON.stringify(selected)).map(row => String(row.external_id));
+  const facts = admissions(db, root, seats), requests = seats.flatMap(seat => facts.get(seat)?.sent ?? []);
   const endpoints = new Set(seats), selectedJson = JSON.stringify(selected), seatsJson = JSON.stringify(seats);
   for (const row of db.prepare(`SELECT task_id FROM requests WHERE id IN (SELECT value FROM json_each(?))
     UNION SELECT q.task_id FROM requests q JOIN wait_cycles c ON c.id=q.wait_cycle_id

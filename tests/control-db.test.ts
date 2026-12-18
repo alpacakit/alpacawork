@@ -540,6 +540,10 @@ test('a borrowed Request is saved with its sender, and the end of its loan alone
   assert.equal(holder(), lender.id);
   assert.throws(() => close(borrower), /return requester seat mismatch/, 'the loan ended: its lender holds the Request');
   close(lender);
+  // A lender's handbacks are found from its ended loans, not from every Request its seat sent.
+  const plan = db.prepare('EXPLAIN QUERY PLAN SELECT request_id FROM loan_handbacks WHERE lender_task_id=?').all(lender.id)
+    .map(row => String(row.detail)).join(' ');
+  assert.match(plan, /SEARCH loan USING INDEX requests_ended_loans\b/);
 });
 
 test('a notice goes where the log that caused it says, once; a placement\'s Request closes once', t => {

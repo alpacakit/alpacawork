@@ -10,7 +10,7 @@ import { closingsOf, closureOf, cycleClosed, failureRequester, openRequests, ope
 
 const at = (minutes: number) => new Date(Date.parse(time) + minutes * 60_000).toISOString();
 const task = (id: string, fields: Partial<TaskFacts> = {}): TaskFacts => ({ id, kind: 'task', parentId: 'P1',
-  lifecycle: 'active', userRequested: false, closings: [], responsible: true, ...fields });
+  lifecycle: 'active', userRequested: false, closings: [], responsible: true, baseState: 'doing', ...fields });
 const request = (id: string, taskId: string, source: 'human' | 'main' | 'placement' | 'review' | 'returns' = 'placement',
   fields: Partial<RequestFacts> = {}): RequestFacts => ({ id, taskId, purpose: source === 'returns' ? 'return_continuation' : source === 'review' ? 'review_send_back' : 'instruction', author: source === 'placement' || source === 'returns' ? { kind: 'placement', placementId: 'P2' } : { kind: 'human' }, submittedAt: time, deliveryState: 'queued', ...fields });
 const log = (id: string, minutes: number, fields: Partial<TaskLog> = {}): TaskLog => ({ id, kind: 'reported',

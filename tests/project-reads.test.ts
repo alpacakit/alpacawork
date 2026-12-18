@@ -50,4 +50,9 @@ test('work on a project reads its own Tasks and not those of the projects nested
   const related = (below?: 'nested') => readControl(f.root, db => new TaskRepository(f.root, db).relatedIds([f.project], below));
   assert.deepEqual([own.id, nested, inside.id].map(id => related().includes(id)), [true, true, false]);
   assert.ok(related('nested').includes(inside.id));
+  // Upward, the project above is hierarchy only: its own Requests are not the nested project's work.
+  const aboveSeat = await f.work({ id: f.project, placementId: (await assignResponsible(f.root, await f.get(f.project), 'fake')).id });
+  await f.request(own, aboveSeat);
+  const fromNested = readControl(f.root, db => new TaskRepository(f.root, db).relatedIds([inside.id]));
+  assert.deepEqual([inside.id, nested, f.project, own.id].map(id => fromNested.includes(id)), [true, true, true, false]);
 });

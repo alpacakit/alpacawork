@@ -639,14 +639,15 @@ export function* bundleReadsForKey(db: DatabaseSync, key: ChangeKey, owners: rea
   }
   if (owners.length && (key.kind === 'request' || key.kind === 'run')) {
     // Sent requests keep the receiver's mutable delivery and current attempt, even in their sender's bundle.
+    // Once a loan ended, its lender holds the Requests it carried (loan_handbacks) and lists them as sent, with each Run.
     const row = db.prepare(`SELECT caller.task_id FROM runs r JOIN runs caller ON caller.id=CAST(substr(r.caller_run,2) AS INTEGER)
       WHERE ${key.kind === 'request' ? 'r.request_id=? AND r.attempt=0' : 'r.id=?'}`)
       .get(key.kind === 'request' ? key.id : runNumber(key.id));
     const senderParts = partsFor(key.kind, 'sender');
     if (row?.task_id != null) yield [String(row.task_id), senderParts];
     if (related.previousSender && related.previousSender !== row?.task_id) yield [related.previousSender, senderParts];
-    // Once a loan ended, its lender holds the Requests it carried (loan_handbacks) and lists them as sent.
-    const lender = key.kind === 'request' ? db.prepare('SELECT lender_task_id FROM loan_handbacks WHERE request_id=?').get(key.id) : undefined;
+    const lender = db.prepare(`SELECT h.lender_task_id FROM loan_handbacks h WHERE h.request_id=${key.kind === 'request' ? '?' : '(SELECT request_id FROM runs WHERE id=?)'}`)
+      .get(key.kind === 'request' ? key.id : runNumber(key.id));
     if (lender?.lender_task_id != null && lender.lender_task_id !== row?.task_id) yield [String(lender.lender_task_id), senderParts];
   }
 

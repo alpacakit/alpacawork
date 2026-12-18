@@ -145,6 +145,8 @@ export function recordsSource(records: BallRecordsReader): BallSource {
         parentId: summary.parentId,
         lifecycle: summary.lifecycle,
         userRequested: summary.userRequested,
+        // Lazy getter: a failure's display then changes with the state of the seat it may go to.
+        get baseState() { return summary.baseState; },
         // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.
         get closings() { return records.taskFact(id, 'closings') ?? []; },
         // Lazy getter so the proof collector records this input only when read; an eager property would widen proof inputs.

@@ -148,6 +148,18 @@ test('a moved child failure reaches the current project responsible after its ol
   assert.ok(!flow.store(store => store.readReturns()).some(row => row.causeLogId === usersMove?.id));
 });
 
+test('a failure moved under a project whose responsible finished is the user\'s to decide', async t => {
+  const flow = await taskFlow(t);
+  const project = await flow.work(await projectSeat(flow));
+  await flow.report(project, 'done');
+  flow.end(project);
+  const formerParent = await flow.work(await flow.task('Former parent'));
+  const late = await flow.work(await flow.task('Late assignment', { parentId: formerParent.id }), formerParent);
+  await flow.commands.move({ id: late.id, parentId: project.id, expectedTaskHash: (await flow.get(late.id)).hash });
+  flow.end(late, 'failed');
+  assert.equal(await readWorkspaceProjection(flow.root, read => read.view(late.id).row.ball?.holder), 'user');
+});
+
 test('a project seat can manage its own top-level tasks without gaining rights in a nested project', async t => {
   const flow = await taskFlow(t), seat = await projectSeat(flow), active = await flow.work(seat);
   const nested = (await flow.commands.create({ kind: 'project', color: '#39659b', parentId: seat.id,
