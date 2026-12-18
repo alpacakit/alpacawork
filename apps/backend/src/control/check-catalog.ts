@@ -36,8 +36,8 @@ const suggestionOf = (check: CatalogCheck) => ({ ...catalogLine(check), revision
 export function listChecks(db: DatabaseSync, project: string, options: { under?: string; text?: string; scope?: CheckListScope }) {
   const scopes = catalogProjects(db, project), { folders, checks, revisions, registrations } = catalogView(db, scopes);
   const under = options.under ?? '', query = options.text === undefined ? undefined : foldSnippet(options.text);
-  const scoped = options.scope === undefined ? checks
-    : [...registrations.values()].filter(check => checkListScopeOf(check.project) === options.scope);
+  const candidates = options.scope === 'global' ? [...registrations.values()] : checks;
+  const scoped = candidates.filter(check => options.scope === undefined || checkListScopeOf(check.project) === options.scope);
   const direct = scoped.filter(check => check.path === under);
   const underFolder = (path: string) => scoped.filter(check => check.path === path || check.path.startsWith(path + '/'));
   const listed = [...folders.values()].flatMap(folder => {

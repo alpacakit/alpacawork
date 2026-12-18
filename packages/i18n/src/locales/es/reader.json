@@ -92,14 +92,12 @@
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
     "when": "Cuándo aplica",
-    "howHere": "En este proyecto: {{how}}",
-    "howHereCommand": "En este proyecto se comprueba con este comando",
     "scopeAll": "Todas",
     "scopeGlobal": "Global",
     "scopeProject": "Proyecto",
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
-    "scopeParent": "{{project}} (principal)",
+    "scopeParent": "{{project}} (padre)",
     "scopeAncestor": "{{project}} (superior)"
   },
   "delimited": {

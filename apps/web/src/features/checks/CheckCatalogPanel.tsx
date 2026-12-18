@@ -38,7 +38,9 @@ const pathTree = (path: string | null | undefined) =>
 /** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
 const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 
-export function CheckCatalogPanel({ project: projectId, view = {} }: { project: string; view?: CheckCatalogView }) {
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void;
+}) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
   const [words, setWords] = useState("");
@@ -47,7 +49,7 @@ export function CheckCatalogPanel({ project: projectId, view = {} }: { project: 
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
   const [openChecks, setOpenChecks] = useState(() => new Set(view.check ? [view.check] : []));
   const [focusCheck, setFocusCheck] = useState<string | null>(view.check ?? null);
-  const [scope, setScope] = useState<CheckScopeFilter>(view.scope ?? "all");
+  const scope = view.scope ?? "all";
   const typing = useTypingPause(value => { setText(value.trim()); });
   const clearFocus = useCallback(() => setFocusCheck(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
@@ -80,7 +82,7 @@ export function CheckCatalogPanel({ project: projectId, view = {} }: { project: 
           ["all", t("checkCatalog.scopeAll")],
           ["global", t("checkCatalog.scopeGlobal")],
           ["project", t("checkCatalog.scopeProject")],
-        ]} onChange={next => { clearFocus(); setScope(next); }} />
+        ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
       <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top />
     </div>
   </section>;
@@ -195,12 +197,13 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       onClick={() => state.toggleCheck(check.id)} className={CHECK_LINE}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={cn("break-words text-ink", !line.shown && "line-clamp-2")}>{check.text}</span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-          {flat && check.path && <span className="min-w-0 wrap-anywhere">{check.path}</span>}
-          {flat && check.path && <span aria-hidden>·</span>}
-          <CheckRegistration owner={check.project} current={project} />
+        <span className="flex min-w-0 flex-col gap-0.5 text-xs">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+            {flat && check.path && <span className="min-w-0 wrap-anywhere">{check.path}</span>}
+            <CheckRegistration owner={check.project} current={project} />
+          </span>
           {follows && <span data-check-follows className="min-w-0 wrap-anywhere">
-            <span aria-hidden>· </span>{t("turns.checklist.follows", { check: follows })}
+            {t("turns.checklist.follows", { check: follows })}
           </span>}
         </span></span>
       <span className="flex h-lh flex-none items-center gap-1.5">
@@ -220,15 +223,13 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const full = read.data!.check;
-  const follows = followingGlobal(full.project, full.id, full.global);
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
   return <div className={cn(CHECK_WELL, "bg-well")} data-check-detail>
     {full.when.trim() !== when?.trim() && <Part label={t("checkCatalog.when")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.when}</p></Part>}
     <Part label={t("turns.checklist.pass")}><p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.pass}</p></Part>
     <Part label={t("turns.checklist.howLabel")}><p className="m-0 text-ink">{t(`turns.checklist.how.${full.how}`)}</p>
-      {full.howText && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{follows ? t("checkCatalog.howHere", { how: full.howText }) : full.howText}</p>}
-      {follows && full.command && !full.howText && <p className="m-0 text-ink">{t("checkCatalog.howHereCommand")}</p>}
+      {full.howText && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ink">{full.howText}</p>}
       {full.command && <code className="font-mono wrap-anywhere whitespace-pre-wrap text-ink">{full.command}</code>}</Part>
     {full.sourceTasks.length > 0 && <Part label={t("checkCatalog.sources")}>
       <div className="flex flex-wrap items-center gap-x-2 narrow:-my-[calc((--spacing(11)-1lh)/2)] narrow:gap-x-4">

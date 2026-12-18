@@ -58,7 +58,7 @@ test("the task's checklist opens the list of checks from its heading, and at a c
 
 test("the list opens at a check with the folders on its way", async () => {
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
-    <CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens/Phone" }} />
+    <CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens/Phone" }} onScopeChange={() => {}} />
   </QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"] [data-check-detail]')!.textContent).toContain("No sideways scroll at 390px");

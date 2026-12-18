@@ -82,8 +82,6 @@
     "title": "チェック一覧",
     "unread": "チェックを読み込めませんでした",
     "when": "適用場面",
-    "howHere": "このプロジェクトでは、{{how}}",
-    "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
     "scopeAll": "すべて",
     "scopeGlobal": "グローバル",
     "scopeProject": "プロジェクト",

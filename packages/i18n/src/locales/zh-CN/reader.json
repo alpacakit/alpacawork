@@ -82,15 +82,13 @@
     "title": "检查列表",
     "unread": "无法读取检查",
     "when": "适用场景",
-    "howHere": "在本项目中：{{how}}",
-    "howHereCommand": "在本项目中，用以下命令检查",
     "scopeAll": "全部",
     "scopeGlobal": "全局",
     "scopeProject": "项目",
     "registration": "登记范围",
     "noFilterMatch": "没有符合这些条件的检查。",
     "scopeParent": "{{project}}（父项目）",
-    "scopeAncestor": "{{project}}（上级）"
+    "scopeAncestor": "{{project}}（上级项目）"
   },
   "delimited": {
     "empty": "此文件为空。",

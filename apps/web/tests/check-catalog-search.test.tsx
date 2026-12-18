@@ -1,10 +1,16 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useState, type ComponentProps } from "react";
 
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => [], useWorkspaceInfo: () => "root" }));
 import { api } from "@/data/resources";
 import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
+
+function Catalog({ project, view }: Pick<ComponentProps<typeof CheckCatalogPanel>, "project" | "view">) {
+  const [scope, setScope] = useState(view?.scope);
+  return <CheckCatalogPanel project={project} view={{ ...view, scope }} onScopeChange={setScope} />;
+}
 
 const top = { projects: [], splitSuggested: false, checks: [],
   folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] };
@@ -29,7 +35,7 @@ test("the list's search asks once the typing rests, keeps the last list until th
   };
   // The top's list is not kept once the search has left it, so clearing the words reads it again.
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container, queryByText } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container, queryByText } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   await answer("", top);
   await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
   const field = container.querySelector<HTMLInputElement>('input[name="check-search"]')!;
@@ -60,7 +66,7 @@ test("asking again for a folder that could not be read keeps it open on its fail
     return (pending.length ? new Promise(answer => pending.push(answer)) : (pending.push(() => {}), Promise.reject(new Error("down")))) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   const retry = await once(() => folder.querySelector<HTMLButtonElement>("[data-read-failure] button"));
@@ -75,7 +81,7 @@ test("asking again for a folder that could not be read keeps it open on its fail
 test("choosing a registration scope asks the list for it and keeps it when the search words clear", async () => {
   const asked: URL[] = [];
   vi.spyOn(api, "request").mockImplementation(url => { asked.push(new URL(String(url), "http://x")); return Promise.resolve(top) as never; });
-  const { container } = render(<QueryClientProvider client={new QueryClient()}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}><Catalog project="P1" /></QueryClientProvider>);
   await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
   expect(asked[0]!.searchParams.get("scope")).toBeNull();
   const global = container.querySelector<HTMLButtonElement>('[data-seg="global"]')!;
@@ -105,7 +111,7 @@ test("switching scope drops the previous scope's rows and folders before reading
   const globalTop = { projects: [], splitSuggested: false, checks: [],
     folders: [{ path: "Global", when: "Global work", project: null, count: 1 }] };
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   await answer(params => !params.get("under") && !params.get("scope"), allTop);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
@@ -130,7 +136,7 @@ test("switching scope keeps focus on the scope choice when the opened check appe
       { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
   const row = await once(() => container.querySelector<HTMLElement>('[data-check="K7"] button'));
   expect(document.activeElement).toBe(row);
   const project = container.querySelector<HTMLButtonElement>('[data-seg="project"]')!;
@@ -158,7 +164,7 @@ test("a hidden open child is not read for a new scope, and reopening its parent 
     return new Promise(answer => { resolveChild = answer; }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   const parent = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent"]'));
   fireEvent.click(parent.querySelector("button")!);
   const child = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Parent/Child"]'));
@@ -197,7 +203,7 @@ test("focusing the search field before the opened check arrives cancels focusing
     await act(async () => read.answer(listed));
   };
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
   const field = await once(() => container.querySelector<HTMLInputElement>('input[name="check-search"]'));
   field.focus();
   await answer(params => !params.get("under"), { projects: [], splitSuggested: false, checks: [],
@@ -218,7 +224,7 @@ test("keeping an open folder while switching scope keeps it expanded and reads i
       folders: [{ path: "Screens", when: "When a screen changes", project: "P1", count: 1 }] }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   await waitFor(() => expect(folder.querySelector("button")!.getAttribute("aria-expanded")).toBe("true"));
@@ -242,7 +248,7 @@ test("folds closed after opening at a check stay closed when switching scope", a
       { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" view={{ check: "K7", path: "Screens" }} /></QueryClientProvider>);
   const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));
   await waitFor(() => expect(row.getAttribute("aria-expanded")).toBe("true"));
   fireEvent.click(row);
@@ -281,7 +287,7 @@ test("a closed folder does not read the detail of a check opened inside it when 
       { id: "K7", project: "P1", path: "Screens", text: "The opened check", when: "When a screen changes" }] }) as never;
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container } = render(<QueryClientProvider client={client}><CheckCatalogPanel project="P1" /></QueryClientProvider>);
+  const { container } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   const folder = await once(() => container.querySelector<HTMLElement>('[data-check-folder="Screens"]'));
   fireEvent.click(folder.querySelector("button")!);
   const row = await once(() => container.querySelector<HTMLButtonElement>('[data-check="K7"] button'));

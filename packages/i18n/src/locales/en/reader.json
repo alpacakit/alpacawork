@@ -87,8 +87,6 @@
     "title": "List of checks",
     "unread": "Could not load the checks",
     "when": "Applies when",
-    "howHere": "In this project: {{how}}",
-    "howHereCommand": "In this project, checked with this command",
     "scopeAll": "All",
     "scopeGlobal": "Global",
     "scopeProject": "Project",

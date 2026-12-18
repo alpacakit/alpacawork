@@ -1,7 +1,7 @@
 import { ENTRY_ROW, EntryFace } from "./EntryFace";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { type IconName } from "@/components/ui/icon";
 import { bringIntoRow } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { TAB, TAB_ROW, TabMarker } from "@/components/ui/tabs";
@@ -25,11 +25,8 @@ const FADE = 32;
  * not fit (a phone), it scrolls sideways with every word kept, and brings the tab shown into view; an edge with more
  * beyond it fades, so what is out of sight is seen to be there.
  */
-export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, item }: {
-  task: Task; detail: TaskDetail | undefined; pane: ReaderPane;
-  item?: { label: string; icon: IconName; close: () => void };
-}) {
-  const { t } = useTranslation(["reader", "ui"]);
+export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
+  const { t } = useTranslation("reader");
   const row = useRef<HTMLDivElement>(null);
   const overflows = useRef(false);
   const [beyond, setBeyond] = useState({ start: false, end: false });
@@ -78,25 +75,16 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, i
     if (!box || first || !overflows.current) return;
     bringShown(box);
     measure(box);
-  }, [pane, task.id, item?.label]);
+  }, [pane, task.id]);
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
   return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current="[aria-current=page]" />
-    <PaneEntry pane="task" shown={item ? undefined : pane} icon="history" label={t("entries.history")} />
+    <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
-    <PaneEntry pane="about" shown={item ? undefined : pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
-    <PaneEntry pane="files" shown={item ? undefined : pane} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined} />
-    <PaneEntry pane="stats" shown={item ? undefined : pane} icon="activity" label={t("entries.stats")} />
-    {item && <div className="flex flex-none items-center rounded-md">
-      <button type="button" role="tab" aria-selected="true" aria-current="page" className={cn(TAB, "pe-1")}>
-        <EntryFace icon={item.icon} label={item.label} />
-      </button>
-      <button type="button" onClick={item.close} className={cn(TAB, "px-1")}
-        aria-label={t("ui:inbox.tabs.close", { name: item.label })}>
-        <Icon name="close" className="size-3" />
-      </button>
-    </div>}
+    <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
+    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined} />
+    <PaneEntry pane="stats" shown={pane} icon="activity" label={t("entries.stats")} />
     <RelatedEntries task={task} />
   </div>;
 });
@@ -129,7 +117,7 @@ const RelatedEntry = memo(function RelatedEntry({ kind, icon, label, count }: { 
   </button>;
 });
 
-const PaneEntry = memo(function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown?: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
+const PaneEntry = memo(function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
   const current = pane === shown, said = [label, count].filter(Boolean).join(" ");
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
     aria-label={said === label ? undefined : said}

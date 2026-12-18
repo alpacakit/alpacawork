@@ -75,6 +75,23 @@ test('the sole global check stays visible when a project follows it', t => {
   assert.equal(findChecks(db, current, ['K2'])[0]?.id, 'K3');
 });
 
+test('project scope keeps the active override in the same order as all checks', t => {
+  const { db, current, event, folder, added } = catalogFixture(t);
+  folder(null, 'Quality', 'Quality work');
+  added(null, 'K2', 'Quality', 'Check for every project');
+  event('P1', 'K3', 'followed', { global: 'K2', how: 'self' });
+  added(current, 'K4', 'Quality', 'A project check');
+  event(current, 'K5', 'followed', { global: 'K2', how: 'test', command: 'test-quality' });
+
+  const ids = (scope?: 'global' | 'project') =>
+    listChecks(db, current, { under: 'Quality', scope }).checks.map(check => check.id);
+  assert.deepEqual(ids('project'), ['K5', 'K4']);
+  assert.deepEqual(ids(), ids('project'));
+  assert.deepEqual(ids('global'), ['K2']);
+  assert.deepEqual(listChecks(db, current, { scope: 'project' }).folders.map(({ path, count }) => ({ path, count })),
+    [{ path: 'Quality', count: 2 }]);
+});
+
 test('a folder stays listed before it has checks unless a scope filters it out', t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-check-catalog-empty-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

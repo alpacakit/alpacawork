@@ -92,8 +92,6 @@
     "title": "Lista de verificações",
     "unread": "Não foi possível carregar as verificações",
     "when": "Quando se aplica",
-    "howHere": "Neste projeto: {{how}}",
-    "howHereCommand": "Neste projeto, verificado com este comando",
     "scopeAll": "Todas",
     "scopeGlobal": "Global",
     "scopeProject": "Projeto",
