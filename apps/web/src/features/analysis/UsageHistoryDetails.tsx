@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
@@ -15,7 +15,7 @@ import { dayLabel, daysBetween, delta, format, inUnit, numberText, share, shareD
 import { Figure } from "./OverviewParts";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
 import { spanQuery, type ListPlace, type ListSet, type ListValue, type Span } from "./place";
-import { BarChart, ChartGroup, DayAxis, Lead, Leads, Parts, Row, useScale, type Bin, type DayList, type RowSay } from "./rows";
+import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type DayList, type RowSay } from "./rows";
 import { EFFORT_NONE, filterQuery, type LaunchFilter } from "./series";
 
 type SeriesBy = "model" | "effort";
@@ -147,32 +147,11 @@ function UsageHistory({ view, tasks, launchView, modelChoices, effortChoices, bu
   project: string | null; span: Span; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
-  const head = view.head, days = head.period;
+  const head = view.head;
   const points = view.series?.points ?? [];
   if (head.firstDay === null || !points.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   const bins: Bin[] = points.map(({ from, to, complete }) => ({ from, to, complete }));
-  const length = daysBetween(days.from, days.to);
-  const now = view.counts.value, before = view.counts.previous;
-  const finished = tasks.counts.value, finishedBefore = tasks.counts.previous;
-  const whole = analysisRecordStart(head) === days.from && head.today === days.to;
-  const ever = whole ? null : view.ever;
-  const taskEver = whole ? null : tasks.ever ?? null;
-  const open = (set: ListSet, value: ListValue | null) => () => openList(listOf(set, value));
   return <div className="space-y-5">
-    <Leads>
-      <Lead name={t("usage.tokens")} value={<Value big kind="tokens" value={tokens(now)} onOpen={open("used", "tokens")} />}
-        compare={<Compare kind="tokens" value={tokens(now)} previous={before ? tokens(before) : null} length={length} />}
-        ever={ever ? format("tokens", tokens(ever)) : null} />
-      <Lead name={t("usage.runMs")} value={<Value big kind="hours" value={now.runMs} onOpen={open("used", "runMs")} />}
-        compare={<Compare kind="hours" value={now.runMs} previous={before?.runMs ?? null} length={length} />}
-        ever={ever ? format("hours", ever.runMs) : null} />
-      <Lead name={t("usage.launches")} value={<Value big kind="times" value={now.launches} onOpen={open("used", "launches")} />}
-        compare={<Compare kind="times" value={now.launches} previous={before?.launches ?? null} length={length} />}
-        ever={ever ? format("times", ever.launches) : null} />
-      <Lead name={t("tasks.finished")} value={<Value big kind="tasks" value={finished.finished} onOpen={open("finished", null)} />}
-        compare={<Compare kind="tasks" value={finished.finished} previous={finishedBefore?.finished ?? null} length={length} />}
-        ever={taskEver ? format("tasks", taskEver.counts.finished) : null} />
-    </Leads>
     <p className="text-xs leading-relaxed text-soft">{t("details.usageBasis")}</p>
     <UsageCharts view={view} tasks={tasks} launchView={launchView} modelChoices={modelChoices} effortChoices={effortChoices}
       bins={bins} bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
@@ -181,16 +160,15 @@ function UsageHistory({ view, tasks, launchView, modelChoices, effortChoices, bu
   </div>;
 }
 
-function Num({ label, kind, value, previous, length, onOpen, beside, after, className }: {
-  label: string; kind: Kind; value: number | null; previous: number | null; length: number; onOpen?: () => void;
-  beside?: ReactNode; after?: ReactNode; className?: string;
+function UsageValue({ label, kind, value, previous, ever, length, onOpen }: {
+  label: string; kind: Kind; value: number; previous: number | null; ever?: number | null; length: number; onOpen: () => void;
 }) {
-  return <div className={cn("min-w-0", className ?? "w-43 narrow:w-auto")}>
-    <div className="mb-1 flex items-baseline text-base whitespace-nowrap text-muted">{label}</div>
-    <Value kind={kind} value={value} onOpen={value ? onOpen : undefined} />
-    {beside}
-    {value !== null && <Compare kind={kind} value={value} previous={previous} length={length} />}
-    {after}
+  const { t } = useTranslation("analysis");
+  return <div className="min-w-0">
+    <div className="mb-1 text-base text-muted">{label}</div>
+    <Value kind={kind} value={value} onOpen={onOpen} />
+    <Compare kind={kind} value={value} previous={previous} length={length} />
+    {ever != null && <p className="mt-1 text-xs text-soft">{t("lead.ever", { value: format(kind, ever) })}</p>}
   </div>;
 }
 
@@ -211,6 +189,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const length = daysBetween(days.from, days.to);
   const now = view.counts.value, before = view.counts.previous;
   const finished = tasks.counts.value, finishedBefore = tasks.counts.previous;
+  const whole = analysisRecordStart(head) === days.from && days.to === today;
+  const lifetime = whole ? null : view.ever;
   const taskSeries = tasks.series?.points;
   const taskPoints = taskSeries && taskSeries.length === points.length
     && taskSeries.every((point, at) => point.from === points[at]!.from && point.to === points[at]!.to) ? taskSeries : null;
@@ -247,7 +227,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     const index = launchParts.findIndex(part => part.key === row.key);
     if (index >= 0) spanPartCounts[index] = (spanPartCounts[index] ?? 0) + row.counts.launches;
   }
-  const spanLaunchTotal = spanPartCounts.reduce((sum, value) => sum + value, 0);
+  const spanLaunchTotal = breakdown.rows.reduce((sum, row) => sum + row.counts.launches, 0);
   const everLaunchTotal = rawGroups.reduce((sum, group) => sum + group.total, 0);
   const appliedFilter: LaunchFilter = {
     model: breakdown.filters.model,
@@ -443,7 +423,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     <ChartGroup bins={bins} span={days} today={today} bucket={dataBucket} rows={rows} open={openDay}>
       <div key={`${bins.length}:${bins[0]?.from ?? ""}:${bins.at(-1)?.to ?? ""}`}>
         {taskPoints && finishedSay && <Row row={0} className="border-t-0" left={<>
-          <Num label={t("tasks.finished")} kind="tasks" value={finished.finished} previous={null} length={length}
+          <UsageValue label={t("tasks.finished")} kind="tasks" value={finished.finished} previous={finishedBefore?.finished ?? null}
+            ever={whole ? null : tasks.ever?.counts.finished} length={length}
             onOpen={() => openList(listOf("finished", null))} />
           <Parts items={[
             { color: "bg-done", name: t("outcome.passed"), ...partOf("tasks", finished.passed, "passed", "lead") },
@@ -458,7 +439,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
             }} />
         </Row>}
         <Row row={first} className={taskPoints ? undefined : "border-t-0"} left={<>
-          <Num label={t("usage.tokens")} kind="tokens" value={tokens(now)} previous={null} length={length}
+          <UsageValue label={t("usage.tokens")} kind="tokens" value={tokens(now)} previous={before ? tokens(before) : null}
+            ever={lifetime ? tokens(lifetime) : null} length={length}
             onOpen={() => openList(listOf("used", "tokens"))} />
           {now.tokensUnknown > 0 && <p className="mt-1 text-xs text-soft">{t("details.tokensUnknown", { count: now.tokensUnknown })}</p>}
           <Parts items={tokenSpanParts} line={[spanShare, ...(spanPerTokens ? [spanPerTokens] : [])]} />
@@ -473,7 +455,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
             }} />
         </Row>
         <Row row={first + 1} left={<>
-          <Num label={t("usage.runMs")} kind="hours" value={now.runMs} previous={null} length={length}
+          <UsageValue label={t("usage.runMs")} kind="hours" value={now.runMs} previous={before?.runMs ?? null}
+            ever={lifetime?.runMs} length={length}
             onOpen={() => openList(listOf("used", "runMs"))} />
           <Parts line={perEntry("runMs")} />
         </>}>
@@ -481,9 +464,10 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
             overlay={overlays?.runMs} values={at => [["", amount.runMs(at)]]} />
         </Row>
         <Row row={first + 2} left={<>
-          <Num label={t("usage.launches")} kind="times" value={isFiltered ? spanLaunchTotal : now.launches} previous={null} length={length}
-            onOpen={() => openList(listOf("used", "launches", isFiltered ? { filter: appliedFilter } : undefined))}
-            after={isFiltered ? <p className="mt-1 text-xs text-soft">{t("lead.ever", { value: format("times", everLaunchTotal) })}</p> : undefined} />
+          <UsageValue label={t("usage.launches")} kind="times" value={isFiltered ? spanLaunchTotal : now.launches}
+            previous={isFiltered ? null : before?.launches ?? null}
+            ever={whole ? null : isFiltered ? everLaunchTotal : lifetime?.launches} length={length}
+            onOpen={() => openList(listOf("used", "launches", isFiltered ? { filter: appliedFilter } : undefined))} />
           <LaunchControls launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
             modelGroups={modelGroups} effortGroups={effortGroups} />
           <Parts items={[...launchSpanParts, ...(!isFiltered ? [newConversationsPart] : [])]}
