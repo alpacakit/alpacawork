@@ -223,7 +223,6 @@
   "list": {
     "asOfDay": "截至 {{day}} 结束时",
     "asOfNow": "截至当前",
-    "back": "列表",
     "close": "关闭",
     "count_other": "{{n}} 个",
     "day": "结束日",

@@ -1267,7 +1267,7 @@ test("an unavailable responsible seat asks to check both placement and launch se
   expect(text).toContain("resend the instruction");
 });
 
-test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked; each opens as a step Back comes back from", async () => {
+test("the title and its tabs stay on every pane: History, Context and Files, the one shown marked", async () => {
   await inEnglish();
   const title = "The task's own title";
   const data = screenData(tree({ deliverableCounts: { T1: 3 }, tasks: [dto({ title, files: [{ name: "a.png", size: 8, revision: "rev1", at }, { name: "work/b.md", size: 8, revision: "rev2", at }] })] }));
@@ -1290,7 +1290,7 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   await waitFor(() => expect(document.querySelector("[data-task-about]")).not.toBeNull());
   // The head writes no title on a page either.
   expect(header.textContent).not.toContain(title);
-  fireEvent.click(within(header).getByRole("button", { name: "Back" }));
+  fireEvent.click(content.querySelector<HTMLElement>('[data-reader-entry="task"]')!);
   expect(useViewStore.getState().reader.pane).toBe("task");
   fireEvent.click(await waitFor(() => content.querySelector<HTMLElement>('[data-reader-entry="files"]')!));
   expect(useViewStore.getState().reader.pane).toBe("files");
@@ -1361,7 +1361,7 @@ test("Context does not list a parent's children: the task tree does", async () =
   expect(document.querySelector("[data-task-about]")?.textContent).not.toContain("Children");
 });
 
-test("Context says one time while the two would read the same, and no line without a time; the empty note keeps its gap", async () => {
+test("Context says one time while the two would read the same, keeps the help mark without a time; the empty note keeps its gap", async () => {
   await inEnglish();
   const data = screenData(tree({}));
   const task = data.tasks[0]!;
@@ -1375,7 +1375,9 @@ test("Context says one time while the two would read the same, and no line witho
   expect(document.querySelector("[data-task-dates]")?.textContent).toMatch(/^Updated .*\d\d:\d\d$/);
   onlyLatest.unmount();
   about({ createdAt: null, updatedAt: "" });
-  expect(document.querySelector("[data-task-dates]")).toBeNull();
+  const dates = document.querySelector<HTMLElement>("[data-task-dates]")!;
+  expect(dates.querySelector("[data-task-created], [data-task-updated]")).toBeNull();
+  expect(within(dates).getByRole("button", { name: "About context" })).toBeTruthy();
 });
 
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {

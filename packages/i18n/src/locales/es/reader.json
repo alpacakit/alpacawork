@@ -82,29 +82,25 @@
     "recommended": "Recomendada"
   },
   "checkCatalog": {
-    "back": "Volver",
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Una IA registra una comprobación cuando la misma hizo falta en dos tareas.",
     "noMatch": "Ninguna comprobación tiene estas palabras.",
-    "open": "Buscar comprobaciones comunes",
+    "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
     "search": "Filtrar por palabras",
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
     "when": "Cuándo aplica",
-    "howHere": "En este proyecto: {{how}}",
-    "howHereCommand": "En este proyecto se comprueba con este comando",
     "scopeAll": "Todas",
     "scopeGlobal": "Global",
     "scopeProject": "Proyecto",
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
-    "scopeCurrent": "Este proyecto · {{project}}",
-    "scopeParent": "Proyecto padre · {{project}}",
-    "scopeAncestor": "Proyecto superior · {{project}}"
+    "scopeParent": "{{project}} (padre)",
+    "scopeAncestor": "{{project}} (superior)"
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -356,8 +352,22 @@
     "waitedTip": "Qué espera a esta tarea"
   },
   "overview": {
+    "contextHelpLabel": "Sobre el contexto",
+    "contextHelpLead": "La IA reúne aquí automáticamente el objetivo, las pautas y el estado actual de la tarea, de modo que el trabajo continúa sin tropiezos incluso al cambiar de IA o de modelo, o al empezar una conversación nueva.",
+    "contextHelpOthersBody": "Se pasa al empezar un trabajo nuevo. Las subtareas lo reciben como contexto de la tarea superior.",
+    "contextHelpOthersTitle": "Miembros (IA de apoyo) y subtareas",
+    "contextHelpOwnerBody": "Se incluye con su contenido actual cada vez que se envía una solicitud.",
+    "contextHelpOwnerTitle": "IA responsable de esta tarea",
+    "contextHelpUserNote": "Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus tareas inferiores.",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",
+    "projectContextHelpLead": "El propósito y las reglas del proyecto se conservan aquí para que las IA trabajen con la misma base en todas las tareas debajo de él, sin repetir las mismas indicaciones cada vez.",
+    "projectContextHelpWhatBody": "«Resumen del proyecto» y «Política del proyecto»",
+    "projectContextHelpWhatTitle": "Qué se pasa",
+    "projectContextHelpWhenBody": "Cada vez que una IA se pone en marcha, con su contenido actual.",
+    "projectContextHelpWhenTitle": "Cuándo",
+    "projectContextHelpWhoBody": "Las IA (responsables y miembros) de todas las tareas de este proyecto y de los proyectos debajo de él",
+    "projectContextHelpWhoTitle": "Quién lo recibe",
     "updatedAt": "Actualizada {{time}}"
   },
   "reader": {
@@ -366,6 +376,8 @@
   },
   "readerHeader": {
     "back": "Atrás",
+    "forward": "Avanzar",
+    "navigation": "Navegación por el historial",
     "close": "Cerrar detalles",
     "closeShort": "Cerrar",
     "insert": "Añadir {{id}} al cuadro de texto",
@@ -577,8 +589,6 @@
         "self": "Autoverificación de la IA asignada",
         "test": "Ejecución de prueba"
       },
-      "howHere": "En este proyecto: {{how}}",
-      "howHereCommand": "En este proyecto se comprueba con este comando",
       "howLabel": "Método de comprobación",
       "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
@@ -590,11 +600,12 @@
       "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
-        "catalog": "{{check}} de la lista de comprobaciones",
+        "catalog": "Comprobación registrada {{check}}",
         "instruction": "Tus instrucciones",
         "migration": "Condiciones de finalización anteriores",
         "none": "Creada para esta tarea",
-        "policy": "La política del proyecto"
+        "policy": "Política del proyecto",
+        "registered": "Comprobación registrada"
       },
       "sourceLabel": "Origen",
       "status": {
@@ -664,6 +675,7 @@
         "tagNgNth": "Fallo n.º {{n}}",
         "tagRecheck": "Revisar",
         "turnLabel": "Turno {{n}} ({{k}})",
+        "workingLabel": "Comprobaciones del turno {{n}}",
         "checksLabel_one": "{{count}} comprobación",
         "checksLabel_many": "{{count}} comprobaciones",
         "checksLabel_other": "{{count}} comprobaciones",
@@ -673,7 +685,8 @@
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
       },
-      "taskOnly": "Solo esta tarea"
+      "taskOnly": "Solo esta tarea",
+      "taskOnlyBadge": "Solo para esta tarea"
     },
     "close": "Cerrar",
     "columns": {
@@ -985,6 +998,7 @@
     "you": "ti"
   },
   "viewer": {
+    "collapsePanel": "Contraer panel",
     "binary": "No es un archivo de texto, así que no se puede abrir",
     "cannotOpen": "Este archivo no se puede abrir",
     "close": "Cerrar (Esc)",
@@ -1016,10 +1030,12 @@
       "lost": "El reconocimiento de voz se interrumpió antes de completarse",
       "noSpeech": "No se oyó ninguna voz",
       "permission": "El acceso al micrófono está bloqueado. Permítelo en la configuración del navegador",
+      "permissionDesktop": "El acceso al micrófono está bloqueado. Permite que alpacawork use el micrófono en la configuración del sistema",
       "refused": "No se pudo iniciar la entrada de voz. Revisa la configuración de voz",
       "tooLarge": "La grabación es demasiado larga. Divídela en partes más cortas",
       "unreachable": "No se pudo conectar con el reconocimiento de voz",
-      "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS"
+      "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS",
+      "unsupportedDesktop": "La entrada de voz no está disponible. Conéctate a una dirección HTTPS para usarla"
     },
     "hint": "Entrada de voz (Alt+Shift+M) · Hasta 60 segundos",
     "start": "Iniciar entrada de voz",

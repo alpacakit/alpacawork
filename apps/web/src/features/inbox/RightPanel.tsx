@@ -907,7 +907,6 @@ export const Widgets = memo(function Widgets({
             <ChecklistWidgetCard
               key={card.key}
               taskId={task.id}
-              projectId={task.projectId}
               card={card}
               label={label}
               checklist={checklist}
@@ -1019,7 +1018,6 @@ function FilesEntryButton({ taskId, phone }: { taskId: string; phone?: boolean }
 
 function ChecklistWidgetCard({
   taskId,
-  projectId,
   card,
   label,
   checklist,
@@ -1032,7 +1030,6 @@ function ChecklistWidgetCard({
   phone,
 }: {
   taskId: string;
-  projectId: string;
   card: Widget;
   label: string;
   checklist: TaskChecklistView | undefined;
@@ -1122,7 +1119,7 @@ function ChecklistWidgetCard({
   );
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}
-      action={<CheckCatalogButton taskId={taskId} projectId={projectId} />}>
+      action={<CheckCatalogButton taskId={taskId} />}>
       {checklist && <CheckFigure summary={checklist.summary} />}
       {checklist && turns.length > 0 ? (
         <TurnCheckIndexList

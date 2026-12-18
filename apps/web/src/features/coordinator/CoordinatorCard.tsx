@@ -304,7 +304,7 @@ function Card({ column, foldedAccessory }: CardProps) {
   const turns = shownConversation.turns;
   const last = turns.at(-1);
   const mode: PlacementMode = column ? "flow" : "viewport";
-  const ceiling = useBar(state => mode === "viewport" ? 8 + (state.hidden ? 0 : state.height) : 12);
+  const ceiling = useBar(state => mode === "viewport" ? 8 + state.height : 12);
   const retryIds = useRef(new Map<string, { conversationId: string; id: string }>());
   const disabled = useWriteDisabled();
   const canWrite = useWorkspaceWritable() && conversationId !== null;

@@ -1,10 +1,8 @@
-import { countUse } from '@/features/telemetry/count';
 import { memo, useLayoutEffect, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useWorked } from "@/components/ui/copy-button";
-import { BackButton } from "@/components/ui/back-button";
 import { TaskId } from "@/components/ui/task-id";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { useMarksTasks, useProjectMarks } from "@/data/project-marks";
@@ -13,10 +11,7 @@ import { useViewAncestors } from "@/data/view-ancestors";
 import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
 import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
-import { useViewStore } from "@/state/view-store";
 import { closeReaderStep } from "@/state/history-step";
-import { readerBack, useReaderBehind } from "@/state/reader-position";
-import type { ReaderPane } from "@/state/view-store";
 import type { ReaderMode } from "./Reader";
 import { navigate, readerNow } from "@/lib/history";
 import { useSheetControl } from "./TaskSheet";
@@ -26,7 +21,7 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
 
 /**
  * The reader's head: one head for whatever the reader shows, which gives it nothing of its own.
- * Row 1, left to right: Back (`ReaderBack`, only when there is a place to go back to), the path down to this task in IDs,
+ * Row 1, left to right: the path down to this task in IDs,
  * its id and its insert mark (InsertButton), the pager of the gathered, and at the top-right corner the frame's own buttons, Expand and ×
  * (`FrameButtons`). The head writes no title: the reports keep theirs in the text. Context (About) and the files are
  * not kept in the head: their entries stand under the title beside the Task tree (`ReaderEntries`), and a report's
@@ -35,13 +30,10 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * What the path says depends on what fits, by one rule, at any width, text size or ID's length, so moving between
  * tasks never changes the head's height. The nav is one line tall and lays out in reverse, from the right of what it holds:
  * this ID and its insert mark first, then the parent, the older ancestors (under a 600px head never) and last the project's
- * square; `order` says that, while the document keeps reading order. What does not fit goes to a second line, which the
- * clip hides, and `useClipInert` takes out of Tab's and a reader's reach (the clip's margin keeps a focus ring whole where a
- * browser knows it, short of that line). So the square gives way first, the parent last, and the row wraps
- * under Back only when Back, this ID and its insert mark do not fit (`min-w-min`).
+ * square. The clip and `useClipInert` hide steps that wrap and remove them from the tab order.
  */
-export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, walking, pane, ownsWithinBack = true }: {
-  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; walking: boolean; pane: ReaderPane; ownsWithinBack?: boolean }) {
+export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow }: {
+  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
   const sheet = useSheetControl();
@@ -52,27 +44,11 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
   const heads = useViewAncestors(root, task.id);
   const ancestors: Pick<Task, "id" | "title">[] = heads ?? pathTo(task.id, index).slice(0, -1);
   const parentId = ancestors.at(-1)?.id;
-  const behind = useReaderBehind();
-  // A walk through the waiting questions goes on by itself: going back to the question before is not this Back.
-  // Over the analysis face, Back goes back to it (and its list) from any pane.
-  const overAnalysis = useViewStore(state => state.analysis !== null);
-  // A step inside this task (another tab, a file) is led back by the tab row on a phone's sheet, so Back stands there
-  // only for a step from another task or from analysis.
-  const stepped = !!behind && behind !== "list";
-  const fromOther = stepped && behind.task !== task.id && !walking;
-  const within = stepped && behind.task === task.id || pane !== "task";
-  const back = fromOther || overAnalysis || ownsWithinBack && mode !== "sheet" && within;
   return (
     // On a phone's sheet the header moves the sheet as its grip does.
     <header ref={ref} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
-      {/* The row owns the left alignment and clip together; its contents never overhang that clip. What stands first (the
-          project's square, a step, this ID) starts on the title's line: on a computer the row comes 4px out for the steps'
-          own padding, on a phone, where they have none, it does not. Back keeps its place either way: its arrow alone is
-          centred in its press, so it cannot stand on the line. At its other end ×'s circle ends on the title's right edge; the
-          12px the row takes from the head's room keeps its focus ring whole. */}
       <div data-reader-head-row className={`-ml-1 flex min-w-0 items-start -mr-3 narrow:ml-0 overflow-x-clip pr-3 text-xs whitespace-nowrap text-muted ${HEAD_MARK_GAP}`}>
         <div data-reader-head-flow className={`flex min-w-0 flex-1 items-center overflow-x-clip @max-[480px]/reader:flex-wrap ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
-          {back && <ReaderBack />}
           <nav ref={path} data-reader-path aria-label={t("readerHeader.path")} className="flex h-head min-w-min flex-[1_1_0%] flex-row-reverse flex-wrap content-start items-center justify-end gap-x-0.5 gap-y-2 overflow-clip [overflow-clip-margin:0.25rem] narrow:h-11 narrow:gap-x-0">
             <PathProject task={task} />
             {ancestors.map((ancestor, at) => (
@@ -173,23 +149,6 @@ export const HEAD_ROW = "min-h-head narrow:min-h-11";
 export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none border-b px-4 narrow:px-3 ${{
   sheet: "", embedded: "pt-head-room pb-1.5" }[mode]}`;
 
-/**
- * The reader's one Back, at the head's left end wherever the reader is: back to the place the step left, as it was
- * (`readerBack`). It names no place: going back is enough to know. Its face is the head's buttons': their
- * height and corner; its words give way in a narrow header. The row around its face keeps it on the first line
- * even where enlarged text needs more reading room on the left.
- */
-// Back's word gives way before the path does: keep it above 24rem of header content (384px at 16px text), or 408px on a
-// phone with its two 12px insets, where full Back (~60), the parent's ID and its › (44), the ID (26), Copy (32 and its
-// 6px reach), the project's square (26) and four 32px faces with their 12px gaps (HEAD_MARK, HEAD_MARK_GAP) fit. Rem keeps this budget with enlarged text. Without its word, Back on a
-// phone stands 36px wide, so a 360px phone holds a parent with its 4-digit child.
-export function ReaderBack() {
-  const { t } = useTranslation("reader");
-  return <span className={`flex flex-none items-center ${HEAD_ROW}`}><BackButton data-reader-back label={t("readerHeader.back")}
-    className="@max-[24rem]/reader:w-8 @max-[24rem]/reader:p-0 narrow:@max-[24rem]/reader:-ml-1 narrow:@max-[24rem]/reader:w-9 narrow:@max-[24rem]/reader:pl-0"
-    labelClassName="@max-[24rem]/reader:hidden" onClick={() => { countUse('reader.back'); readerBack(); }} /></span>;
-}
-
 export const FrameButtons = memo(function FrameButtons() {
   const { t } = useTranslation("reader");
   const sheet = useSheetControl();
@@ -228,9 +187,9 @@ export function ListPager({ id, labels, navigation }: { id: string; labels?: { p
   const { at, previous, next } = listNeighbours(list.ids, id);
   return <span data-list-pager data-gathered-pager={list.total !== undefined && at >= 0 ? "" : undefined} className={`flex flex-none items-center text-xs tabular-nums text-muted ${HEAD_MARK_GAP}`}>
     {list.total !== undefined && at >= 0 && <span data-list-position className="px-1 @max-[600px]/reader:hidden">{t("gathered.position", { current: at + 1, total: list.total })}</span>}
-    <FrameButton data-list-previous icon="left" label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
+    <FrameButton data-list-previous icon={labels ? "left" : "up"} label={labels?.previous ?? t("readerHeader.previous")} disabled={!previous}
       onPress={() => { if (previous) list.open(previous); }} />
-    <FrameButton data-list-next icon="right" label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
+    <FrameButton data-list-next icon={labels ? "right" : "down"} label={labels?.next ?? t("readerHeader.next")} disabled={at < 0 || !next && !list.loadNext}
       onPress={() => {
         if (next) list.open(next);
         else if (at >= 0 && list.loadNext) {

@@ -95,22 +95,25 @@ export function storedCheck(entry: Entry, definition: Definition, catalogRevisio
 export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
   const { folders, entries } = catalogState(db, scopes);
   const revisions = new Map(scopes.map(scope => [scope, catalogRevision(db, scope)]));
-  const checked = new Map<string, CatalogCheck>(), aliases = new Map<string, string>();
+  const registrations = new Map<string, CatalogCheck>(), effective = new Map<string, CatalogCheck>();
   for (const scope of scopes) for (const entry of entries.values()) {
     if (entry.scope !== scope) continue;
     const global = entry.link && entries.get(entry.link.global);
     const own = entry.definition;
+    let check: CatalogCheck;
     if (global?.definition && entry.method) {
       const { how, command, howText } = entry.method;
-      // A following check is the global one, made by whoever made that: its mark is the global check's.
-      const check = storedCheck({ ...entry, auto: global.auto }, { ...global.definition, path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
-      checked.set(global.id, { ...check, global: { check: global.id, revision: global.revision } });
-      aliases.set(entry.id, global.id);
+      // The wording and mark of a followed check come from its global definition.
+      check = storedCheck({ ...entry, auto: global.auto }, { ...global.definition,
+        path: own?.path ?? global.definition.path, from: own?.from ?? [], how, command, howText }, revisions.get(scope)!);
+      check.global = { check: global.id, revision: global.revision };
     } else if (own) {
-      const check = storedCheck(entry, own, revisions.get(scope)!);
-      checked.set(entry.id, scope.id === null ? { ...check, global: { check: entry.id, revision: entry.revision } } : check);
-    }
+      check = storedCheck(entry, own, revisions.get(scope)!);
+      if (scope.id === null) check.global = { check: entry.id, revision: entry.revision };
+    } else continue;
+    registrations.set(check.id, check);
+    effective.set(check.global?.check ?? check.id, check);
   }
-  return { folders: visibleFolders(scopes, folders), checks: [...checked.values()], revisions,
-    byId: (id: string) => checked.get(aliases.get(id) ?? id) };
+  const byId = (id: string) => effective.get(registrations.get(id)?.global?.check ?? id);
+  return { folders: visibleFolders(scopes, folders), checks: [...effective.values()], revisions, registrations, byId };
 }

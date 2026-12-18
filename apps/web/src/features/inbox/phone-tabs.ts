@@ -85,5 +85,5 @@ export function closePhoneTab(task: string, id: string) {
     }
     usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active } } });
     if (active !== open.active) select(task, active);
-  }, { bound: true });
+  }, { bound: true, write: "over" });
 }

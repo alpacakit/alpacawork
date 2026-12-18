@@ -8,7 +8,7 @@ import { analysisMoved, analysisSurfaces, analysisValues, belowLayer, listOnAnsw
 import { axisLabels } from "../src/features/analysis/charts";
 import { dayIntent, inSpanOf, legendRoom, lineDots, lineTop, spanMost } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
-import { belowSurface, isStep, surfacesOf } from "../src/state/history-step";
+import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
@@ -133,7 +133,7 @@ test("a share the server withholds (under ten accepted) is never written, nor is
 });
 
 const place = (url: string) => readAnalysis(new URLSearchParams(url));
-const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ project: null, task, taskAddress: null,
+const navigation = (analysis: AnalysisPlace | null, task: string | null = null): Navigation => ({ list: "inbox", summary: false, project: null, task, taskAddress: null,
   pane: "task", path: null, query: "", image: null, view: null, event: null, automations: null, automation: null, analysis });
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
@@ -165,10 +165,7 @@ test("Back undoes one step at a time: a span chosen, the list opened, a task ope
   // A task opened from the list is the reader over the face: a step, its surface over the list's.
   expect(isStep(navigation(place(list)), navigation(place(list), "T5"), new URL(`http://x/?${list}`), new URL(`http://x/?${list}&task=T5`))).toBe(true);
   expect(surfacesOf(`?${list}&task=T5`)).toEqual([expect.stringMatching(/^list:/), "T5"]);
-  // Closing a surface takes away it and those over it: the task first, then the list under it.
-  const open = place(list)!, reading = navigation(open, "T5");
-  expect(belowSurface(reading, 1)).toMatchObject({ task: null, analysis: { list: open.list } });
-  expect(belowSurface(reading, 0)).toMatchObject({ task: null, analysis: { list: null, span: { period: "today" } } });
+  const open = place(list)!;
   expect(analysisSurfaces(belowLayer(open, 0))).toEqual([]);
   expect(analysisMoved(open, { ...open, look: "usage" })).toBe(false);
   // The card is a layer as well: opening it is a step; another span on it, or a reload, keeps it as it is.

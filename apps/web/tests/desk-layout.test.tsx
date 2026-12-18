@@ -1,15 +1,22 @@
-import { act, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
-import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type Entry } from "@/features/inbox/desk-layout";
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { deskLayout } from "@/features/inbox/desk-preferences";
-import { toggleDeskMaximize, useDeskNavigation, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
+import { useUrlBootstrap } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
+import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
+import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
 const deliverable = { kind: "deliverable", deliverableId: "D1" } as const;
 const file = { kind: "file", path: "notes.md" } as const;
 
 afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  history.replaceState(null, "", "/");
   deskLayout.set(defaultLayout());
   useDeskTabs.setState(useDeskTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
@@ -203,98 +210,74 @@ test("opening a tab with maximize places it in the destination slot and maximize
   expect(shownAt(restored, opened.tabs, "right.top")?.id).toBe("deliverable:D1");
 });
 
-test("Back after opening with maximize restores the earlier maximize state, Forward reapplies it, and non-maximized opens leave Back unchanged", () => {
-  const navEntries = [
-    { key: "k0", url: "http://localhost/?task=T1", index: 0 },
-    { key: "k1", url: "http://localhost/?task=T1&view=deliverable:D1", index: 1 },
-    { key: "k2", url: "http://localhost/?task=T1&view=deliverable:D2", index: 2 },
-  ];
-  let cursor = 0;
-  const originalNavigation = (globalThis as { navigation?: unknown }).navigation;
-  (globalThis as { navigation?: unknown }).navigation = {
-    get currentEntry() { return navEntries[cursor]; },
-    entries: () => navEntries,
-    traverseTo: () => ({ finished: Promise.resolve() }),
-  };
+test("opening with maximize records one history snapshot, Back and Forward restore it, and manual maximize updates the current snapshot", async () => {
+  const session = sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
 
-  let onBack: ((entry: Entry) => void) | undefined;
-  function Harness() {
-    const task = useViewStore((state) => state.reader.open ? state.selected : null);
-    const pane = useViewStore((state) => state.reader.pane);
-    const view = useViewStore((state) => state.view);
-    const event = useViewStore((state) => state.event);
-    onBack = useDeskNavigation(true, true, task, pane, view, event);
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(true);
     return <div data-desk-slot="center.top"><button type="button" data-opener="" /></div>;
   }
 
-  useViewStore.setState((state) => ({ selected: "T1", view: null, reader: { ...state.reader, open: true, pane: "task" } }));
-  const mounted = render(<Harness />);
-  try {
-    const opener = mounted.container.querySelector<HTMLButtonElement>("[data-opener]")!;
-    act(() => { opener.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+  const move = (delta: number) => new Promise<void>((resolve) => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
 
-    // Open D1 with maximize on step k1.
-    cursor = 1;
-    act(() => { openInboxDeliverable("T1", "D1", { maximize: true }); });
-    expect(deskLayout.get().maximized).toBe("right.top");
-    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
+  const mounted = render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const push = vi.spyOn(history, "pushState");
 
-    // Browser Back to k0 restores maximize to null and returns right.top to Overview.
-    cursor = 0;
-    act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
-      useViewStore.setState({ view: null });
-    });
-    expect(deskLayout.get().maximized).toBeNull();
-    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("overview");
+  // With no task selected on desktop, opening a deliverable maximized opens its task in one entry.
+  act(() => { openInboxDeliverable("T2", "D1", { maximize: true }); });
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(useViewStore.getState().selected).toBe("T2");
+  expect(deskLayout.get().maximized).toBe("right.top");
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T2!, "right.top")?.id).toBe("deliverable:D1");
 
-    // Browser Forward back to k1 reapplies maximize on right.top with D1 shown.
-    cursor = 1;
-    act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
-      useViewStore.setState({ view: "deliverable:D1" });
-    });
-    expect(deskLayout.get().maximized).toBe("right.top");
-    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
+  // Back returns to the no-task screen with nothing maximized.
+  await act(() => move(-1));
+  expect(useViewStore.getState().selected).toBeNull();
+  expect(useViewStore.getState().reader.open).toBe(false);
+  expect(deskLayout.get().maximized).toBeNull();
 
-    // Pressing the pane "< Back" button restores both the slot and maximize.
-    const active = shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")!;
-    act(() => { onBack?.(active); });
-    expect(deskLayout.get().maximized).toBeNull();
-    expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("overview");
+  // Open T1 unmaximized, then click maximize-open from center.top.
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  const opener = mounted.container.querySelector<HTMLButtonElement>("[data-opener]")!;
+  act(() => { opener.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
+  const pushesBefore = push.mock.calls.length;
+  act(() => { openInboxDeliverable("T1", "D1", { maximize: true }); });
+  expect(push.mock.calls.length).toBe(pushesBefore + 1);
+  expect(deskLayout.get().maximized).toBe("right.top");
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
 
-    // Opening D2 without maximize leaves maximize untouched on Back even after a manual toggle.
-    cursor = 2;
-    act(() => { openInboxDeliverable("T1", "D2"); });
-    expect(deskLayout.get().maximized).toBeNull();
-    act(() => { toggleDeskMaximize("right.top"); });
-    expect(deskLayout.get().maximized).toBe("right.top");
+  // Back restores the previous unmaximized desk; Forward maximizes it again.
+  await act(() => move(-1));
+  expect(deskLayout.get().maximized).toBeNull();
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("overview");
+  await act(() => move(1));
+  expect(deskLayout.get().maximized).toBe("right.top");
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("deliverable:D1");
 
-    cursor = 0;
-    act(() => {
-      window.dispatchEvent(new PopStateEvent("popstate"));
-      useViewStore.setState({ view: null });
-    });
-    expect(deskLayout.get().maximized).toBe("right.top");
-  } finally {
-    mounted.unmount();
-    if (originalNavigation === undefined) delete (globalThis as { navigation?: unknown }).navigation;
-    else (globalThis as { navigation?: unknown }).navigation = originalNavigation;
-  }
+  // Manual pane maximize replaces the current snapshot without pushing a step; moving on and going Back restores it.
+  await act(() => move(-1));
+  expect(deskLayout.get().maximized).toBeNull();
+  const entriesBeforeToggle = session._entries.length;
+  act(() => { toggleDeskMaximize("center.top"); });
+  expect(deskLayout.get().maximized).toBe("center.top");
+  expect(session._entries.length).toBe(entriesBeforeToggle);
+  act(() => { useViewStore.getState().openTask("T2", { reader: true }); });
+  act(() => { toggleDeskMaximize("center.top"); });
+  expect(deskLayout.get().maximized).toBeNull();
+  await act(() => move(-1));
+  expect(useViewStore.getState().selected).toBe("T1");
+  expect(deskLayout.get().maximized).toBe("center.top");
 });
 
 test("opening a deliverable on a narrow viewport with no task selected does not open a task sheet", () => {
-  const originalMatchMedia = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
-    matches: query.includes("700px"),
-    media: query,
-    onchange: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    addListener: () => {},
-    removeListener: () => {},
-    dispatchEvent: () => false,
-  })) as typeof window.matchMedia;
+  const phone = narrowScreen(true);
   try {
     useViewStore.setState((state) => ({ selected: null, view: null, reader: { ...state.reader, open: false, pane: "task" } }));
     openInboxDeliverable("T2", "D1");
@@ -302,6 +285,6 @@ test("opening a deliverable on a narrow viewport with no task selected does not 
     expect(after.reader.open).toBe(false);
     expect(after.selected).toBeNull();
   } finally {
-    window.matchMedia = originalMatchMedia;
+    phone.restore();
   }
 });

@@ -74,27 +74,23 @@
     "recommended": "推奨"
   },
   "checkCatalog": {
-    "back": "戻る",
     "count_other": "{{count}}件",
     "empty": "まだありません。同じ確認が2つのタスクで要ったときに、AI が登録します。",
     "noMatch": "このキーワードを含むチェックはありません。",
-    "open": "共通のチェックを探す",
+    "open": "チェック一覧を開く",
     "scope": "{{project}} で使えるチェック",
     "search": "キーワードで絞り込み",
-    "sources": "登録元のタスク",
+    "sources": "登録元タスク",
     "title": "チェック一覧",
     "unread": "チェックを読み込めませんでした",
     "when": "適用場面",
-    "howHere": "このプロジェクトでは、{{how}}",
-    "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
     "scopeAll": "すべて",
-    "scopeGlobal": "全体共通",
+    "scopeGlobal": "グローバル",
     "scopeProject": "プロジェクト",
     "registration": "登録先",
     "noFilterMatch": "この条件に合うチェックはありません。",
-    "scopeCurrent": "このプロジェクト · {{project}}",
-    "scopeParent": "親プロジェクト · {{project}}",
-    "scopeAncestor": "上位プロジェクト · {{project}}"
+    "scopeParent": "{{project}}（親）",
+    "scopeAncestor": "{{project}}（上位）"
   },
   "delimited": {
     "empty": "このファイルは空です。",
@@ -318,8 +314,22 @@
     "waitedTip": "このタスクを待っているもの"
   },
   "overview": {
+    "contextHelpLabel": "コンテキストの役割",
+    "contextHelpLead": "AI がタスクの目的や方針、今の状況をここに自動でまとめるため、別の AI やモデルに切り替えたり会話を始め直したりしても、作業をスムーズに引き継げます。",
+    "contextHelpOthersBody": "新しく作業を始めるときに渡ります。子タスクには親タスクの内容として届きます。",
+    "contextHelpOthersTitle": "作業者（手伝う AI）・子タスク",
+    "contextHelpOwnerBody": "依頼のたびに、そのときの内容が渡ります。",
+    "contextHelpOwnerTitle": "このタスクの責任者 AI",
+    "contextHelpUserNote": "一番上のタスクの「ユーザーの指示文」は、その下のすべてのタスクの AI に渡ります。",
     "createdAt": "作成 {{time}}",
     "empty": "本文はまだありません。",
+    "projectContextHelpLead": "プロジェクトの目的やルールがここにまとまっているため、この下のどのタスクでも毎回説明し直さずに同じ前提で AI に任せられます。",
+    "projectContextHelpWhatBody": "「プロジェクトの概要」「プロジェクト方針」",
+    "projectContextHelpWhatTitle": "渡る内容",
+    "projectContextHelpWhenBody": "AI が動き出すたびに、そのときの内容が渡ります。",
+    "projectContextHelpWhenTitle": "タイミング",
+    "projectContextHelpWhoBody": "このプロジェクトとその下のプロジェクトにあるすべてのタスクの AI（責任者・作業者）",
+    "projectContextHelpWhoTitle": "渡る相手",
     "updatedAt": "更新 {{time}}"
   },
   "reader": {
@@ -328,6 +338,8 @@
   },
   "readerHeader": {
     "back": "戻る",
+    "forward": "進む",
+    "navigation": "履歴の移動",
     "close": "詳細を閉じる",
     "closeShort": "閉じる",
     "insert": "{{id}} を入力欄に追加",
@@ -527,15 +539,13 @@
       },
       "excluded": "対象外 {{n}}",
       "exit": "終了コード {{code}}",
-      "follows": "全体共通の {{check}} に従う",
+      "follows": "グローバル {{check}} を引き継ぎ",
       "heading": "チェックリスト",
       "how": {
         "review": "別 AI によるレビュー",
         "self": "作業した AI の自己確認",
         "test": "テスト実行"
       },
-      "howHere": "このプロジェクトでは、{{how}}",
-      "howHereCommand": "このプロジェクトでは、次のコマンドで確認",
       "howLabel": "確認方法",
       "skillsLabel": "AI が読んだスキル",
       "made": "このタスク専用のチェック",
@@ -547,13 +557,14 @@
       "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "reasonLabel": "対象外の理由",
       "source": {
-        "catalog": "チェック一覧の {{check}}",
+        "catalog": "登録済みチェック {{check}}",
         "instruction": "あなたの指示",
         "migration": "以前の完了条件",
-        "none": "このタスク用に新規作成",
-        "policy": "プロジェクトの方針"
+        "none": "このタスク用に作成",
+        "policy": "プロジェクト方針",
+        "registered": "登録済みチェック"
       },
-      "sourceLabel": "出どころ",
+      "sourceLabel": "追加元",
       "status": {
         "excluded": "対象外",
         "ng": "NG",
@@ -615,6 +626,7 @@
         "tagNgNth": "NG {{n}}回目",
         "tagRecheck": "再確認",
         "turnLabel": "ターン {{n}} · {{k}} 件",
+        "workingLabel": "ターン {{n}} のチェック",
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "goToHistory": "履歴へ",
@@ -622,7 +634,8 @@
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"
       },
-      "taskOnly": "専用"
+      "taskOnly": "専用",
+      "taskOnlyBadge": "このタスク専用"
     },
     "close": "閉じる",
     "columns": {
@@ -880,6 +893,7 @@
     "you": "あなた"
   },
   "viewer": {
+    "collapsePanel": "パネルを折りたたむ",
     "binary": "テキストファイルではないため表示できません",
     "cannotOpen": "このファイルは開けません",
     "close": "閉じる（Esc）",
@@ -911,10 +925,12 @@
       "lost": "音声認識が途中で止まりました",
       "noSpeech": "音声を検出できませんでした",
       "permission": "マイクが許可されていません。ブラウザの設定で許可してください",
+      "permissionDesktop": "マイクが許可されていません。システムの設定で alpacawork のマイクの使用を許可してください",
       "refused": "音声入力を開始できませんでした。音声設定を確認してください",
       "tooLarge": "録音が長すぎます。短く区切ってください",
       "unreachable": "音声認識サービスに接続できませんでした",
-      "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます"
+      "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます",
+      "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください"
     },
     "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
     "start": "音声入力を開始",

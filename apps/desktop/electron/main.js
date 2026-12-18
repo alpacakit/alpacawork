@@ -1,4 +1,4 @@
-import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, MessageChannelMain, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, session, shell } from 'electron';
 import electronUpdater from 'electron-updater';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -8,6 +8,7 @@ import { matchUiLocale } from '@alpacawork/core/ui-language';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { pushPayloadSchema } from '@alpacawork/contract';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
+import { aboutPanelOptions } from './about.js';
 import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
 import { runInstaller, supportsLocalInstall } from './installer.js';
@@ -21,7 +22,9 @@ import { createWindowLifecycle } from './window-lifecycle.js';
 import { createWindowStateStore, createWorkspaceRestoration, workspaceRestore } from './window-state.js';
 import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
+import iconUrl from '../../web/public/icons/icon-512-2c.png?inline';
 
+const appIcon = nativeImage.createFromDataURL(iconUrl);
 const onboardingOrigin = 'alpacawork://onboarding';
 const assets = new Set(['index.html', 'waiting.html', 'main.js', 'waiting.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
 const settingsPage = '/index.html';
@@ -109,7 +112,9 @@ function initializeOnboarding() {
     const url = new URL(request.url);
     const name = url.pathname.slice(1);
     if (url.hostname !== 'onboarding' || !assets.has(name)) return new Response(null, { status: 404 });
-    const asset = await net.fetch(pathToFileURL(assetsPath('src', name)).href);
+    const asset = name === 'icon.png'
+      ? await fetch(iconUrl)
+      : await net.fetch(pathToFileURL(assetsPath('src', name)).href);
     const headers = new Headers(asset.headers);
     headers.set('Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'");
@@ -120,7 +125,7 @@ function initializeOnboarding() {
 function createWindow(preload, options, closeWorkspace) {
   const window = new BrowserWindow({
     title: 'alpacawork', show: false, minWidth: 480, minHeight: 360, useContentSize: true,
-    icon: assetsPath('build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+    icon: appIcon,
     ...options,
     webPreferences: { ...securePreferences, ...options.webPreferences, preload },
   });
@@ -533,7 +538,7 @@ function wireCommands() {
     const target = new URL(payload.url, server);
     if (target.origin !== server.origin || !Notification.isSupported()) return;
     const notification = new Notification({
-      title: payload.title, body: payload.body, icon: assetsPath('build', 'icon.png'),
+      title: payload.title, body: payload.body, icon: appIcon,
     });
     const release = () => { activeNotifications.delete(notification); };
     notification.once('click', () => {
@@ -602,7 +607,7 @@ function setMenu() {
       item('about'), update, separator, openSettings, separator, item('services'),
       separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
-  } : { label: 'alpacawork', submenu: [openSettings, update, item('quit')] };
+  } : { label: 'alpacawork', submenu: [item('about'), separator, openSettings, update, separator, item('quit')] };
   const editMenu = {
     role: 'editMenu', label: text.edit, submenu: [
       item('undo'), item('redo'), separator, item('cut'), item('copy'), item('paste'),
@@ -623,12 +628,11 @@ function setMenu() {
       role: 'windowMenu', label: text.window,
       submenu: [item('minimize'), item('zoom'), separator, item('front')],
     });
-    app.setAboutPanelOptions({
-      applicationName: 'alpacawork',
-      applicationVersion: app.getVersion(),
-      copyright: 'Copyright © alpacakit',
-    });
   }
+  const aboutIconPath = mac ? undefined : (
+    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-2c.png')
+  );
+  app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text, aboutIconPath));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
 }
 
@@ -664,6 +668,8 @@ function desktopUpdateMenuItem(text) {
 }
 
 async function start() {
+  // Packaged builds use the icon in the app bundle. Override the stock Electron Dock icon in development.
+  if (!app.isPackaged) app.dock?.setIcon(appIcon);
   desktopPreferences = openDesktopPreferences(join(app.getPath('userData'), 'desktop-preferences.json'), systemLocale(), preferencesFault);
   nativeTheme.themeSource = desktopPreferences.appearance.theme;
   nativeTheme.on('updated', () => {

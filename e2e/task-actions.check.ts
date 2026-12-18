@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { commandPost } from './command-post.ts';
 import { seedReview } from './fixture/task-state.ts';
-import { test, expect, open, openCoordinator, saveInboxWidths, settleMotion, writeCoordinator } from './fixtures.ts';
+import { test, expect, open, openCoordinator, saveInboxWidths, writeCoordinator } from './fixtures.ts';
 import { configureCoordinator, foldConversation } from './coordinator-fixture.ts';
 
 // Done here really finishes T112: every test has a workspace of its own.
@@ -122,23 +122,16 @@ test.describe('folded grace beside the tools', () => {
   });
 });
 
-// On a phone the sheet closes from over Done, under the thumb: apart from Done (each with its touch room), it closes
-// the sheet as its × does and reports nothing.
 test.describe('phone task sheet', () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 412, height: 915 } });
 
-  test('the ∨ over Done closes the sheet without reporting', async ({ page, runtime }) => {
+  test('the header close button closes the sheet without reporting', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1&task=T112');
     let sent = 0;
     await page.route(url => ['/api/commands/task/report', '/api/commands/task/decide'].includes(url.pathname),
       route => { sent++; return route.continue(); });
-    const close = page.locator('[data-coordinator-fold-row] [data-reader-sheet-close]'), done = page.locator('[data-coordinator-fold-row] [data-task-done]');
-    await expect(done).toBeVisible();
-    await settleMotion(page);
-    const [over, under] = [(await close.boundingBox())!, (await done.boundingBox())!];
-    // Its touch room runs 8px under it (conversationTool), so it stays clear of Done's.
-    expect(over.y + over.height + 8).toBeLessThan(under.y);
-    expect(Math.abs(over.x + over.width - (under.x + under.width))).toBeLessThanOrEqual(1);
+    const close = page.getByRole('button', { name: 'Close details', exact: true });
+    await expect(page.locator('[data-coordinator-fold-row] [data-task-done]')).toBeVisible();
     await close.tap();
     await expect(page.locator('[data-reader-mode="sheet"]')).toHaveCount(0);
     await expect(page).not.toHaveURL(/task=T112/);
