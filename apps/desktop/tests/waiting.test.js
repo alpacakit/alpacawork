@@ -132,6 +132,8 @@ test('the waiting page updates its server address and only offers actionable des
     assert.equal(elements['waiting-address'].textContent, 'desk.example.invalid:8443');
     assert.equal(elements['waiting-spin'].hidden, false);
     assert.deepEqual(settingsCalls, [true, true]);
+    clickSettings();
+    assert.deepEqual(settingsCalls, [true, true, false]);
 
     for (const phase of [
       { kind: 'current' }, { kind: 'checking' }, { kind: 'downloading', version: '0.2.1' },

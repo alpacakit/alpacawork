@@ -913,7 +913,7 @@
       "tooLarge": "録音が長すぎます。短く区切ってください",
       "unreachable": "音声認識サービスに接続できませんでした",
       "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます",
-      "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先につなぐと使えます"
+      "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください"
     },
     "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
     "start": "音声入力を開始",

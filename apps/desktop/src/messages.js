@@ -93,7 +93,7 @@ const ja = {
   connectingHint: '接続できたら自動で開きます。',
   changeAddress: '接続先を変更',
   setupTitle: 'alpacawork の準備をします',
-  setupHint: 'この PC で AI を動かすか、別の PC で動いている AI につなぐかを選んでください。',
+  setupHint: 'この PC で AI を動かすか、別の PC に接続するかを選んでください。',
   startSetup: '準備を始める',
   settingsFailed: '接続先の設定を開けませんでした。もう一度お試しください。',
 };

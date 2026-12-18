@@ -50,8 +50,9 @@ function retryNow() {
 }
 
 function onCheckRequested(server) {
-  if (typeof server === 'string') {
+  if (typeof server === 'string' && server !== target) {
     target = server;
+    noInstallation = false;
     render();
   }
   retryNow();
@@ -66,10 +67,9 @@ async function checkUntilConnected() {
   let delay = 1000;
   while (true) {
     wake = new AbortController();
-    const currentWake = wake;
     const result = await shell.checkConnection().catch(() => 'waiting');
     if (result === 'connected') break;
-    // A delayed check must not replace a saved connection or reopen setup over it.
+    if (wake.signal.aborted) continue;
     if (!target && result !== 'busy') {
       noInstallation = result === 'notInstalled';
       render();
@@ -78,9 +78,9 @@ async function checkUntilConnected() {
       firstRunShown = true;
       await openSettings(true);
     }
-    if (!currentWake.signal.aborted) {
+    if (!wake.signal.aborted) {
       const timeout = AbortSignal.timeout(noInstallation && !target ? 3000 : delay);
-      await waitForWake(AbortSignal.any([currentWake.signal, timeout]));
+      await waitForWake(AbortSignal.any([wake.signal, timeout]));
       delay = Math.min(delay * 2, 15_000);
     }
   }
