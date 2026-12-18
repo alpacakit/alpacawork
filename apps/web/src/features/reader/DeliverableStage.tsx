@@ -539,7 +539,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
     </div>
   );
   const panelVersionActions = (historyButton || latestButton) && (
-    <div className={cn("ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)", !latestButton && "-me-2")}>
+    <div className="-me-1.5 ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
       {historyButton}
       {latestButton}
     </div>
