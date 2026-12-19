@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { HistoryDetail } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
 import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
@@ -62,8 +63,8 @@ test('deliverable saves record new commit and PR references once with the save t
   assert.equal(third.body.number, 3);
   const entries = store.read(db => listGit(db, project)).entries;
   assert.equal(entries.length, 3);
-  const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq)));
-  const byRef = new Map(details.map(detail => [detail.git?.ref, detail]));
+  const details: HistoryDetail[] = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq)));
+  const byRef = new Map(details.map(detail => [detail.git?.ref, detail] as const));
   assert.equal(byRef.size, 3);
   const commit = byRef.get(sha1)!;
   assert.equal(commit.entry.at, Date.parse(savedAt));
