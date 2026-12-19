@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -917,6 +917,19 @@ function DeliverableStageContent({
   );
 }
 
+/** Brings a chosen, focused, or disclosed part into the row, clear of the edge fades when the control fits. */
+function revealPart(strip: HTMLElement | null, item: Element | null | undefined) {
+  if (!strip || !item) return;
+  const fade = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
+  const room = Math.max(0, strip.clientWidth - item.getBoundingClientRect().width);
+  bringIntoRow(strip, item, Math.min(fade, room / 2));
+}
+
+function focusedControl(strip: HTMLElement) {
+  const active = strip.ownerDocument.activeElement;
+  return active instanceof HTMLElement && strip.contains(active) ? active.closest<HTMLElement>("button") : null;
+}
+
 /**
  * The parts of the version in one row that scrolls sideways, so the part shown below stays on screen however many
  * parts there are. A part chosen out of view (opened from an embed) is brought into view; one pressed in view stays put.
@@ -938,14 +951,48 @@ function PartStrip({
   const more = useScrollMore(strip);
   const selectedUnchanged = !!selected && unchangedOptions.some(option => option.label === selected);
   useEffect(() => {
-    const chosen = strip?.querySelector('[aria-pressed="true"]');
-    if (strip && chosen) bringIntoRow(strip, chosen);
+    if (!strip) return;
+    revealPart(strip, focusedControl(strip) ?? strip.querySelector('[data-stage-toggle][aria-pressed="true"]'));
   }, [strip, selected]);
+  useEffect(() => {
+    if (!strip) return;
+    const focused = focusedControl(strip);
+    if (focused) revealPart(strip, focused);
+    else if (selectedUnchanged) revealPart(strip, strip.querySelector('[data-stage-toggle][aria-pressed="true"]'));
+  }, [strip, foldOpen, selectedUnchanged]);
   useEffect(() => {
     if (selectedUnchanged) setFoldOpen(true);
   }, [selectedUnchanged]);
+  const revealFocused = (event: FocusEvent<HTMLDivElement>) => {
+    // Pointer focus occurs before the click. Keep the control under the pointer until activation.
+    if (document.documentElement.dataset.input !== "keyboard") return;
+    const row = event.currentTarget;
+    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("button") : null;
+    if (target && row.contains(target)) revealPart(row, target);
+  };
+  const moveByArrow = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
+      : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const row = event.currentTarget;
+    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>("[data-stage-toggle]") : null;
+    if (!target || !row.contains(target)) return;
+    event.preventDefault();
+    const choices = [...row.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
+    const next = choices[choices.indexOf(target) + step];
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    next.click();
+  };
   return (
-    <div ref={setStrip} data-stage-parts="" data-more={more} className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
+    <div
+      ref={setStrip}
+      data-stage-parts=""
+      data-more={more}
+      onFocus={revealFocused}
+      onKeyDown={moveByArrow}
+      className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]"
+    >
       <div className="flex w-max gap-1.5">
         {options.map(option => (
           <Button
@@ -957,7 +1004,7 @@ function PartStrip({
             className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
           >
             {option.mark && <PartMark mark={option.mark} />}
-            {option.label}
+            <span className="min-w-0 cap-truncate">{option.label}</span>
           </Button>
         ))}
         {unchangedOptions.length > 0 && (
@@ -973,7 +1020,7 @@ function PartStrip({
                 selectedUnchanged && "bg-(--inbox-selected) text-ink",
               )}
             >
-              <span className="tabular-nums">{t("deliverable.countUnchanged", { count: unchangedOptions.length })}</span>
+              <span className="min-w-0 cap-truncate tabular-nums">{t("deliverable.countUnchanged", { count: unchangedOptions.length })}</span>
               <DisclosureChevron open={foldOpen} />
             </Button>
             {foldOpen && unchangedOptions.map(option => (
@@ -986,7 +1033,7 @@ function PartStrip({
                 className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap text-soft"
               >
                 {option.mark && <PartMark mark={option.mark} />}
-                {option.label}
+                <span className="min-w-0 cap-truncate">{option.label}</span>
               </Button>
             ))}
           </>

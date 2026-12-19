@@ -42,10 +42,10 @@ type InboxState = {
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
-  /** The latest turn jump into History, as a fresh nonce for the same turn to light again. */
-  turnJump: { taskId: string; turnKey: string; openChecks: boolean; nonce: number } | null;
-  jumpToTurn: (taskId: string, turnKey: string, openChecks: boolean) => void;
+  historyMove: { taskId: string; target: HistoryTarget; nonce: number } | null;
+  moveHistoryTo: (taskId: string, target: HistoryTarget) => void;
 };
+type HistoryTarget = { kind: 'turn'; turnKey: string; openChecks: boolean } | { kind: 'latest' };
 
 export const useInboxStore = create<InboxState>((set) => ({
   seen: {},
@@ -67,10 +67,10 @@ export const useInboxStore = create<InboxState>((set) => ({
     set((state) => ({
       sourceCheckByTask: { ...state.sourceCheckByTask, [taskId]: source },
     })),
-  turnJump: null,
-  jumpToTurn: (taskId, turnKey, openChecks) =>
+  historyMove: null,
+  moveHistoryTo: (taskId, target) =>
     set((state) => ({
-      turnJump: { taskId, turnKey, openChecks, nonce: (state.turnJump?.nonce ?? 0) + 1 },
+      historyMove: { taskId, target, nonce: (state.historyMove?.nonce ?? 0) + 1 },
     })),
 }));
 
@@ -176,7 +176,7 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
   navigate(() => {
     if (!narrow) showDeskHistoryFrom(taskId, source);
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
-    useInboxStore.getState().jumpToTurn(taskId, turnKey, false);
+    useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: false });
   }, { from: taskId, write: "over" });
 }
 
