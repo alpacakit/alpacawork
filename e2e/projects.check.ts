@@ -66,7 +66,7 @@ const location = (runtime: Runtime, project: string): unknown =>
 const row = (page: Page, id: string) => page.locator(`li[data-row="${id}"]`);
 const turnCount = (page: Page) => page.locator('[data-section="review"] h2').innerText();
 
-test("a second project's tasks join the list under their own IDs; the header's menu narrows it and the URL keeps it", async ({ page, runtime }) => {
+test("a second project's tasks join the list under their own IDs; the header's menu narrows it and the URL keeps it", async ({ page, runtime, browser }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
   const before = await turnCount(page);
@@ -92,8 +92,9 @@ test("a second project's tasks join the list under their own IDs; the header's m
   // The header's name carries no dot: the sample project's waits sit on its rail row when the rail opens, and on the
   // edge while it is away.
   await expect(page.locator("h1 [data-turn-elsewhere]")).toHaveCount(0);
-  await expect(page.locator("[data-project-trigger]")).toHaveAttribute("aria-description", "Another project has tasks awaiting your review");
+  await expect(page.locator("[data-project-trigger]")).not.toHaveAttribute("aria-description");
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has tasks awaiting your review");
   await page.locator("[data-inbox-rail]").hover();
   const sampleRowDot = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`);
   await expect(sampleRowDot).toBeVisible();
@@ -107,6 +108,23 @@ test("a second project's tasks join the list under their own IDs; the header's m
   // Back returns to every project.
   await page.goBack();
   await expect(page.locator("h1")).toHaveText("All projects");
+
+  const phone = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+  try {
+    await phone.route("**/api/update/status", (route) => route.fulfill({ json: {
+      kind: "managed", automatic: false, checkOverdue: false, completion: null,
+      phase: { kind: "available", candidateId: "c1", version: "999.0.0", runs: 0, requiresNoRuns: false },
+    } }));
+    await phone.goto(`${runtime.origin}/?project=${mob.project}`);
+    const trigger = phone.locator("h1 [data-project-trigger]");
+    const updateMark = trigger.locator("[data-update-mark]");
+    const waitingMark = trigger.locator("[data-turn-elsewhere]");
+    await expect(updateMark).toBeVisible();
+    await expect(waitingMark).toBeVisible();
+    const [update, waiting] = await Promise.all([updateMark.boundingBox(), waitingMark.boundingBox()]);
+    expect(update!.y + update!.height).toBeLessThan(waiting!.y);
+    await expect.poll(() => dotDrawnWhole(phone, "h1 [data-turn-elsewhere]")).toBe(true);
+  } finally { await phone.close(); }
 });
 
 test("New project makes it in the project in view, names each wrong field, and keeps the folder", async ({ page, runtime }) => {

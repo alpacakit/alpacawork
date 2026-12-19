@@ -311,6 +311,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-project-heading][data-project-marked] {
   --project-mark-room: calc(20px + var(--project-gap));
 }
+[data-project-heading] [data-update-mark] + [data-turn-elsewhere] {
+  inset-block: auto -0.375rem;
+}
 [data-inbox="sheet"] [data-project-heading] {
   --project-disclosure-room: calc(var(--project-menu-size) + var(--project-gap));
 }

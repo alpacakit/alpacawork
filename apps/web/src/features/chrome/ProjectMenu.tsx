@@ -157,7 +157,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-label={name ?? undefined}
-        aria-description={elsewhere ? t("projects.elsewhereTurn") : undefined}
+        aria-description={onOpen && elsewhere ? t("projects.elsewhereTurn") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
         {...inboxTip(desktopTip)}
