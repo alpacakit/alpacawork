@@ -135,7 +135,13 @@
     "before": "変更前",
     "after": "変更後",
     "empty": "（なし）",
-    "noFieldChanges": "この変更には項目ごとの差分がありません。"
+    "noFieldChanges": "この変更には項目ごとの差分がありません。",
+    "codeChanges": "+{{added}} / -{{removed}}行",
+    "codeLines_other": "{{count}}行",
+    "showCodeDiff": "差分を見る",
+    "hideCodeDiff": "差分を隠す",
+    "showCode": "コードを見る",
+    "hideCode": "コードを隠す"
   },
   "restore": {
     "titleUndo": "この変更を戻す範囲の確認",
@@ -151,6 +157,20 @@
     "nothingTitle": "戻せる設定はありません",
     "nothingBody": "この範囲にアプリ側で戻せる設定変更はありません。",
     "itemsHeading": "戻す対象のアプリ設定",
+    "current": "現在",
+    "afterRestore": "戻した後",
+    "pointSelectHint": "戻す設定にチェックを入れてください。利用者自身の変更や細かい変更は既定では外しています。",
+    "noneSelectedSummary": "戻す設定を選択してください",
+    "automationSavedOnlyNote": "保存版だけを戻します。稼働版（{{version}}）は変わりません。",
+    "effect": {
+      "removeTag": "削除",
+      "removeCheck": "作成を取り消すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
+      "removeAutomation": "作成を取り消すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "clearPolicyTag": "方針を空にする",
+      "clearPolicy": "プロジェクト方針の本文を空にします。プロジェクト自体は残ります。",
+      "recreateTag": "再登録",
+      "recreate": "削除された設定を元の内容で戻します。"
+    },
     "selectableCount_other": "選択可能 {{count}}件",
     "minorToggle_other": "細かい変更（{{selected}}/{{count}}件を選択）",
     "gitHeading": "Git で確認する変更（参照）",
@@ -166,7 +186,9 @@
     },
     "statusHint": {
       "changed-later": "より新しい変更があるため対象外にしています。",
-      "unsupported": "削除済みまたは自動復元に対応していないため対象外です。"
+      "unsupported": "削除済みまたは自動復元に対応していないため対象外です。",
+      "liveOnly": "稼働版の切り替えはここから戻せません。自動化を開いて停止や版の切り替えを行ってください。",
+      "removeLiveAutomation": "稼働中の自動化は復元から削除できません。自動化を開いて停止してから削除してください。"
     }
   }
 }

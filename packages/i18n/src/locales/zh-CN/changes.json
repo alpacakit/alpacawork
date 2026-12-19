@@ -135,7 +135,13 @@
     "before": "变更前",
     "after": "变更后",
     "empty": "（无）",
-    "noFieldChanges": "此记录没有字段级差异。"
+    "noFieldChanges": "此记录没有字段级差异。",
+    "codeChanges": "+{{added}} / -{{removed}} 行",
+    "codeLines_other": "{{count}} 行",
+    "showCodeDiff": "查看差异",
+    "hideCodeDiff": "隐藏差异",
+    "showCode": "查看代码",
+    "hideCode": "隐藏代码"
   },
   "restore": {
     "titleUndo": "确认撤销此变更的范围",
@@ -151,6 +157,20 @@
     "nothingTitle": "没有可恢复的设置",
     "nothingBody": "此范围内没有可由应用恢复的设置变更。",
     "itemsHeading": "范围内的应用设置",
+    "current": "当前",
+    "afterRestore": "恢复后",
+    "pointSelectHint": "请勾选要恢复的设置。你本人所做的更改和细微变更默认未勾选。",
+    "noneSelectedSummary": "请选择要恢复的设置",
+    "automationSavedOnlyNote": "仅恢复已保存版本。运行版本（{{version}}）保持不变。",
+    "effect": {
+      "removeTag": "将删除",
+      "removeCheck": "撤销创建会从列表中删除此检查。过去的任务结果会保留。",
+      "removeAutomation": "撤销创建会删除此自动化。由它创建的任务会保留。",
+      "clearPolicyTag": "清空策略",
+      "clearPolicy": "将清空项目策略内容。项目本身会保留。",
+      "recreateTag": "重新添加",
+      "recreate": "恢复此变更将重新找回已删除的设置。"
+    },
     "selectableCount_other": "可恢复 {{count}} 项",
     "minorToggle_other": "细微变更（已选 {{selected}}/{{count}} 项）",
     "gitHeading": "仅供参考的 Git 变更",
@@ -166,7 +186,9 @@
     },
     "statusHint": {
       "changed-later": "此项存在更新的变更，因此保持不变。",
-      "unsupported": "此项已被删除或不支持自动恢复。"
+      "unsupported": "此项已被删除或不支持自动恢复。",
+      "liveOnly": "仅运行版本发生了变化。请打开自动化以停用或切换版本。",
+      "removeLiveAutomation": "此自动化正在运行，无法通过恢复删除。请先打开自动化将其停用。"
     }
   }
 }

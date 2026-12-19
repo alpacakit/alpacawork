@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureChevron } from "@/components/ui/disclosure";
-import { Icon, type IconName } from "@/components/ui/icon";
+import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -14,10 +14,11 @@ import { TabMarker } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useProjects } from "@/data/queries";
-import { ItemTab, SHOWN_ITEM_TAB } from "@/features/inbox/TaskTabs";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { useCachedAutomationList } from "@/features/automations/home-data";
+import { PhoneDockedTabSheet } from "@/features/inbox/PhoneItemPanels";
+import { ItemTab, SHOWN_ITEM_TAB, useInboxTabEscape } from "@/features/inbox/TaskTabs";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeHistoryDetailPane } from "./ChangeHistoryDetailPane";
 import { ChangeHistoryRowDetail } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryList } from "./data";
@@ -42,18 +43,14 @@ import {
   type ChangeHistoryPlace,
 } from "./place";
 import { RestoreDrawer } from "./RestoreDrawer";
-import { useChangeHistoryTabs, type ChangeHistoryDetailTab } from "./tabs";
-
-function tabIcon(tab: ChangeHistoryDetailTab): IconName {
-  if (tab.kind === "check-catalog") return "checks";
-  if (tab.kind === "deliverable") return "file";
-  return "play";
-}
+import { changeHistoryTabIcon, useChangeHistoryTabs } from "./tabs";
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
+  const narrow = useNarrow();
   const projectId = useViewStore((state) => state.project);
   const projects = useProjects();
+  const cachedAutomations = useCachedAutomationList().data?.automations;
   const activeProject = useMemo(
     () => (projectId ? projects.find((project) => project.id === projectId) ?? null : null),
     [projects, projectId],
@@ -70,12 +67,16 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     [openTabs, activeView],
   );
 
-  // Escape closes an open detail tab back to the timeline, matching Inbox task tabs.
-  useEscapeLayer(Boolean(activeTab), ESCAPE_LAYER.coordinator - 5, (event) => {
-    if (event.target instanceof Element && event.target.closest("[data-one-input-area]")) return false;
-    showChangeHistoryTimeline();
-    return true;
-  });
+  const desktopTabBarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (narrow) return;
+    desktopTabBarRef.current
+      ?.querySelector("[data-inbox-tab][data-active]")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [narrow, activeTab?.view, openTabs.length]);
+
+  // Escape closes an open detail tab back to the timeline on desktop; PhoneDockedTabSheet owns Escape on narrow screens.
+  useInboxTabEscape(!narrow && Boolean(activeTab), showChangeHistoryTimeline);
 
   // Search input synced with URL (`chQ`) via typing pause so server queries are debounced.
   const [searchDraft, setSearchDraft] = useState(place.q ?? "");
@@ -102,7 +103,29 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const entries = listQuery.entries;
   const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);
   const isFiltered = Boolean(place.q || place.kind || place.target || place.day);
+  const hasNonTargetFilters = Boolean(place.q || place.day || (!place.target && place.kind));
   const foldMinor = !isFiltered;
+
+  // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
+  const scopedTargetLabel = useMemo(() => {
+    if (!place.target) return null;
+    const fromEntries = entries.find(
+      (entry) => entry.target.id === place.target && (!place.kind || entry.target.kind === place.kind),
+    )?.title;
+    const fromProject =
+      place.kind === "project-policy"
+        ? projects.find((project) => project.id === place.target)?.title
+        : undefined;
+    const fromAutomation =
+      place.kind === "automation"
+        ? cachedAutomations?.find((item) => item.id === place.target)?.name
+        : undefined;
+    const title = (fromEntries ?? fromProject ?? fromAutomation)?.trim();
+    if (title && title !== place.target) {
+      return `${place.target} · ${title}`;
+    }
+    return place.target;
+  }, [place.target, place.kind, entries, projects, cachedAutomations]);
 
   // Timeline UI state preserved across tab switches by `<PreservedSurface>`.
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
@@ -226,38 +249,40 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
       aria-label={t("title")}
       className="flex min-h-0 flex-1 flex-col bg-bg text-ink"
     >
-      {/* Shared inbox tab bar: fixed timeline tab + closable detail tabs (check, deliverable, automation) */}
-      <div
-        data-inbox-tabbar
-        role="tablist"
-        aria-label={t("tabs.label")}
-        className="relative flex flex-none items-center overflow-x-auto border-b border-line [scrollbar-width:none]"
-      >
-        <TabMarker current={SHOWN_ITEM_TAB} />
-        <ItemTab
-          kind="history"
-          icon="history"
-          name={t("title")}
-          active={!activeTab}
-          desktopId="timeline"
-          onPick={showChangeHistoryTimeline}
-        />
-        {openTabs.map((tab) => (
+      {/* Desktop inbox tab bar: fixed timeline tab + scrollable closable detail tabs. Phone uses PhoneDockedTabSheet below. */}
+      {!narrow && (
+        <div
+          ref={desktopTabBarRef}
+          data-inbox-tabbar
+          role="tablist"
+          aria-label={t("tabs.label")}
+          className="relative flex flex-none items-center overflow-x-auto border-b border-line [scrollbar-width:none]"
+        >
+          <TabMarker current={SHOWN_ITEM_TAB} />
           <ItemTab
-            key={tab.id}
-            kind={tab.kind}
-            icon={tabIcon(tab)}
-            name={tab.title}
-            active={activeTab?.view === tab.view}
-            desktopId={tab.id}
-            onPick={() => updateChangeHistory({ view: tab.view })}
-            onClose={() => closeChangeHistoryDetailTab(tab.view)}
+            kind="history"
+            icon="history"
+            name={t("title")}
+            active={!activeTab}
+            desktopId="timeline"
+            onPick={showChangeHistoryTimeline}
           />
-        ))}
-      </div>
+          {openTabs.map((tab) => (
+            <ItemTab
+              key={tab.id}
+              kind={tab.kind}
+              icon={changeHistoryTabIcon(tab)}
+              name={tab.title}
+              active={activeTab?.view === tab.view}
+              onPick={() => updateChangeHistory({ view: tab.view })}
+              onClose={() => closeChangeHistoryDetailTab(tab.view)}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Preserved timeline surface keeps filters, expanded rows/days, page indices, and scrollTop intact */}
-      <PreservedSurface shown={!activeTab}>
+      <PreservedSurface shown={narrow || !activeTab}>
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Scope & filters */}
           <div className="flex-none border-b border-rule px-5 py-3 narrow:px-3 narrow:py-2.5">
@@ -273,7 +298,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                   {activeProject ? activeProject.title : t("scope.allProjects")}
                 </span>
               </div>
-              {isFiltered && (
+              {hasNonTargetFilters && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -286,19 +311,19 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
             </div>
 
             {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
-            {place.target && (
+            {place.target && scopedTargetLabel && (
               <div
                 data-change-target-scope
                 className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-well px-3 py-1.5 text-xs"
               >
                 <span className="min-w-0 [overflow-wrap:anywhere] text-ink">
-                  {t("filters.scopedTarget", { target: place.target })}
+                  {t("filters.scopedTarget", { target: scopedTargetLabel })}
                 </span>
                 <Button
                   type="button"
                   variant="ref"
                   data-change-clear-target
-                  onClick={() => updateChangeHistory({ target: undefined })}
+                  onClick={() => updateChangeHistory({ target: undefined, kind: undefined })}
                 >
                   {t("filters.showAllItems")}
                 </Button>
@@ -471,7 +496,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                             const minorExpanded =
                               containsExpanded || Boolean(openMinorChunks[chunk.id]);
                             return (
-                              <div key={chunk.id} data-change-minor-group={chunk.id}>
+                              <div key={chunk.id} data-change-minor-group={chunk.id} className="bg-well/55">
                                 <button
                                   type="button"
                                   data-change-minor-toggle={chunk.id}
@@ -483,10 +508,10 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                       [chunk.id]: !minorExpanded,
                                     }));
                                   }}
-                                  className="flex w-full cursor-pointer items-center justify-between gap-2 bg-well/40 px-3.5 py-2 text-left text-xs text-muted hover:bg-row-hover narrow:min-h-10 narrow:px-3"
+                                  className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-1.5 text-left text-xs text-muted hover:bg-row-hover narrow:min-h-10 narrow:px-3"
                                 >
                                   <span className="flex min-w-0 items-center gap-2">
-                                    <span className="font-medium">
+                                    <span className="inline-flex flex-none items-center rounded-sm border border-line/80 bg-bg px-1.5 py-0.5 text-[11px] font-medium text-muted">
                                       {t("minor.summary", { count: chunk.entries.length })}
                                     </span>
                                     <span className="min-w-0 truncate text-soft">
@@ -496,7 +521,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                   <DisclosureChevron open={minorExpanded} />
                                 </button>
                                 {minorExpanded && (
-                                  <div className="divide-y divide-rule border-t border-rule">
+                                  <div className="divide-y divide-rule border-t border-rule bg-bg">
                                     {chunk.entries.map((minorEntry) => (
                                       <TimelineRow
                                         key={minorEntry.seq}
@@ -664,8 +689,32 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
         </div>
       </PreservedSurface>
 
-      {/* Active detail tab surface (check catalog, deliverable, or automation) */}
-      {activeTab && <ChangeHistoryDetailPane tab={activeTab} />}
+      {/* Active detail tab surface: inline tab body on desktop, shared bottom docked sheet + tab rail on phone */}
+      {!narrow && activeTab && <ChangeHistoryDetailPane tab={activeTab} />}
+      {narrow && (
+        <PhoneDockedTabSheet
+          tabs={openTabs}
+          activeTab={activeTab}
+          tabListLabel={t("tabs.label")}
+          renderTitle={(titleId, tab) => <h2 id={titleId} title={tab.title}>{tab.title}</h2>}
+          onDismiss={showChangeHistoryTimeline}
+          onSelect={(tab) => updateChangeHistory({ view: tab.view })}
+          onClose={(tab) => closeChangeHistoryDetailTab(tab.view)}
+          renderTab={(tab, { active, tabProps, onPick, onClose }) => (
+            <ItemTab
+              key={tab.id}
+              kind={tab.kind}
+              icon={changeHistoryTabIcon(tab)}
+              name={tab.title}
+              active={active}
+              tabProps={tabProps}
+              onPick={onPick}
+              onClose={onClose}
+            />
+          )}
+          renderBody={(tab) => <ChangeHistoryDetailPane tab={tab} />}
+        />
+      )}
 
       {/* Restore range confirmation drawer */}
       <RestoreDrawer

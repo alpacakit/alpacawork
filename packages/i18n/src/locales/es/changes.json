@@ -143,7 +143,15 @@
     "before": "Antes",
     "after": "Después",
     "empty": "(ninguno)",
-    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada."
+    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
+    "codeChanges": "+{{added}} / -{{removed}} líneas",
+    "codeLines_one": "{{count}} línea",
+    "codeLines_many": "{{count}} líneas",
+    "codeLines_other": "{{count}} líneas",
+    "showCodeDiff": "Ver diferencias",
+    "hideCodeDiff": "Ocultar diferencias",
+    "showCode": "Ver código",
+    "hideCode": "Ocultar código"
   },
   "restore": {
     "titleUndo": "Revisar cambio a deshacer",
@@ -159,6 +167,20 @@
     "nothingTitle": "No hay configuración para restaurar",
     "nothingBody": "No se encontraron cambios de configuración restaurables para esta selección.",
     "itemsHeading": "Configuración de la aplicación en alcance",
+    "current": "Actual",
+    "afterRestore": "Tras restaurar",
+    "pointSelectHint": "Selecciona los ajustes que quieres restaurar. Los cambios realizados por ti y los cambios menores empiezan sin marcar.",
+    "noneSelectedSummary": "Selecciona ajustes para restaurar",
+    "automationSavedOnlyNote": "Solo restaura la versión guardada. La versión activa ({{version}}) no cambia.",
+    "effect": {
+      "removeTag": "Se elimina",
+      "removeCheck": "Al deshacer la creación se elimina esta verificación del catálogo. Los resultados de tareas anteriores se conservan.",
+      "removeAutomation": "Al deshacer la creación se elimina esta automatización. Las tareas que creó se conservan.",
+      "clearPolicyTag": "Vacía la política",
+      "clearPolicy": "Borra el texto de la política del proyecto. El proyecto permanece.",
+      "recreateTag": "Se vuelve a crear",
+      "recreate": "Restaurar este cambio vuelve a añadir el ajuste eliminado."
+    },
     "selectableCount_one": "{{count}} restaurable",
     "selectableCount_many": "{{count}} restaurables",
     "selectableCount_other": "{{count}} restaurables",
@@ -184,7 +206,9 @@
     },
     "statusHint": {
       "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
-      "unsupported": "Este elemento fue eliminado o no admite restauración automática."
+      "unsupported": "Este elemento fue eliminado o no admite restauración automática.",
+      "liveOnly": "Solo cambió la versión activa. Abre la automatización para desactivarla o cambiar de versión.",
+      "removeLiveAutomation": "Esta automatización está activa y no se puede eliminar desde la restauración. Ábrela para desactivarla primero."
     }
   }
 }

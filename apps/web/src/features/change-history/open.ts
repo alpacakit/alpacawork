@@ -57,6 +57,6 @@ export function closeChangeHistoryDetailTab(view: string) {
   const active = current?.view === view;
   const { nextView } = useChangeHistoryTabs.getState().closeTab(view);
   if (!active) return;
-  if (nextView) updateChangeHistory({ view: nextView });
+  if (nextView) navigate(() => updateChangeHistory({ view: nextView }), { bound: true, write: "over" });
   else closeChangeHistoryView();
 }

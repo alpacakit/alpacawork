@@ -15,8 +15,16 @@ import { formatLogTime } from "@/domain/time";
 import { automationRunAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
+import { CodeDiffDisclosure } from "./ChangeHistoryRowDetail";
 import { useRestoreApply, useRestorePlan } from "./data";
-import { fieldLabel, formatDiffValue, kindLabel } from "./format";
+import {
+  fieldLabel,
+  formatDiffValue,
+  formatVersionNumber,
+  kindLabel,
+  restoreItemEffect,
+  targetOpenIcon,
+} from "./format";
 import { isRestoreConflict } from "./grouping";
 import { openChangeHistoryDetailTab } from "./open";
 
@@ -71,13 +79,17 @@ export function RestoreDrawer({
 
   if (!open || !request) return null;
 
-  const mainItems = (plan?.items ?? []).filter((item) => !item.entry.minor);
-  const minorItems = (plan?.items ?? []).filter((item) => item.entry.minor);
-  const selectableItems = (plan?.items ?? []).filter((item) => item.status === "ready");
+  const allItems = plan?.items ?? [];
+  const foldMinor = request.mode === "point" && allItems.some((item) => !item.entry.minor);
+  const visibleItems = foldMinor ? allItems.filter((item) => !item.entry.minor) : allItems;
+  const minorItems = foldMinor ? allItems.filter((item) => item.entry.minor) : [];
+  const selectableItems = allItems.filter((item) => item.status === "ready");
   const chosenItems = selectableItems.filter((item) => selectedSeqs.has(item.entry.seq));
   const selectedMinorCount = minorItems.filter(
     (item) => item.status === "ready" && selectedSeqs.has(item.entry.seq),
   ).length;
+  const needsSelectionHint =
+    request.mode === "point" && selectableItems.length > 0 && chosenItems.length === 0;
 
   const openAutomation = (entry: HistoryEntry) => {
     onClose();
@@ -202,9 +214,18 @@ export function RestoreDrawer({
                     </span>
                   </div>
 
-                  {mainItems.length > 0 && (
+                  {needsSelectionHint && (
+                    <p
+                      data-change-restore-select-hint
+                      className="m-0 rounded-md border border-line bg-well px-3 py-2 text-xs text-muted"
+                    >
+                      {t("restore.pointSelectHint")}
+                    </p>
+                  )}
+
+                  {visibleItems.length > 0 && (
                     <ul className="m-0 list-none space-y-2 p-0">
-                      {mainItems.map((item) => (
+                      {visibleItems.map((item) => (
                         <RestoreItemRow
                           key={item.entry.seq}
                           item={item}
@@ -296,7 +317,9 @@ export function RestoreDrawer({
             aria-live="polite"
             className="text-xs font-medium text-muted tabular-nums"
           >
-            {t("restore.selectedSummary", { count: chosenItems.length })}
+            {needsSelectionHint
+              ? t("restore.noneSelectedSummary")
+              : t("restore.selectedSummary", { count: chosenItems.length })}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -347,71 +370,150 @@ function RestoreItemRow({
 }) {
   const { t, i18n } = useTranslation("changes");
   const selectable = item.status === "ready";
-  const liveOnly = item.status === "unsupported" && item.entry.target.kind === "automation" &&
+  const effect = restoreItemEffect(item);
+  const liveOnly =
+    item.status === "unsupported" &&
+    item.entry.target.kind === "automation" &&
     item.changes.some((change) => change.label === "liveVersion");
+  const blockedLiveRemoval =
+    item.status === "unsupported" &&
+    item.entry.target.kind === "automation" &&
+    effect === "remove" &&
+    Boolean(item.liveVersion);
   const affectedNames = (item.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
+  const scalarChanges = item.changes.filter((change) => change.label !== "code");
+  const codeChanges = item.changes.filter((change) => change.label === "code");
+
+  const effectTag =
+    effect === "remove"
+      ? t("restore.effect.removeTag")
+      : effect === "clear-policy"
+        ? t("restore.effect.clearPolicyTag")
+        : effect === "recreate"
+          ? t("restore.effect.recreateTag")
+          : null;
+
+  const effectDescription =
+    effect === "remove"
+      ? item.entry.target.kind === "automation"
+        ? t("restore.effect.removeAutomation")
+        : t("restore.effect.removeCheck")
+      : effect === "clear-policy"
+        ? t("restore.effect.clearPolicy")
+        : effect === "recreate"
+          ? t("restore.effect.recreate")
+          : null;
+
+  const unsupportedHint = liveOnly
+    ? t("restore.statusHint.liveOnly")
+    : blockedLiveRemoval
+      ? t("restore.statusHint.removeLiveAutomation")
+      : t(`restore.statusHint.${item.status}`);
 
   return (
     <li
       data-restore-item={item.entry.seq}
       data-restore-status={item.status}
+      data-restore-effect={effect}
       className={cn(
         "rounded-md border px-3 py-2.5 text-xs transition-colors",
         selectable
           ? checked
             ? "border-lit-line bg-bg"
-            : "border-line bg-bg/70 opacity-85"
+            : "border-line bg-bg/70 opacity-90"
           : "border-line bg-well/60 text-muted",
       )}
     >
-      <label className={cn("flex items-start gap-2.5", selectable ? "cursor-pointer" : "cursor-default")}>
-        <input
-          type="checkbox"
-          checked={selectable && checked}
-          disabled={!selectable}
-          onChange={onToggle}
-          className="mt-0.5 size-4 flex-none accent-ink"
-        />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Tag>{kindLabel(t, item.entry.target.kind)}</Tag>
-            <span className="font-medium text-ink [overflow-wrap:anywhere]">{item.entry.title}</span>
-            {!selectable && (
-              <Tag data-restore-status-tag={item.status}>
-                {t(`restore.status.${item.status}`)}
-              </Tag>
-            )}
+      <div className="flex items-start gap-2.5">
+        <label className={cn("pt-0.5 flex-none", selectable ? "cursor-pointer" : "cursor-default")}>
+          <input
+            type="checkbox"
+            aria-label={item.entry.title}
+            checked={selectable && checked}
+            disabled={!selectable}
+            onChange={onToggle}
+            className="size-4 accent-ink"
+          />
+        </label>
+        <div className="min-w-0 flex-1 space-y-2">
+          <div
+            onClick={selectable ? onToggle : undefined}
+            className={cn("space-y-1", selectable && "cursor-pointer")}
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tag>{kindLabel(t, item.entry.target.kind)}</Tag>
+              <span className="font-medium text-ink [overflow-wrap:anywhere]">{item.entry.title}</span>
+              {effectTag && <Tag data-restore-effect-tag={effect}>{effectTag}</Tag>}
+              {!selectable && (
+                <Tag data-restore-status-tag={item.status}>
+                  {t(`restore.status.${item.status}`)}
+                </Tag>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-soft">
+              <span className="font-mono tabular-nums">{item.entry.target.id}</span>
+              <span className="tabular-nums">
+                {formatLogTime(new Date(item.entry.at).toISOString(), i18n.language)}
+              </span>
+              {item.liveVersion && (
+                <span>
+                  {t("detail.liveVersion", { version: formatVersionNumber(item.liveVersion, t) })}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-soft">
-            <span className="font-mono tabular-nums">{item.entry.target.id}</span>
-            <span className="tabular-nums">
-              {formatLogTime(new Date(item.entry.at).toISOString(), i18n.language)}
-            </span>
-            {item.liveVersion && (
-              <span>{t("detail.liveVersion", { version: item.liveVersion })}</span>
-            )}
-          </div>
-
-          {!selectable && (
-            <p className="m-0 text-muted">{t(`restore.statusHint.${item.status}`)}</p>
+          {effectDescription && (
+            <p data-restore-effect-note className="m-0 text-ink">
+              {effectDescription}
+            </p>
           )}
 
-          {item.changes.length > 0 && (
-            <div className="space-y-1 rounded-sm border border-rule bg-bg/80 p-2">
-              {item.changes.map((change, index) => (
-                <div key={`${change.label}-${index}`} className="space-y-0.5">
-                  <div className="font-medium text-muted">{fieldLabel(t, change.label)}</div>
-                  <div className="flex flex-wrap items-baseline gap-1.5 [overflow-wrap:anywhere]">
-                    <span className="rounded-xs bg-diff-del/60 px-1 py-0.5 text-ink">
-                      {formatDiffValue(change, "before", t, i18n.language)}
-                    </span>
-                    <span aria-hidden="true" className="text-soft">→</span>
-                    <span className="rounded-xs bg-diff-add/60 px-1 py-0.5 text-ink">
-                      {formatDiffValue(change, "after", t, i18n.language)}
-                    </span>
-                  </div>
+          {selectable && item.entry.target.kind === "automation" && item.liveVersion && effect !== "remove" && (
+            <p data-restore-live-note className="m-0 text-muted">
+              {t("restore.automationSavedOnlyNote", {
+                version: formatVersionNumber(item.liveVersion, t),
+              })}
+            </p>
+          )}
+
+          {!selectable && (
+            <p data-restore-status-hint className="m-0 text-muted">
+              {unsupportedHint}
+            </p>
+          )}
+
+          {(scalarChanges.length > 0 || codeChanges.length > 0) && (
+            <div className="space-y-2">
+              {scalarChanges.length > 0 && (
+                <div className="divide-y divide-rule overflow-hidden rounded-sm border border-rule bg-bg/90">
+                  {scalarChanges.map((change, index) => (
+                    <div key={`${change.label}-${index}`} data-restore-diff-row={change.label} className="space-y-1 p-2">
+                      <div className="font-medium text-muted">{fieldLabel(t, change.label)}</div>
+                      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1">
+                        <span className="text-[11px] font-medium text-muted">{t("restore.current")}</span>
+                        <span
+                          data-restore-current
+                          className="rounded-xs bg-diff-del/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
+                        >
+                          {formatDiffValue(change, "before", t, i18n.language)}
+                        </span>
+                        <span className="text-[11px] font-medium text-muted">{t("restore.afterRestore")}</span>
+                        <span
+                          data-restore-after
+                          className="rounded-xs bg-diff-add/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
+                        >
+                          {formatDiffValue(change, "after", t, i18n.language)}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
+              )}
+
+              {codeChanges.map((change, index) => (
+                <CodeDiffDisclosure key={`code-${index}`} change={change} defaultOpen={false} />
               ))}
             </div>
           )}
@@ -421,15 +523,20 @@ function RestoreItemRow({
               {t("detail.affectedProjects", { projects: affectedNames.join(t("join")) })}
             </p>
           )}
+
+          {(liveOnly || blockedLiveRemoval) && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="gap-1.5 narrow:min-h-10"
+              onClick={() => onOpenAutomation(item.entry)}
+            >
+              <Icon name={targetOpenIcon("automation")} className="size-3.5 flex-none" />
+              {t("detail.openAutomation")}
+            </Button>
+          )}
         </div>
-      </label>
-      {liveOnly && (
-        <Button type="button" variant="ghost" className="mt-1 gap-1.5 narrow:min-h-10"
-          onClick={() => onOpenAutomation(item.entry)}>
-          <Icon name="externalLink" className="size-3.5 flex-none" />
-          {t("detail.openAutomation")}
-        </Button>
-      )}
+      </div>
     </li>
   );
 }

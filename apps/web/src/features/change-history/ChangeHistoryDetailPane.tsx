@@ -1,6 +1,9 @@
+import { deliverableFrame } from "@alpacawork/contract";
+import { useEffect } from "react";
 import { checkCatalogAddress } from "@/domain/viewer-target";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
 import { CheckCatalogPanel } from "@/features/checks/CheckCatalogPanel";
+import { useDeliverableRead } from "@/features/reader/deliverable-data";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { openTaskLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
@@ -32,16 +35,7 @@ export function ChangeHistoryDetailPane({ tab }: { tab: ChangeHistoryDetailTab }
   }
 
   if (tab.kind === "deliverable") {
-    return (
-      <div data-change-detail-tab="deliverable" className="flex min-h-0 flex-1 flex-col">
-        <DeliverableStage
-          key={tab.view}
-          target={{ kind: "deliverable", id: tab.deliverableId, ...tab.viewOptions }}
-          onFollow={openTaskLink}
-          presentation={narrow ? "panel" : "pane"}
-        />
-      </div>
-    );
+    return <ChangeHistoryDeliverableTab tab={tab} narrow={narrow} />;
   }
 
   return (
@@ -52,6 +46,37 @@ export function ChangeHistoryDetailPane({ tab }: { tab: ChangeHistoryDetailTab }
         mode="embedded"
         inTab
         onDeleted={() => closeChangeHistoryDetailTab(tab.view)}
+      />
+    </div>
+  );
+}
+
+function ChangeHistoryDeliverableTab({
+  tab,
+  narrow,
+}: {
+  tab: Extract<ChangeHistoryDetailTab, { kind: "deliverable" }>;
+  narrow: boolean;
+}) {
+  // Shares DeliverableStage's exact React Query cache entry so the tab title upgrades to the deliverable name with zero extra fetch.
+  const params: Record<string, string> = { id: tab.deliverableId };
+  if (tab.viewOptions.version !== undefined) params.version = String(tab.viewOptions.version);
+  const frameRead = useDeliverableRead(deliverableFrame, params, true);
+  const deliverableName = frameRead.data?.deliverable.name;
+
+  useEffect(() => {
+    if (deliverableName) {
+      useChangeHistoryTabs.getState().setTabTitle(tab.view, deliverableName);
+    }
+  }, [tab.view, deliverableName]);
+
+  return (
+    <div data-change-detail-tab="deliverable" className="flex min-h-0 flex-1 flex-col">
+      <DeliverableStage
+        key={tab.view}
+        target={{ kind: "deliverable", id: tab.deliverableId, ...tab.viewOptions }}
+        onFollow={openTaskLink}
+        presentation={narrow ? "panel" : "pane"}
       />
     </div>
   );

@@ -1,6 +1,16 @@
 import type { HistoryEntry } from "@alpacawork/contract";
-import { describe, expect, test } from "vitest";
+import { i18n, startI18n } from "@alpacawork/i18n";
+import { beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
+import {
+  buildCodeDiff,
+  displayGitRef,
+  formatDiffValue,
+  formatGitTabTitle,
+  formatLimitsValue,
+  formatVersionNumber,
+  restoreItemEffect,
+} from "../src/features/change-history/format";
 import {
   chunkTodayEntries,
   groupEntriesByDay,
@@ -198,5 +208,105 @@ describe("change history grouping, folding, and pagination", () => {
     const closed = useChangeHistoryTabs.getState().closeTab("check-catalog:P1/K18");
     expect(closed.nextView).toBe("automation:A7");
     expect(useChangeHistoryTabs.getState().tabs.map((tab) => tab.view)).toEqual(["automation:A7"]);
+  });
+});
+
+describe("change history formatting, Git labels, code diffs, and restore effects", () => {
+  beforeAll(() => startI18n("en"));
+
+  test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
+    const t = i18n.getFixedT("en", "changes");
+    expect(
+      formatLimitsValue(
+        JSON.stringify({
+          perDay: 2,
+          aiCallsPerDay: 5,
+          tasksPerRun: 0,
+          timeoutMinutes: 90,
+          waitForPrevious: true,
+          cooldownMinutes: 15,
+          until: "2026-12-31",
+          timezone: "Asia/Tokyo",
+        }),
+        t,
+      ),
+    ).toBe(
+      "Runs: Up to 2 a day, AI calls: Up to 5 a day, Task creation: None (0), Time limit per run: 1 h 30 min, Previous task: Wait until it finishes, Minimum interval: 15 minutes apart, Active until: Until 2026-12-31, Time zone: Asia/Tokyo",
+    );
+    expect(formatLimitsValue("null", t)).toBe("(none)");
+    expect(formatLimitsValue("{}", t)).toBe("(none)");
+
+    expect(formatVersionNumber("2", t)).toBe("Version 2");
+    expect(formatDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
+    expect(formatDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
+
+    expect(
+      displayGitRef(
+        { target: { kind: "git", id: "PR#315" } },
+        { type: "pr", ref: "https://github.com/example/demo/pull/315", url: "https://github.com/example/demo/pull/315" },
+      ),
+    ).toBeNull();
+    expect(
+      displayGitRef(
+        { target: { kind: "git", id: "PR#315" } },
+        { type: "pr", ref: "PR #315", url: "https://github.com/example/demo/pull/315" },
+      ),
+    ).toBeNull();
+    expect(
+      displayGitRef(
+        { target: { kind: "git", id: "1234567" } },
+        { type: "commit", ref: "abcdef1234567890", url: null },
+      ),
+    ).toBe("abcdef1");
+
+    expect(
+      formatGitTabTitle(
+        { title: "https://github.com/example/demo/pull/315", target: { kind: "git", id: "PR#315" } },
+        { type: "pr", ref: "https://github.com/example/demo/pull/315", url: "https://github.com/example/demo/pull/315" },
+      ),
+    ).toBe("PR #315");
+    expect(
+      formatGitTabTitle(
+        { title: "Release checklist update", target: { kind: "git", id: "PR#315" } },
+        { type: "pr", ref: "https://github.com/example/demo/pull/315", url: "https://github.com/example/demo/pull/315" },
+      ),
+    ).toBe("PR #315 · Release checklist update");
+  });
+
+  test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {
+    const before = "// main.ts\nconst hour = 10;\nexport const ok = true;\n// helper.ts\nexport const x = 1;";
+    const after = "// main.ts\nconst hour = 9;\nexport const ok = true;\n// helper.ts\nexport const x = 1;";
+    const diff = buildCodeDiff(before, after);
+    expect(diff.added).toBe(1);
+    expect(diff.removed).toBe(1);
+    expect(diff.patch).toContain("diff --git a/main.ts b/main.ts");
+    expect(diff.patch).toContain("-const hour = 10;");
+    expect(diff.patch).toContain("+const hour = 9;");
+    expect(diff.patch).not.toContain("helper.ts");
+
+    expect(
+      restoreItemEffect({
+        entry: makeEntry({ seq: 1, at: 1, target: { kind: "check", id: "K1" } }),
+        changes: [{ label: "text", before: "Check A", after: null }],
+      }),
+    ).toBe("remove");
+    expect(
+      restoreItemEffect({
+        entry: makeEntry({ seq: 2, at: 2, target: { kind: "project-policy", id: "P1" } }),
+        changes: [{ label: "policy", before: "Rule", after: null }],
+      }),
+    ).toBe("clear-policy");
+    expect(
+      restoreItemEffect({
+        entry: makeEntry({ seq: 3, at: 3, target: { kind: "automation", id: "A1" } }),
+        changes: [{ label: "name", before: null, after: "Nightly" }],
+      }),
+    ).toBe("recreate");
+    expect(
+      restoreItemEffect({
+        entry: makeEntry({ seq: 4, at: 4, target: { kind: "check", id: "K1" } }),
+        changes: [{ label: "pass", before: "New", after: "Old" }],
+      }),
+    ).toBe("update");
   });
 });

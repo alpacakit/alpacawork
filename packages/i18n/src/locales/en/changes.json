@@ -139,7 +139,14 @@
     "before": "Before",
     "after": "After",
     "empty": "(none)",
-    "noFieldChanges": "No field-level diff recorded for this entry."
+    "noFieldChanges": "No field-level diff recorded for this entry.",
+    "codeChanges": "+{{added}} / -{{removed}} lines",
+    "codeLines_one": "{{count}} line",
+    "codeLines_other": "{{count}} lines",
+    "showCodeDiff": "Show diff",
+    "hideCodeDiff": "Hide diff",
+    "showCode": "Show code",
+    "hideCode": "Hide code"
   },
   "restore": {
     "titleUndo": "Review change to undo",
@@ -155,6 +162,20 @@
     "nothingTitle": "No settings to restore",
     "nothingBody": "No restorable app setting changes were found for this selection.",
     "itemsHeading": "App settings in scope",
+    "current": "Current",
+    "afterRestore": "After restore",
+    "pointSelectHint": "Select the settings you want to restore. Changes you made yourself and minor changes start unchecked.",
+    "noneSelectedSummary": "Select settings to restore",
+    "automationSavedOnlyNote": "Restores the saved version only. The running version ({{version}}) stays active.",
+    "effect": {
+      "removeTag": "Removes item",
+      "removeCheck": "Undoing creation removes this check from the catalog. Past task results stay.",
+      "removeAutomation": "Undoing creation deletes this automation. Tasks it created stay.",
+      "clearPolicyTag": "Clears policy",
+      "clearPolicy": "Clears the project policy text. The project itself stays.",
+      "recreateTag": "Re-adds item",
+      "recreate": "Restoring this change brings back the removed setting."
+    },
     "selectableCount_one": "{{count}} restorable",
     "selectableCount_other": "{{count}} restorable",
     "minorToggle_one": "Minor changes ({{selected}}/{{count}} selected)",
@@ -175,7 +196,9 @@
     },
     "statusHint": {
       "changed-later": "A newer change exists for this item, so it is left untouched.",
-      "unsupported": "This item was removed or cannot be restored automatically."
+      "unsupported": "This item was removed or cannot be restored automatically.",
+      "liveOnly": "Only the running version changed. Open the automation to turn it off or switch versions.",
+      "removeLiveAutomation": "This automation is active and cannot be deleted from restore. Open the automation to turn it off first."
     }
   }
 }

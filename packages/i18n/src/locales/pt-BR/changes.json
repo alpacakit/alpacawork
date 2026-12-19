@@ -143,7 +143,15 @@
     "before": "Antes",
     "after": "Depois",
     "empty": "(nenhum)",
-    "noFieldChanges": "Nenhuma diferença de campo registrada para esta entrada."
+    "noFieldChanges": "Nenhuma diferença de campo registrada para esta entrada.",
+    "codeChanges": "+{{added}} / -{{removed}} linhas",
+    "codeLines_one": "{{count}} linha",
+    "codeLines_many": "{{count}} linhas",
+    "codeLines_other": "{{count}} linhas",
+    "showCodeDiff": "Ver diferenças",
+    "hideCodeDiff": "Ocultar diferenças",
+    "showCode": "Ver código",
+    "hideCode": "Ocultar código"
   },
   "restore": {
     "titleUndo": "Revisar alteração a desfazer",
@@ -159,6 +167,20 @@
     "nothingTitle": "Nenhuma configuração para restaurar",
     "nothingBody": "Nenhuma alteração restaurável foi encontrada para esta seleção.",
     "itemsHeading": "Configurações do aplicativo no escopo",
+    "current": "Atual",
+    "afterRestore": "Após restaurar",
+    "pointSelectHint": "Selecione as configurações que deseja restaurar. Alterações feitas por você e alterações menores começam desmarcadas.",
+    "noneSelectedSummary": "Selecione configurações para restaurar",
+    "automationSavedOnlyNote": "Restaura apenas a versão salva. A versão ativa ({{version}}) não muda.",
+    "effect": {
+      "removeTag": "Remove item",
+      "removeCheck": "Desfazer a criação remove esta verificação do catálogo. Os resultados de tarefas anteriores permanecem.",
+      "removeAutomation": "Desfazer a criação exclui esta automação. As tarefas criadas por ela permanecem.",
+      "clearPolicyTag": "Limpa a política",
+      "clearPolicy": "Limpa o texto da política do projeto. O projeto em si permanece.",
+      "recreateTag": "Recria item",
+      "recreate": "Restaurar esta alteração traz de volta a configuração removida."
+    },
     "selectableCount_one": "{{count}} restaurável",
     "selectableCount_many": "{{count}} restauráveis",
     "selectableCount_other": "{{count}} restauráveis",
@@ -184,7 +206,9 @@
     },
     "statusHint": {
       "changed-later": "Há uma alteração mais recente para este item, por isso ele permanece inalterado.",
-      "unsupported": "Este item foi removido ou não pode ser restaurado automaticamente."
+      "unsupported": "Este item foi removido ou não pode ser restaurado automaticamente.",
+      "liveOnly": "Apenas a versão ativa mudou. Abra a automação para desativá-la ou trocar de versão.",
+      "removeLiveAutomation": "Esta automação está ativa e não pode ser excluída pela restauração. Abra a automação para desativá-la primeiro."
     }
   }
 }
