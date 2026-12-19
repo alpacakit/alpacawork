@@ -54,7 +54,7 @@ export const analysisSchemas = {
 const viewCodecs = {
   tasks: {
     full: analysisSchemas.tasks.full,
-    breakdown: analysisSchemas.tasks.breakdown,
+    breakdown: pageReadCodec(analysisSchemas.tasks.breakdown),
     core: analysisSchemas.tasks.core,
     rework: analysisSchemas.tasks.rework,
     process: pageReadCodec(analysisSchemas.tasks.process),
@@ -63,7 +63,7 @@ const viewCodecs = {
   },
   usage: {
     full: analysisSchemas.usage.full,
-    breakdown: analysisSchemas.usage.breakdown,
+    breakdown: pageReadCodec(analysisSchemas.usage.breakdown),
     operations: analysisSchemas.usage.operations,
     dimensions: pageReadCodec(analysisSchemas.usage.dimensions),
   },

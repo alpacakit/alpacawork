@@ -93,8 +93,8 @@ export const analysisTasksInput = z.strictObject({
   if (view && view !== 'breakdown' && (by || bucket)) issue('view', 'The selected view has a fixed projection');
   if ((view === 'check') !== (check !== undefined)) issue('check', 'The check view requires one check key');
   if (order && view !== 'process') issue('order', 'Order applies to the process view');
-  if ((cursor || limit !== undefined) && view !== 'process' && view !== 'check')
-    issue('cursor', 'Paging applies to the process and check views');
+  if ((cursor || limit !== undefined) && view !== 'process' && view !== 'check' && view !== 'breakdown' && !(view === undefined && by))
+    issue('cursor', 'Paging applies to the process, check and breakdown views');
 });
 export const analysisUsageInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema.optional(), by: analysisUsageBySchema.optional(),
@@ -108,7 +108,8 @@ export const analysisUsageInput = z.strictObject({
     issue('view', 'The dimensions view uses the whole selected cohort');
   if ((view === 'operations' && by) || ((view === 'operations' || view === 'dimensions') && bucket))
     issue('view', 'The selected view has a fixed projection');
-  if ((cursor || limit !== undefined) && view !== 'dimensions') issue('cursor', 'Paging applies to the dimensions view');
+  if ((cursor || limit !== undefined) && view !== 'dimensions' && !(by !== undefined && view !== 'operations'))
+    issue('cursor', 'Paging applies to the dimensions and breakdown views');
 });
 export const analysisListInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape,
@@ -277,6 +278,7 @@ const series = <T extends z.ZodType>(point: T) => z.strictObject({
 const model = z.strictObject({ name: z.string(), effort: z.string().nullable() });
 const group = { key: z.string(), label: z.string() };
 const breakdownRow = { ...group, model: model.optional() };
+const viewPage = { total: count, cursor: z.string().nullable() };
 const times = z.strictObject({ review: count, answer: count, ai: count, other: count });
 export const analysisUserWaitMs = (time: Pick<z.infer<typeof times>, 'review' | 'answer'>): number =>
   time.review + time.answer;
@@ -347,6 +349,7 @@ const tasksBreakdown = z.strictObject({
   by: analysisTaskBySchema,
   rows: z.array(z.strictObject({ ...breakdownRow, noOwnerRun: z.literal(true).optional(), finished: count, accepted: count, passed: count, share,
     leadMedianMs: measurement.nullable(), submitsPerAccepted: measurement.nullable() })),
+  ...viewPage,
 });
 const analysisWorkSchema = z.strictObject({
   id: taskIdSchema, title: z.string(), state: taskStateSchema,
@@ -375,8 +378,7 @@ const fraction = z.strictObject({ numerator: count, denominator: count, value: m
 const average = z.strictObject({ total: count, perTask: measurement.nullable() });
 const coreTrend = z.strictObject({
   withoutCorrection: fraction, withoutChoiceOrCorrection: fraction,
-  firstTokensPerTask: fraction, laterTokensPerTask: fraction, tokensPerTask: fraction,
-  aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction,
+  tokensPerTask: fraction, aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction,
 });
 /** Core measurements all use the same first-accepted task cohort. Child work belongs to its analysis unit. */
 const coreTotals = z.strictObject({
@@ -457,6 +459,7 @@ const usageBreakdown = z.strictObject({
   series: z.array(point.extend({ calls: count.nullable(), launches: count, counts: z.array(z.tuple([count, count.positive()])) }).nullable()).nullable(),
   rows: z.array(z.strictObject({ ...group, model: z.strictObject({ name: z.string() }).optional(),
     effort: z.string().nullable().optional(), counts: analysisUsageCountsSchema, calls: count.nullable() })),
+  ...viewPage,
 });
 export const analysisUsageViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisUsageCountsSchema), ever: analysisUsageCountsSchema.nullable(),
@@ -769,7 +772,6 @@ const revisions = z.strictObject({
   importedWithoutHistory: count, importedTimingUnknown: count, withoutVersions: count,
   addedAfterAcceptance: count, versionsAfterAcceptance: count, droppedBeforeAcceptance: count,
 });
-const viewPage = { total: count, cursor: z.string().nullable() };
 export const analysisTasksProcessViewSchema = z.strictObject({
   head: analysisHeadSchema,
   checks: z.strictObject({ ...viewPage, counts: checkRates, rows: z.array(checkGroup),
@@ -811,8 +813,11 @@ const opsPoint = z.strictObject({
   usage: launchCounts, failures: failedCounts,
   causes: z.partialRecord(analysisFailureCause, count),
 });
+const opsDay = z.strictObject({
+  day: analysisDaySchema, usage: launchCounts, failures: z.strictObject({ failed: count }),
+});
 export const analysisUsageOperationsViewSchema = z.strictObject({
-  head: analysisHeadSchema, ...opsPoint.shape, daily: z.array(opsPoint.extend({ day: analysisDaySchema })),
+  head: analysisHeadSchema, ...opsPoint.shape, daily: z.array(opsDay),
   wasted: z.strictObject({ stopped: count, stoppedTasks: count, stalled: count }),
 });
 export type AnalysisUsageOperationsView = z.infer<typeof analysisUsageOperationsViewSchema>;
@@ -845,7 +850,6 @@ export const analysisTasksCheckViewSchema = z.strictObject({
   })),
   skills: z.strictObject({ recordedRuns: count, runs: count, rows: z.array(z.strictObject({ name: z.string(), runs: count })) }),
   comparisons: z.strictObject({ rows: z.array(checkSubject), ...viewPage }),
-  diagnostic: z.strictObject({ findingIds: z.array(z.string()) }).optional(),
 });
 export type AnalysisTasksCheckView = z.infer<typeof analysisTasksCheckViewSchema>;
 

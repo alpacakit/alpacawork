@@ -418,19 +418,32 @@ class ScopedAnalysis {
     return modelKeyOf(model ?? run.agent, model === null ? null : run.effort);
   }
 
+  /** One launch's key on an AI usage or dimension axis, using the same eligibility for tallies and models. */
+  private launchKeys(run: FactLaunch, by: AnalysisDimensionBy): GroupValue[] {
+    if (by === 'model') {
+      const { key, label } = usageGroup('model', usageIdentity(run, this.models).name);
+      return [{ key, label }];
+    }
+    if (by === 'effort') {
+      const { key, label } = usageGroup('effort', run.effort);
+      return [{ key, label }];
+    }
+    if (by === 'agent') return single(run.agent);
+    const tally = this.tallyOf(run);
+    return tally ? tallyGroups(tally, by).map(({ key, label }) => ({ key, label })) : [];
+  }
+
   private usageKeys(item: DatedLaunch, by: AnalysisUsageBy): DimensionValue[] {
     const { run } = item;
     if (by === 'project') return this.projectKey(this.facts.units.get(item.root)!);
-    if (by === 'agent') return single(run.agent);
     if (by === 'role') return single(run.role === 'owner' ? 'owner' : 'member');
-    if (by === 'model' || by === 'effort') {
-      const { name, effort } = usageIdentity(run, this.models);
-      const { key, label } = usageGroup(by, by === 'model' ? name : effort);
-      return by === 'model' ? [{ key, label, model: { name } }] : [{ key, label, effort }];
+    const keys = this.launchKeys(run, by);
+    if (by === 'model') {
+      const { name } = usageIdentity(run, this.models);
+      return keys.map(key => ({ ...key, model: { name } }));
     }
-    const tally = this.tallies.get(run.id);
-    if (!tally) return [];
-    return tallyGroups(tally, by).map(({ key, label }) => ({ key, label }));
+    if (by === 'effort') return keys.map(key => ({ ...key, effort: run.effort }));
+    return keys;
   }
 
   private calls(run: FactLaunch, by: AnalysisUsageBy | undefined, key: string | undefined): number {
@@ -548,8 +561,9 @@ class ScopedAnalysis {
       counts: [...counts].map(([value, count]): [number, number] => [index.get(value)!, count]).sort((a, b) => a[0] - b[0]) })) };
   }
 
-  private taskBreakdown(by: AnalysisTaskBy, current: readonly DatedUnit[]) {
-    return { by, rows: [...group(current, ({ unit }) => this.taskKeys(unit, by)).values()].map(({ items, ...dimension }) => {
+  private taskBreakdown(head: AnalysisHead, by: AnalysisTaskBy, current: readonly DatedUnit[],
+    page: Pick<AnalysisTasksInput, 'cursor' | 'limit'>) {
+    const rows = [...group(current, ({ unit }) => this.taskKeys(unit, by)).values()].map(({ items, ...dimension }) => {
       const { finished, accepted, passed, share } = taskCounts(items);
       const leads: number[] = [];
       let submits = 0;
@@ -559,7 +573,9 @@ class ScopedAnalysis {
       }
       return { ...dimension, finished, accepted, passed, share, leadMedianMs: median(leads),
         submitsPerAccepted: perAcceptedTask(submits, accepted) };
-    }).sort((a, b) => b.finished - a.finished || compareKey(a, b)) };
+    }).sort((a, b) => b.finished - a.finished || compareKey(a, b));
+    return { by, ...pageOf(rows, ['tasks-breakdown', head.project, head.timeZone, head.period, by, rows.map(row => row.key)],
+      page.cursor, page.limit ?? 20) };
   }
 
 
@@ -695,16 +711,9 @@ class ScopedAnalysis {
       wasted: { ...wasted, stoppedTasks: stopped.size } };
   }
 
-  private dimensionKeys = (run: FactLaunch, axis: AnalysisDimensionBy) => {
-    if (axis === 'model') return [usageGroup('model', usageIdentity(run, this.models).name)];
-    if (axis === 'effort') {
-      const effort = usageGroup('effort', run.effort);
-      return [run.effort === null ? { ...effort, status: 'unrecorded' as const } : effort];
-    }
-    if (axis === 'agent') return single(run.agent);
-    const tally = this.tallyOf(run);
-    return tally ? tallyGroups(tally, axis) : [];
-  };
+  private dimensionKeys = (run: FactLaunch, axis: AnalysisDimensionBy): DimensionKey[] =>
+    this.launchKeys(run, axis).map(key => axis === 'effort' && run.effort === null
+      ? { ...key, status: 'unrecorded' as const } : key);
 
   async dimensions(input: AnalysisUsageInput, slices: Slices) {
     const head = this.head(input), by = analysisDimensionBy.parse(input.by);
@@ -884,7 +893,7 @@ class ScopedAnalysis {
       waitAges: { value: value.waitAges, previous: before?.waitAges ?? null }, ever,
       ...(series && { series, grass: this.finishedDays(head) }),
       unfinished: this.unfinished(),
-      breakdown: input.by ? this.taskBreakdown(input.by, current.filter(item => isFinished(item.unit))) : null };
+      breakdown: input.by ? this.taskBreakdown(head, input.by, current.filter(item => isFinished(item.unit)), input) : null };
   }
 
   private finishedDays(head: AnalysisHead) {
@@ -926,21 +935,32 @@ class ScopedAnalysis {
   /** A breakdown alone (`--view breakdown`): the same one its command gives with `--by`. */
   tasksBreakdown(input: AnalysisTasksInput): AnalysisTasksBreakdownView {
     const head = this.head(input);
-    return { head, breakdown: this.taskBreakdown(input.by!, within(this.datedUnits, head.period).filter(item => isFinished(item.unit))) };
+    return { head, breakdown: this.taskBreakdown(head, input.by!, within(this.datedUnits, head.period).filter(item => isFinished(item.unit)), input) };
   }
   async usageBreakdown(input: AnalysisUsageInput, slices: Slices): Promise<AnalysisUsageBreakdownView> {
     const head = this.head(input);
     return { head, breakdown: await this.usageBy(input.by!, head, input, usageChart(head, input.bucket, input.view), slices) };
   }
 
-  private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageFilters, chart: UsageChart, slices: Slices) {
+  private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageInput, chart: UsageChart, slices: Slices) {
     const filters = { model: input.model ?? null, effort: input.effort ?? null, effortMissing: input.effortMissing ?? false };
-    if (isAnalysisTallyBy(by)) return { ...this.countedBreakdown(by, head, input, chart), filters };
-    const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
-      : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
-        .filter(row => row.counts.launches > 0).sort((a, b) => b.counts.launches - a.counts.launches || compareKey(a, b));
-    const trends = chart.trend && isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart.trend, slices) : { groups: null, series: null };
-    return { by, since: null, filters, counted: null, ...trends, rows };
+    const breakdown: Omit<AnalysisUsageBreakdownView['breakdown'], 'total' | 'cursor'> =
+      isAnalysisTallyBy(by) ? { ...this.countedBreakdown(by, head, input, chart), filters } : await (async () => {
+        const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
+          : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
+            .filter(row => row.counts.launches > 0).sort((a, b) => b.counts.launches - a.counts.launches || compareKey(a, b));
+        const trends = chart.trend && isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart.trend, slices) : { groups: null, series: null };
+        return { by, since: null, filters, counted: null, ...trends, rows };
+      })();
+    return this.pageUsageBreakdown(head, input, breakdown);
+  }
+
+  private pageUsageBreakdown(head: AnalysisHead, input: AnalysisUsageInput,
+    breakdown: Omit<AnalysisUsageBreakdownView['breakdown'], 'total' | 'cursor'>): AnalysisUsageBreakdownView['breakdown'] {
+    const page = pageOf(breakdown.rows, ['usage-breakdown', head.project, head.timeZone, head.period, breakdown.by,
+      input.model ?? null, input.effort ?? null, input.effortMissing === true, breakdown.rows.map(row => row.key)],
+      input.cursor, input.limit ?? 20);
+    return { ...breakdown, ...page };
   }
 
   private countedBreakdown(by: AnalysisTallyBy, head: AnalysisHead, filters: AnalysisUsageFilters, { trend }: UsageChart) {

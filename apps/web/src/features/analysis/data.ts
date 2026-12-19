@@ -1,12 +1,13 @@
+import { useEffect } from "react";
 import { analysisDrillSources } from "@alpacawork/contract/analysis-place";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
   type DrilldownSelection, type Group, type ProcessTasksView, type ReworkTasksView,
-  type TasksBreakdownView, type TasksView, type TurnsActivityView, type UsageBreakdownView, type UsageDimensionsView,
+  type TasksView, type TurnsActivityView, type UsageDimensionsView,
   type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
-import { filterQuery } from "./series";
+import { filterQuery, type LaunchFilter } from "./series";
 import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
 import { FRESH_AFTER_MS, LIST_PAGE, useCompleteMarks, useTodayFinished, type Answer } from "./today";
 import { useAnalysisLayer, useAnalysisReadOptions } from "./live";
@@ -50,20 +51,40 @@ export function useCardReads(project: string | null, span: Span, card: CardSpan,
   return { face, quality, tasks, usage };
 }
 
-/**
- * A breakdown label for a task list filtered by axis and member.
- */
+/** Task breakdown rows for an axis, cursor-paged for on-demand details and row lookups. */
 export function useTasksBreakdown(project: string | null, span: Span, bucket: Bucket, by: Group, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisView<TasksBreakdownView>(root, "tasks", { ...scope(project, span), bucket, by, view: "breakdown" });
-  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
+  const options = resources.analysisTasksBreakdown(root, { ...scope(project, span), bucket, by, view: "breakdown" });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
-/** A breakdown alone, or with historical call trends when a chart requests buckets. */
+/** Usage breakdown rows for an axis, cursor-paged; historical call trends use the history view. */
 export function useUsageBreakdown(project: string | null, span: Span, bucket: Bucket | null, by: Group, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   const view = bucket && (by === "skill" || by === "tool" || by === "mcp") ? "history-breakdown" : "breakdown";
-  const options = resources.analysisView<UsageBreakdownView>(root, "usage", { ...scope(project, span), bucket, by, view });
-  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
+  const options = resources.analysisUsageBreakdown(root, { ...scope(project, span), bucket, by, view });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
+}
+/** Usage breakdown under model/effort filters with historical call trends. */
+export function useUsageBreakdownHistory(project: string | null, span: Span, bucket: Bucket, by: Group,
+  filter: LaunchFilter | null, enabled = true) {
+  const root = useWorkspaceInfo(info => info.root);
+  const options = resources.analysisUsageBreakdown(root, {
+    ...scope(project, span), bucket, by, view: "history-breakdown", ...filterQuery(filter),
+  });
+  return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
+}
+
+/** Fetch every remaining page of a cursor-paged read and expose its data only once all pages are complete. */
+export function useAllPages<T extends { pages: unknown[]; pageParams: unknown[] }>(query: {
+  data: T | undefined; isPlaceholderData: boolean; isError: boolean; error: Error | null; refetch: () => unknown;
+  hasNextPage: boolean; isFetchingNextPage: boolean; isFetchNextPageError: boolean; fetchNextPage: () => unknown;
+}) {
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+  const complete = query.data !== undefined && !hasNextPage && !isFetchNextPageError;
+  return { ...query, data: complete ? query.data : undefined, isError: query.isError || isFetchNextPageError };
 }
 
 export function useUnitList(project: string | null, span: Span, list: ListPlace | null) {

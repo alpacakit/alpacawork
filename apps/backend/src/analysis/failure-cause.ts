@@ -25,4 +25,3 @@ export function failureCause(reason: FailureRecord['reason'], recorded?: RunAvai
   if (reason === 'stopped') return 'cancelled';
   return 'other';
 }
-

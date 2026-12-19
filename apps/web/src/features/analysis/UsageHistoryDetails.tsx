@@ -1,23 +1,20 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import type { InfiniteData } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { analysisRecordStart, analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import { tokenStep } from "@/domain/tokens";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
-import { useWorkspaceInfo } from "@/data/queries";
-import { resources } from "@/data/resources";
 import { cn } from "@/lib/utils";
 import type { Bucket, TasksView, UsageBreakdownView, UsageCounts, UsageView } from "./contract";
-import { useTasksView, useUsageBreakdown, useUsageView } from "./data";
+import { useAllPages, useTasksView, useUsageBreakdown, useUsageBreakdownHistory, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
-import { dayLabel, daysBetween, delta, format, inUnit, numberText, share, shareDelta, ticks, type Kind } from "./format";
+import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
 import { Figure } from "./OverviewParts";
-import { useAnalysisReadOptions } from "./live";
 import { Compare, ReadPart, useReadSet, Value } from "./parts";
-import { spanQuery, type ListPlace, type ListSet, type ListValue, type Span } from "./place";
-import { BarChart, ChartGroup, DayAxis, Parts, Row, useScale, type Bin, type DayList, type RowSay } from "./rows";
-import { EFFORT_NONE, filterQuery, type LaunchFilter } from "./series";
+import type { ListPlace, ListSet, ListValue, Span } from "./place";
+import { BarChart, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Bin, type DayList, type RowSay } from "./rows";
+import { EFFORT_NONE, type LaunchFilter } from "./series";
 
 type SeriesBy = "model" | "effort";
 type CallsBy = "skill" | "tool" | "mcp";
@@ -50,18 +47,6 @@ function dayList(bin: Bin, list: ListPlace): DayList {
   return { set: list.set, value: list.value, group: list.group, member: list.member, from: bin.from, to: bin.to, filter: list.filter ?? null };
 }
 
-/** The scale top of a per-finished line: the span's steady bins lead, and the 90th percentile of the whole record keeps its course. */
-function lineTop(values: (number | null)[], steady: (at: number) => boolean, inSpan: (at: number) => boolean = () => true): number {
-  const has = (at: number) => values[at] !== null && values[at] !== undefined;
-  const pick = (keep: (at: number) => boolean) => values.filter((_, at) => has(at) && keep(at)) as number[];
-  const spanSteady = pick(at => inSpan(at) && steady(at));
-  const span = spanSteady.length ? spanSteady : pick(inSpan);
-  const shown = pick(steady).sort((a, b) => a - b);
-  const p90 = shown.length ? shown[Math.ceil(shown.length * 0.9) - 1]! : 0;
-  const marks = ticks(Math.max(0, p90, ...span), 1, false);
-  return marks[marks.length - 1] || 1;
-}
-
 function choiceGroups(by: SeriesBy, rows: UsageBreakdownView["breakdown"]["rows"]): ChoiceGroup[] {
   const groups: ChoiceGroup[] = rows.map(row => ({
     key: row.key,
@@ -91,13 +76,11 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
   };
 }
 
-/** Launches by model or effort over the whole record under the applied filter, with the selected span's rows. */
-function useLaunchBreakdown(project: string | null, span: Span, bucket: Bucket, by: SeriesBy, filter: LaunchFilter) {
-  const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisView<UsageBreakdownView>(root, "usage", {
-    project, ...spanQuery(span), bucket, by, view: "history-breakdown", ...filterQuery(filter),
-  });
-  return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey) });
+/** Combine every fetched page of a paged usage breakdown into its full row list for chart arithmetic. */
+function allBreakdown(data: unknown): UsageBreakdownView {
+  const pages = (data as InfiniteData<UsageBreakdownView>).pages;
+  const first = pages[0]!;
+  return { ...first, breakdown: { ...first.breakdown, rows: pages.flatMap(page => page.breakdown.rows) } };
 }
 
 /** Whole-record model and effort lists, read without a bucket only to name and colour launch groups and fill the filters. */
@@ -114,16 +97,16 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const tasks = useTasksView(project, span, bucket, null);
   const [launchBy, setLaunchBy] = useState<SeriesBy>("model");
   const [filter, setFilter] = useState<LaunchFilter>(NO_FILTER);
-  const launches = useLaunchBreakdown(project, span, bucket, launchBy, filter);
-  const modelChoices = useUsageBreakdown(project, { period: "all" }, null, "model");
-  const effortChoices = useUsageBreakdown(project, { period: "all" }, null, "effort");
+  const launches = useAllPages(useUsageBreakdownHistory(project, span, bucket, launchBy, filter));
+  const modelChoices = useAllPages(useUsageBreakdown(project, { period: "all" }, null, "model"));
+  const effortChoices = useAllPages(useUsageBreakdown(project, { period: "all" }, null, "effort"));
   const set = useReadSet("usage-history", [usage, tasks, launches, modelChoices, effortChoices]);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisOverview" />}>
       {([usageData, taskData, launchData, models, efforts]) => <UsageHistory
-        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageBreakdownView}
-        modelChoices={models as UsageBreakdownView} effortChoices={efforts as UsageBreakdownView}
+        view={usageData as UsageView} tasks={taskData as TasksView} launchView={allBreakdown(launchData)}
+        modelChoices={allBreakdown(models)} effortChoices={allBreakdown(efforts)}
         bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy}
         filter={filter} setFilter={setFilter} project={project} span={span} openList={openList} />}
     </ReadPart>
@@ -259,12 +242,10 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const per: Record<Amount, (number | null)[]> = {
     tokens: perFinished("tokens"), runMs: perFinished("runMs"), launches: perFinished("launches"),
   };
-  const lineLabel = (kind: Amount, top: number) => kind === "tokens" ? format("tokens", top)
-    : kind === "runMs" ? format("hours", top)
-    : inUnit(numberText(Math.round(top * 100) / 100), countUnit);
+  const lineLabel = useLineLabel();
   const overlay = (key: Amount) => {
     const values = per[key], top = lineTop(values, steady, inSpan);
-    return { values, top, label: lineLabel(key, top), faint: (at: number) => !steady(at) };
+    return { values, top, label: lineLabel(key === "tokens" ? "tokens" : key === "runMs" ? "hours" : "times", top), faint: (at: number) => !steady(at) };
   };
   const overlays = taskPoints ? {
     tokens: overlay("tokens"),
@@ -492,7 +473,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
 }) {
   const { t } = useTranslation("analysis");
   const [callsBy, setCallsBy] = useState<CallsBy>("skill");
-  const read = useUsageBreakdown(project, span, bucket, callsBy);
+  const read = useAllPages(useUsageBreakdown(project, span, bucket, callsBy));
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-rule pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -501,7 +482,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />
     </div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
-      {([data]) => <CallsContent view={data as UsageBreakdownView} bucket={bucket} bins={bins} openList={openList} />}
+      {([data]) => <CallsContent view={allBreakdown(data)} bucket={bucket} bins={bins} openList={openList} />}
     </ReadPart>
   </section>;
 }

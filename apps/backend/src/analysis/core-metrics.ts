@@ -89,7 +89,7 @@ class CoreCounts {
     }
     return {
       withoutCorrection: fraction(clean, accepted), withoutChoiceOrCorrection: fraction(cleanNoChoice, accepted),
-      firstTokensPerTask: fraction(first, accepted), laterTokensPerTask: fraction(later, accepted), tokensPerTask: fraction(first + later, accepted),
+      tokensPerTask: fraction(first + later, accepted),
       aiMsPerTask: fraction(aiMs, accepted), thisTaskWaitMsPerTask: fraction(waitMs, accepted),
     };
   }

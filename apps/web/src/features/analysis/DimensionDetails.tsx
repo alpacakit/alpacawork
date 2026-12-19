@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { InfiniteData } from "@tanstack/react-query";
 import { analysisTokenTotal, isAnalysisTallyBy } from "@alpacawork/contract/analysis";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { AnalysisTable, type AnalysisTableRow } from "./AnalysisTable";
 import type { TasksBreakdownView, UsageBreakdownView } from "./contract";
 import { useTasksBreakdown, useUsageBreakdown } from "./data";
+import { PageTail } from "./DetailRows";
 import type { AnalysisDetailProps } from "./DetailFigures";
 import { decimalText, duration, format, share, type Kind } from "./format";
-import { More } from "./OverviewParts";
 import { DIMENSION_BYS, TASK_GROUPS, type DimensionBy, type ListSet, type ListValue } from "./place";
 import { ReadPart, rowName, useReadSet } from "./parts";
 
@@ -35,11 +36,14 @@ function TaskDimensions({ project, span, openList }: AnalysisDetailProps) {
       items={TASK_GROUPS.map(key => [key, axisName(key)])} />
     <p className="text-sm text-muted">{t("details.taskDimensionsBasis")}</p>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
-      {([view]) => {
-        const { breakdown: { by, rows }, head } = view as TasksBreakdownView;
+      {([data]) => {
+        const view = data as InfiniteData<TasksBreakdownView>;
+        const { breakdown: { by }, head } = view.pages[0]!;
+        const rows = view.pages.flatMap(page => page.breakdown.rows);
         return <DetailTable key={by} title={t("details.taskDimensions")} heading={axisName(by)}
           columns={[t("tasks.finished"), t("tasks.accepted"), t("tasks.passed"), t("details.correctionFreeRate"),
             t("details.leadMedian"), t("details.reviewsPerAccepted")]}
+          read={read}
           rows={rows.map(row => {
             const show = (set: ListSet, value: ListValue | null) => () => openList({ set, value, group: by, member: row.key, days: head.period });
             return { key: row.key, label: row.noOwnerRun ? t("tasks.noAgent") : row.label,
@@ -71,14 +75,17 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
       items={DIMENSION_BYS.map(key => [key, t(`usage.by.${key}`)])} />
     <p className="text-sm text-muted">{t("details.usageDimensionsBasis")}</p>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisRows" />}>
-      {([view]) => {
-        const { breakdown: { by, since, rows }, head } = view as UsageBreakdownView;
+      {([data]) => {
+        const view = data as InfiniteData<UsageBreakdownView>;
+        const { breakdown: { by, since }, head } = view.pages[0]!;
+        const rows = view.pages.flatMap(page => page.breakdown.rows);
         const counted = isAnalysisTallyBy(by);
         if (counted && (since === null || head.period.to < since)) return <p className="text-sm text-muted">{t("usage.none")}</p>;
         return <DetailTable key={by} title={t("details.usageDimensions")} heading={t(`usage.by.${by}`)}
           columns={[...(counted ? [t(by === "skill" ? "usage.skillUses" : "usage.calls")] : []),
             t("usage.launches"), t("usage.runMs"), ...tokenColumns.map(key => t(`usage.${key}`)),
             ...(counted ? [] : [t("usage.newConversations")]), t("usage.tasks")]}
+          read={read}
           rows={rows.map(row => {
             const show = (value: ListValue | null) => () => openList({
               set: "used", value, group: by as DimensionBy, member: row.key, days: head.period,
@@ -101,14 +108,15 @@ function UsageDimensions({ project, span, openList }: AnalysisDetailProps) {
   </>;
 }
 
-function DetailTable({ title, heading, columns, rows }: {
-  title: string; heading: string; columns: string[]; rows: AnalysisTableRow[];
+type DetailRead = Parameters<typeof PageTail>[0]["query"];
+
+function DetailTable({ title, heading, columns, rows, read }: {
+  title: string; heading: string; columns: string[]; rows: AnalysisTableRow[]; read: DetailRead;
 }) {
   const { t } = useTranslation("analysis");
-  const [limit, setLimit] = useState(20);
   if (!rows.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   return <>
-    <AnalysisTable title={title} heading={heading} columns={columns} rows={rows.slice(0, limit)} />
-    <More show={rows.length > limit} pending={false} next={() => setLimit(count => count + 20)} />
+    <AnalysisTable title={title} heading={heading} columns={columns} rows={rows} />
+    <PageTail query={read} />
   </>;
 }

@@ -11,6 +11,7 @@ import { usageIdentity } from './usage-axes.js';
 type DatedRun = { day: string; run: FactLaunch };
 type Ops = AnalysisUsageOperationsView;
 type OpsPoint = Pick<Ops, 'usage' | 'failures' | 'causes'>;
+type OpsDay = Ops['daily'][number];
 
 export function launchTotals(runs: Iterable<FactLaunch>, now: number | null) {
   const { runs: launches, runMs, tokens, tokensUnknown, live } = sumRunUsage(runs, now);
@@ -31,6 +32,12 @@ function opsPoint(runs: readonly FactLaunch[], causes: ReadonlyMap<string, Analy
     measured: failed.measured, tokensUnknown: failed.tokensUnknown, tokens: failed.tokens, runMs: failed.runMs } };
 }
 
+function opsDay(day: string, runs: readonly FactLaunch[], causes: ReadonlyMap<string, AnalysisFailureCause>, now: number): OpsDay {
+  let failed = 0;
+  for (const run of runs) if (causes.has(run.id)) failed++;
+  return { day, usage: launchTotals(runs, now), failures: { failed } };
+}
+
 export async function operationMetrics(diagnostics: FailureDiagnostics, head: AnalysisHead, launches: readonly DatedRun[], now: number, slices: Slices) {
   const days = new Map<string, FactLaunch[]>();
   const runs: FactLaunch[] = [];
@@ -42,7 +49,7 @@ export async function operationMetrics(diagnostics: FailureDiagnostics, head: An
   const causes = await diagnostics.causes(runs, slices);
   const daily: Ops['daily'] = [];
   for (const { day, value } of metricDays(head.period, days)) {
-    daily.push({ day, ...opsPoint(value ?? [], causes, now) });
+    daily.push(opsDay(day, value ?? [], causes, now));
     if (slices.due) await slices.pause();
   }
   return { ...opsPoint(runs, causes, now), daily };

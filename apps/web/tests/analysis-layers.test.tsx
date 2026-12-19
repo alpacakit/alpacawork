@@ -157,7 +157,7 @@ function stubAnalysisFetch(): Stub {
           ...detail.comparisons, cursor: url.searchParams.has("cursor") ? null : "more-comparisons",
         } });
       }
-      if (view === "breakdown") return Response.json({ head: headOf(period), breakdown: { by: "model", rows: [] } });
+      if (view === "breakdown") return Response.json({ head: headOf(period), breakdown: { by: "model", rows: [], total: 0, cursor: null } });
       return Response.json(tasksFullPayload(period));
     }
     if (path.endsWith("/analysis/turns") && view === "activity") return Response.json(activityPayload(period));
@@ -578,7 +578,9 @@ test("the previous value stays shown while another span is loading", async () =>
 test("codecs route every analysis view without a cross-view union", () => {
   const codec = (...parts: unknown[]) => resolveAnalysisViewCodec(["analysis-view", "P1", ...parts]);
   expect(codec("tasks", "period=7d")).toBe(analysisTasksViewSchema);
-  expect(codec("tasks", "period=7d&view=breakdown&by=model")).toBe(analysisTasksBreakdownViewSchema);
+  const taskBreakdownCodec = codec("tasks", "period=7d&view=breakdown&by=model")!;
+  expect(taskBreakdownCodec).not.toBe(analysisTasksBreakdownViewSchema);
+  expect(taskBreakdownCodec.safeParse({ pages: [{ head: headOf("7d"), breakdown: { by: "model", rows: [], total: 0, cursor: null } }], pageParams: [null] }).success).toBe(true);
   expect(codec("tasks", "period=7d&view=core")).toBe(analysisTasksCoreViewSchema);
   expect(codec("tasks", "period=7d&view=rework")).toBe(analysisTasksReworkViewSchema);
   expect(codec("tasks", "period=7d&view=waiting")).toBe(analysisTasksWaitingViewSchema);
@@ -589,8 +591,11 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(processCodec.safeParse(processPayload("7d")).success).toBe(false);
   expect(codec("usage", "period=7d&view=history")).toBe(analysisUsageViewSchema);
   expect(codec("usage", "period=7d")).toBe(analysisUsageViewSchema);
-  expect(codec("usage", "period=7d&view=breakdown&by=model")).toBe(analysisUsageBreakdownViewSchema);
-  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).toBe(analysisUsageBreakdownViewSchema);
+  const usageBreakdownCodec = codec("usage", "period=7d&view=breakdown&by=model")!;
+  expect(usageBreakdownCodec).not.toBe(analysisUsageBreakdownViewSchema);
+  expect(usageBreakdownCodec.safeParse({ pages: [{ head: headOf("7d"), breakdown: { by: "model", since: null,
+    filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [], total: 0, cursor: null } }], pageParams: [null] }).success).toBe(true);
+  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).not.toBe(analysisUsageBreakdownViewSchema);
   expect(codec("usage", "period=7d&view=operations")).toBe(analysisUsageOperationsViewSchema);
   const dimensionCodec = codec("usage", "period=7d&view=dimensions&by=model")!;
   expect(dimensionCodec).not.toBe(analysisUsageDimensionsViewSchema);

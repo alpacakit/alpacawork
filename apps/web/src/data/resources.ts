@@ -159,6 +159,17 @@ export const resources = {
       staleTime: Infinity,
     });
   },
+  /** Task or usage breakdown rows (`analysis tasks/usage --view breakdown`), cursor-paged. */
+  analysisTasksBreakdown: (root: string, input: Record<string, string | null | undefined>) => {
+    const query = analysisQuery(input);
+    return analysisInfinite(root, "tasks", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.tasks.breakdown), page => page.breakdown.cursor ?? undefined);
+  },
+  analysisUsageBreakdown: (root: string, input: Record<string, string | null | undefined>) => {
+    const query = analysisQuery(input);
+    return analysisInfinite(root, "usage", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.breakdown), page => page.breakdown.cursor ?? undefined);
+  },
   /** The tasks behind one number of the analysis (`analysis list`), a page at a time, read and kept as the face's are. */
   analysisList: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery(input);

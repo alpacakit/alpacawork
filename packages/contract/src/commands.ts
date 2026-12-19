@@ -424,13 +424,13 @@ const definitions = {
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
     text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: checks and revisions; check: one check in depth; waiting: current waiting and calendar'),
     text('check', 'Check key from the process view'), text('order', 'Check sort order (firstNg, regressed, repeated)'),
-    text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
+    text('cursor', 'Cursor from the preceding process, check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
   ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
     analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
     text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
-    text('cursor', 'Cursor from the dimensions page'), number('limit', 'Maximum rows in a dimensions page (up to 100)'),
+    text('cursor', 'Cursor from the preceding dimensions or breakdown page'), number('limit', 'Maximum rows in a dimensions or breakdown page (up to 100)'),
   ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,

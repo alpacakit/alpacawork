@@ -1039,7 +1039,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const params = { period: 'all', bucket: 'week' } as const;
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
       assert.deepEqual((await reader.usage({ ...params, by: 'tool' }, actor)).breakdown,
-        { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [] });
+        { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [], total: 0, cursor: null });
       await t.test('daily waste and its task lists share Run attribution and refresh on task changes', async () => {
         const day = '2026-09-25', prev = '2026-09-24';
         const range = { from: day, to: day, bucket: 'day', timeZone: 'UTC', view: 'history' } as const;
@@ -1208,6 +1208,25 @@ test('analysis commands share selection, contribution and tally rules over a sma
       }
       const byModel = await reader.tasks({ ...params, by: 'model' }, actor);
       assert.deepEqual(await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown' }, actor), { head: byModel.head, breakdown: byModel.breakdown });
+      const taskPage = await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1 }, actor);
+      assert.equal(taskPage.breakdown.rows.length, 1);
+      assert.equal(taskPage.breakdown.total, byModel.breakdown!.total);
+      if (byModel.breakdown!.total > 1) {
+        assert.ok(taskPage.breakdown.cursor);
+        const nextTaskPage = await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1,
+          cursor: taskPage.breakdown.cursor! }, actor);
+        assert.deepEqual(nextTaskPage.breakdown.rows.map(row => row.key), byModel.breakdown!.rows.slice(1, 2).map(row => row.key));
+      }
+      const usagePage = await reader.usageBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1 }, actor);
+      const usageFull = await reader.usage({ ...params, by: 'model' }, actor);
+      assert.equal(usagePage.breakdown.rows.length, 1);
+      assert.equal(usagePage.breakdown.total, usageFull.breakdown!.total);
+      if (usageFull.breakdown!.total > 1) {
+        assert.ok(usagePage.breakdown.cursor);
+        const nextUsagePage = await reader.usageBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1,
+          cursor: usagePage.breakdown.cursor! }, actor);
+        assert.deepEqual(nextUsagePage.breakdown.rows.map(row => row.key), usageFull.breakdown!.rows.slice(1, 2).map(row => row.key));
+      }
       // Read in many zones, the analysis keeps only a few of their days.
       for (const timeZone of Intl.supportedValuesOf('timeZone').slice(0, 20))
         await reader.usage({ ...params, by: 'model', timeZone }, actor);
