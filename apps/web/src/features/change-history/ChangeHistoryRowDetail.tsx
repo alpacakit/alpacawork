@@ -256,7 +256,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
                 {t("diff.before")}
               </span>
               <span className={change.before === null || change.before === "" ? "text-soft" : undefined}>
-                {formatDiffValue(change.before, t)}
+                {formatDiffValue(change.before, change.label, t)}
               </span>
             </div>
             <div
@@ -267,7 +267,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
                 {t("diff.after")}
               </span>
               <span className={change.after === null || change.after === "" ? "text-soft" : undefined}>
-                {formatDiffValue(change.after, t)}
+                {formatDiffValue(change.after, change.label, t)}
               </span>
             </div>
           </div>

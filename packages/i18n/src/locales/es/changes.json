@@ -55,12 +55,20 @@
     "ref": "Referencia",
     "branch": "Rama",
     "files": "Archivos",
-    "version": "Versión"
+    "version": "Versión",
+    "command": "Comando de prueba",
+    "verificationInstructions": "Instrucciones de verificación",
+    "code": "Código",
+    "savedVersion": "Versión guardada",
+    "liveVersion": "Versión activa"
   },
   "actor": {
     "unknown": "Desconocido",
     "user": "Tú",
-    "system": "Sistema"
+    "system": "Sistema",
+    "run": "Agente",
+    "coordinator": "Coordinador",
+    "automation": "Automatización"
   },
   "day": {
     "todayWithDate": "Hoy ({{date}})",

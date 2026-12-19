@@ -55,12 +55,20 @@
     "ref": "Reference",
     "branch": "Branch",
     "files": "Files",
-    "version": "Version"
+    "version": "Version",
+    "command": "Test command",
+    "verificationInstructions": "Verification instructions",
+    "code": "Code",
+    "savedVersion": "Saved version",
+    "liveVersion": "Live version"
   },
   "actor": {
     "unknown": "Unknown",
     "user": "You",
-    "system": "System"
+    "system": "System",
+    "run": "Agent",
+    "coordinator": "Coordinator",
+    "automation": "Automation"
   },
   "day": {
     "todayWithDate": "Today ({{date}})",

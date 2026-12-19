@@ -149,10 +149,10 @@ test('check definitions keep their version chain across edits, undo, and restore
   assert.equal(updated.action, 'updated');
   const detail = store.read(db => readChangeHistory(db, updated.seq));
   assert.equal(detail.entry.title, 'Mobile layout stays usable');
-  const pass = detail.changes.find(change => change.label === 'passCondition');
-  assert.deepEqual(pass, { label: 'passCondition', before: 'No horizontal scroll', after: 'No horizontal scroll at 375px and 390px' });
-  const method = detail.changes.find(change => change.label === 'method');
-  assert.deepEqual(method, { label: 'method', before: 'self', after: 'review' });
+  const pass = detail.changes.find(change => change.label === 'pass');
+  assert.deepEqual(pass, { label: 'pass', before: 'No horizontal scroll', after: 'No horizontal scroll at 375px and 390px' });
+  const how = detail.changes.find(change => change.label === 'how');
+  assert.deepEqual(how, { label: 'how', before: 'self', after: 'review' });
 
   const plan = store.read(db => planChangeRestore(db, { seq: updated.seq, mode: 'undo' }));
   assert.equal(plan.items[0]!.status, 'ready');

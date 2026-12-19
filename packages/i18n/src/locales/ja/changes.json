@@ -55,12 +55,20 @@
     "ref": "参照",
     "branch": "ブランチ",
     "files": "ファイル",
-    "version": "版"
+    "version": "版",
+    "command": "テストコマンド",
+    "verificationInstructions": "確認手順",
+    "code": "コード",
+    "savedVersion": "保存版",
+    "liveVersion": "稼働版"
   },
   "actor": {
     "unknown": "不明",
     "user": "利用者",
-    "system": "システム"
+    "system": "システム",
+    "run": "担当AI",
+    "coordinator": "コーディネーター",
+    "automation": "自動化"
   },
   "day": {
     "todayWithDate": "今日（{{date}}）",

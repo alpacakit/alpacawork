@@ -119,7 +119,7 @@ const detailsBySeq: Record<number, HistoryDetail> = {
   },
   102: {
     entry: sampleEntries[3]!,
-    changes: [{ label: "files", before: null, after: "packages/contract/src/change-history.ts" }],
+    changes: [],
     git: {
       type: "pr",
       ref: "PR #315",

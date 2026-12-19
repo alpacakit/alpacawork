@@ -80,21 +80,18 @@ export function listChangeHistory(db: DatabaseSync, input: HistoryListInput): Hi
   return { entries, nextBefore: hasMore ? entries.at(-1)!.seq : null };
 }
 
-function checkMethodValue(fields: CheckFields | null): string | null {
-  if (!fields || fields.method === null) return null;
-  return `${fields.method}${fields.command ? `: ${fields.command}` : ''}${fields.methodText ? ` — ${fields.methodText}` : ''}`;
-}
-
 function checkFieldsChanges(before: CheckFields | null, after: CheckFields | null): HistoryValue[] {
   const changes: HistoryValue[] = [];
-  const push = (label: string, oldValue: string | null, newValue: string | null) => {
+  const push = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null) => {
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
   };
   push('text', before?.text ?? null, after?.text ?? null);
   push('path', before?.path ?? null, after?.path ?? null);
   push('when', before?.when ?? null, after?.when ?? null);
-  push('passCondition', before?.passCondition ?? null, after?.passCondition ?? null);
-  push('method', checkMethodValue(before), checkMethodValue(after));
+  push('pass', before?.passCondition ?? null, after?.passCondition ?? null);
+  push('how', before?.method ?? null, after?.method ?? null);
+  push('command', before?.command ?? null, after?.command ?? null);
+  push('verificationInstructions', before?.methodText ?? null, after?.methodText ?? null);
   return changes;
 }
 
@@ -197,7 +194,7 @@ function automationChanges(db: DatabaseSync, uuid: string | null,
   };
   const beforeInfo = describe(before), afterInfo = describe(after);
   const changes: HistoryValue[] = [];
-  const push = (label: string, oldValue: string | null, newValue: string | null) => {
+  const push = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null) => {
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
   };
   push('name', beforeInfo?.name ?? null, afterInfo?.name ?? null);

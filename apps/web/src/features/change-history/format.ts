@@ -1,4 +1,4 @@
-import type { ChangeHistoryKind, HistoryEntry, HistoryGit } from "@alpacawork/contract";
+import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryValue } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
@@ -29,14 +29,8 @@ export function gitStatusLabel(t: TFunction<"changes">, status: HistoryGit["stat
   return t(`gitStatus.${status}`);
 }
 
-/**
- * Translates known diff field labels (`changes:field.<key>`) while safely falling back
- * to the backend-provided label string when a new or custom field key arrives.
- */
-export function fieldLabel(t: TFunction<"changes">, label: string): string {
-  const key = `field.${label}`;
-  const translated = t(key, { defaultValue: "" });
-  return translated || label;
+export function fieldLabel(t: TFunction<"changes">, label: HistoryValue["label"]): string {
+  return t(`field.${label}`);
 }
 
 export function formatEntryClock(atMs: number, _language?: string): string {
@@ -54,8 +48,11 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   return dateText;
 }
 
-export function formatDiffValue(value: string | null, t: TFunction<"changes">): string {
+export function formatDiffValue(value: string | null, label: HistoryValue["label"], t: TFunction<"changes">): string {
   if (value === null || value === "") return t("diff.empty");
+  if (label === "how" && (value === "review" || value === "self" || value === "test")) {
+    return t(`reader:turns.checklist.how.${value}`);
+  }
   return value;
 }
 
@@ -63,5 +60,6 @@ export function formatActor(actor: string | null, t: TFunction<"changes">): stri
   if (!actor) return t("actor.unknown");
   if (actor === "user" || actor === "human") return t("actor.user");
   if (actor === "system") return t("actor.system");
+  if (actor === "run" || actor === "coordinator" || actor === "automation") return t(`actor.${actor}`);
   return actor;
 }

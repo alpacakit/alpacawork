@@ -41,7 +41,8 @@ export const historyListSchema = z.object({
 });
 
 export const historyValueSchema = z.object({
-  label: z.string(),
+  label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'verificationInstructions',
+    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'policy']),
   before: z.string().nullable(),
   after: z.string().nullable(),
 });
