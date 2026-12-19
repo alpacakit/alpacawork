@@ -68,6 +68,8 @@
   --layer-coordinator-input: 26;
   --layer-project-rail: 27;
   --layer-bar: 28;
+  /* The desktop app's hidden title-bar drag strip, over the page chrome and under cards and overlays. */
+  --layer-desktop-titlebar: 29;
   --layer-card: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */
