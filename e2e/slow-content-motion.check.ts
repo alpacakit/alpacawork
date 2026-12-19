@@ -216,6 +216,35 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  await test.step("a touch opens a deliverable directly without a card while its answer is late", async () => {
+    const browser = page.context().browser()!;
+    const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: "en-US" });
+    try {
+      const touch = await touchContext.newPage();
+      let releaseDeliverable!: () => void;
+      const deliverableGate = new Promise<void>(resolve => { releaseDeliverable = resolve; });
+      let deliverableRequests = 0;
+      await touch.route(url => url.pathname.endsWith("/deliverable/get"), async route => {
+        deliverableRequests++;
+        await deliverableGate;
+        await route.fulfill({ json: DELIVERABLE });
+      });
+      await touch.goto(`${runtime.origin}/?task=T113&agent=1`);
+      await openAbout(touch.locator("aside[data-reader-mode]"));
+      const reference = touch.locator("[data-deliverable-reference]").first();
+      await expect(reference).toBeVisible();
+      await expect(reference).not.toHaveAttribute("aria-haspopup", "dialog");
+      await reference.tap();
+      await expect.poll(() => deliverableRequests, "the pressed deliverable should read its deliverable once").toBe(1);
+      await expect(touch.locator("[data-badge-card]"), "a touch should not show a preview card for a deliverable").toHaveCount(0);
+      await expect(touch.locator("[data-deliverable-stage]"), "the deliverable should wait for its answer").toHaveCount(0);
+      releaseDeliverable();
+      await expect(touch.locator("[data-deliverable-stage]")).toHaveAttribute("data-deliverable-stage", "D7123");
+      await expect(touch.locator("[data-badge-card]")).toHaveCount(0);
+      expect(deliverableRequests).toBe(1);
+    } finally { await touchContext.close(); }
+  });
+
   await test.step("a task reference card keeps the pointer, fits the screen and stays gone after leaving", async () => {
     const taskView = await syntheticTask(page, runtime.origin, "T999", LONG_TITLE);
     let releaseTask!: () => void;
