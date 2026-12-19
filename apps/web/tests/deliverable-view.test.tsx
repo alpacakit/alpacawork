@@ -81,10 +81,11 @@ describe("resolveDeliverableView", () => {
     const explicitCompare = resolveDeliverableView({
       against: 1,
       version: { number: 2 },
-      parts: [desktopWhole, headerChange],
+      parts: [desktopWhole, phoneWhole, headerChange],
       base: 1,
     });
     expect(explicitCompare.mode).toBe("compare");
+    expect(explicitCompare.options).toEqual([]);
   });
 
   test("honors explicit part and requested mode, and falls back in change -> compare -> whole order", () => {
