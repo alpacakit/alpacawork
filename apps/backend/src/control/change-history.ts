@@ -7,7 +7,7 @@ import {
   type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import { restoreBundleAutomation } from '../automations/bundle-store.js';
-import { appendRestoredCheck, checkRestoreCatalog } from './check-catalog.js';
+import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotAt, registeredCheck, type CheckFields, type CheckSnapshot } from './check-catalog-state.js';
 import { readHistoryVersionIfPresent, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
@@ -522,12 +522,12 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
   const restored: number[] = [];
   const atMs = Date.now();
   const atIso = new Date(atMs).toISOString();
+  const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
+  const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso });
   for (const item of chosen) {
     const internal = item.internal;
     if (internal.kind === 'check') {
-      restored.push(appendRestoredCheck(db, {
-        entry: internal.entry, snapshot: internal.snapshot, actor: { kind: 'human' }, at: atIso,
-      }));
+      restored.push(checked.get(internal.entry)!);
     } else if (internal.kind === 'project-policy') {
       const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
       restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value));

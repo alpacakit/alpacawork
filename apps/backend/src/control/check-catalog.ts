@@ -509,16 +509,37 @@ export function checkRestoreCatalog(db: DatabaseSync) {
   };
 }
 
-/** Append a restored snapshot as the next immutable check event, after validating the current catalog. */
-export function appendRestoredCheck(db: DatabaseSync, input: {
-  entry: string; snapshot: CheckSnapshot; actor: TaskActor; at: string;
-}): number {
-  const scope = checkOwner(db, input.entry);
-  const problem = scope ? checkRestoreCatalog(db).problem(scope, input.entry, input.snapshot) : 'check_not_found';
-  if (!scope || problem !== null)
-    throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: input.entry, reason: problem });
+/** Validate selected checks at one read point, then append their restored snapshots in the caller's write. */
+export function appendRestoredChecks(db: DatabaseSync, input: {
+  checks: readonly { entry: string; snapshot: CheckSnapshot }[];
+  actor: TaskActor;
+  at: string;
+}): Map<string, number> {
+  const applied = new Map<string, number>();
+  if (!input.checks.length) return applied;
+  const catalog = checkRestoreCatalog(db);
+  const names = new Set<string>(), links = new Set<string>();
+  const checks = input.checks.map(check => {
+    const { entry, snapshot } = check;
+    const scope = checkOwner(db, entry);
+    const problem = scope ? catalog.problem(scope, entry, snapshot) : 'check_not_found';
+    if (!scope || problem !== null)
+      throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: entry, reason: problem });
+
+    if (snapshot.link || snapshot.definition) {
+      const key = JSON.stringify([scope.id, snapshot.link?.global ?? wording(snapshot.definition!.text)]);
+      const used = snapshot.link ? links : names;
+      if (used.has(key))
+        throw new Problem(PROBLEM_CODE.conflict, 'The selected checks cannot be restored together', { check: entry });
+      used.add(key);
+    }
+    return { ...check, scope };
+  });
   const change = catalogChange(db, input.actor, { kind: 'human' }, input.at);
-  change.append(scope, { kind: 'restored', detail: input.snapshot }, input.entry);
-  if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
-  return change.state.lastHistorySeq;
+  for (const { entry, scope, snapshot } of checks) {
+    change.append(scope, { kind: 'restored', detail: snapshot }, entry);
+    if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
+    applied.set(entry, change.state.lastHistorySeq);
+  }
+  return applied;
 }
