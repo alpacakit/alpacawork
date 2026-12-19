@@ -622,7 +622,7 @@ test('project alias is optional, projected to live index, clearable with null, a
 
   const cleared = await fetch(new URL('/api/commands/task/update', h.server.url), {
     method: 'POST',
-    headers: { 'content-type': 'application/json', [CONTRACT_HEADER]: CLI_CONTRACT },
+    headers: { 'content-type': 'application/json', [CONTRACT_HEADER]: String(CLI_CONTRACT) },
     body: JSON.stringify({ task: created.id, expectedTaskHash: created.hash, alias: null, opId: randomUUID() }),
   });
   assert.equal(cleared.status, 200, await cleared.text());

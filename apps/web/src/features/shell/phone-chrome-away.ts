@@ -2,7 +2,7 @@ import { useLayoutEffect, type RefObject } from "react";
 import { watchScrollAway } from "@/lib/scroll-away";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useBar } from "@/state/bar";
-import { useViewStore } from "@/state/view-store";
+import { storedReaderTask, useViewStore } from "@/state/view-store";
 
 /** Reveal chrome again once the person reaches within this distance of the scroller's end. */
 const BOTTOM_REVEAL_ROOM = 24;
@@ -41,12 +41,6 @@ function isFootProtected(root: HTMLElement): boolean {
   const foldArea = root.querySelector("[data-coordinator-fold-area]");
   if (foldArea?.querySelector('[data-coordinator-pill-split], [aria-expanded="true"]')) return true;
   return false;
-}
-
-function latestTurnKey(): string {
-  const turns = useConversation.getState().conversation?.turns;
-  const last = turns?.[turns.length - 1];
-  return last ? `${turns.length}:${last.id}:${last.answer?.length ?? 0}:${last.endedAt ?? ""}` : "0";
 }
 
 /**
@@ -131,17 +125,12 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>) {
       writeFoot(false);
     };
 
-    let lastTurn = latestTurnKey();
-    const stopConversation = useConversation.subscribe(state => {
-      if (state.expanded) {
-        revealFoot();
-        return;
-      }
-      const nextTurn = latestTurnKey();
-      if (nextTurn !== lastTurn) {
-        lastTurn = nextTurn;
-        revealFoot();
-      }
+    const stopConversation = useConversation.subscribe((state, previous) => {
+      const reply = state.conversation?.turns.at(-1);
+      const before = previous.conversation?.turns.at(-1);
+      const arrived = reply?.answeredAt && !reply.seen && !state.seen.has(reply.id)
+        && (reply.id !== before?.id || reply.answeredAt !== before.answeredAt);
+      if (state.expanded || arrived) revealFoot();
     });
 
     let lastPlace = placeKey(useViewStore.getState());
@@ -197,7 +186,7 @@ function placeKey(state: ReturnType<typeof useViewStore.getState>): string {
     state.list,
     state.automations ?? "",
     state.analysis ?? "",
-    state.reader.task ?? "",
-    state.reader.automation?.id ?? "",
+    storedReaderTask(state) ?? state.reader.address ?? "",
+    state.automation?.id ?? "",
   ].join("|");
 }
