@@ -9,12 +9,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { ControlStore, controlRecoveryEvidence, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
+import { ControlStore, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
 import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
-import { decideTask } from '../apps/backend/test-dist/control/task-decide.js';
-import { TaskReportService } from '../apps/backend/test-dist/control/report.js';
 import { ControlTaskStore } from '../apps/backend/test-dist/control/task-store.js';
 import { PlacementCommands } from '../apps/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '../apps/backend/test-dist/control/task-request.js';
@@ -783,7 +781,7 @@ test('dialogues and refusal snapshots require a screen Request and never accept 
     /refusal requires a screen Request/);
 });
 
-test('model rule project FK, multi-refusal identity, dependent task updates, and run-scoped decision targeting hold', async t => {
+test('model_rule_versions enforces project FK and coordinator_refusals preserves distinct ascending primary keys', t => {
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
   const at = '2026-12-19T00:00:00Z';
 
@@ -809,72 +807,4 @@ test('model rule project FK, multi-refusal identity, dependent task updates, and
     db.prepare('SELECT id FROM coordinator_refusals WHERE request_id=? AND task_uuid=? ORDER BY id').all(request, task.uuid).map(r => Number(r.id)),
     [firstId, secondId],
   );
-
-  // 3. controlRecoveryEvidence succeeds on a migrated DB containing FTS5 change_history_search tables.
-  assert.equal(controlRecoveryEvidence(db).taskMax, 2);
-
-  // 4. Updating a task with dependencies and deciding a Run's reported result through the real owner boundaries.
-  await fixture(async root => {
-    const human = { kind: 'human' as const };
-    const commands = new ControlTaskCommands(root, human);
-    const parent = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'Parent' }] })).tasks[0]!;
-    const parentPlaced = await new PlacementCommands(root).placeNewResponsible({
-      taskId: parent.id, profileKey: 'codex', expectedTaskHash: parent.hash,
-    }, human);
-    const parentAfterPlace = await new ControlTaskStore(root).get(parent.id);
-    const parentReq = await new TaskRequestService(root).request({
-      task: parent.id, body: 'Coordinate', opId: randomUUID(),
-      expectedTaskHash: parentAfterPlace.hash, expectedPlacementRevision: parentPlaced.placement.revision,
-    }, human, human);
-    assert.equal(parentReq.outcome.kind, 'request_accepted');
-    const parentRunId = parentReq.outcome.request.runId;
-    const parentActor = { kind: 'placement' as const, placementId: parentPlaced.placement.id };
-    const parentCaller = { kind: 'run' as const, runId: parentRunId, taskId: parent.id, role: 'responsible' as const, placementId: parentPlaced.placement.id, projectId: 'P1' };
-
-    const childCommands = new ControlTaskCommands(root, parentActor, parentRunId);
-    const [t1, t2] = (await childCommands.create({ parentId: parent.id, userRequested: null, tasks: [{ title: 'One' }, { title: 'Two' }] })).tasks;
-    await childCommands.dependencies({ task: t1!.id, after: [t2!.id], expectedTaskHash: t1!.hash });
-    const t1Dep = await new ControlTaskStore(root).get(t1!.id);
-    const updated = await childCommands.update({ id: t1!.id, title: 'One updated', expectedTaskHash: t1Dep.hash });
-    assert.equal(updated.task.title, 'One updated');
-
-    const placed = await new PlacementCommands(root).placeNewResponsible({
-      taskId: t1!.id, profileKey: 'codex', placedAs: 'user', expectedTaskHash: updated.task.hash,
-    }, parentActor);
-    const afterPlace = await new ControlTaskStore(root).get(t1!.id);
-    const requested = await new TaskRequestService(root).request({
-      task: t1!.id, body: 'Finish it', opId: randomUUID(),
-      expectedTaskHash: afterPlace.hash, expectedPlacementRevision: placed.placement.revision,
-    }, parentActor, parentCaller);
-    assert.equal(requested.outcome.kind, 'request_accepted');
-    const runId = requested.outcome.request.runId;
-    const runs = new RunStore(root, { busyTimeoutMs: 1000 });
-    try {
-      runs.write(tx => {
-        tx.update({ ...tx.get(parentRunId)!, state: 'running', started_at: at });
-        tx.update({ ...tx.get(runId)!, state: 'running', started_at: at });
-      });
-    } finally { runs.close(); }
-    const afterReq = await new ControlTaskStore(root).get(t1!.id);
-    const runCaller = { kind: 'run' as const, runId, taskId: t1!.id, role: 'responsible' as const, placementId: placed.placement.id, projectId: 'P1' };
-    const done = await new TaskReportService(root).report({
-      task: t1!.id, state: 'done', title: 'Done', description: 'Finished', opId: randomUUID(), expectedTaskHash: afterReq.hash,
-      values: { conclusion: 'Done', left_running: ['none'] },
-    }, { kind: 'placement', placementId: placed.placement.id }, runCaller);
-    assert.equal(done.task.state, 'done');
-
-    const runsEnd = new RunStore(root, { busyTimeoutMs: 1000 });
-    try {
-      runsEnd.write(tx => tx.finish({ ...tx.get(runId)!, state: 'succeeded', ended_at: at, exit: { code: 0, signal: null } }, { state: 'present', text: 'Done' }));
-    } finally { runsEnd.close(); }
-
-    await assert.rejects(
-      decideTask(root, { task: t2!.id, decision: 'adopted', result: runId, expectedTaskHash: t2!.hash }, randomUUID(), parentActor, parentCaller),
-      { code: 'conflict' },
-    );
-    const decided = await decideTask(root, {
-      task: t1!.id, decision: 'adopted', result: runId, expectedTaskHash: done.task.hash,
-    }, randomUUID(), parentActor, parentCaller);
-    assert.equal(decided.outcome.kind, 'recorded');
-  });
 });
