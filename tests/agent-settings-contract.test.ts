@@ -61,6 +61,7 @@ test('Antigravity offers Gemini Helium and passes the chosen model and effort to
   assert.deepEqual(choices.find(choice => choice.key === 'model')!.candidates,
     ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
   assert.deepEqual(choices.find(choice => choice.key === 'effort')!.candidates, ['medium', 'low', 'high', 'xhigh']);
+  assert.deepEqual(AGENT_ADAPTERS.agy.contextDefaults['gemini-helium'], { window: 512_000 });
   const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin',
     explicit: { model: 'gemini-helium', effort: 'high' } });
   assert.deepEqual(resolveAgentLaunchArgv(launch, { result: '/synthetic-result' }),

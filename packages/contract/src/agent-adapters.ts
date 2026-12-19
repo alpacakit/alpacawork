@@ -107,7 +107,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
     model: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], effort: ['medium', 'low', 'high', 'xhigh'],
   }, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
   { limits: true, compaction: { instructions: false, needsModel: false },
-    contextDefaults: { 'gemini-4-neon': { window: 512_000 } } }),
+    contextDefaults: { 'gemini-4-neon': { window: 512_000 }, 'gemini-helium': { window: 512_000 } } }),
   // Leave model and reasoning effort to the SDK so account and organization settings apply.
   copilot: bridge('copilot', { model: [] }, `[-m {model}] ${result}`, `[-m {model}] ${result} resume {session}`,
     'https://docs.github.com/en/copilot/reference/copilot-cli-reference', [], [],
