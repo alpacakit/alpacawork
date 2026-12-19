@@ -10,17 +10,21 @@ import { taskWriteResultSchema, type ControlTaskHeadDTO } from "@alpacawork/cont
 import { writeTask } from "@/data/task-write";
 import { markRead } from "@/state/read-store";
 
-/** The AI and General tabs show limits, Jev, typed agents and the AI stacks of one draft; config/set receives one derived agents: block. */
+/** Setup also edits the initial model orders. */
 export type ServerDraft = z.infer<typeof serverAgentDraftSchema>;
 
+export function serverConfigDraft(settings: ServerSettings) {
+  return { limits: { ...settings.limits }, agents: readServerAgents(settings.agentsText) };
+}
+
 export function serverDraft(settings: ServerSettings, previous?: ServerDraft): ServerDraft {
-  const agents = readServerAgents(settings.agentsText);
+  const { limits, agents } = serverConfigDraft(settings);
   const stacks = {
     aiStack: readStack(settings.aiStack, previous?.aiStack),
     coordinatorAiStack: readStack(settings.coordinatorAiStack, previous?.coordinatorAiStack),
   };
   const fixed = { tasks: settings.aiStack.includes('stop'), coordinator: settings.coordinatorAiStack.includes('stop') };
-  return { limits: { ...settings.limits }, /* jev: { ...settings.jev }, */ agents, fixed,
+  return { limits, agents, fixed,
     ...(agents.ok ? syncAiStacks(stacks, agents.value.agents, fixed) : stacks) };
 }
 export const configYaml = ({ limits }: Pick<ServerDraft, 'limits'>) => stringify({ limits }, { lineWidth: 0 });

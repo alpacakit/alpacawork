@@ -45,7 +45,12 @@ test('a model added in the settings is kept, offered when asking, and given to t
     await expect(toggle).not.toBeChecked();
     await toggle.click();
   }
-  for (const [kind, effort] of [['tasks', 'medium'], ['coordinator', 'low']] as const) {
+  await save(page).click();
+  await saved(page);
+  await page.getByRole('tab', { name: 'Models' }).click();
+  {
+    const kind = 'tasks', effort = 'medium';
+    await page.getByRole('heading', { name: 'Default AI', exact: true }).click();
     const stack = page.locator(`[data-ai-stack="${kind}"]`);
     await expect(stack.getByRole('listitem')).toHaveCount(2);
     await stack.getByRole('button', { name: 'Show 4 more' }).click();
@@ -54,16 +59,13 @@ test('a model added in the settings is kept, offered when asking, and given to t
     await expect(stack.locator('[data-ai-stack-row="agy"] [data-ai-stack-choice="effort"] select')).toHaveValue(effort);
     for (const name of ['grok', 'pi']) {
       await expect(stack.locator(`[data-ai-stack-row="${name}"] [data-ai-stack-choice="effort"] select`))
-        .toHaveValue(kind === 'coordinator' ? 'low' : '-');
+        .toHaveValue('-');
     }
   }
-  await save(page).click();
-  await saved(page);
   await page.reload();
   agent = await openAgent(page);
-  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(2);
   await agy().click();
-  await expect(page.locator('[data-ai-stack-row="agy"]')).toHaveCount(0);
+  await expect(agy()).not.toBeChecked();
   const models = agent.getByRole('textbox', { name: 'Available values for model' });
   await models.fill(`${await models.inputValue()}, my-model`);
   await save(page).click();
@@ -72,7 +74,13 @@ test('a model added in the settings is kept, offered when asking, and given to t
   agent = await openAgent(page);
   await expect(agent.getByRole('textbox', { name: 'Available values for model' })).toHaveValue(/, my-model$/);
   // It is offered for the input's AI, and the launch carries it.
+  await page.getByRole('tab', { name: 'Models' }).click();
+  const unchanged = page.getByRole('heading', { name: 'Default AI', exact: true });
+  const available = await unchanged.innerText();
+  await page.getByRole('heading', { name: 'Coordinator AI', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
+  await expect(unchanged).toHaveText(available, { useInnerText: true });
+  await page.getByLabel('Change reason (required)').fill('Use the new model');
   await save(page).click();
   await saved(page);
   await page.keyboard.press('Escape');
@@ -134,7 +142,8 @@ test.describe('AI stack controls on a phone', () => {
     });
     await open(page, runtime);
     await page.keyboard.press('Control+,');
-    await page.getByRole('tab', { name: 'AI', exact: true }).click();
+    await page.getByRole('tab', { name: 'Models' }).click();
+    await page.getByRole('heading', { name: 'Default AI', exact: true }).click();
 
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
     const agent = pi.getByLabel('Primary: Agent');
@@ -147,6 +156,7 @@ test.describe('AI stack controls on a phone', () => {
     expect(effortBox!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
+    await page.getByRole('heading', { name: 'Coordinator AI', exact: true }).click();
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
     const model = row.getByLabel('Primary: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');
