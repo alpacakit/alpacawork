@@ -511,7 +511,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                                   className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-1.5 text-left text-xs text-muted hover:bg-row-hover narrow:min-h-10 narrow:px-3"
                                 >
                                   <span className="flex min-w-0 items-center gap-2">
-                                    <span className="inline-flex flex-none items-center rounded-sm border border-line/80 bg-bg px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                                    <span className="inline-flex flex-none items-center rounded-sm border border-line/80 bg-bg px-1.5 py-0.5 text-xs font-medium text-muted">
                                       {t("minor.summary", { count: chunk.entries.length })}
                                     </span>
                                     <span className="min-w-0 truncate text-soft">

@@ -492,14 +492,14 @@ function RestoreItemRow({
                     <div key={`${change.label}-${index}`} data-restore-diff-row={change.label} className="space-y-1 p-2">
                       <div className="font-medium text-muted">{fieldLabel(t, change.label)}</div>
                       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1">
-                        <span className="text-[11px] font-medium text-muted">{t("restore.current")}</span>
+                        <span className="text-xs font-medium text-muted">{t("restore.current")}</span>
                         <span
                           data-restore-current
                           className="rounded-xs bg-diff-del/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
                         >
                           {formatDiffValue(change, "before", t, i18n.language)}
                         </span>
-                        <span className="text-[11px] font-medium text-muted">{t("restore.afterRestore")}</span>
+                        <span className="text-xs font-medium text-muted">{t("restore.afterRestore")}</span>
                         <span
                           data-restore-after
                           className="rounded-xs bg-diff-add/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"

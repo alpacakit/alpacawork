@@ -212,7 +212,7 @@ describe("change history grouping, folding, and pagination", () => {
 });
 
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
-  beforeAll(() => startI18n("en"));
+  beforeAll(() => startI18n());
 
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
     const t = i18n.getFixedT("en", "changes");
