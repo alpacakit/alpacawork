@@ -41,6 +41,8 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   'checklist_reviews', 'checklist_submissions',
   // Model versions are read on demand and do not project task or Run state.
   'model_rule_versions',
+  // Analysis progress is stored in a separate, rebuildable database.
+  'analysis_meta',
   // Change history pages and version details have independent, on-demand reads.
   'change_history', 'automation_state_versions', 'run_git_observations', 'change_history_search', 'change_history_search_config',
   'change_history_search_data', 'change_history_search_docsize', 'change_history_search_idx',

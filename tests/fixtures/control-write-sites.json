@@ -98,6 +98,13 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/analysis/store-db.ts",
+    "sql": "INSERT INTO analysis_meta (singleton,{{}}) VALUES (1,{{}}) ON CONFLICT(singleton) DO UPDATE SET {{}}",
+    "table": "analysis_meta",
+    "line": 68,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/automations/automation-task-records.ts",
     "sql": "UPDATE automation_operation_data SET data = json_set(data, '$.refusedByLimit', coalesce(json_extract(data, '$.refusedByLimit'), 0) + 1) WHERE operation_id = ?",
     "table": "automation_operation_data",
