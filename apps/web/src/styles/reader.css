@@ -35,11 +35,6 @@
   }
 }
 
-/* End the row on the progress bar so it shares the overview figure's right edge. */
-[data-turn-check-index] [data-turn-check-progress] {
-  order: 1;
-}
-
 /* A task timeline's day dividers (ReportFeed DayHead), a thin band across the column where a day has turned
  * (today's rows have none). Each heads its day's rows and is sticky inside them, so it stays at the top while they pass
  * under it and the next day's pushes it out. Stuck (`data-stuck`, sticky-heads.ts), it steps back to the aside grey,
