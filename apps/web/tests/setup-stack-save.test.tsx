@@ -99,7 +99,7 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
 const codexRow = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } };
 
 test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a new conversation is admitted to', async () => {
-  // The input's stack stays unsaved and runs on that agent; codex offers no low effort, so on its first values.
+  // With its own order unset, the coordinator inherits the saved default order.
   expect(await leaveSetup(await workspace(), { claude: true, codex: true }, 'codex'))
     .toEqual({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: codexRow });
   // Switching off the old first one leaves its saved choices dormant.
@@ -109,12 +109,12 @@ test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a
   expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
-test("the input's AI starts on the chosen agent's first model at low effort where it offers low, and the first message runs so", async () => {
+test("the first message inherits the saved default model and effort when the coordinator order is unset", async () => {
   const root = await workspace(null);
   const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
   expect(left.stack).toEqual(['claude']);
   expect(left.coordinator).toEqual([]);
-  expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
+  expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'high' } });
 });
 
 test('Antigravity is the third built-in candidate after Claude and Codex', () => {

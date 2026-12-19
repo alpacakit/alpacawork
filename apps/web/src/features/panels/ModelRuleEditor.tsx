@@ -6,6 +6,7 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
+import { FieldError } from '@/components/ui/field';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { AiStack } from './AiStack';
@@ -369,9 +370,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
             {t('models.fixedHint')}
           </label>
           {row.fixed && !visible.length && (
-            <div role="alert" className="text-warn">
-              {t('models.unavailable')}
-            </div>
+            <FieldError className="mt-0">{t('models.unavailable')}</FieldError>
           )}
           <Advanced row={row} context={context} />
         </>

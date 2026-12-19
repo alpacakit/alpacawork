@@ -24,6 +24,7 @@ import {
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
 import { Caret } from '@/components/ui/caret';
+import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PendingRegion } from '@/components/ui/loadable';
@@ -621,7 +622,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               }
               issues={
                 (failureMessage || (attempted && issues.length > 0)) && (
-                  <div role="alert" className="text-sm text-warn">
+                  <FieldError className="mt-0">
                     {failureMessage} {t('models.kept')}
                     {conflict && (
                       <Button
@@ -654,7 +655,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                           </Button>
                         </div>
                       ))}
-                  </div>
+                  </FieldError>
                 )
               }
             >
