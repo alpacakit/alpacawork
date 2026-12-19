@@ -104,3 +104,9 @@ BEGIN SELECT RAISE(ABORT,'change history is immutable'); END;
 --> statement-breakpoint
 CREATE TRIGGER change_history_delete BEFORE DELETE ON change_history
 BEGIN SELECT RAISE(ABORT,'change history is immutable'); END;
+--> statement-breakpoint
+-- Derived index of completed Run Git evidence file stamps; rebuildable from Run files and source_key deduplication.
+CREATE TABLE run_git_observations (
+  run_id INTEGER PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+  snapshot TEXT NOT NULL CHECK(length(snapshot) > 0)
+) STRICT;

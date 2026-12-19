@@ -15,6 +15,8 @@ import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverabl
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { runGitObservations } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
 import { recordRunGitHistory } from '@alpacawork/backend/test-dist/runs/run-git-history.js';
+import { RunGitScanner } from '@alpacawork/backend/test-dist/runs/run-git-scan.js';
+import { observedRunGit } from '@alpacawork/backend/test-dist/runs/run-step-evidence.js';
 import { startRunGitImport } from '@alpacawork/backend/test-dist/receiver/run-git-import.js';
 import { RunStore } from '@alpacawork/runs';
 import { ChangeLog, ControlStore } from '@alpacawork/db';
@@ -228,6 +230,7 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
   const at = (time: string) => `2026-12-19T${time}.000Z`;
   writeFileSync(join(root, '.alpacawork', 'analysis-tally-since'), '2099-01-01T00:00:00.000Z');
   const missed = runRow(root, task.id, at('06:04:00'));
+  const peer = runRow(root, task.id, at('06:04:30'));
   const id = runRow(root, task.id, at('06:05:00'));
   const folder = runFolder(root, id);
   mkdirSync(folder, { recursive: true });
@@ -247,10 +250,13 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     '[history ccc0000] proof\nhttps://github.com/acme/app/pull/12', at('06:05:02'));
   const readable = gitStep('readable', 2, 'git commit -m proof', '[history eee0000] proof', at('06:05:04'));
   const late = gitStep('late', 4, 'gh pr create --fill', 'https://github.com/acme/app/pull/13', at('06:05:03'));
+  const afterRestart = gitStep('after-restart', 2, 'git commit -m proof', '[history ab10000] proof', at('06:06:05'));
   const tail = late.stdout.length - 4;
   const stdout = join(folder, RUN_FILES.stdout), journal = join(folder, RUN_FILES.steps);
   const details = () => store.read(db => listGit(db, project).entries.map(entry => readChangeHistory(db, entry.seq)));
   const refs = () => details().map(detail => detail.git?.ref);
+  const hasObservation = (runId: string) =>
+    Boolean(store.read(db => db.prepare('SELECT 1 FROM run_git_observations WHERE run_id=?').get(Number(runId.slice(1)))));
   const log = new ChangeLog();
   let failures = 0;
   const stop = startRunGitImport(root, since, log, async work => {
@@ -260,19 +266,25 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
   let child: ReturnType<typeof fork> | undefined, childExit: Promise<unknown[]> | undefined;
   try {
     log.append([{ kind: 'run', id }, { kind: 'run', id: later }]);
-    await until(() => refs().includes('bbb0000'), 'the receiver should import the later Run');
+    await until(() => refs().includes('bbb0000') && hasObservation(later), 'the receiver should import the later Run');
 
     store.write(db => db.exec(`CREATE TRIGGER fail_git_save BEFORE INSERT ON change_history
       WHEN NEW.action = 'created' BEGIN SELECT RAISE(ABORT, 'synthetic Git save failure'); END`));
+    // Put a healthy Run and a failing Run in the same sweep to verify per-Run rollback isolation.
+    writeRun('06:04:30', 'fff0000', peer);
     writeFileSync(journal, first.journal);
     writeFileSync(stdout, first.stdout);
-    await until(() => failures > 0, 'the late stdout should reach the receiver without another Run change');
-    assert.deepEqual(refs(), ['bbb0000'], 'the first reference must roll back when the second insert fails');
+    await until(() => failures > 0 && refs().includes('fff0000'),
+      'the healthy sibling Run should commit while the failing Run rolls back');
+    assert.deepEqual(refs().sort(), ['bbb0000', 'fff0000'], 'the first reference must roll back when the second insert fails');
+    assert.equal(hasObservation(peer), true, 'the committed sibling Run records its observation snapshot');
+    assert.equal(hasObservation(id), false, 'a failed save must not mark the Run observed');
 
     store.write(db => db.exec('DROP TRIGGER fail_git_save'));
-    await until(() => refs().length === 3, 'the receiver should retry the failed transaction');
-    const [latest, ...initial] = details();
+    await until(() => refs().length === 4 && hasObservation(id), 'the receiver should retry the failed transaction');
+    const [latest, ...rest] = details();
     assert.equal(latest?.git?.ref, 'bbb0000');
+    const initial = rest.filter(detail => detail.git?.ref !== 'fff0000');
     assert.ok(initial.every(detail => detail.entry.at === Date.parse(at('06:05:02'))));
     assert.equal(initial.find(detail => detail.git?.type === 'commit')?.git?.branch, 'history');
 
@@ -282,7 +294,7 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     // Complete the torn stdout line before its step time becomes available.
     appendFileSync(stdout, late.stdout.slice(tail));
     await delay(250);
-    assert.equal(refs().length, 4);
+    assert.equal(refs().length, 5);
     appendFileSync(journal, late.journal);
     await until(() => refs().includes('https://github.com/acme/app/pull/13'), 'the receiver should read the late step time');
     assert.deepEqual(refs().slice(0, 3), ['bbb0000', 'eee0000', 'https://github.com/acme/app/pull/13']);
@@ -290,6 +302,9 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
 
     await stop();
     writeRun('06:04:00', 'ddd0000', missed);
+    // Append new evidence to a Run that was already marked observed before restart.
+    appendFileSync(join(runFolder(root, later), RUN_FILES.stdout), afterRestart.stdout);
+    appendFileSync(join(runFolder(root, later), RUN_FILES.steps), afterRestart.journal);
     store.close();
     store = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
     const entry = join(root, 'restart-git-import.mjs');
@@ -301,11 +316,13 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     `);
     child = fork(entry, { execArgv: [] });
     childExit = once(child, 'exit');
-    await until(() => refs().includes('ddd0000'), 'a fresh process should import a Run missed during downtime');
+    await until(() => refs().includes('ddd0000') && refs().includes('ab10000'),
+      'a fresh process should import a Run missed during downtime and new evidence on an observed Run');
     child.send('stop');
     assert.deepEqual(await childExit, [0, null]);
     assert.deepEqual(refs().sort(), [
-      'bbb0000', 'ccc0000', 'ddd0000', 'eee0000', 'https://github.com/acme/app/pull/12', 'https://github.com/acme/app/pull/13',
+      'ab10000', 'bbb0000', 'ccc0000', 'ddd0000', 'eee0000', 'fff0000',
+      'https://github.com/acme/app/pull/12', 'https://github.com/acme/app/pull/13',
     ]);
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill();
@@ -313,4 +330,113 @@ test('the receiver recovers late and partial Git evidence, failed saves and proc
     await stop();
     store.close();
   }
+});
+
+test('Run Git scanning does not re-parse unchanged evidence past 8192 Runs and rebuilds safely', t => {
+  const { root, project, task } = workspace(t);
+  const at = '2026-12-19T06:05:00.000Z';
+  const since = Date.parse('2026-12-19T06:00:00.000Z');
+  const count = 8193;
+  const totalRuns = count + 1; // The extra Run starts without stdout to verify late arrival at scale.
+  const firstRun = runRow(root, task.id, at);
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+
+  store.write(db => {
+    const template = db.prepare('SELECT record FROM runs WHERE id=?').get(Number(firstRun.slice(1)))!;
+    const base = JSON.parse(String(template.record)) as Record<string, unknown>;
+    const baseReq = db.prepare('SELECT * FROM requests WHERE id=?').get(String(base.requestId))!;
+    const insertReq = db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,wait_cycle_id,
+      head_run_id,about_run_id,mode,body,purpose,author,submitted_at,delivery_state)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    const insertRun = db.prepare(`INSERT INTO runs(id,record,prompt,result,result_state) VALUES (?,?,?,?,?)`);
+    for (let id = 2; id <= totalRuns; id++) {
+      const requestId = `req-scale-${id}`;
+      insertReq.run(requestId, baseReq.task_id, baseReq.placement_id, baseReq.placement_revision, baseReq.task_hash,
+        null, null, null, baseReq.mode, baseReq.body, baseReq.purpose, baseReq.author, baseReq.submitted_at, baseReq.delivery_state);
+      insertRun.run(id, JSON.stringify({ ...base, id: `R${id}`, requestId }), 'Synthetic run', 'done', 'present');
+    }
+    db.prepare('UPDATE run_sequence SET next_number=? WHERE singleton=1').run(totalRuns + 1);
+  });
+
+  const secret = 'TOP_SECRET_VALUE_MUST_NOT_BE_RECORDED';
+  const plainStdout = jsonl([{ type: 'item.completed', item: { type: 'agent_message', id: 'm1', text: secret } }]);
+  const gitCommit = (line: number, sha: string, time: string) =>
+    gitStep(`c-${line}`, line, 'git commit -m proof', `[main ${sha}] proof\n${secret}`, time);
+  const gitRunIds = new Set([1, 2048, 4096, 6144, count]);
+
+  mkdirSync(join(root, '.alpacawork', 'runs'), { recursive: true });
+  for (let id = 1; id <= count; id++) {
+    const dir = runFolder(root, `R${id}`);
+    mkdirSync(dir);
+    if (gitRunIds.has(id)) {
+      const step = gitCommit(0, id.toString(16).padStart(7, '0'), '2026-12-19T06:05:10.000Z');
+      writeFileSync(join(dir, RUN_FILES.stdout), step.stdout);
+      writeFileSync(join(dir, RUN_FILES.steps), step.journal);
+    } else {
+      writeFileSync(join(dir, RUN_FILES.stdout), plainStdout);
+    }
+  }
+  const lateId = totalRuns;
+  mkdirSync(runFolder(root, `R${lateId}`));
+
+  let parseCalls = 0;
+  const readEvidence: typeof observedRunGit = (folder, adapter, cwd) => {
+    parseCalls++;
+    return observedRunGit(folder, adapter, cwd);
+  };
+  const sweep = (scanner: RunGitScanner) => {
+    parseCalls = 0;
+    let batches = 0;
+    scanner.requestScan();
+    while (scanner.hasPendingWork()) {
+      const { batch, issues } = scanner.step(read => store.read(read), 1_000);
+      assert.deepEqual(issues, []);
+      if (batch.length) {
+        batches++;
+        store.write(db => recordRunGitHistory(db, batch));
+      }
+    }
+    return { parseCalls, batches };
+  };
+
+  const scanner = new RunGitScanner(root, since, { readEvidence });
+  const firstPass = sweep(scanner);
+  assert.equal(firstPass.parseCalls, count, 'first pass parses every Run that has evidence');
+  assert.equal(store.read(db => Number(db.prepare('SELECT count(*) AS n FROM run_git_observations').get()!.n)), count);
+  assert.equal(store.read(db => listGit(db, project).entries.length), gitRunIds.size);
+
+  // Neither the derived observation index nor Git history stores output bodies or secrets.
+  const snapshots = store.read(db => db.prepare('SELECT snapshot FROM run_git_observations').all().map(row => String(row.snapshot)));
+  assert.ok(snapshots.every(snap => /^\d+:\d+:\d+:\d+:\d+\/(?:\d+:\d+:\d+:\d+:\d+)?$/.test(snap)));
+  assert.equal(store.read(db => Number(db.prepare("SELECT count(*) AS n FROM change_history WHERE title LIKE ? OR git_json LIKE ?")
+    .get(`%${secret}%`, `%${secret}%`)!.n)), 0);
+
+  const secondPass = sweep(scanner);
+  assert.deepEqual(secondPass, { parseCalls: 0, batches: 0 }, 'second pass past 8192 Runs re-parses zero unchanged Runs');
+
+  const restarted = new RunGitScanner(root, since, { readEvidence });
+  assert.deepEqual(sweep(restarted), { parseCalls: 0, batches: 0 }, 'restart re-parses zero unchanged Runs');
+
+  // Mutate one already-observed Run and deliver evidence for the late Run.
+  const updatedStep = gitCommit(2, 'feed001', '2026-12-19T06:06:00.000Z');
+  appendFileSync(join(runFolder(root, 'R1'), RUN_FILES.stdout), updatedStep.stdout);
+  appendFileSync(join(runFolder(root, 'R1'), RUN_FILES.steps), updatedStep.journal);
+  const lateStep = gitCommit(0, 'feed002', '2026-12-19T06:06:10.000Z');
+  writeFileSync(join(runFolder(root, `R${lateId}`), RUN_FILES.stdout), lateStep.stdout);
+  writeFileSync(join(runFolder(root, `R${lateId}`), RUN_FILES.steps), lateStep.journal);
+
+  const deltaPass = sweep(restarted);
+  assert.equal(deltaPass.parseCalls, 2, 'only the changed Run and late Run are parsed');
+  assert.equal(store.read(db => Number(db.prepare('SELECT count(*) AS n FROM run_git_observations').get()!.n)), totalRuns);
+  assert.equal(store.read(db => listGit(db, project).entries.length), gitRunIds.size + 2);
+  assert.deepEqual(sweep(restarted), { parseCalls: 0, batches: 0 });
+
+  // Dropping the derived observation table rebuilds cleanly without duplicating Git history entries.
+  store.write(db => db.exec('DELETE FROM run_git_observations'));
+  const rebuildPass = sweep(restarted);
+  assert.equal(rebuildPass.parseCalls, totalRuns);
+  assert.equal(store.read(db => Number(db.prepare('SELECT count(*) AS n FROM run_git_observations').get()!.n)), totalRuns);
+  assert.equal(store.read(db => listGit(db, project).entries.length), gitRunIds.size + 2, 'rebuild produces zero duplicates');
+  assert.deepEqual(sweep(restarted), { parseCalls: 0, batches: 0 });
 });

@@ -1393,6 +1393,13 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/runs/run-git-history.ts",
+    "sql": "INSERT INTO run_git_observations(run_id,snapshot) SELECT id,? FROM runs WHERE id=? ON CONFLICT(run_id) DO UPDATE SET snapshot=excluded.snapshot WHERE run_git_observations.snapshot IS NOT excluded.snapshot",
+    "table": "run_git_observations",
+    "line": 51,
+    "status": "unobserved"
+  },
+  {
     "file": "apps/backend/src/runs/scheduler.ts",
     "sql": "UPDATE run_attempts SET diagnostic=? WHERE attempt_id=?",
     "table": "run_attempts",

@@ -36,7 +36,7 @@ import {
 import { loadV020BaselineSchema, recordV020MigrationHistory } from './v020-schema.js';
 
 const REMOVED_LEGACY_FIELDS = new Set(['artifact', 'pr']);
-const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills']);
+const SKIPPED_DERIVED_TABLES = new Set(['__drizzle_migrations', 'analysis_run_skills', 'run_git_observations']);
 /** Legacy 0.1.x-only migration evidence tables retired in v0.2.0 (progress lives in the tool's own journal). */
 const SKIPPED_RETIRED_TABLES = new Set(['control_migration_sources', 'control_migration_evidence']);
 

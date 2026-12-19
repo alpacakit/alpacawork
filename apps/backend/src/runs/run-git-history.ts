@@ -5,7 +5,11 @@ import { recordGitHistory } from '../control/change-history.js';
 import { commitTitle, pullRequestReference } from '../git-references.js';
 import type { RunGitObservation } from './git-evidence.js';
 
-export type RunGitHistoryBatchItem = { runId: string; observations: RunGitObservation[] };
+export type RunGitHistoryBatchItem = {
+  runId: string;
+  observations: RunGitObservation[];
+  snapshot?: string | null;
+};
 export type RunGitHistoryBatch = RunGitHistoryBatchItem[];
 
 export type RunGitAction = Extract<HistoryEntry['action'], 'committed' | 'created' | 'merged'>;
@@ -39,16 +43,27 @@ function titleOf(observation: RunGitObservation): string {
  */
 export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHistoryBatchItem[]): void {
   if (!db.isTransaction) throw new Error('Recording Run Git references requires a write transaction');
+  const readRun = db.prepare(`SELECT task_id, json_extract(record,'$.role') AS role,
+    json_extract(record,'$.ended_at') AS ended_at, json_extract(record,'$.started_at') AS started_at
+    FROM runs WHERE id=?`);
+  const readScope = db.prepare(`SELECT t.external_id AS task, p.external_id AS project
+    FROM tasks t JOIN tasks p ON p.id=coalesce(t.project_task_id,t.id) WHERE t.external_id=?`);
+  const saveObservation = db.prepare(`INSERT INTO run_git_observations(run_id,snapshot)
+    SELECT id,? FROM runs WHERE id=?
+    ON CONFLICT(run_id) DO UPDATE SET snapshot=excluded.snapshot
+    WHERE run_git_observations.snapshot IS NOT excluded.snapshot`);
   for (const item of batch) {
-    if (!item.observations.length) continue;
-    const run = db.prepare(`SELECT task_id, json_extract(record,'$.role') AS role,
-      json_extract(record,'$.ended_at') AS ended_at, json_extract(record,'$.started_at') AS started_at
-      FROM runs WHERE id=?`).get(runNumber(item.runId));
+    const id = runNumber(item.runId);
+    const snapshot = item.snapshot ?? null;
+    if (!item.observations.length) {
+      if (snapshot !== null) saveObservation.run(snapshot, id);
+      continue;
+    }
+    const run = readRun.get(id);
     if (!run) continue;
     let task: string | null = null, project: string | null = null;
     if (typeof run.task_id === 'string') {
-      const scope = db.prepare(`SELECT t.external_id AS task, p.external_id AS project
-        FROM tasks t JOIN tasks p ON p.id=coalesce(t.project_task_id,t.id) WHERE t.external_id=?`).get(run.task_id);
+      const scope = readScope.get(run.task_id);
       if (scope) {
         task = String(scope.task);
         project = String(scope.project);
@@ -70,5 +85,6 @@ export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHist
         action: runGitAction(observation),
       });
     }
+    if (snapshot !== null) saveObservation.run(snapshot, id);
   }
 }

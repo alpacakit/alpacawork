@@ -2,10 +2,10 @@ import { Worker } from 'node:worker_threads';
 import { faultReason } from '@alpacawork/core';
 import type { ChangeLog } from '@alpacawork/db';
 import { backendEntry } from '../app-paths.js';
-import type { RunGitHistoryBatchItem } from './run-git-history.js';
+import type { RunGitHistoryBatch } from './run-git-history.js';
 
 export function startRunGitHistoryJob(root: string, since: number, changes: ChangeLog,
-  save: (item: RunGitHistoryBatchItem) => Promise<void>, reconcileMs = 30_000) {
+  save: (batch: RunGitHistoryBatch) => Promise<void>, reconcileMs = 30_000) {
   const worker = new Worker(backendEntry('runs/run-git-worker'), { workerData: { root, since } });
   // Run changes are hints. A bounded sweep also finds files that arrive without a database write.
   const scan = () => worker.postMessage({ scan: true });
@@ -26,14 +26,15 @@ export function startRunGitHistoryJob(root: string, since: number, changes: Chan
     exited = true; clearInterval(reconcile); unsubscribe(); release(); resolve();
   }));
   worker.on('error', error => console.error('Run Git history worker failed', error));
-  worker.on('message', ({ item, issue }: { item?: RunGitHistoryBatchItem; issue?: string }) => {
+  worker.on('message', ({ batch, issue }: { batch?: RunGitHistoryBatch; issue?: string }) => {
     if (issue) console.error('Run Git history could not read Run', issue);
-    if (!item || stopping) return;
+    if (!batch?.length || stopping) return;
     saving = (async () => {
-      let saved = false;
-      try { await save(item); saved = true; }
-      catch (error) { if (!stopping) console.error('Run Git history could not be saved', item.runId, faultReason(error)); }
-      if (!stopping && !exited) worker.postMessage({ saved });
+      try { await save(batch); }
+      catch (error) {
+        if (!stopping) console.error('Run Git history could not be saved', batch.map(item => item.runId).join(','), faultReason(error));
+      }
+      if (!stopping && !exited) worker.postMessage({ settled: true });
     })();
   });
   scan();
