@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
-import type { TaskChecklistView } from "@alpacawork/contract";
-import type { TaskHistoryDTO } from "@alpacawork/contract/control";
+import type { TaskChecklistView, TurnHead } from "@alpacawork/contract";
 import { buildTurnCheckIndex, resultRuns, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
-import { historyFixture } from "./fixtures";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -128,76 +126,24 @@ test("initial entries fit when they can, and otherwise balance both origins with
 const head = (number: number, fromAt: string, toAt: string | null, live = false) => ({
   number, from: fromAt, to: toAt, seats: 0, tokens: null, version: "1", live, reasons: [],
 });
-const historyPage = (turns: Record<string, ReturnType<typeof head>>, live: unknown = null) => ({
-  events: [], nextBefore: null, turns, live,
-} as unknown as TaskHistoryDTO);
+const historyPage = (turns: Record<string, TurnHead>) => ({ turns });
 const instant = (minute: number) => new Date(Date.parse("2026-12-04T10:00:00Z") + minute * 60_000).toISOString();
 
-test("turn boundaries come from loaded History newest first, keeping canonical server turn numbers", () => {
+test("turn boundaries use server numbers and headings without the corresponding History rows", () => {
+  const result = (key: string, text: string) => ({ key, cursor: key, heading: { text } });
   const pages = [historyPage({
-    T1: head(1, instant(0), instant(60)),
-    T2: head(2, instant(60), instant(120)),
-    T3: head(3, instant(120), null),
+    working: { ...head(4, instant(180), null, true), ask: { text: "Verify the receipt" } },
+    pending: { ...head(3, instant(120), instant(180)), result: result("reported", "A result already exists"),
+      waiting: result("question", "Which receipt should we use?") },
+    reported: { ...head(2, instant(60), instant(120)), result: result("done", "The receipt is ready") },
+  }), historyPage({
+    answered: { ...head(1, instant(0), instant(60)), ask: { text: "Answer", answer: "1-Use the original receipt\nKeep the existing date." } },
   })];
-  expect(turnBoundaries(pages)).toEqual([
-    { key: "T3", from: instant(120), to: null, live: false, number: 3, title: "" },
-    { key: "T2", from: instant(60), to: instant(120), live: false, number: 2, title: "" },
-    { key: "T1", from: instant(0), to: instant(60), live: false, number: 1, title: "" },
-  ]);
-  const live = historyPage({ T3: head(3, instant(120), null, true) }, { key: "T3", head: head(3, instant(120), null, true), work: {} });
-  expect(turnBoundaries([live])[0]).toMatchObject({ key: "T3", live: true, to: null, number: 3 });
-  expect(turnBoundaries(undefined)).toEqual([]);
-});
-
-test("a turn uses its pending question or review, closing result, or first request across loaded pages", () => {
-  const turn = (key: string, part: NonNullable<TaskHistoryDTO["events"][number]["turn"]>["part"]) => ({ key, part });
-  const recent = historyPage({
-    unreported: head(5, instant(240), null),
-    working: head(4, instant(180), instant(240), true),
-    pending: head(3, instant(120), instant(180)),
-    review: head(2, instant(60), instant(120)),
-  });
-  recent.events = historyFixture([
-    { id: "ungiven", kind: "dialogue", at: instant(245), title: "Unrelated conversation", turn: turn("unreported", "after") },
-    { id: "pending-child", kind: "question", fromChild: true, askedTo: "user", at: instant(152), title: "A child's question", turn: turn("pending", "notice") },
-    { id: "pending-result", kind: "report", at: instant(150), title: "A result already exists", turn: turn("pending", "result") },
-    { id: "pending-question", kind: "question", askedTo: "user", at: instant(140), title: "Which receipt should we use?", turn: turn("pending", "notice") },
-    { id: "review-result", kind: "report", at: instant(90), title: "Added the receipt preview", turn: turn("review", "result") },
-    { id: "pending-review", kind: "review", at: instant(85), title: "Confirm the receipt preview", turn: turn("review", "notice") },
-    { id: "review-ask", kind: "request", at: instant(65), title: "Add a receipt preview", turn: turn("review", "ask") },
-    { id: "result", kind: "report", at: instant(30), title: "The receipt is ready", turn: turn("reported", "result") },
-    { id: "second-ask", kind: "request", at: instant(20), title: "Include the date", turn: turn("reported", "ask") },
-  ]);
-  const older = historyPage({ reported: head(1, instant(0), instant(60)) });
-  older.events = historyFixture([
-    { id: "first-ask", kind: "dialogue", at: instant(0), title: "Add a receipt", turn: turn("reported", "ask") },
-  ]);
-  expect(turnBoundaries([recent, older]).map(({ key, title, live }) => ({ key, title, live }))).toEqual([
-    { key: "unreported", title: "", live: false },
-    { key: "working", title: "", live: true },
-    { key: "pending", title: "Which receipt should we use?", live: false },
-    { key: "review", title: "Confirm the receipt preview", live: false },
-    { key: "reported", title: "The receipt is ready", live: false },
-  ]);
-  const withoutResult = { ...recent, events: recent.events.filter(event => event.id !== "result") };
-  expect(turnBoundaries([withoutResult, older]).at(-1)?.title).toBe("Add a receipt");
-});
-
-test("a turn opened by an answer uses the answer's heading", () => {
-  const page = historyPage({ answered: head(1, from, null) });
-  page.events = historyFixture([
-    { id: "answer", kind: "answer", at: from, answerText: "1-Use the original receipt\nKeep the existing date.", turn: { key: "answered", part: "ask" } },
-  ]);
-  expect(turnBoundaries([page])[0]).toMatchObject({ key: "answered", title: "Use the original receipt" });
-});
-
-test("the live History entry marks its turn as working even when its head is not live", () => {
-  const activeHead = head(1, from, to);
-  const page = historyPage({ active: activeHead, unreported: head(2, to, null) },
-    { key: "active", head: activeHead, work: {} });
-  expect(turnBoundaries([page]).map(({ key, live }) => ({ key, live }))).toEqual([
-    { key: "unreported", live: false },
-    { key: "active", live: true },
+  expect(turnBoundaries("T1", pages).map(({ number, title, live }) => ({ number, title, live }))).toEqual([
+    { number: 4, title: "Verify the receipt", live: true },
+    { number: 3, title: "Which receipt should we use?", live: false },
+    { number: 2, title: "The receipt is ready", live: false },
+    { number: 1, title: "Use the original receipt", live: false },
   ]);
 });
 
@@ -207,7 +153,7 @@ test("server TurnHead.to and TurnHead.number stay canonical even with unloaded g
     T1: head(1, instant(0), instant(60)),
     T3: head(3, instant(120), null),
   })];
-  const turns = turnBoundaries(pages);
+  const turns = turnBoundaries("T1", pages);
   expect(turns).toEqual([
     { key: "T3", from: instant(120), to: null, live: false, number: 3, title: "" },
     { key: "T1", from: instant(0), to: instant(60), live: false, number: 1, title: "" },
@@ -226,8 +172,8 @@ test("an earlier turn that is still live keeps its server TurnHead.to so a newer
   const pages = [historyPage({
     T1: head(1, instant(0), instant(60), true),
     T2: head(2, instant(60), null, true),
-  }, { key: "T2", head: head(2, instant(60), null, true), work: {} })];
-  const turns = turnBoundaries(pages);
+  })];
+  const turns = turnBoundaries("T1", pages);
   expect(turns).toEqual([
     { key: "T2", from: instant(60), to: null, live: true, number: 2, title: "" },
     { key: "T1", from: instant(0), to: instant(60), live: true, number: 1, title: "" },
@@ -248,7 +194,7 @@ test("the turn index pairs each boundary with its checks and collects items no l
     T1: head(1, instant(0), instant(60)),
     T2: head(2, instant(60), null),
   })];
-  const turns = turnBoundaries(pages);
+  const turns = turnBoundaries("T1", pages);
   const items = [
     item("t1Added", [added(instant(10)), sent("ok", instant(20))]),
     item("t2Added", [added(instant(70)), sent("ok", instant(80))]),

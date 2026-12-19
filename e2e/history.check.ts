@@ -1,5 +1,8 @@
 import { projectRows } from './fixture/list-rows.ts';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, taskHash } from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
+import { runRecordSchema } from '@alpacawork/contract/run';
+import { record } from '../tests/runs-fixtures.ts';
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
@@ -481,7 +484,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
     await expect(narrowRows).toHaveCount(1);
     await expect(narrowOlder).toBeVisible();
     await expect(narrowOlder).toHaveAttribute('aria-expanded', 'false');
-    await expect(narrowOlder).toHaveText('Turnos anteriores (1+)');
+    await expect(narrowOlder).toHaveText('Turnos anteriores (1)');
     await expectRowsToFit('folded');
     await narrowOlder.click();
     await expect(narrowOlder).toHaveAttribute('aria-expanded', 'true');
@@ -493,6 +496,131 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
     await narrowCtx.close();
   }
 });
+
+const longHistories = [
+  { task: 'T115', before: 86, between: 0, after: 0, titles: ['集計結果を確認しました'] },
+  { task: 'T118', before: 0, between: 0, after: 86, titles: ['照合結果をまとめました'] },
+  { task: 'T112', before: 0, between: 190, after: 0, titles: ['明細を整理しました', '差額を確認しました'] },
+] as const;
+const longHistoryTest = readOnlyTest(root => {
+  projectRows(root, longHistories.map(({ task }) => task));
+  const store = new ControlStore(root);
+  try {
+    store.write(db => {
+      const runs = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        runs.write(tx => {
+          for (const { task, before, between, after, titles } of longHistories) {
+            const row = db.prepare('SELECT id,revision FROM tasks WHERE external_id=?').get(task)!;
+            const id = String(row.id);
+            const placement = tx.responsiblePlacement(task)!;
+            const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry,request_id) VALUES (?,?,?,?,?)');
+            let ordinal = Number(db.prepare('SELECT COALESCE(MAX(ordinal),-1)+1 AS n FROM task_log WHERE task_id=?').get(id)!.n);
+            let minute = 0;
+            const nextTime = () => new Date(Date.UTC(2026, 9, 2, 9, minute++)).toISOString();
+            const report = (key: string, title: string, runId?: string) => {
+              insert.run(key, id, ordinal++, JSON.stringify({ id: key, kind: 'reported', at: nextTime(), title,
+                description: null, actor: runId ? { kind: 'placement', placementId: placement.id } : { kind: 'human' },
+                fromState: runId ? 'doing' : null, toState: runId ? 'done' : null, runId }), null);
+            };
+            const outside = (count: number) => {
+              for (let i = 0; i < count; i++) report(`${task}-note-${minute}`, `外部記録 ${minute + 1}`);
+            };
+            outside(before);
+            for (const [index, title] of titles.entries()) {
+              const number = index + 1;
+              const request = `${task}-ask-${number}`;
+              const submittedAt = nextTime();
+              const body = `資料を確認してください ${number}`;
+              tx.insertRequest({ id: request, taskId: task, placementId: placement.id, placementRevision: placement.revision,
+                taskHash: taskHash(id, Number(row.revision)), headRunId: null, waitCycleId: null, mode: 'new',
+                body, purpose: 'instruction', author: { kind: 'human' }, submittedAt, deliveryState: 'queued' });
+              const n = Number(db.prepare('UPDATE run_sequence SET next_number=next_number+1 RETURNING next_number-1 AS n').get()!.n);
+              const run = runRecordSchema.parse(record(`R${n}`, { task, cwd: root, agent: 'codex', placementId: placement.id,
+                requestId: request, created_at: submittedAt, started_at: submittedAt, ended_at: nextTime(), state: 'succeeded' }));
+              db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (?,?,?,?,'present')")
+                .run(n, JSON.stringify(run), body, title);
+              insert.run(request, id, ordinal++, null, request);
+              appendChecklistEvent(db, id, { kind: 'added', item: number, at: nextTime(), run: null, because: null,
+                detail: { text: `資料を確認する ${number}`, pass: '対象の資料を開ける', how: 'self', path: null, source: { kind: 'none' } } });
+              report(`${task}-result-${number}`, title, run.id);
+              if (number < titles.length) outside(between);
+            }
+            outside(after);
+          }
+        });
+      } finally { runs.close(); }
+    });
+  } finally { store.close(); }
+});
+
+for (const width of [1440, 320]) {
+  longHistoryTest(`long histories keep complete turn lists and exact report jumps at ${width}px`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/settings/get*', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (body.values) body.values.language = 'ja';
+      await route.fulfill({ response, json: body });
+    });
+    for (const { task, titles, before, between, after } of longHistories) {
+      const report = page.locator(`[data-report-key="log:${task}:${task}-result-1"]`);
+      const overview = page.locator(width === 320 ? '[data-phone-details]' : '[data-inbox-right-panel]');
+      const section = overview.locator('[data-inbox-widget="checklist"]');
+      const rows = section.locator('[data-turn-index-row]');
+      const older = section.locator('[data-turn-older-toggle]');
+      await open(page, runtime, `?task=${task}&agent=1`);
+      if (width === 320) {
+        await page.locator('[data-phone-switch]').click();
+        const head = section.locator('[data-widget-fold-head]');
+        if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+      }
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(titles.at(-1)!);
+      if (titles.length === 1) {
+        await expect(older).toHaveCount(0);
+        await expect(rows.first()).toContainText(/ターン\s*1/);
+      } else {
+        await expect(older).toHaveAttribute('aria-expanded', 'false');
+        await older.click();
+        await expect(rows).toHaveCount(2);
+        await expect(rows.last()).toContainText(titles[0]);
+      }
+      const counts = await rows.evaluateAll(entries => entries.map(row => {
+        const summary = row.querySelector('[data-turn-accordion-toggle], [data-turn-accordion-static]') ?? row;
+        return [...summary.querySelectorAll('[data-turn-check-counts] > span > span:not([aria-hidden])')]
+          .map(count => count.textContent).join(' ');
+      }));
+      expect(counts.every(Boolean)).toBe(true);
+      if (before && width === 320) {
+        await settleMotion(page, section, true);
+        await keepShot(page, 'long-history-first-turn-320');
+      }
+      if (width === 1440) {
+        if (after || between) await expect(report).toHaveCount(0);
+        await rows.last().click();
+        await atHistoryTop(report);
+        const band = report.locator('[data-turn-check-toggle]');
+        await expect(band).toHaveAttribute('aria-expanded', 'true');
+        await expect(report.locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts.at(-1)!);
+      } else {
+        await rows.last().locator('[data-turn-accordion-toggle]').click();
+        await expect(rows.last()).toContainText('資料を確認する 1');
+      }
+      await open(page, runtime, `?task=${task}&view=turns:${task}&agent=1`);
+      const listed = page.locator('[data-widget-page="turns"] [data-turn-index-row]');
+      await expect(listed).toHaveCount(titles.length);
+      for (const [offset, title] of [...titles].reverse().entries()) {
+        await expect(listed.nth(offset)).toContainText(title);
+        await expect(listed.nth(offset).locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts[offset]!);
+      }
+      if (after || between) await expect(report).toHaveCount(0);
+      await listed.last().click();
+      await atHistoryTop(report);
+      if (after || between) await keepShot(page, `long-history-jump-${task}-${width}`);
+    }
+  });
+}
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 

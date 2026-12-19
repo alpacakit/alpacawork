@@ -17,8 +17,9 @@ const historyQueryText = (request: HistoryWindowRequest) => {
   const { mode: _mode, ...fields } = request;
   return new URLSearchParams(Object.entries(fields).map(([name, value]) => [name, String(value)])).toString();
 };
-/** Windows whose reader asked to move to the latest. */
-const toLatest = new WeakSet<Query>();
+/** An explicit position replaces the next ordinary refresh of this window. */
+type Position = { kind: 'latest' } | { kind: 'through'; cursor: string };
+const positions = new WeakMap<Query, Position>();
 /** Whether a History read failed because the protected range passed HISTORY_WINDOW_MAX: the held window stays as it was. */
 export const historyWindowRefused = (error: unknown) => error instanceof ApiError && error.reason?.kind === 'history_window_too_large';
 
@@ -31,16 +32,18 @@ async function executeHistoryRead(api: ReturnType<typeof createApi>, client: Que
   const held = historyWindow(query.state.data as HistoryData | undefined);
   const older = execution.plan.kind === 'older' ? olderHistoryRequest(held) : undefined;
   if (execution.plan.kind === 'older' && !older) return query.state.data as HistoryData;
-  const latest = toLatest.has(query);
-  const request = older ?? freshHistoryRequest(held, historyProtection(query), latest);
+  const position = positions.get(query);
+  const request: HistoryWindowRequest = older ?? (position?.kind === 'through'
+    ? { mode: 'protect', since: position.cursor, protect: position.cursor }
+    : freshHistoryRequest(held, historyProtection(query), position?.kind === 'latest'));
   const read = (asked: HistoryWindowRequest) => readWithReason(() => api.request(`task/history?task=${encodeURIComponent(String(key[2]))}&mode=${asked.mode}`
     + (asked.mode === 'latest' ? '' : `&${historyQueryText(asked)}`), taskHistoryWindowSchema, signal),
     { kind: older ? 'history_past_unavailable' : 'history_revalidation_unavailable' });
   let response = await read(request);
   // Nothing is left from the held oldest event on (it and all after it are gone): the window starts again from the
   // newest events, whether older ones remain or not.
-  if (!older && request.mode !== 'latest' && response.events.length === 0) response = await read({ mode: 'latest' });
-  if (!older) toLatest.delete(query);
+  if (!older && position?.kind !== 'through' && request.mode !== 'latest' && response.events.length === 0) response = await read({ mode: 'latest' });
+  if (!older && positions.get(query) === position) positions.delete(query);
   const heldSource = held && getReadProof(query)?.sourcePv;
   const data = older && held ? widenHistory(held, response) : replaceHistory(response);
   recordHistorySource(data, { generation: response.generation,
@@ -50,9 +53,18 @@ async function executeHistoryRead(api: ReturnType<typeof createApi>, client: Que
 
 /** The reader leaves the position it protected: the window is read again as the newest events. */
 export function moveHistoryToLatest(client: QueryClient, root: string, id: string) {
+  readHistoryPosition(client, root, id, { kind: 'latest' });
+}
+
+/** Widen in one bounded read to a known record outside the displayed window. */
+export function moveHistoryThrough(client: QueryClient, root: string, id: string, cursor: string) {
+  readHistoryPosition(client, root, id, { kind: 'through', cursor });
+}
+
+function readHistoryPosition(client: QueryClient, root: string, id: string, position: Position) {
   const query = readQuery(client, ['task-history', root, id]);
   if (!query) return;
-  toLatest.add(query);
+  positions.set(query, position);
   requestRead(query);
   void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
 }
@@ -66,7 +78,7 @@ export function trimClosedHistory(query: Query) {
     if (source) recordHistorySource(trimmed, source);
     query.setState({ data: trimmed });
   }
-  toLatest.delete(query);
+  positions.delete(query);
 }
 
 export const missingHistoryRange = (key: QueryKey, error: unknown) => {

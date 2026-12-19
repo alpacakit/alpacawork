@@ -27,7 +27,7 @@ import { runStatsVersionSteps } from './history-run-stats.js';
 import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, finishRecordsAsync, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
-import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
+import { requestHeading, TURN_INDEX_PAGE_SIZE, TURNS_READ_MAX, type TaskTurnIndex, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
 import { checklistVersion } from '../control/checklist-events.js';
 
 /** Keep each head and its live executions. */
@@ -771,6 +771,16 @@ export class ProjectedHistory {
     });
     await Promise.all(answers);
     return { turns };
+  }
+
+  async turnIndex(frame: PublishedFrame, id: string, before?: number): Promise<TaskTurnIndex> {
+    if (isProject(frame, id)) return { turns: {}, nextBefore: null };
+    const order = await finishRecordsAsync(this.turnSteps(frame, id));
+    const { boundaries } = order.boundaries;
+    const end = Math.min(boundaries.length, before === undefined ? boundaries.length : before - 1);
+    const start = Math.max(0, end - TURN_INDEX_PAGE_SIZE);
+    const turns = Object.fromEntries(boundaries.slice(start, end).reverse().map(({ key }) => [key, this.turn(order, id, key)!.head]));
+    return { turns, nextBefore: start > 0 ? start + 1 : null };
   }
 
   private *windowTurns(frame: PublishedFrame, id: string, history: HistoryOrder, request: HistoryWindowRequest): RecordWork<{

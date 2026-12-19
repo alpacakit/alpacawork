@@ -1,3 +1,4 @@
+import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
 import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
@@ -483,9 +484,15 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const page: TaskHistoryDTO = {
       events: historyFixture([{ id: "report", kind: "report", title: "The notes are ready", turn: { key: "first", part: "result" } }]),
       nextBefore: null, live: null,
-      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [] } },
+      turns: { first: { number: 1, from: "2026-09-24T10:00:00Z", to: null, seats: 1, tokens: null, version: "first", live: false, reasons: [],
+        result: { key: "log:T1:report", cursor: "result", heading: { text: "The notes are ready" } } } },
     };
-    act(() => queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] }));
+    act(() => {
+      queryClient.setQueryData(resources.history(data.info.root, "T1").queryKey, { pages: [page], pageParams: [null] });
+      queryClient.setQueryData(turnResources.index(data.info.root, "T1", "a:0").queryKey, {
+        pages: [{ turns: page.turns ?? {}, of: "a:0", nextBefore: null }], pageParams: [null],
+      });
+    });
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="center.top"]')!);
     act(() => openInboxFile("T1", "notes.md"));
     act(() => moveDeskTab("T1", "file:notes.md", { column: "right", split: "bottom" }));

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, historyCursor, historyEventKey, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsInput, taskTurnsSchema, TURN_INDEX_PAGE_SIZE, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -69,6 +69,33 @@ test('History groups linked instructions, keeps actionable records in view and o
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
   assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+});
+
+test('the turn index pages by turn rather than by History records and addresses an unloaded report', async () => {
+  const id = 'T2';
+  const count = TURN_INDEX_PAGE_SIZE + 1;
+  const requests = Array.from({ length: count }, (_, i) => request(`ask-${i}`, id, 'owner', 2 * i, human, `R${i + 1}`));
+  const reports = requests.map((ask, i) => report(`result-${i}`, 2 * i + 1, ask.runId!));
+  const outside = Array.from({ length: 86 }, (_, i) => entry(`external-${i}`, 2 * count + i));
+  const task = { ...bundle(id, 'P1', [...reports, ...outside]), placements: [place(id, 'owner')], requests,
+    runs: requests.map((ask, i) => run(ask.runId!, id, 'owner', ask.id, 2 * i, 2 * i + 1)) };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const latest = history.read(point, id);
+  assert.ok(!latest.events.some(event => event.id === reports.at(-1)!.id), 'the first History page ends above the latest result');
+  const first = taskTurnIndexSchema.parse(await history.turnIndex(point, id));
+  assert.deepEqual(Object.values(first.turns).map(turn => turn.number),
+    Array.from({ length: TURN_INDEX_PAGE_SIZE }, (_, index) => count - index));
+  assert.equal(first.nextBefore, 2);
+  const older = taskTurnIndexSchema.parse(await history.turnIndex(point, id, first.nextBefore!));
+  assert.deepEqual(Object.values(older.turns).map(turn => turn.number), [1]);
+  assert.equal(older.nextBefore, null);
+  const result = first.turns[requests.at(-1)!.id]!.result!;
+  const widened = history.read(point, id, { mode: 'protect', since: result.cursor, protect: result.cursor });
+  const reached = widened.events.at(-1)!;
+  assert.equal(historyEventKey(reached), result.key);
+  assert.equal(historyCursor(reached), result.cursor);
+  assert.equal(reached.title, result.heading.text);
 });
 
 test('an answer that passes on your words stands under them, and each exchange is its own turn', () => {

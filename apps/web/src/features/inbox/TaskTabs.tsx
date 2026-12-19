@@ -337,7 +337,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
 
 function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
   const { t } = useTranslation("reader");
-  const { turns, checklist, hasOlderTurns, checksLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId);
+  const { turns, checklist, hasOlderTurns, checksLoading, turnsLoading, loadOlderTurns, loadingOlderTurns, failure, retry } = useTaskTurnChecks(taskId, focusedTurn);
   const list = useRef<HTMLDivElement>(null);
   const hasFocusedRow = !!checklist && turns.some(turn => turn.key === focusedTurn);
   useLayoutEffect(() => {
@@ -353,7 +353,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
             focusedTurn={focusedTurn} hasOlderTurns={hasOlderTurns} onLoadOlder={() => void loadOlderTurns()}
             loadingOlder={loadingOlderTurns} onJumpTurn={key => jumpFromInboxTurns(taskId, key)}
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
-        </TurnWordsScope> : checksLoading ? <RegionSkeleton shape="checklist" />
+        </TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
         {failure && <ReadFailure error={failure} retry={retry} />}
       </div>

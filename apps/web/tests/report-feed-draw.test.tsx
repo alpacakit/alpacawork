@@ -557,6 +557,9 @@ test("a turn jump that first lands on the fallback working card opens the enclos
     askedTo: "user",
     turn: { key: "turn-delayed", part: "result" },
   }]);
+  const arrivedHead = { ...head, result: {
+    key: eventKey(arrivedEvents[0]!), cursor: historyCursor(arrivedEvents[0]!), heading: { text: arrivedEvents[0]!.title },
+  } };
   let releaseOlder: ((response: Response) => void) | undefined;
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -592,8 +595,8 @@ test("a turn jump that first lands on the fallback working card opens the enclos
       sourcePv: 0,
       events: arrivedEvents,
       hasOlder: false,
-      live: liveProjection,
-      turns: { "turn-delayed": head },
+      live: { ...liveProjection, head: arrivedHead },
+      turns: { "turn-delayed": arrivedHead },
       checklist: "1:",
       oldestKey: historyCursor(arrivedEvents[0]!),
     })));

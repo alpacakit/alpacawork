@@ -1,4 +1,5 @@
 import type { EventTurn, RunId } from '@alpacawork/contract';
+import { historyCursor, historyEventKey } from '@alpacawork/contract';
 import type { TurnLink } from '@alpacawork/contract/analysis';
 import type { TurnCauses } from './history-turn-causes.js';
 import type { HistoryEvent } from './task-reads.js';
@@ -7,9 +8,11 @@ import { finishRecords } from './record-work.js';
 export type Boundary = {
   key: string;
   from: string;
+  start?: { key: string; cursor: string };
   beforeFirstAsk: boolean;
   asks: HistoryEvent[];
   result: HistoryEvent | null;
+  waiting?: HistoryEvent;
   /** Its place among the turns. */
   order: number;
 };
@@ -122,7 +125,8 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     }
   };
   const open = (event: HistoryEvent, beforeFirstAsk: boolean): Boundary => {
-    const boundary = { key: event.id, from: event.at, beforeFirstAsk, asks: [], result: null, order: boundaries.length };
+    const boundary: Boundary = { key: event.id, from: event.at, start: { key: historyEventKey(event), cursor: historyCursor(event) },
+      beforeFirstAsk, asks: [], result: null, order: boundaries.length };
     boundaries.push(boundary);
     return boundary;
   };
@@ -131,6 +135,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     const earlier = turn.result;
     if (earlier) parts.set(earlier, { key: turn.key, part: earlier.open ? 'notice' : 'work' });
     turn.result = result;
+    if (result.open && (result.kind === 'review' || result.kind === 'question' && result.askedTo === 'user')) turn.waiting = result;
   };
   /**
    * A turn lasts as long as the Task's own work for it goes on. A turn opened since (on a hold, a resume, or another
@@ -143,6 +148,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     for (const each of later) {
       turn.asks.push(...each.asks);
       if (each.result) settle(turn, each.result);
+      if (each.waiting && (!turn.waiting || Date.parse(each.waiting.at) >= Date.parse(turn.waiting.at))) turn.waiting = each.waiting;
     }
     turn.asks.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     turn.beforeFirstAsk &&= !turn.asks.length;
