@@ -5,13 +5,13 @@ import { Reader, type ReaderChrome } from "@/features/reader/Reader";
 import { useViewStore } from "@/state/view-store";
 import { Column } from "./column";
 
-export const InboxReader = memo(function InboxReader({ keepTabs = false, showUrlViewer = true, deskHistory = false, shown = true }: { keepTabs?: boolean; showUrlViewer?: boolean; deskHistory?: boolean; shown?: boolean }) {
+export const InboxReader = memo(function InboxReader({ showUrlViewer = true, deskHistory = false, shown = true }: { showUrlViewer?: boolean; deskHistory?: boolean; shown?: boolean }) {
   const { t } = useTranslation("ui");
   const open = useViewStore((state) => state.reader.open);
   const automationOpen = useViewStore((state) => state.automation !== null);
 
   const hasContent = open || automationOpen;
-  const chrome: ReaderChrome = keepTabs ? "full" : shown && (deskHistory || showUrlViewer) ? "history" : "background";
+  const chrome: ReaderChrome = shown && (deskHistory || showUrlViewer) ? "history" : "background";
 
   return (
     <Reader mode="embedded" chrome={chrome} deskHistory={deskHistory ? { showUrlViewer } : undefined}>

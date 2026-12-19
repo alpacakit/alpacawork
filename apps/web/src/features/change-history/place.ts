@@ -42,7 +42,8 @@ export function validChangeHistoryView(raw: string | null | undefined): string |
   if (!raw || raw.length > 4096) return undefined;
   const parsed = viewerTarget(raw);
   if (!parsed) return undefined;
-  return parsed.kind === "check-catalog" || parsed.kind === "deliverable" || parsed.kind === "automation"
+  const projectCatalog = parsed.kind === "check-catalog" && parsed.task.startsWith("P");
+  return projectCatalog || parsed.kind === "deliverable" || parsed.kind === "automation"
     ? raw
     : undefined;
 }

@@ -1,4 +1,4 @@
-import { closeAnalysisReaderTab } from "@/features/inbox/desk-tabs";
+import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
@@ -202,7 +202,7 @@ export const closePhonePanel = () => closeOver("panel", () => {
 
 /** The reader's ×, Esc, and every other way a person closes it (a finger sliding a phone's sheet away, a press behind it). */
 export function closeReaderStep() {
-  if (closeAnalysisReaderTab()) return;
+  if (closeFaceReaderTab()) return;
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
 }
 

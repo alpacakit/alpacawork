@@ -6,7 +6,6 @@ import {
   buildCodeDiff,
   displayGitRef,
   formatDiffValue,
-  formatGitTabTitle,
   formatLimitsValue,
   formatVersionNumber,
   restoreItemEffect,
@@ -27,7 +26,7 @@ import {
   localDayKey,
   readChangeHistory,
 } from "../src/features/change-history/place";
-import { detailTabFromView, useChangeHistoryTabs } from "../src/features/change-history/tabs";
+import { historyLinkFromView, historyLinkView } from "../src/features/change-history/tabs";
 
 function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number }): HistoryEntry {
   return {
@@ -185,29 +184,12 @@ describe("change history grouping, folding, and pagination", () => {
     expect(isRestoreConflict(new Error("generic"))).toBe(false);
   });
 
-  test("derives and manages open detail tabs", () => {
-    useChangeHistoryTabs.getState().reset();
-    expect(detailTabFromView("check-catalog:P1/K18")).toMatchObject({
-      kind: "check-catalog",
-      project: "P1",
-      viewOptions: { check: "K18" },
-    });
-    expect(detailTabFromView("deliverable:D12@3?part=patch")).toMatchObject({
-      kind: "deliverable",
-      deliverableId: "D12",
-      viewOptions: { version: 3, part: "patch" },
-    });
-    expect(detailTabFromView("automation:A7")).toMatchObject({
-      kind: "automation",
-      automationId: "A7",
-    });
-
-    useChangeHistoryTabs.getState().ensureTab("check-catalog:P1/K18", "K18");
-    useChangeHistoryTabs.getState().ensureTab("automation:A7", "Nightly");
-    expect(useChangeHistoryTabs.getState().tabs).toHaveLength(2);
-    const closed = useChangeHistoryTabs.getState().closeTab("check-catalog:P1/K18");
-    expect(closed.nextView).toBe("automation:A7");
-    expect(useChangeHistoryTabs.getState().tabs.map((tab) => tab.view)).toEqual(["automation:A7"]);
+  test("keeps revisions in the same linked tab and different deliverables in separate tabs", () => {
+    const oldVersion = historyLinkFromView("deliverable:D12@3?part=patch");
+    const newVersion = historyLinkFromView("deliverable:D12@4?part=summary");
+    expect(oldVersion?.id).toBe(newVersion?.id);
+    expect(oldVersion?.id).not.toBe(historyLinkFromView("deliverable:D13")?.id);
+    expect(newVersion && historyLinkView(newVersion)).toBe("deliverable:D12@4?part=summary");
   });
 });
 
@@ -259,18 +241,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
       ),
     ).toBe("abcdef1");
 
-    expect(
-      formatGitTabTitle(
-        { title: "https://github.com/example/demo/pull/315", target: { kind: "git", id: "PR#315" } },
-        { type: "pr", ref: "https://github.com/example/demo/pull/315", url: "https://github.com/example/demo/pull/315" },
-      ),
-    ).toBe("PR #315");
-    expect(
-      formatGitTabTitle(
-        { title: "Release checklist update", target: { kind: "git", id: "PR#315" } },
-        { type: "pr", ref: "https://github.com/example/demo/pull/315", url: "https://github.com/example/demo/pull/315" },
-      ),
-    ).toBe("PR #315 · Release checklist update");
+
   });
 
   test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {

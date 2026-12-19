@@ -22,7 +22,6 @@ import {
   formatActor,
   formatDiffValue,
   formatEntryClock,
-  formatGitTabTitle,
   formatVersionNumber,
   gitStatusLabel,
   kindLabel,
@@ -78,12 +77,11 @@ export function ChangeHistoryRowDetail({
       if (!projectForCheck) return;
       openChangeHistoryDetailTab(
         checkCatalogAddress(projectForCheck, { check: entry.target.id }),
-        `${entry.target.id} · ${entry.title}`,
       );
       return;
     }
     if (entry.target.kind === "automation") {
-      openChangeHistoryDetailTab(automationRunAddress(entry.target.id), entry.title);
+      openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
       return;
     }
     if (entry.target.kind === "project-policy") {
@@ -93,7 +91,6 @@ export function ChangeHistoryRowDetail({
     if (entry.target.kind === "git" && git?.deliverable) {
       openChangeHistoryDetailTab(
         deliverableAddress(git.deliverable, { version: git.version, part: git.part }),
-        formatGitTabTitle(entry, git),
       );
     }
   };

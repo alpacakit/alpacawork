@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ColumnEdge, type RightPlacement } from "./column-width";
 import { deskModel, useDeskPeekVisibility } from "./desk-tabs";
@@ -24,6 +24,9 @@ export function RightDock({ placement, desk, widgets, body }: {
   const { store, pin: preference } = deskModel(key);
   const request = store(state => desk ? state.peekRequest : undefined);
   const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true, preference);
+  useLayoutEffect(() => {
+    if (request && store.getState().peekRequest === request) store.setState({ peekRequest: undefined });
+  }, [request, store]);
   const { mode, pinned, peek, instant } = interaction;
   useDeskPeekVisibility(key, !!desk?.visible && peek);
   const label = t("inbox.side");

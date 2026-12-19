@@ -3,7 +3,7 @@ import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } fr
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import type { TaskChecklistView } from "@alpacawork/contract";
+import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
@@ -35,7 +35,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
-import { useCheckItemHistory } from "@/features/reader/deliverable-data";
+import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -121,12 +121,24 @@ export function useTabPresentation(
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
-    const otherTask = "owner" in shown && shown.owner !== task ? shown.owner : undefined;
+    const otherTask = "owner" in shown && shown.owner !== task && task !== "changes" ? shown.owner : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
     let mark: ReactNode | undefined;
     switch (shown.kind) {
+      case "automations":
+        name = t("inbox.view.automations");
+        icon = "reload";
+        break;
+      case "changes":
+        name = t("inbox.view.changes");
+        icon = "history";
+        break;
+      case "automation-preview":
+        name = automationNames.get(shown.id) ?? shown.id;
+        icon = "reload";
+        break;
       case "analysis":
         name = t("inbox.view.analysis");
         icon = "activity";
@@ -190,7 +202,7 @@ export function useTabPresentation(
         icon = "folder";
         break;
       case "check-catalog":
-        name = t("reader:checkCatalog.title");
+        name = task === "changes" && shown.check ? `${t("reader:checkCatalog.title")} · ${shown.check}` : t("reader:checkCatalog.title");
         icon = "settings";
         break;
       case "checklist": {
@@ -211,14 +223,19 @@ export function useTabPresentation(
 }
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
-  const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
+  const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
+  const automation = useAutomation(id).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
   const first = useCheckTabRead(check?.itemId ? "" : owner).resolved;
   const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
   const presentation = describe(ref, history.data);
-  const name = automation?.name ?? task?.title;
+  // The open body fetches the frame; the tab only follows its cached title.
+  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable"
+    ? { id: ref.deliverableId, ...(ref.version === undefined ? {} : { version: String(ref.version) }) }
+    : {}, false);
+  const name = automation?.name ?? task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
 

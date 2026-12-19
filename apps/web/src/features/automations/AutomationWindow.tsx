@@ -62,17 +62,20 @@ import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { openItemChangeHistory } from "@/features/change-history/open";
 
-export function AutomationWindow({ id, mode, inTab = false, onDeleted }: {
-  id: string; mode: ReaderMode; inTab?: boolean; onDeleted?: () => void;
+export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }: {
+  id: string; mode: ReaderMode; inTab?: boolean;
+  preview?: { pane: AutomationPane; setPane: (pane: AutomationPane) => void };
+  onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
   const storePane = useViewStore(state => state.automation?.pane ?? "about");
   const [tabPane, setTabPane] = useState<AutomationPane>("about");
-  const pane = inTab ? tabPane : storePane;
+  const pane = preview?.pane ?? (inTab ? tabPane : storePane);
   const setPane = useCallback((next: AutomationPane) => {
-    if (inTab) setTabPane(next);
+    if (preview) preview.setPane(next);
+    else if (inTab) setTabPane(next);
     else useViewStore.getState().setAutomationPane(next);
-  }, [inTab]);
+  }, [inTab, preview]);
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
   const { navigation } = useAutomationListLayout();
@@ -87,7 +90,8 @@ export function AutomationWindow({ id, mode, inTab = false, onDeleted }: {
   }, [id, pane]);
   useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
-  useLayoutEffect(() => { if (group && !inTab) revealAutomationGroup(group); }, [id, group, inTab]);
+  const browsing = !inTab || !!preview;
+  useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? keepFocusInside : undefined}
     className={inTab ? "flex min-h-0 flex-1 flex-col bg-bg text-ink" : readerBox(mode)}>
@@ -102,14 +106,14 @@ export function AutomationWindow({ id, mode, inTab = false, onDeleted }: {
               onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
           </div>
         </span>
-        {!inTab && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
+        {(!inTab || preview) && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
         </span>}
         {!inTab && <FrameButtons />}
       </div>
     </header>
     <div ref={content} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
-        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
         <SheetScrollRoom />

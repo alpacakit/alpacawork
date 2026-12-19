@@ -1,6 +1,6 @@
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
-import { analysisKinds, defaultAnalysisLayout, defaultLayout, slots, taskKinds, type DeskArrangement, type DeskLayout } from "./desk-layout";
-import type { Kind, Slot } from "./tab-kinds";
+import { analysisKinds, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, resourceDeskKinds, slots, taskKinds, type DeskArrangement, type DeskLayout } from "./desk-layout";
+import type { FaceDeskKind, Kind, Slot } from "./tab-kinds";
 
 const isSlot = (value: unknown): value is Slot => slots.some((slot) => slot === value);
 const validNumber = (value: unknown, max: number) => value === null
@@ -28,3 +28,6 @@ function storedLayout(key: `alpacawork.${string}`, available: readonly Kind[], d
 
 export const deskLayout = storedLayout("alpacawork.inbox.deskLayout", taskKinds, defaultLayout);
 export const analysisDeskLayout = storedLayout("alpacawork.analysis.deskLayout", analysisKinds, defaultAnalysisLayout);
+
+export const resourceDeskLayout = (face: Exclude<FaceDeskKind, "analysis">) =>
+  storedLayout(`alpacawork.${face}.deskLayout`, resourceDeskKinds(face), () => defaultResourceLayout(face));

@@ -1,3 +1,4 @@
+import type { OpenAutomation } from "@/features/automations/place";
 import { analysisHome, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
@@ -10,6 +11,9 @@ type TabFields = {
   history: object;
   overview: object;
   analysis: object;
+  automations: object;
+  changes: object;
+  "automation-preview": OpenAutomation;
   "analysis-check": { place: AnalysisPlace };
   "analysis-drill": { place: AnalysisPlace };
   "analysis-list": { place: AnalysisPlace };
@@ -18,7 +22,7 @@ type TabFields = {
   file: { path: string; owner?: string };
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   automation: { automationId: string; runNumber?: number; owner?: string };
-  "check-catalog": CheckCatalogView & { owner?: string };
+  "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
   stats: object;
@@ -27,17 +31,18 @@ type TabFields = {
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
-export type FixedKind = "history" | "overview" | "analysis";
+export type FaceDeskKind = "analysis" | "automations" | "changes";
+export type FixedKind = "history" | "overview" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
-export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task">;
+export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "automation-preview">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
-  !isFixedKind(ref.kind) && ref.kind !== "task" && !("place" in ref);
+  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "automation-preview" && !("place" in ref);
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 /** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
 type Target = ReturnType<typeof viewerTarget>;
 type Address = { pane: ReaderPane; view: string | null; path?: string };
-type Destination = "desk" | "phone" | "analysis";
+type Destination = "desk" | "phone" | "analysis" | "changes";
 
 interface TabKind<K extends Kind> {
   defaultHome: Slot;
@@ -58,6 +63,9 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   history: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
   overview: { ...onRight, scope: "task", fixed: true, address: historyAddress },
   analysis: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
+  automations: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
+  changes: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
+  "automation-preview": { ...onRight, scope: "item", address: historyAddress },
   "analysis-check": { ...onRight, scope: "item", address: historyAddress,
     idOf: ({ place }) => layerId("analysis-check", { ...analysisHome(place.span), check: place.check }) },
   "analysis-drill": { ...onRight, scope: "item", address: historyAddress,
@@ -97,11 +105,16 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "check-catalog": {
     ...onRight, scope: "item",
-    idOf: (tab) => tab.owner ? checkCatalogAddress(tab.owner) : "check-catalog",
+    idOf: (tab) => tab.owner
+      ? checkCatalogAddress(tab.owner, { check: tab.specificCheck ? tab.check : undefined })
+      : "check-catalog",
     fromView: (task, _, target, destination) => {
       if (target?.kind !== "check-catalog") return null;
       const { task: owner, check, path, scope } = target;
-      return { kind: "check-catalog", ...((task !== owner || destination === "analysis") && { owner }), check, path, scope };
+      return {
+        kind: "check-catalog", ...((task !== owner || destination === "analysis") && { owner }), check, path, scope,
+        ...(destination === "changes" && check && { specificCheck: true }),
+      };
     },
     address: (task, tab) => itemAddress(checkCatalogAddress(tabOwner(task, tab), tab)),
   },

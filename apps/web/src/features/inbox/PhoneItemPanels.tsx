@@ -11,8 +11,6 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
-import { updateChangeHistory } from "@/features/change-history/open";
-import { changeHistoryTabIcon, useChangeHistoryTabs } from "@/features/change-history/tabs";
 import { ItemTab, OpenTaskTabBody, PresentedItemTab, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
 import { tabAddress, type InboxTab } from "./tab-kinds";
@@ -265,23 +263,10 @@ export function ReopenPhoneTabs() {
   const task = useViewStore(storedReaderTask);
   const changes = useViewStore((state) => state.changes);
   const shown = usePhonePanel();
-  const open = usePhoneTabs(state => task ? state.tasks[task] : undefined);
-  const changeTabs = useChangeHistoryTabs((state) => state.tabs);
-  const lastChangeView = useChangeHistoryTabs((state) => state.lastActiveView);
-
-  if (!shown && task && open) {
-    return <KeptTabsButton task={task} tab={open.active} count={open.tabs.length} />;
-  }
-  if (!task && changes && !changes.view && changeTabs.length > 0) {
-    const active = changeTabs.find((tab) => tab.view === lastChangeView) ?? changeTabs[changeTabs.length - 1]!;
-    return (
-      <ReopenTabsPill
-        icon={changeHistoryTabIcon(active)}
-        name={active.title}
-        count={changeTabs.length}
-        onOpen={() => updateChangeHistory({ view: active.view })}
-      />
-    );
+  const context = task ?? (changes ? "changes" : null);
+  const open = usePhoneTabs(state => context ? state.tasks[context] : undefined);
+  if (context && open && !(task ? shown : changes?.view)) {
+    return <KeptTabsButton task={context} tab={open.active} count={open.tabs.length} />;
   }
   return null;
 }

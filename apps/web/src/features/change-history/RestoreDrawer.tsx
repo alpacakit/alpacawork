@@ -93,7 +93,7 @@ export function RestoreDrawer({
 
   const openAutomation = (entry: HistoryEntry) => {
     onClose();
-    openChangeHistoryDetailTab(automationRunAddress(entry.target.id), entry.title);
+    openChangeHistoryDetailTab(automationRunAddress(entry.target.id));
   };
 
   const toggleItem = (seq: number) => {

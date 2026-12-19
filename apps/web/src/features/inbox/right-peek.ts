@@ -149,7 +149,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true, 
     setPresentation(CLOSED);
   }, [pinned, visible, cancelHover]);
 
-  const lastRequest = useRef(request);
+  const lastRequest = useRef<object | undefined>(undefined);
   useLayoutEffect(() => {
     if (lastRequest.current !== request && request && !pinned) {
       cancelHover();

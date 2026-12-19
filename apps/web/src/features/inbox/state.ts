@@ -10,7 +10,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { ANALYSIS_DESK } from "./analysis-desk-address";
+import { faceDesk } from "./resource-desk-address";
 import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
 import { updatePhoneTab } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
@@ -92,8 +92,10 @@ function openItem(
   const { view } = address;
   const pane = paneOverride ?? address.pane;
   const maximize = !!options?.maximize && !narrow;
-  if (!narrow && useViewStore.getState().analysis) {
-    const current = useViewStore.getState();
+  const current = useViewStore.getState();
+  const face = faceOf(current);
+  if (!narrow && face !== "use") {
+    const key = faceDesk(face, null)!;
     const owner = ("owner" in tab && tab.owner) || taskId || storedReaderTask(current);
     if (!owner) return;
     navigate(() => {
@@ -102,8 +104,8 @@ function openItem(
       if (view) reader.setView(view, pane);
       else reader.setReaderPane(pane);
       const ref = tabFromView(owner, pane, view, address.path, "analysis");
-      if (ref && maximize) openDeskTab(ANALYSIS_DESK, ref, { maximize: true });
-      else if (ref) reopenDeskTab(ANALYSIS_DESK, ref.id);
+      if (ref && maximize) openDeskTab(key, ref, { maximize: true });
+      else if (ref) reopenDeskTab(key, ref.id);
     }, { bound: true });
     return;
   }
@@ -145,7 +147,7 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
   const reader = useViewStore.getState();
-  if (!isNarrow() && reader.analysis) {
+  if (!isNarrow() && faceOf(reader) !== "use") {
     const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, "analysis");
     if (tab?.kind === "file") {
       openItem(taskId, tab);
@@ -199,7 +201,7 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
   navigate(() => {
     if (!narrow) {
       const state = useViewStore.getState();
-      if (state.analysis) state.openTask(taskId, { reader: true, pane: "task", event: null });
+      if (faceOf(state) !== "use") state.openTask(taskId, { reader: true, pane: "task", event: null });
       else showDeskHistoryFrom(taskId, source);
     }
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
