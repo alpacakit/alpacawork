@@ -210,6 +210,29 @@ test('layout compensation rebases direction without revealing a hidden header', 
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
 });
 
+test('overlapping start and end rooms on a short scroller still hide on downward reading and show on upward reading', () => {
+  const layer = document.createElement('div'), area = document.createElement('div');
+  document.body.append(layer, area);
+  Object.defineProperties(area, {
+    scrollHeight: { configurable: true, value: 621 }, clientHeight: { configurable: true, value: 562 },
+  });
+  let hidden = false;
+  const tracking = watchScrollAway({
+    source: area, accepts: () => true, height: () => 57, bottomRoom: () => 24,
+    hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer,
+  });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
+  // The 59px range is covered by the 57px header room and the 24px end room, yet the end can still hide.
+  scroll(20); expect(hidden).toBe(false);
+  scroll(40); expect(hidden).toBe(true);
+  scroll(59); expect(hidden).toBe(true);
+  scroll(59); expect(hidden).toBe(true);
+  scroll(42); expect(hidden).toBe(false);
+  scroll(40); scroll(59); expect(hidden).toBe(true);
+  scroll(23); expect(hidden).toBe(false);
+});
+
 test('bottomRoom reveals hidden chrome near the end of a scroller and isProtected prevents hiding until cleared', () => {
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);

@@ -47,9 +47,14 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
   const atTop = (top: number, extent: number, height: number) => {
-    if (top <= topRoom() || extent <= height + 1) return true;
-    const end = bottomRoom?.();
-    return end !== undefined && extent - height - top <= end;
+    const room = topRoom(), end = bottomRoom?.(), max = Math.max(0, extent - height);
+    if (extent <= height + 1) return true;
+    // On a short scroller the start and end rooms overlap. Keep the end room reveal for scrollers that have a
+    // middle stretch; otherwise force-showing either edge leaves no position where reading down can hide chrome.
+    const overlap = end !== undefined && max <= room + end;
+    const start = end !== undefined && overlap ? Math.max(0, max - end) : room;
+    if (top <= start) return true;
+    return !overlap && end !== undefined && max - top <= end;
   };
   // A resize can move the baseline without a scroll event. Refresh it now, so the next real step is still counted.
   const resized = new ResizeObserver(entries => {
