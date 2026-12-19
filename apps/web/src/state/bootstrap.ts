@@ -40,9 +40,11 @@ export function openScreenLink(href: string, whole?: boolean) {
   const url = new URL(href, location.href);
   // The agent view (`?agent=1`) belongs to this visit: following an internal screen link must not begin marking news read.
   const visit = new URL(location.href);
-  const { analysis } = useViewStore.getState();
-  if (analysis && !isNarrow() && url.searchParams.has("task") && !url.searchParams.has("face")) {
-    for (const [key, value] of analysisValues(analysis)) url.searchParams.set(key, value);
+  const { analysis, automations, changes } = useViewStore.getState();
+  if (url.searchParams.has("task") && !url.searchParams.has("face")) {
+    const face = automations ? automationsValues(automations) : changes ? changeHistoryValues(changes)
+      : analysis && !isNarrow() ? analysisValues(analysis) : [];
+    for (const [key, value] of face) url.searchParams.set(key, value);
   }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
   navigate(() => showAt?.(url, whole), { write: "step" });

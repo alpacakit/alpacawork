@@ -7,16 +7,18 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
-import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { TabMarker } from "@/components/ui/tabs";
 import { Tag } from "@/components/ui/tag";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { useProjects } from "@/data/queries";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { PhoneDockedTabSheet } from "@/features/inbox/PhoneItemPanels";
-import { ItemTab, SHOWN_ITEM_TAB, useInboxTabEscape } from "@/features/inbox/TaskTabs";
+import { useOpenTaskCore } from "@/features/inbox/side-shared";
+import { PresentedItemTab, usePresentedTab, useTabPresentation } from "@/features/inbox/TaskTabs";
+import type { InboxTab } from "@/features/inbox/tab-kinds";
+import { activatePhoneTab, closePhoneTab, usePhoneTabs, usePhoneTabReading } from "@/features/inbox/phone-tabs";
+import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { ChangeHistoryDetailPane } from "./ChangeHistoryDetailPane";
@@ -33,7 +35,6 @@ import {
   type ChangeHistoryDayGroup,
 } from "./grouping";
 import {
-  closeChangeHistoryDetailTab,
   showChangeHistoryTimeline,
   updateChangeHistory,
 } from "./open";
@@ -43,11 +44,10 @@ import {
   type ChangeHistoryPlace,
 } from "./place";
 import { RestoreDrawer } from "./RestoreDrawer";
-import { changeHistoryTabIcon, useChangeHistoryTabs } from "./tabs";
+import { historyLinkFromView, historyLinkView } from "./tabs";
 
 export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   const { t, i18n } = useTranslation("changes");
-  const narrow = useNarrow();
   const projectId = useViewStore((state) => state.project);
   const projects = useProjects();
   const cachedAutomations = useCachedAutomationList().data?.automations;
@@ -55,28 +55,6 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     () => (projectId ? projects.find((project) => project.id === projectId) ?? null : null),
     [projects, projectId],
   );
-
-  // Sync URL-addressed detail view into the tab strip (supports direct links & Back/Forward).
-  const openTabs = useChangeHistoryTabs((state) => state.tabs);
-  const activeView = place.view;
-  useEffect(() => {
-    if (activeView) useChangeHistoryTabs.getState().ensureTab(activeView);
-  }, [activeView]);
-  const activeTab = useMemo(
-    () => (activeView ? openTabs.find((tab) => tab.view === activeView) ?? null : null),
-    [openTabs, activeView],
-  );
-
-  const desktopTabBarRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (narrow) return;
-    desktopTabBarRef.current
-      ?.querySelector("[data-inbox-tab][data-active]")
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [narrow, activeTab?.view, openTabs.length]);
-
-  // Escape closes an open detail tab back to the timeline on desktop; PhoneDockedTabSheet owns Escape on narrow screens.
-  useInboxTabEscape(!narrow && Boolean(activeTab), showChangeHistoryTimeline);
 
   // Search input synced with URL (`chQ`) via typing pause so server queries are debounced.
   const [searchDraft, setSearchDraft] = useState(place.q ?? "");
@@ -127,7 +105,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     return place.target;
   }, [place.target, place.kind, entries, projects, cachedAutomations]);
 
-  // Timeline UI state preserved across tab switches by `<PreservedSurface>`.
+  // The workspace keeps the timeline mounted while another tab is selected.
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [dayPages, setDayPages] = useState<Record<string, number>>({});
   const [openMinorChunks, setOpenMinorChunks] = useState<Record<string, boolean>>({});
@@ -249,41 +227,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
       aria-label={t("title")}
       className="flex min-h-0 flex-1 flex-col bg-bg text-ink"
     >
-      {/* Desktop inbox tab bar: fixed timeline tab + scrollable closable detail tabs. Phone uses PhoneDockedTabSheet below. */}
-      {!narrow && (
-        <div
-          ref={desktopTabBarRef}
-          data-inbox-tabbar
-          role="tablist"
-          aria-label={t("tabs.label")}
-          className="relative flex flex-none items-center overflow-x-auto border-b border-line [scrollbar-width:none]"
-        >
-          <TabMarker current={SHOWN_ITEM_TAB} />
-          <ItemTab
-            kind="history"
-            icon="history"
-            name={t("title")}
-            active={!activeTab}
-            desktopId="timeline"
-            onPick={showChangeHistoryTimeline}
-          />
-          {openTabs.map((tab) => (
-            <ItemTab
-              key={tab.id}
-              kind={tab.kind}
-              icon={changeHistoryTabIcon(tab)}
-              name={tab.title}
-              active={activeTab?.view === tab.view}
-              onPick={() => updateChangeHistory({ view: tab.view })}
-              onClose={() => closeChangeHistoryDetailTab(tab.view)}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* Preserved timeline surface keeps filters, expanded rows/days, page indices, and scrollTop intact */}
-      <PreservedSurface shown={narrow || !activeTab}>
-        <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
           {/* Scope & filters */}
           <div className="flex-none border-b border-rule px-5 py-3 narrow:px-3 narrow:py-2.5">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -687,34 +631,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
             )}
           </div>
         </div>
-      </PreservedSurface>
-
-      {/* Active detail tab surface: inline tab body on desktop, shared bottom docked sheet + tab rail on phone */}
-      {!narrow && activeTab && <ChangeHistoryDetailPane tab={activeTab} />}
-      {narrow && (
-        <PhoneDockedTabSheet
-          tabs={openTabs}
-          activeTab={activeTab}
-          tabListLabel={t("tabs.label")}
-          renderTitle={(titleId, tab) => <h2 id={titleId} title={tab.title}>{tab.title}</h2>}
-          onDismiss={showChangeHistoryTimeline}
-          onSelect={(tab) => updateChangeHistory({ view: tab.view })}
-          onClose={(tab) => closeChangeHistoryDetailTab(tab.view)}
-          renderTab={(tab, { active, tabProps, onPick, onClose }) => (
-            <ItemTab
-              key={tab.id}
-              kind={tab.kind}
-              icon={changeHistoryTabIcon(tab)}
-              name={tab.title}
-              active={active}
-              tabProps={tabProps}
-              onPick={onPick}
-              onClose={onClose}
-            />
-          )}
-          renderBody={(tab) => <ChangeHistoryDetailPane tab={tab} />}
-        />
-      )}
+      <ChangeHistoryPhoneTabs view={place.view} />
 
       {/* Restore range confirmation drawer */}
       <RestoreDrawer
@@ -786,4 +703,48 @@ function TimelineRow({
       )}
     </div>
   );
+}
+
+
+function ChangeHistoryPhoneTabs({ view }: { view?: string }) {
+  const narrow = useNarrow();
+  return narrow ? <PhoneHistorySheet view={view} /> : null;
+}
+
+function PhoneHistorySheet({ view }: { view?: string }) {
+  const { t } = useTranslation("changes");
+  const kept = usePhoneTabs(state => state.tasks.changes);
+  const active = useMemo(() => historyLinkFromView(view), [view]);
+  useEffect(() => {
+    if (active) usePhoneTabs.getState().show("changes", active);
+  }, [active]);
+  const { deliverables, deliverableEntities } = useOpenTaskCore();
+  const describe = useTabPresentation("changes", undefined, deliverables, deliverableEntities);
+  const reading = usePhoneTabReading("changes", active?.id);
+  return <PhoneDockedTabSheet
+    tabs={kept?.tabs ?? (active ? [active] : [])}
+    activeTab={active}
+    tabListLabel={t("tabs.label")}
+    dismissLabel={t("tabs.backToTimeline")}
+    renderTitle={(id, tab) => <HistoryTitle id={id} tab={tab} describe={describe} />}
+    onDismiss={showChangeHistoryTimeline}
+    onSelect={tab => activatePhoneTab("changes", tab.id)}
+    onClose={tab => closePhoneTab("changes", tab.id)}
+    renderTab={(tab, { active, tabProps, onPick, onClose }) => <PresentedItemTab
+      key={tab.id} refOfTab={tab} describe={describe}
+      active={active} tabProps={tabProps} onPick={onPick} onClose={onClose} />}
+    renderBody={tab => {
+      const link = historyLinkFromView(historyLinkView(tab));
+      return link && <ViewerReadingScope value={reading}>
+        <ChangeHistoryDetailPane tab={link} inPanel onClose={() => closePhoneTab("changes", tab.id)} />
+      </ViewerReadingScope>;
+    }}
+  />;
+}
+
+function HistoryTitle({ id, tab, describe }: {
+  id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>;
+}) {
+  const { name } = usePresentedTab(tab, describe);
+  return <h2 id={id} title={name}>{name}</h2>;
 }

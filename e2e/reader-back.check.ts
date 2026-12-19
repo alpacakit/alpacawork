@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { commandPost } from "./command-post.ts";
 import { questionRow } from "./fixture/list-rows.ts";
 import { expect, open, test } from "./fixtures.ts";
@@ -187,5 +187,92 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
         await expect.poll(() => screen(page)).toEqual(previous);
       }
     }
+  });
+});
+
+test.describe("automation and change history tabs", () => {
+  test.use({ viewport: { width: 1440, height: 680 }, reducedMotion: "reduce" });
+
+  test("reuse the automation preview and keep linked changes beside the timeline", async ({ page, runtime }) => {
+    const origin = runtime.origin;
+    const create = async (name: string) => {
+      const result = await commandPost(page.request, origin + "/api/commands/automation/new", {
+        data: { under: "P1", name, files: [{ path: "main.ts", source: `
+          import type { Config, RunHandler } from 'alpacawork';
+          export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 1 } } satisfies Config;
+          /** Summarize the weekly work. */
+          export const run: RunHandler<typeof config> = async () => ({ summary: 'Synthetic result' });
+        ` }] },
+      });
+      expect(result.ok(), await result.text()).toBe(true);
+      return (await result.json()).automation as { id: string; hash: string };
+    };
+    const morning = await create("Morning review");
+    const evening = await create("Evening review");
+    const renamed = await commandPost(page.request, origin + "/api/commands/automation/rename", {
+      data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary" },
+    });
+    expect(renamed.ok(), await renamed.text()).toBe(true);
+    await Promise.all(Array.from({ length: 7 }, (_, index) => create(`Scheduled rule ${index + 1}`)));
+
+    const scrollList = async (list: Locator) => {
+      await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
+      await list.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    };
+
+    await page.goto(origin + "/?agent=1&face=automations");
+    const row = (id: string) => page.locator(`[data-automation-open="${id}"]`);
+    const preview = page.locator('[data-desk-tab="automation-preview"]');
+    const automationList = page.locator("[data-automations][data-list-scroll]");
+    await expect(automationList.locator("[data-automation-open]")).toHaveCount(9);
+    await scrollList(automationList);
+    await row(morning.id).click();
+    await expect(preview).toContainText("Morning review");
+    await row(evening.id).click();
+    await expect(preview).toContainText("Evening summary");
+    await expect(preview).toHaveCount(1);
+
+    await page.locator('[data-face="changes"]:visible').click();
+    const timeline = page.locator("[data-change-timeline-scroll]");
+    const search = page.locator("[data-change-search]");
+    await search.fill("Scheduled rule");
+    const newest = timeline.getByRole("button", { name: /Scheduled rule.*Created/ }).first();
+    await expect(newest).toBeVisible();
+    if (await newest.getAttribute("aria-expanded") !== "true") await newest.click();
+    await scrollList(timeline);
+    await search.fill("review");
+    const openChange = async (title: string) => {
+      const entry = timeline.locator('[data-change-kind="automation"]')
+        .filter({ has: page.getByRole("button", { name: new RegExp(title) }) }).first();
+      const toggle = entry.locator("[data-change-row-toggle]");
+      if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+      await entry.locator("[data-change-open-target]").click();
+    };
+    await openChange("Morning review");
+    await expect(page.locator(`[data-desk-tab="automation:${morning.id}"]`)).toBeVisible();
+    await openChange("Evening");
+    const eveningTab = page.locator(`[data-desk-tab="automation:${evening.id}"]`);
+    await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    await page.goBack();
+    await expect(page.locator(`[data-desk-tab="automation:${morning.id}"] [role="tab"]`)).toHaveAttribute("aria-selected", "true");
+    await page.goForward();
+    await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    await expect(search).toHaveValue("review");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    const sheet = page.locator("[data-viewer-dock-sheet][data-open]");
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(search).toHaveValue("review");
+    await page.locator("[data-phone-tabs-reopen]").click();
+    await expect(sheet.getByRole("tab")).toContainText("Evening summary");
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
+    await openChange("Morning review");
+    await expect(sheet.getByRole("tab")).toHaveCount(2);
+    await sheet.getByRole("tab", { name: "Evening summary" }).click();
+    await expect(sheet.getByRole("tab", { name: "Evening summary" })).toHaveAttribute("aria-selected", "true");
   });
 });

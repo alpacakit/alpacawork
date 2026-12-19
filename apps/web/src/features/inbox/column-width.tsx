@@ -1,8 +1,8 @@
 import { memo, useMemo, useRef, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ResizeEdge } from "@/components/ui/resize-edge";
-import { canFitDock, fitReaderWidth, READER_MIN_WIDTH, readerWidth } from "@/state/screen-settings";
-import { contentWidth, useWidthBucket } from "@/lib/element-width";
+import { canFitDock } from "@/state/screen-settings";
+import { useWidthBucket } from "@/lib/element-width";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { pixels } from "./preferences";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
@@ -42,16 +42,11 @@ function keep(value: typeof WIDTH[Column], width: number | null) {
   else value.set(width);
 }
 
-/** Whether a stage is wide enough to dock a side column or split window (crosses MIN_DOCK_VIEWPORT_WIDTH only). */
-export function useStageCanDock(ref: RefObject<HTMLElement | null>, present = true): boolean {
-  return useWidthBucket(ref, canFitDock, { active: present });
-}
-
 export type RightPlacement = "pinned" | "strip" | "compact";
 
 /** Grid and panel share one placement. Narrowing the window leaves the saved pin and widths alone. */
 export function useColumnWidths(main: RefObject<HTMLElement | null>, includeCenter: boolean, includeRight: boolean, desk: string | null = null) {
-  const canDock = useStageCanDock(main);
+  const canDock = useWidthBucket(main, canFitDock);
   const pinned = useDeviceValue(deskModel(desk).pin);
   const left = useDeviceValue(WIDTH.left);
   const right = useDeviceValue(widthFor("right", desk));
@@ -129,50 +124,3 @@ export const ColumnEdge = memo(function ColumnEdge({ column, desk = null }: { co
     />
   );
 });
-
-/** Resize the window within the space left by the face. */
-export function FaceWindowEdge() {
-  const { t } = useTranslation("reader");
-  const start = useRef(0);
-  const roomRef = useRef(0);
-  const heldRef = useRef<{ stage: HTMLElement | null; edge: HTMLElement } | null>(null);
-  const drawn = (edge: HTMLElement) => Math.round(columnOf(edge)?.getBoundingClientRect().width ?? 0);
-  const stageOf = (edge: HTMLElement) => edge.closest<HTMLElement>("[data-inbox-face-stage]");
-  return (
-    <ResizeEdge
-      data-inbox-col-edge="right"
-      data-face-window-edge=""
-      label={t("reader.resize")}
-      onHold={(held, edge) => {
-        if (held && edge) {
-          start.current = drawn(edge);
-          const stage = stageOf(edge);
-          roomRef.current = stage ? contentWidth(stage) : 0;
-          heldRef.current = { stage, edge };
-          return;
-        }
-        const active = heldRef.current;
-        heldRef.current = null;
-        if (!active?.edge.isConnected) return;
-        const width = drawn(active.edge);
-        if (width !== start.current && width >= READER_MIN_WIDTH) {
-          readerWidth.set(width);
-        } else if (active.stage) {
-          const kept = readerWidth.get();
-          if (kept === null) active.stage.style.removeProperty("--face-window-w");
-          else active.stage.style.setProperty("--face-window-w", `${kept}px`);
-        }
-      }}
-      onPointer={(distance, edge) => {
-        stageOf(edge)?.style.setProperty("--face-window-w", `${fitReaderWidth(start.current - distance, roomRef.current)}px`);
-      }}
-      onStep={(step, edge) => {
-        const stage = stageOf(edge);
-        const from = drawn(edge);
-        const next = fitReaderWidth(from - step * 24, stage ? contentWidth(stage) : 0);
-        if (next !== from) readerWidth.set(next);
-      }}
-      onReset={() => readerWidth.remove()}
-    />
-  );
-}

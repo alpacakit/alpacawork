@@ -9,7 +9,8 @@ import { formatClock } from "../src/domain/time";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
-import { useChangeHistoryTabs } from "../src/features/change-history/tabs";
+import { deskModel } from "../src/features/inbox/desk-tabs";
+import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -25,7 +26,10 @@ beforeEach(() => {
   history.replaceState(null, "", "/?face=changes");
   useViewStore.setState({ ...useViewStore.getInitialState(), changes: {} });
   useDialogStore.setState({ dialog: null });
-  useChangeHistoryTabs.getState().reset();
+  const desk = deskModel("changes");
+  desk.store.setState(desk.store.getInitialState(), true);
+  desk.preferences.remove();
+  usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
 });
 
 afterEach(() => {
@@ -179,8 +183,6 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
-    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
-    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
     expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
 
@@ -261,8 +263,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
-    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
-    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
+    expect(document.querySelector('[data-desk-tab="changes"] [role="tab"]')).toBeTruthy();
     expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
 
@@ -276,28 +277,16 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector('[data-change-open-target="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
 
-    // Timeline stays mounted behind PreservedSurface with its search draft intact.
+    // The workspace keeps the timeline mounted when a linked tab opens.
     expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
 
-    // Pressing Escape closes the active detail tab view back to the timeline while keeping it in the tab bar.
+    // The detail is one of the workspace tabs and closes with the workspace's Escape behavior.
+    const detailTab = '[data-desk-slot] [data-inbox-tab="check-catalog"] [role="tab"]';
+    expect(document.querySelector(detailTab)?.getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeNull());
+    await waitFor(() => expect(document.querySelector(detailTab)).toBeNull());
     expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
     expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
-
-    // Re-activating the kept tab shows it again; clicking the timeline tab returns to timeline.
-    const checkTabBtn = document.querySelector<HTMLButtonElement>('[data-inbox-tab="check-catalog"] [role="tab"]')!;
-    fireEvent.click(checkTabBtn);
-    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
-
-    const timelineTab = document.querySelector<HTMLButtonElement>('[data-desk-tab="timeline"] [role="tab"]')!;
-    fireEvent.click(timelineTab);
-    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeNull());
-
-    // Closing the detail tab removes it from the tab bar cleanly.
-    const closeBtn = document.querySelector<HTMLButtonElement>('[data-inbox-tab="check-catalog"] [data-inbox-tab-close]')!;
-    fireEvent.click(closeBtn);
-    expect(document.querySelector('[data-inbox-tab="check-catalog"]')).toBeNull();
   });
 
   test("restore drawer renders typed statuses, excludes Git from count, handles conflict re-plan, and applies restore", async () => {
@@ -367,8 +356,6 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
 
-    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
-    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
     expect(document.querySelector("[data-change-scope]")).toBeTruthy();
     expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
     fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
@@ -644,7 +631,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           url: "https://github.com/alpacakit/alpacawork/pull/315",
           status: "unknown",
           deliverable: "D42",
-          version: 2,
+          version: 1,
           part: "diff",
           branch: "feature/change-history",
         },
@@ -678,6 +665,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           });
         }
         if (url.includes("deliverable/get")) {
+          const number = Number(new URL(url, location.href).searchParams.get("version") ?? 2);
           return jsonResponse({
             deliverable: {
               id: "D42",
@@ -687,16 +675,20 @@ describe("ChangeHistoryFace screen behavior", () => {
             },
             latest: 2,
             version: {
-              number: 2,
-              based_on: 1,
+              number,
+              based_on: number === 2 ? 1 : null,
               change: "Add registration check",
               created_at: "2026-12-19T00:00:00.000Z",
               source: "user",
               turn: null,
             },
-            parts: [],
-            preceding: 1,
-            following: null,
+            parts: ["diff", "Notes"].map(label => ({
+              label, role: "whole", kind: "url", path: null,
+              ref: `https://example.org/${label}`,
+              bound_version: number,
+            })),
+            preceding: number === 2 ? 1 : null,
+            following: number === 1 ? 2 : null,
             verdicts: [],
             addresses: [],
             run: null,
@@ -738,12 +730,25 @@ describe("ChangeHistoryFace screen behavior", () => {
         ).toContain("Release checklist template"),
       );
 
+      const latestButton = await screen.findByRole("button", { name: "Latest: Version 2" });
+      fireEvent.click(latestButton);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Latest: Version 2" })).toBeNull());
+      fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+
       // Collapse sheet -> timeline search draft and expanded row remain intact, and the reopen pill appears.
       fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
       await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeNull());
       expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("checklist");
       expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy();
       expect(document.querySelector("[data-phone-tabs-reopen]")).toBeTruthy();
+
+      fireEvent.click(document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]")!);
+      await waitFor(() => {
+        const sheet = document.querySelector('[data-viewer-dock-sheet][data-open]');
+        expect(sheet?.querySelector("[data-version-meta]")?.textContent).toContain("Version 2");
+        expect(sheet?.querySelector('[data-stage-toggle][aria-pressed="true"]')?.textContent).toBe("Notes");
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Back to changes" }));
 
       // Open 3 more detail tabs so the phone docked rail holds 4 tabs.
       for (const seq of [105, 104, 101]) {

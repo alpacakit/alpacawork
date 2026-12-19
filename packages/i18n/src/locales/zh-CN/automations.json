@@ -289,6 +289,7 @@
     "noRequiredFixes": "无需修改"
   },
   "runs": {
+    "title": "运行历史",
     "arrived": "接收数据",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",

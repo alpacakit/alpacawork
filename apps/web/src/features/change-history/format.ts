@@ -158,15 +158,6 @@ export function formatActor(actor: string | null, t: TFunction<"changes">): stri
 const HTTP_URL = /^https?:\/\//i;
 const normalizeRef = (value: string) => value.replace(/\s+/g, "").toLowerCase();
 
-function shortGitPrLabel(entry: Pick<HistoryEntry, "target">, git: Pick<HistoryGit, "type" | "ref" | "url">): string | null {
-  if (git.type !== "pr") return null;
-  const match =
-    /\/pull\/(\d+)/.exec(git.ref) ??
-    (git.url ? /\/pull\/(\d+)/.exec(git.url) : null) ??
-    /^PR#?(\d+)$/i.exec(entry.target.id.replace(/\s+/g, ""));
-  return match ? `PR #${match[1]}` : null;
-}
-
 /** Concise ref for Git metadata row, omitting raw URLs and values already shown as `entry.target.id`. */
 export function displayGitRef(entry: Pick<HistoryEntry, "target">, git: Pick<HistoryGit, "type" | "ref" | "url">): string | null {
   const ref = git.ref.trim();
@@ -175,22 +166,6 @@ export function displayGitRef(entry: Pick<HistoryEntry, "target">, git: Pick<His
   const candidate = git.type === "commit" ? ref.slice(0, 7) : ref;
   if (normalizeRef(candidate) === normalizeRef(entry.target.id)) return null;
   return candidate;
-}
-
-/** Concise fallback tab title for a Git deliverable before the deliverable's own title loads (never a raw URL). */
-export function formatGitTabTitle(
-  entry: Pick<HistoryEntry, "title" | "target">,
-  git: Pick<HistoryGit, "type" | "ref" | "url">,
-): string {
-  const prLabel = shortGitPrLabel(entry, git);
-  const title = entry.title.trim();
-  if (title && !HTTP_URL.test(title)) {
-    if (prLabel && normalizeRef(title) !== normalizeRef(prLabel) && !title.includes(prLabel)) {
-      return `${prLabel} · ${title}`;
-    }
-    return title;
-  }
-  return prLabel ?? entry.target.id;
 }
 
 const FILE_HEADER = /^\/\/ ([A-Za-z0-9_./-]+\.[A-Za-z0-9]+)$/;

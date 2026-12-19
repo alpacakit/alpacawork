@@ -1,5 +1,5 @@
 import type { ReaderPane } from "@/state/view-store";
-import { fixedKinds, isFixedKind, kindNames, kinds, tabFromView, tabId, type Column, type FixedKind, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { fixedKinds, isFixedKind, kindNames, kinds, tabFromView, tabId, type Column, type FaceDeskKind, type FixedKind, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -16,8 +16,11 @@ export type DeskLayout = {
 };
 type LayoutRules = { itemLimit: number };
 export type DeskArrangement = DeskLayout & LayoutRules;
-export const taskKinds = kindNames.filter(kind => kind !== "task" && kind !== "analysis" && !kind.startsWith("analysis-"));
-export const analysisKinds = kindNames.filter(kind => kind !== "history" && kind !== "overview");
+const itemKinds = kindNames.filter(kind => !isFixedKind(kind) && kind !== "automation-preview" && !kind.startsWith("analysis-"));
+export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task")];
+export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview");
+export const resourceDeskKinds = (face: Exclude<FaceDeskKind, "analysis">): Kind[] =>
+  [face, ...itemKinds, "automation-preview"];
 const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangement => ({
   home: Object.fromEntries(available.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
   fixedOrder: available.filter(isFixedKind),
@@ -27,6 +30,7 @@ const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangeme
 });
 export const defaultLayout = () => layoutFor(taskKinds, 3);
 export const defaultAnalysisLayout = () => layoutFor(analysisKinds, 4);
+export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor(resourceDeskKinds(face), 4);
 
 export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
 export type TaskTabs = {

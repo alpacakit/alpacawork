@@ -34,8 +34,8 @@ export function useDeskShape(task: string | null) {
 const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll]";
 
 /** Keep each shared surface mounted while its live element is placed under the selected tab. */
-export function useSurface(mark: string) {
-  const element = useOwnElement(true, mark);
+export function useSurface() {
+  const element = useOwnElement(true, "data-desk-surface");
   const parked = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(false);
   const positions = useRef(new WeakMap<HTMLElement, ScrollToOptions>());

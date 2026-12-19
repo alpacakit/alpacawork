@@ -505,6 +505,9 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   margin-inline-end: calc(-1 * var(--inbox-sp-2));
   color: var(--inbox-ink-2);
 }
+[data-phone-panel-close="labeled"] {
+  inline-size: auto;
+}
 [data-phone-panel-close]::after {
   content: "";
   position: absolute;

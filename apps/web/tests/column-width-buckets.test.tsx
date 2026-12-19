@@ -15,7 +15,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
-test("InboxWorkbench skips re-renders for width changes inside the same dock or split bucket", () => {
+test("InboxWorkbench skips re-renders for width changes inside the same dock bucket", () => {
   startI18n();
   const observed = new Map<Element, Set<ResizeObserverCallback>>();
   const OriginalRO = globalThis.ResizeObserver;
@@ -119,32 +119,15 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock or 
     expect(renders).toBeGreaterThan(afterAnalysisDock);
     expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
 
-    // Automations still docks its window according to the width of its face stage.
-    let faceStageWidth = 1200;
-    rectSpy.mockImplementation(function (this: HTMLElement) {
-      const width = this.id === "main" ? mainWidth : this.hasAttribute("data-inbox-face-stage") ? faceStageWidth : 0;
-      return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 800, width, height: 800, toJSON: () => ({}) } as DOMRect;
-    });
     act(() => {
       useViewStore.getState().showAutomations(automationsHome);
-      useViewStore.getState().openAutomation("A16");
+      openDeskTab("automations", { kind: "automation-preview", id: "A16", pane: "about" });
     });
-    const stage = view.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]')!;
-    expect(stage).toBeTruthy();
-    const afterFaceSplit = renders;
+    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    mainWidth = 1200;
+    resize(main, mainWidth);
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
 
-    for (const width of [1150, 1020, 900]) {
-      faceStageWidth = width;
-      resize(stage, width);
-    }
-    expect(renders).toBe(afterFaceSplit);
-    expect(view.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-
-    // Crossing below the split threshold switches the face stage to overlay.
-    faceStageWidth = 850;
-    resize(stage, 850);
-    expect(renders).toBeGreaterThan(afterFaceSplit);
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
   } finally {
     view.unmount();
     globalThis.ResizeObserver = OriginalRO;
