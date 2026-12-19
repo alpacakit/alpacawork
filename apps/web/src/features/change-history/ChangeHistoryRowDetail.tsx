@@ -252,7 +252,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
               data-change-diff-before
               className="border-s border-rule bg-diff-del/60 px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink narrow:border-s-0 narrow:border-t"
             >
-              <span className="mb-0.5 hidden text-[11px] font-medium text-muted narrow:block">
+              <span className="mb-0.5 hidden text-xs font-medium text-muted narrow:block">
                 {t("diff.before")}
               </span>
               <span className={change.before === null || change.before === "" ? "text-soft" : undefined}>
@@ -263,7 +263,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
               data-change-diff-after
               className="border-s border-rule bg-diff-add/60 px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink narrow:border-s-0 narrow:border-t"
             >
-              <span className="mb-0.5 hidden text-[11px] font-medium text-muted narrow:block">
+              <span className="mb-0.5 hidden text-xs font-medium text-muted narrow:block">
                 {t("diff.after")}
               </span>
               <span className={change.after === null || change.after === "" ? "text-soft" : undefined}>

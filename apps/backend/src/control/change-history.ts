@@ -435,7 +435,6 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   const boundary = historyRow(db, request.seq);
   const boundaryEntry = mapEntry(boundary);
   const items: Planned[] = [];
-  const git: HistoryEntry[] = [];
   if (request.mode === 'undo') {
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
@@ -487,8 +486,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   }
   const gitRows = db.prepare(`SELECT * FROM change_history WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
-  git.push(...gitRows.map(mapEntry));
-  return { request, items, git };
+  return { request, items, git: gitRows.map(mapEntry) };
 }
 
 function stableStringify(value: unknown): string {
