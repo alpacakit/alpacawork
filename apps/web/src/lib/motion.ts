@@ -670,17 +670,6 @@ function visualClipShape(element: Element): { rect: DOMRect; radius: string } | 
 }
 
 /**
- * The box `element` occupies on screen while `clipFramedBox` runs, otherwise its laid-out box. Callers that continue a
- * framed box or map the corridor to it read its geometry here so it always follows the painted frame.
- */
-export function framedBoxRect(element: Element): BoxRect {
-  const live = visualClipShape(element);
-  if (live) return { left: live.rect.left, top: live.rect.top, width: live.rect.width, height: live.rect.height };
-  const box = element.getBoundingClientRect();
-  return { left: box.left, top: box.top, width: box.width, height: box.height };
-}
-
-/**
  * Hands `element`'s own fill, border and shadow to the frame `clipFramedBox` paints behind its content, and returns the
  * way to take them back. Both hand-overs are instant: a surface whose ground eases between states (`transition-colors`)
  * would otherwise fade its ground out under the frame and, once the frame is gone, fade it back in over the page.
@@ -712,11 +701,6 @@ function stopClipBox(element: Element) {
   activeClipBoxes.get(element)?.stop();
 }
 
-/** Ends an active `clipFramedBox` overlay now, restoring the element's own fill, border and shadow synchronously. */
-export function cancelClipFramedBox(element: Element | null): void {
-  if (element) stopClipBox(element);
-}
-
 /**
  * Single compositor-only Owner for animating a bordered, rounded, ringed, or shadowed box between `from` and `to`
  * without per-frame layout or stroke/corner `scale()` distortion:
@@ -739,14 +723,6 @@ export function clipFramedBox(
     fill?: FillMode;
     id?: string;
     startTime?: CSSNumberish | null;
-    /** The element's laid-out box, when the caller just measured it, so placing the frame needs no extra layout read. */
-    hostRect?: BoxRect;
-    /**
-     * Adds a transparent layer clipped to the moving outer frame that receives pointer input, so the browser delivers
-     * input only on what the frame paints. A caller whose laid-out box differs from the frame also takes its own box
-     * out of pointer input while the frame runs; children opt back in.
-     */
-    hitFrame?: boolean;
   },
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
@@ -774,7 +750,7 @@ export function clipFramedBox(
   if (!hasFill && bw <= 0 && rings.length === 0 && shadows.length === 0) return null;
 
   const maxSpread = rings.length ? rings[rings.length - 1]!.spread : 0;
-  const hostRect = options.hostRect ?? element.getBoundingClientRect();
+  const hostRect = element.getBoundingClientRect();
   const baseUnion = unionRect(effectiveFrom, to);
   const union = maxSpread > 0 ? insetRect(baseUnion, -maxSpread) : baseUnion;
   const fromRadiusStr = formatRadii(fromRadii);
@@ -883,17 +859,6 @@ export function clipFramedBox(
   if (!primary) {
     restorePaint();
     return null;
-  }
-  if (options.hitFrame) {
-    const hit = doc.createElement("div");
-    hit.setAttribute("aria-hidden", "true");
-    hit.dataset.clipHit = "";
-    Object.assign(hit.style, { position: "absolute", inset: "0", background: "transparent", pointerEvents: "auto" });
-    frame.appendChild(hit);
-    animations.push(hit.animate(
-      [{ clipPath: cutOut(effectiveFrom, union, fromRadiusStr) }, { clipPath: cutOut(to, union, toRadiusStr) }],
-      timing,
-    ));
   }
 
   syncStartTimes(animations, options.startTime ?? undefined);

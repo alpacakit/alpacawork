@@ -6,7 +6,7 @@ import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { Icon } from '@/components/ui/icon';
 import { LabelFace } from './LabelFace';
 import { onReaderMove } from '@/components/ui/hover-card';
-import { cancelClipFramedBox, clipFramedBox, duration, easing, framedBoxRect, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
+import { duration, easing, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
 import { unfoldTime } from '@/components/ui/fold-motion';
 
 /** The × at a label's end in the input: it takes the label out without opening its card. */
@@ -37,9 +37,10 @@ export function LabelPopover({ kind, name, face, faceStyle, tail, header, childr
  * below otherwise. Esc, a press outside it or Back on a phone closes it. A card opened from inside another card is
  * drawn in it, so pressing it is not a press outside the first. Opened by what held the focus (a key, a press that
  * focuses), the focus goes to its first action and comes back when it closes; a label that leaves the focus in the
- * input keeps it there. What the card holds can arrive after it opens (a title, a check, a deliverable): its frame
- * glides from the box drawn last to the new one on the same unfold rule as DisclosureBody's swap, anchored by the
- * edge nearest the label, while its content moves with the top and is clipped as the frame uncovers it.
+ * input keeps it there. What the card holds can arrive after it opens (a title, a check, a deliverable): the fixed
+ * card's own box glides from the box drawn last to the new one on the same unfold rule as DisclosureBody's swap,
+ * anchored by the edge nearest the label, while its content is clipped as the box uncovers it. Because the painted box
+ * is the card element itself, the browser paints and hit-tests the same shape at every frame.
  */
 export function LabelCard({ anchor, name, header, children, actions, close, cardRef, autoFocus = true, onPointerEnter, onPointerLeave }: {
   anchor: RefObject<HTMLElement | null>; name: string; header: ReactNode; children: ReactNode; actions: ReactNode; close: () => void;
@@ -72,7 +73,7 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     const away = (event: PointerEvent) => {
       const own = card.current, target = event.target;
       if (!own || !target) return;
-      // The moving frame only lets input through inside what it paints, so DOM containment is the visible boundary.
+      // The moving card's own box only receives input inside what it paints, so DOM containment is the visible boundary.
       // A card opened from inside this one is drawn in it, and containment also holds for another window's nodes.
       if (own.contains(target as globalThis.Node) || anchor.current?.contains(target as globalThis.Node)) return;
       close();
@@ -88,57 +89,56 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       return { left: box.left, top: box.top, width: box.width, height: box.height };
     };
     type Motion = { frame: Animation; body: Animation; scrollTop: number };
-    type ContentMeasure = { natural: BoxRect; styles: CSSStyleDeclaration; scrollTop: number };
+    type ContentMeasure = { natural: BoxRect; chrome: number; scrollTop: number };
+    const chromeOf = (styles: CSSStyleDeclaration) => (Number.parseFloat(styles.borderTopWidth) || 0)
+      + (Number.parseFloat(styles.borderBottomWidth) || 0) + (Number.parseFloat(styles.paddingTop) || 0)
+      + (Number.parseFloat(styles.paddingBottom) || 0);
     let active: Motion | null = null;
     let drawn: BoxRect | null = null;
     let scrollable = false;
-    const setOverflow = (value: '' | 'auto') => { if (popup.style.overflowY !== value) popup.style.overflowY = value; };
+    const setOverflow = (value: '' | 'auto' | 'hidden') => { if (popup.style.overflowY !== value) popup.style.overflowY = value; };
     const restoreScroll = (scrollTop: number) => { if (scrollTop > 0) popup.scrollTop = scrollTop; };
-    const holdPointer = (moving: boolean) => {
-      const host = moving ? 'none' : '';
-      if (popup.style.pointerEvents !== host) popup.style.pointerEvents = host;
-      const body = moving ? 'auto' : '';
-      if (content.style.pointerEvents !== body) content.style.pointerEvents = body;
-    };
     const stop = () => {
       if (!active) return;
       const current = active;
       active = null;
-      cancelClipFramedBox(popup);
+      current.frame.cancel();
       current.body.cancel();
       setOverflow(scrollable ? 'auto' : '');
       restoreScroll(current.scrollTop);
-      holdPointer(false);
     };
     const sameBox = (a: BoxRect, b: BoxRect) => Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5
       && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
-    const measureContent = (): ContentMeasure => ({ natural: rectOf(content), styles: getComputedStyle(popup), scrollTop: popup.scrollTop });
-    // Read everything before writing the new position, so one content change costs no extra synchronous layout.
-    function layout(measure: true): { box: BoxRect; content: ContentMeasure };
-    function layout(measure?: false): { box: BoxRect };
-    function layout(measure = false): { box: BoxRect; content?: ContentMeasure } {
+    // Read everything before writing the new position, so one content change costs no extra synchronous layout. The
+    // height comes from the content and the card's own chrome, not from the box, which may itself be moving.
+    function layout(measure: true, scrollTop?: number): { box: BoxRect; content: ContentMeasure };
+    function layout(measure?: false, scrollTop?: number): { box: BoxRect };
+    function layout(measure = false, scrollTop?: number): { box: BoxRect; content?: ContentMeasure } {
       const label = anchor.current!.getBoundingClientRect();
       const room = { width: view.innerWidth, height: view.innerHeight };
-      popup.style.maxHeight = `${Math.max(0, room.height - 16)}px`;
-      const measured = popup.getBoundingClientRect();
-      scrollable = popup.scrollHeight > popup.clientHeight + 0.5;
-      const contentMeasure = measure ? measureContent() : undefined;
-      const above = label.top - 6 - measured.height;
+      const maxHeight = Math.max(0, room.height - 16);
+      popup.style.maxHeight = `${maxHeight}px`;
+      const chrome = chromeOf(getComputedStyle(popup));
+      const natural = rectOf(content);
+      const naturalHeight = natural.height + chrome;
+      scrollable = naturalHeight > maxHeight + 0.5;
+      const width = popup.getBoundingClientRect().width;
+      const height = Math.min(naturalHeight, maxHeight);
+      const contentMeasure = measure ? { natural, chrome, scrollTop: scrollTop ?? popup.scrollTop } : undefined;
+      const above = label.top - 6 - height;
       const below = label.bottom + 6;
       const preferred = above >= 8 ? above : below;
-      const left = Math.max(8, Math.min(label.left, room.width - measured.width - 8));
-      const top = Math.max(8, Math.min(preferred, room.height - measured.height - 8));
+      const left = Math.max(8, Math.min(label.left, room.width - width - 8));
+      const top = Math.max(8, Math.min(preferred, room.height - height - 8));
       popup.style.left = `${left}px`;
       popup.style.top = `${top}px`;
-      const box = { left, top, width: measured.width, height: measured.height };
+      const box = { left, top, width, height };
       return contentMeasure ? { box, content: contentMeasure } : { box };
     };
     const move = (from: BoxRect, to: BoxRect, measure: ContentMeasure) => {
       stop();
       drawn = to;
-      const { natural, styles, scrollTop } = measure;
-      const chrome = (Number.parseFloat(styles.borderTopWidth) || 0) + (Number.parseFloat(styles.borderBottomWidth) || 0)
-        + (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0);
+      const { natural, chrome, scrollTop } = measure;
       const distance = Math.max(Math.abs(to.height - from.height), Math.abs(to.top - from.top), Math.abs(to.left - from.left));
       if (reducedMotion() || distance < 0.5) { setOverflow(scrollable ? 'auto' : ''); return; }
       const visible = (box: BoxRect) => Math.min(natural.height, Math.max(0, box.height - chrome));
@@ -146,17 +146,16 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
         const inset = Math.max(0, natural.height - height);
         return inset < 0.5 ? 'inset(0px 0px 0px 0px)' : `inset(0px 0px ${inset}px 0px)`;
       };
-      const dx = from.left - to.left, dy = from.top - to.top;
-      const radius = styles.borderRadius;
       const time = unfoldTime(distance, duration('unfold'), duration('slow')), curve = easing('unfold');
-      const frame = clipFramedBox(popup, from, to, { fromRadius: radius, toRadius: radius, duration: time, easing: curve, hostRect: to, hitFrame: true });
-      if (!frame) { setOverflow(scrollable ? 'auto' : ''); return; }
-      // The card's own scroll container is lifted while the painted frame moves; cards that never scroll keep no inline overflow.
-      setOverflow('');
-      holdPointer(true);
+      // The fixed card itself is the moving frame, so the browser paints and hit-tests one box at every moment.
+      setOverflow('hidden');
+      const frame = popup.animate([
+        { left: `${from.left}px`, top: `${from.top}px`, height: `${from.height}px` },
+        { left: `${to.left}px`, top: `${to.top}px`, height: `${to.height}px` },
+      ], { duration: time, easing: curve });
       const body = content.animate([
-        { transform: `translate3d(${dx}px, ${dy}px, 0px)`, clipPath: clip(visible(from)) },
-        { transform: 'translate3d(0px, 0px, 0px)', clipPath: clip(visible(to)) },
+        { clipPath: clip(visible(from)) },
+        { clipPath: clip(visible(to)) },
       ], { duration: time, easing: curve });
       syncStartTimes([body], frame.startTime);
       active = { frame, body, scrollTop };
@@ -166,7 +165,6 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
         active = null;
         setOverflow(scrollable ? 'auto' : '');
         restoreScroll(scrollTop);
-        holdPointer(false);
       });
     };
     const place = () => {
@@ -176,12 +174,14 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     };
     const sized = () => {
       if (active) {
-        const next = layout().box;
+        const current = popup.getBoundingClientRect();
+        const from = { left: current.left, top: current.top, width: current.width, height: current.height };
+        const measured = layout(true, active.scrollTop);
+        const next = measured.box;
         if (sameBox(next, drawn!)) { drawn = next; return; }
-        const from = framedBoxRect(popup);
         stop();
         if (Math.abs(next.width - from.width) > 0.5 || sameBox(next, from)) { drawn = next; setOverflow(scrollable ? 'auto' : ''); return; }
-        move(from, next, measureContent());
+        move(from, next, measured.content!);
         return;
       }
       const measured = layout(true);
@@ -191,8 +191,8 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       move(drawn, next, measured.content!);
     };
     place();
-    const resize = sizeObserver(popup, sized);
-    resize.observe(popup);
+    const resize = sizeObserver(content, sized);
+    resize.observe(content);
     view.addEventListener('resize', place);
     // Scrolling inside the card itself keeps where it was read; only the page around it moves the card away from its label.
     const follow = (event: Event) => { if (!popup.contains(event.target as Node)) place(); };

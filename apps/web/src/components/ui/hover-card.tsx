@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
-import { framedBoxRect } from "@/lib/motion";
 import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
@@ -22,7 +21,7 @@ type Point = { x: number; y: number };
 type Box = { left: number; top: number; right: number; bottom: number };
 /** The box a card draws and receives pointer input on right now, including while its frame moves. */
 const boxOf = (element: HTMLElement): Box => {
-  const { left, top, width, height } = framedBoxRect(element);
+  const { left, top, width, height } = element.getBoundingClientRect();
   return { left, top, right: left + width, bottom: top + height };
 };
 /** Whether `point` is in `box`, its edge included. */

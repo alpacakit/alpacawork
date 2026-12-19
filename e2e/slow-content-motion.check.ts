@@ -246,7 +246,7 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
     } finally { await touchContext.close(); }
   });
 
-  await test.step("a card being resized takes pointer input only inside its painted frame", async () => {
+  await test.step("a moving card takes pointer input in its own box, including as it crosses a reference", async () => {
     const review = await page.context().newPage();
     try {
       await review.setViewportSize({ width: 1440, height: 900 });
@@ -268,42 +268,8 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
         await route.fulfill({ json: taskViews[id]! });
       });
 
-      // Find the moving card while its painted frame is smaller than its laid-out popup, and hold it there.
-      const movingSpot = () => review.evaluate(() => new Promise<{
-        x: number; y: number; insideX: number; insideY: number; paintedTop: number; paintedBottom: number; laidTop: number; laidBottom: number;
-      } | null>(resolve => {
-        const started = performance.now();
-        (window as Window & { __spotSampler?: boolean }).__spotSampler = true;
-        const read = () => {
-          const popup = document.querySelector<HTMLElement>("[data-badge-card]");
-          const frame = popup?.querySelector<HTMLElement>("[data-clip-frame]");
-          if (popup && frame) {
-            const laid = popup.getBoundingClientRect();
-            const layer = [...frame.children].find(child => getComputedStyle(child).clipPath.startsWith("inset("));
-            const raw = layer ? getComputedStyle(layer).clipPath : "";
-            const parts = (raw.slice(6).split(/ round |\)/)[0]?.match(/[-.0-9]+px/g) ?? []).map(Number.parseFloat);
-            if (parts.length > 0) {
-              const [top = 0, right = top, bottom = top, left = right] = parts;
-              const union = frame.getBoundingClientRect();
-              const painted = { top: union.top + top, right: union.right - right, bottom: union.bottom - bottom, left: union.left + left };
-              const y = painted.top - 12 > laid.top + 2 ? Math.round(laid.top + 3)
-                : painted.bottom + 12 < laid.bottom - 2 ? Math.round(laid.bottom - 3) : -1;
-              if (y >= 0) {
-                const x = laid.left + laid.width / 2;
-                for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
-                resolve({ x, y, insideX: Math.round((painted.left + painted.right) / 2), insideY: Math.round((painted.top + painted.bottom) / 2),
-                  paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, laidBottom: laid.bottom });
-                return;
-              }
-            }
-          }
-          if (performance.now() - started > 3000) resolve(null);
-          else requestAnimationFrame(read);
-        };
-        requestAnimationFrame(read);
-      }));
-
       const openDelayedCard = async (id: string) => {
+        await review.mouse.move(20, 20);
         await review.goto(`${runtime.origin}/?task=T111&agent=1`);
         await openAbout(review.locator("aside[data-reader-mode]"));
         const reference = review.locator(`[data-task-reference="${id}"]`).first();
@@ -315,42 +281,31 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
         await settleMotion(review, card);
         return card;
       };
-      const releaseAndHoldMoving = async (card: Locator, id: string) => {
-        const pending = movingSpot();
-        await review.waitForFunction(() => (window as Window & { __spotSampler?: boolean }).__spotSampler === true);
-        gates[id]!.release();
-        const spot = await pending;
-        await expect(card).toContainText(SHORT_TITLE);
-        expect(spot, "the card should be caught while its painted frame moves").not.toBeNull();
-        expect(spot!.y < spot!.paintedTop || spot!.y > spot!.paintedBottom, "the chosen press should be outside the painted frame").toBe(true);
-        return spot!;
-      };
-
-      // A press outside the painted frame closes the card even while its laid-out popup is already larger.
-      let card = await openDelayedCard("T999");
-      const outside = await releaseAndHoldMoving(card, "T999");
-      await review.mouse.move(outside.x, outside.y);
-      await review.mouse.click(outside.x, outside.y);
-      await expect(card, "a press outside the painted frame should close the card").toHaveCount(0);
-
-      // The pointer can move from the reference into the painted frame, and a press there works, while the card moves.
-      card = await openDelayedCard("T998");
-      const inside = await releaseAndHoldMoving(card, "T998");
-      await review.mouse.move(inside.insideX, inside.insideY, { steps: 12 });
-      await review.waitForTimeout(260);
-      await expect(card, "the card should stay once the pointer reaches its painted frame").toBeVisible();
-      await review.mouse.click(inside.insideX, inside.insideY);
-      await expect(card, "a press inside the painted frame should keep the card usable").toBeVisible();
-      await review.evaluate(() => {
-        for (const animation of document.querySelector("[data-badge-card]")?.getAnimations({ subtree: true }) ?? []) animation.play();
+      type Box = { left: number; top: number; width: number; height: number; bottom: number; right: number };
+      const boxOf = (card: Locator) => card.evaluate((element): Box => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left, top: box.top, width: box.width, height: box.height, bottom: box.bottom, right: box.right };
       });
-      await settleMotion(review, card);
-      await card.locator("[data-task-card-open]").click();
-      await expect(card, "the card action should work after reaching the card").toHaveCount(0);
+      // Wait for the card itself to start moving while its motion is still running, without pausing it.
+      const waitForMovedBox = (card: Locator, before: Box) => card.evaluate((element, before): Promise<Box | null> => new Promise(resolve => {
+        const started = performance.now();
+        const read = () => {
+          const box = element.getBoundingClientRect();
+          const moved = Math.abs(box.left - before.left) > 0.5 || Math.abs(box.top - before.top) > 0.5 || Math.abs(box.height - before.height) > 0.5;
+          const running = element.getAnimations({ subtree: true }).some(animation => animation.playState === "running");
+          if (moved && running) {
+            resolve({ left: box.left, top: box.top, width: box.width, height: box.height, bottom: box.bottom, right: box.right });
+            return;
+          }
+          if (performance.now() - started > 3000) { resolve(null); return; }
+          requestAnimationFrame(read);
+        };
+        requestAnimationFrame(read);
+      }), before);
 
       // At the top of the screen a growing card moves from above the reference to below it. A press on its visible
-      // frame while it crosses must stay with the card, not reach the reference drawn behind it.
-      gates.T999 = gate();
+      // frame while it crosses, with the animation still running, must stay with the card and not reach the reference
+      // drawn behind it.
       await review.goto(`${runtime.origin}/?task=T111&agent=1`);
       await openAbout(review.locator("aside[data-reader-mode]"));
       const topReference = review.locator('[data-task-reference="T999"]').first();
@@ -366,57 +321,54 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       await review.waitForTimeout(220);
       await settleMotion(review, topCard);
       const shortBox = (await topCard.boundingBox())!;
-      const referenceBox = (await topReference.boundingBox())!;
+      const topReferenceBox = (await topReference.boundingBox())!;
       expect(shortBox.y + shortBox.height, "the short card before the answer should open above the reference near the top")
-        .toBeLessThan(referenceBox.y);
-      const crossingSpot = review.evaluate(() => new Promise<{
-        x: number; y: number; paintedTop: number; paintedBottom: number; laidTop: number; referenceTop: number; referenceBottom: number;
-      } | null>(resolve => {
-        const started = performance.now();
-        (window as Window & { __topSpotSampler?: boolean }).__topSpotSampler = true;
-        const read = () => {
-          const popup = document.querySelector<HTMLElement>("[data-badge-card]");
-          const frame = popup?.querySelector<HTMLElement>("[data-clip-frame]");
-          const reference = document.querySelector<HTMLElement>('[data-task-reference="T999"]');
-          if (popup && frame && reference) {
-            const laid = popup.getBoundingClientRect(), ref = reference.getBoundingClientRect();
-            const layer = [...frame.children].find(child => getComputedStyle(child).clipPath.startsWith("inset("));
-            const raw = layer ? getComputedStyle(layer).clipPath : "";
-            const parts = (raw.slice(6).split(/ round |\)/)[0]?.match(/[-.0-9]+px/g) ?? []).map(Number.parseFloat);
-            if (parts.length > 0) {
-              const [top = 0, right = top, bottom = top, left = right] = parts;
-              const union = frame.getBoundingClientRect();
-              const painted = { top: union.top + top, right: union.right - right, bottom: union.bottom - bottom, left: union.left + left };
-              const overlapX = Math.min(painted.right, ref.right) - Math.max(painted.left, ref.left);
-              const overlapY = Math.min(painted.bottom, ref.bottom) - Math.max(painted.top, ref.top);
-              const x = Math.round(Math.max(painted.left, ref.left) + 3);
-              const y = Math.round((Math.max(painted.top, ref.top) + Math.min(painted.bottom, ref.bottom)) / 2);
-              if (overlapX > 12 && overlapY > 12 && x < Math.min(painted.left + 12, ref.right) && y < laid.top - 2) {
-                for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
-                resolve({ x, y, paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, referenceTop: ref.top, referenceBottom: ref.bottom });
-                return;
-              }
-            }
-          }
-          if (performance.now() - started > 3000) resolve(null);
-          else requestAnimationFrame(read);
-        };
-        requestAnimationFrame(read);
-      }));
-      await review.waitForFunction(() => (window as Window & { __topSpotSampler?: boolean }).__topSpotSampler === true);
-      gates.T999.release();
-      const crossing = await crossingSpot;
-      await expect(topCard).toContainText(SHORT_TITLE);
-      expect(crossing, "the card should be caught crossing the reference on its way from above it to below it").not.toBeNull();
-      await review.mouse.click(crossing!.x, crossing!.y);
+        .toBeLessThan(topReferenceBox.y);
+      const press = { x: Math.round(topReferenceBox.x + 6), y: Math.round(topReferenceBox.y + topReferenceBox.height / 2) };
+      gates.T999!.release();
+      const covered = await review.waitForFunction(({ x, y }) => {
+        const moving = document.querySelector<HTMLElement>("[data-badge-card]");
+        if (!moving) return false;
+        const box = moving.getBoundingClientRect();
+        return x > box.left + 2 && x < box.right - 2 && y > box.top + 2 && y < box.bottom - 2
+          && moving.getAnimations({ subtree: true }).some(animation => animation.playState === "running");
+      }, press, { timeout: 1500 }).then(() => true, () => false);
+      await review.mouse.click(press.x, press.y);
       await expect(topCard, "a press inside the visible moving frame should stay with the card").toBeVisible();
+      expect(covered, "the moving card's own box should cover the reference point while it moves").toBe(true);
       await expect(review, "a press inside the moving card should not navigate to the reference behind it").toHaveURL(/[?&]task=T111(?:&|$)/);
       await expect(review.locator("[data-reader-task-id]")).toHaveText("T111");
-      await review.evaluate(() => {
-        for (const animation of document.querySelector("[data-badge-card]")?.getAnimations({ subtree: true }) ?? []) animation.play();
-      });
       await settleMotion(review, topCard);
       await expect(topCard).toContainText(SHORT_TITLE);
+
+      // A press outside the box the moving card draws at that moment closes it.
+      gates.T999 = gate();
+      let card = await openDelayedCard("T999");
+      const shortOutside = await boxOf(card);
+      gates.T999!.release();
+      const movingOutside = await waitForMovedBox(card, shortOutside);
+      await expect(card).toContainText(SHORT_TITLE);
+      expect(movingOutside, "the card should be caught while its own box moves").not.toBeNull();
+      await review.mouse.click(movingOutside!.left - 12, movingOutside!.top + movingOutside!.height / 2);
+      await expect(card, "a press outside the moving card should close it").toHaveCount(0);
+
+      // The pointer can move from the reference into the moving card, and a press there keeps it usable.
+      card = await openDelayedCard("T998");
+      const shortInside = await boxOf(card);
+      const referenceBox = (await review.locator('[data-task-reference="T998"]').first().boundingBox())!;
+      gates.T998!.release();
+      const movingInside = await waitForMovedBox(card, shortInside);
+      expect(movingInside, "the card should be caught while its own box moves").not.toBeNull();
+      const insideX = movingInside!.left + 20;
+      const insideY = movingInside!.top + 20;
+      await review.mouse.move(referenceBox.x + referenceBox.width / 2, referenceBox.y + referenceBox.height / 2, { steps: 4 });
+      await review.mouse.move(insideX, insideY, { steps: 12 });
+      await review.mouse.click(insideX, insideY);
+      await expect(card, "a press inside the moving card should keep it usable").toBeVisible();
+      await settleMotion(review, card);
+      await expect(card, "the card should stay after the press inside it").toBeVisible();
+      await card.locator("[data-task-card-open]").click();
+      await expect(card, "the card action should work after reaching the card").toHaveCount(0);
       expect(taskRequests).toBe(3);
     } finally { await review.close(); }
   });
