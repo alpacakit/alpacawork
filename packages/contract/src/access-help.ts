@@ -65,6 +65,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation run.stop': [{ label: 'Stop a run', action: { name: 'automation.run.stop' } }],
   'automation run.now': [{ label: 'Run once now', action: { name: 'automation.run.now' } }],
   'automation.delete': [{ label: 'Delete', action: { name: 'automation.delete' } }],
+  'analysis.rebuild': [{ label: 'Rebuild the workspace analysis', action: { name: 'admin' } }],
   'analysis.tasks': readTree, 'analysis.usage': readTree,
   'analysis.list': readTree, 'analysis.task': readTree, 'analysis.turns': readTree,
   'analysis.changes': readTree, 'analysis.trace': readUp, 'analysis.findings': readUp, 'analysis.at': readUp,
@@ -311,7 +312,7 @@ export function accessHelp(command: string): string {
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
   if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
     lines.push('  A Run reads automations and runs only in its own project.');
-  if (command.startsWith('analysis.')) lines.push("  A Run's analysis is restricted to its own project.");
+  if (command.startsWith('analysis.') && command !== 'analysis.rebuild') lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
     'A person or the coordinator lists the whole workspace, the coordinator conversation\'s Runs included unless --under is given.');

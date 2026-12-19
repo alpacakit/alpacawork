@@ -1,6 +1,7 @@
 import {
   duration,
   easing,
+  findScrollContainer,
   firstFlowInView,
   flowView,
   FOLD_CLIP_ID,
@@ -277,8 +278,9 @@ export function startFold({
 
   const anchor = findFoldAnchor(body);
   const opening = to > from;
+  const scrollRoot = findScrollContainer(body, anchor?.scope);
   // The part of the screen this fold keeps to, when its scrollport's owner asks for one.
-  const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope) : null;
+  const seen = anchor?.host.foldsWhereSeen ? flowView(body, anchor.scope, scrollRoot) : null;
   // A close whose edge ends above the screen would carry what is seen out of sight: it lands at once instead, and the
   // owner holds the first row seen below it where it stands.
   const landsOutOfView = !!seen && !opening && body.getBoundingClientRect().top + to < seen.top;
@@ -334,6 +336,7 @@ export function startFold({
     pinned,
     pinnedBelow,
     scope: anchor?.scope,
+    scrollRoot,
     siblingId: FOLD_SIBLING_ID,
     surfaceId: FOLD_SURFACE_ID,
     startTime: clipAnimation.startTime,

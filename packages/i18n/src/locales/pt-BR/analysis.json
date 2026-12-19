@@ -1,4 +1,13 @@
 {
+  "rebuild": {
+    "action": "Reconstruir análise de todo o histórico",
+    "connection": "Não foi possível confirmar se a reconstrução terminou. Tente novamente quando a conexão voltar.",
+    "done": "Análise de todo o histórico reconstruída.",
+    "failed": "Não foi possível reconstruir a análise de todo o histórico.",
+    "permission": "Você não tem permissão para reconstruir a análise de todo o histórico.",
+    "retry": "Tentar novamente",
+    "running": "Reconstruindo a análise de todo o histórico…"
+  },
   "aspect": {
     "behavior": "Comportamento errado",
     "look_feel": "Aparência e uso",

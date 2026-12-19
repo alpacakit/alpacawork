@@ -54,7 +54,7 @@ function DeliverableReference({ reference, place, label }: {
   const { id, text, version, against, part, show: mode } = reference;
   const view = { version, against, part, mode };
   const params: Record<string, string> = version === undefined ? { id } : { id, version: String(version) };
-  return <ReadReference kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+  return <ReadReference opens kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
     destination={({ deliverable }) => {
       if (place.task) return () => openInboxDeliverable(place.task, id, view);
       const owner = deliverable.task_id;
@@ -114,7 +114,7 @@ type ReadReferenceProps<T, Key extends QueryKey> = {
   summary: (data: T | undefined) => { header: ReactNode; body: ReactNode };
 };
 
-function ReadReference<T, Key extends QueryKey>({ label, ...props }: ReadReferenceProps<T, Key> & { label?: ReactNode }) {
+function ReadReference<T, Key extends QueryKey>({ label, opens = false, ...props }: ReadReferenceProps<T, Key> & { label?: ReactNode; opens?: boolean }) {
   const { kind, name, options, destination } = props;
   const client = useQueryClient();
   const { anchor, trigger, card } = useReferenceCardOn<HTMLButtonElement>((_, previewed) => {
@@ -124,7 +124,7 @@ function ReadReference<T, Key extends QueryKey>({ label, ...props }: ReadReferen
       if (follow) return follow;
     }
     return client.fetchQuery(options).then(destination, () => undefined);
-  }, surface => <ReadReferenceCard {...props} surface={surface} />);
+  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens });
   return <><Button ref={anchor} variant="ref" {...{ [`data-${kind}-reference`]: name }} {...trigger}>{label ?? name}</Button>{card}</>;
 }
 

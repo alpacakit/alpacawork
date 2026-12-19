@@ -13,6 +13,7 @@ import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { CoreLayer } from "./CoreLayer";
 import { OperationsLayer } from "./OperationsLayer";
 import { ProcessLayer } from "./ProcessLayer";
+import { RebuildAnalysisButton } from "./RebuildAnalysisButton";
 import { ReworkLayer } from "./ReworkLayer";
 import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView, WaitingTasksView } from "./contract";
 import { useCoreLayer, useOperationsLayer, useProcessLayer, useReworkLayer } from "./data";
@@ -71,6 +72,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
             </b>
             <StepButton direction="right" next={later} step={showSpan} />
           </div>
+          <RebuildAnalysisButton />
           <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold"
             onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
             <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
