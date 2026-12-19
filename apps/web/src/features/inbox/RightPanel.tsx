@@ -1117,6 +1117,7 @@ function ChecklistWidgetCard({
           checklist={checklist}
           turns={turns}
           mode={turnMode}
+          initialVisibleTurns={1}
           hasOlderTurns={hasOlderTurns}
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}

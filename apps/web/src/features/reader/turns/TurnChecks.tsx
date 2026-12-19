@@ -803,6 +803,7 @@ export function TurnCheckIndexList({
   turns,
   mode,
   taskId,
+  initialVisibleTurns,
   hasOlderTurns = false,
   onLoadOlder,
   loadingOlder = false,
@@ -814,6 +815,7 @@ export function TurnCheckIndexList({
   turns: readonly TurnBoundary[];
   mode: "index" | "accordion";
   taskId?: string;
+  initialVisibleTurns?: number;
   hasOlderTurns?: boolean;
   onLoadOlder?: () => void;
   loadingOlder?: boolean;
@@ -824,15 +826,16 @@ export function TurnCheckIndexList({
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string>; ready: boolean }>(() => ({
+  const [openState, setOpenState] = useState(() => ({
     taskId,
     keys: initialOpenKeys(visible, mode),
     ready: visible.length > 0,
+    olderOpen: false,
   }));
   if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0 });
+    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0, olderOpen: false });
   } else if (!openState.ready && visible.length > 0) {
-    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: true });
+    setOpenState({ ...openState, keys: initialOpenKeys(visible, mode), ready: true });
   }
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
@@ -844,24 +847,34 @@ export function TurnCheckIndexList({
       return { ...current, keys: next, ready: true };
     });
   };
-  return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId}>
-      <ul className="@container/turns m-0 list-none p-0">
-        {visible.map(row => (
-          <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
-            {mode === "index" ? (
-              <TurnSummaryRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
-            ) : (
-              <AccordionTurnRow
-                row={row}
-                open={openState.keys.has(row.key)}
-                onToggle={event => toggleTurn(row.key, event)}
-                onSelectItem={onSelectItem}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
+  const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
+  const foldOlder = initialVisibleTurns !== undefined && (rest.length > 0 || hasOlderTurns);
+  const { olderOpen } = openState;
+  const toggleOlder = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    keepPressedRow(event.currentTarget);
+    setOpenState(current => ({ ...current, olderOpen: !current.olderOpen }));
+    if (!olderOpen && !rest.length && hasOlderTurns && !loadingOlder) onLoadOlder?.();
+  };
+  const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
+    <ul data-turn-index-list className="@container/turns m-0 list-none p-0">
+      {rows.map(row => (
+        <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
+          {mode === "index" ? (
+            <TurnSummaryRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
+          ) : (
+            <AccordionTurnRow
+              row={row}
+              open={openState.keys.has(row.key)}
+              onToggle={event => toggleTurn(row.key, event)}
+              onSelectItem={onSelectItem}
+            />
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+  const footer = (
+    <>
       {hasOlderTurns && onLoadOlder && (
         <div className="turn-index-footer py-1">
           <button
@@ -876,6 +889,35 @@ export function TurnCheckIndexList({
         </div>
       )}
       {index.earlier.length > 0 && <EarlierChecks items={index.earlier} onSelectItem={onSelectItem} />}
+    </>
+  );
+  return (
+    <div data-turn-check-index={mode} data-turn-check-task={taskId}>
+      {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
+      {foldOlder ? (
+        <>
+          <div className="turn-index-footer py-1">
+            <button
+              type="button"
+              data-turn-older-toggle
+              aria-expanded={olderOpen}
+              onClick={toggleOlder}
+              className={`${TURN_INDEX_ACTION} justify-between text-left`}
+            >
+              <span>
+                {rest.length === 0 ? t("turns.checklist.turnView.olderTurnsUnloaded") : hasOlderTurns
+                  ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
+                  : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
+              </span>
+              <DisclosureChevron open={olderOpen} />
+            </button>
+          </div>
+          <DisclosureBody key={taskId} open={olderOpen}>
+            {renderRows(rest)}
+            {footer}
+          </DisclosureBody>
+        </>
+      ) : footer}
     </div>
   );
 }
