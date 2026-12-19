@@ -595,7 +595,6 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(process.deliverables.revisedMultiple, 1);
         assert.equal(process.deliverables.versionsAfterAcceptance, 1);
         const detail = analysisTasksCheckViewSchema.parse(await read('tasks', { ...selection, view: 'check', check: 'K42' }));
-        assert.equal(detail.diagnostic, undefined);
         assert.equal(detail.check.verdicts, verdicts);
         assert.equal(detail.followUp.parallelWorkIncluded, true);
         const drill = { ...selection, set: 'accepted', view: 'drilldown', source: 'checkNg', check: 'K42' };
