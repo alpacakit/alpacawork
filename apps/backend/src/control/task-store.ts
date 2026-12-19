@@ -13,7 +13,7 @@ import { ControlStore, taskHash, touch } from '@alpacawork/db';
 import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
 import { CONTROL_TASK_FORMAT, MAX_TASK_NUMBER, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
   taskMetadata, validateAnalysisSubject, type ControlMetadata, type ControlTask, type ProjectSettings, type TaskKind, type TaskLog, type TaskValues } from '@alpacawork/raw';
-import { readTaskFields, valuesWriteTime, writeTaskValues, type TaskFields } from './task-values-store.js';
+import { readTaskFields, valuesWriteTime, writeKnownTaskValues, type TaskFields } from './task-values-store.js';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskWriter } from './task-transition.js';
 import type { RoutingTask } from './routing-facts.js';
@@ -450,7 +450,11 @@ export class TaskRepository {
       checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null, 1, at, at);
     touch(this.connection, { kind: 'task', id });
     insertLogs(this.connection, uuid, 0, meta.log);
-    if (Object.keys(values).length) writeTaskValues(this.connection, id, values, valuesWriteTime(meta.log), meta.log[0]?.id);
+    if (Object.keys(values).length) {
+      const firstLog = meta.log[0];
+      writeKnownTaskValues(this.connection, { id: uuid, externalId: id, kind: meta.kind, title: meta.title },
+        values, valuesWriteTime(meta.log), firstLog?.id, { actor: firstLog?.actor });
+    }
     return id;
   }
 }
@@ -461,8 +465,8 @@ export class TaskRepository {
  */
 export function taskWriter(connection: DatabaseSync): TaskWriter {
   return {
-    save: (id, expectedHash, meta, previousLength, values, settings, texts) =>
-      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts),
+    save: (id, expectedHash, meta, previousLength, values, settings, texts, valueAction) =>
+      saveTask(connection, id, expectedHash, meta, previousLength, values, settings, texts, valueAction),
     saveBatch: changes => {
       for (const change of changes) saveTask(connection, change.id, change.expectedHash, change.meta, change.previousLength);
     },
@@ -475,11 +479,12 @@ export function taskWriter(connection: DatabaseSync): TaskWriter {
  * they stay.
  */
 function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues,
-  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>): string {
+  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored'): string {
   const checkedMeta = validateControlHead(meta);
   if (meta.id !== id) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
-  const row = db.prepare('SELECT id,revision,settings FROM tasks WHERE external_id = ?').get(id);
+  const row = db.prepare('SELECT id,kind,revision,settings FROM tasks WHERE external_id = ?').get(id);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
+  if (String(row.kind) !== meta.kind) throw new Problem(PROBLEM_CODE.invalidInput, 'Task kind is immutable', undefined, { reason: { kind: 'task_identity_mismatch' } });
   const revision = Number(row.revision);
   if (expectedHash !== null && taskHash(String(row.id), revision) !== expectedHash)
     throw new Problem(PROBLEM_CODE.conflict, 'Task changed; reload before retrying', undefined, { reason: { kind: 'task_changed' } });
@@ -492,8 +497,9 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
     throw new Problem(PROBLEM_CODE.conflict, 'Task history cannot be rewritten', undefined, { reason: { kind: 'task_history_cannot_rewritten' } });
   const checkedSettings = validateTaskSettings(meta.kind, settings === undefined
     ? row.settings === null ? null : JSON.parse(String(row.settings)) : settings);
-  db.prepare(`UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
-    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.kind, meta.title, meta.lifecycle,
+  // Omit immutable `kind` so SQLite skips parent-key FK checks on generated `external_id`.
+  db.prepare(`UPDATE tasks SET parent_id=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
+    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.title, meta.lifecycle,
     meta.baseState, meta.hold ? 1 : 0, userRequestedOf(meta.log) ? 1 : 0,
     checkedSettings === null ? null : JSON.stringify(checkedSettings),
     checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null,
@@ -503,7 +509,8 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
   if (values !== undefined) {
     const appended = meta.log.slice(previousLength);
     const valueLog = appended.find(entry => TASK_VALUE_WRITE_KINDS.includes(entry.kind));
-    writeTaskValues(db, id, values, valuesWriteTime(appended), valueLog?.id);
+    writeKnownTaskValues(db, { id: String(row.id), externalId: id, kind: meta.kind, title: meta.title },
+      values, valuesWriteTime(appended), valueLog?.id, { actor: valueLog?.actor, action: valueAction });
   }
   return taskHash(String(row.id), revision + 1);
 }

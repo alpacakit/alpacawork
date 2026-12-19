@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -36,10 +36,10 @@ import { useSideTaskData, type DeliverableSummary, type SideDeliverable } from "
 import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
-import { ColumnEdge, type RightPlacement } from "./column-width";
-import { useDeskPeekVisibility, useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
+import type { RightPlacement } from "./column-width";
+import { useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
+import { RightDock, type DockContent } from "./RightDock";
 import type { TabRef } from "./tab-kinds";
-import { useRightPeek } from "./right-peek";
 import {
   openInboxAutomationRun,
   openInboxCheck,
@@ -52,7 +52,6 @@ import {
   useInboxStore,
 } from "./state";
 import { TaskLine } from "./TaskLine";
-import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
@@ -365,7 +364,7 @@ export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail |
   return widgets.length > 0 || showsFilesEntry(widgets, detail);
 }
 
-type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
+export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
@@ -453,7 +452,7 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
 }
 
 const noop = () => {};
-type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
+export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
 /** New-arrival pill for rows with records the user has yet to see. */
 function FreshMark() {
@@ -504,13 +503,9 @@ export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }
   );
 });
 
-type DeskRight = {
-  visible: boolean;
-  resize: boolean;
+type DeskRight = DockContent & {
   overviewHost: HTMLElement | null;
   overviewShown: boolean;
-  render: (pin: ReactNode, expanded: boolean) => ReactNode;
-  strip: (open: (event: MouseEvent<HTMLButtonElement>) => void, expanded: boolean) => ReactNode;
   overviewInRight: boolean;
   showOverview: () => void;
 };
@@ -615,100 +610,18 @@ function RightPanel({
   desk?: DeskRight;
   children: (arrivals: ReturnType<typeof useArrivals>) => ReactNode;
 }) {
-  const { t } = useTranslation("ui");
-  const request = useDeskTabs((state) => desk ? state.peekRequest : undefined);
-  const interaction = useRightPeek(placement === "pinned", request, desk?.visible ?? true);
-  const { mode, pinned, peek, instant } = interaction;
-  useDeskPeekVisibility(!!desk?.visible && peek);
-  const arrivals = useArrivals(arrivalsTask, widgets, desk ? desk.overviewShown : pinned || peek);
-  const label = t("inbox.side");
-  // One press handler for the pin for as long as the column stands, so the pin is not drawn again with each task.
-  const togglePin = useRef(interaction.togglePin);
-  togglePin.current = interaction.togglePin;
-  const pin = useCallback(() => togglePin.current(), []);
-  const onPin = placement === "compact" ? undefined : pin;
-  const pinButton = useMemo(() => onPin && <PinButton pinned={pinned} onClick={onPin} />, [onPin, pinned]);
+  const arrivals = useArrivals(arrivalsTask, widgets, desk?.overviewShown ?? placement === "pinned");
   const overview = <div data-widget-right aria-busy={busy || undefined} inert={busy}>{children(arrivals)}</div>;
   const portal = desk?.overviewHost ? createPortal(overview, desk.overviewHost) : null;
-  if (desk && !desk.visible) return portal;
-  const panel = (
-    <div
-      data-inbox-right={mode}
-      data-desk-right={desk ? "" : undefined}
-      ref={interaction.rootRef}
-    >
-      {!pinned && (
-        <RightStrip
-          label={label}
-          widgets={desk && !desk.overviewInRight ? EMPTY_WIDGETS : widgets}
-          extra={desk?.strip(interaction.openTab, peek)}
-          fresh={arrivals.fresh}
-          peek={peek}
-          busy={busy}
-          onPin={onPin}
-          onOpen={(key, event) => {
-            interaction.openSection(key, event, desk?.showOverview);
-          }}
-        />
-      )}
-      <aside
-        id="inbox-right-panel"
-        data-inbox-right-panel
-        data-state={mode}
-        data-instant={instant || undefined}
-        aria-label={label}
-        inert={mode === "closed"}
-      >
-        {desk ? desk.render(pinButton, pinned || peek) : <>
-          <header data-inbox-right-head>
-            <h2 data-inbox-right-title>{label}</h2>
-            {pinButton}
-          </header>
-          {(pinned || peek) && overview}
-        </>}
-      </aside>
-    </div>
-  );
-  if (!desk) return panel;
-  const sideMode = pinned ? "pinned" : "strip";
   return <>
-    <div data-inbox-col data-inbox-side={sideMode} className="flex min-h-0 min-w-0 flex-col">
-      {pinned && desk.resize && <ColumnEdge column="right" />}
-      {panel}
-    </div>
+    <RightDock placement={placement} desk={desk} body={overview} widgets={(interaction) =>
+      <WidgetStrip widgets={desk && !desk.overviewInRight ? EMPTY_WIDGETS : widgets}
+        fresh={arrivals.fresh} peek={interaction.peek} busy={busy}
+        onOpen={(key, event) => interaction.openSection(key, event, desk?.showOverview)} />}
+    />
     {portal}
   </>;
 }
-
-const PinButton = memo(function PinButton({
-  pinned,
-  covered = false,
-  side,
-  onClick,
-}: {
-  pinned: boolean;
-  covered?: boolean;
-  side?: "left";
-  onClick: () => void;
-}) {
-  const { t } = useTranslation("ui");
-  const label = t(pinned ? "inbox.rightPin.unpin" : "inbox.rightPin.pin");
-  return (
-    <button
-      type="button"
-      data-inbox-icon-button
-      data-inbox-right-icon-button
-      data-inbox-right-pin
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={pinned}
-      tabIndex={covered ? -1 : undefined}
-      {...inboxTip(label, side)}
-    >
-      <PinIcon />
-    </button>
-  );
-});
 
 type Words = ReturnType<typeof useTranslation<"ui">>["t"];
 
@@ -751,30 +664,21 @@ export function stripButtonLabel(card: Pick<Widget, "key" | "brief" | "progress"
   return `${title} ${brief.value}`;
 }
 
-function RightStrip({
-  label,
+function WidgetStrip({
   widgets,
   fresh,
   peek,
   busy,
-  onPin,
   onOpen,
-  extra,
 }: {
-  label: string;
   widgets: Widget[];
   fresh: (key: InboxSectionKey) => boolean;
   peek: boolean;
   busy: boolean;
-  onPin?: () => void;
   onOpen: (key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) => void;
-  extra?: ReactNode;
 }) {
   const { t } = useTranslation("ui");
   return (
-    <section data-inbox-right-strip aria-label={label}>
-      {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
-      {extra}
       <div data-inbox-right-strip-widgets aria-busy={busy || undefined} inert={busy}>
         {widgets.map((card) => {
           const buttonLabel = stripButtonLabel(card, t);
@@ -805,7 +709,6 @@ function RightStrip({
           );
         })}
       </div>
-    </section>
   );
 }
 

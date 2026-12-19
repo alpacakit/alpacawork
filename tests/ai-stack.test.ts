@@ -65,7 +65,9 @@ agents:
   const tasks = plan(store, defaults);
   assert.deepEqual(tasks.map(row => row.agent), ['codex', 'codex', 'claude', 'agy', 'pi', 'claude-chrome']);
   assert.deepEqual(tasks.slice(0, 2).map(row => row.values.model), ['gpt-6.3-astra', 'gpt-6.2-sol']);
-  assert.deepEqual(defaultCoordinatorAiStack(store.connection, defaults).map(row => row.agent), ['codex', 'claude', 'agy', 'pi', 'claude-chrome']);
+  const coordinator = defaultCoordinatorAiStack(store.connection, defaults);
+  assert.deepEqual(coordinator.map(row => row.agent), tasks.map(row => row.agent));
+  assert.deepEqual(coordinator.slice(0, 2).map(row => row.values.model), ['gpt-6.3-astra', 'gpt-6.2-sol']);
 });
 
 test('both roles launch all seven enabled standard agents in product order with role defaults', t => {

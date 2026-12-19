@@ -181,7 +181,7 @@ export function AutomationFilters({ place, facts, query, runs, count, inlineSear
   return <div data-automation-filters className="mb-2 flex min-w-0 flex-col gap-y-2 border-b border-rule pb-2.5 narrow:gap-y-1.5">
     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2">
       <Seg label={t("list.views")} value={isRuns ? "runs" : "list"}
-        items={[["list", t("list.tabList")], ["runs", t("reader:entries.history")]]} onChange={showAutomationsTab} />
+        items={[["list", t("list.tabList")], ["runs", t("runs.title")]]} onChange={showAutomationsTab} />
       <div className="ms-auto flex min-w-0 items-center gap-x-2.5">
         {!narrow && search}
         {summary}

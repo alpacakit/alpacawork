@@ -1,9 +1,11 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { closeTab, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
-import { deskLayout } from "@/features/inbox/desk-preferences";
-import { toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
-import { openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
+import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
+import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
+import { activateDeskTab, deskModel, moveDeskTab, resetDeskLayout, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
+import { analysisHome, normalizeDrill } from "@/features/analysis/place";
+import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
@@ -18,6 +20,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
   deskLayout.set(defaultLayout());
+  analysisDeskLayout.set(defaultAnalysisLayout());
+  const { store } = deskModel(ANALYSIS_DESK);
+  store.setState(store.getInitialState());
   useDeskTabs.setState(useDeskTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
 });
@@ -218,7 +223,7 @@ test("opening with maximize records one history snapshot, Back and Forward resto
 
   function DeskHost() {
     useUrlBootstrap();
-    useDeskPlacement(true);
+    useDeskPlacement("T1", true);
     return <div data-desk-slot="center.top"><button type="button" data-opener="" /></div>;
   }
 
@@ -287,4 +292,62 @@ test("opening a deliverable on a narrow viewport with no task selected does not 
   } finally {
     phone.restore();
   }
+});
+
+test("the analysis keeps drill-down, check history and deliverable tabs together through Back and Forward", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const selected = (at: "center.top" | "right.top") => shownAt(analysisDeskLayout.get(), tabs(), at)?.ref.kind;
+  expect(visibleSlots(analysisDeskLayout.get(), tabs(), true)).toEqual(["center.top"]);
+  expect(selected("center.top")).toBe("analysis");
+
+  const check = { ...analysisHome(), check: "K42" };
+  act(() => useViewStore.getState().showAnalysis(check));
+  act(() => useViewStore.getState().showAnalysis({ ...check, drill: normalizeDrill({ source: "checkNg", tab: "history" }) }));
+  act(() => openInboxCheck("T1", "C1", 12));
+  act(() => openDeliverableFromCheck("T1", "D1", "C1", { version: 2, maximize: true }));
+  expect(location.search).toContain("face=analysis");
+  expect(location.search).toContain("task=T1");
+  expect(tabsAt(analysisDeskLayout.get(), tabs(), "right.top").map(tab => tab.ref.kind))
+    .toEqual(["analysis-check", "analysis-drill", "checklist", "deliverable"]);
+  expect(selected("right.top")).toBe("deliverable");
+  expect(analysisDeskLayout.get().maximized).toBe("right.top");
+
+  await act(() => move(-1));
+  expect(selected("right.top")).toBe("checklist");
+  expect(analysisDeskLayout.get().maximized).toBeNull();
+  await act(() => move(-1));
+  expect(selected("right.top")).toBe("analysis-drill");
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected("right.top")).toBe("deliverable");
+
+  act(() => toggleDeskMaximize("right.top"));
+  const item = tabs().open.find(tab => tab.ref.kind === "checklist")!;
+  const taskLayout = deskLayout.get();
+  act(() => moveDeskTab(ANALYSIS_DESK, item.id, { column: "center", split: "bottom" }));
+  expect(visibleSlots(analysisDeskLayout.get(), tabs(), true)).toContain("center.bottom");
+  expect(deskLayout.get()).toBe(taskLayout);
+  act(() => resetDeskLayout(item.id));
+  expect(analysisDeskLayout.get().split.center).toBeNull();
+
+  const drill = tabs().open.find(tab => tab.ref.kind === "analysis-drill")!;
+  act(() => activateDeskTab(ANALYSIS_DESK, drill));
+  expect(location.search).toContain("drill=checkNg");
+  expect(location.search).not.toContain("task=");
+  expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
 });

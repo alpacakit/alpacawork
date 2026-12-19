@@ -13,6 +13,7 @@ import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import { CoreLayer } from "./CoreLayer";
 import { OperationsLayer } from "./OperationsLayer";
 import { ProcessLayer } from "./ProcessLayer";
+import { RebuildAnalysisButton } from "./RebuildAnalysisButton";
 import { ReworkLayer } from "./ReworkLayer";
 import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView, WaitingTasksView } from "./contract";
 import { useCoreLayer, useOperationsLayer, useProcessLayer, useReworkLayer } from "./data";
@@ -22,13 +23,13 @@ import { PointerTip, ReadPart, useReadSet } from "./parts";
 import { cardSpanOf, normalizeDrill, PERIODS, stepChosen, type AnalysisPlace, type CheckOrder, type DimensionBy, type Period, type Span } from "./place";
 import type { OpenList, OpenMetric } from "./OverviewParts";
 
-type Props = { place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean };
+type Props = { place: AnalysisPlace; mode: ReaderMode };
 
 export function AnalysisView(props: Props) {
-  return <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider>;
+  return props.mode === "sheet" ? <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider> : <AnalysisBody {...props} />;
 }
 
-function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
+function AnalysisBody({ place, mode }: Props) {
   const { t } = useTranslation("analysis");
   useEffect(() => { scheduleLater(() => void loadAnalysisLayers().catch(() => {}), { priority: "background" }); }, []);
   const project = useViewStore(state => state.project);
@@ -60,7 +61,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
   }, []);
   return <>
     <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
-      <div className="pb-12">
+      <div className="@container/analysis pb-12">
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 narrow:justify-between">
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
@@ -71,6 +72,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
             </b>
             <StepButton direction="right" next={later} step={showSpan} />
           </div>
+          <RebuildAnalysisButton />
           <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold"
             onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
             <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
@@ -85,7 +87,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
         <LowerLayers details={details} root={lowerRoot} open={open} openCheck={openCheck} />
       </div>
     </ListScroll>
-    <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
+    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={days} />}
     <PointerTip root={root} />
   </>;
 }

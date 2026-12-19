@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import { create } from "zustand";
+import { updateChangeHistory } from "@/features/change-history/open";
+import { historyLinkView } from "@/features/change-history/tabs";
+import type { DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
-import { closePhonePanel, type ViewerPosition } from "@/state/history-step";
+import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { placeFor } from "./desk-layout";
 import { tabAddress, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
@@ -65,6 +68,11 @@ export function usePhoneTabReading(task: string, id: string | undefined) {
 }
 
 function select(task: string, tab: InboxTab) {
+  if (task === "changes") {
+    const view = historyLinkView(tab);
+    if (view) updateChangeHistory({ view });
+    return;
+  }
   const { pane, view, path } = tabAddress(task, tab);
   const reader = useViewStore.getState();
   if (view) reader.setView(view, pane);
@@ -72,9 +80,28 @@ function select(task: string, tab: InboxTab) {
   else reader.setReaderPane(pane);
 }
 
+function isOpenContext(task: string) {
+  const state = useViewStore.getState();
+  return task === "changes" ? !!state.changes && !storedReaderTask(state) : storedReaderTask(state) === task;
+}
+
+/** Change the visible deliverable address without leaving its tab or adding a browser step. */
+export function changePhoneDeliverableView(task: string, id: string, changes: DeliverableView) {
+  navigate(() => {
+    if (!isOpenContext(task)) return;
+    const active = usePhoneTabs.getState().tasks[task]?.active;
+    if (active?.kind !== "deliverable" || active.deliverableId !== id) return;
+
+    const next = { ...active, ...changes };
+    if (tabAddress(task, active).view === tabAddress(task, next).view) return;
+    updatePhoneTab(task, next);
+    select(task, next);
+  }, { bound: true, write: "over" });
+}
+
 export function activatePhoneTab(task: string, id: string) {
   navigate(() => {
-    if (storedReaderTask(useViewStore.getState()) !== task) return;
+    if (!isOpenContext(task)) return;
     const tab = usePhoneTabs.getState().tasks[task]?.tabs.find(item => item.id === id);
     if (tab) select(task, tab);
   }, { bound: true });
@@ -82,7 +109,7 @@ export function activatePhoneTab(task: string, id: string) {
 
 export function closePhoneTab(task: string, id: string) {
   navigate(() => {
-    if (storedReaderTask(useViewStore.getState()) !== task) return;
+    if (!isOpenContext(task)) return;
     const { tasks } = usePhoneTabs.getState();
     const open = tasks[task];
     const at = open?.tabs.findIndex(item => item.id === id) ?? -1;
@@ -94,7 +121,8 @@ export function closePhoneTab(task: string, id: string) {
       const remaining = { ...tasks };
       delete remaining[task];
       usePhoneTabs.setState({ tasks: remaining });
-      closePhonePanel();
+      if (task === "changes") closeChangeHistoryView();
+      else closePhonePanel();
       return;
     }
     usePhoneTabs.setState({ tasks: { ...tasks, [task]: { ...open, tabs, active } } });

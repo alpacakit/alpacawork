@@ -157,8 +157,8 @@ test("the code tab can show a saved version and compare it with the running vers
   const sources = new Map([[old.digest, "first()\n"], [live.digest, "running()\n"], [latest.digest, "latest()\n"]]);
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
-    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }) =>
-      ({ digest, savedAt, savedBy, timeoutMinutes: facts.limits.timeoutMinutes })) };
+    if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }, index) =>
+      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });

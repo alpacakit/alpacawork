@@ -73,12 +73,15 @@ export class CommittedRefusal extends Problem {}
 export function withControlWrite<T>(root: string, execute: (tx: ControlTx, db: DatabaseSync) => T): T {
   const control = new ControlStore(root);
   try {
-    return control.write(db => {
-      const store = new RunStore(root, { busyTimeoutMs: 10_000 }, false, db);
-      try { return store.write(runs => execute({ store, runs }, db)); }
-      finally { store.close(); }
-    });
+    return control.write(db => withControlTransaction(root, db, execute));
   } finally { control.close(); }
+}
+
+/** Joins the caller's control transaction, so the Task write and its operation receipt commit together. */
+export function withControlTransaction<T>(root: string, db: DatabaseSync, execute: (tx: ControlTx, db: DatabaseSync) => T): T {
+  const store = new RunStore(root, { busyTimeoutMs: 10_000 }, false, db);
+  try { return store.write(runs => execute({ store, runs }, db)); }
+  finally { store.close(); }
 }
 /** The Task records of this write's transaction. */
 export const tasksIn = (tx: ControlTx) => new TaskRepository(tx.store.root, tx.store.connection);
@@ -106,7 +109,7 @@ export function operationIdUse({ store, runs }: ControlTx, id: string): { logged
  */
 export type TaskWriter = {
   save(id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues, settings?: ProjectSettings | null,
-    texts?: ReadonlyMap<string, string>): string;
+    texts?: ReadonlyMap<string, string>, valueAction?: 'restored'): string;
   saveBatch(changes: readonly { id: string; expectedHash: string; meta: ControlMetadata; previousLength: number }[]): void;
   insertLogs(taskUuid: string, previousLength: number, entries: readonly TaskLog[],
     texts?: ReadonlyMap<string, string>): void;
@@ -154,6 +157,7 @@ type Transition = { actor: TaskActor; taskId: string; at: string; record?: Trans
 type DocumentChange = {
   title?: string; values?: TaskValues; parentId?: string; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
   analysisSubject?: ControlMetadata['analysisSubject'] | null;
+  valueAction?: 'restored';
 };
 
 /** What caused a linked state change: when (a Run's start or end time, for its boundary) and whose record it was. */
@@ -164,7 +168,7 @@ type OwnerRunBoundary = { runState: 'running' | 'succeeded' | 'failed' | 'cancel
 
 /** A Task's next document in one write, with what its record changes besides the log. */
 type Change = { task: ControlTask; meta: ControlMetadata; values?: TaskValues; settings?: ProjectSettings | null;
-  texts?: ReadonlyMap<string, string>; replyInput?: 'request' | 'doing' };
+  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; replyInput?: 'request' | 'doing' };
 
 /**
  * One write's read point: the written branch, its ancestry and Request/return endpoints (TaskRepository.related), and the
@@ -177,9 +181,12 @@ class ReadPoint implements TransitionFacts {
   private readonly byId = new Map<string, ControlTask>();
   private readonly repository: TaskRepository;
   private lifecycle?: ReturnLifecycle;
-  constructor(readonly tx: ControlTx, private readonly taskId: string, private readonly extra: readonly string[] = []) {
+  constructor(readonly tx: ControlTx, private readonly taskId: string, private readonly extra: readonly string[] = [],
+    related?: readonly ControlTask[]) {
     this.repository = tasksIn(tx);
     this.project = this.repository.projectFor(taskId);
+    this.related = related;
+    for (const task of related ?? []) this.byId.set(task.id, task);
   }
   get tasks(): readonly ControlTask[] {
     if (!this.related) {
@@ -317,11 +324,13 @@ export class TaskTransition {
     this.appendRecords(tx, taskId, [entry], text, change);
   }
   /** Related records and document fields advance the Task revision exactly once. */
-  appendRecords(tx: ControlTx, taskId: string, entries: readonly TaskLog[], text?: string, change?: DocumentChange): void {
+  appendRecords(tx: ControlTx, taskId: string, entries: readonly TaskLog[], text?: string, change?: DocumentChange,
+    related?: readonly ControlTask[]): void {
     if (!entries.length) throw new Error('A change needs a record');
     if (entries.some(entry => entry.toState !== null)) throw new Error('A record keeps the state; apply changes it');
     const entry = entries[0]!;
-    const read = new ReadPoint(tx, taskId, change?.parentId ? [change.parentId] : []), task = read.task(taskId), meta = taskMetadata({ ...task.meta, log: [...task.meta.log] });
+    const read = new ReadPoint(tx, taskId, change?.parentId ? [change.parentId] : [], related);
+    const task = read.task(taskId), meta = taskMetadata({ ...task.meta, log: [...task.meta.log] });
     const cause: Cause = { id: entry.id, at: entry.at, actor: entry.actor };
     meta.log.push(...entries);
     meta.userRequested = userRequestedOf(meta.log);
@@ -329,7 +338,7 @@ export class TaskTransition {
     if (change?.analysisSubject !== undefined) meta.analysisSubject = validateAnalysisSubject(meta.kind, change.analysisSubject);
     if (change?.parentId !== undefined) meta.parentId = change.parentId;
     if (change?.lifecycle !== undefined) meta.lifecycle = change.lifecycle;
-    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings,
+    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings, valueAction: change?.valueAction,
       texts: text === undefined ? undefined : new Map([[entry.id, text]]) }], recordChange(task, meta, change),
       cause, false);
   }
@@ -465,7 +474,7 @@ function assertBranch(after: readonly ControlMetadata[], next: NextChanges, belo
 /** The Tasks' next documents, and the stop epoch of each Task a stop reached. */
 function saveChanges(read: ReadPoint, changes: readonly Change[], next: NextChanges, after: readonly ControlMetadata[], cause: Cause): void {
   const writer = taskWriter(read.tx.store.connection), [primary] = changes;
-  if (primary) writer.save(primary.task.id, primary.task.hash, primary.meta, primary.task.meta.log.length, primary.values, primary.settings, primary.texts);
+  if (primary) writer.save(primary.task.id, primary.task.hash, primary.meta, primary.task.meta.log.length, primary.values, primary.settings, primary.texts, primary.valueAction);
   writer.saveBatch([...next.values()].filter(change => change !== primary)
     .map(change => ({ id: change.task.id, expectedHash: change.task.hash, meta: change.meta, previousLength: change.task.meta.log.length })));
   if (changes[0]?.meta.log.at(-1)?.stage?.action === 'stop') {

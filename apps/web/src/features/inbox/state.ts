@@ -3,12 +3,14 @@ import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
+import { openChangeHistory } from "@/features/change-history/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
+import { faceDesk } from "./resource-desk-address";
 import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
 import { updatePhoneTab } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
@@ -21,7 +23,7 @@ export function expandMobileSheetIfNarrow() {
 }
 
 
-export type InboxNavTarget = "inbox" | "analysis" | "automations";
+export type InboxNavTarget = "inbox" | "analysis" | "automations" | "changes";
 /** Right-column sections in the order the user judges a task. */
 export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
@@ -90,6 +92,23 @@ function openItem(
   const { view } = address;
   const pane = paneOverride ?? address.pane;
   const maximize = !!options?.maximize && !narrow;
+  const current = useViewStore.getState();
+  const face = faceOf(current);
+  if (!narrow && face !== "use") {
+    const key = faceDesk(face, null)!;
+    const owner = ("owner" in tab && tab.owner) || taskId || storedReaderTask(current);
+    if (!owner) return;
+    navigate(() => {
+      const reader = useViewStore.getState();
+      if (!reader.reader.open || reader.selected !== owner) reader.openTask(owner, { reader: true, pane });
+      if (view) reader.setView(view, pane);
+      else reader.setReaderPane(pane);
+      const ref = tabFromView(owner, pane, view, address.path, "analysis");
+      if (ref && maximize) openDeskTab(key, ref, { maximize: true });
+      else if (ref) reopenDeskTab(key, ref.id);
+    }, { bound: true });
+    return;
+  }
   const target = (view: ReturnType<typeof useViewStore.getState>) => {
     const open = view.reader.open && !!view.selected;
     const task = open ? view.selected : taskId;
@@ -128,6 +147,13 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
   const reader = useViewStore.getState();
+  if (!isNarrow() && faceOf(reader) !== "use") {
+    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, "analysis");
+    if (tab?.kind === "file") {
+      openItem(taskId, tab);
+      return;
+    }
+  }
   if (!isNarrow() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
     const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
     if (tab?.kind === "file") {
@@ -149,8 +175,8 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
-  const { automations, analysis } = useViewStore.getState();
-  if (!isNarrow() && (automations !== null || analysis !== null)) {
+  const { automations, changes } = useViewStore.getState();
+  if (!isNarrow() && (automations !== null || changes !== null)) {
     openAutomation(automationId, "log", runNumber);
     return;
   }
@@ -173,7 +199,11 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
     closePhonePanel();
   }
   navigate(() => {
-    if (!narrow) showDeskHistoryFrom(taskId, source);
+    if (!narrow) {
+      const state = useViewStore.getState();
+      if (faceOf(state) !== "use") state.openTask(taskId, { reader: true, pane: "task", event: null });
+      else showDeskHistoryFrom(taskId, source);
+    }
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
     useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: false });
   }, { from: taskId, write: "over" });
@@ -193,7 +223,7 @@ export function openInboxFiles(taskId: string) {
 }
 
 export function showInboxHistory() {
-  useViewStore.getState().setReaderPane("task");
+  useViewStore.getState().setReaderSummary(false);
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {
@@ -205,13 +235,17 @@ export function pickInboxTarget(target: InboxNavTarget) {
     openAutomations();
     return;
   }
+  if (target === "changes") {
+    openChangeHistory();
+    return;
+  }
   leaveSettingsFace(() => {
     const view = useViewStore.getState();
     const narrow = isNarrow();
-    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
+    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations && !view.changes) closeReaderStep();
     navigate(() => {
       const current = useViewStore.getState();
-      if (current.automations || current.analysis) current.showAutomations(null);
+      if (current.automations || current.analysis || current.changes) current.showAutomations(null);
       current.setList("inbox");
     });
     foldConversation(narrow);

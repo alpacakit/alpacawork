@@ -20,9 +20,10 @@ import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollow
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
+import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
 
 const TASK_LIST_KEY = "tasks";
 
@@ -39,6 +40,12 @@ export function openScreenLink(href: string, whole?: boolean) {
   const url = new URL(href, location.href);
   // The agent view (`?agent=1`) belongs to this visit: following an internal screen link must not begin marking news read.
   const visit = new URL(location.href);
+  const { analysis, automations, changes } = useViewStore.getState();
+  if (url.searchParams.has("task") && !url.searchParams.has("face")) {
+    const face = automations ? automationsValues(automations) : changes ? changeHistoryValues(changes)
+      : analysis && !isNarrow() ? analysisValues(analysis) : [];
+    for (const [key, value] of face) url.searchParams.set(key, value);
+  }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
   navigate(() => showAt?.(url, whole), { write: "step" });
 }
@@ -177,8 +184,8 @@ function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | u
  */
 export function readNavigation(url: URL, index: TaskIndex, root: string, projects: Projects, missing: ReadonlySet<string>,
   { turnSequence = isTurnSequenceNavigation(), from }: { turnSequence?: boolean; from?: Navigation } = {}): Navigation {
-  // A task the URL names beside the analysis face is the reader over it.
-  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams);
+  // A task the URL names beside another face is the reader over it.
+  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams), changes = readChangeHistory(url.searchParams);
   const requestedTask = urlValue("task", url);
   const row = requestedTask ? taskAtAddress(requestedTask, index) ?? readerTask(queryClient, root, requestedTask) : undefined;
   const refusal = requestedTask ? readQuery(queryClient, ['task', root, requestedTask])?.state.error : undefined;
@@ -215,7 +222,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
-    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis };
+    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes };
 }
 
 /**
@@ -236,7 +243,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -249,7 +256,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
   for (const [key, value] of [...automationsValues(navigation.automations), ...analysisValues(navigation.analysis),
-    ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
+    ...changeHistoryValues(navigation.changes), ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
   return url;
 }
 
@@ -306,7 +313,7 @@ export function useUrlBootstrap() {
       }
       const navigation = readNavigation(url, index, root, projects, missing, fresh
         ? { turnSequence: false, from: screenNavigation() } : undefined);
-      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations) {
+      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations && !navigation.changes) {
         navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index, root) ?? navigation.list;
       }
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
@@ -363,7 +370,7 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !base?.searchParams.has(TASK_LIST_KEY)) {
+      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
@@ -375,9 +382,17 @@ export function useUrlBootstrap() {
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);
-      writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
-      rememberNavigation(root, nextUrl, !!after.taskAddress);
-      if (!useViewStore.getState().navigationReady) applyUrl();
+      const save = () => {
+        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
+        rememberNavigation(root, nextUrl, !!after.taskAddress);
+        if (!useViewStore.getState().navigationReady) applyUrl();
+      };
+      const previous = write === "close" && nextUrl.href !== beforeUrl.href ? previousStepAt(nextUrl) : undefined;
+      if (previous === undefined) { save(); return; }
+      traverse(previous, () => {
+        // Keep surviving tabs as they stood at close, including changes made during the visit.
+        if (JSON.stringify(currentEntry()?.desk) !== JSON.stringify(desk)) showDesk(screenNavigation(), desk);
+      }, save);
     };
     refresh.current = () => {
       if (resume?.waiting()) return;

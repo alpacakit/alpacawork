@@ -1,8 +1,7 @@
 import { easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 import { columnOf, emptyTabs, MIN_SLOT_HEIGHT, moveTab, opposite, planSplit, tabsAt, topOf, visibleSlots, type MoveTarget } from "./desk-layout";
-import { deskLayout } from "./desk-preferences";
-import { moveDeskTab, useDeskTabs } from "./desk-tabs";
+import { deskModel, moveDeskTab } from "./desk-tabs";
 import type { Column, Slot } from "./tab-kinds";
 
 export type Caption = "dropHere" | "dropUp" | "dropDown" | "dropRight" | "dropCenter";
@@ -31,8 +30,9 @@ function edgeDrop(x: number, y: number, column: Column, main: HTMLElement): Drop
 }
 
 function hit(x: number, y: number, id: string, main: HTMLElement, task: string): Drop | undefined {
-  const layout = deskLayout.get();
-  const tabs = useDeskTabs.getState().tasks[task] ?? emptyTabs;
+  const { store, preferences } = deskModel(task);
+  const layout = preferences.get();
+  const tabs = store.getState().tasks[task] ?? emptyTabs;
   const element = document.elementFromPoint(x, y);
   if (!element || !main.contains(element)) return;
   const edge = !layout.maximized && (
@@ -148,7 +148,7 @@ export function startDeskDrag(
   chip.dataset.deskGhostChip = "";
   chip.querySelector("[data-inbox-tab-close]")?.remove();
   chip.classList.add("shadow-float");
-  const iconOnly = source.hasAttribute("data-desk-fixed") && !!source.closest("[data-desk-compact]");
+  const iconOnly = !source.hasAttribute("data-active") && !!source.closest("[data-desk-compact]");
   chip.style.height = `${origin.height}px`;
   const captions = document.createElement("div");
   captions.dataset.deskCaption = "";

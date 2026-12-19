@@ -1,13 +1,13 @@
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
-import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk } from "@/features/inbox/CenterWorkspace";
+import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   openInboxCheck,
@@ -23,7 +23,11 @@ import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
+import { historyCursor } from "@alpacawork/contract";
+import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
+import { ApiError } from "@/data/client";
+import { markdownMediumId } from "@alpacawork/contract/markdown";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -38,11 +42,13 @@ import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
-import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
+import { useFocusedRun } from "../src/features/automations/open";
+import { Workbench } from "../src/features/shell/Workbench";
+import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
-  useDeskPlacement(placement === "pinned");
+  useDeskPlacement("T1", placement === "pinned");
   useUrlBootstrap();
   return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
 }
@@ -413,9 +419,16 @@ test("the reader can step into a task group only while it is open", async () => 
   view.unmount();
 });
 
-test("opening a patch or a gallery in History leaves the reader in control", () => {
+test("opening a patch or a gallery in History leaves the reader in control", async () => {
   startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  const at = "2026-09-24T13:00:00Z";
+  const picture = { name: "picture.png", size: 128, at, revision: "1" };
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", files: [picture] })],
+    history: { T1: historyFixture([
+      { id: "picture", kind: "comment", at, title: "Preview", summary: `![Picture](${picture.name})` },
+    ]) },
+  }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function HistoryDesk() {
@@ -426,8 +439,11 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
     act(() => useViewStore.getState().setView(null));
-    act(() => useViewStore.getState().setImage("T1/picture.png"));
-    expect(useViewStore.getState().image).toBe("T1/picture.png");
+    fireEvent.click(view.getByRole("button", { name: "Picture" }));
+    expect(useViewStore.getState().image).toBe(markdownMediumId("log:T1:picture", {
+      kind: "file", occurrence: 0, path: picture.name, alt: "Picture",
+    }));
+    expect(await view.findByRole("dialog", { name: "Picture" })).toBeTruthy();
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
@@ -560,55 +576,67 @@ function renderDesktop(data: ReturnType<typeof screenData>) {
   );
 }
 
-test("automations face overlays the window when stage width is below MIN_DOCK_VIEWPORT_WIDTH and splits when wide enough", async () => {
+test("choosing another automation updates the same workspace tab", async () => {
   startI18n();
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" })]));
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
-  const view = renderDesktop(data);
+  seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
+  history.replaceState(null, "", "/?face=automations&agent=1");
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    expect(view.container.querySelector("[data-inbox-left] [data-inbox-task-list]")).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector("[data-inbox-face-pane] [data-automations]")).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
+    const tab = '[data-desk-tab="automation-preview"]';
+    const automationRow = (id: string) => view.container.querySelector('[data-automation-open="' + id + '"]');
+    await waitFor(() => expect(automationRow("A2")).toBeTruthy());
+    fireEvent.click(automationRow("A2")!);
+    await waitFor(() => expect(view.container.querySelector(tab)).toBeTruthy());
+    expect(new URL(location.href).searchParams.get("automation")).toBe("A2");
 
-    act(() => useViewStore.getState().openAutomation("A2"));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
+    fireEvent.click(automationRow("A3")!);
+    await waitFor(() => expect(view.container.querySelector(tab)?.textContent).toContain("Evening"));
+    expect(view.container.querySelectorAll(tab)).toHaveLength(1);
+    expect(new URL(location.href).searchParams.get("automation")).toBe("A3");
   } finally {
     view.unmount();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
-    useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
 
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? 1200 : 0;
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
-  });
-  readerWidth.set(600);
+test.each(["automations", "changes"] as const)("a task over %s opens automation runs from Overview and shows no strip above History", async (face) => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const base = version();
+  const taskEvent = { ...base, facts: { ...base.facts, when: { event: "task.message" as const, where: {}, textKey: "trigger.message", filter: null } } };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
+  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion],
+    [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
   useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("automations");
-  const wide = renderDesktop(data);
+  history.replaceState(null, "", `/?face=${face}&agent=1`);
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    act(() => useViewStore.getState().openAutomation("A2"));
-    const stage = wide.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]');
-    expect(stage).toBeTruthy();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("600px");
-    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-automation-window="A2"]')).toBeTruthy());
-    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+    act(() => useViewStore.getState().openTask("T1", { reader: true }));
+    await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-report-feed]")).toBeTruthy());
+    expect(view.container.querySelector("[data-task-automation-runs]")).toBeNull();
+    expect(view.container.querySelector("[data-task-automation-run]")).toBeNull();
 
-    const edge = wide.container.querySelector<HTMLElement>("[data-face-window-edge]");
-    expect(edge).toBeTruthy();
-    fireEvent.doubleClick(edge!);
-    expect(readerWidth.get()).toBeNull();
-    expect(stage?.style.getPropertyValue("--face-window-w")).toBe("");
+    fireEvent.click(view.container.querySelector("[data-desk-slot] [data-reader-entry='overview']")!);
+    const widget = await waitFor(() => {
+      const found = view.container.querySelector("[data-reader-overview] [data-inbox-widget='automations']");
+      expect(found?.textContent).toContain("Rule checker");
+      expect(found?.textContent).toContain("Failed");
+      return found!;
+    });
+    expect(useViewStore.getState().reader.pane).toBe("task");
+    expect(useViewStore.getState().reader.summary).toBe(true);
+    fireEvent.click(widget.querySelector("[data-inbox-scan-row]")!);
+    expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
+    expect(useFocusedRun.getState()).toEqual({ id: "A1", number: 7 });
+    await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation-preview"]')?.textContent).toContain("Rule checker"));
   } finally {
-    rectSpy.mockRestore();
-    readerWidth.remove();
-    wide.unmount();
+    view.unmount();
+    useFocusedRun.setState(null);
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
@@ -616,58 +644,118 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   }
 });
 
-test("analysis windows follow the face stage canFitDock rule without covering the left column", async () => {
+test("the Overview link generated on desktop opens the same task's Overview on a phone", async () => {
   startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const view = renderDesktop(data);
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Shared overview task", body: "Task context for the shared overview" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&agent=1");
+  const desktop = narrowScreen(false);
+  const pc = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  let shared = "";
   try {
-    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-left]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
+    const overview = await waitFor(() => {
+      const found = pc.container.querySelector<HTMLElement>("[data-desk-slot] [data-reader-entry='overview']");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.click(overview);
+    await waitFor(() => expect(pc.container.querySelector("[data-reader-overview] [data-inbox-widget='context']")).toBeTruthy());
+    const url = new URL(location.href);
+    expect(url.searchParams.get("task")).toBe("T1");
+    expect(url.searchParams.get("summary")).toBe("1");
+    expect(url.searchParams.get("tab")).toBeNull();
+    shared = url.href;
+    pc.unmount();
 
-    // Opening a task from the list shares the same face window while hiding the layer underneath.
-    act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    expect(view.container.querySelector('[data-inbox-face-window] [data-reader-mode="embedded"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("hidden");
-
-    // Closing the task restores the analysis list in the same window slot.
-    act(() => useViewStore.getState().closeReader());
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("contents");
-
-    // Share card uses the same face window rule.
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: null, card: { length: "7d", end: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
+    history.replaceState(null, "", shared);
+    useViewStore.setState(useViewStore.getInitialState());
+    const phone = narrowScreen(true);
+    try {
+      const mobile = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+      try {
+        await waitFor(() => expect(useViewStore.getState()).toMatchObject({
+          selected: "T1",
+          reader: { open: true, pane: "task", summary: true },
+        }));
+        const details = mobile.container.querySelector<HTMLElement>("[data-phone-details]")!;
+        expect(details).toBeTruthy();
+        expect(details.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
+        await waitFor(() => expect(details.querySelector("[data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
+      } finally { mobile.unmount(); }
+    } finally { phone.restore(); }
   } finally {
-    view.unmount();
+    pc.unmount();
+    desktop.restore();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
   }
+});
 
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? MIN_DOCK_VIEWPORT_WIDTH : 0;
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
-  });
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const wide = renderDesktop(data);
+test("the Overview tab offers no History-only latest or window-refusal actions, and History restores both", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Task with History", body: "Task context" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useInboxStore.setState(useInboxStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&summary=1&agent=1");
+  const moveHistoryTo = vi.spyOn(useInboxStore.getState(), "moveHistoryTo").mockImplementation(() => {});
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    const key = resources.history(data.info.root, "T1").queryKey;
+    const events = historyFixture([{ id: "E1", kind: "report", title: "Earlier report", at: "2026-09-24T09:05:00Z", turn: { key: "first", part: "result" } }]);
+    const page = { at: historyCursor(events[0]!), events, nextBefore: null, live: null };
+    act(() => {
+      queryClient.setQueryData(key, { pages: [page], pageParams: [null] });
+      queryClient.setQueryData(turnResources.index(data.info.root, "T1", "a:0").queryKey, {
+        pages: [{ turns: {}, of: "a:0", nextBefore: null }], pageParams: [null],
+      });
+    });
+    const jumpButtons = () => within(view.container).queryAllByRole("button", { name: "Jump to latest" });
+    expect(jumpButtons()).toHaveLength(0);
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='task']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeNull());
+    await waitFor(() => expect(jumpButtons()).toHaveLength(1));
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='overview']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    expect(jumpButtons()).toHaveLength(0);
+    const refusal = new ApiError("History window is too large", "conflict", "reread", undefined, [], { kind: "history_window_too_large", limit: HISTORY_WINDOW_MAX });
+    act(() => { queryClient.getQueryCache().find({ queryKey: key })?.setState({ status: "error", error: refusal, fetchStatus: "idle" }); });
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='task']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-read-failure]")).toBeTruthy());
+    expect(jumpButtons()).toHaveLength(1);
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='overview']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+    expect(jumpButtons()).toHaveLength(0);
   } finally {
-    rectSpy.mockRestore();
-    wide.unmount();
+    moveHistoryTo.mockRestore();
+    view.unmount();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());

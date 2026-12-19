@@ -60,10 +60,22 @@ import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./A
 import { AutomationToggle, missingDestination, needsBefore, reviewToRead } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
+import { openItemChangeHistory } from "@/features/change-history/open";
 
-export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode }) {
+export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }: {
+  id: string; mode: ReaderMode; inTab?: boolean;
+  preview?: { pane: AutomationPane; setPane: (pane: AutomationPane) => void };
+  onDeleted?: () => void;
+}) {
   const { t } = useTranslation("automations");
-  const pane = useViewStore(state => state.automation?.pane ?? "about");
+  const storePane = useViewStore(state => state.automation?.pane ?? "about");
+  const [tabPane, setTabPane] = useState<AutomationPane>("about");
+  const pane = preview?.pane ?? (inTab ? tabPane : storePane);
+  const setPane = useCallback((next: AutomationPane) => {
+    if (preview) preview.setPane(next);
+    else if (inTab) setTabPane(next);
+    else useViewStore.getState().setAutomationPane(next);
+  }, [inTab, preview]);
   const { automation, read } = useShownAutomation(id);
   const sheet = useSheetControl();
   const { navigation } = useAutomationListLayout();
@@ -78,11 +90,13 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
   }, [id, pane]);
   useStickyHeads(content);
   const group = automation ? groupOf(automation) : null;
-  useLayoutEffect(() => { if (group) revealAutomationGroup(group); }, [id, group]);
+  const browsing = !inTab || !!preview;
+  useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
-    onKeyDown={sheet?.whole ? keepFocusInside : undefined} className={readerBox(mode)}>
-    <StandingGrip />
-    <header ref={header} {...sheet?.grip} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
+    onKeyDown={sheet?.whole ? keepFocusInside : undefined}
+    className={inTab ? "flex min-h-0 flex-1 flex-col bg-bg text-ink" : readerBox(mode)}>
+    {!inTab && <StandingGrip />}
+    <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-rule`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
           {automation && <AutomationScopeTile project={automation.project} />}
@@ -92,14 +106,14 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
               onInsert={() => automation ? automationInDraft({ id, name: automation.name }, { pressed: true }) : false} />
           </div>
         </span>
-        {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
+        {(!inTab || preview) && navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
           <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
         </span>}
-        <FrameButtons />
+        {!inTab && <FrameButtons />}
       </div>
     </header>
     <div ref={content} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
-        {automation ? <Opened key={automation.id} automation={automation} pane={pane} phone={mode === "sheet"} />
+        {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
         <SheetScrollRoom />
@@ -107,7 +121,9 @@ export function AutomationWindow({ id, mode }: { id: string; mode: ReaderMode })
   </aside>;
 }
 
-function Opened({ automation, pane, phone }: { automation: Automation; pane: AutomationPane; phone: boolean }) {
+function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
+  automation: Automation; pane: AutomationPane; setPane: (pane: AutomationPane) => void; phone: boolean; inTab: boolean; onDeleted?: () => void;
+}) {
   const { t } = useTranslation("automations");
   const [trying, setTrying] = useState(false);
   const [reading, setReading] = useState<string | null>(null);
@@ -116,14 +132,14 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
   const [focusDestination, setFocusDestination] = useState(false);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
-  useEffect(() => { if (pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed]);
+  useEffect(() => { if (!inTab && pressed) title.current?.focus({ preventScroll: true }); }, [automation.id, pressed, inTab]);
   useEffect(() => {
     if (!focusBeforeOn) return;
     setReading(automation.latest.digest);
     clearFocusBeforeOn();
   }, [focusBeforeOn, automation.latest.digest]);
   const read = () => {
-    useViewStore.getState().setAutomationPane("about");
+    setPane("about");
     setReading(automation.latest.digest);
   };
   useEffect(() => {
@@ -144,23 +160,23 @@ function Opened({ automation, pane, phone }: { automation: Automation; pane: Aut
     <div data-head-title className={`relative -mx-4 mb-3 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
       <ReaderTitle id={automation.id} title={automation.name} titleRef={title} />
       <AutomationMetaTags automation={automation} beforeOn={beforeOn} onRead={read} />
-      <PaneTabs pane={pane} />
+      <PaneTabs pane={pane} setPane={setPane} />
     </div>
-    <AutomationActions phone={phone} onTry={() => setTrying(true)} />
+    {!inTab && <AutomationActions phone={phone} onTry={() => setTrying(true)} />}
     <div ref={body} className={COLUMN.body}>
       {pane === "log" ? <LogPane automation={automation} /> : pane === "code" ? <CodePane key={automation.id} automation={automation} /> : <>
-        {attention?.band && <FailedBand automation={automation} attention={attention} />}
+        {attention?.band && <FailedBand automation={automation} attention={attention} setPane={setPane} />}
         {automation.disabledReason === "ai_unavailable" && <Message data-automation-builtin-off tone="info" size="band"
           className="mb-4" title={t("reason.builtinAiUnavailable")} description={t("builtin.configureAi")}
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
-        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} />
+        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} onDeleted={onDeleted} />
       </>}
     </div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
       onSettings={() => { setTrying(false); read(); setFocusDestination(true); }}
-      onTried={() => { setTrying(false); useViewStore.getState().setAutomationPane("log"); }} />}
+      onTried={() => { setTrying(false); setPane("log"); }} />}
   </>;
 }
 
@@ -182,15 +198,14 @@ function AutomationMetaTags({ automation, beforeOn, onRead }: { automation: Auto
 }
 
 const PANES = { about: "file", log: "history", code: "code" } as const;
-function PaneTabs({ pane }: { pane: AutomationPane }) {
+function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: AutomationPane) => void }) {
   const { t } = useTranslation("automations");
-  const setPane = useViewStore(state => state.setAutomationPane);
   return <div role="group" data-reader-entries aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current='[aria-current="page"]' />
     {(["about", "log", "code"] as const).map(each => <button key={each} type="button" data-automation-pane={each}
       aria-current={pane === each ? "page" : undefined} onClick={() => { if (pane !== each) setPane(each); }} className={TAB}>
       <EntryFace icon={PANES[each]} iconClassName={each === "about" ? "-mx-0.5" : undefined}
-        label={each === "log" ? t("reader:entries.history") : t(each === "about" ? "pane.about" : "pane.code")} />
+        label={each === "log" ? t("runs.title") : t(each === "about" ? "pane.about" : "pane.code")} />
     </button>)}
   </div>;
 }
@@ -210,14 +225,15 @@ function AutomationActions({ phone, onTry }: { phone: boolean; onTry: () => void
   </>, slot);
 }
 
-function DeleteSection({ automation }: { automation: Automation }) {
+function DeleteSection({ automation, onDeleted }: { automation: Automation; onDeleted?: () => void }) {
   const { t } = useTranslation("automations");
   const [asking, setAsking] = useState(false);
   const remove = useAutomationAct({ errorToast: false });
   const writeDisabled = useWriteDisabled();
   const confirm = () => remove.mutate({ act: "delete", automation }, { onSuccess: () => {
     setAsking(false);
-    closeReaderStep();
+    if (onDeleted) onDeleted();
+    else closeReaderStep();
   } });
   return <section data-automation-delete-section className="mt-4 flex items-center justify-between gap-2 border-t border-rule pt-3">
     <p className="m-0 text-sm">{t("deleteDialog.section")}</p>
@@ -242,11 +258,10 @@ function BandFrame({ title, action, sticky, children, ...data }: {
   </ReaderCardFrame>;
 }
 
-function FailedBand({ automation, attention }: {
-  automation: Automation; attention: NonNullable<ReturnType<typeof automationAttention>>;
+function FailedBand({ automation, attention, setPane }: {
+  automation: Automation; attention: NonNullable<ReturnType<typeof automationAttention>>; setPane: (pane: AutomationPane) => void;
 }) {
   const { t, i18n } = useTranslation("automations");
-  const setPane = useViewStore(state => state.setAutomationPane);
   const run = attention.run;
   const band = attention.band;
   if (!band) return null;
@@ -376,7 +391,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </BandFrame></div>;
 }
 
-function AboutPane({ automation, destinationsAbove }: { automation: Automation; destinationsAbove: boolean }) {
+function AboutPane({ automation, destinationsAbove, onDeleted }: { automation: Automation; destinationsAbove: boolean; onDeleted?: () => void }) {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
@@ -446,7 +461,14 @@ function AboutPane({ automation, destinationsAbove }: { automation: Automation; 
     </section>
     <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
-    {!automation.builtin && <DeleteSection automation={automation} />}
+    <div className="mt-4 border-t border-rule pt-3">
+      <Button type="button" variant="ref" data-automation-change-history className={cn("gap-1.5 text-xs", REF_TOUCH)}
+        onClick={() => openItemChangeHistory({ kind: "automation", target: automation.id, project: automation.project })}>
+        <Icon name="history" className="size-3.5" />
+        <span>{t("changes:openItemHistory")}</span>
+      </Button>
+    </div>
+    {!automation.builtin && <DeleteSection automation={automation} onDeleted={onDeleted} />}
   </div>;
 }
 

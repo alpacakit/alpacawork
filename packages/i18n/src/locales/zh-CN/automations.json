@@ -289,6 +289,7 @@
     "noRequiredFixes": "无需修改"
   },
   "runs": {
+    "title": "运行历史",
     "arrived": "接收数据",
     "detailFailed": "无法加载此次运行的详情",
     "didFor": "执行内容",
@@ -535,10 +536,6 @@
     "awaitingCount_other": "{{count}} 个新版本",
     "otherCount_other": "{{count}} 个待处理",
     "openList": "打开列表"
-  },
-  "taskRuns": {
-    "label": "此任务触发的自动化",
-    "more_other": "显示其余 {{count}} 条自动化记录"
   },
   "filter": {
     "all": "全部",

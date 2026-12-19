@@ -494,7 +494,8 @@
     "view": {
       "inbox": "Tasks",
       "analysis": "Analysis",
-      "automations": "Automations"
+      "automations": "Automations",
+      "changes": "Change history"
     },
     "otherHeading": "Other tasks",
     "searchOpen": "Search",
@@ -528,7 +529,7 @@
       "history": "History",
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
-      "checklistTab": "Check detail",
+      "checklistTab": "Check history",
       "emptyCheck": "Check item not found"
     },
     "page": {

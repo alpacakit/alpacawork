@@ -35,7 +35,7 @@ function ownedPopovers(root: HTMLElement) {
  * the column, not to the task it shows: picking another task or opening a tab from inside it changes what the middle
  * shows and leaves the panel open. Mouse openings follow the pointer, and keyboard openings follow focus.
  */
-export function useRightPeek(pinned: boolean, request?: object, visible = true) {
+export function useRightPeek(pinned: boolean, request?: object, visible = true, pin = rightPin) {
   const [presentation, setPresentation] = useState<PeekState>(CLOSED);
   const peek = !pinned && presentation.phase === "peek";
   const mode = pinned ? "pinned" : peek ? "peek" : "closed";
@@ -149,7 +149,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
     setPresentation(CLOSED);
   }, [pinned, visible, cancelHover]);
 
-  const lastRequest = useRef(request);
+  const lastRequest = useRef<object | undefined>(undefined);
   useLayoutEffect(() => {
     if (lastRequest.current !== request && request && !pinned) {
       cancelHover();
@@ -259,7 +259,7 @@ export function useRightPeek(pinned: boolean, request?: object, visible = true) 
 
   function togglePin() {
     hover.current.waitForLeave = pinned && hover.current.inside;
-    rightPin.set(!pinned);
+    pin.set(!pinned);
     afterLayout((root) => root.querySelector<HTMLButtonElement>(PIN)?.focus({ preventScroll: true }));
   }
 

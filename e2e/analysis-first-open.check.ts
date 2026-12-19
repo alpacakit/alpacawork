@@ -1,4 +1,26 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse, stringify } from "yaml";
+import { ControlStore } from "@alpacawork/db";
+import { appendChecklistEvent } from "@alpacawork/backend/test-dist/control/checklist-events.js";
+import { patchTask, taskFolder } from "./fixture/task-state.ts";
+import type { Locator } from "@playwright/test";
 import { test, expect, settleMotion, swipe } from "./fixtures.ts";
+
+async function expectShareActionsToFit(card: Locator) {
+  const actions = card.getByRole("button", { name: /^(Post to (X|Bluesky|Threads)|Copy|Save)$/ });
+  await expect(actions).toHaveCount(5);
+  await expect.poll(() => actions.evaluateAll(buttons => {
+    const bounds = buttons[0]?.closest("[data-analysis-layer]")?.getBoundingClientRect();
+    if (!bounds) return false;
+    return buttons.every(button => {
+      const { left, right } = button.getBoundingClientRect();
+      return left >= bounds.left && right <= bounds.right;
+    });
+  })).toBe(true);
+}
 
 test("opening a share card shows its loading state and starts reading its numbers while its code is held", async ({ page, runtime }) => {
   let releaseCardCode!: () => void;
@@ -19,7 +41,7 @@ test("opening a share card shows its loading state and starts reading its number
     await page.getByRole("button", { name: "Analysis", exact: true }).click();
     const open = page.getByRole("button", { name: "Share", exact: true });
     await open.click();
-    const card = page.getByRole("dialog", { name: "Share" });
+    const card = page.locator('[data-analysis-layer="card"]');
     await expect(card.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect.poll(() => totalsRequested).toBe(true);
     await page.keyboard.press("Escape");
@@ -53,11 +75,11 @@ test("in a short window the share card's picture keeps its size when its code ar
     });
     await page.goto(`${runtime.origin}/?face=analysis`);
     await page.getByRole("button", { name: "Share", exact: true }).click();
-    const card = page.getByRole("dialog", { name: "Share" });
+    const card = page.locator('[data-analysis-layer="card"]');
     const frame = card.getByRole("status", { name: "Loading" }).locator("..");
     await expect(frame).toBeVisible();
     await settleMotion(page, card, true);
-    const body = card.locator("[data-analysis-layer]");
+    const body = card;
     // [the room kept for the scrollbar, taller than the window]. The room is there while the card waits.
     const scroll = () => body.evaluate(node => [Math.round(node.getBoundingClientRect().width) - node.clientWidth, node.scrollHeight > node.clientHeight]);
     const [barWhileWaiting] = await scroll();
@@ -66,7 +88,7 @@ test("in a short window the share card's picture keeps its size when its code ar
     const picture = card.getByRole("img", { name: /^AI task summary/ });
     await expect(picture).toBeVisible();
     await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
-    // The picture and its controls overflow the window, so the bar is really there once they have come.
+    // The picture and its controls overflow the tab, so the scrollbar is needed once they arrive.
     expect(await scroll()).toEqual([barWhileWaiting, true]);
     expect(barWhileWaiting).toBeGreaterThan(0);
     const drawn = (await picture.boundingBox())!;
@@ -99,7 +121,7 @@ test("a service's button says what became of the picture, then opens that servic
   await context.route(/^https:\/\/(x\.com|bsky\.app|www\.threads\.com)\//, route => route.fulfill({ body: "" }));
   await page.goto(`${runtime.origin}/?face=analysis`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Share" });
+  const card = page.locator('[data-analysis-layer="card"]');
   await expect(card.getByRole("img", { name: /^AI task summary/ })).toBeVisible();
   const posted = async (opened: Promise<import("@playwright/test").Page>, start: string) => {
     const url = (await opened).url();
@@ -134,26 +156,39 @@ test("a service's button says what became of the picture, then opens that servic
   await expect(card.getByRole("button", { name: "Open Threads" })).toBeVisible();
 });
 
-test("the share card stays beside the coordinator at both widths", async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1024, height: 640 });
+test("the share card uses the desktop tab strip when the side column cannot dock", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
+  await expect(page.locator("[data-desk-slot]")).toHaveCount(1);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Share" });
-  await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
-  await settleMotion(page, card);
-  // The coordinator's input at the screen's foot, the card, and the card's scrolling part.
-  const edges = () => page.evaluate(() => {
-    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const input = box("[data-coordinator-card] :is([data-coordinator-capsule], [data-composer-frame])");
-    const panel = box("[data-analysis-panel]"), body = box("[data-analysis-layer]");
-    return { inputLeft: input.left, inputRight: input.right, inputTop: input.top, panelLeft: panel.left, panelBottom: panel.bottom, bodyBottom: body.bottom };
-  });
-  // Beside it: what scrolls goes on to the card's foot.
-  const beside = await edges();
-  expect(beside.inputRight).toBeLessThanOrEqual(beside.panelLeft);
-  expect(beside.panelBottom - beside.bodyBottom).toBeLessThan(24);
-  await page.setViewportSize({ width: 760, height: 540 });
-  await expect.poll(async () => { const at = await edges(); return at.inputRight <= at.panelLeft; }).toBe(true);
+  const card = page.locator('[data-desk-slot="right.top"] [data-analysis-layer="card"]');
+  await expectShareActionsToFit(card);
+  await expect(page.getByRole("tab", { name: "Analysis", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 760, height: 720 });
+  const strip = page.locator('[data-desk-strip-tab="analysis-card"]');
+  await expect(strip).toBeVisible();
+  await strip.click();
+  await expect(card).toBeVisible();
+  await expectShareActionsToFit(card);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(strip).toBeVisible();
+});
+
+test("four analysis tabs leave room for the selected title and stay selectable", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?face=analysis&list=finished&check=fixture-check&drill=runFailures&card=7d`);
+  const tabs = page.locator('[data-desk-slot="right.top"]').getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  const list = tabs.filter({ hasText: "Finished tasks" });
+  await list.click();
+  await expect(list).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => list.locator("[data-inbox-tab-name]").evaluate(name => {
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return name.getBoundingClientRect().width >= text.getBoundingClientRect().width;
+  })).toBe(true);
+  await expect(page.getByRole("tab", { name: "Share", exact: true })).toHaveAttribute("aria-selected", "false");
 });
 
 test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
@@ -165,18 +200,17 @@ test("the analysis keeps its scrollbar's room beside its charts, not over them",
   expect(room).toBeGreaterThanOrEqual(12);
 });
 
-test("resizing the analysis window leaves room for the charts", async ({ page, runtime }) => {
+test("resizing the analysis side column leaves room for the charts", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
-  // The card stands in the window a number's tasks open in.
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const panel = page.locator("aside[data-analysis-panel]");
+  const panel = page.locator('[data-desk-slot="right.top"]');
   await expect(panel).toBeVisible();
   await settleMotion(page, panel);
   const width = async () => Math.round((await panel.boundingBox())!.width);
-  const start = await width(), from = (await page.locator("[data-face-window-edge]").boundingBox())!;
+  const start = await width(), from = (await page.locator('[data-inbox-side="pinned"] > [data-inbox-col-edge="right"]').boundingBox())!;
   const drag = async (to: number) => {
-    const edge = (await page.locator("[data-face-window-edge]").boundingBox())!;
+    const edge = (await page.locator('[data-inbox-side="pinned"] > [data-inbox-col-edge="right"]').boundingBox())!;
     await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
     await page.mouse.down();
     await page.mouse.move(to, edge.y + 200, { steps: 6 });
@@ -191,8 +225,192 @@ test("resizing the analysis window leaves room for the charts", async ({ page, r
     return charts.x + charts.width <= (await panel.boundingBox())!.x;
   }).toBe(true);
   await drag(20);
-  const stage = (await page.locator("[data-inbox-face-stage]").boundingBox())!;
-  await expect.poll(width).toBe(Math.round(stage.width - 480));
+  const center = page.locator('[data-desk-slot="center.top"]');
+  await expect.poll(async () => Math.round((await center.boundingBox())!.width)).toBeGreaterThanOrEqual(360);
+});
+
+const task = `T${111}`;
+const checkItem = "C1";
+const body = "The invoice preview shows the amount due.";
+const latestBody = "The latest invoice preview also shows the currency.";
+const code = "export const total = 42;";
+const patch = [
+  "diff --git a/receipt.txt b/receipt.txt", "--- a/receipt.txt", "+++ b/receipt.txt",
+  "@@ -1 +1 @@", "-No total shown", "+Total due: 42", "",
+].join("\n");
+
+test("closing a task tab returns to its analysis list without repeating the list on Back", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&list=finished&task=${task}`);
+  const list = page.getByRole("tab", { name: "Finished tasks", exact: true });
+  const taskTab = page.locator(`[data-desk-tab="task:${task}"]`);
+  await list.click();
+  await page.getByRole("tab", { name: "Analysis", exact: true }).click();
+  await expect(page).not.toHaveURL(/list=/);
+  await list.click();
+  await taskTab.getByRole("tab").click();
+  await expect(page).toHaveURL(/task=/);
+
+  await taskTab.locator("[data-inbox-tab-close]").click();
+  await expect(taskTab).toHaveCount(0);
+  await expect(list).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/list=finished/);
+  await expect(page).not.toHaveURL(/task=/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/list=|task=/);
+});
+
+const analysisTaskTest = test.extend({
+  isolated: true,
+  runtimePrepare: async ({}, use) => {
+    const codeRoot = mkdtempSync(join(tmpdir(), "receipt-code-"));
+    try { await use(root => prepareAnalysisTask(root, codeRoot)); }
+    finally { rmSync(codeRoot, { recursive: true, force: true }); }
+  },
+});
+
+function prepareAnalysisTask(root: string, codeRoot: string) {
+  const codePath = join(codeRoot, "receipt.ts");
+  writeFileSync(codePath, code);
+  for (const extension of ["diff", "patch"]) writeFileSync(join(taskFolder(root, task), `receipt.${extension}`), patch);
+  const configPath = join(root, "config.yaml");
+  const config = parse(readFileSync(configPath, "utf8"));
+  const at = "2026-09-25T12:00:00.000Z";
+  const control = new ControlStore(root);
+  try {
+    const deliverable = control.write(db => {
+      const row = db.prepare("SELECT t.id, p.external_id AS project FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?").get(task)!;
+      const id = String(row.id);
+      const project = String(row.project);
+      config.projects = { ...config.projects, [project]: { ...config.projects?.[project], cwd: codeRoot } };
+      const deliverable = db.prepare("INSERT INTO deliverables(task_id,name,created_at) VALUES (?,'Receipt preview',?)").run(id, at).lastInsertRowid;
+      let previous: number | bigint | null = null;
+      let checkedVersion: number | bigint | undefined;
+      for (const [index, text] of ["The first invoice preview omits the total.", body, latestBody].entries()) {
+        const file = `# Receipt preview\n\n${text}\n`;
+        const digest = createHash("sha256").update(file).digest("hex");
+        const blobFolder = join(root, ".alpacawork", "blobs", digest.slice(0, 2));
+        mkdirSync(blobFolder, { recursive: true });
+        writeFileSync(join(blobFolder, digest), file);
+        const version: number | bigint = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES (?,?,?,?,'person')")
+          .run(deliverable, index + 1, previous, at).lastInsertRowid;
+        db.prepare("INSERT INTO blobs VALUES (?,?,?)").run(digest, Buffer.byteLength(file), at);
+        const part = db.prepare("INSERT INTO deliverable_parts(kind,blob,path) VALUES ('file',?,'receipt.md')").run(digest).lastInsertRowid;
+        db.prepare("INSERT INTO version_parts VALUES (?,'whole','Receipt',0,?)").run(version, part);
+        const summary = db.prepare("INSERT INTO deliverable_parts(kind,ref) VALUES ('url',?)")
+          .run(`https://example.test/receipt/${index + 1}`).lastInsertRowid;
+        db.prepare("INSERT INTO version_parts VALUES (?,'whole','Summary',1,?)").run(version, summary);
+        if (text === body) checkedVersion = version;
+        previous = version;
+      }
+      appendChecklistEvent(db, id, { kind: "added", item: 1, at, run: null, because: null,
+        detail: { text: "Verify the amount due", pass: "The receipt shows the total", how: "self", path: null, source: { kind: "none" } } });
+      const verdict = appendChecklistEvent(db, id, { kind: "ng", item: 1, at, run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: "self", via: "ng", note: "The total lacks its currency" } });
+      db.prepare("INSERT INTO verdict_versions VALUES (?,?,'subject')").run(verdict, checkedVersion!);
+      return deliverable;
+    });
+    patchTask(root, task, { logs: [{
+      id: "analysis-receipt", at, kind: "reported", actor: { kind: "human" }, fromState: null, toState: null,
+      title: "Receipt files", description: `![Receipt diff](receipt.diff)\n\n![Receipt patch](receipt.patch)\n\n[Receipt source](${codePath})\n\n![Receipt comparison](deliverable:D${deliverable}@1..3#Receipt)`,
+    }] });
+  } finally { control.close(); }
+  writeFileSync(configPath, stringify(config));
+}
+
+analysisTaskTest("the check history links to the matching receipt and can reopen it after a version change", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const url = new URL(runtime.origin);
+  url.search = new URLSearchParams({ agent: "1", face: "analysis", task, view: `checklist:${task}/${checkItem}` }).toString();
+  await page.goto(url.href);
+  const top = page.locator('[data-desk-slot="right.top"]');
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
+  await expect(top.getByRole("tab", { name: /Check history$/ }).locator('[data-verdict-square="ng"]')).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  const receiptTab = top.getByRole("tab", { name: /Receipt preview$/ });
+  await receiptTab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toHaveCount(0);
+  await top.locator("[data-deliverable-shown]").click();
+  await expect(bottom.getByRole("tab", { name: /Receipt preview$/, selected: true })).toBeVisible();
+  await bottom.locator("[data-deliverable-latest]").click();
+  await expect(bottom.getByText(latestBody, { exact: true })).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await expect(top.locator("[data-deliverable-shown]")).toBeVisible();
+  await page.goBack();
+  await expect(bottom.getByText(latestBody, { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await bottom.getByRole("button", { name: "Summary", exact: true }).click();
+  await expect(bottom.getByRole("button", { name: "Summary", pressed: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await bottom.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(bottom.locator('[data-deliverable-view="compare"]')).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.locator('[data-deliverable-view="whole"]')).toBeVisible();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+});
+
+analysisTaskTest("a history reference reopens its original comparison base", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
+  const top = page.locator('[data-desk-slot="right.top"]');
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
+  const report = top.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
+  const disclosure = report.getByRole("button", { name: /Receipt files$/ });
+  const open = report.locator("[data-deliverable-frame] [data-frame-open]");
+  const openReference = async () => {
+    if (await disclosure.getAttribute("aria-expanded") === "false") await disclosure.click();
+    await open.click();
+  };
+  await openReference();
+  await top.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  const range = bottom.locator("[data-compare-range]");
+  await expect(range).toHaveText("Version 1 → Version 3");
+  await bottom.locator("[data-compare-base-previous]").click();
+  await expect(range).toHaveText("Version 2 → Version 3");
+  await openReference();
+  await expect(range).toHaveText("Version 1 → Version 3");
+});
+
+analysisTaskTest("a task tab opens its details and reads diff, patch and code in the analysis desk", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
+  const desk = page.locator('[data-desk-slot="right.top"]');
+  const entries = desk.locator("[data-reader-entries]");
+  await expect(entries.locator('[data-reader-entry="task"]')).toHaveCount(0);
+  await entries.locator('[data-reader-entry="about"]').click();
+  await expect(desk.locator("[data-task-about]")).toBeVisible();
+  await entries.locator('[data-reader-entry="stats"]').click();
+  await expect(desk.locator("[data-run-stats]")).toBeVisible();
+  await entries.locator('[data-reader-entry="files"]').click();
+  await desk.locator("[data-files-disclosure]").click();
+  await expect(desk.locator('[data-file-row="receipt.diff"]')).toBeVisible();
+  await entries.locator('[data-reader-entry="task"]').click();
+  await desk.locator("[data-family-entry]").click();
+  await expect(page.locator('[data-reader-panel="family"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  const report = desk.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
+  const diff = (ext: string) => report.locator(`[data-diff-summary-item="receipt.${ext}"] [data-diff-open]`);
+  if (!await diff("diff").count()) await report.locator("button[aria-expanded]").first().click();
+  for (const extension of ["diff", "patch"]) {
+    await diff(extension).click();
+    await expect(desk.locator("[data-viewer-pages]")).toContainText("Total due: 42");
+    await expect(desk.getByRole("tab", { selected: true, name: new RegExp(`receipt\\.${extension}$`) })).toBeVisible();
+    await page.goBack();
+    await expect(report).toBeVisible();
+  }
+  await report.locator("[data-code-path]").click();
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
+  await expect(page).toHaveURL(url => url.searchParams.get("face") === "analysis");
+  await page.reload();
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
 });
 
 test.describe("phone", () => {
@@ -208,6 +426,7 @@ test.describe("phone", () => {
     const card = page.getByRole("dialog", { name: "Share" });
     await expect(card).toBeVisible();
     await settleMotion(page, card);
+    await expectShareActionsToFit(card);
     const grip = (await card.getByRole("separator").boundingBox())!;
     const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
     await swipe(page, from, { ...from, y: from.y + 200 });

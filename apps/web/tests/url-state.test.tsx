@@ -2,7 +2,6 @@ import { viewsOf,searchAnswer } from './fixtures';
 import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
 import { act,cleanup,render,waitFor } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { readerWidth } from "../src/state/screen-settings";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -85,14 +84,12 @@ test("a direct link survives a temporary address lookup failure", async () => {
   expect(new URL(location.href).searchParams.get("task")).toBe("T999");
 });
 
-test("opening a task link preserves the device split width", async () => {
-  localStorage.setItem("alpacawork.screen.width", "976");
+test("opening a task link keeps its event and agent view", async () => {
   history.replaceState(null, "", "/?task=T1&agent=1&event=log:test");
   mount();
   expect(document.querySelector("[data-reader-mode='embedded']")).toBeTruthy();
   expect(new URL(location.href).searchParams.get("agent")).toBe("1");
   expect(new URL(location.href).searchParams.get("event")).toBe("log:test");
-  expect(readerWidth.get()).toBe(976);
 });
 
 test("an unknown rule tab is repaired in place", () => {

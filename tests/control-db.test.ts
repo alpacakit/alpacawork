@@ -780,3 +780,31 @@ test('dialogues and refusal snapshots require a screen Request and never accept 
   assert.throws(() => db.prepare('UPDATE coordinator_refusals SET request_id=? WHERE request_id=?').run(taskRequest, message),
     /refusal requires a screen Request/);
 });
+
+test('model_rule_versions enforces project FK and coordinator_refusals preserves distinct ascending primary keys', t => {
+  const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
+  const at = '2026-12-19T00:00:00Z';
+
+  // 1. model_rule_versions.project enforces FK to tasks(external_id) and project ID format.
+  const insertRule = db.prepare(`INSERT INTO model_rule_versions
+    (kind, project, role, work, target, version, content, state, origin, reason, change_id, created_at)
+    VALUES ('policy', ?, NULL, NULL, NULL, ?, '{"works":[],"efforts":[],"exclude":[]}', 'normal', 'user', 'test', 'chg-1', ?)`);
+  assert.throws(() => insertRule.run('P999999', 1, at), /FOREIGN KEY constraint failed/);
+  assert.throws(() => insertRule.run(task.id, 1, at), /CHECK constraint failed/);
+  assert.doesNotThrow(() => insertRule.run(null, 2, at));
+  assert.doesNotThrow(() => insertRule.run(project.id, 1, at));
+
+  // 2. coordinator_refusals allows multiple refusals per (request_id, task_uuid) with distinct ascending primary keys.
+  const conversation = randomUUID(), request = randomUUID();
+  db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);
+  db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state)
+    VALUES (?,?,'continue','hello','instruction','{"kind":"human"}',?,'queued')`).run(request, conversation, at);
+  const insertRefusal = db.prepare('INSERT INTO coordinator_refusals(request_id,task_uuid,refused_at,problem_json) VALUES (?,?,?,?)');
+  const firstId = Number(insertRefusal.run(request, task.uuid, at, JSON.stringify({ code: 'forbidden', message: 'First' })).lastInsertRowid);
+  const secondId = Number(insertRefusal.run(request, task.uuid, at, JSON.stringify({ code: 'conflict', message: 'Second' })).lastInsertRowid);
+  assert.ok(secondId > firstId);
+  assert.deepEqual(
+    db.prepare('SELECT id FROM coordinator_refusals WHERE request_id=? AND task_uuid=? ORDER BY id').all(request, task.uuid).map(r => Number(r.id)),
+    [firstId, secondId],
+  );
+});

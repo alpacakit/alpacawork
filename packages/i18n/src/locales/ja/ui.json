@@ -481,7 +481,8 @@
     "view": {
       "inbox": "タスク",
       "analysis": "分析",
-      "automations": "自動化"
+      "automations": "自動化",
+      "changes": "変更履歴"
     },
     "otherHeading": "その他のタスク",
     "searchOpen": "検索",
@@ -513,7 +514,7 @@
       "history": "履歴",
       "historyUpdated": "履歴に新着",
       "close": "{{name}}を閉じる",
-      "checklistTab": "チェック詳細",
+      "checklistTab": "チェック履歴",
       "emptyCheck": "チェック項目が見つかりません"
     },
     "page": {

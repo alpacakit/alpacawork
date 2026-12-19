@@ -1234,7 +1234,7 @@ export const automationVersionSchema = z.strictObject({
   preview: automationSavedPreviewSchema.nullable().describe('Latest saved preview intent summary, or null if none.'),
 }).describe('One saved automation version.');
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
-  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ timeoutMinutes: positive }),
+  automationVersionSchema.pick({ digest: true, savedAt: true, savedBy: true }).extend({ number: positive, timeoutMinutes: positive }),
 ) });
 export type AutomationVersion = z.infer<typeof automationVersionSchema>;
 export type AutomationProgramFacts = z.infer<typeof automationProgramFactsSchema>;

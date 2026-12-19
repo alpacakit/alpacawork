@@ -25,7 +25,8 @@ export { isDisclosureMoving, onArrival, onFoldSettled, registerFoldAnchor, syncF
  * per-frame layout runs. With `least`, folded it still shows that many pixels of its top, read and pressed as they are
  * (the Working row's lines, LeadNote). A preview that needs its DOM to measure can supply that measurement for the
  * first layout. With `swap`, open, what it holds taking another's place (a wait's placeholder giving way to what was
- * read) glides from the prior height to the new height on the same compositor rule. With `release`, what it held is
+ * read), and so does what arrives later into an open body at rest (a picture decoding, a lazy block), gliding from the
+ * height drawn last to the height it now holds on the same compositor rule. With `release`, what it held is
  * unmounted during idle time once the closing fold finishes (a long list, drawn only while it is looked at), never
  * while it folds. What it holds stands in one `flow-root` box so foot margins stay inside its measured height.
  */
@@ -48,6 +49,8 @@ export function DisclosureBody({ open, least, swap, release, className, children
   const whole = () => held.current?.getBoundingClientRect().height ?? 0;
   // The height drawn last, kept only while open where what it holds can take another's place.
   const drawn = useRef<number | null>(null), swapped = useRef(swap);
+  // The settled height an open body's content last had, so a later change of what it holds (pictures arriving, text rewrapping within the same width) moves by the same fold rather than snapping.
+  const steady = useRef<number | null>(null), restWidth = useRef<number | null>(null);
   const swaps = swap !== undefined;
   useLayoutEffect(() => {
     const box = body.current;
@@ -72,7 +75,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     if (from === null || Math.abs(to - from) < 1) return;
     target.current = to;
     const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
-    if (!session) target.current = null;
+    if (!session) { target.current = null; steady.current = to; }
   }, [swap, open]);
   // Unfolding, it goes to its body's height as that height is drawn, not as it was when the press came: what lays itself
   // out only once in sight (rows drawn as they are seen, words measured for where they are cut) or comes in on the way
@@ -81,25 +84,54 @@ export function DisclosureBody({ open, least, swap, release, className, children
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
     if (!open || !box || !innerClip || !inside || typeof ResizeObserver === "undefined") return;
+    restWidth.current = null;
     const follow = () => {
-      if (!shown.current || !isFolding(box)) return;
+      if (!shown.current) return;
+      const width = inside.getBoundingClientRect().width;
       const to = whole();
-      if (target.current !== null && Math.abs(to - target.current) < 1) return;
-      const from = currentFoldHeight(box);
-      target.current = to;
-      // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
-      if (to <= from + 1) {
-        cancelFold(box);
-        box.style.height = "";
-        target.current = null;
+      if (isFolding(box)) {
+        restWidth.current = width;
+        if (target.current !== null && Math.abs(to - target.current) < 1) return;
+        const from = currentFoldHeight(box);
+        target.current = to;
+        // Already drawn at or past it (its body shrank to where the move had got): stop open at its natural height.
+        if (to <= from + 1) {
+          cancelFold(box);
+          box.style.height = "";
+          target.current = null;
+          steady.current = to;
+          return;
+        }
+        const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
+        if (!session) target.current = null;
         return;
       }
+      // Open and settled, what it holds can still change height later: pictures decoding, a lazy block arriving, a
+      // failed one giving way to words. A new width is a layout change, not content arriving, and is taken as laid out.
+      if (restWidth.current !== null && Math.abs(width - restWidth.current) > 0.5) {
+        restWidth.current = width;
+        steady.current = to;
+        return;
+      }
+      restWidth.current = width;
+      // Only a body whose content replaces what it held (swap) follows late height changes by its own fold; elsewhere an
+      // open body grows as laid out under the motion of the row or section around it.
+      if (!swaps) { steady.current = to; return; }
+      // A disclosure it holds moves on its own clock, as laid out: the outer body does not fold a second time for it.
+      if (inside.querySelector("[data-disclosure-body]")) { steady.current = to; return; }
+      const from = steady.current;
+      if (from === null || Math.abs(to - from) < 0.5) { steady.current = to; return; }
+      steady.current = to;
+      target.current = to;
       const session = startFold({ body: box, clip: innerClip, held: inside, from, to, finalHeight: "" });
       if (!session) target.current = null;
     };
     const sizes = new ResizeObserver(follow);
     sizes.observe(inside);
-    return () => sizes.disconnect();
+    const stopSettled = onFoldSettled(box, settled => {
+      if (settled === box && shown.current) steady.current = box.getBoundingClientRect().height;
+    });
+    return () => { sizes.disconnect(); stopSettled(); restWidth.current = null; };
   }, [open]);
   useLayoutEffect(() => {
     const box = body.current, innerClip = clip.current, inside = held.current;
@@ -142,6 +174,7 @@ export function DisclosureBody({ open, least, swap, release, className, children
     });
     if (!session) {
       target.current = null;
+      steady.current = open ? to : null;
       if (scheduleRelease) setSeen(false);
       return;
     }

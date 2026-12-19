@@ -22,7 +22,8 @@
     "automationsAttention_one": "{{count}} automation needs attention",
     "automationsAttention_other": "{{count}} automations need attention",
     "label": "Screen",
-    "use": "Tasks"
+    "use": "Tasks",
+    "changes": "Change history"
   },
   "gathered": {
     "markAllRead": "Mark all read"

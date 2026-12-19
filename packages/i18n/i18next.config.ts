@@ -46,6 +46,7 @@ export default defineConfig({
       "tree:status.tokens.*", // A token counter's name, by the counter's key (contract TOKEN_COUNTER_KEYS).
       "chrome:limits.window.*", // A limit window's name, by its kind (contract LIMIT_KINDS).
       "panels:agentSettings.context.source.*", // Where a model's context limit came from, by its source (contract CONTEXT_SOURCES).
+      "panels:models.*", // Model rule roles, version origins and validation feedback.
       "panels:settings.personal.*",
       "panels:telemetry.blocked.*", // Eligibility reasons come from telemetryGate.
       "setup:skills.items.*", // An offered skill's name and description, looked up by its ID (contract SKILL_OFFERS).
@@ -70,6 +71,7 @@ export default defineConfig({
       "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
       "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).
       "analysis:*", // The analysis writes its numbers and names through helpers and by the server's keys (features/analysis).
+      "changes:*", // Change history maps contract kinds, actions, statuses, and field labels via helpers (features/change-history).
     ],
     // Preserve existing catalog order so extracting a key does not reorder unrelated entries.
     sort: false,

@@ -220,7 +220,7 @@ const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
 );
 
 /** Shared analysis layout classes so the live views and their loading placeholders keep the same tracks and spacing. */
-export const ANALYSIS_LEADS = "grid grid-cols-4 gap-x-6 narrow:grid-cols-2 narrow:gap-x-3 [&>*:nth-child(n+3)]:narrow:mt-5";
+export const ANALYSIS_LEADS = "grid grid-cols-2 gap-x-3 @min-[40rem]/analysis:grid-cols-4 @min-[40rem]/analysis:gap-x-6 @max-[40rem]/analysis:[&>*:nth-child(n+3)]:mt-5";
 export const ANALYSIS_GRID = "grid grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)] gap-x-6 @max-5xl:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] narrow:block";
 export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
 

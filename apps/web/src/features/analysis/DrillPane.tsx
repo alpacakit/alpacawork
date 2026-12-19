@@ -20,7 +20,9 @@ const details = (row: { count?: number; tokens: number | null; runMs: number | n
   row.runMs === null ? null : duration(row.runMs),
 ].filter(Boolean).join(" · ");
 
-function RunFilters({ selection, dimension }: { selection: DrillPlace; dimension: DrilldownView["dimension"] }) {
+function RunFilters({ selection, dimension, update }: {
+  selection: DrillPlace; dimension: DrilldownView["dimension"]; update: (patch: Partial<DrilldownSelection>) => void;
+}) {
   const { t } = useTranslation("analysis");
   const failures = selection.source === "runFailures";
   const axisModel = selection.by === "model" ? dimension?.label : undefined;
@@ -35,7 +37,7 @@ function RunFilters({ selection, dimension }: { selection: DrillPlace; dimension
       const nextModel = String(fields.get("model") ?? "").trim();
       const nextEffort = fields.get("effortMissing") ? EFFORT_NONE : String(fields.get("effort") ?? "").trim();
       const replacedAxis = (selection.by === "model" && nextModel !== model) || (selection.by === "effort" && nextEffort !== effort);
-      detailDrill({ ...selection, by: replacedAxis ? undefined : selection.by, key: replacedAxis ? undefined : selection.key,
+      update({ by: replacedAxis ? undefined : selection.by, key: replacedAxis ? undefined : selection.key,
         model: !replacedAxis && axisModel ? null : nextModel || null,
         effort: !replacedAxis && axisEffort ? null : nextEffort || null, cause: (fields.get("cause") || null) as FailureCause | null });
     }}>
@@ -80,7 +82,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
     selection.decisionCause && t(`cause.${selection.decisionCause}`),
     selection.decisionAspect && t(`aspect.${selection.decisionAspect}`),
   ].filter(Boolean);
-  const update = (patch: Partial<DrilldownSelection>) => detailDrill({ ...selection, ...patch });
+  const update = (patch: Partial<DrilldownSelection>) => detailDrill(place, { ...selection, ...patch });
   const tabs = analysisDrillSources[selection.source].tabs;
   const total = current?.total ?? null;
   const days = current?.head.period ?? selection.days ?? ("from" in place.span ? place.span : null);
@@ -98,7 +100,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
     {tabs.length > 1 && <Seg label={title} value={selection.tab} onChange={tab => update({ tab, subjectMissing: false })}
       items={tabs.map(tab => [tab, t(`overview.tab.${tab}`)])} />}
     {(selection.source === "runFailures" || selection.source === "launches") && (!selection.by || current) &&
-      <RunFilters selection={selection} dimension={dimension} />}
+      <RunFilters selection={selection} dimension={dimension} update={update} />}
     {selection.source === "checkNg" && selection.tab === "history" &&
       <label className="flex items-center gap-2 text-sm text-muted">
         <input type="checkbox" checked={selection.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />

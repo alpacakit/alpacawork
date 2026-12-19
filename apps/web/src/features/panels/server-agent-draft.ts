@@ -8,21 +8,21 @@ export const STACK_FIELDS = ['aiStack', 'coordinatorAiStack'] as const;
 export type StackField = typeof STACK_FIELDS[number];
 export const stackKind = (field: StackField) => field === 'aiStack' ? 'tasks' as const : 'coordinator' as const;
 
-/**
- * Only the typed agents field is editable. Its source is a read snapshot, never a second text editor. `aiStack` and
- * `coordinatorAiStack` are config.yaml's two AI stacks (tasks', the input's), each checked against the agents as they
- * are edited, so a row they no longer run is not saved.
- */
-export const serverAgentDraftSchema = z.object({
+const configFields = z.object({
   limits: serverFormSchema.shape.limits,
-  // jev: serverFormSchema.shape.jev, // Initial release.
   agents: z.custom<DraftResult<AgentsDraft>>(),
+});
+export const serverConfigSchema = configFields.superRefine((draft, context) => {
+  const issues = draft.agents.ok ? validateAgentsDraft(draft.agents.value) : draft.agents.issues;
+  if (issues.length) context.addIssue({ code: 'custom', path: ['agents'], message: 'Invalid agent settings' });
+});
+
+/** Setup edits both the profiles and initial model orders. */
+export const serverAgentDraftSchema = serverConfigSchema.safeExtend({
   aiStack: z.custom<StackRowDraft[]>(),
   coordinatorAiStack: z.custom<StackRowDraft[]>(),
   fixed: z.object({ tasks: z.boolean(), coordinator: z.boolean() }),
 }).superRefine((draft, context) => {
-  const issues = draft.agents.ok ? validateAgentsDraft(draft.agents.value) : draft.agents.issues;
-  if (issues.length) context.addIssue({ code: 'custom', path: ['agents'], message: 'Invalid agent settings' });
   for (const stack of STACK_FIELDS)
     if (draft.agents.ok && stackIssues(draft[stack], draft.agents.value.agents).length)
       context.addIssue({ code: 'custom', path: [stack], message: 'Invalid AI stack' });

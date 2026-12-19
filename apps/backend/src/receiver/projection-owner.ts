@@ -3,7 +3,7 @@ import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
-import { controlSchemaDifference, ControlStore, controlWriteMark, openReadPointObserver, sameWriteMark, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
+import { controlSchemaDifference, controlSchemaFingerprint, ControlStore, controlWriteMark, openReadPointObserver, recordSequence, sameWriteMark, shippedControlSchemaFingerprint, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { runPresentationParts } from './projection-contract.js';
@@ -127,11 +127,12 @@ export class ProjectionOwner {
   get rev(): number { return this.frame?.rev ?? 0; }
   get resolvedRecordChangeSeq(): number { return this.frame?.records.resolvedSeq() ?? 0; }
   /** Delete `record_changes` rows already resolved by the published frame while S's external mark still matches. */
-  pruneRecordChanges(): number {
+  pruneRecordChanges(keepRecent = 4096): number {
     if (this.closed || this.auditing || !this.writable()) return 0;
     const frame = this.frame;
     if (!frame) return 0;
-    const through = frame.records.resolvedSeq();
+    // Persistent readers can resume after a restart from a recent position in the same watch.
+    const through = frame.records.resolvedSeq() - keepRecent;
     if (through <= 0) return 0;
     const control = new ControlStore(this.options.root);
     try {
@@ -292,12 +293,14 @@ export class ProjectionOwner {
     try { this.options.published(next, before, { after: before.applied, through: before.applied, tasks: new Set(), mode: 'changed' }, false,
       { upsert: [], remove: [] }); } catch (error) { this.options.fault?.(error); }
   }
-  private async resetWatch(): Promise<WriteMark> {
+  private async verifyWatch(starting: boolean): Promise<WriteMark> {
     const run = () => {
       const store = new ControlStore(this.options.root);
       try {
         const mark = store.write(db => {
-          resetRecordWatch(db);
+          const usable = starting && controlSchemaFingerprint(db) === shippedControlSchemaFingerprint() &&
+            (recordSequence(db) > 0 || !db.prepare("SELECT 1 FROM sqlite_sequence WHERE name='record_changes'").get());
+          if (!usable) resetRecordWatch(db);
           // Read S's external mark while still holding S's write lock so any external commit right after
           // COMMIT advances S's data_version and is caught on the next catch-up or audit.
           return controlWriteMark(this.options.root);
@@ -349,7 +352,7 @@ export class ProjectionOwner {
       plan = checked;
       range = plan.range;
       if (plan.needsWatchReset && plan.writable && !resetExternal) {
-        resetExternal = await this.resetWatch();
+        resetExternal = await this.verifyWatch(!before);
         if (this.closed) return;
         range = this.options.log.read('projection');
       }

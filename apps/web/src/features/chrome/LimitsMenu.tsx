@@ -169,7 +169,7 @@ export function LimitsMenu() {
             <Icon name="reload" className={cn("size-3.5", refreshing && "animate-spin")} /></Button>
           {/* The order that decides the agent the bar shows is set in the settings: the gear opens them onto it. */}
           <Button variant="ghost" size="icon" data-limits-settings aria-label={stackLabel} title={stackLabel}
-            onClick={() => { setOpen(false); openSettings("ai", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
+            onClick={() => { setOpen(false); openSettings("models", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
       <div data-limits-menu lang={i18n.language}>

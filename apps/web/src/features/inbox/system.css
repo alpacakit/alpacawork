@@ -484,7 +484,7 @@ body {
   }
 }
 /* Nothing framed stands inside a pane: what the shared components draw as a card is flush here. */
-[data-inbox] [data-inbox-col] :is([data-inbox-center-pane], [data-inbox-center] > section, aside[data-reader-mode], aside[data-analysis-panel], [data-reader-header], [data-reader-content]) {
+[data-inbox] [data-inbox-col] :is([data-inbox-center-pane], [data-inbox-center] > section, aside[data-reader-mode], [data-reader-header], [data-reader-content]) {
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -548,24 +548,6 @@ body {
   @apply shadow-none;
 }
 
-/* Role: pane of the analysis and automations faces. The shared reader and face column draw a card; here they are flush.
-   When a window opens on these faces, the stage splits side by side above MIN_DOCK_VIEWPORT_WIDTH or overlays the face. */
-[data-inbox] [data-inbox-face-stage="split"] {
-  --face-window-w: min(38%, 720px);
-  --face-window-track: clamp(var(--face-window-min), var(--face-window-w), calc(100% - var(--face-list-min)));
-  display: grid;
-  grid-template-columns: minmax(var(--face-list-min), 1fr) var(--face-window-track);
-  grid-template-rows: minmax(0, 1fr);
-}
-[data-inbox] [data-inbox-face-stage="split"] > [data-inbox-face-window] {
-  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
-}
-[data-inbox] [data-inbox-face-stage="overlay"] > [data-inbox-face-window] {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: var(--inbox-here);
-}
 [data-inbox] :is([data-inbox-face-pane] > section, [data-inbox-face-pane] [data-inbox-center] aside[data-reader-mode]) {
   background: transparent;
   border: 0;

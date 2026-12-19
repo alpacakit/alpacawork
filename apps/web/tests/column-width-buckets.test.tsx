@@ -4,15 +4,18 @@ import { expect, test, vi } from "vitest";
 import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "@/data/query-client";
 import { analysisHome } from "@/features/analysis/place";
+import { automationsHome } from "@/features/automations/place";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
+import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
+import { deskModel, openDeskTab } from "@/features/inbox/desk-tabs";
 import { useInboxStore } from "@/features/inbox/state";
 import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { useWidthBucket } from "@/lib/element-width";
 import { useViewStore } from "@/state/view-store";
 import { dto, screenData, TestWorkspace, tree } from "./fixtures";
 
-test("InboxWorkbench skips re-renders for width changes inside the same dock or split bucket", () => {
+test("InboxWorkbench skips re-renders for width changes inside the same dock bucket", () => {
   startI18n();
   const observed = new Map<Element, Set<ResizeObserverCallback>>();
   const OriginalRO = globalThis.ResizeObserver;
@@ -95,36 +98,43 @@ test("InboxWorkbench skips re-renders for width changes inside the same dock or 
     expect(strip!.style.getPropertyValue("--inbox-left-w")).toBe("");
     expect(strip!.style.getPropertyValue("--inbox-mid-min")).toBe("");
 
-    // Switching to the analysis face with a window open: resizes inside the split bucket (>= 900px) must not re-render.
-    let faceStageWidth = 1200;
-    rectSpy.mockImplementation(function (this: HTMLElement) {
-      const width = this.id === "main" ? mainWidth : this.hasAttribute("data-inbox-face-stage") ? faceStageWidth : 0;
-      return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 800, width, height: 800, toJSON: () => ({}) } as DOMRect;
-    });
+    // Analysis uses the main desk width for its own tabs.
     act(() => {
-      useViewStore.setState({ analysis: analysisHome({ period: "7d" }) });
+      useViewStore.getState().showAnalysis(analysisHome({ period: "7d" }));
+      openDeskTab(ANALYSIS_DESK, { kind: "task", owner: "T1" });
     });
-    const stage = view.container.querySelector<HTMLElement>('[data-inbox-face-stage="split"]')!;
-    expect(stage).toBeTruthy();
-    const afterFaceSplit = renders;
-
-    for (const width of [1150, 1020, 900]) {
-      faceStageWidth = width;
-      resize(stage, width);
+    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    expect(main.querySelector("[data-inbox-face-stage]")).toBeNull();
+    mainWidth = 1200;
+    resize(main, mainWidth);
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
+    const afterAnalysisDock = renders;
+    for (const width of [1130, 990, 900]) {
+      mainWidth = width;
+      resize(main, width);
     }
-    expect(renders).toBe(afterFaceSplit);
-    expect(view.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
+    expect(renders).toBe(afterAnalysisDock);
+    mainWidth = 850;
+    resize(main, mainWidth);
+    expect(renders).toBeGreaterThan(afterAnalysisDock);
+    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
 
-    // Crossing below the split threshold switches the face stage to overlay.
-    faceStageWidth = 850;
-    resize(stage, 850);
-    expect(renders).toBeGreaterThan(afterFaceSplit);
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
+    act(() => {
+      useViewStore.getState().showAutomations(automationsHome);
+      openDeskTab("automations", { kind: "automation-preview", id: "A16", pane: "about" });
+    });
+    expect(main.querySelector('[data-inbox-side="strip"]')).toBeTruthy();
+    mainWidth = 1200;
+    resize(main, mainWidth);
+    expect(main.querySelector('[data-desk-slot="right.top"]')).toBeTruthy();
+
   } finally {
     view.unmount();
     globalThis.ResizeObserver = OriginalRO;
     rectSpy.mockRestore();
     useViewStore.setState(useViewStore.getInitialState());
+    const analysis = deskModel(ANALYSIS_DESK).store;
+    analysis.setState(analysis.getInitialState(), true);
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());
     queryClient.clear();
