@@ -4,7 +4,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { hasNewUnreadReply } from "@/features/coordinator/read-boundary";
 import type { ReadingFoot } from "@/features/reader/reader-header-away";
 import { useBar } from "@/state/bar";
-import { isSearchShown, storedReaderTask, useViewStore } from "@/state/view-store";
+import { isSearchShown, screenMoved, screenNavigation, useViewStore } from "@/state/view-store";
 
 function isMainVerticalScroller(root: HTMLElement, element: HTMLElement): boolean {
   if (!root.contains(element)) return false;
@@ -94,7 +94,7 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
     });
 
     const stopView = useViewStore.subscribe((state, previous) => {
-      if (placeKey(state) !== placeKey(previous)) {
+      if (screenMoved(screenNavigation(previous), screenNavigation(state))) {
         barWatcher.reveal();
         revealFoot();
       }
@@ -133,15 +133,4 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
   }, [foot, rootRef]);
 
   return foot;
-}
-
-function placeKey(state: ReturnType<typeof useViewStore.getState>): string {
-  return [
-    state.project ?? "",
-    state.list,
-    state.automations ?? "",
-    state.analysis ?? "",
-    storedReaderTask(state) ?? state.reader.address ?? "",
-    state.automation?.id ?? "",
-  ].join("|");
 }

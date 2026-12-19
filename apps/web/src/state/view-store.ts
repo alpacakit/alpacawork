@@ -7,7 +7,7 @@ import { settingsFaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
-import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
+import { analysisMoved, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
 import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
 /**
@@ -480,14 +480,46 @@ export const useViewStore = create<ViewState>((set, get) => ({
   },
 }));
 
+function faceMoved(before: Navigation, after: Navigation): boolean {
+  return before.project !== after.project || before.list !== after.list
+    || automationsMoved(before.automations, after.automations)
+    || analysisMoved(before.analysis, after.analysis)
+    || changeHistoryMoved(before.changes, after.changes)
+    || (!before.automations && !after.automations && gathering(before) !== gathering(after));
+}
+
+function automationWindowMoved(before: Navigation, after: Navigation): boolean {
+  if (!after.automation) return !!before.automation;
+  return before.automation?.id !== after.automation.id || before.automation.pane !== after.automation.pane;
+}
+
+function readerWindowMoved(before: Navigation, after: Navigation): boolean {
+  const was = readerOn(before), now = readerOn(after);
+  if (was !== now) return true;
+  return !!now && (before.pane !== after.pane || before.path !== after.path
+    || !!before.view && !!after.view && before.view !== after.view);
+}
+
+/** Whether the screen moved to another place: its face or scope, search, or the reader's window (opened, switched, or closed). */
+export function screenMoved(before: Navigation, after: Navigation): boolean {
+  return faceMoved(before, after) || before.summary !== after.summary
+    || automationWindowMoved(before, after) || readerWindowMoved(before, after);
+}
+
+/** The same place comparison for a history step: closing a window goes back over its own step, not a new one. */
+export function stepMoved(before: Navigation, after: Navigation): boolean {
+  return faceMoved(before, after) || before.summary !== after.summary
+    || !!after.automation && automationWindowMoved(before, after)
+    || !!readerOn(after) && readerWindowMoved(before, after);
+}
+
 /** What the screen shows, as the URL would say it: `applyNavigation` the other way round. */
-export function screenNavigation(): Navigation {
-  const view = useViewStore.getState();
-  const task = storedReaderTask(view);
-  const taskAddress = awaitedTask(view);
+export function screenNavigation(state: ViewState = useViewStore.getState()): Navigation {
+  const task = storedReaderTask(state);
+  const taskAddress = awaitedTask(state);
   const shown = task ?? taskAddress;
-  return { project: view.project, list: view.list, summary: !!shown && view.reader.summary, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
-    event: shown && view.reader.pane === "task" ? view.event : null,
-    path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
-    query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis, changes: view.changes };
+  return { project: state.project, list: state.list, summary: !!shown && state.reader.summary, task, taskAddress, pane: state.reader.pane, image: shown ? state.image : null, view: shown ? state.view : null, turnSequence: state.reader.turnSequence,
+    event: shown && state.reader.pane === "task" ? state.event : null,
+    path: shown && state.filePath?.taskId === shown && state.reader.pane === "files" ? state.filePath.path || null : null,
+    query: state.query, automations: state.automations, automation: shown ? null : state.automation, analysis: state.analysis, changes: state.changes };
 }
