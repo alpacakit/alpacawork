@@ -30,8 +30,6 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
     <Row left={<>
       <BlockTitle name="checks" info={<>
         <Figure label={metric("activeChecks")} value={format("plain", checks.counts.active)} />
-        <Figure label={metric("verdicts")} value={format("times", checks.counts.verdicts)} />
-        <Figure label={metric("ngRate")} value={percent(checks.counts.ngRate)} />
         <Figure label={metric("withSubject")} value={format("times", checks.counts.withSubject)} />
         <Figure label={metric("subjectMissing")} value={format("times", checks.counts.withoutSubject)} />
         <Figure label={metric("excluded")} value={format("plain", checks.counts.excluded)} />
