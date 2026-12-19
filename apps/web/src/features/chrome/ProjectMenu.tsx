@@ -139,7 +139,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className={cn(
-          "flex h-control-sm max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-10",
+          "flex h-control-sm max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-10 narrow:gap-1",
           !onOpen && "-ms-1.5 max-w-[calc(100%+0.375rem)]",
         )}
         {...inboxTip(desktopTip)}
@@ -167,7 +167,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         ) : null)}
         {display.label !== null ? (
           <span className="relative flex min-w-0">
-            <span dir="auto" className="min-w-0 cap-truncate">{display.label}</span>
+            <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && "narrow:text-sm")}>{display.label}</span>
             {elsewhere && !activeMark && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-2 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
           </span>
         ) : (

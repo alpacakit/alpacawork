@@ -201,6 +201,7 @@ test.describe("phone", () => {
     await page.goto(runtime.origin);
     const sheet = page.locator('[data-inbox="sheet"]');
     const scroller = page.locator('[data-list-scroll]');
+    const foot = page.locator("[data-coordinator-card][data-coordinator-folded]");
     await expect(scroller).toBeVisible();
     await expect(sheet).toHaveAttribute("data-bar-away", "shown");
     await expect(sheet).toHaveAttribute("data-foot-away", "shown");
@@ -225,10 +226,13 @@ test.describe("phone", () => {
     await stepScroll(220);
     await expect(sheet).toHaveAttribute("data-bar-away", "hidden");
     await expect(sheet).toHaveAttribute("data-foot-away", "hidden");
+    await expect(page.locator("[data-bar-inner]")).not.toBeInViewport();
+    await expect(foot).not.toBeInViewport();
     expect(await page.locator("[data-bar]").evaluate(el => el.getBoundingClientRect().height)).toBe(barHeightBefore);
     await stepScroll(180);
     await expect(sheet).toHaveAttribute("data-bar-away", "shown");
     await expect(sheet).toHaveAttribute("data-foot-away", "shown");
+    await expect(foot).toBeInViewport();
     await stepScroll(260);
     await expect(sheet).toHaveAttribute("data-bar-away", "hidden");
     const endTop = await scroller.evaluate(el => el.scrollHeight - el.clientHeight);
