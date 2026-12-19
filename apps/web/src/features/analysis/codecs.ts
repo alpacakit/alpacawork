@@ -23,7 +23,9 @@ import {
   analysisTurnsViewSchema,
   analysisUnitListSchema,
   analysisUsageBreakdownViewSchema,
+  analysisUsageChoicesViewSchema,
   analysisUsageDimensionsViewSchema,
+  analysisUsageHistoryBreakdownViewSchema,
   analysisUsageOperationsViewSchema,
   analysisUsageViewSchema,
 } from "@alpacawork/contract/analysis";
@@ -43,6 +45,8 @@ export const analysisSchemas = {
   usage: {
     full: analysisUsageViewSchema,
     breakdown: analysisUsageBreakdownViewSchema,
+    historyBreakdown: analysisUsageHistoryBreakdownViewSchema,
+    choices: analysisUsageChoicesViewSchema,
     operations: analysisUsageOperationsViewSchema,
     dimensions: analysisUsageDimensionsViewSchema,
   },
@@ -64,6 +68,8 @@ const viewCodecs = {
   usage: {
     full: analysisSchemas.usage.full,
     breakdown: pageReadCodec(analysisSchemas.usage.breakdown),
+    historyBreakdown: analysisSchemas.usage.historyBreakdown,
+    choices: pageReadCodec(analysisSchemas.usage.choices),
     operations: analysisSchemas.usage.operations,
     dimensions: pageReadCodec(analysisSchemas.usage.dimensions),
   },
@@ -97,7 +103,8 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         case "period":
         case null: return viewCodecs.usage.full;
         case "breakdown": return viewCodecs.usage.breakdown;
-        case "history-breakdown": return analysisSchemas.usage.breakdown;
+        case "history-breakdown": return viewCodecs.usage.historyBreakdown;
+        case "choices": return viewCodecs.usage.choices;
         case "operations": return viewCodecs.usage.operations;
         case "dimensions": return viewCodecs.usage.dimensions;
         default: return undefined;

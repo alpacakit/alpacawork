@@ -28,14 +28,19 @@ function opsPoint(runs: readonly FactLaunch[], causes: ReadonlyMap<string, Analy
     counts[cause] = (counts[cause] ?? 0) + 1;
   }
   const usage = launchTotals(runs, now), failed = launchTotals(failures, now);
-  return { usage, causes: counts, failures: { failed: failed.launches, failureRate: perAcceptedTask(failed.launches, usage.launches),
-    measured: failed.measured, tokensUnknown: failed.tokensUnknown, tokens: failed.tokens, runMs: failed.runMs } };
+  return {
+    usage: { launches: usage.launches, measured: usage.measured, tokensUnknown: usage.tokensUnknown, live: usage.live, tokens: usage.tokens },
+    causes: counts,
+    failures: { failed: failed.launches, failureRate: perAcceptedTask(failed.launches, usage.launches),
+      measured: failed.measured, tokensUnknown: failed.tokensUnknown, tokens: failed.tokens },
+  };
 }
 
 function opsDay(day: string, runs: readonly FactLaunch[], causes: ReadonlyMap<string, AnalysisFailureCause>, now: number): OpsDay {
   let failed = 0;
   for (const run of runs) if (causes.has(run.id)) failed++;
-  return { day, usage: launchTotals(runs, now), failures: { failed } };
+  const { measured, tokensUnknown, live, tokens } = launchTotals(runs, now);
+  return { day, usage: { measured, tokensUnknown, live, tokens }, failures: { failed } };
 }
 
 export async function operationMetrics(diagnostics: FailureDiagnostics, head: AnalysisHead, launches: readonly DatedRun[], now: number, slices: Slices) {

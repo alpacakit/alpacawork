@@ -7,7 +7,8 @@ import {
   analysisChangesViewSchema, analysisDrilldownViewSchema, analysisListInput, analysisTasksBreakdownViewSchema,
   analysisTasksCoreViewSchema, analysisTasksProcessViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema,
   analysisTasksWaitingViewSchema, analysisTurnsActivityViewSchema, analysisTurnsViewSchema, analysisUnitListSchema,
-  analysisUsageBreakdownViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
+  analysisUsageBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageDimensionsViewSchema,
+  analysisUsageHistoryBreakdownViewSchema, analysisUsageOperationsViewSchema, analysisUsageViewSchema,
   type AnalysisDrilldownView, type AnalysisTasksCoreView,
 } from "@alpacawork/contract/analysis";
 import { receiveFullIndex, recoverReads } from "../src/data/resources";
@@ -18,6 +19,7 @@ import {
   useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView, useUnitList,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
+import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
 import {
@@ -86,8 +88,8 @@ const activityPayload = (period: string) => ({
 });
 const operationsPayload = (period: string) => ({
   head: headOf(period),
-  usage: { launches: 0, measured: 0, tokensUnknown: 0, live: 0, runMs: 0, tokens: 0 },
-  failures: { failed: 0, failureRate: null, measured: 0, tokensUnknown: 0, tokens: 0, runMs: 0 },
+  usage: { launches: 0, measured: 0, tokensUnknown: 0, live: 0, tokens: 0 },
+  failures: { failed: 0, failureRate: null, measured: 0, tokensUnknown: 0, tokens: 0 },
   causes: {}, daily: [], wasted: { stopped: 0, stoppedTasks: 0, stalled: 0 },
 });
 const waitingPayload = (period: string) => ({
@@ -595,7 +597,10 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(usageBreakdownCodec).not.toBe(analysisUsageBreakdownViewSchema);
   expect(usageBreakdownCodec.safeParse({ pages: [{ head: headOf("7d"), breakdown: { by: "model", since: null,
     filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [], total: 0, cursor: null } }], pageParams: [null] }).success).toBe(true);
-  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).toBe(analysisUsageBreakdownViewSchema);
+  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).toBe(analysisUsageHistoryBreakdownViewSchema);
+  const usageChoicesCodec = codec("usage", "period=all&view=choices&by=model&limit=100")!;
+  expect(usageChoicesCodec).not.toBe(analysisUsageChoicesViewSchema);
+  expect(usageChoicesCodec.safeParse({ pages: [{ head: headOf("all"), by: "model", choices: [], total: 0, cursor: null }], pageParams: [null] }).success).toBe(true);
   expect(codec("usage", "period=7d&view=operations")).toBe(analysisUsageOperationsViewSchema);
   const dimensionCodec = codec("usage", "period=7d&view=dimensions&by=model")!;
   expect(dimensionCodec).not.toBe(analysisUsageDimensionsViewSchema);
@@ -645,4 +650,89 @@ test("drill-down links keep only the source's valid tab and filters", () => {
   expect(new URLSearchParams(analysisValues({ ...place, drill: { ...place.drill!, check: "K42", tab: "history" } })).toString())
     .toBe("face=analysis&drill=runFailures&drillCause=model_limit&drillModel=opus&drillEffort=-");
   expect(readAnalysis(new URLSearchParams("face=analysis&span=28d"))).toEqual({ span: { period: "28d" }, list: null, card: null });
+});
+
+test("UsageHistoryDetails loads additional model and effort choices on demand without truncating past page 1", async () => {
+  const client = makeClient();
+  const data = screenData();
+  const store = createWorkspaceStore(data);
+  const emptyUsageCounts = {
+    launches: 2, runMs: 1000, live: 0, newConversations: 1,
+    tokens: { output: 10, input: 20, cache: 0 }, tokensUnknown: 0, tasks: 1, wasted: { stopped: 0, stalled: 0 },
+  };
+  const emptyTaskCounts = { passed: 1, reworked: 0, stopped: 0, doneUnaccepted: 0, accepted: 1, finished: 1, share: 1 };
+  const point = { from: "2026-11-01", to: "2026-11-01", complete: true };
+  const asks: URL[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), "http://fixture");
+    asks.push(url);
+    const view = url.searchParams.get("view");
+    const by = url.searchParams.get("by");
+    const cursor = url.searchParams.get("cursor");
+    if (url.pathname.endsWith("/analysis/tasks")) {
+      const base = tasksFullPayload("7d");
+      return Response.json({
+        ...base,
+        counts: { value: emptyTaskCounts, previous: null },
+        series: { bucket: "day", points: [{ ...point, counts: emptyTaskCounts, accepted: base.accepted.value,
+          judgments: base.judgments.value, waitingForUser: base.waitingForUser.value, waitAges: base.waitAges.value }] },
+      });
+    }
+    if (url.pathname.endsWith("/analysis/usage") && view === "history") {
+      return Response.json({
+        head: headOf("7d"), counts: { value: emptyUsageCounts, previous: null }, ever: emptyUsageCounts,
+        series: { bucket: "day", points: [{ ...point, counts: emptyUsageCounts }] }, breakdown: null,
+      });
+    }
+    if (url.pathname.endsWith("/analysis/usage") && view === "history-breakdown") {
+      return Response.json({
+        head: headOf("7d"),
+        breakdown: {
+          by: by ?? "model", since: by === "skill" ? "2026-11-01" : null,
+          filters: { model: url.searchParams.get("model"), effort: url.searchParams.get("effort"), effortMissing: false },
+          counted: by === "skill" ? { value: { calls: 0, launches: 0 }, previous: null } : null,
+          groups: by === "model" ? [
+            { key: "k1", label: "model-1", value: "model-1", total: 1, period: 1 },
+            { key: "k2", label: "model-105", value: "model-105", total: 1, period: 1 },
+          ] : [],
+          series: [{ ...point, calls: by === "skill" ? 0 : null, launches: 2, counts: by === "model" ? [[0, 1], [1, 1]] : [] }],
+        },
+      });
+    }
+    if (url.pathname.endsWith("/analysis/usage") && view === "choices") {
+      if (by === "model") {
+        return Response.json(cursor
+          ? { head: headOf("all"), by: "model", choices: [{ key: "k2", label: "model-105", value: "model-105", launches: 1 }], total: 2, cursor: null }
+          : { head: headOf("all"), by: "model", choices: [{ key: "k1", label: "model-1", value: "model-1", launches: 1 }], total: 2, cursor: "page-2" });
+      }
+      return Response.json(cursor
+        ? { head: headOf("all"), by: "effort", choices: [{ key: "e2", label: "custom-effort", value: "custom-effort", launches: 1 }], total: 2, cursor: null }
+        : { head: headOf("all"), by: "effort", choices: [{ key: "e1", label: "high", value: "high", launches: 1 }], total: 2, cursor: "effort-2" });
+    }
+    throw new Error("Unexpected HTTP " + url.pathname + url.search);
+  }));
+  const view = render(
+    <Surface client={client} store={store} data={data}>
+      <UsageHistoryDetails project={null} span={{ period: "7d" }} openList={() => {}} />
+    </Surface>,
+  );
+  await waitFor(() => expect(view.container.querySelector('[data-usage-choices-more="model"]')).not.toBeNull());
+  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).not.toBeNull();
+  // Page 2 is never auto-fetched on initial render.
+  expect(asks.filter(url => url.searchParams.get("view") === "choices" && url.searchParams.has("cursor"))).toHaveLength(0);
+  const selectOptions = (index: number) => [...view.container.querySelectorAll("select")[index]!.querySelectorAll("option")].map(o => o.value);
+  expect(selectOptions(0)).toEqual(["", "model-1"]);
+  expect(selectOptions(1)).toEqual(["", "high"]);
+
+  await act(async () => {
+    (view.container.querySelector('[data-usage-choices-more="model"]') as HTMLButtonElement).click();
+  });
+  await waitFor(() => expect(selectOptions(0)).toEqual(["", "model-1", "model-105"]));
+  expect(view.container.querySelector('[data-usage-choices-more="model"]')).toBeNull();
+
+  await act(async () => {
+    (view.container.querySelector('[data-usage-choices-more="effort"]') as HTMLButtonElement).click();
+  });
+  await waitFor(() => expect(selectOptions(1)).toEqual(["", "high", "custom-effort"]));
+  expect(view.container.querySelector('[data-usage-choices-more="effort"]')).toBeNull();
 });

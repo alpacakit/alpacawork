@@ -6,7 +6,7 @@ import { tokenStep } from "@/domain/tokens";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import type { Bucket, TasksView, UsageBreakdownView, UsageCounts, UsageView } from "./contract";
+import type { Bucket, TasksView, UsageChoice, UsageChoicesView, UsageCounts, UsageHistoryBreakdownView, UsageView } from "./contract";
 import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
@@ -20,6 +20,13 @@ type SeriesBy = "model" | "effort";
 type CallsBy = "skill" | "tool" | "mcp";
 type Amount = "tokens" | "runMs" | "launches";
 type ChoiceGroup = { key: string; value: string | null; label: string; total: number };
+type ChoicePage = {
+  groups: readonly ChoiceGroup[];
+  remaining: number;
+  hasMore: boolean;
+  pending: boolean;
+  more: () => void;
+};
 
 const NO_FILTER: LaunchFilter = { model: null, effort: null };
 const HOUR = 3_600_000;
@@ -47,18 +54,33 @@ function dayList(bin: Bin, list: ListPlace): DayList {
   return { set: list.set, value: list.value, group: list.group, member: list.member, from: bin.from, to: bin.to, filter: list.filter ?? null };
 }
 
-function choiceGroups(by: SeriesBy, rows: UsageBreakdownView["breakdown"]["rows"]): ChoiceGroup[] {
-  const groups: ChoiceGroup[] = rows.map(row => ({
-    key: row.key,
-    value: by === "model" ? row.model?.name ?? row.label : row.effort ?? null,
-    label: row.label,
-    total: row.counts.launches,
+function choiceGroups(by: SeriesBy, choices: readonly UsageChoice[]): ChoiceGroup[] {
+  const groups: ChoiceGroup[] = choices.map(choice => ({
+    key: choice.key,
+    value: choice.value,
+    label: choice.label,
+    total: choice.launches,
   })).filter(group => group.total > 0);
   const rank = (value: string | null) => value === null ? EFFORT_ORDER.length + 1
     : EFFORT_ORDER.includes(value) ? EFFORT_ORDER.indexOf(value) : EFFORT_ORDER.length;
   return by === "model"
     ? groups.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label))
     : groups.sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));
+}
+
+function choicePage(by: SeriesBy, data: unknown, query: {
+  hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown;
+}): ChoicePage {
+  const pages = (data as InfiniteData<UsageChoicesView>).pages;
+  const choices = pages.flatMap(page => page.choices);
+  const total = pages[0]?.total ?? choices.length;
+  return {
+    groups: choiceGroups(by, choices),
+    remaining: Math.max(0, total - choices.length),
+    hasMore: query.hasNextPage,
+    pending: query.isFetchingNextPage,
+    more: () => { void query.fetchNextPage(); },
+  };
 }
 
 function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
@@ -76,9 +98,7 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
   };
 }
 
-const firstPage = (data: unknown): UsageBreakdownView => (data as InfiniteData<UsageBreakdownView>).pages[0]!;
-
-/** Whole-record model and effort lists, read without a bucket only to name and colour launch groups and fill the filters. */
+/** Whole-record model and effort lists, paged on demand to name and colour launch groups and fill the filters. */
 /**
  * Tokens, launches and run time for the selected span, with the span before and the whole record on the
  * same row, and their whole-record trend by day, week or month. Per-finished values show the tasks finished in each
@@ -100,8 +120,8 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
     <DetailBinControl bucket={bucket} onChange={setBucket} />
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisOverview" />}>
       {([usageData, taskData, launchData, models, efforts]) => <UsageHistory
-        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageBreakdownView}
-        modelChoices={firstPage(models)} effortChoices={firstPage(efforts)}
+        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageHistoryBreakdownView}
+        modelChoices={choicePage("model", models, modelChoices)} effortChoices={choicePage("effort", efforts, effortChoices)}
         bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy}
         filter={filter} setFilter={setFilter} project={project} span={span} openList={openList} />}
     </ReadPart>
@@ -110,7 +130,7 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
 
 function UsageHistory({ view, tasks, launchView, modelChoices, effortChoices, bucket, launchBy, setLaunchBy,
   filter, setFilter, project, span, openList }: {
-  view: UsageView; tasks: TasksView; launchView: UsageBreakdownView; modelChoices: UsageBreakdownView; effortChoices: UsageBreakdownView;
+  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; modelChoices: ChoicePage; effortChoices: ChoicePage;
   bucket: Bucket; launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void;
   filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void;
   project: string | null; span: Span; openList: AnalysisDetailProps["openList"];
@@ -147,7 +167,7 @@ function lineValue(written: string) {
 
 function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bins, bucket, launchBy, setLaunchBy,
   filter, setFilter, openList }: {
-  view: UsageView; tasks: TasksView; launchView: UsageBreakdownView; modelChoices: UsageBreakdownView; effortChoices: UsageBreakdownView;
+  view: UsageView; tasks: TasksView; launchView: UsageHistoryBreakdownView; modelChoices: ChoicePage; effortChoices: ChoicePage;
   bins: Bin[]; bucket: Bucket; launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void;
   filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void; openList: AnalysisDetailProps["openList"];
 }) {
@@ -166,8 +186,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const finishedOn = (at: number) => taskPoints?.[at]?.counts.finished ?? 0;
   const steady = (at: number) => finishedOn(at) >= 10;
 
-  const modelGroups = choiceGroups("model", modelChoices.breakdown.rows);
-  const effortGroups = choiceGroups("effort", effortChoices.breakdown.rows);
+  const modelGroups = modelChoices.groups;
+  const effortGroups = effortChoices.groups;
   const activeBy: SeriesBy = launchView.breakdown.by === "effort" ? "effort" : "model";
   const chosenBook = colourBook(activeBy, activeBy === "model" ? modelGroups : effortGroups);
   const breakdown = launchView.breakdown;
@@ -398,7 +418,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
             ever={whole ? null : isFiltered ? everLaunchTotal : lifetime?.launches} length={length}
             onOpen={() => openList(listOf("used", "launches", isFiltered ? { filter: appliedFilter } : undefined))} />
           <LaunchControls launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
-            modelGroups={modelGroups} effortGroups={effortGroups} />
+            modelChoices={modelChoices} effortChoices={effortChoices} />
           <Parts items={[...launchSpanParts, ...(!isFiltered ? [newConversationsPart] : [])]}
             line={!isFiltered ? perEntry("launches") : undefined} />
         </>}>
@@ -419,18 +439,18 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   </div>;
 }
 
-function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelGroups, effortGroups }: {
+function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelChoices, effortChoices }: {
   launchBy: SeriesBy; setLaunchBy: (by: SeriesBy) => void; filter: LaunchFilter; setFilter: (filter: LaunchFilter) => void;
-  modelGroups: readonly ChoiceGroup[]; effortGroups: readonly ChoiceGroup[];
+  modelChoices: ChoicePage; effortChoices: ChoicePage;
 }) {
   const { t } = useTranslation("analysis");
   const options = (by: SeriesBy): [string, string][] => {
     if (by === "model") {
-      const list: [string, string][] = modelGroups.map(group => [group.value ?? group.key, group.label]);
+      const list: [string, string][] = modelChoices.groups.map(group => [group.value ?? group.key, group.label]);
       if (filter.model !== null && !list.some(([value]) => value === filter.model)) list.push([filter.model, filter.model]);
       return list;
     }
-    const list: [string, string][] = effortGroups.map(group => [
+    const list: [string, string][] = effortChoices.groups.map(group => [
       group.value === null ? EFFORT_NONE : group.value,
       group.value === null ? t("usage.effortNone") : group.label,
     ]);
@@ -449,11 +469,21 @@ function LaunchControls({ launchBy, setLaunchBy, filter, setFilter, modelGroups,
     <div className="flex flex-wrap gap-2">
       {(["model", "effort"] as const).map(by => {
         const value = by === "model" ? filter.model ?? "" : filter.effort ?? "";
-        return <select key={by} aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
-          className={cn(OPEN_SELECT, value && "border-ink font-semibold")}>
-          <option value="">{t(by === "model" ? "overview.allModels" : "overview.allEfforts")}</option>
-          {options(by).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select>;
+        const page = by === "model" ? modelChoices : effortChoices;
+        return <div key={by} className="flex max-w-full min-w-0 flex-wrap items-center gap-1.5">
+          <select aria-label={t(`usage.by.${by}`)} value={value} onChange={event => set(by, event.target.value)}
+            className={cn(OPEN_SELECT, value && "border-ink font-semibold")}>
+            <option value="">{t(by === "model" ? "overview.allModels" : "overview.allEfforts")}</option>
+            {options(by).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+          {page.hasMore && page.remaining > 0 && <button type="button" disabled={page.pending}
+            data-usage-choices-more={by}
+            aria-label={`${t(`usage.by.${by}`)} · ${t("list.more", { count: page.remaining })}`}
+            onClick={page.more}
+            className="h-7 shrink-0 rounded-md border border-line px-2 text-xs text-muted hover:bg-hover hover:text-ink disabled:opacity-50">
+            {t("list.more", { count: page.remaining })}
+          </button>}
+        </div>;
       })}
     </div>
   </div>;
@@ -473,13 +503,13 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />
     </div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
-      {([data]) => <CallsContent view={data as UsageBreakdownView} bucket={bucket} bins={bins} openList={openList} />}
+      {([data]) => <CallsContent view={data as UsageHistoryBreakdownView} bucket={bucket} bins={bins} openList={openList} />}
     </ReadPart>
   </section>;
 }
 
 function CallsContent({ view, bucket, bins, openList }: {
-  view: UsageBreakdownView; bucket: Bucket; bins: readonly Bin[]; openList: AnalysisDetailProps["openList"];
+  view: UsageHistoryBreakdownView; bucket: Bucket; bins: readonly Bin[]; openList: AnalysisDetailProps["openList"];
 }) {
   const { t } = useTranslation("analysis");
   const { head, breakdown } = view;

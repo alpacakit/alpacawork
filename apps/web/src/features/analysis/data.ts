@@ -4,7 +4,7 @@ import { resources } from "@/data/resources";
 import { useWorkspaceInfo } from "@/data/queries";
 import { type Bucket, type CheckOrder, type CoreTasksView, type DimensionBy,
   type DrilldownSelection, type Group, type ProcessTasksView, type ReworkTasksView,
-  type TasksView, type TurnsActivityView, type UsageBreakdownView, type UsageDimensionsView,
+  type TasksView, type TurnsActivityView, type UsageDimensionsView, type UsageHistoryBreakdownView,
   type UsageOperationsView, type UsageView, type WaitingTasksView } from "./contract";
 import { filterQuery, type LaunchFilter } from "./series";
 import { cardDays, normalizeDrill, spanQuery, type CardSpan, type ListPlace, type Span } from "./place";
@@ -62,19 +62,19 @@ export function useUsageBreakdown(project: string | null, span: Span, bucket: Bu
   const options = resources.analysisUsageBreakdown(root, { ...scope(project, span), bucket, by, view: "breakdown" });
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
-/** Single-page historical series and period-scoped group totals (`view=history-breakdown`, never auto-paged). */
+/** Single-page historical series and period-scoped group totals (`view=history-breakdown`, no breakdown rows). */
 export function useUsageBreakdownHistory(project: string | null, span: Span, bucket: Bucket, by: Group,
   filter: LaunchFilter | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisView<UsageBreakdownView>(root, "usage", {
-    ...scope(project, span), bucket, by, view: "history-breakdown", limit: "1", ...filterQuery(filter),
+  const options = resources.analysisView<UsageHistoryBreakdownView>(root, "usage", {
+    ...scope(project, span), bucket, by, view: "history-breakdown", ...filterQuery(filter),
   });
   return useQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
-/** Bounded single-page model or effort choices for usage filter selectors and stable series colours. */
+/** Cursor-paged model or effort choices (`view=choices`, launch counts only) for filter selectors and stable colours. */
 export function useUsageChoices(project: string | null, by: "model" | "effort", enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisUsageBreakdown(root, { ...scope(project, { period: "all" }), bucket: null, by, view: "breakdown", limit: "100" });
+  const options = resources.analysisUsageChoices(root, { ...scope(project, { period: "all" }), by, limit: "100" });
   return useInfiniteQuery({ ...options, ...useAnalysisReadOptions(options.queryKey, enabled) });
 }
 

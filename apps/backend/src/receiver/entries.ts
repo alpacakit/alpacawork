@@ -1,5 +1,4 @@
 import { deliverableCommands } from '../deliverable-entries.js';
-import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
@@ -399,9 +398,14 @@ const implementations = {
   } },
   'analysis/usage': { run: (_root, input, context) => {
     const analysis = context.analysis!, caller = requireCaller(context);
-    if (input.view === 'operations') return analysis.usageOperations(input, caller);
-    if (input.view === 'dimensions') return analysis.usageDimensions(input, caller);
-    return isBreakdownView(input.view) ? analysis.usageBreakdown(input, caller) : analysis.usage(input, caller);
+    switch (input.view) {
+      case 'operations': return analysis.usageOperations(input, caller);
+      case 'dimensions': return analysis.usageDimensions(input, caller);
+      case 'choices': return analysis.usageChoices(input, caller);
+      case 'breakdown': return analysis.usageBreakdown(input, caller);
+      case 'history-breakdown': return analysis.usageHistoryBreakdown(input, caller);
+      default: return analysis.usage(input, caller);
+    }
   } },
   'analysis/list': { run: (root, input, context) => {
     const analysis = context.analysis!, caller = requireCaller(context);

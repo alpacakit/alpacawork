@@ -14,6 +14,7 @@ import { ANALYSIS_ACCEPTANCE_CATEGORIES, ANALYSIS_DIMENSION_AXES, ANALYSIS_LAUNC
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
 import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+  analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
   analysisTasksWaitingViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
@@ -937,32 +938,54 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(split.head.previous);
       assert.deepEqual(split.breakdown?.counted, { value: { calls: 0, launches: 0 }, previous: null });
       assert.deepEqual(split.breakdown?.series?.slice(0, 3).map(totalsOf), [null, toolTotals, { calls: 0, launches: 0 }]);
-      for (const [view, points] of [['breakdown', 2], ['history-breakdown', split.series!.points.length]] as const) {
-        const projected = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
-          ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view,
-        });
-        assert.equal(projected.breakdown.series?.length, points);
-        assert.deepEqual(projected.breakdown.rows, split.breakdown?.rows);
-      }
-      // Cursor follow-up pages on history-breakdown omit groups/series; page 1 includes per-group period totals.
+      const projectedBreakdown = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+        ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view: 'breakdown',
+      }));
+      assert.equal(projectedBreakdown.breakdown.series?.length, 2);
+      assert.deepEqual(projectedBreakdown.breakdown.rows, split.breakdown?.rows);
+      const projectedHistory = analysisUsageHistoryBreakdownViewSchema.parse(await read('usage', {
+        ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view: 'history-breakdown',
+      }));
+      assert.equal(projectedHistory.breakdown.series?.length, split.series!.points.length);
+      assert.equal('rows' in projectedHistory.breakdown, false);
+      // history-breakdown omits rows and carries period totals; choices returns paged launch counts without token fields;
+      // breakdown cursor follow-up pages omit groups/series.
       for (const by of ['model', 'tool'] as const) {
         const full = await read<AnalysisUsageView>('usage', { ...trend, by, view: 'history' });
-        const page1 = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
-          ...trend, by, view: 'history-breakdown', limit: '1',
-        });
-        assert.ok(page1.breakdown.groups && page1.breakdown.groups.length > 0, by);
-        assert.ok(page1.breakdown.series && page1.breakdown.series.length > 0, by);
+        const historyOnly = analysisUsageHistoryBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'history-breakdown',
+        }));
+        assert.ok(historyOnly.breakdown.groups && historyOnly.breakdown.groups.length > 0, by);
+        assert.ok(historyOnly.breakdown.series && historyOnly.breakdown.series.length > 0, by);
         const expectedPeriod = new Map(full.breakdown!.rows.map(row => [row.key, by === 'tool' ? row.calls! : row.counts.launches]));
-        for (const group of page1.breakdown.groups!) {
+        for (const group of historyOnly.breakdown.groups!) {
           assert.equal(group.period, expectedPeriod.get(group.key) ?? 0, `${by}:${group.key}`);
         }
+        const page1 = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'breakdown', limit: '1',
+        }));
         assert.ok(page1.breakdown.cursor, `${by} has a follow-up page when limit=1`);
-        const page2 = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
-          ...trend, by, view: 'history-breakdown', limit: '1', cursor: page1.breakdown.cursor!,
-        });
+        const page2 = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'breakdown', limit: '1', cursor: page1.breakdown.cursor!,
+        }));
         assert.equal(page2.breakdown.groups, null, `${by} page 2 omits groups`);
         assert.equal(page2.breakdown.series, null, `${by} page 2 omits series`);
         assert.deepEqual(page2.breakdown.rows.map(row => row.key), full.breakdown!.rows.slice(1, 2).map(row => row.key), by);
+      }
+      for (const by of ['model', 'effort'] as const) {
+        const full = await read<AnalysisUsageView>('usage', { period: 'all', timeZone: 'UTC', by });
+        const expected = full.breakdown!.rows.map(row => ({ key: row.key, launches: row.counts.launches }));
+        const seen: { key: string; launches: number }[] = [];
+        let cursor: string | null = null;
+        do {
+          const page = analysisUsageChoicesViewSchema.parse(await read('usage', {
+            period: 'all', timeZone: 'UTC', by, view: 'choices', limit: '1', ...(cursor ? { cursor } : {}),
+          }));
+          assert.equal(page.total, expected.length, by);
+          for (const choice of page.choices) seen.push({ key: choice.key, launches: choice.launches });
+          cursor = page.cursor;
+        } while (cursor);
+        assert.deepEqual(seen, expected, by);
       }
       const after = await read<AnalysisUsageView>('usage', { ...acceptanceRange, from: '2026-09-27', to: '2026-09-28', by: 'tool' });
       assert.deepEqual(after.breakdown?.counted?.previous, toolTotals);
@@ -1221,8 +1244,11 @@ test('analysis commands share selection, contribution and tally rules over a sma
       for (const by of ['model', 'effort', 'role', 'agent', 'tool'] as const) {
         const full = await reader.usage({ ...params, by }, actor);
         assert.deepEqual(await reader.usageBreakdown({ ...params, by, view: 'breakdown' }, actor), { head: full.head, breakdown: full.breakdown }, by);
-        const history = await reader.usage({ ...params, by, view: 'history' }, actor);
-        assert.deepEqual((await reader.usageBreakdown({ ...params, by, view: 'history-breakdown' }, actor)).breakdown, history.breakdown, by);
+        if (by === 'model' || by === 'effort' || by === 'tool') {
+          const history = await reader.usage({ ...params, by, view: 'history' }, actor);
+          const { rows: _rows, total: _total, cursor: _cursor, ...expectedHistory } = history.breakdown!;
+          assert.deepEqual((await reader.usageHistoryBreakdown({ ...params, by, view: 'history-breakdown' }, actor)).breakdown, expectedHistory, by);
+        }
         if (by === 'role') assert.deepEqual(full.breakdown!.rows.map(row => [row.key, row.counts.launches]), [['owner', full.counts.value.launches]]);
       }
       const byModel = await reader.tasks({ ...params, by: 'model' }, actor);

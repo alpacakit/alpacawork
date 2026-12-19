@@ -170,6 +170,12 @@ export const resources = {
     return analysisInfinite(root, "usage", query,
       () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.breakdown), page => page.breakdown.cursor ?? undefined);
   },
+  /** Model or effort filter choices (`analysis usage --view choices --by model|effort`), cursor-paged. */
+  analysisUsageChoices: (root: string, input: Record<string, string | null | undefined>) => {
+    const query = analysisQuery({ ...input, view: "choices" });
+    return analysisInfinite(root, "usage", query,
+      () => analysisCodecsModule.load().then(mod => mod.analysisSchemas.usage.choices), page => page.cursor ?? undefined);
+  },
   /** The tasks behind one number of the analysis (`analysis list`), a page at a time, read and kept as the face's are. */
   analysisList: (root: string, input: Record<string, string | null>) => {
     const query = analysisQuery(input);
