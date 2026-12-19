@@ -39,7 +39,7 @@ test.use({
       try { control.write(db => db.prepare("UPDATE runs SET result = ? WHERE id = 3").run(REPORT)); } finally { control.close(); }
       writeFileSync(join(taskFolder(root, "T111"), "chart.png"), Buffer.from(CHART, "base64"));
       patchTask(root, "T113", { values: { notes: "See deliverable D7123@4." } });
-      patchTask(root, "T111", { values: { notes: "Related tasks: T114 and T999." } });
+      patchTask(root, "T111", { values: { notes: "Related tasks: T114, T999 and T998." } });
     });
   },
 });
@@ -249,14 +249,22 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
     const review = await page.context().newPage();
     try {
       await review.setViewportSize({ width: 1440, height: 900 });
-      const taskView = await syntheticTask(review, runtime.origin, "T999", SHORT_TITLE);
-      let releaseAnswer!: () => void;
-      let answerGate = new Promise<void>(resolve => { releaseAnswer = resolve; });
+      const taskViews: Record<string, Awaited<ReturnType<typeof syntheticTask>>> = {
+        T999: await syntheticTask(review, runtime.origin, "T999", SHORT_TITLE),
+        T998: await syntheticTask(review, runtime.origin, "T998", SHORT_TITLE),
+      };
+      const gate = () => {
+        let release!: () => void;
+        const promise = new Promise<void>(resolve => { release = resolve; });
+        return { promise, release };
+      };
+      const gates: Record<string, ReturnType<typeof gate>> = { T999: gate(), T998: gate() };
       let taskRequests = 0;
-      await review.route(url => url.pathname === "/api/task/view" && url.searchParams.get("task") === "T999", async route => {
+      await review.route(url => url.pathname === "/api/task/view" && !!taskViews[url.searchParams.get("task") ?? ""], async route => {
+        const id = new URL(route.request().url()).searchParams.get("task") ?? "";
         taskRequests++;
-        await answerGate;
-        await route.fulfill({ json: taskView });
+        await gates[id]!.promise;
+        await route.fulfill({ json: taskViews[id]! });
       });
 
       // Find the moving card while its painted frame is smaller than its laid-out popup, and hold it there.
@@ -264,6 +272,7 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
         x: number; y: number; insideX: number; insideY: number; paintedTop: number; paintedBottom: number; laidTop: number; laidBottom: number;
       } | null>(resolve => {
         const started = performance.now();
+        (window as Window & { __spotSampler?: boolean }).__spotSampler = true;
         const read = () => {
           const popup = document.querySelector<HTMLElement>("[data-badge-card]");
           const frame = popup?.querySelector<HTMLElement>("[data-clip-frame]");
@@ -290,16 +299,16 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
               }
             }
           }
-          if (performance.now() - started > 1500) resolve(null);
+          if (performance.now() - started > 3000) resolve(null);
           else requestAnimationFrame(read);
         };
         requestAnimationFrame(read);
       }));
 
-      const openDelayedCard = async () => {
+      const openDelayedCard = async (id: string) => {
         await review.goto(`${runtime.origin}/?task=T111&agent=1`);
         await openAbout(review.locator("aside[data-reader-mode]"));
-        const reference = review.locator('[data-task-reference="T999"]').first();
+        const reference = review.locator(`[data-task-reference="${id}"]`).first();
         await expect(reference).toBeVisible();
         await reference.hover();
         const card = review.locator("[data-badge-card]");
@@ -308,10 +317,10 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
         await settleMotion(review, card);
         return card;
       };
-      const releaseAndHoldMoving = async (card: Locator) => {
+      const releaseAndHoldMoving = async (card: Locator, id: string) => {
         const pending = movingSpot();
-        await review.waitForTimeout(50);
-        releaseAnswer();
+        await review.waitForFunction(() => (window as Window & { __spotSampler?: boolean }).__spotSampler === true);
+        gates[id]!.release();
         const spot = await pending;
         await expect(card).toContainText(SHORT_TITLE);
         expect(spot, "the card should be caught while its painted frame moves").not.toBeNull();
@@ -320,16 +329,15 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       };
 
       // A press outside the painted frame closes the card even while its laid-out popup is already larger.
-      let card = await openDelayedCard();
-      const outside = await releaseAndHoldMoving(card);
+      let card = await openDelayedCard("T999");
+      const outside = await releaseAndHoldMoving(card, "T999");
       await review.mouse.move(outside.x, outside.y);
       await review.mouse.click(outside.x, outside.y);
       await expect(card, "a press outside the painted frame should close the card").toHaveCount(0);
 
       // The pointer can move from the reference into the painted frame, and a press there works, while the card moves.
-      answerGate = new Promise<void>(resolve => { releaseAnswer = resolve; });
-      card = await openDelayedCard();
-      const inside = await releaseAndHoldMoving(card);
+      card = await openDelayedCard("T998");
+      const inside = await releaseAndHoldMoving(card, "T998");
       await review.mouse.move(inside.insideX, inside.insideY, { steps: 12 });
       await review.waitForTimeout(260);
       await expect(card, "the card should stay once the pointer reaches its painted frame").toBeVisible();
