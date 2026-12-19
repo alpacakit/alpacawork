@@ -236,7 +236,9 @@ test.describe("automation and change history tabs", () => {
     await page.locator('[data-face="changes"]:visible').click();
     const timeline = page.locator("[data-change-timeline-scroll]");
     const search = page.locator("[data-change-search]");
-    const newest = timeline.locator("[data-change-row-toggle]").first();
+    await search.fill("Scheduled rule");
+    const newest = timeline.getByRole("button", { name: /Scheduled rule.*Created/ }).first();
+    await expect(newest).toBeVisible();
     if (await newest.getAttribute("aria-expanded") !== "true") await newest.click();
     await scrollList(timeline);
     await search.fill("review");
