@@ -79,6 +79,8 @@ export function useProjectShortcuts() {
  * (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it then has no ▾.
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
+const STAGE_TWO_TEXT = "narrow:text-sm";
+const identityWidth = (width: number) => width;
 
 export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
   className?: string;
@@ -108,6 +110,13 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
   const kind = activeProject || project !== null ? "single" : "all";
+  const alias = activeProject?.alias;
+  const aliasRef = useRef<HTMLSpanElement>(null);
+  const aliasWidth = useWidthBucket(aliasRef, identityWidth, {
+    active: Boolean(alias),
+    initialWidth: Infinity,
+    ignoreZero: true,
+  });
   const display = useWidthBucket(
     headingRef,
     (width) => resolveProjectHeaderDisplay({
@@ -116,7 +125,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
       kind,
       title: name ?? "",
       shortAllLabel: t("projects.allShort"),
-      alias: activeProject?.alias,
+      alias,
+      aliasWidth,
     }),
     { initialWidth: 320, ignoreZero: true, equal: equalProjectHeaderDisplay },
   );
@@ -144,6 +154,11 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         )}
         {...inboxTip(desktopTip)}
       >
+        {alias && (
+          <span ref={aliasRef} aria-hidden="true" dir="auto" className={cn("invisible absolute w-max whitespace-nowrap", STAGE_TWO_TEXT)}>
+            {alias}
+          </span>
+        )}
         {onOpen && (
           <span className="relative inline-flex flex-none items-center justify-center text-muted">
             <Icon name="menu" className="size-4.5" />
@@ -167,7 +182,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         ) : null)}
         {display.label !== null ? (
           <span className="relative flex min-w-0">
-            <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && "narrow:text-sm")}>{display.label}</span>
+            <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && STAGE_TWO_TEXT)}>{display.label}</span>
             {elsewhere && !activeMark && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-2 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
           </span>
         ) : (

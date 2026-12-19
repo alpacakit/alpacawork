@@ -14,6 +14,7 @@ test("single project with alias transitions cleanly across all three width stage
     title: "Mobile Platform Rewrite",
     shortAllLabel: "All",
     alias: "Mobile",
+    aliasWidth: 42,
   })).toEqual({ stage: 1, label: "Mobile Platform Rewrite", showMark: true, markSize: 20, showChevron: true });
 
   expect(resolveProjectHeaderDisplay({
@@ -23,24 +24,27 @@ test("single project with alias transitions cleanly across all three width stage
     title: "Mobile Platform Rewrite",
     shortAllLabel: "All",
     alias: "Mobile",
+    aliasWidth: 42,
   })).toEqual({ stage: 2, label: "Mobile", showMark: true, markSize: 20, showChevron: true });
 
   expect(resolveProjectHeaderDisplay({
-    width: PROJECT_HEADER_STAGE2_MIN,
+    width: 110,
     mode: "phone",
     kind: "single",
     title: "Mobile Platform Rewrite",
     shortAllLabel: "All",
     alias: "Mobile",
+    aliasWidth: 51,
   })).toEqual({ stage: 2, label: "Mobile", showMark: true, markSize: 20, showChevron: false });
 
   expect(resolveProjectHeaderDisplay({
-    width: PROJECT_HEADER_STAGE2_MIN - 1,
-    mode: "phone",
+    width: 84,
+    mode: "desktop",
     kind: "single",
     title: "Mobile Platform Rewrite",
     shortAllLabel: "All",
     alias: "Mobile",
+    aliasWidth: 51,
   })).toEqual({ stage: 3, label: null, showMark: true, markSize: 24, showChevron: true });
 });
 

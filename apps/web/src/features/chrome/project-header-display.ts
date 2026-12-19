@@ -10,6 +10,7 @@ export const PROJECT_HEADER_DESKTOP_ALL_FULL_MIN = 175;
 export const PROJECT_HEADER_STAGE2_MIN = 72;
 const UNSET_MIN_TEXT_ROOM = 42;
 const SINGLE_CHROME_OVERHEAD = { desktop: 58, phone: 64 } as const;
+const ALIAS_CHROME_OVERHEAD = { desktop: 58, phone: 56 } as const;
 
 export type ProjectHeaderMode = "desktop" | "phone";
 export type ProjectHeaderStage = 1 | 2 | 3;
@@ -21,6 +22,7 @@ export interface ProjectHeaderDisplayInput {
   title: string;
   shortAllLabel: string;
   alias?: string;
+  aliasWidth?: number;
 }
 
 export interface ProjectHeaderDisplay {
@@ -36,7 +38,7 @@ export interface ProjectHeaderDisplay {
 }
 
 export function resolveProjectHeaderDisplay(input: ProjectHeaderDisplayInput): ProjectHeaderDisplay {
-  const { width, mode, kind, title, shortAllLabel } = input;
+  const { width, mode, kind, title, shortAllLabel, aliasWidth = Infinity } = input;
   const alias = input.alias?.trim() || undefined;
 
   if (kind === "all") {
@@ -59,11 +61,11 @@ export function resolveProjectHeaderDisplay(input: ProjectHeaderDisplayInput): P
   }
 
   if (width >= PROJECT_HEADER_STAGE2_MIN) {
-    if (alias) {
+    if (alias && width >= aliasWidth + ALIAS_CHROME_OVERHEAD[mode]) {
       return { stage: 2, label: alias, showMark: true, markSize: 20, showChevron: mode === "desktop" };
     }
     const textRoom = width - SINGLE_CHROME_OVERHEAD[mode];
-    if (textRoom >= UNSET_MIN_TEXT_ROOM) {
+    if (!alias && textRoom >= UNSET_MIN_TEXT_ROOM) {
       return { stage: 2, label: title, showMark: true, markSize: 20, showChevron: mode === "desktop" };
     }
   }
