@@ -75,8 +75,11 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await expect(agent.getByRole('textbox', { name: 'Available values for model' })).toHaveValue(/, my-model$/);
   // It is offered for the input's AI, and the launch carries it.
   await page.getByRole('tab', { name: 'Models' }).click();
+  const unchanged = page.getByRole('heading', { name: 'Default AI', exact: true });
+  const available = await unchanged.innerText();
   await page.getByRole('heading', { name: 'Coordinator AI', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');
+  await expect(unchanged).toHaveText(available, { useInnerText: true });
   await page.getByLabel('Change reason (required)').fill('Use the new model');
   await save(page).click();
   await saved(page);

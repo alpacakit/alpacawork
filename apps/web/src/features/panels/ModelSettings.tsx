@@ -137,6 +137,7 @@ function WorkEditor({
                 {label(item)}
               </span>
               <span className="ms-auto text-end">
+                {table.isDraft(review(item)) && t('models.draft') + ' · '}
                 {preview(review(item))}
                 {found && (
                   <span className="ms-2 text-xs text-muted">
@@ -353,7 +354,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
   const policy = table.policies[0]!;
   const preview = (key: ModelOrderKey): string => {
-    if (dirty) return summary(table.resolve(key)?.rows.slice(0, 1) ?? []) || t('models.default');
+    if (table.isDraft(key)) return summary(table.resolve(key)?.rows.slice(0, 1) ?? []) || t('models.default');
     const match = editor.previews.find((entry) => id(entry.key) === id(key));
     if (!match && key.target) {
       const source = table.resolve(key)?.key;
@@ -401,7 +402,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       key,
       title,
       lead,
-      (dirty ? t('models.draft') : t('models.available')) + ' · ' + preview(key),
+      (table.isDraft(key) ? t('models.draft') : t('models.available')) + ' · ' + preview(key),
       <ModelRuleEditor rule={key} context={context} />,
     );
   return (
@@ -489,22 +490,19 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           const targets = new Set(
             orders.map(({ key }) => (key.kind === 'order' && key.target ? JSON.stringify(key.target) : '')).filter(Boolean),
           );
+          const roles = new Set<string>();
+          let localTargets = 0;
+          for (const { key } of local) {
+            if (key.kind !== 'order') continue;
+            if (key.target) localTargets++;
+            else roles.add(t('models.' + (key.role === 'review' ? 'all' : key.role === '*' ? 'any' : key.role)));
+          }
           const status = [
-            scope &&
-              (local.length
-                ? t('models.local') +
-                  ' · ' +
-                  [
-                    ...new Set(
-                      local.map(
-                        ({ key }) =>
-                          key.kind === 'order' &&
-                          t('models.' + (key.target ? 'targets' : key.role === 'review' ? 'all' : key.role === '*' ? 'any' : key.role)),
-                      ),
-                    ),
-                  ].join(', ')
-                : t('models.inherit', { name: [...new Set(orders.map((row) => name(row.key.project)))].join(' · ') || name(null) })),
-            targets.size ? t('models.targets') + ' ' + targets.size : '',
+            table.draftWorks.has(work) && t('models.draft'),
+            scope && (local.length
+              ? [t('models.local'), ...roles].join(' · ')
+              : t('models.inherit', { name: [...new Set(orders.map((row) => name(row.key.project)))].join(' · ') || name(null) })),
+            targets.size ? t('models.targets') + ' ' + (scope && localTargets ? localTargets + '/' : '') + targets.size : '',
             local.some((row) => row.state === 'trial') && t('models.trial'),
           ]
             .filter(Boolean)
@@ -513,8 +511,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             make,
             work,
             description,
-            (dirty ? t('models.draft') + ' · ' : '') +
-              t('models.make') +
+            t('models.make') +
               ' ' +
               preview(make) +
               '　/　' +

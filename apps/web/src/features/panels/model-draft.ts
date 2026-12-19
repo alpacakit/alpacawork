@@ -62,8 +62,7 @@ export function draftOf(key: ModelRuleKey, base?: ModelRuleView, version = base?
 }
 
 export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, scopes: Scope[]) {
-  const saved = new Map(rows.map((row) => [id(row.key), row]));
-  const table = new Map([...saved].map(([name, row]) => [name, draftOf(row.key, row)]));
+  const table = new Map(rows.map((row) => [id(row.key), draftOf(row.key, row)]));
   for (const [name, draft] of drafts) table.set(name, draft);
   const read = (key: ModelRuleKey) => table.get(id(key)) ?? draftOf(key);
   const policies = scopes.map((project) => read(policyKey(project)) as PolicyDraft);
@@ -79,7 +78,24 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
       if (found && 'order' in found && !found.order.cleared && (found.base?.active || drafts.has(id(match)))) return found;
     }
   };
-  return { read, resolve, policies, works, orders, saved };
+  // A work section groups several orders and its entry in the scope's shared policy.
+  const draftWorks = new Set<string>();
+  for (const draft of drafts.values()) {
+    if (draft.key.project !== scopes[0]) continue;
+    if (draft.key.kind === 'order' && draft.key.work) draftWorks.add(draft.key.work);
+    if ('policy' in draft) {
+      const active = draft.base?.active?.content;
+      const before = active && 'works' in active ? active : undefined;
+      const descriptions = new Map(before?.descriptions?.map(({ work, text }) => [work, text]));
+      for (const work of draft.policy.works) if (!before?.works.includes(work)) draftWorks.add(work);
+      for (const { work, text } of draft.policy.descriptions ?? []) {
+        if (descriptions.get(work) !== text) draftWorks.add(work);
+        descriptions.delete(work);
+      }
+      for (const work of descriptions.keys()) draftWorks.add(work);
+    }
+  }
+  return { read, resolve, policies, works, orders, draftWorks, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
 }
 
 export function fromVersion(key: ModelRuleKey, base: ModelRuleView | undefined, version: ModelRuleVersion): Draft {

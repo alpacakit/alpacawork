@@ -117,6 +117,55 @@ test('an invalid project order rolls back the global edit in the same save', t =
   assert.equal(model().view(root).latestVersion, 0);
 });
 
+function revision(rules: ModelRules, key: ModelRuleKey) {
+  const { latestVersion: expectedVersion, activeVersion: expectedActiveVersion } = rules.view(key);
+  return { key, expectedVersion, expectedActiveVersion, reason: 'Update model settings' };
+}
+
+test('removing or restoring work names cannot strand a project override or revive it on re-registration', t => {
+  const { project, model, add } = fixture(t);
+  const rules = model();
+  const policy = { kind: 'policy', project: null } as const;
+  const work = 'Illustration';
+  const selection: ModelWorkKey = { role: 'make', work, target: null };
+  const key = ruleKey(project, selection);
+  const initial = rules.view(policy).active!;
+  const original = initial.content as ModelRulePolicy;
+  const extended = { ...original, works: [...original.works, work] };
+  add([edit(key, { prefix: [say], preferTo: [], exclude: [] }), { ...revision(rules, policy), content: extended }]);
+  const before = revision(rules, policy);
+  for (const change of [{ ...before, content: original }, { ...before, to: initial.version }]) {
+    assert.throws(() => add([change]), (error: any) => error.code === 'invalid_input' &&
+      error.detail.work === work && error.detail.reference.project === project);
+    assert.deepEqual(revision(rules, policy), before);
+    assert.equal(rules.select({ project, key: selection }).rows[0]?.values.model, 'sonnet');
+  }
+  add([{ ...before, to: initial.version }, { ...revision(rules, key), content: { cleared: true, prefix: [], exclude: [], preferTo: [] } }]);
+  add([{ ...revision(rules, policy), content: extended }]);
+  assert.equal(rules.select({ project, key: selection }).record.workVersion, null);
+  assert.equal(rules.get(key, undefined, undefined, true).history?.length, 2);
+});
+
+test('a coordinator restore checks the final default order in either batch order and rolls back all versions', t => {
+  for (const reverse of [false, true]) {
+    const { model, add } = fixture(t);
+    const rules = model();
+    const root = modelRootKey('*'), coordinator = modelRootKey('coordinator');
+    const order = (prefix: ModelRuleOrder['prefix']) => ({ prefix, exclude: [], preferTo: [] });
+    const first = add([edit(coordinator, order([]))]).rows[0]!;
+    const batch = (prefix: ModelRuleOrder['prefix']) => {
+      const changes = [{ ...revision(rules, coordinator), to: first.latestVersion }, { ...revision(rules, root), content: order(prefix) }];
+      return add(reverse ? changes.reverse() : changes);
+    };
+    const before = [root, coordinator].map(key => revision(rules, key));
+    assert.throws(() => batch(['stop']), /no eligible launch candidates/);
+    assert.deepEqual([root, coordinator].map(key => revision(rules, key)), before);
+    add([{ ...revision(rules, coordinator), content: order([say]) }, { ...revision(rules, root), content: order(['stop']) }]);
+    batch([spare, 'stop']);
+    assert.equal(defaultCoordinatorAiStack(rules.db, configure())[0]?.values.model, spare.values.model);
+  }
+});
+
 test('coordinator falls back to the configured default order before automatic completion', t => {
   const { model, add } = fixture(t);
   add([edit(modelRootKey('*'), { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),

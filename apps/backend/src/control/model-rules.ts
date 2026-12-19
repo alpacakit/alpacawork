@@ -624,12 +624,6 @@ export class ModelRules {
       if (!until) throw invalid('A trial requires an expiry');
       if (key.kind !== 'order' || key.project === null || key.role !== 'make' || key.work === null || !normal)
         throw invalid('A trial requires a project work rule for make with an existing normal version');
-      const { efforts } = this.inherited(this.policies(key.project));
-      try { resolveAiRow(this.config, edit.trial.reviewer, { rows: [], efforts }); }
-      catch (error) {
-        if (!expectedSelectionError(error)) throw error;
-        throw invalid(`The trial reviewer is unavailable: ${error.message}`);
-      }
     }
     const parse = <T>(schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } }, input: unknown): T => {
       const parsed = schema.safeParse(input);
@@ -665,7 +659,6 @@ export class ModelRules {
       const chain = this.chain(key.project);
       if (order.cleared && (until || key.project === null && !key.work || order.prefix.length || order.exclude.length ||
           order.preferTo.length || order.description !== undefined)) throw invalid('Clear only a non-root order, without other settings');
-      if (!order.cleared && key.work !== null) this.validateWork(key.work, this.inherited(this.policies(key.project)).works);
       if (!order.cleared && (key.project !== null || key.work !== null) && !order.prefix.length) throw invalid('A work row requires an order');
       if (order.preferTo.some(project => key.work === null || key.project === null || !chain.includes(project)))
         throw invalid('Only a specific work row may precede policy from its project or ancestors');
@@ -677,15 +670,59 @@ export class ModelRules {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...keyOf(key), (latest?.version ?? 0) + 1,
       JSON.stringify(content), state, until, until ? normal?.version ?? null : null, edit.trial ? JSON.stringify(edit.trial) : null,
       edit.origin ?? 'user', edit.reason, changeId, this.now);
-    const latestInserted = this.find(key);
-    const { view: row, selection } = this.rowView(key, latestInserted);
-    if (row.latest?.id !== Number(lastInsertRowid)) throw new Error('Inserted model rule did not become active');
+    return Number(lastInsertRowid);
+  }
+
+  /** Removing a declaration can invalidate an unchanged order or description anywhere below it. */
+  private checkRemovedWorks(project: string | null, removed: Set<string>, cache: ViewCache) {
+    if (!removed.size) return;
+    for (const scope of this.db.prepare('SELECT DISTINCT project FROM model_rule_versions').all()) {
+      const consumer = nullableText(scope.project);
+      if (!this.chain(consumer).includes(project)) continue;
+      const { works } = this.inherited(this.policies(consumer, cache));
+      if ([...removed].every(work => works.includes(work))) continue;
+      for (const latest of this.latestIn(consumer)) {
+        const active = this.effective(latest);
+        if (!active) continue;
+        const { key } = active;
+        const references = key.kind === 'order' ? [key.work] : policyOf(active).descriptions?.map(entry => entry.work) ?? [];
+        for (const work of references) {
+          if (work && removed.has(work) && !works.includes(work))
+            throw invalid(`Cannot remove work type "${work}": still used by ${consumer ?? 'global'} settings`,
+              { kind: 'work_in_use', work, reference: key });
+        }
+      }
+    }
+  }
+
+  private checkSaved(edit: RuleEdit, previous: ModelRuleVersion | null, inserted: number, cache: ViewCache) {
+    const { key } = edit;
+    const latest = this.find(key);
+    if (latest?.id !== inserted) throw new Error('Inserted model rule did not become the latest version');
+    const { view: row, selection } = this.rowView(key, latest, cache);
+    if (key.kind === 'policy') {
+      const policy = policyOf(row.active);
+      const removed = policyOf(this.effective(previous)).works.filter(work => !policy.works.includes(work));
+      this.checkRemovedWorks(key.project, new Set(removed), cache);
+      const { works } = this.inherited(this.policies(key.project, cache));
+      for (const entry of policy.descriptions ?? []) this.validateWork(entry.work, works);
+    } else if (row.active && key.work !== null) {
+      this.validateWork(key.work, this.inherited(this.policies(key.project, cache)).works);
+    }
+    if (edit.trial) {
+      const { efforts } = this.inherited(this.policies(key.project, cache));
+      try { resolveAiRow(this.config, edit.trial.reviewer, { rows: [], efforts }); }
+      catch (error) {
+        if (!expectedSelectionError(error)) throw error;
+        throw invalid(`The trial reviewer is unavailable: ${error.message}`);
+      }
+    }
     const rejected = row.unavailable.filter(({ agent }) =>
       !Object.hasOwn(this.config.agents, agent) || this.config.agents[agent]?.enabled !== false);
     if (rejected.length) throw invalid('The order includes unavailable launch candidates', rejected);
-    if ('to' in edit && selection) {
+    if (selection && ('to' in edit || key.kind === 'order' && key.role === 'coordinator')) {
       const availability = this.availability(selection, process.env.PATH ?? '', []);
-      if (!availability.first) throw invalid('The restored order has no eligible launch candidates', { availability });
+      if (!availability.first) throw invalid('The order has no eligible launch candidates', { kind: 'no_launch_candidates', availability });
     }
     return row;
   }
@@ -694,18 +731,17 @@ export class ModelRules {
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const latest = changes.map(edit => this.assertWritable(edit));
-    // Register work types and defaults before checking orders in the same atomic batch.
-    const rows: ModelRuleView[] = [];
-    for (const kind of ['policy', 'order'] as const) {
-      for (const [index, edit] of changes.entries()) {
-        if (edit.key.kind !== kind) continue;
-        try { rows[index] = this.insert(edit, latest[index]!, changeId); }
-        catch (error) {
-          if (changes.length === 1 || !(error instanceof Problem)) throw error;
-          throw new Problem(error.code, error.message, { key: edit.key, detail: error.detail }, { cause: error });
-        }
+    const each = <T>(apply: (edit: RuleEdit, index: number) => T) => changes.map((edit, index) => {
+      try { return apply(edit, index); }
+      catch (error) {
+        if (changes.length === 1 || !(error instanceof Problem)) throw error;
+        throw new Problem(error.code, error.message, { key: edit.key, detail: error.detail }, { cause: error });
       }
-    }
+    });
+    // Validate dependent rows against one final snapshot. Any rejection rolls back the entire write.
+    const inserted = each((edit, index) => this.insert(edit, latest[index]!, changeId));
+    const cache: ViewCache = { policies: new Map(), catalogs: new Map() };
+    const rows = each((edit, index) => this.checkSaved(edit, latest[index]!, inserted[index]!, cache));
     const hidden = new Map<string, ModelRuleKey>();
     for (const { key, active } of rows) {
       if (!active || key.kind !== 'order' || key.project === null) continue;
