@@ -59,7 +59,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
     if (state.analysis) state.showAnalysis({ span: state.analysis.span, list: null, card: null, check });
   }, []);
   return <>
-    <ListScroll ref={setRoot} overlaid className="-me-3 overflow-x-hidden overflow-y-auto pe-3">
+    <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
       <div className="pb-12">
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 narrow:justify-between">
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
