@@ -697,6 +697,11 @@ function stopClipBox(element: Element) {
   activeClipBoxes.get(element)?.stop();
 }
 
+/** Ends an active `clipFramedBox` overlay now, restoring the element's own fill, border and shadow synchronously. */
+export function cancelClipFramedBox(element: Element | null): void {
+  if (element) stopClipBox(element);
+}
+
 /**
  * Single compositor-only Owner for animating a bordered, rounded, ringed, or shadowed box between `from` and `to`
  * without per-frame layout or stroke/corner `scale()` distortion:

@@ -84,6 +84,7 @@ export const e2eAreas = {
     "history-row-picture",
     "history-row-toggle",
     "invalidation-history",
+    "slow-content-motion",
     "report-arrival",
     "review-times",
     "work-details-head",
