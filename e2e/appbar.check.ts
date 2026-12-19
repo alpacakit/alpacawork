@@ -252,7 +252,7 @@ test.describe("phone", () => {
     await page.locator("[data-project-trigger]").tap();
     await presence;
     await expect(drawer).toBeVisible();
-    await expect(drawer.locator("[data-face]")).toHaveCount(3);
+    await expect(drawer.locator('[data-face="use"][aria-current="true"]')).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
     await page.locator("[data-bar-menu-trigger]").tap();
