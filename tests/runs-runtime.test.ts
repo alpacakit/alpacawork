@@ -1,5 +1,5 @@
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
-import { fixtureAgentSetting } from './helpers/agent-stub.ts';
+import { fixtureAgentSetting, installAgentStub } from './helpers/agent-stub.ts';
 /**
  * Manager admission, sessions, output, environment and timeout policy, and how the execution layer runs the screen's
  * coordinator: its Runs beside the Task Runs, their reservation, what they take in, and what a recovery joins.
@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { closeSync, constants, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'yaml';
 import { bootIdentity, digestBytes, platform, tryLock } from '@alpacawork/core';
@@ -22,6 +23,7 @@ import { isProcessUnit, processUnit } from '@alpacawork/backend/test-dist/runs/l
 import { closeLaunches, launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { manageRun } from '@alpacawork/backend/test-dist/runs/manager.js';
+import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';
 import { readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { attemptOf, blockedInvocations, coordinatorCwd, inspectExecution, planInputs,
   resolveUncertainInputs } from '@alpacawork/backend/test-dist/runs/execution-control.js';
@@ -114,6 +116,41 @@ test('(i) queued Requests respect parallel slots and serialize one conversation'
   h.release('same'); await h.waitState(same, 'succeeded'); await h.ready(secondSame);
   assert.equal(h.store.read().filter(usesSlot).length, 1);
   h.release('second'); await h.waitState(secondSame, 'succeeded');
+});
+
+test('stopping a single-turn agent leaves later requests to resume the conversation in order', async t => {
+  const h = await setup(t);
+  const bridge = fileURLToPath(new URL('../apps/agent-cli/dist/cli.js', import.meta.url));
+  const provider = join(h.root, 'fixture-agy.mjs');
+  const fakeAgy = new URL('./fixtures/fake-agy.mjs', import.meta.url);
+  writeFileSync(provider, `#!${process.execPath}\nawait import(${JSON.stringify(fakeAgy.href)});\n`, { mode: 0o700 });
+  installAgentStub(h.root, 'alpacawork-agent', [process.execPath, bridge]);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({
+    ...h.config, agents: { ...h.config.agents, plain: { ...fixtureAgentSetting('agy'), command: provider } },
+  }, { aliasDuplicateObjects: false }));
+  h.release('hold-after-input');
+  const first = h.create('plain', { text: 'first request' });
+  await h.tick();
+  await until(() => h.store.connection.prepare("SELECT 1 FROM run_inputs WHERE initial=1 AND state='taken'").get(),
+    'the provider takes the first request');
+  const session = h.store.get(first.id)!.session!;
+  const second = h.create('plain', { text: 'second request' }, { resumes: first.id });
+  const third = h.create('plain', { text: 'third request' }, { resumes: second.id });
+  await h.tick();
+  assert.deepEqual(handedOver(h), []);
+
+  requestStop(h.root, { run: first.id });
+  await h.waitState(first, 'cancelled');
+  h.release('release-turn');
+  for (const run of [second, third]) {
+    const ended = await h.waitState(run, 'succeeded');
+    assert.deepEqual(ended.session, session);
+    assert.equal(ended.requestId, run.requestId);
+  }
+  const calls = readFileSync(join(h.root, 'agy-calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(calls.map(call => [JSON.parse(call.text).text, call.session, call.resumed]), [
+    ['first request', session.id, false], ['second request', session.id, true], ['third request', session.id, true],
+  ]);
 });
 
 test('(j) codex first stdout line records the session before agent exit', async t => {
@@ -258,7 +295,8 @@ async function reserve(h: Runtime) {
 function addInputAgent(h: Runtime): void {
   const path = join(h.root, 'config.yaml'), config = parse(readFileSync(path, 'utf8')) as { agents: Record<string, unknown> };
   config.agents.stdin = fixtureAgentSetting('codex');
-  writeFixtureAgentConfig(path, config, { coordinator: [{ agent: 'stdin', values: {} }] });
+  // These queued messages have no fallback rows; the working invocation must have the same plan.
+  writeFixtureAgentConfig(path, config, { coordinator: [{ agent: 'stdin', values: {} }, 'stop'] });
 }
 /**
  * A coordinator Run on `stdin` whose manager reported it started in a session, having taken its first message: what a

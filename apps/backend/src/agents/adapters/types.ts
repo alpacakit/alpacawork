@@ -46,6 +46,8 @@ export type ModelOutputEvent =
   | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; endedSecond?: number; followsTools?: boolean };
 export type AgentAdapter = {
   input: InputProtocol;
+  /** Whether the provider can receive another instruction while its current turn is working. */
+  acceptsLiveInput: boolean;
   read(invocation: AdapterInvocation, folder: string, exit: AgentExit, usage?: { cwd: string; startedAt: string }): AdapterObservation;
   earlySession(invocation: Pick<AdapterInvocation, 'mode' | 'session'>, folder: string): string | null;
   activity(value: unknown, received: string): ActivityEvent[];

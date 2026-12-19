@@ -1,6 +1,7 @@
 import { coordinatorInputSession } from '../coordinator/continuation.js';
 import { activeCoordinatorRuns } from '../coordinator/requests.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { runtimeAdapter } from '../agents/registry.js';
 import { contextLimitsFor, conversationBoundaryPolicy } from '../agents/context-limits.js';
 import { conversationBoundary } from '@alpacawork/contract/agent-context';
 import { taskInputSession } from './session-continuation.js';
@@ -177,13 +178,14 @@ export function resolveUncertainInputs(db: DatabaseSync, tx: RunTransaction, pla
   }
 }
 /**
- * Whether a working Run takes queued work as input now: it runs with a session and an input channel, nobody asked it to
- * stop, and its input is not `closed` (its attempt has a diagnostic, or an input whose receipt is not settled).
+ * A working Run takes queued work only when its provider can receive it in the live turn. It needs a session,
+ * no stop request, and open input (no attempt diagnostic or unsettled receipt).
  * planInputs feeds by it, and wake reads a busy seat by the same predicate.
  */
 export function takesInput<Run extends Pick<ReadRunRecord, 'state' | 'stop_requested' | 'session' | 'launch'>>(run: Run,
   closed: boolean): run is Run & { session: NonNullable<Run['session']> } {
-  return run.state === 'running' && !run.stop_requested && run.session !== null && !closed;
+  return run.state === 'running' && !run.stop_requested && run.session !== null && !closed &&
+    runtimeAdapter(run.launch.adapter)?.acceptsLiveInput === true;
 }
 /**
  * Whether a queued Task Run's Request lets it go now, by launch (the scheduler) or into a working agent (planInputs):

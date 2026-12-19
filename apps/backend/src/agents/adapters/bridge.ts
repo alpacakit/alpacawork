@@ -77,7 +77,8 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
   // Codex and OpenCode say a call's output count after the call's tools have run, so a tool that just ended is the call's own.
   const countsFollowTools = id === 'codex' || id === 'opencode';
   return {
-    input: bridgeInput, activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
+    input: bridgeInput, acceptsLiveInput: id === 'codex' || id === 'copilot' || id === 'pi',
+    activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
     skillCatalogContext: input => catalogContext(id, input),
     earlySession(invocation, folder) {

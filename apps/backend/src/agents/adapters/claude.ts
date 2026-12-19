@@ -232,7 +232,7 @@ function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | u
 }
 
 export const claudeAdapter: AgentAdapter = {
-  input: claudeInput, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
+  input: claudeInput, acceptsLiveInput: true, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
   skillCatalogContext: input => catalogContext('claude', input),

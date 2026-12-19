@@ -85,6 +85,7 @@ if (text === 'auth') {
     }
     const start = args.includes('--conversation') ? 4 : 0;
     step(start, 'user_input', 'DONE');
+    if (existsSync('hold-after-input')) while (!existsSync('release-turn')) await delay(10);
     if (text.startsWith('rejected')) {
       if (text === 'rejected-mid-tool') step(start + 1, 'tool', 'ACTIVE', { tool_info: { parameters: {} } });
       step(start + 2, 'error_message', 'DONE');
