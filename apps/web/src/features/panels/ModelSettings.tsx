@@ -38,8 +38,10 @@ import {
   issue,
   modelTable,
   orderKey,
+  parseModelSaveRefusal,
   serialize,
   type Draft,
+  type ModelSaveRefusal,
   type OrderDraft,
   type Scope,
 } from './model-draft';
@@ -47,14 +49,29 @@ import type { StackKind } from './AiStack';
 
 type Target = ModelOrderKey['target'];
 type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['editor']>;
+type SaveFailure =
+  | { kind: 'message'; text: string }
+  | { kind: 'blocked' }
+  | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
 const sectionOf = (key: ModelRuleKey) => (key.kind === 'order' && key.work ? JSON.stringify([key.work]) : id(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
+
+function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
+  if (refusal.kind === 'work_in_use') {
+    return refusal.reference.kind === 'policy'
+      ? { key: orderKey(refusal.reference.project, 'make', refusal.work), field: 'description' }
+      : { key: refusal.reference, field: 'rule' };
+  }
+  const key = refusal.key ?? fallbackKey;
+  return key ? { key } : undefined;
+}
 
 function WorkEditor({
   work,
   context,
   editor,
   target,
+  targetLabel,
   select,
   preview,
 }: {
@@ -63,6 +80,7 @@ function WorkEditor({
   context: EditorContext;
   editor: Editor;
   target: Target;
+  targetLabel: (value: Target) => string;
   select: (target: Target) => void;
 }) {
   const { t } = useTranslation('panels');
@@ -88,12 +106,6 @@ function WorkEditor({
   for (const { key } of orders)
     if (key.kind === 'order' && key.role === 'review' && key.target) targets.set(JSON.stringify(key.target), key.target);
   if (target) targets.set(JSON.stringify(target), target);
-  const label = (value: Target) =>
-    !value
-      ? t('models.all')
-      : value.kind === 'folder'
-        ? t('models.folder') + ' · ' + value.folder
-        : value.check + ' · ' + (editor.targets.find((entry) => same(entry.target, value))?.text ?? value.folder);
   const sorted = [null, ...[...targets.values()].sort((a, b) => a!.folder.localeCompare(b!.folder) || b!.kind.localeCompare(a!.kind))];
   return (
     <>
@@ -119,7 +131,7 @@ function WorkEditor({
           </option>
           {editor.targets.map(({ target: item }, i) => (
             <option key={i} value={i}>
-              {label(item)}
+              {targetLabel(item)}
             </option>
           ))}
         </NativeSelect>
@@ -134,7 +146,7 @@ function WorkEditor({
             >
               <span>
                 {item && '└ '}
-                {label(item)}
+                {targetLabel(item)}
               </span>
               <span className="ms-auto text-end">
                 {table.isDraft(review(item)) && t('models.draft') + ' · '}
@@ -149,7 +161,7 @@ function WorkEditor({
           );
         })}
       </div>
-      <strong className="text-sm">{label(target)}</strong>
+      <strong className="text-sm">{targetLabel(target)}</strong>
       <ModelRuleEditor key={id(review(target))} rule={review(target)} context={context} />
       {orders.map(
         ({ key }) =>
@@ -159,7 +171,7 @@ function WorkEditor({
           key.project === scope && (
             <div key={id(key)}>
               <strong>
-                {t('models.' + (key.role === '*' ? 'any' : key.role))} · {label(key.target)}
+                {t('models.' + (key.role === '*' ? 'any' : key.role))} · {targetLabel(key.target)}
               </strong>
               <ModelRuleEditor rule={key} context={context} />
             </div>
@@ -207,7 +219,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [reason, setReason] = useState('');
   const [attempted, attempt] = useState(false);
-  const [failure, fail] = useState('');
+  const [failure, fail] = useState<SaveFailure>();
   const [conflict, setConflict] = useState<ModelRuleKey>();
   const [jump, go] = useState<{ key: ModelRuleKey; field?: string }>();
   const top = useRef<HTMLDivElement>(null);
@@ -235,6 +247,19 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   scopes.push(null);
   const table = useMemo(() => modelTable(query.data?.rows ?? [], drafts, scopes), [query.data, drafts, scope, projects]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
+  const targetLabel = (value: Target) =>
+    !value
+      ? t('models.all')
+      : value.kind === 'folder'
+        ? t('models.folder') + ' · ' + value.folder
+        : value.check + ' · ' + (editor?.targets.find((entry) => same(entry.target, value))?.text ?? value.folder);
+  const rulePlace = (key: ModelRuleKey, work?: string) => {
+    if (key.kind === 'policy') {
+      return [name(key.project), work, t(work ? 'models.description' : 'models.policy')].filter(Boolean).join(' › ');
+    }
+    const roleLabel = key.role === '*' ? t(key.project || key.work ? 'models.any' : 'models.default') : t('models.' + key.role);
+    return [name(key.project), key.work, roleLabel, key.target ? targetLabel(key.target) : undefined].filter(Boolean).join(' › ');
+  };
   const save = useSaveModelRoots();
   const intent = useWriteIntent<RootSettingsEdit, RootSettingsResult>(intentKey(root, 'model-settings', null), (body) => ({
     path: 'model/rules/set',
@@ -247,7 +272,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const discard = () => {
     setDrafts(new Map());
     setReason('');
-    fail('');
+    fail(undefined);
     attempt(false);
     setConflict(undefined);
     if (!uncertain) intent.reset();
@@ -263,7 +288,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       }
     }
     setDrafts(next);
-    if (!conflict) fail('');
+    if (!conflict) fail(undefined);
   };
   const context = { table, scopes, agents, name, change, dirty };
   const visit = (key: ModelRuleKey, field?: string) => {
@@ -283,23 +308,27 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     if (!block) return;
     top.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
     const more = block.querySelector<HTMLDetailsElement>('[data-details]');
-    if (more && jump.field !== 'heading') more.open = true;
+    if (more && jump.field !== 'heading' && jump.field !== 'rule' && jump.field !== 'description') more.open = true;
     const field =
       jump.field === 'heading'
         ? block.closest('section')?.querySelector<HTMLElement>('h3')
-        : (block.querySelector<HTMLElement>(
-            jump.field === 'expiryError'
-              ? '[data-expiry]'
-              : jump.field === 'reviewerError'
-                ? '[data-reviewer] select, [data-reviewer] button'
-                : jump.field === 'formatError'
-                  ? '[data-format]'
-                  : jump.field === 'effortError'
-                    ? '[data-efforts]'
-                    : jump.field === 'policyError'
-                      ? '[data-mode]'
-                      : '[aria-invalid=true], [data-ai-stack-add]',
-          ) ?? block.querySelector('button'));
+        : jump.field === 'description'
+          ? block.closest('section')?.querySelector<HTMLElement>('textarea')
+          : jump.field === 'rule'
+            ? block.querySelector<HTMLElement>('button')
+            : (block.querySelector<HTMLElement>(
+                jump.field === 'expiryError'
+                  ? '[data-expiry]'
+                  : jump.field === 'reviewerError'
+                    ? '[data-reviewer] select, [data-reviewer] button'
+                    : jump.field === 'formatError'
+                      ? '[data-format]'
+                      : jump.field === 'effortError'
+                        ? '[data-efforts]'
+                        : jump.field === 'policyError'
+                          ? '[data-mode]'
+                          : '[aria-invalid=true], [data-ai-stack-add]',
+              ) ?? block.querySelector('button'));
     (field ?? block).scrollIntoView?.({ block: 'center' });
     field?.focus({ preventScroll: true });
     go(undefined);
@@ -321,7 +350,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             send,
           );
       if (!operation) {
-        fail(t('models.retry'));
+        fail({ kind: 'blocked' });
         return;
       }
       await operation;
@@ -332,12 +361,25 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       if (stale && stale.success) {
         setConflict(stale.data.key);
         visit(stale.data.key);
-      } else if (error instanceof ApiError) {
+        fail({ kind: 'message', text: error.displayMessage });
+        return;
+      }
+      if (error instanceof ApiError) {
+        const refusal = parseModelSaveRefusal(error.detail);
+        if (refusal) {
+          const fallbackKey = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
+          const destination = refusalDestination(refusal, fallbackKey);
+          if (destination) visit(destination.key, destination.field);
+          fail({ kind: 'refusal', refusal, fallbackKey });
+          return;
+        }
         const rejected = modelRuleKeySchema.safeParse((error.detail as { key?: unknown })?.key);
         const key = rejected.success ? rejected.data : drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
         if (key) visit(key);
+        fail({ kind: 'message', text: error.displayMessage });
+        return;
       }
-      fail(error instanceof ApiError ? error.displayMessage : t('models.formatError'));
+      fail({ kind: 'message', text: t('models.formatError') });
     }
   };
   if ((query.isError && !query.data) || (server.isError && !server.data) || (profiles && !profiles.ok))
@@ -397,14 +439,36 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
   const replacing = [...drafts.values()].some((row) => row.base?.active && row.base.active.state !== 'normal');
   const invalidName = !workName.trim() || workName.trim() === '*' || table.works.includes(workName.trim());
-  const stack = (key: ModelOrderKey, title: string, lead: string) =>
-    panel(
+  const stack = (key: ModelOrderKey, title: string, lead: string) => {
+    const value = preview(key);
+    return panel(
       key,
       title,
       lead,
-      (table.isDraft(key) ? t('models.draft') : t('models.available')) + ' · ' + preview(key),
+      table.isDraft(key)
+        ? t('models.draft') + ' · ' + value
+        : value === t('models.unavailable')
+          ? value
+          : t('models.available') + ' · ' + value,
       <ModelRuleEditor rule={key} context={context} />,
     );
+  };
+  const failureMessage = !failure
+    ? ''
+    : failure.kind === 'blocked'
+      ? t('models.saveBlocked')
+      : failure.kind === 'message'
+        ? failure.text
+        : failure.refusal.kind === 'work_in_use'
+          ? t('models.workInUse', { work: failure.refusal.work, place: rulePlace(failure.refusal.reference, failure.refusal.work) })
+          : t('models.noLaunchCandidates', {
+              place: failure.refusal.key
+                ? rulePlace(failure.refusal.key)
+                : failure.fallbackKey
+                  ? rulePlace(failure.fallbackKey)
+                  : name(scope),
+            });
+  const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
     <div ref={top} className="min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
@@ -518,7 +582,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               t('models.review') +
               ' ' +
               preview(review),
-            <WorkEditor preview={preview} work={work} context={context} editor={editor} target={target} select={select} />,
+            <WorkEditor preview={preview} work={work} context={context} editor={editor} target={target} targetLabel={targetLabel} select={select} />,
             status,
           );
         })}
@@ -556,12 +620,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                   : t('settings.status.saved')
               }
               issues={
-                (failure || (attempted && issues.length > 0)) && (
+                (failureMessage || (attempted && issues.length > 0)) && (
                   <div role="alert" className="text-sm text-warn">
-                    {failure} {t('models.kept')}
+                    {failureMessage} {t('models.kept')}
                     {conflict && (
                       <Button
                         variant="ref"
+                        className="ms-1.5"
                         onClick={async () => {
                           const latest = await query.refetch();
                           if (!latest.isSuccess) return;
@@ -569,22 +634,22 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                           next.delete(id(conflict));
                           setDrafts(next);
                           setConflict(undefined);
-                          fail('');
+                          fail(undefined);
                         }}
                       >
                         {t('models.reloadRow')}
                       </Button>
                     )}
+                    {!conflict && failureDestination && (
+                      <Button variant="ref" className="ms-1.5" onClick={() => visit(failureDestination.key, failureDestination.field)}>
+                        {t('agentSettings.aiStack.showRow')}
+                      </Button>
+                    )}
                     {attempted &&
                       issues.map(({ key, field }) => (
                         <div key={id(key)}>
-                          {name(key.project)} ›{' '}
-                          {key.kind === 'order' &&
-                            [key.work, key.target?.folder, t('models.' + (key.role === '*' ? 'default' : key.role))]
-                              .filter(Boolean)
-                              .join(' › ')}{' '}
-                          · {t('models.' + field)}
-                          <Button variant="ref" onClick={() => visit(key, field)}>
+                          {rulePlace(key)} · {t('models.' + field)}
+                          <Button variant="ref" className="ms-1.5" onClick={() => visit(key, field)}>
                             {t('agentSettings.aiStack.showRow')}
                           </Button>
                         </div>
@@ -597,7 +662,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 {t('settings.discard')}
               </Button>
               <Button disabled={disabled || pending || (!uncertain && (!dirty || !reason.trim() || !!conflict))} onClick={submit}>
-                {t(uncertain ? 'models.check' : 'settings.server.save')}
+                {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>
           </>,

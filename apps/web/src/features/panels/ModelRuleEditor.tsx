@@ -89,7 +89,7 @@ function History({ row, context }: { row: Draft; context: EditorContext }) {
             <div className="text-muted">
               {'order' in snap
                 ? snap.order.cleared
-                  ? t('models.clear')
+                  ? t('models.cleared')
                   : summary(snap.rows) + (snap.fixed ? ' · ' + t('models.fixed') : '')
                 : snap.policy.works.join(' · ')}
             </div>
@@ -135,7 +135,7 @@ function EffortDefaults({ row, context }: { row: PolicyDraft; context: EditorCon
               onChange={(e) => edit({ model: e.target.value })}
             />
             <NativeSelect
-              aria-label="effort"
+              aria-label={t('models.effort')}
               value={entry.effort}
               onChange={(e) => edit({ effort: e.target.value as typeof entry.effort })}
             >
@@ -182,11 +182,7 @@ export function Advanced({ row, context }: { row: Draft; context: EditorContext 
         {row.state !== 'normal' && ' · ' + t('models.' + row.state)}
       </summary>
       <div className="grid min-w-0 gap-3 py-2">
-        {row.restore && (
-          <span>
-            {t('models.restore')} · v{row.restore}
-          </span>
-        )}
+        {row.restore && <span>{t('models.restoring', { version: row.restore })}</span>}
         {'order' in row && (
           <Description
             value={row.order.description ?? ''}

@@ -1,7 +1,9 @@
+import { z } from 'zod';
 import {
   modelExpirySchema,
   restoredModelContent,
   matchingModelKeys,
+  modelRuleKeySchema,
   modelRuleOrderSchema,
   modelRulePolicySchema,
   modelRuleEditSchema,
@@ -16,6 +18,34 @@ import {
 } from '@alpacawork/contract';
 import { readStack, stackIssues, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
+
+const workInUseDetailSchema = z.object({
+  kind: z.literal('work_in_use'),
+  work: z.string().min(1),
+  reference: modelRuleKeySchema,
+});
+const noLaunchCandidatesDetailSchema = z.object({
+  kind: z.literal('no_launch_candidates'),
+});
+const saveRefusalDetailSchema = z.union([workInUseDetailSchema, noLaunchCandidatesDetailSchema]);
+
+export type ModelSaveRefusal =
+  | { kind: 'work_in_use'; key?: ModelRuleKey; work: string; reference: ModelRuleKey }
+  | { kind: 'no_launch_candidates'; key?: ModelRuleKey };
+
+/** Parse server refusal details for both single-change and multi-change ModelRules.set responses. */
+export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undefined {
+  if (detail && typeof detail === 'object' && 'detail' in detail) {
+    const wrapped = detail as { key?: unknown; detail?: unknown };
+    const inner = saveRefusalDetailSchema.safeParse(wrapped.detail);
+    if (inner.success) {
+      const key = modelRuleKeySchema.safeParse(wrapped.key);
+      return key.success ? { ...inner.data, key: key.data } : inner.data;
+    }
+  }
+  const direct = saveRefusalDetailSchema.safeParse(detail);
+  return direct.success ? direct.data : undefined;
+}
 
 export type Scope = string | null;
 export const policyKey = (project: Scope): ModelRuleKey => ({ kind: 'policy', project });
@@ -66,11 +96,18 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
   for (const [name, draft] of drafts) table.set(name, draft);
   const read = (key: ModelRuleKey) => table.get(id(key)) ?? draftOf(key);
   const policies = scopes.map((project) => read(policyKey(project)) as PolicyDraft);
-  const works = [...new Set([...policies].reverse().flatMap((row) => row.policy.works))];
   const orders = [...table.values()].filter(
     (row): row is OrderDraft =>
       'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(id(row.key))),
   );
+  // Keep works referenced by active orders or descriptions in the current scope visible so drafts deleting a parent work can still clear them.
+  const works = [
+    ...new Set([
+      ...[...policies].reverse().flatMap((row) => row.policy.works),
+      ...orders.flatMap((row) => (row.key.kind === 'order' && row.key.project === scopes[0] && row.key.work ? [row.key.work] : [])),
+      ...(policies[0]?.policy.descriptions?.map((entry) => entry.work) ?? []),
+    ]),
+  ];
   const resolve = (key: ModelOrderKey, chain = scopes, skipSelf = false) => {
     for (const match of rootOrder(key) ? [key] : matchingModelKeys(chain, key)) {
       if (skipSelf && id(match) === id(key)) continue;
