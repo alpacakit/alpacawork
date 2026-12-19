@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
@@ -39,6 +39,22 @@ const project = 'P' + 1;
 const actor = { kind: 'human' } as const;
 const instant = (second: number) => new Date(Date.UTC(2026, 8, 25, 0, 0, second)).toISOString();
 const tallySince = instant(0);
+/** Independent canonical snapshot for the full-read side of incremental comparisons. */
+async function withCanonicalSnapshot<T>(root: string, read: (copy: string) => Promise<T>) {
+  const copy = mkdtempSync(join(tmpdir(), 'analysis-reference-'));
+  try {
+    mkdirSync(join(copy, '.alpacawork'));
+    const source = new DatabaseSync(controlDatabasePath(root), { readOnly: true });
+    try { await backup(source, controlDatabasePath(copy)); } finally { source.close(); }
+    return await read(copy);
+  } finally { rmSync(copy, { recursive: true, force: true }); }
+}
+function withFreshAnalysis<T>(root: string, read: (view: AnalysisReader) => Promise<T>) {
+  return withCanonicalSnapshot(root, async copy => {
+    const reference = new AnalysisReader(copy, Date.parse(tallySince));
+    try { return await read(reference); } finally { reference.close(); }
+  });
+}
 const emptyEvidence = () => ({ outputs: noOutputs(), produced: noProduced(), basis: [] });
 const link = 'https://github.com/fictional/app/pull/1';
 const deliverableLink = 'https://github.com/fictional/app/pull/2';
@@ -420,6 +436,133 @@ test('an additional request after acceptance keeps the accepted task out of rewo
     if (original) removeWorkspace(original);
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test('analysis catches up without rebuilding across a server restart and a pruned change log', { timeout: 30_000 }, async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-restart-'));
+  const root = join(temp, 'workspace');
+  const original = createOriginal({ ...profiles.small, seed: 'analysis-restart' }, join(temp, 'cache')).root;
+  copyWorkspace(original, root);
+  t.after(() => {
+    removeWorkspace(root);
+    removeWorkspace(original);
+    rmSync(temp, { recursive: true, force: true });
+  });
+  setup(root);
+  t.mock.method(Date, 'now', () => Date.parse(instant(86_500)));
+  const range = 'from=2026-09-25&to=2026-09-26&timeZone=UTC';
+  const storePath = join(root, '.alpacawork', 'analysis.sqlite');
+  const meta = () => {
+    const db = new DatabaseSync(storePath, { readOnly: true });
+    try { return db.prepare('SELECT * FROM analysis_meta').get()!; }
+    finally { db.close(); }
+  };
+  const read = async (app: Awaited<ReturnType<typeof startServer>>, path: string, init?: RequestInit) => {
+    const res = await fetch(new URL(path, app.url), init);
+    const body = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(body));
+    return body;
+  };
+  const views = async (app: Awaited<ReturnType<typeof startServer>>) => {
+    const route = (name: string, query: string) => read(app, commandPath('analysis/' + name) + '?' + range + '&' + query);
+    return {
+      core: await route('tasks', 'view=core'),
+      rework: await route('tasks', 'view=rework'),
+      process: analysisTasksProcessViewSchema.parse(await route('tasks', 'view=process')),
+      operations: analysisUsageOperationsViewSchema.parse(await route('usage', 'view=operations')),
+      list: await route('list', 'set=accepted'),
+      task: await read(app, commandPath('analysis/task') + '?task=T2&timeZone=UTC'),
+    };
+  };
+  const edit = (work: (db: DatabaseSync) => void) => {
+    const db = new ControlStore(root);
+    try { db.write(work); } finally { db.close(); }
+  };
+  const subject = (db: DatabaseSync) => String(db.prepare("SELECT id FROM tasks WHERE external_id='T2'").get()!.id);
+  function check(db: DatabaseSync, item: number, kind: string, at: number, detail: unknown) {
+    db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,detail) VALUES(?,?,?,?,?)')
+      .run(subject(db), item, kind, instant(at), JSON.stringify(detail));
+  }
+  const addCheck = { text: 'Check a synthetic change', pass: 'The change works', how: 'self', path: 'Draft',
+    source: { kind: 'catalog', check: 'K44', project, revision: 1, catalogRevision: 1 } };
+  const verdict = (kind: string, generation: number) => ({
+    version: 1, generation, receivedVersion: 1, receivedGeneration: generation, how: 'self', via: kind, note: kind,
+  });
+  let previous: ReturnType<typeof meta>;
+  const app = await startServer(root, 0);
+  try {
+    const before = await views(app);
+    previous = meta();
+    edit(db => {
+      check(db, 8, 'added', 18, addCheck);
+      check(db, 8, 'ng', 19, verdict('ng', 0));
+      check(db, 8, 'ok', 26, verdict('ok', 1));
+      db.prepare("UPDATE runs SET record=json_set(record,'$.ended_at',NULL,'$.state','running') WHERE id=4").run();
+    });
+    const live = await views(app);
+    assert.ok(live.process.checks.rows.some(row => row.key === 'K44' && row.firstNg === 1));
+    assert.notDeepEqual(before.operations, live.operations);
+    assert.equal(meta().last_rebuilt_at, previous.last_rebuilt_at);
+  } finally { await app.close(); }
+
+  edit(db => {
+    check(db, 9, 'added', 96, { ...addCheck, text: 'Check the next version' });
+    check(db, 8, 'ng', 97, verdict('ng', 1));
+    const delivery = db.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,'New draft','',?)")
+      .run(subject(db), instant(10)).lastInsertRowid;
+    const version = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES(?,?,?,?, 'person')");
+    const original = version.run(delivery, 1, null, instant(11)).lastInsertRowid;
+    version.run(delivery, 2, original, instant(98));
+    db.prepare("UPDATE deliverables SET dropped_at=?,drop_reason='Synthetic removal' WHERE task_id=? AND name='Synthetic evidence'")
+      .run(instant(99), subject(db));
+    db.prepare(`UPDATE runs SET record=json_set(record,'$.ended_at',?,'$.state','failed','$.reason','timeout') WHERE id=4`).run(instant(25));
+    db.prepare("UPDATE tasks SET parent_id=(SELECT id FROM tasks WHERE external_id='T2') WHERE external_id='T6'").run();
+    db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id='T3'").run();
+    // The publisher is allowed to prune this log. Catch-up must compare the source watermarks in that case.
+    db.exec('DELETE FROM record_changes');
+  });
+  const restarted = await startServer(root, 0);
+  try {
+    const delta = await views(restarted);
+    assert.equal(delta.list.total, 1);
+    assert.equal(delta.process.checks.addedAfterAcceptance, 2);
+    assert.equal(delta.process.checks.verdictsAfterAcceptance, 2);
+    assert.equal(delta.process.deliverables.versionsAfterAcceptance, 2);
+    assert.equal(delta.operations.causes.timeout, 1);
+    const caughtUp = meta();
+    assert.equal(caughtUp.last_rebuilt_at, previous.last_rebuilt_at, JSON.stringify({ previous, caughtUp }));
+    assert.notEqual(caughtUp.record_schema_cookie, previous.record_schema_cookie);
+    const { restoreId } = await read(restarted, '/api/runtime/recovery');
+    const rebuilt = await read(restarted, commandPath('analysis/rebuild'), { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Alpacawork-Restore-Id': restoreId,
+        'Sec-Fetch-Site': 'same-origin', Origin: new URL(restarted.url).origin }, body: '{}' });
+    assert.equal(meta().last_rebuilt_at, rebuilt.rebuiltAt);
+    assert.notEqual(rebuilt.rebuiltAt, previous.last_rebuilt_at);
+    assert.deepEqual(await views(restarted), delta);
+    await withCanonicalSnapshot(root, async copy => {
+      copyFileSync(join(root, 'config.yaml'), join(copy, 'config.yaml'));
+      copyFileSync(join(root, '.alpacawork', 'analysis-tally-since'), join(copy, '.alpacawork', 'analysis-tally-since'));
+      const fresh = await startServer(copy, 0);
+      try { assert.deepEqual(await views(fresh), delta); }
+      finally { await fresh.close(); }
+    });
+    writeFileSync(storePath, 'Invalid synthetic analysis database');
+    assert.deepEqual(await views(restarted), delta);
+    assert.notEqual(meta().last_rebuilt_at, rebuilt.rebuiltAt);
+  } finally { await restarted.close(); }
+
+  // A fault after opening a rebuild must leave the last good database in place.
+  const good = readFileSync(storePath);
+  edit(db => {
+    db.prepare(`INSERT INTO task_log(id,task_id,ordinal,entry)
+      SELECT 'invalid-synthetic-log',?,max(ordinal)+1,'{"id":"invalid-synthetic-log","kind":"invalid"}'
+      FROM task_log WHERE task_id=?`).run(subject(db), subject(db));
+  });
+  const reader = new AnalysisReader(root, Date.now());
+  try {
+    await assert.rejects(reader.rebuild(), /Could not rebuild analysis/);
+    assert.deepEqual(readFileSync(storePath), good);
+  } finally { reader.close(); }
 });
 
 test('analysis commands share selection, contribution and tally rules over a small synthetic workspace', { timeout: 30_000 }, async t => {
@@ -1231,14 +1374,13 @@ test('analysis commands share selection, contribution and tally rules over a sma
         store.connection.prepare('UPDATE tasks SET parent_id=(SELECT id FROM tasks WHERE external_id=?) WHERE external_id=?').run(rowId(2), rowId(6));
         touch(store.connection, { kind: 'task', id: rowId(6) });
       });
-      const whole = new AnalysisReader(root, Date.parse(tallySince));
-      try {
+      await withFreshAnalysis(root, async whole => {
         for (const read of [(view: AnalysisReader) => view.tasks({ ...params, by: 'model' }, actor),
           (view: AnalysisReader) => view.usage({ ...params, by: 'model' }, actor),
           (view: AnalysisReader) => view.list({ period: 'all', set: 'used', value: 'newConversations' }, actor),
           (view: AnalysisReader) => view.task({ task: rowId(2) }, actor)])
           assert.deepEqual(await read(reader), await read(whole));
-      } finally { whole.close(); }
+      });
 
       // A breakdown alone is the one its command gives with --by; a role's launches add up to the whole.
       for (const by of ['model', 'effort', 'role', 'agent', 'tool'] as const) {
@@ -1307,10 +1449,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       ];
       const counted = (view: AnalysisReader) => view.usage({ ...params, by: 'model' }, actor);
       const listed = (view: AnalysisReader) => view.list({ period: 'all', set: 'used', value: 'tokens' }, actor);
-      const wholly = async <T>(read: (view: AnalysisReader) => Promise<T>) => {
-        const fresh = new AnalysisReader(root, Date.parse(tallySince));
-        try { return await read(fresh); } finally { fresh.close(); }
-      };
+      const wholly = <T>(read: (view: AnalysisReader) => Promise<T>) => withFreshAnalysis(root, read);
       await t.test('when a conversation loses its first Run, the next Run starts it', async () => {
         store.write(() => reRun(1, 'synthetic-session-4', 1));
         const shared = (await counted(reader)).counts.value.newConversations;
@@ -1405,7 +1544,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
           store.write(() => touch(store.connection, { kind: 'task', id: openId }));
           t.mock.timers.setTime(sameDayEarly);
           const atEarly = await reader.tasks(query, actor);
-          // Do NOT call `wholly()` between `atEarly` and `atSameDayLater`, because `wholly()` creates a new FactsCache
+          // Do NOT call `wholly()` between `atEarly` and `atSameDayLater`, because `wholly()` creates a fresh analysis store
           // which resets the module-level ScopeView cache and would mask a broken `point.to < head.today` guard.
           t.mock.timers.setTime(sameDayLate);
           const atSameDayLater = await reader.tasks(query, actor);

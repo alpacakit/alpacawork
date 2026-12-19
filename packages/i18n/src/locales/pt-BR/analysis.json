@@ -1,4 +1,13 @@
 {
+  "rebuild": {
+    "action": "Reconstruir a análise",
+    "connection": "Não foi possível confirmar a reconstrução. Tente novamente quando a conexão voltar.",
+    "done": "Análise reconstruída.",
+    "failed": "Não foi possível reconstruir a análise.",
+    "permission": "Você não tem permissão para reconstruir a análise.",
+    "retry": "Tentar novamente",
+    "running": "Reconstruindo a análise…"
+  },
   "aspect": {
     "behavior": "Comportamento errado",
     "look_feel": "Aparência e uso",

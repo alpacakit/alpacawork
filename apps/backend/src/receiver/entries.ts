@@ -379,6 +379,10 @@ const implementations = {
   ...taskCommands,
   ...checklistCommands,
   ...deliverableCommands,
+  'analysis/rebuild': {
+    act: () => ({ action: { name: 'admin' }, task: null }),
+    run: (_root, _input, context) => context.analysis!.rebuild(),
+  },
   'analysis/tasks': { run: (root, input, context) => {
     const analysis = context.analysis!, caller = requireCaller(context);
     const readWork: Parameters<typeof analysis.tasks>[2] = (allows, slices) =>

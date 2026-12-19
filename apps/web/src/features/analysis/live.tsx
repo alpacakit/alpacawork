@@ -13,6 +13,7 @@ import { FRESH_AFTER_MS } from "./today";
 type LiveController = {
   register(keys: readonly QueryKey[]): () => void;
   refreshVisible(): Promise<void>;
+  refreshAfterRebuild(): Promise<void>;
   scheduleRefresh(): void;
   pauseRefresh(): void;
   watchSettled(): () => void;
@@ -49,6 +50,13 @@ function createController(client: QueryClient): LiveController {
   };
   return {
     refreshVisible,
+    async refreshAfterRebuild() {
+      pauseRefresh();
+      const visible = visibleQueries();
+      await Promise.all([...visible].map(query => query.cancel({ revert: true })));
+      for (const query of cache.findAll({ queryKey: ['analysis-view'] })) query.invalidate();
+      await Promise.all([...visible].map(refresh));
+    },
     pauseRefresh,
     scheduleRefresh() {
       if (!hidden() && timer === undefined) timer = setTimeout(() => void refreshVisible(), FRESH_AFTER_MS);
@@ -104,7 +112,7 @@ export function AnalysisLiveProvider({ children }: { children: ReactNode }) {
   return <LiveContext value={controller}>{children}</LiveContext>;
 }
 
-function useAnalysisLive(): LiveController {
+export function useAnalysisLive(): LiveController {
   const controller = useContext(LiveContext);
   if (!controller) throw new Error("AnalysisLiveProvider is required for analysis live reads");
   return controller;

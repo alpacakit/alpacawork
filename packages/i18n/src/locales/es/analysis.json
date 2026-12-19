@@ -1,4 +1,13 @@
 {
+  "rebuild": {
+    "action": "Reconstruir el análisis",
+    "connection": "No se pudo confirmar que el análisis se haya reconstruido. Vuelve a intentarlo cuando se restablezca la conexión.",
+    "done": "Análisis reconstruido.",
+    "failed": "No se pudo reconstruir el análisis.",
+    "permission": "No tienes permiso para reconstruir el análisis.",
+    "retry": "Reintentar",
+    "running": "Reconstruyendo el análisis…"
+  },
   "aspect": {
     "behavior": "Comportamiento erróneo",
     "look_feel": "Aspecto y uso",

@@ -1,4 +1,13 @@
 {
+  "rebuild": {
+    "action": "Rebuild analysis",
+    "connection": "Could not confirm that rebuilding finished. Try again when connected.",
+    "done": "Analysis rebuilt.",
+    "failed": "Could not rebuild the analysis.",
+    "permission": "Only the workspace operator can rebuild the analysis.",
+    "retry": "Retry rebuild",
+    "running": "Rebuilding analysis…"
+  },
   "aspect": {
     "behavior": "Wrong behavior",
     "look_feel": "Look and feel",
