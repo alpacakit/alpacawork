@@ -450,7 +450,10 @@ export class TaskRepository {
       checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null, 1, at, at);
     touch(this.connection, { kind: 'task', id });
     insertLogs(this.connection, uuid, 0, meta.log);
-    if (Object.keys(values).length) writeTaskValues(this.connection, id, values, valuesWriteTime(meta.log), meta.log[0]?.id);
+    if (Object.keys(values).length) {
+      const firstLog = meta.log[0];
+      writeTaskValues(this.connection, id, values, valuesWriteTime(meta.log), firstLog?.id, { actor: firstLog?.actor });
+    }
     return id;
   }
 }
@@ -503,7 +506,7 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
   if (values !== undefined) {
     const appended = meta.log.slice(previousLength);
     const valueLog = appended.find(entry => TASK_VALUE_WRITE_KINDS.includes(entry.kind));
-    writeTaskValues(db, id, values, valuesWriteTime(appended), valueLog?.id);
+    writeTaskValues(db, id, values, valuesWriteTime(appended), valueLog?.id, { actor: valueLog?.actor });
   }
   return taskHash(String(row.id), revision + 1);
 }

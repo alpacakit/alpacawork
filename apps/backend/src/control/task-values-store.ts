@@ -9,8 +9,8 @@ import { touch } from '@alpacawork/db';
 import { Problem, PROBLEM_CODE, toIssues, type Issue } from '@alpacawork/core';
 import { catalogProblems, DEFAULT_SCHEMA, PROJECT_POLICY, PROJECT_SCHEMA, fieldCatalog, fieldDefSchema, isDefaultField, shippedField,
   missingRequired, schemaOf, schemaProblems, applyValues, type FieldCatalog, type FieldDef, type FieldProblem, type TaskValues } from '@alpacawork/contract';
-import { normalizeHistoryActor, recordProjectPolicyHistory } from './change-history-record.js';
-import { now, type TaskKind } from '@alpacawork/raw';
+import { recordProjectPolicyHistory } from './change-history-record.js';
+import { now, type TaskActor, type TaskKind } from '@alpacawork/raw';
 import type { BranchTask } from '@alpacawork/contract/branch';
 import type { TaskTree } from './task-store.js';
 
@@ -186,7 +186,7 @@ export function readTaskValues(db: DatabaseSync, taskIds?: readonly string[]): M
  * before stays in task_value_versions.
  */
 export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null,
-  history?: { actor?: string | null; action?: 'restored' }): number | null {
+  history?: { actor?: TaskActor | string | null; action?: 'restored' }): number | null {
   const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
   const uuid = String(row.id);
@@ -199,23 +199,15 @@ export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskVa
       const versionId = replaceValue(db, uuid, field, previous.get(field) ?? null, next.get(field) ?? null, at, changeLog);
       if (field === PROJECT_POLICY && row.kind === 'project') {
         const decode = (raw: string | null) => raw === null ? null : (() => { try { const value: unknown = JSON.parse(raw); return typeof value === 'string' ? value : null; } catch { return null; } })();
-        const actor = history?.actor ?? actorFromChangeLog(db, changeLog);
         const time = Number.isFinite(Date.parse(at)) ? Date.parse(at) : Date.now();
         historySeq = recordProjectPolicyHistory(db, {
           project: taskId, projectTitle: String(row.title), versionId,
           before: decode(previous.get(field) ?? null), after: decode(next.get(field) ?? null),
-          at: time, actor, action: history?.action,
+          at: time, actor: history?.actor, action: history?.action,
         });
       }
     }
   return historySeq;
-}
-
-function actorFromChangeLog(db: DatabaseSync, changeLog: string | null): string | null {
-  if (changeLog === null) return null;
-  const row = db.prepare('SELECT entry FROM task_log WHERE id=?').get(changeLog);
-  if (!row || typeof row.entry !== 'string') return null;
-  try { return normalizeHistoryActor((JSON.parse(row.entry) as { actor?: unknown }).actor); } catch { return null; }
 }
 
 /** Writes only a project's policy value through the normal values Owner (used by change-history restore). */
