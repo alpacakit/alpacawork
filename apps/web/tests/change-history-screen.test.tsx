@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
+import { formatClock } from "../src/domain/time";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { openItemChangeHistory } from "../src/features/change-history/open";
@@ -117,6 +118,11 @@ const detailsBySeq: Record<number, HistoryDetail> = {
     changes: [{ label: "pass", before: "Old criteria", after: "New criteria" }],
     affectedProjects: ["P1"],
   },
+  104: {
+    entry: sampleEntries[1]!,
+    changes: [{ label: "savedVersion", before: "2", after: "3",
+      beforeSavedAt: "2026-12-18T05:15:00.000Z", afterSavedAt: "2026-12-18T06:30:00.000Z" }],
+  },
   102: {
     entry: sampleEntries[3]!,
     changes: [],
@@ -156,6 +162,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history/104")) return jsonResponse(detailsBySeq[104]);
       if (url.includes("/api/change-history/102")) return jsonResponse(detailsBySeq[102]);
       if (url.includes("/api/change-history?")) {
         if (url.includes("before=85")) return jsonResponse(secondPage);
@@ -191,6 +198,13 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector("[data-change-diff-before]")?.textContent).toContain("Old criteria");
     expect(document.querySelector("[data-change-diff-after]")?.textContent).toContain("New criteria");
     expect(document.querySelector("[data-change-affected-projects]")).toBeTruthy();
+
+    fireEvent.click(document.querySelector('[data-change-row-toggle="104"]')!);
+    await waitFor(() => {
+      const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
+      expect(row?.querySelector("[data-change-diff-before]")?.textContent).toContain("Version 2");
+      expect(row?.querySelector("[data-change-diff-after]")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+    });
 
     // Expanding a Git row shows ExternalLinkLine and deliverable opener button.
     fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);

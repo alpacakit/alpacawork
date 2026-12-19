@@ -48,10 +48,16 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   return dateText;
 }
 
-export function formatDiffValue(value: string | null, label: HistoryValue["label"], t: TFunction<"changes">): string {
+export function formatDiffValue(change: HistoryValue, side: "before" | "after", t: TFunction<"changes">, language: string): string {
+  const value = change[side];
   if (value === null || value === "") return t("diff.empty");
-  if (label === "how" && (value === "review" || value === "self" || value === "test")) {
+  if (change.label === "how" && (value === "review" || value === "self" || value === "test")) {
     return t(`reader:turns.checklist.how.${value}`);
+  }
+  const savedAt = side === "before" ? change.beforeSavedAt : change.afterSavedAt;
+  if (savedAt) {
+    const at = `${formatCalendarDate(Date.parse(savedAt), Date.now(), language)} ${formatClock(savedAt)}`;
+    return [t("automations:code.versionNumber", { number: value }), at].join(t("join"));
   }
   return value;
 }

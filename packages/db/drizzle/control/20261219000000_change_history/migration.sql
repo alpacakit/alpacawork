@@ -37,21 +37,28 @@ BEGIN SELECT RAISE(ABORT,'check_catalog_events are immutable'); END;
 CREATE TRIGGER check_catalog_events_delete BEFORE DELETE ON check_catalog_events
 BEGIN SELECT RAISE(ABORT,'check_catalog_events are immutable'); END;
 --> statement-breakpoint
-CREATE TABLE change_history_versions (
+CREATE UNIQUE INDEX automation_external_identity ON automations(external_id, id);
+--> statement-breakpoint
+CREATE TABLE automation_state_versions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL CHECK(kind IN ('automation-state')),
-  target_id TEXT NOT NULL CHECK(length(target_id) > 0),
-  payload TEXT NOT NULL CHECK(json_valid(payload)),
-  created_at INTEGER NOT NULL
+  target_id TEXT NOT NULL,
+  automation_id TEXT NOT NULL,
+  name TEXT NOT NULL CHECK(length(trim(name)) > 0),
+  latest_digest TEXT NOT NULL,
+  live_digest TEXT,
+  deleted INTEGER NOT NULL CHECK(deleted IN (0, 1)),
+  UNIQUE(target_id, id),
+  FOREIGN KEY(target_id, automation_id) REFERENCES automations(external_id, id),
+  FOREIGN KEY(automation_id, latest_digest) REFERENCES automation_versions(automation_id, digest),
+  FOREIGN KEY(automation_id, live_digest) REFERENCES automation_versions(automation_id, digest),
+  CHECK(deleted = 0 OR live_digest IS NULL)
 ) STRICT;
 --> statement-breakpoint
-CREATE INDEX change_history_versions_target ON change_history_versions(kind, target_id, id);
+CREATE TRIGGER automation_state_versions_update BEFORE UPDATE ON automation_state_versions
+BEGIN SELECT RAISE(ABORT,'automation state versions are immutable'); END;
 --> statement-breakpoint
-CREATE TRIGGER change_history_versions_update BEFORE UPDATE ON change_history_versions
-BEGIN SELECT RAISE(ABORT,'change history versions are immutable'); END;
---> statement-breakpoint
-CREATE TRIGGER change_history_versions_delete BEFORE DELETE ON change_history_versions
-BEGIN SELECT RAISE(ABORT,'change history versions are immutable'); END;
+CREATE TRIGGER automation_state_versions_delete BEFORE DELETE ON automation_state_versions
+BEGIN SELECT RAISE(ABORT,'automation state versions are immutable'); END;
 --> statement-breakpoint
 CREATE TABLE change_history (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,11 +73,13 @@ CREATE TABLE change_history (
   minor INTEGER NOT NULL DEFAULT 0 CHECK(minor IN (0, 1)),
   before_check_seq INTEGER REFERENCES check_catalog_events(seq),
   after_check_seq INTEGER REFERENCES check_catalog_events(seq),
-  before_version_id INTEGER REFERENCES change_history_versions(id),
-  after_version_id INTEGER REFERENCES change_history_versions(id),
+  before_version_id INTEGER,
+  after_version_id INTEGER,
   task_version_id INTEGER REFERENCES task_value_versions(id),
   git_json TEXT CHECK(git_json IS NULL OR json_valid(git_json)),
   source_key TEXT,
+  FOREIGN KEY(target_id, before_version_id) REFERENCES automation_state_versions(target_id, id),
+  FOREIGN KEY(target_id, after_version_id) REFERENCES automation_state_versions(target_id, id),
   CHECK(source_key IS NULL OR kind = 'git'),
   CHECK(CASE kind
     WHEN 'check' THEN after_check_seq IS NOT NULL AND before_version_id IS NULL AND after_version_id IS NULL AND task_version_id IS NULL AND git_json IS NULL

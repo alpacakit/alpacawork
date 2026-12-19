@@ -42,7 +42,7 @@ export const unobservedTables = new Set(['agents', 'cli_operations', 'file_path_
   // Model versions are read on demand and do not project task or Run state.
   'model_rule_versions',
   // Change history pages and version details have independent, on-demand reads.
-  'change_history', 'change_history_versions', 'change_history_search', 'change_history_search_config',
+  'change_history', 'automation_state_versions', 'change_history_search', 'change_history_search_config',
   'change_history_search_data', 'change_history_search_docsize', 'change_history_search_idx',
   // Audit log populated by SQLite triggers and pruned/reset by server maintenance.
   'record_changes', 'sqlite_sequence',

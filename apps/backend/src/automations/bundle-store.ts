@@ -21,7 +21,7 @@ import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
-import { normalizeHistoryActor, recordAutomationHistory, type AutomationSnapshot } from '../control/change-history-record.js';
+import { recordAutomationHistory } from '../control/change-history-record.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -222,9 +222,24 @@ function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: Bund
   touch(db, { kind: 'automation', id: automation.id });
 }
 
-function automationSnapshot(automation: BundleAutomation): AutomationSnapshot {
-  return { id: automation.id, project: automation.project, name: automation.name, latest: automation.latest,
-    live: automation.live, deleted: automation.deleted };
+const historyActions = {
+  created: 'created', saved: 'updated', renamed: 'updated', enabled: 'activated',
+  disabled: 'deactivated', deleted: 'removed', restored: 'restored',
+} as const;
+type SettingsChange = keyof typeof historyActions;
+type SettingsChangeSource = {
+  kind: SettingsChange;
+  actor: BundleReviewer;
+  at: string;
+  message?: Parameters<typeof recordChange>[5];
+  acknowledgement?: unknown;
+};
+
+function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
+  recordChange(db, after, source.kind, source.actor, source.at, source.message, source.acknowledgement);
+  return recordAutomationHistory(db, {
+    before, after, at: Date.parse(source.at), actor: source.actor, action: historyActions[source.kind],
+  });
 }
 
 export function createBundleAutomation(db: DatabaseSync, project: string | null, name: string, bundle: PreparedAutomationVersion,
@@ -237,23 +252,17 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   const automation = readBundleAutomation(db, String(row.external_id));
   db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?')
     .run(uuid, projectUuid, bundle.digest);
-  recordChange(db, automation, 'created', actor, at, message);
-  recordAutomationHistory(db, { before: null, after: automationSnapshot(automation), at: Date.parse(at), actor, action: 'created' });
+  recordBundleSettings(db, null, automation, { kind: 'created', actor, at, message });
   return { automation, inserted: true };
 }
 
 export function saveBundleAutomation(db: DatabaseSync, automation: BundleAutomation, bundle: PreparedAutomationVersion,
   actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], name?: string) {
-  const before = automationSnapshot(readBundleAutomation(db, automation.id));
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor);
-  const renamed = name !== undefined && name !== automation.name;
-  if (bundle.digest === automation.latest && !renamed) return { automation, inserted };
-  if (renamed) db.prepare('UPDATE automations SET name=?,latest_digest=?,revision=revision+1 WHERE id=?').run(name, bundle.digest, automation.uuid);
-  else db.prepare('UPDATE automations SET latest_digest=?,revision=revision+1 WHERE id=?').run(bundle.digest, automation.uuid);
-  const saved = readBundleAutomation(db, automation.id);
-  recordChange(db, saved, 'saved', actor, at, message);
-  recordAutomationHistory(db, { before, after: automationSnapshot(saved), at: Date.parse(at), actor, action: 'updated' });
-  return { automation: saved, inserted };
+  const values = { ...automation, name: name ?? automation.name, latest: bundle.digest };
+  if (values.latest === automation.latest && values.name === automation.name) return { automation, inserted };
+  const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message });
+  return { automation: saved.automation, inserted };
 }
 
 export function updateBundleReview(db: DatabaseSync, automation: BundleAutomation, digest: string, review: AutomationVersion['review']) {
@@ -320,8 +329,10 @@ function bundleWhen(config: AutomationConfig, filter: string | null) {
 const DEFAULT_TIMEOUT_MINUTES = 10;
 
 export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
-  return db.prepare(`SELECT digest,saved_at,saved_by,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
-    FROM automation_versions WHERE automation_id=? ORDER BY saved_at DESC,digest`).all(uuid).map(row => ({
+  const rows = db.prepare(`SELECT digest,saved_at,saved_by,json_extract(config,'$.limits.timeoutMinutes') AS timeout_minutes
+    FROM automation_versions WHERE automation_id=? ORDER BY saved_at DESC,digest`).all(uuid);
+  return rows.map((row, index) => ({
+    number: rows.length - index,
     digest: String(row.digest), savedAt: String(row.saved_at), savedBy: JSON.parse(String(row.saved_by)),
     timeoutMinutes: Number(row.timeout_minutes ?? DEFAULT_TIMEOUT_MINUTES),
   }));
@@ -461,25 +472,46 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   };
 }
 
-function writeAutomationRow(db: DatabaseSync, uuid: string, values: {
-  name: string; latest: string; live: string | null; activation: number | null; epoch: number | null;
-  disabled: string | null; deleted: boolean; next: string | null; after: number | null;
-}): void {
+type BundleSettings = Pick<BundleAutomation, 'name' | 'latest' | 'live' | 'activationRevision' | 'activationEpoch'
+  | 'disabledReason' | 'deleted' | 'nextAt' | 'eventAfter'>;
+
+function writeBundleSettings(db: DatabaseSync, automation: BundleAutomation, values: BundleSettings, source: SettingsChangeSource) {
+  const turningOff = source.kind === 'disabled' || (!automation.deleted && values.deleted);
+  const swapping = automation.live !== null && values.live !== null && automation.live !== values.live;
   db.prepare(`UPDATE automations SET name=?,latest_digest=?,live_digest=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?,
     next_at=?,event_after=?,revision=revision+1 WHERE id=?`)
-    .run(values.name, values.latest, values.live, values.activation, values.epoch, values.disabled, +values.deleted,
-      values.next, values.after, uuid);
+    .run(values.name, values.latest, values.live, values.activationRevision, values.activationEpoch, values.disabledReason, +values.deleted,
+      values.nextAt, values.eventAfter, automation.uuid);
+  if (turningOff || swapping) {
+    const pending = db.prepare(`UPDATE automation_runs SET state='skipped',phase=NULL,version=version+1,expires_at=NULL,finished_at=?,
+      reason_kind=?,reason=?
+      WHERE automation_id=? AND state IN ('waiting','running') AND (?=1 OR mode='live') AND attempt IS NULL RETURNING number`)
+      .all(source.at, turningOff ? 'off' : 'version_changed', turningOff ? 'Automation turned off' : 'The enabled version changed', automation.uuid, +turningOff);
+    for (const row of pending) {
+      settleBundleSignalReceipts(db, { uuid: automation.uuid, number: Number(row.number) }, source.at);
+      touch(db, { kind: 'automation_run', id: JSON.stringify([automation.id, row.number]) });
+    }
+    db.prepare('DELETE FROM automation_pending_skill_events WHERE automation_id=?').run(automation.uuid);
+  }
+  if (turningOff) {
+    requestBundleStop(db, automation, new Date(source.at));
+    db.prepare(`UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','stopping')
+      WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL`).run(automation.uuid);
+  }
+  const result = readBundleAutomation(db, automation.id);
+  const historySeq = recordBundleSettings(db, automation, result, source);
+  return { automation: result, historySeq };
+}
+
+function stoppedBundleSettings(disabledReason: string | null) {
+  return { live: null, activationRevision: null, activationEpoch: null, nextAt: null, eventAfter: null, disabledReason };
 }
 
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
   { kind: 'enabled'; acknowledge: boolean } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
-  | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date,
-  recordHistory = true): BundleAutomation {
-  const at = now.toISOString(), values = { latest: automation.latest, live: automation.live, activation: automation.activationRevision, epoch: automation.activationEpoch,
-    name: automation.name, deleted: automation.deleted, disabled: automation.disabledReason, next: automation.nextAt,
-    after: automation.eventAfter };
+  | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
+  const at = now.toISOString(), values: BundleSettings = { ...automation };
   let acknowledgement: unknown;
-  const swapping = command.kind === 'enabled' && automation.live !== null && automation.live !== automation.latest;
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
@@ -505,10 +537,12 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       }
       if (automation.latest === automation.live) return automation;
       values.live = automation.latest;
-      values.activation = automation.revision + 1;
-      values.epoch = automation.activationEpoch ?? values.activation;
-      values.disabled = null;
-      Object.assign(values, startingBundlePosition(bundleEventReader(version.config.on), db, version.config, now));
+      values.activationRevision = automation.revision + 1;
+      values.activationEpoch = automation.activationEpoch ?? values.activationRevision;
+      values.disabledReason = null;
+      const { next, after } = startingBundlePosition(bundleEventReader(version.config.on), db, version.config, now);
+      values.nextAt = next;
+      values.eventAfter = after;
       break;
     }
     case 'deleted':
@@ -517,8 +551,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       values.deleted = true;
     // Both operations revoke all ongoing work.
     case 'disabled':
-      values.live = null; values.activation = null; values.epoch = null; values.next = null; values.after = null;
-      values.disabled = command.kind === 'disabled' ? command.reason ?? null : null;
+      Object.assign(values, stoppedBundleSettings(command.kind === 'disabled' ? command.reason ?? null : null));
       break;
     case 'restored':
       bundleVersion(db, automation.uuid, command.digest);
@@ -530,77 +563,25 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       values.name = command.name;
       break;
   }
-  writeAutomationRow(db, automation.uuid, values);
-  const turningOff = command.kind === 'disabled' || command.kind === 'deleted';
-  if (turningOff || swapping) {
-    const pending = db.prepare(`UPDATE automation_runs SET state='skipped',phase=NULL,version=version+1,expires_at=NULL,finished_at=?,
-      reason_kind=?,reason=?
-      WHERE automation_id=? AND state IN ('waiting','running') AND (?=1 OR mode='live') AND attempt IS NULL RETURNING number`)
-      .all(at, turningOff ? 'off' : 'version_changed', turningOff ? 'Automation turned off' : 'The enabled version changed', automation.uuid, +turningOff);
-    for (const row of pending) {
-      settleBundleSignalReceipts(db, { uuid: automation.uuid, number: Number(row.number) }, at);
-      touch(db, { kind: 'automation_run', id: JSON.stringify([automation.id, row.number]) });
-    }
-    db.prepare('DELETE FROM automation_pending_skill_events WHERE automation_id=?').run(automation.uuid);
-  }
-  if (turningOff) {
-    requestBundleStop(db, automation, now);
-    db.prepare(`UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','stopping')
-      WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL`).run(automation.uuid);
-  }
-  const result = readBundleAutomation(db, automation.id);
-  recordChange(db, result, command.kind, actor, at, undefined, acknowledgement);
-  if (recordHistory) {
-    const action = command.kind === 'enabled' ? 'activated' : command.kind === 'disabled' ? 'deactivated'
-      : command.kind === 'deleted' ? 'removed' : command.kind === 'restored' ? 'restored' : 'updated';
-    recordAutomationHistory(db, { before: automationSnapshot(automation), after: automationSnapshot(result),
-      at: Date.parse(at), actor, action });
-  }
-  return result;
+  return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement }).automation;
 }
 
 /**
  * Restores an automation's saved metadata and existence without ever changing the live version or run history.
  * Deleted automations come back stopped; removing a live or built-in automation is refused.
  */
-export function restoreBundleAutomation(db: DatabaseSync, root: string, id: string,
-  target: { name: string; latest: string; deleted: boolean }, actor: string, at: number): { automation: BundleAutomation; historySeq: number } {
+export function restoreBundleAutomation(db: DatabaseSync, id: string,
+  target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string): number {
   const current = readBundleAutomation(db, id);
-  const before = automationSnapshot(current);
-  const iso = new Date(at).toISOString();
-  if (!target.name.trim()) throw new Problem(PROBLEM_CODE.conflict, 'The automation name is empty');
-  if (!db.prepare('SELECT 1 FROM automation_versions WHERE automation_id=? AND digest=?').get(current.uuid, target.latest))
-    throw new Problem(PROBLEM_CODE.conflict, 'The automation version is no longer available');
   if (target.deleted) {
     if (current.builtin) throw new Problem(PROBLEM_CODE.conflict, 'A built-in automation cannot be removed');
     if (current.live !== null) throw new Problem(PROBLEM_CODE.conflict, 'Turn off the automation before removing it');
-    if (!current.deleted) {
-      bundleLifecycle(db, root, current, { kind: 'deleted' }, { kind: 'human' }, new Date(at), false);
-      const afterDelete = readBundleAutomation(db, id);
-      if (afterDelete.name !== target.name || afterDelete.latest !== target.latest) {
-        writeAutomationRow(db, current.uuid, { name: target.name, latest: target.latest, live: null,
-          activation: null, epoch: null, disabled: null, deleted: true, next: null, after: null });
-        recordChange(db, readBundleAutomation(db, id), 'restored', { kind: 'human' }, iso);
-      }
-    } else {
-      writeAutomationRow(db, current.uuid, { name: target.name, latest: target.latest, live: current.live,
-        activation: current.activationRevision, epoch: current.activationEpoch, disabled: current.disabledReason,
-        deleted: true, next: current.nextAt, after: current.eventAfter });
-      recordChange(db, readBundleAutomation(db, id), 'restored', { kind: 'human' }, iso);
-    }
-  } else {
-    writeAutomationRow(db, current.uuid, { name: target.name, latest: target.latest, live: current.live,
-      activation: current.activationRevision, epoch: current.activationEpoch,
-      disabled: current.live === null ? null : current.disabledReason, deleted: false,
-      next: current.nextAt, after: current.eventAfter });
-    recordChange(db, readBundleAutomation(db, id), 'restored', { kind: 'human' }, iso);
   }
-  const result = readBundleAutomation(db, id);
-  const historySeq = recordAutomationHistory(db, {
-    before, after: automationSnapshot(result), at, actor: normalizeHistoryActor(actor), action: 'restored',
-  });
-  if (historySeq === null) throw new Error('Automation restore was not indexed');
-  return { automation: result, historySeq };
+  const values = { ...current, ...target };
+  if (target.deleted || current.deleted) Object.assign(values, stoppedBundleSettings(null));
+  const { historySeq } = writeBundleSettings(db, current, values, { kind: 'restored', actor, at });
+  if (historySeq === null) throw new Problem(PROBLEM_CODE.conflict, 'The automation settings did not change');
+  return historySeq;
 }
 
 export function bundleHookChange(db: DatabaseSync, automation: BundleAutomation, operation: 'create' | 'rotate' | 'delete',

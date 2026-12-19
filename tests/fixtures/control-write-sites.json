@@ -561,20 +561,6 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "UPDATE automations SET name=?,latest_digest=?,revision=revision+1 WHERE id=?",
-    "table": "automations",
-    "line": 251,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "UPDATE automations SET latest_digest=?,revision=revision+1 WHERE id=?",
-    "table": "automations",
-    "line": 252,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_versions SET review=? WHERE automation_id=? AND digest=?",
     "table": "automation_versions",
     "line": 260,
@@ -652,9 +638,9 @@
   },
   {
     "file": "apps/backend/src/control/change-history-record.ts",
-    "sql": "INSERT INTO change_history_versions(kind,target_id,payload,created_at) VALUES ('automation-state',?,?,?)",
-    "table": "change_history_versions",
-    "line": 37,
+    "sql": "INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted) VALUES (?,?,?,?,?,?) RETURNING id",
+    "table": "automation_state_versions",
+    "line": 32,
     "status": "unobserved"
   },
   {

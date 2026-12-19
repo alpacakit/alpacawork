@@ -45,6 +45,8 @@ export const historyValueSchema = z.object({
     'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'policy']),
   before: z.string().nullable(),
   after: z.string().nullable(),
+  beforeSavedAt: z.iso.datetime().optional(),
+  afterSavedAt: z.iso.datetime().optional(),
 });
 
 export const historyGitSchema = z.object({

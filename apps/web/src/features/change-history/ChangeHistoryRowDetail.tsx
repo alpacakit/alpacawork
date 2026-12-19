@@ -227,7 +227,7 @@ export function ChangeHistoryRowDetail({
 }
 
 function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
-  const { t } = useTranslation("changes");
+  const { t, i18n } = useTranslation("changes");
   return (
     <div data-change-diff-list className="overflow-hidden rounded-md border border-line bg-bg">
       <div
@@ -256,7 +256,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
                 {t("diff.before")}
               </span>
               <span className={change.before === null || change.before === "" ? "text-soft" : undefined}>
-                {formatDiffValue(change.before, change.label, t)}
+                {formatDiffValue(change, "before", t, i18n.language)}
               </span>
             </div>
             <div
@@ -267,7 +267,7 @@ function DiffList({ changes }: { changes: readonly HistoryValue[] }) {
                 {t("diff.after")}
               </span>
               <span className={change.after === null || change.after === "" ? "text-soft" : undefined}>
-                {formatDiffValue(change.after, change.label, t)}
+                {formatDiffValue(change, "after", t, i18n.language)}
               </span>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { HistoryEntry } from '@alpacawork/contract';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
@@ -21,39 +21,28 @@ export function normalizeHistoryActor(actor: unknown): string | null {
   return typeof kind === 'string' ? kind : null;
 }
 
-export type AutomationSnapshot = {
+export type AutomationStateVersion = { name: string; latest: string; live: string | null; deleted: boolean };
+export type AutomationSnapshot = AutomationStateVersion & {
   id: string;
+  uuid: string;
   project: string | null;
-  name: string;
-  latest: string;
-  live: string | null;
-  deleted: boolean;
 };
 
-export type AutomationStateVersion = { name: string; latest: string; live: string | null; deleted: boolean };
-export type StoredHistoryVersion = { id: number; kind: 'automation-state'; targetId: string; payload: AutomationStateVersion; createdAt: number };
-
-export function storeHistoryVersion(db: DatabaseSync, targetId: string, payload: AutomationStateVersion, createdAt: number): number {
-  const result = db.prepare(`INSERT INTO change_history_versions(kind,target_id,payload,created_at) VALUES ('automation-state',?,?,?)`)
-    .run(targetId, JSON.stringify(payload), createdAt);
-  return Number(result.lastInsertRowid);
+function storeAutomationStateVersion(db: DatabaseSync, state: AutomationSnapshot): number {
+  const row = db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
+    VALUES (?,?,?,?,?,?) RETURNING id`).get(state.id, state.uuid, state.name, state.latest, state.live, +state.deleted)!;
+  return Number(row.id);
 }
 
-export function readHistoryVersion(db: DatabaseSync, id: number): StoredHistoryVersion {
-  const row = db.prepare('SELECT id,kind,target_id,payload,created_at FROM change_history_versions WHERE id=?').get(id);
-  if (!row) throw new Error(`Change history version is missing: ${id}`);
-  const base = { id: Number(row.id), targetId: String(row.target_id), createdAt: Number(row.created_at) };
-  const payload = JSON.parse(String(row.payload)) as unknown;
-  const state = (payload ?? {}) as Record<string, unknown>;
-  return {
-    ...base, kind: 'automation-state',
-    payload: {
-      name: typeof state.name === 'string' ? state.name : '',
-      latest: typeof state.latest === 'string' ? state.latest : '',
-      live: typeof state.live === 'string' ? state.live : null,
-      deleted: state.deleted === true,
-    },
-  };
+export function readAutomationStateVersion(db: DatabaseSync, id: number | null): AutomationStateVersion | null {
+  if (id === null) return null;
+  const row = db.prepare('SELECT name,latest_digest,live_digest,deleted FROM automation_state_versions WHERE id=?').get(id);
+  if (!row) throw new Error(`Automation state version is missing: ${id}`);
+  return decodeAutomationState(row);
+}
+
+function decodeAutomationState(row: Record<string, SQLOutputValue>): AutomationStateVersion {
+  return { name: String(row.name), latest: String(row.latest_digest), live: row.live_digest as string | null, deleted: row.deleted === 1 };
 }
 
 type EntryInput = {
@@ -103,50 +92,38 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   });
 }
 
-function sameAutomationSnapshot(a: AutomationSnapshot, b: AutomationSnapshot): boolean {
+function sameAutomationState(a: AutomationStateVersion, b: AutomationStateVersion): boolean {
   return a.name === b.name && a.latest === b.latest && a.live === b.live && a.deleted === b.deleted;
-}
-
-function automationAction(before: AutomationSnapshot | null, after: AutomationSnapshot | null): HistoryEntry['action'] {
-  if (!before && after) return 'created';
-  if (before && !after) return 'removed';
-  if (!before || !after) return 'updated';
-  if (!before.deleted && after.deleted) return 'removed';
-  if (before.deleted && !after.deleted) return 'restored';
-  if (before.latest !== after.latest || before.name !== after.name) return 'updated';
-  if (before.live !== after.live) return after.live ? 'activated' : 'deactivated';
-  return 'updated';
-}
-
-function automationVersionPayload(state: AutomationSnapshot): AutomationStateVersion {
-  return { name: state.name, latest: state.latest, live: state.live, deleted: state.deleted };
 }
 
 export function recordAutomationHistory(db: DatabaseSync, input: {
   before: AutomationSnapshot | null;
-  after: AutomationSnapshot | null;
+  after: AutomationSnapshot;
   at: number;
   actor: unknown;
-  action?: HistoryEntry['action'];
-  task?: string | null;
-  minor?: boolean;
+  action: HistoryEntry['action'];
 }): number | null {
   const { before, after } = input;
-  if (!before && !after) return null;
-  if (before && after && sameAutomationSnapshot(before, after)) return null;
-  const reference = after ?? before!;
-  const action = input.action ?? automationAction(before, after);
-  const beforeVersionId = before
-    ? storeHistoryVersion(db, reference.id, automationVersionPayload(before), Math.trunc(input.at))
-    : null;
-  const afterVersionId = after
-    ? storeHistoryVersion(db, reference.id, automationVersionPayload(after), Math.trunc(input.at))
-    : null;
-  const title = after && !after.deleted ? after.name : before?.name ?? after?.name ?? reference.name;
+  if (before && sameAutomationState(before, after)) return null;
+  let beforeVersionId: number | null = null;
+  if (before) {
+    const previous = db.prepare(`SELECT v.id,v.name,v.latest_digest,v.live_digest,v.deleted
+      FROM change_history h JOIN automation_state_versions v ON v.id=h.after_version_id
+      WHERE h.kind='automation' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(after.id);
+    if (previous) {
+      if (!sameAutomationState(decodeAutomationState(previous), before))
+        throw new Error(`Automation settings diverged from history: ${after.id}`);
+      beforeVersionId = Number(previous.id);
+    } else {
+      // The first recorded edit anchors settings that predate change history.
+      beforeVersionId = storeAutomationStateVersion(db, before);
+    }
+  }
   return insertHistoryEntry(db, {
-    at: input.at, kind: 'automation', targetId: reference.id, project: reference.project,
-    title, action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
-    minor: input.minor ?? false, beforeVersionId, afterVersionId,
+    at: input.at, kind: 'automation', targetId: after.id, project: after.project,
+    title: after.deleted ? before?.name ?? after.name : after.name,
+    action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    beforeVersionId, afterVersionId: storeAutomationStateVersion(db, after),
   });
 }
 
@@ -202,8 +179,4 @@ export function recordGitReference(db: DatabaseSync, input: {
     action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task, minor: false,
     gitJson: JSON.stringify(input.git), sourceKey: input.sourceKey ?? null,
   });
-}
-
-export function readHistoryVersionIfPresent(db: DatabaseSync, id: number | null): StoredHistoryVersion | null {
-  return id === null ? null : readHistoryVersion(db, id);
 }

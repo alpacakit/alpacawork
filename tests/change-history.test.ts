@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { PROBLEM_CODE } from '@alpacawork/core';
 import {
   applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory,
@@ -11,9 +12,11 @@ import {
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
+  bundleLifecycle, bundleVersionSummaries, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   saveBundleAutomation, updateBundleReview,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
+import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -52,7 +55,6 @@ test('project policy writes are indexed in the shared timeline and undo restores
   const detail = store.read(db => readChangeHistory(db, latest.seq));
   assert.deepEqual(detail.changes, [{ label: 'policy', before: 'Policy one', after: 'Policy two' }]);
   assert.deepEqual(detail.affectedProjects, [project]);
-  assert.equal(Number(store.read(db => db.prepare(`SELECT count(*) AS n FROM change_history_versions WHERE kind='project-policy'`).get())!.n), 0);
   const policyVersions = store.read(db => db.prepare(`SELECT count(*) AS n FROM task_value_versions v
     JOIN tasks t ON t.id=v.task_id WHERE t.external_id=? AND v.field_id='project_policy'`).get(project));
   assert.equal(Number(policyVersions!.n), 2);
@@ -217,20 +219,23 @@ test('a followed check uses the effective global wording and protects its projec
   assert.equal(store.read(db => getCheck(db, other, second.entry)).check.pass, 'Signup completes');
 });
 
-test('automation history restores the saved version only and never changes the live version or runs', async t => {
+test('automation point restore reuses the saved version and preserves the live version', t => {
   const { root, project } = workspace(t);
   const bundle = (cron: string, summary: string, tasksPerRun: number) => prepareAutomationVersion(root, [{
     path: 'main.ts',
     source: `export const config = ${JSON.stringify({ on: { event: 'schedule', where: { cron } }, timezone: 'UTC', limits: { perDay: 5, tasksPerRun } })};\n/** ${summary} */\nexport async function run() { return { summary: 'ok' }; }\n`,
   }]);
   const v1 = bundle('0 21 * * *', 'Nightly one', 5);
-  const v2 = bundle('0 21 * * *', 'Nightly two', 3);
+  // Saving the smaller digest first at the same instant makes insertion order disagree with screen order.
+  const versions = [bundle('0 21 * * *', 'Nightly two', 3), bundle('0 22 * * *', 'Nightly three', 2)]
+    .sort((a, b) => a.digest.localeCompare(b.digest));
+  const v2 = versions[0]!, v3 = versions[1]!;
   const t0 = '2026-12-19T01:00:00.000Z', t1 = '2026-12-19T02:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
   const store = new ControlStore(root);
   t.after(() => store.close());
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0));
   const id = created.automation.id;
-  await store.write(db => {
+  store.write(db => {
     const automation = readBundleAutomation(db, id);
     updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at: t1, acknowledged: null });
     bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled', acknowledge: true }, human, new Date('2026-12-19T04:00:00.000Z'));
@@ -240,36 +245,61 @@ test('automation history restores the saved version only and never changes the l
   assert.equal(enabledEntry.action, 'activated');
   const activationPlan = store.read(db => planChangeRestore(db, { seq: enabledEntry.seq, mode: 'undo' }));
   assert.equal(activationPlan.items[0]?.status, 'unsupported');
+  const activated = store.read(db => readBundleAutomation(db, id));
+  store.write(db => enqueueBundleRun(db, activated, v1.digest, {
+    kind: 'schedule', ref: t2, at: t2, manual: false, scheduledAt: t2,
+  }, 'live', new Date(t2)));
+  const runs = () => store.read(db => db.prepare('SELECT * FROM automation_runs WHERE automation_id=?').all(activated.uuid));
+  const originalRuns = runs();
 
   store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v2, human, t2));
-  const list = store.read(db => listChangeHistory(db, { project, kind: 'automation' }));
-  assert.equal(list.entries.length, 3);
-  const latest = list.entries[0]!;
-  assert.equal(latest.action, 'updated');
-  const detail = store.read(db => readChangeHistory(db, latest.seq));
+  const boundary = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
+  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v3, human, t2));
+  const original = store.read(db => bundleVersionSummaries(db, created.automation.uuid));
+  assert.deepEqual(original.map(({ digest, number, savedAt }) => ({ digest, number, savedAt })), [
+    { digest: v2.digest, number: 3, savedAt: t2 },
+    { digest: v3.digest, number: 2, savedAt: t2 },
+    { digest: v1.digest, number: 1, savedAt: t0 },
+  ]);
+  const detail = store.read(db => readChangeHistory(db, boundary.seq));
+  assert.equal(detail.entry.action, 'updated');
   assert.equal(detail.entry.title, 'Nightly triage');
-  assert.equal(detail.changes.find(change => change.label === 'savedVersion')?.before, '1');
-  assert.equal(detail.changes.find(change => change.label === 'savedVersion')?.after, '2');
-  assert.ok(detail.changes.find(change => change.label === 'code')?.after?.includes('Nightly two'));
-  assert.equal(detail.changes.find(change => change.label === 'limits')?.after, JSON.stringify({ perDay: 5, tasksPerRun: 3 }));
+  assert.deepEqual(detail.changes.find(change => change.label === 'savedVersion'),
+    { label: 'savedVersion', before: '1', after: '3', beforeSavedAt: t0, afterSavedAt: t2 });
+  assert.ok(detail.changes.find(change => change.label === 'code')?.after?.includes(v2.files[0]!.source));
 
-  // Undo the saved v2 change: saved returns to v1, live stays at v1.
-  const saveEntry = list.entries[0]!;
-  const plan = store.read(db => planChangeRestore(db, { seq: saveEntry.seq, mode: 'undo' }));
+  const plan = store.read(db => planChangeRestore(db, { seq: boundary.seq, mode: 'point' }));
   assert.equal(plan.items[0]!.status, 'ready');
   assert.equal(plan.items[0]!.liveVersion, '1');
-  withControlWrite(root, tx => applyChangeRestore(tx, {
+  const applied = withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token,
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, 'human'));
   const restored = store.read(db => readBundleAutomation(db, id));
-  assert.equal(restored.latest, v1.digest);
+  assert.equal(restored.revision, activated.revision + 3);
+  assert.equal(restored.latest, v2.digest);
   assert.equal(restored.live, v1.digest);
+  assert.equal(restored.activationRevision, activated.activationRevision);
+  assert.equal(restored.nextAt, activated.nextAt);
+  assert.deepEqual(runs(), originalRuns);
+  assert.equal(store.write(db => saveBundleAutomation(db, restored, v2, human, new Date().toISOString())).automation.revision,
+    restored.revision);
+  assert.deepEqual(store.read(db => bundleVersionSummaries(db, created.automation.uuid)), original);
+  const operation = store.read(db => db.prepare(`SELECT kind,digest FROM automation_changes
+    WHERE automation_id=? AND revision=?`).get(restored.uuid, restored.revision));
+  assert.deepEqual({ ...operation }, { kind: 'restored', digest: v2.digest });
+  assert.deepEqual(store.read(db => readChangeHistory(db, applied.restored[0]!)).changes.find(change => change.label === 'savedVersion'),
+    { label: 'savedVersion', before: '2', after: '3', beforeSavedAt: t2, afterSavedAt: t2 });
+
   const history = store.read(db => listChangeHistory(db, { project, kind: 'automation' }));
-  assert.equal(history.entries[0]!.action, 'restored');
+  assert.deepEqual(history.entries.map(entry => entry.action), ['restored', 'updated', 'updated', 'activated', 'created']);
+  const chain = store.read(db => db.prepare(`SELECT before_version_id AS before,after_version_id AS after
+    FROM change_history WHERE kind='automation' AND target_id=? ORDER BY seq`).all(id));
+  assert.deepEqual(chain.map(row => row.before), [null, ...chain.slice(0, -1).map(row => row.after)]);
+  assert.equal(store.read(db => db.prepare('SELECT count(*) AS n FROM automation_state_versions').get()!.n), 5);
 
   // A live automation cannot be undone to its pre-creation removal.
-  const createEntry = list.entries[2]!;
+  const createEntry = history.entries.at(-1)!;
   const removePlan = store.read(db => planChangeRestore(db, { seq: createEntry.seq, mode: 'undo' }));
   assert.equal(removePlan.items[0]!.status, 'unsupported');
 });
@@ -299,4 +329,79 @@ test('deleted automation restores stopped and the shared timeline filters and se
   assert.ok(searched.entries.length > 0);
   const cut = store.read(db => listChangeHistory(db, { project, kind: 'automation', from: Date.parse('2026-12-19T01:30:00.000Z'), to: Date.parse('2026-12-19T02:30:00.000Z') }));
   assert.deepEqual(cut.entries.map(entry => entry.action), ['removed']);
+});
+
+test('migrating existing automation settings preserves their saved and live versions and anchors the first edit', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'alpacawork-history-migration-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const file = controlDatabasePath(root);
+  mkdirSync(dirname(file), { recursive: true });
+  const bundle = (perDay: number) => prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: ${perDay} } };
+/** Synthetic automation. */
+export async function run() { return { summary: 'ok' }; }
+` }]);
+  const live = bundle(1), saved = bundle(2), other = bundle(3);
+  const uuid = '00000000-0000-4000-8000-000000000001';
+  const first = '2026-12-18T01:00:00.000Z', second = '2026-12-18T02:00:00.000Z';
+  const snapshot = (db: DatabaseSync) => ({
+    settings: db.prepare('SELECT * FROM automations').all(),
+    bundles: db.prepare('SELECT * FROM automation_bundles ORDER BY digest').all(),
+    versions: db.prepare('SELECT * FROM automation_versions ORDER BY digest').all(),
+    changes: db.prepare('SELECT * FROM automation_changes ORDER BY revision').all(),
+  });
+  const seed = new DatabaseSync(file);
+  let original: ReturnType<typeof snapshot>;
+  try {
+    seed.exec(standardMigrationHistorySQL('control'));
+    seed.exec('BEGIN');
+    const record = seed.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
+    for (const migration of packagedMigrationFiles('control')) {
+      if (migration.name === '20261219000000_change_history') break;
+      for (const sql of migration.sql) seed.exec(sql);
+      record.run(migration.hash, migration.folderMillis, migration.name, first);
+    }
+    seed.prepare(`INSERT INTO automations(id,number,name,latest_digest,live_digest,revision,activation_revision,activation_epoch)
+      VALUES (?,1,'Existing automation',?,?,3,2,2)`).run(uuid, saved.digest, live.digest);
+    for (const [version, at] of [[live, first], [saved, second]] as const) {
+      seed.prepare('INSERT INTO automation_bundles VALUES (?,?,?)')
+        .run(version.digest, version.contractVersion, JSON.stringify(version.files));
+      seed.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,review)
+        VALUES (?,?,?,?,?,?,?,?)`).run(uuid, version.digest, at, JSON.stringify(human), JSON.stringify(version.config),
+        JSON.stringify(version.docs), JSON.stringify(version.parts),
+        JSON.stringify({ state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at, acknowledged: null }));
+    }
+    const change = seed.prepare('INSERT INTO automation_changes(automation_id,revision,kind,actor,digest,at) VALUES (?,?,?,?,?,?)');
+    change.run(uuid, 1, 'created', 'human', live.digest, first);
+    change.run(uuid, 2, 'enabled', 'human', live.digest, first);
+    change.run(uuid, 3, 'saved', 'human', saved.digest, second);
+    seed.exec('COMMIT');
+    original = snapshot(seed);
+  } finally { seed.close(); }
+
+  await maintenance(root, 'migrate');
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+  assert.deepEqual(store.read(snapshot), original);
+  assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
+
+  const third = '2026-12-19T03:00:00.000Z';
+  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, 'A1'), { kind: 'renamed', name: 'Renamed' }, human, new Date(third)));
+  const [entry] = store.read(db => listChangeHistory(db, { kind: 'automation' })).entries;
+  const before = store.read(db => db.prepare(`SELECT v.automation_id,v.name,v.latest_digest,v.live_digest
+    FROM change_history h JOIN automation_state_versions v ON v.id=h.before_version_id WHERE h.seq=?`).get(entry!.seq)!);
+  assert.deepEqual({ ...before }, {
+    automation_id: uuid, name: 'Existing automation', latest_digest: saved.digest, live_digest: live.digest,
+  });
+
+  const secondAutomation = store.write(db => createBundleAutomation(db, null, 'Other automation', other, human, third)).automation;
+  assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,deleted)
+    VALUES ('A1',?,'Wrong owner',?,0)`).run(secondAutomation.uuid, other.digest)), /FOREIGN KEY constraint failed/);
+  for (const digests of [[other.digest, live.digest], [saved.digest, other.digest]] as const) {
+    assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
+      VALUES ('A1',?,'Wrong version',?,?,0)`).run(uuid, ...digests)), /FOREIGN KEY constraint failed/);
+  }
+  assert.throws(() => store.write(db => db.prepare(`INSERT INTO change_history(at,kind,target_id,title,action,after_version_id)
+    SELECT at,kind,?,'Wrong state',action,after_version_id FROM change_history WHERE seq=?`).run(secondAutomation.id, entry!.seq)),
+  /FOREIGN KEY constraint failed/);
 });

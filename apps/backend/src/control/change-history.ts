@@ -6,10 +6,10 @@ import {
   type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
   type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
-import { restoreBundleAutomation } from '../automations/bundle-store.js';
+import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation } from '../automations/bundle-store.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotAt, registeredCheck, type CheckFields, type CheckSnapshot } from './check-catalog-state.js';
-import { readHistoryVersionIfPresent, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
+import { readAutomationStateVersion, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
 import { ControlTaskCommands } from './task-commands.js';
 import type { ControlTx } from './task-transition.js';
@@ -109,9 +109,21 @@ function scheduleText(config: unknown): string | null {
   return on === undefined ? null : JSON.stringify(on);
 }
 
-function automationOrdinals(db: DatabaseSync, uuid: string): Map<string, string> {
-  const rows = db.prepare('SELECT digest FROM automation_versions WHERE automation_id=? ORDER BY rowid').all(uuid);
-  return new Map(rows.map((row, index) => [String(row.digest), String(index + 1)]));
+type AutomationVersionSummary = ReturnType<typeof bundleVersionSummaries>[number];
+
+function automationVersionLabels(db: DatabaseSync, uuid: string) {
+  const versions = new Map(bundleVersionSummaries(db, uuid).map(version => [version.digest, version]));
+  return (digest: string | null | undefined) => digest == null ? undefined : versions.get(digest);
+}
+
+function automationVersionChange(label: 'savedVersion' | 'liveVersion',
+  before: AutomationVersionSummary | undefined, after: AutomationVersionSummary | undefined): HistoryValue | null {
+  if (before?.digest === after?.digest) return null;
+  return {
+    label, before: before ? String(before.number) : null, after: after ? String(after.number) : null,
+    ...(before && { beforeSavedAt: before.savedAt }),
+    ...(after && { afterSavedAt: after.savedAt }),
+  };
 }
 
 function automationVersionText(db: DatabaseSync, uuid: string, digest: string) {
@@ -138,24 +150,12 @@ function automationVersionText(db: DatabaseSync, uuid: string, digest: string) {
   return { schedule: scheduleText(config), condition: conditionSummary, limits, code };
 }
 
-function automationUuid(db: DatabaseSync, externalId: string): string | null {
-  const row = db.prepare('SELECT id FROM automations WHERE external_id=?').get(externalId);
-  return row ? String(row.id) : null;
-}
-
-function currentAutomationLiveVersion(db: DatabaseSync, externalId: string): string | null {
-  const row = db.prepare('SELECT id,live_digest FROM automations WHERE external_id=?').get(externalId);
-  if (!row || row.live_digest === null || row.live_digest === undefined) return null;
-  return automationOrdinals(db, String(row.id)).get(String(row.live_digest)) ?? null;
-}
-
-function automationChanges(db: DatabaseSync, uuid: string | null,
+function automationChanges(db: DatabaseSync, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
   beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, includeLive: boolean): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
   const before = effective(beforeState), after = effective(afterState);
-  const ordinals = uuid === null ? new Map<string, string>() : automationOrdinals(db, uuid);
   const describe = (state: AutomationStateVersion | null) => {
-    if (!state || !uuid) return null;
+    if (!state) return null;
     const text = automationVersionText(db, uuid, state.latest);
     return {
       name: state.name,
@@ -163,8 +163,6 @@ function automationChanges(db: DatabaseSync, uuid: string | null,
       condition: text.condition,
       limits: text.limits,
       code: text.code,
-      savedVersion: ordinals.get(state.latest) ?? null,
-      liveVersion: state.live === null ? null : ordinals.get(state.live) ?? null,
     };
   };
   const beforeInfo = describe(before), afterInfo = describe(after);
@@ -177,8 +175,12 @@ function automationChanges(db: DatabaseSync, uuid: string | null,
   push('condition', beforeInfo?.condition ?? null, afterInfo?.condition ?? null);
   push('limits', beforeInfo?.limits ?? null, afterInfo?.limits ?? null);
   push('code', beforeInfo?.code ?? null, afterInfo?.code ?? null);
-  push('savedVersion', beforeInfo?.savedVersion ?? null, afterInfo?.savedVersion ?? null);
-  if (includeLive) push('liveVersion', beforeInfo?.liveVersion ?? null, afterInfo?.liveVersion ?? null);
+  const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
+  if (saved) changes.push(saved);
+  if (includeLive) {
+    const live = automationVersionChange('liveVersion', versions(before?.live), versions(after?.live));
+    if (live) changes.push(live);
+  }
   return changes;
 }
 
@@ -189,13 +191,6 @@ function policyChangeForRow(db: DatabaseSync, row: Row): { before: string | null
   if (!change || change.id !== PROJECT_POLICY) throw new Error(`Project policy version is missing: ${versionId}`);
   const text = (value: unknown) => typeof value === 'string' ? value : null;
   return { before: text(change.before), after: text(change.after) };
-}
-
-function automationStateFromVersion(db: DatabaseSync, id: number | null): AutomationStateVersion | null {
-  const version = readHistoryVersionIfPresent(db, id);
-  if (!version) return null;
-  if (version.kind !== 'automation-state') throw new Error('Automation history references another version kind');
-  return version.payload;
 }
 
 function effectiveProjects(db: DatabaseSync, project: string): string[] {
@@ -226,12 +221,13 @@ export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail 
     return { entry, changes, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
   if (kind === 'automation') {
-    const before = automationStateFromVersion(db, versionIdValue(row.before_version_id));
-    const after = automationStateFromVersion(db, versionIdValue(row.after_version_id));
-    const uuid = automationUuid(db, entry.target.id);
-    const changes = automationChanges(db, uuid, before, after, true);
-    const liveVersion = currentAutomationLiveVersion(db, entry.target.id);
-    return { entry, changes, liveVersion };
+    const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
+    const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
+    const current = readBundleAutomation(db, entry.target.id);
+    const versions = automationVersionLabels(db, current.uuid);
+    const changes = automationChanges(db, current.uuid, versions, before, after, true);
+    const live = versions(current.live);
+    return { entry, changes, liveVersion: live ? String(live.number) : null };
   }
   const scope = checkOwner(db, entry.target.id);
   const afterSeq = checkSeqValue(row.after_check_seq);
@@ -267,23 +263,6 @@ function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind']
   return row ?? null;
 }
 
-function currentAutomation(db: DatabaseSync, id: string) {
-  const row = db.prepare(`SELECT a.id,a.external_id,p.external_id AS project,a.name,a.latest_digest,a.live_digest,a.deleted,a.builtin
-    FROM automations a LEFT JOIN tasks p ON p.id=a.project_task_id WHERE a.external_id=?`).get(id);
-  if (!row) return null;
-  const uuid = String(row.id);
-  const liveDigest = row.live_digest === null || row.live_digest === undefined ? null : String(row.live_digest);
-  const liveVersion = liveDigest === null ? null : automationOrdinals(db, uuid).get(liveDigest) ?? null;
-  return {
-    uuid, id: String(row.external_id), project: row.project === null || row.project === undefined ? null : String(row.project),
-    builtin: row.builtin === null || row.builtin === undefined ? null : String(row.builtin),
-    state: {
-      name: String(row.name), latest: String(row.latest_digest), live: liveDigest, deleted: Number(row.deleted) === 1,
-    } satisfies AutomationStateVersion,
-    liveVersion,
-  };
-}
-
 function currentPolicy(db: DatabaseSync, project: string): { value: string | null } | null {
   const row = db.prepare(`SELECT v.value FROM tasks t LEFT JOIN task_values v ON v.task_id=t.id AND v.field_id=?
     WHERE t.external_id=? AND t.kind='project' AND t.lifecycle='active'`).get(PROJECT_POLICY, project);
@@ -304,7 +283,7 @@ function stateAtRow(db: DatabaseSync, row: Row, side: 'before' | 'after'): {
   const kind = String(row.kind);
   if (kind === 'check') return { check: checkSnapshotAtSeq(db, String(row.target_id), checkSeqValue(row[`${side}_check_seq`])) };
   if (kind === 'project-policy') return { policy: policyChangeForRow(db, row)[side] };
-  return { automation: automationStateFromVersion(db, versionIdValue(row[`${side}_version_id`])) };
+  return { automation: readAutomationStateVersion(db, versionIdValue(row[`${side}_version_id`])) };
 }
 
 function planCheck(db: DatabaseSync, catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
@@ -356,41 +335,29 @@ function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetVa
 
 function planAutomation(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetState: AutomationStateVersion | null,
   entry: HistoryEntry, latestSeq: number): Planned | null {
-  const id = String(row.target_id), current = currentAutomation(db, id);
-  if (!current) return null;
-  const targetEffective = targetState && !targetState.deleted ? targetState : null;
-  const savedChanges = automationChanges(db, current.uuid, current.state, targetState, false);
-  const targetLive = targetEffective?.live ?? null;
-  const liveChanged = current.state.live !== targetLive;
-  let changes = savedChanges;
-  let liveOnly = false;
-  if (changes.length === 0 && liveChanged) {
-    liveOnly = true;
-    const targetLiveVersion = targetLive === null ? null : automationOrdinals(db, current.uuid).get(targetLive) ?? null;
-    changes = [{ label: 'liveVersion', before: current.liveVersion, after: targetLiveVersion }];
-  }
-  if (changes.length === 0 && !liveOnly) return null;
+  const id = String(row.target_id), current = readBundleAutomation(db, id);
+  const versions = automationVersionLabels(db, current.uuid);
+  const changes = automationChanges(db, current.uuid, versions, current, targetState, false);
+  const live = versions(current.live);
   let status: PlanItem['status'] = 'ready';
   const wantedDeleted = targetState === null || targetState.deleted;
-  if (liveOnly) status = 'unsupported';
-  if (wantedDeleted) {
-    if (current.state.live !== null || current.builtin !== null) status = 'unsupported';
-  } else {
-    if (!targetState || !db.prepare('SELECT 1 FROM automation_versions WHERE automation_id=? AND digest=?')
-      .get(current.uuid, targetState.latest)) status = 'unsupported';
-    else if (!targetState.name.trim()) status = 'unsupported';
+  if (changes.length === 0) {
+    const change = automationVersionChange('liveVersion', live, versions(wantedDeleted ? null : targetState.live));
+    if (!change) return null;
+    changes.push(change);
+    status = 'unsupported';
   }
+  if (wantedDeleted && (current.live !== null || current.builtin !== null)) status = 'unsupported';
   if (status !== 'unsupported' && mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
-  const target = wantedDeleted
-    ? { name: targetState?.name || current.state.name, latest: targetState?.latest || current.state.latest, deleted: true }
-    : { name: targetState!.name, latest: targetState!.latest, deleted: false };
+  const { name, latest } = targetState ?? current;
+  const target = { name, latest, deleted: wantedDeleted };
   const auto: PlanItem = {
     entry, changes, status, selected: defaultSelected(mode, status, entry), expected: latestSeq,
-    liveVersion: current.liveVersion,
+    liveVersion: live ? String(live.number) : null,
   };
   return {
     auto,
-    internal: { kind: 'automation', automationId: id, target, liveDigest: current.state.live },
+    internal: { kind: 'automation', automationId: id, target, liveDigest: current.live },
   };
 }
 
@@ -520,8 +487,7 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
     chosen.push(item);
   }
   const restored: number[] = [];
-  const atMs = Date.now();
-  const atIso = new Date(atMs).toISOString();
+  const atIso = new Date().toISOString();
   const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
   const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso });
   for (const item of chosen) {
@@ -532,8 +498,7 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
       const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
       restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value));
     } else {
-      const result = restoreBundleAutomation(db, '', internal.automationId, internal.target, storedActor, atMs);
-      restored.push(result.historySeq);
+      restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso));
     }
   }
   return { restored };

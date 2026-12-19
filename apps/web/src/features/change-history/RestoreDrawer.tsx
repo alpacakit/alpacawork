@@ -404,11 +404,11 @@ function RestoreItemRow({
                   <div className="font-medium text-muted">{fieldLabel(t, change.label)}</div>
                   <div className="flex flex-wrap items-baseline gap-1.5 [overflow-wrap:anywhere]">
                     <span className="rounded-xs bg-diff-del/60 px-1 py-0.5 text-ink">
-                      {formatDiffValue(change.before, change.label, t)}
+                      {formatDiffValue(change, "before", t, i18n.language)}
                     </span>
                     <span aria-hidden="true" className="text-soft">→</span>
                     <span className="rounded-xs bg-diff-add/60 px-1 py-0.5 text-ink">
-                      {formatDiffValue(change.after, change.label, t)}
+                      {formatDiffValue(change, "after", t, i18n.language)}
                     </span>
                   </div>
                 </div>
