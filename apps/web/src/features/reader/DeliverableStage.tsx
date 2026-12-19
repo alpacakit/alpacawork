@@ -964,6 +964,8 @@ function PartStrip({
     if (selectedUnchanged) setFoldOpen(true);
   }, [selectedUnchanged]);
   const revealFocused = (event: FocusEvent<HTMLDivElement>) => {
+    // Pointer focus occurs before the click. Keep the control under the pointer until activation.
+    if (document.documentElement.dataset.input !== "keyboard") return;
     const row = event.currentTarget;
     const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("button") : null;
     if (target && row.contains(target)) revealPart(row, target);

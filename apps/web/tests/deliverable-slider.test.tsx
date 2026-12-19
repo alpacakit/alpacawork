@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { startI18n } from "@alpacawork/i18n";
 import { queryClient } from "@/data/query-client";
@@ -9,6 +9,7 @@ import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableMediaGallery } from "@/features/reader/DeliverableMediaGallery";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
+import { followInput } from "@/state/input-mode";
 import { useViewStore } from "@/state/view-store";
 import { TestWorkspace, dto, historyFixture, screenData, tree } from "./fixtures";
 
@@ -274,7 +275,15 @@ describe("deliverable media slider", () => {
     await screen.findByText("1 of 2");
   });
 
-  test("DeliverableStage arrow keys select, focus, and reveal parts even when focus returns without changing selection", async () => {
+  test("DeliverableStage reveals keyboard focus and keeps partially visible parts clickable", async () => {
+    const root = document.documentElement;
+    const previousInput = root.getAttribute("data-input");
+    const stopInput = followInput(document);
+    onTestFinished(() => {
+      stopInput();
+      if (previousInput === null) root.removeAttribute("data-input");
+      else root.setAttribute("data-input", previousInput);
+    });
     const calls = mockDeliverableTransport();
     const part = (label: string) => ({
       label, role: "whole" as const, kind: "url" as const, path: null, ref: `https://example.org/${label}`,
@@ -325,6 +334,22 @@ describe("deliverable media slider", () => {
     expect(selected()).toBe("first");
     expect(strip.scrollLeft).toBe(0);
     expect(buttons()[0]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+
+    const third = buttons()[2]!;
+    strip.scrollLeft = 36;
+    // The browser focuses the edge button on press, before the pointer is released.
+    fireEvent.pointerDown(third, { pointerType: "mouse", clientX: 176 });
+    third.focus();
+    expect(strip.scrollLeft).toBe(36);
+    fireEvent.click(third);
+    expect(selected()).toBe("third");
+
+    const second = buttons()[1]!;
+    second.focus();
+    strip.scrollLeft = 36;
+    fireEvent.keyDown(second, { key: "Tab" });
+    third.focus();
+    expect(strip.scrollLeft).toBeGreaterThan(36);
   });
 
   test("DeliverableMediaGallery previews on desktop mouse hover, pins on click/tap/step without sliding, and opens slider from main media only", () => {
