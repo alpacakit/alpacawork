@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { CatalogCheck, CheckMethod } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 
@@ -54,6 +54,12 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?:
     JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)),
     ...(check === undefined ? [] : [check]), ...(throughSeq === undefined ? [] : [throughSeq]));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
+  return foldCatalogEvents(rows, byScope);
+}
+
+type CatalogRow = Record<string, SQLOutputValue>;
+
+function foldCatalogEvents(rows: Iterable<CatalogRow>, byScope: ReadonlyMap<string | null, Scope>) {
   const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
     const scope = byScope.get(row.project_task_id as string | null)!;
@@ -107,12 +113,35 @@ function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSe
   return catalogState(db, [scope], entry, throughSeq).entries.get(entry);
 }
 
-/** The owned state, with its global link resolved separately by the catalog's registeredCheck. */
-export function checkSnapshotAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckSnapshot {
-  const state = registrationAt(db, scope, entry, seq);
-  if (!state) return {};
-  const { definition, link, method, auto } = state;
-  return { definition, link, method, auto };
+/** Read each selected registration at its own boundary, using the catalog event named by the timeline as its owner. */
+export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: string; anchor: number; through: number | null }[])
+  : Map<string, { scope: Scope; snapshot: CheckSnapshot }> {
+  if (!versions.length) return new Map();
+  const rows = db.prepare(`WITH requested AS MATERIALIZED (
+      SELECT json_extract(value,'$.entry') AS entry, json_extract(value,'$.anchor') AS anchor,
+        json_extract(value,'$.through') AS boundary FROM json_each(?)
+    ) SELECT requested.entry, a.project_task_id, t.external_id, t.title, e.seq, e.kind, e.definition
+    FROM requested JOIN check_catalog_events a ON a.seq=requested.anchor AND a.entry=requested.entry
+    LEFT JOIN tasks t ON t.id=a.project_task_id
+    LEFT JOIN check_catalog_events e ON e.entry=requested.entry AND e.project_task_id IS a.project_task_id AND e.seq<=requested.boundary
+    ORDER BY e.seq`).all(JSON.stringify(versions));
+  const scopes = new Map<string | null, Scope>();
+  const result = new Map<string, { scope: Scope; snapshot: CheckSnapshot }>();
+  for (const row of rows) {
+    const uuid = row.project_task_id as string | null;
+    let scope = scopes.get(uuid);
+    if (!scope) {
+      scope = uuid === null ? globalScope : { uuid, id: String(row.external_id), name: String(row.title) };
+      scopes.set(uuid, scope);
+    }
+    result.set(String(row.entry), { scope, snapshot: {} });
+  }
+  const { entries } = foldCatalogEvents(rows.filter(row => row.seq !== null), scopes);
+  for (const [entry, stored] of entries) {
+    const { definition, link, method, auto } = stored;
+    result.get(entry)!.snapshot = { definition, link, method, auto };
+  }
+  return result;
 }
 
 /** A check's visible fields at an event boundary, including changes to any linked global definition. */

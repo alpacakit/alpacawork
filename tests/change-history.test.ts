@@ -184,6 +184,30 @@ test('check definitions keep their version chain across edits, undo, and restore
   assert.equal(last?.kind === 'changed' ? last.previous.pass : null, 'No horizontal scroll');
 });
 
+test('a check restore point reads existing and newly registered checks at their own boundaries', async t => {
+  const { store, project, root } = policyFixture(t);
+  const folder = await writeCatalog(root, project, 0, { kind: 'folder', path: 'Quality', when: 'Before release' }, human, caller, 'op-point-folder');
+  const definition = { path: 'Quality', text: 'The release is visible', when: 'Before release', pass: 'Published',
+    how: 'self' } as const;
+  const first = await writeCatalog(root, project, folder.revision, { kind: 'added', definition: { ...definition, from: [] } }, human, caller, 'op-point-add');
+  const point = store.read(db => listChangeHistory(db, { project, kind: 'check', limit: 1 })).entries[0]!;
+  const changed = await writeCatalog(root, project, first.revision, { kind: 'changed', check: first.entry,
+    definition: { pass: 'Available on supported devices' } }, human, caller, 'op-point-edit');
+  const extra = await writeCatalog(root, project, changed.revision, { kind: 'added', definition: {
+    ...definition, text: 'The release notes are linked', from: [],
+  } }, human, caller, 'op-point-extra');
+
+  const plan = store.read(db => planChangeRestore(db, { seq: point.seq, mode: 'point' }));
+  const earlier = plan.items.find(item => item.entry.target.id === first.entry)!;
+  const newer = plan.items.find(item => item.entry.target.id === extra.entry)!;
+  assert.deepEqual(earlier.changes, [{ label: 'pass', before: 'Available on supported devices', after: 'Published' }]);
+  assert.ok(newer.changes.length && newer.changes.every(change => change.after === null));
+  withControlWrite(root, tx => applyChangeRestore(tx, { ...plan.request, token: plan.token,
+    items: [{ seq: earlier.entry.seq, expected: earlier.expected }] }, 'human'));
+  assert.equal(store.read(db => getCheck(db, project, first.entry)).check.pass, 'Published');
+  assert.equal(store.read(db => getCheck(db, project, extra.entry)).check.text, 'The release notes are linked');
+});
+
 test('a followed check uses the effective global wording and protects its project verification', async t => {
   const { root, project } = workspace(t);
   const folder = await writeCatalog(root, project, 0, { kind: 'folder', path: 'Signup', when: 'Before release' }, human, caller, 'op-signup-folder');

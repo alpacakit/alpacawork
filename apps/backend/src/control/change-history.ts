@@ -8,7 +8,7 @@ import {
 } from '@alpacawork/contract';
 import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation } from '../automations/bundle-store.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
-import { checkFieldsAt, checkOwner, checkSnapshotAt, registeredCheck, type CheckFields, type CheckSnapshot } from './check-catalog-state.js';
+import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import { readAutomationStateVersion, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
 import { ControlTaskCommands } from './task-commands.js';
@@ -240,7 +240,7 @@ export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail 
 // ---------------------------------------------------------------------------
 // Restore planning
 
-type InternalCheck = { kind: 'check'; entry: string; snapshot: CheckSnapshot };
+type InternalCheck = { kind: 'check'; entry: string; scope: Scope; snapshot: CheckSnapshot };
 type InternalPolicy = { kind: 'project-policy'; project: string; value: string | null; affectedProjects: string[] };
 type InternalAutomation = { kind: 'automation'; automationId: string; target: { name: string; latest: string; deleted: boolean }; liveDigest: string | null };
 type InternalItem = InternalCheck | InternalPolicy | InternalAutomation;
@@ -250,13 +250,6 @@ type ComputedPlan = {
   items: Planned[];
   git: HistoryEntry[];
 };
-
-function checkSnapshotAtSeq(db: DatabaseSync, entry: string, seq: number | null): CheckSnapshot {
-  if (seq === null) return {};
-  const scope = checkOwner(db, entry);
-  if (!scope) throw new Error(`Check history is missing its registration: ${entry}`);
-  return checkSnapshotAt(db, scope, entry, seq);
-}
 
 function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind'], targetId: string): Row | null {
   const row = db.prepare(`SELECT * FROM change_history WHERE kind=? AND target_id=? ORDER BY seq DESC LIMIT 1`).get(kind, targetId);
@@ -277,29 +270,19 @@ function defaultSelected(mode: 'undo' | 'point', status: PlanItem['status'], ent
   return !entry.minor && entry.actor !== null && entry.actor !== 'human';
 }
 
-function stateAtRow(db: DatabaseSync, row: Row, side: 'before' | 'after'): {
-  check?: CheckSnapshot; policy?: string | null; automation?: AutomationStateVersion | null;
-} {
-  const kind = String(row.kind);
-  if (kind === 'check') return { check: checkSnapshotAtSeq(db, String(row.target_id), checkSeqValue(row[`${side}_check_seq`])) };
-  if (kind === 'project-policy') return { policy: policyChangeForRow(db, row)[side] };
-  return { automation: readAutomationStateVersion(db, versionIdValue(row[`${side}_version_id`])) };
-}
-
-function planCheck(db: DatabaseSync, catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
-  row: Row, targetSnapshot: CheckSnapshot, entry: HistoryEntry, latestSeq: number): Planned | null {
-  const entryId = String(row.target_id);
-  const scope = checkOwner(db, entryId);
-  if (!scope) throw new Error(`Check history is missing its registration: ${entryId}`);
+function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
+  targetCheck: { scope: Scope; snapshot: CheckSnapshot }, entry: HistoryEntry, latestSeq: number): Planned | null {
+  const { scope, snapshot } = targetCheck;
+  const entryId = entry.target.id;
   const current = catalog.current(scope, entryId);
   const currentFields = current && registeredCheck(current, current.link && catalog.global(current.link.global), current.revision);
-  const target = { id: entryId, scope, revision: 0, ...targetSnapshot };
+  const target = { id: entryId, scope, revision: 0, ...snapshot };
   const targetFields = registeredCheck(target, target.link && catalog.global(target.link.global), target.revision);
   const changes = checkFieldsChanges(currentFields ?? null, targetFields ?? null);
-  const problem = catalog.problem(scope, entryId, targetSnapshot);
+  const problem = catalog.problem(scope, entryId, snapshot);
   let status: PlanItem['status'];
   if (problem !== null) status = 'unsupported';
-  else if (mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
+  else if (mode === 'undo' && latestSeq !== entry.seq) status = 'changed-later';
   else status = 'ready';
   if (status !== 'unsupported' && changes.length === 0) return null;
   const auto: PlanItem = {
@@ -307,7 +290,7 @@ function planCheck(db: DatabaseSync, catalog: ReturnType<typeof checkRestoreCata
   };
   return {
     auto,
-    internal: { kind: 'check', entry: entryId, snapshot: targetSnapshot },
+    internal: { kind: 'check', entry: entryId, scope, snapshot },
   };
 }
 
@@ -361,25 +344,42 @@ function planAutomation(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targ
   };
 }
 
+type RestoreTarget = { row: Row; version: Row; side: 'before' | 'after'; latestSeq: number };
+
+function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly RestoreTarget[]): Planned[] {
+  const checks = checkSnapshotsAt(db, targets.flatMap(({ row, version, side }) => row.kind === 'check'
+    ? [{ entry: String(row.target_id), anchor: Number(version.after_check_seq), through: checkSeqValue(version[`${side}_check_seq`]) }]
+    : []));
+  const catalog = checkRestoreCatalog(db);
+  const items: Planned[] = [];
+  for (const { row, version, side, latestSeq } of targets) {
+    const entry = mapEntry(row);
+    let planned: Planned | null = null;
+    if (entry.target.kind === 'check') {
+      const check = checks.get(entry.target.id);
+      if (!check) throw new Error(`Check history is missing its registration: ${entry.seq}`);
+      planned = planCheck(catalog, mode, check, entry, latestSeq);
+    } else if (entry.target.kind === 'project-policy') {
+      planned = planPolicy(db, mode, row, policyChangeForRow(db, version)[side], entry, latestSeq);
+    } else if (entry.target.kind === 'automation') {
+      const state = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
+      planned = planAutomation(db, mode, row, state, entry, latestSeq);
+    }
+    if (planned) items.push(planned);
+  }
+  return items;
+}
+
 function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
   const boundary = historyRow(db, request.seq);
   const boundaryEntry = mapEntry(boundary);
-  const items: Planned[] = [];
   if (request.mode === 'undo') {
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
     }
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
-    const before = stateAtRow(db, boundary, 'before');
-    let planned: Planned | null = null;
-    if (boundaryEntry.target.kind === 'check')
-      planned = planCheck(db, checkRestoreCatalog(db), 'undo', boundary, before.check ?? {}, boundaryEntry, latestSeq);
-    else if (boundaryEntry.target.kind === 'project-policy')
-      planned = planPolicy(db, 'undo', boundary, before.policy ?? null, boundaryEntry, latestSeq);
-    else
-      planned = planAutomation(db, 'undo', boundary, before.automation ?? null, boundaryEntry, latestSeq);
-    if (planned) items.push(planned);
+    const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
     const related = boundaryEntry.task === null ? [] : db.prepare(`SELECT * FROM change_history
       WHERE kind='git' AND task=? ORDER BY seq DESC`).all(boundaryEntry.task).map(mapEntry);
     return { request, items, git: related };
@@ -412,19 +412,12 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   const versionRows = new Map(db.prepare(`SELECT * FROM change_history WHERE seq IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify(afterRows.map(row => row.at_or_before ?? row.first_after)))
     .map(row => [Number(row.seq), row]));
-  const checkCatalog = checkRestoreCatalog(db);
-  for (const row of afterRows) {
-    const representative = mapEntry(row);
-    const targetKind = representative.target.kind, latestSeq = Number(row.latest_seq);
-    const targetRow = versionRows.get(Number(row.at_or_before ?? row.first_after));
-    if (!targetRow) throw new Error(`Restore target has no version: ${representative.seq}`);
-    const target = stateAtRow(db, targetRow, row.at_or_before === null ? 'before' : 'after');
-    let planned: Planned | null = null;
-    if (targetKind === 'check') planned = planCheck(db, checkCatalog, 'point', row, target.check ?? {}, representative, latestSeq);
-    else if (targetKind === 'project-policy') planned = planPolicy(db, 'point', row, target.policy ?? null, representative, latestSeq);
-    else if (targetKind === 'automation') planned = planAutomation(db, 'point', row, target.automation ?? null, representative, latestSeq);
-    if (planned) items.push(planned);
-  }
+  const targets = afterRows.map((row): RestoreTarget => {
+    const version = versionRows.get(Number(row.at_or_before ?? row.first_after));
+    if (!version) throw new Error(`Restore target has no version: ${String(row.seq)}`);
+    return { row, version, side: row.at_or_before === null ? 'before' : 'after', latestSeq: Number(row.latest_seq) };
+  });
+  const items = planTargets(db, 'point', targets);
   const gitRows = db.prepare(`SELECT * FROM change_history WHERE project IS ? AND kind='git' AND (at,seq)>(?,?)
     ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
   return { request, items, git: gitRows.map(mapEntry) };

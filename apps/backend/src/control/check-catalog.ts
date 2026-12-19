@@ -9,7 +9,7 @@ import { savedHistoryLocale } from '../receiver/person-state.js';
 import { addedByAi } from './added-by-ai.js';
 import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
-import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, checkOwner, globalScope, registeredCheck, storedCheck, visibleFolders,
+import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 import { recordCheckHistory } from './change-history-record.js';
 
@@ -446,7 +446,9 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
 
 /** A planning pass shares the catalog view and duplicate index for all affected checks in each project. */
 export function checkRestoreCatalog(db: DatabaseSync) {
+  const activeProject = db.prepare("SELECT 1 FROM tasks WHERE id=? AND kind='project' AND lifecycle='active'");
   const contexts = new Map<string | null, {
+    active: boolean;
     folders: ReturnType<typeof catalogView>['folders'];
     definitions: Map<string, Set<string>>;
     entries: ReturnType<typeof catalogState>['entries'];
@@ -464,19 +466,19 @@ export function checkRestoreCatalog(db: DatabaseSync) {
       ids.add(check.id);
       definitions.set(text, ids);
     }
-    const result = { folders: view.folders, entries: view.entries, definitions };
+    const result = { active: scope.uuid === null || !!activeProject.get(scope.uuid),
+      folders: view.folders, entries: view.entries, definitions };
     contexts.set(scope.id, result);
     return result;
   };
-  const activeProject = db.prepare("SELECT 1 FROM tasks WHERE id=? AND kind='project' AND lifecycle='active'");
   const sourceTask = db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='task' AND project_task_id=?");
   return {
     current(scope: Scope, entry: string) { return context(scope).entries.get(entry); },
     global(entry: string) { return context(globalScope).entries.get(entry); },
     problem(scope: Scope, entry: string, snapshot: CheckSnapshot): string | null {
-      if (scope.uuid !== null && !activeProject.get(scope.uuid)) return 'project_missing';
+      const catalog = context(scope);
+      if (!catalog.active) return 'project_missing';
       try {
-        const catalog = context(scope);
         if (snapshot.link) {
           if (scope.uuid === null) return 'invalid_link';
           validateCheckMethod(snapshot.method ?? snapshot.link);
@@ -511,7 +513,7 @@ export function checkRestoreCatalog(db: DatabaseSync) {
 
 /** Validate selected checks at one read point, then append their restored snapshots in the caller's write. */
 export function appendRestoredChecks(db: DatabaseSync, input: {
-  checks: readonly { entry: string; snapshot: CheckSnapshot }[];
+  checks: readonly { entry: string; scope: Scope; snapshot: CheckSnapshot }[];
   actor: TaskActor;
   at: string;
 }): Map<string, number> {
@@ -519,11 +521,9 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
   if (!input.checks.length) return applied;
   const catalog = checkRestoreCatalog(db);
   const names = new Set<string>(), links = new Set<string>();
-  const checks = input.checks.map(check => {
-    const { entry, snapshot } = check;
-    const scope = checkOwner(db, entry);
-    const problem = scope ? catalog.problem(scope, entry, snapshot) : 'check_not_found';
-    if (!scope || problem !== null)
+  for (const { entry, scope, snapshot } of input.checks) {
+    const problem = catalog.problem(scope, entry, snapshot);
+    if (problem !== null)
       throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: entry, reason: problem });
 
     if (snapshot.link || snapshot.definition) {
@@ -533,10 +533,9 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
         throw new Problem(PROBLEM_CODE.conflict, 'The selected checks cannot be restored together', { check: entry });
       used.add(key);
     }
-    return { ...check, scope };
-  });
+  }
   const change = catalogChange(db, input.actor, { kind: 'human' }, input.at);
-  for (const { entry, scope, snapshot } of checks) {
+  for (const { entry, scope, snapshot } of input.checks) {
     change.append(scope, { kind: 'restored', detail: snapshot }, entry);
     if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
     applied.set(entry, change.state.lastHistorySeq);
