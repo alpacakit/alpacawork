@@ -2,12 +2,12 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
-import { useViewStore } from "@/state/view-store";
+import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
@@ -551,4 +551,78 @@ test("one shared task Overview tab updates in place and follows Back, Forward, c
   expect(reloaded).toHaveLength(1);
   expect(reloaded[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
   expect(shownAt(analysisDeskLayout.get(), store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs, "right.top")?.id).toBe("task-overview");
+});
+
+test("reloading with higher saved lastUsed keeps newly selected tabs ahead of older tabs under the cap", () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&task=T3&agent=1");
+  const data = screenData(tree({
+    tasks: [
+      dto({ id: "T1", title: "First" }),
+      dto({ id: "T2", title: "Second" }),
+      dto({ id: "T3", title: "Third" }),
+      dto({ id: "T4", title: "Fourth" }),
+    ],
+  }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const step = {
+    task: ANALYSIS_DESK,
+    maximized: null,
+    shown: { "center.top": "analysis", "right.top": "task:T3" },
+    items: [
+      {
+        ref: { kind: "analysis-list" as const, place: { span: { period: "7d" as const }, list: { set: "finished" as const, value: null, group: null, member: null, days: null }, card: null } },
+        at: "right.top" as const,
+        lastUsed: 500,
+      },
+      { ref: { kind: "task" as const, owner: "T1" }, at: "right.top" as const, lastUsed: 501 },
+      { ref: { kind: "task" as const, owner: "T2" }, at: "right.top" as const, lastUsed: 502 },
+      { ref: { kind: "task" as const, owner: "T3" }, at: "right.top" as const, lastUsed: 503 },
+    ],
+  };
+  act(() => showDesk(screenNavigation(), step));
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const listTab = tabs().open.find(item => item.id === "analysis-list")!;
+  // Selecting the list tab after reload must advance its recency past the restored tasks.
+  act(() => activateDeskTab(ANALYSIS_DESK, listTab));
+  const refreshedList = tabs().open.find(item => item.id === "analysis-list")!;
+  expect(refreshedList.lastUsed).toBeGreaterThan(503);
+
+  act(() => useViewStore.getState().openTask("T4", { reader: true }));
+  const remaining = tabs().open.map(item => item.id);
+  expect(remaining).toContain("analysis-list");
+  expect(remaining).toContain("task:T4");
+  expect(remaining).not.toContain("task:T1");
+});
+
+test("different checklist items of the same task open separate tabs while switching verdict sequence updates in place", () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const checks = () => tabs().open.filter(tab => tab.ref.kind === "checklist");
+
+  act(() => openInboxCheck("T1", "C1", 2));
+  act(() => openInboxCheck("T1", "C2", 4));
+  expect(checks().map(tab => tab.id)).toEqual(["checklist:T1/C1", "checklist:T1/C2"]);
+  expect(shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.id).toBe("checklist:T1/C2");
+
+  act(() => openInboxCheck("T1", "C1", 9));
+  expect(checks().map(tab => tab.id)).toEqual(["checklist:T1/C1", "checklist:T1/C2"]);
+  expect(checks().find(tab => tab.id === "checklist:T1/C1")?.ref).toMatchObject({ kind: "checklist", owner: "T1", itemId: "C1", seq: 9 });
 });

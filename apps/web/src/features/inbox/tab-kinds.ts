@@ -116,7 +116,9 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   checklist: {
     ...onRight, scope: "item",
-    idOf: (tab) => tab.owner ? checklistAddress(tab.owner) : "checklist",
+    idOf: (tab) => tab.owner
+      ? checklistAddress(tab.owner, tab.itemId || undefined)
+      : (tab.itemId ? `checklist:${tab.itemId}` : "checklist"),
     fromView: (task, _, target, destination) => target?.kind === "checklist" && (target.task === task || destination !== "desk")
       ? { kind: "checklist", itemId: target.item ?? "", seq: target.seq, ...(target.task === task && destination !== "analysis" ? {} : { owner: target.task }) }
       : null,

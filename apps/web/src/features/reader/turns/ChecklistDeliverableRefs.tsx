@@ -1,11 +1,8 @@
-import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChecklistVerdictVersionRef, TaskChecklistView } from "@alpacawork/contract";
+import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { openInboxDeliverable } from "../../inbox/state";
-
-export const ChecklistVerdictVersions = createContext<TaskChecklistView["verdictVersions"] | undefined>(undefined);
 
 export function VersionChips({
   refs,
@@ -56,12 +53,4 @@ export function VersionChips({
       )}
     </div>
   );
-}
-
-/** Clickable inspected/evidence deliverable version chips for one checklist verdict event. */
-export function ChecklistEventDeliverables({ seq, compact = false }: { seq: number; compact?: boolean }) {
-  const bySeq = useContext(ChecklistVerdictVersions);
-  const refs = bySeq?.[String(seq)];
-  if (!refs?.length) return null;
-  return <VersionChips refs={refs} compact={compact} />;
 }

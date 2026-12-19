@@ -123,11 +123,9 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
         {history && summaryItems.length > 0 ? (
-          <button
-            type="button"
+          <span
             data-phone-summary
-            aria-label={`${t("inbox.side")} · ${summaryText}`}
-            onClick={() => onChange(true)}
+            aria-label={summaryText}
           >
             <span data-phone-figures aria-hidden="true">
               {summaryItems.map((entry, idx) => (
@@ -137,7 +135,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
                 </span>
               ))}
             </span>
-          </button>
+          </span>
         ) : null}
       </div>
       {reading}

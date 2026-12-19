@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
+import { PhoneDetails } from "../src/features/inbox/PhoneDetails";
 import { Workbench } from "../src/features/shell/Workbench";
 import { ANALYSIS_DESK } from "../src/features/inbox/analysis-desk-address";
 import { analysisDeskLayout, deskLayout } from "../src/features/inbox/desk-preferences";
@@ -9,6 +10,7 @@ import { deskModel, moveDeskTab, useDeskTabs } from "../src/features/inbox/desk-
 import { useInboxStore } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
+import { useTask } from "../src/data/queries";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
 import { turnResources } from "../src/data/turns";
@@ -189,8 +191,48 @@ test("a task with a checklist keeps History free of the old checklist bar when a
     return found!;
   });
   fireEvent.click(check);
-  await waitFor(() => expect(selected("checklist:T1")).toBe("true"));
+  await waitFor(() => expect(selected("checklist:T1/C1")).toBe("true"));
   await waitFor(() => expect(view.container.querySelector('[data-desk-slot="center.bottom"] [data-report-feed]')).toBeTruthy());
   expect(view.container.querySelector("[data-checklist-toggle]")).toBeNull();
   expect(historyList()?.hidden).toBe(false);
+});
+
+test("phone task bar exposes only one interactive Overview entry and keeps the summary strip passive", async () => {
+  const seeded = data();
+  const root = seeded.info.root;
+  const historyKey = resources.history(root, "T1").queryKey;
+  const historyPage = queryClient.getQueryData<{ pages: Record<string, unknown>[]; pageParams: unknown[] }>(historyKey)!;
+  const checklist = {
+    summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {},
+    groups: [{ path: null, summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, items: [] }],
+  };
+  queryClient.setQueryData(historyKey, { ...historyPage, pages: historyPage.pages.map(page => ({ ...page, checklist: "1:" })) } as never);
+  queryClient.setQueryData(turnResources.checklist(root, "T1", "1:").queryKey, { of: "1:", checklist });
+  const onChange = vi.fn();
+  function PhoneHost() {
+    const task = useTask("T1");
+    return task ? <PhoneDetails task={task} open={false} panel={null} onChange={onChange} foldFlow={{ current: null }} /> : null;
+  }
+  const { container } = render(
+    <TestWorkspace data={{ ...seeded, seed: () => {} }}>
+      <PhoneHost />
+    </TestWorkspace>,
+  );
+  const overviewButtons = [...container.querySelectorAll<HTMLButtonElement>("[data-phone-tabbar] button")]
+    .filter(button => button.textContent?.includes("Overview") || button.getAttribute("aria-label")?.includes("Overview"));
+  expect(overviewButtons).toHaveLength(1);
+  expect(overviewButtons[0]!.dataset.inboxTab).toBe("details");
+
+  const summary = await waitFor(() => {
+    const found = container.querySelector<HTMLElement>("[data-phone-summary]");
+    expect(found).not.toBeNull();
+    return found!;
+  });
+  expect(summary.tagName).toBe("SPAN");
+  expect(summary.closest("button")).toBeNull();
+  fireEvent.click(summary);
+  expect(onChange).not.toHaveBeenCalled();
+
+  fireEvent.click(overviewButtons[0]!);
+  expect(onChange).toHaveBeenCalledWith(true);
 });

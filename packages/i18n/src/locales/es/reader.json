@@ -560,20 +560,7 @@
       "unresumable": " (la anterior no podía seguir)"
     },
     "checklist": {
-      "afterThis": "Después de esta solicitud",
-      "clean": "sin cambios sin confirmar",
-      "commit": "commit {{commit}}",
-      "dirty": "cambios sin confirmar",
-      "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "event": {
-        "added": "Añadida a la lista",
-        "excluded": "Excluida",
-        "reopened": "Reabierta"
-      },
-      "excluded": "Excluidas {{n}}",
-      "exit": "código de salida {{code}}",
       "follows": "Sigue la comprobación global {{check}}",
-      "heading": "Lista de comprobaciones",
       "how": {
         "review": "Revisión por otra IA",
         "self": "Autoverificación de la IA asignada",
@@ -583,11 +570,7 @@
       "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
       "ng": "Fallidas {{n}}",
-      "noCommit": "commit desconocido",
-      "nth": "Resultado {{n}}: {{what}}",
-      "ok": "Aprobadas {{ok}}/{{total}}",
       "pass": "Criterio de aprobación",
-      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "Comprobación registrada {{check}}",
@@ -605,52 +588,15 @@
         "unchecked": "Sin comprobar"
       },
       "timeline": {
-        "bodyUnknown": "Texto sin registrar",
-        "heading": "Historial de comprobación",
-        "newestFirst": "Más reciente primero",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Más antiguo primero",
-        "relation": {
-          "answer": "Respuesta",
-          "member_request": "Solicitud",
-          "parent_request": "Solicitud del padre",
-          "run_request": "Instrucción"
-        },
-        "runStart": "Inicio de ejecución",
-        "show": "Mostrar",
-        "source": "Origen",
-        "sourceUnknown": "Fuente no disponible",
-        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
-        "unreadBody": "No se pudo cargar el texto completo",
-        "countResults_one": "{{count}} resultado",
-        "countResults_many": "{{count}} resultados",
-        "countResults_other": "{{count}} resultados",
-        "countSaid_one": "{{count}} mensaje",
-        "countSaid_many": "{{count}} mensajes",
-        "countSaid_other": "{{count}} mensajes",
-        "countRuns_one": "{{count}} ejecución",
-        "countRuns_many": "{{count}} ejecuciones",
-        "countRuns_other": "{{count}} ejecuciones",
-        "gapBefore": "Hasta el #{{n}}",
-        "gapBeforeEvent": "Hasta «{{what}}»",
-        "gapAfter": "Desde entonces",
-        "gapAll": "Hasta ahora"
+        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Comprobaciones de esta solicitud",
-      "tries": "Resultados",
       "turn": {
-        "none": "Todas las comprobaciones ya estaban aprobadas antes de esta solicitud",
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
       "unread": "No se pudo cargar la lista de comprobaciones",
-      "via": {
-        "api": "Informado por la IA (API)",
-        "migration": "Traída de las condiciones de finalización",
-        "result": "Informado por la IA",
-        "test": "Ejecutó la prueba"
-      },
       "turnView": {
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",

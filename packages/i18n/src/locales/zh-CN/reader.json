@@ -521,20 +521,7 @@
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {
-      "afterThis": "此请求之后",
-      "clean": "无未提交的更改",
-      "commit": "提交 {{commit}}",
-      "dirty": "有未提交的更改",
-      "dirtyUnknown": "是否有未提交的更改未知",
-      "event": {
-        "added": "添加到检查清单",
-        "excluded": "设为不适用",
-        "reopened": "改回未检查"
-      },
-      "excluded": "不适用 {{n}}",
-      "exit": "退出码 {{code}}",
       "follows": "沿用全局检查 {{check}}",
-      "heading": "检查清单",
       "how": {
         "review": "其他 AI 审查",
         "self": "执行 AI 自检",
@@ -544,11 +531,7 @@
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",
       "ng": "未通过 {{n}}",
-      "noCommit": "提交未知",
-      "nth": "第 {{n}} 次检查：{{what}}",
-      "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
-      "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "reasonLabel": "不适用原因",
       "source": {
         "catalog": "已登记的检查 {{check}}",
@@ -566,46 +549,15 @@
         "unchecked": "未检查"
       },
       "timeline": {
-        "bodyUnknown": "未记录正文",
-        "heading": "检查经过",
-        "newestFirst": "最新优先",
         "nthResult": "第{{n}}次 {{what}}",
-        "oldestFirst": "最早优先",
-        "relation": {
-          "answer": "回答",
-          "member_request": "请求",
-          "parent_request": "父任务指示",
-          "run_request": "指示"
-        },
-        "runStart": "开始执行",
-        "show": "显示",
-        "source": "来源",
-        "sourceUnknown": "无法确认来源",
-        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
-        "unreadBody": "无法加载全文",
-        "countResults_other": "结果 {{count}}",
-        "countSaid_other": "往来 {{count}}",
-        "countRuns_other": "执行 {{count}}",
-        "gapBefore": "第{{n}}次之前的经过",
-        "gapBeforeEvent": "“{{what}}”之前的经过",
-        "gapAfter": "之后的经过",
-        "gapAll": "目前的经过"
+        "unread": "无法加载补充经过记录（检查结果仍正常显示）"
       },
-      "times": "{{what}} {{n}} 次",
       "title": "本次请求的检查",
-      "tries": "检查结果",
       "turn": {
-        "none": "所有检查在本次请求之前均已通过",
         "ok": "通过 {{n}}"
       },
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
-      "via": {
-        "api": "AI 报告（API）",
-        "migration": "沿用之前的完成条件",
-        "result": "AI 报告",
-        "test": "运行了测试"
-      },
       "turnView": {
         "targetSection": "↻ 解决・重新确认 ({{n}})",
         "addedSection": "+ 新增 ({{n}})",

@@ -368,20 +368,6 @@ export function tries(item: Item): Try[] {
   return found;
 }
 
-/** One result sent to an item, and how many times in a row: "NG ×2". */
-export type Run = { kind: Sent["kind"]; n: number };
-/** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
-export function resultRuns(item: Item, at?: string): Run[] {
-  const until = asOf(at), runs: Run[] = [];
-  for (const { event } of tries(item)) {
-    if (Date.parse(event.at) > until) break;
-    const last = runs.at(-1);
-    if (last?.kind === event.kind) last.n++;
-    else runs.push({ kind: event.kind, n: 1 });
-  }
-  return runs;
-}
-
 /** The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. */
 export function standingAt(item: Item, at?: string): Event | null {
   return standingWithin(item, asOf(at), true);

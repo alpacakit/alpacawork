@@ -540,20 +540,7 @@
       "unresumable": " (could not continue the previous one)"
     },
     "checklist": {
-      "afterThis": "After this request",
-      "clean": "no uncommitted changes",
-      "commit": "commit {{commit}}",
-      "dirty": "uncommitted changes",
-      "dirtyUnknown": "uncommitted changes unknown",
-      "event": {
-        "added": "Added to the checklist",
-        "excluded": "Excluded",
-        "reopened": "Reopened"
-      },
-      "excluded": "Excluded {{n}}",
-      "exit": "exit code {{code}}",
       "follows": "Follows global {{check}}",
-      "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
         "self": "Self-check by working AI",
@@ -563,11 +550,7 @@
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
       "ng": "Failed {{n}}",
-      "noCommit": "commit unknown",
-      "nth": "Result {{n}}: {{what}}",
-      "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",
-      "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
         "catalog": "Registered check {{check}}",
@@ -585,49 +568,15 @@
         "unchecked": "Not checked yet"
       },
       "timeline": {
-        "bodyUnknown": "Text not recorded",
-        "heading": "Inspection timeline",
-        "newestFirst": "Newest first",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Oldest first",
-        "relation": {
-          "answer": "Answer",
-          "member_request": "Request",
-          "parent_request": "Parent request",
-          "run_request": "Instruction"
-        },
-        "runStart": "Run started",
-        "show": "Show",
-        "source": "Source",
-        "sourceUnknown": "Source unavailable",
-        "unread": "Could not load extra timeline records (check results are still shown)",
-        "unreadBody": "Could not load the full text",
-        "countResults_one": "{{count}} result",
-        "countResults_other": "{{count}} results",
-        "countSaid_one": "{{count}} message",
-        "countSaid_other": "{{count}} messages",
-        "countRuns_one": "{{count}} run",
-        "countRuns_other": "{{count}} runs",
-        "gapBefore": "Leading to #{{n}}",
-        "gapBeforeEvent": "Leading to “{{what}}”",
-        "gapAfter": "Since then",
-        "gapAll": "So far"
+        "unread": "Could not load extra timeline records (check results are still shown)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Checks for this request",
-      "tries": "Results",
       "turn": {
-        "none": "All checks passed before this request",
         "ok": "Passed {{n}}"
       },
       "unchecked": "Not checked yet {{n}}",
       "unread": "Could not load the checklist",
-      "via": {
-        "api": "Reported by the AI (API)",
-        "migration": "Carried over from done conditions",
-        "result": "Reported by the AI",
-        "test": "Ran the test"
-      },
       "turnView": {
         "targetSection": "↻ Resolve / recheck ({{n}})",
         "addedSection": "+ Added ({{n}})",

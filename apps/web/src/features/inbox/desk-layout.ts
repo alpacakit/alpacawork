@@ -60,21 +60,34 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
   };
 }
 
+function finiteLastUsed(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+export function maxLastUsed(items: readonly { lastUsed?: number }[]): number {
+  let max = 0;
+  for (const item of items) {
+    const value = finiteLastUsed(item.lastUsed);
+    if (value > max) max = value;
+  }
+  return max;
+}
+
 /** Resolve the saved tabs at today's placements. A merge can put two saved selections in one slot. */
 export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: DeskStep, addressed: TabRef | null,
-  options: DeskDestination): TaskTabs {
+  options: DeskDestination & { now?: number }): TaskTabs {
   const saved = new Map(step.items.map(item => [tabId(item.ref), item]));
   const open = current.open.flatMap(tab => {
     if (kinds[tab.ref.kind].fixed) return [tab];
     const item = saved.get(tab.id);
     if (!item) return [];
     saved.delete(tab.id);
-    return [{ ...tab, ref: item.ref, from: item.from }];
+    return [{ ...tab, ref: item.ref, from: item.from, lastUsed: item.lastUsed === undefined ? finiteLastUsed(tab.lastUsed) : finiteLastUsed(item.lastUsed) }];
   });
   for (const [id, item] of saved) {
     const available = !item.at.endsWith(".bottom") || layout.split[columnOf(item.at)] !== null;
     const at = available ? item.at : placeFor(layout, { open, shown: {} }, item.ref, options);
-    open.push({ ...item, id, at, lastUsed: item.lastUsed ?? 0 });
+    open.push({ ...item, id, at, lastUsed: finiteLastUsed(item.lastUsed) });
   }
   let tabs: TaskTabs = { open, shown: {} };
   const placements = new Map(rowsOf(layout, tabs).map(tab => [tab.id, tab.at]));
@@ -86,9 +99,10 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
   if (addressed) {
     const id = tabId(addressed);
     const existing = open.find(tab => tab.id === id);
+    const nextNow = Math.max(finiteLastUsed(options.now), maxLastUsed(open)) + 1;
     tabs = existing
       ? { open: upsert(open, { ...existing, ref: addressed }), shown: { ...tabs.shown, [existing.at]: id } }
-      : openTab(layout, tabs, addressed, { ...options, now: 0 }).tabs;
+      : openTab(layout, tabs, addressed, { ...options, now: nextNow }).tabs;
   }
   return tabs;
 }
