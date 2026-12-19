@@ -117,13 +117,15 @@ function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSe
 export function checkSnapshotsAt(db: DatabaseSync, versions: readonly { entry: string; anchor: number; through: number | null }[])
   : Map<string, { scope: Scope; snapshot: CheckSnapshot }> {
   if (!versions.length) return new Map();
+  // Seek by entry and its boundary so each request reads only that check's events, even in a large catalog.
   const rows = db.prepare(`WITH requested AS MATERIALIZED (
       SELECT json_extract(value,'$.entry') AS entry, json_extract(value,'$.anchor') AS anchor,
         json_extract(value,'$.through') AS boundary FROM json_each(?)
     ) SELECT requested.entry, a.project_task_id, t.external_id, t.title, e.seq, e.kind, e.definition
     FROM requested JOIN check_catalog_events a ON a.seq=requested.anchor AND a.entry=requested.entry
     LEFT JOIN tasks t ON t.id=a.project_task_id
-    LEFT JOIN check_catalog_events e ON e.entry=requested.entry AND e.project_task_id IS a.project_task_id AND e.seq<=requested.boundary
+    LEFT JOIN check_catalog_events e INDEXED BY check_catalog_entry
+      ON e.entry=requested.entry AND e.project_task_id IS a.project_task_id AND e.seq<=requested.boundary
     ORDER BY e.seq`).all(JSON.stringify(versions));
   const scopes = new Map<string | null, Scope>();
   const result = new Map<string, { scope: Scope; snapshot: CheckSnapshot }>();
