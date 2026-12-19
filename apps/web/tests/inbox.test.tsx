@@ -23,7 +23,10 @@ import { resources } from "@/data/resources";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n,startI18n } from "@alpacawork/i18n";
+import { historyCursor } from "@alpacawork/contract";
+import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
+import { ApiError } from "@/data/client";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -764,6 +767,69 @@ test("the Overview link generated on desktop opens the same task's Overview on a
     } finally { phone.restore(); }
   } finally {
     desktop.restore();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("the Overview tab offers no History-only latest or window-refusal actions, and History restores both", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Task with History", body: "Task context" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useInboxStore.setState(useInboxStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&summary=1&agent=1");
+  const moveHistoryTo = vi.spyOn(useInboxStore.getState(), "moveHistoryTo").mockImplementation(() => {});
+  const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  try {
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    const key = resources.history(data.info.root, "T1").queryKey;
+    const events = historyFixture([{ id: "E1", kind: "report", title: "Earlier report", at: "2026-09-24T09:05:00Z", turn: { key: "first", part: "result" } }]);
+    const page = { at: historyCursor(events[0]!), events, nextBefore: null, live: null };
+    act(() => {
+      queryClient.setQueryData(key, { pages: [page], pageParams: [null] });
+      queryClient.setQueryData(turnResources.index(data.info.root, "T1", "a:0").queryKey, {
+        pages: [{ turns: {}, of: "a:0", nextBefore: null }], pageParams: [null],
+      });
+    });
+    const jumpButtons = () => within(view.container).queryAllByRole("button", { name: "Jump to latest" });
+    expect(jumpButtons()).toHaveLength(0);
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='task']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeNull());
+    await waitFor(() => expect(jumpButtons()).toHaveLength(1));
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='overview']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    expect(jumpButtons()).toHaveLength(0);
+    const refusal = new ApiError("History window is too large", "conflict", "reread", undefined, [], { kind: "history_window_too_large", limit: HISTORY_WINDOW_MAX });
+    act(() => { queryClient.getQueryCache().find({ queryKey: key })?.setState({ status: "error", error: refusal, fetchStatus: "idle" }); });
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='task']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-read-failure]")).toBeTruthy());
+    expect(jumpButtons()).toHaveLength(1);
+    fireEvent.click(jumpButtons()[0]!);
+    expect(moveHistoryTo).toHaveBeenLastCalledWith("T1", { kind: "latest" });
+
+    fireEvent.click(view.container.querySelector("[data-reader-entry='overview']")!);
+    await waitFor(() => expect(view.container.querySelector("[data-reader-overview]")).toBeTruthy());
+    expect(view.container.querySelector("[data-read-failure]")).toBeNull();
+    expect(jumpButtons()).toHaveLength(0);
+  } finally {
+    moveHistoryTo.mockRestore();
+    view.unmount();
+    history.replaceState(null, "", "/");
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());

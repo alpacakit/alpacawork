@@ -290,6 +290,7 @@ function ReaderSurface({
   // phone's sheet. A reader with its own tabs and neither beside it shows it over History.
   const detailsOverHistory = tabs && !sheet;
   const inlinePlace = inline?.place ?? null;
+  const historyShown = showsTaskHistory(pane, summary, inlinePlace);
   const handlesUrlView = inline?.handlesUrlView ?? false;
   const placing = useRef<string | null>(null);
   const placeKey = `${task.id}/${pane}/${shownPath ?? ""}`;
@@ -332,7 +333,7 @@ function ReaderSurface({
     </div>
     {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {history.positioned && !inlinePlace && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
+      {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
           {t("reportFeed.jumpToLatest")}
         </Button>
@@ -352,6 +353,7 @@ function ReaderSurface({
             task={task}
             pane={pane}
             summary={summary}
+            historyShown={historyShown}
             shownPath={shownPath}
             filePath={filePath}
             people={people}
@@ -406,13 +408,14 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
  * subscriptions, MutationObservers, and ResizeObservers through one Owner.
  */
 function ReadingColumn({
-  task, pane, summary, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
+  task, pane, summary, historyShown, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
   opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
   pane: ReaderPane;
   summary: boolean;
+  historyShown: boolean;
   shownPath: string | null;
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
@@ -455,7 +458,7 @@ function ReadingColumn({
       className={cn(!wide && COLUMN.body, hidden && "invisible")}>
       <ReaderBody stageBody={stageBody} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
-        {pane === "task" && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
+        {historyShown && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' }) }} />}
         {presentation.kind === 'written' && !detail ? <>
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
@@ -476,6 +479,10 @@ function ReadingColumn({
     </div>
   </ReadRetryContext>;
 }
+
+/** Whether the reader draws the task's History, the only place its latest-position and window-refusal actions belong. */
+const showsTaskHistory = (pane: ReaderPane, summary: boolean, inlinePlace: string | null) =>
+  pane === "task" && !summary && !inlinePlace;
 
 /** The same Overview cards as the side column, shown in History's place when the reader has its own tab row. */
 function ReaderOverview({ task }: { task: Task }) {
