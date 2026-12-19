@@ -7,6 +7,8 @@ import { ApiError } from "@/data/client";
 import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
 import { LazyFailureView } from "@/lib/lazy-surface";
 import { PLACEHOLDER_WAIT_MS, RegionSkeleton, type SkeletonShape } from "./skeleton";
+import { useSurfaceReveal } from "./preserved-surface";
+import { cn } from "@/lib/utils";
 
 /** One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. */
 export function useWaited(pending: boolean) {
@@ -98,23 +100,41 @@ export function useReadFailure(query: Pick<Query<unknown>, "isError" | "error" |
   } };
 }
 
+/** Only a region that waited for its first content enters. Revealing a preserved region does not replay its entrance. */
+export function useReadAppearance(ready: boolean, key?: string) {
+  const reveal = useSurfaceReveal();
+  const [state, setState] = useState(() => ({ key, shown: ready, enteredAt: null as number | null }));
+  if (state.key !== key) setState({ key, shown: ready, enteredAt: null });
+  else if (!state.shown && ready) setState({ key, shown: true, enteredAt: reveal });
+  else if (!ready && state.enteredAt !== null) setState({ ...state, enteredAt: null });
+  return {
+    shown: state.shown,
+    className: state.enteredAt === reveal ? "motion-safe:animate-read-appearance" : undefined,
+  };
+}
+
 /** Initial wait, refresh, error and empty content use one timing and recovery policy. */
-export function Loadable<T>({ query, skeleton, empty, children, readKey, unwrapped = false }: {
+export function Loadable<T>({ query, skeleton, empty, children, readKey, initialPending = false, unwrapped = false }: {
   query: Query<T>; skeleton: ReactNode; empty: ReactNode; children: (data: T) => ReactNode;
   /** The current read when the same region is reused for another resource. */
-  readKey?: string; unwrapped?: boolean;
+  readKey?: string;
+  /** Other reads required to display the region as a whole on its first appearance. */
+  initialPending?: boolean;
+  unwrapped?: boolean;
 }) {
+  const appearance = useReadAppearance(query.data !== undefined && !query.isPlaceholderData && !initialPending, readKey);
+  const pending = initialPending && !appearance.shown;
   const failure = useReadFailure(query, readKey);
-  const failed = query.data === undefined && failure.failed;
-  const missing = query.data === undefined && query.isPending && !failed;
+  const failed = !pending && query.data === undefined && failure.failed;
+  const missing = pending || query.data === undefined && query.isPending && !failed;
   // A wait under 150ms shows nothing; a longer one shows the skeleton, whose blocks come in slowly (`animate-placeholder`)
   // so a read that ends as they come is hardly seen. What arrives is drawn at once: the skeleton never holds it back.
   const waited = useWaited(missing);
   const dim = useWaited(!!query.isPlaceholderData && query.isFetching);
   if (failed) return <ReadFailure size="region" error={failure.error} retry={failure.retry} />;
   if (missing && waited) return <>{skeleton}</>;
-  if (query.data === undefined) return null;
+  if (pending || query.data === undefined) return null;
   const content = children(query.data);
   if (unwrapped && !dim) return <>{content || empty}</>;
-  return <div className={dim ? "opacity-50" : undefined}>{content || empty}</div>;
+  return <div className={cn(appearance.className, dim && "opacity-50")}>{content || empty}</div>;
 }

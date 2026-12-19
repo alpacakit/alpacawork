@@ -28,6 +28,7 @@ import { historyCursor } from "@alpacawork/contract";
 import { HISTORY_WINDOW_MAX } from "@alpacawork/contract/control";
 import type { CheckStatus,ChecklistSummary,TaskChecklistView,TaskHistoryDTO } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
+import { markdownMediumId } from "@alpacawork/contract/markdown";
 import { fileShelves } from "@/domain/task-files";
 import { indexTasks,type TaskIndex } from "@/domain/tasks";
 import { relatedListsOf } from "@/features/reader/related-lists";
@@ -419,9 +420,16 @@ test("the reader can step into a task group only while it is open", async () => 
   view.unmount();
 });
 
-test("opening a patch or a gallery in History leaves the reader in control", () => {
+test("opening a patch or a gallery in History leaves the reader in control", async () => {
   startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  const at = "2026-09-24T13:00:00Z";
+  const picture = { name: "picture.png", size: 128, at, revision: "1" };
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", files: [picture] })],
+    history: { T1: historyFixture([
+      { id: "picture", kind: "comment", at, title: "Preview", summary: `![Picture](${picture.name})` },
+    ]) },
+  }));
   seedAutomations(data, listOf([]));
   useViewStore.getState().openTask("T1", { reader: true });
   function HistoryDesk() {
@@ -432,8 +440,11 @@ test("opening a patch or a gallery in History leaves the reader in control", () 
     act(() => useViewStore.getState().setView("T1/change.patch"));
     expect.soft(view.container.querySelector("[data-diff-viewer]")).toBeTruthy();
     act(() => useViewStore.getState().setView(null));
-    act(() => useViewStore.getState().setImage("T1/picture.png"));
-    expect(useViewStore.getState().image).toBe("T1/picture.png");
+    fireEvent.click(view.getByRole("button", { name: "Picture" }));
+    expect(useViewStore.getState().image).toBe(markdownMediumId("log:T1:picture", {
+      kind: "file", occurrence: 0, path: picture.name, alt: "Picture",
+    }));
+    expect(await view.findByRole("dialog", { name: "Picture" })).toBeTruthy();
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());

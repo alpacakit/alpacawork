@@ -5,7 +5,7 @@ import { Reader, type ReaderMode } from '../src/features/reader/Reader';
 import { navigate } from '../src/lib/history';
 import { openScreenLink, useUrlBootstrap } from '../src/state/bootstrap';
 import { closeInput, openInput } from '../src/state/open-input';
-import { readerStartsWithHeading, useViewStore } from '../src/state/view-store';
+import { useViewStore } from '../src/state/view-store';
 import { dto, historyFixture, TestWorkspace, narrowScreen, screenData, tree } from './fixtures';
 import { setupForms } from './forms-fixture';
 import { fakeNavigation, sessionHistory } from './navigation-fake';
@@ -59,8 +59,7 @@ for (const mode of ['embedded', 'sheet'] as const) {
     } finally { narrow.restore(); }
   });
 
-  const openingPaint = mode === 'sheet' ? 'includes History' : 'shows the title and tabs before History';
-  test(`${mode}: the initial paint of a list opening ${openingPaint}`, async () => {
+  test(`${mode}: a cached list opening shows History with the heading`, async () => {
     const narrow = narrowScreen(mode === 'sheet');
     try {
       mount(mode, '?agent=1', StrictMode);
@@ -68,14 +67,13 @@ for (const mode of ['embedded', 'sheet'] as const) {
       opener.focus(); fireEvent.click(opener);
       expect(title()).not.toBeNull();
       expect(document.querySelector('[data-reader-entries]')).not.toBeNull();
-      expect(Boolean(body())).toBe(mode === 'sheet');
-      await waitFor(() => expect(body()).not.toBeNull());
+      expect(body()).not.toBeNull();
       await waitFor(() => expect(document.activeElement).toBe(title()));
     } finally { narrow.restore(); }
   });
 }
 
-test('switching tasks or restoring a browser entry during the heading paint shows only the new History', async () => {
+test('switching tasks or restoring a browser entry shows only its own History', async () => {
   const narrow = narrowScreen(false);
   try {
     const data = screenData(tree({
@@ -90,7 +88,7 @@ test('switching tasks or restoring a browser entry during the heading paint show
     mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
-    expect(body()).toBeNull();
+    expect(first()).toBeTruthy();
     act(() => useViewStore.getState().openReader('T2'));
     expect(document.querySelector('h2[data-reader-title="T2"]')).not.toBeNull();
     expect(second()).toBeTruthy();
@@ -113,7 +111,7 @@ test('Back from a closed reader brings History back with the heading', async () 
     mount('embedded', '?agent=1', Fragment, data);
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(title()).not.toBeNull();
-    expect(body()).toBeNull();
+    expect(body()?.querySelector('[data-report-key="log:T1:L1"]')).toBeTruthy();
     // Keep a closed entry after the open one so Back can revisit it.
     act(() => navigate(() => useViewStore.getState().closeReader(), { write: 'step' }));
     expect(title()).toBeNull();
@@ -124,16 +122,6 @@ test('Back from a closed reader brings History back with the heading', async () 
     await move(() => history.forward());
     expect(title()).toBeNull();
   } finally { narrow.restore(); }
-});
-
-test('only a fresh, open History entry without a selected event stages its body', () => {
-  const reader = { ...useViewStore.getInitialState().reader, open: true, entry: 'fresh' } as const;
-  expect(readerStartsWithHeading({ reader, event: null })).toBe(true);
-  expect(readerStartsWithHeading({ reader, event: 'log:T1:L1' })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, pane: 'files' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'switch' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, entry: 'navigation' }, event: null })).toBe(false);
-  expect(readerStartsWithHeading({ reader: { ...reader, open: false }, event: null })).toBe(false);
 });
 
 test('toggling a History event after the body is shown does not redraw the surrounding reader surface', async () => {
@@ -152,15 +140,7 @@ test('toggling a History event after the body is shown does not redraw the surro
     </TestWorkspace>);
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
-      if (mode === 'embedded') {
-        // Selecting an event during the initial heading paint reveals the body immediately.
-        expect(body()).toBeNull();
-        act(() => useViewStore.getState().setEvent('log:T1:L1'));
-        expect(body()).not.toBeNull();
-        act(() => useViewStore.getState().setEvent(null));
-      } else {
-        await waitFor(() => expect(body()).not.toBeNull());
-      }
+      expect(body()).not.toBeNull();
       surfaceRenders = 0;
       act(() => useViewStore.getState().setEvent('log:T1:L1'));
       act(() => useViewStore.getState().setEvent(null));

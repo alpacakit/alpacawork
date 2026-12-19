@@ -1,6 +1,6 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { readExecution, readPageFailed, requestOlder } from './read-demand';
-import { isPositionedHistory } from './history-window';
+import { isPositionedHistory, type HistoryData } from './history-window';
 import { getReadProof, listedRun, readQuery, readIndex, serverReadFacts, isWrittenRead, readerPresentation, taskReadState, type TaskRead, requiredReadKeys, meetsRequiredVersion, subscribeReads } from './read-model';
 import { fetchAcceptedResource, ensureReadAnchor, readerTaskRow, readState, recoverReads } from './resources';
 import type { ReadAssessment } from './read-model';
@@ -595,16 +595,19 @@ export function useTaskDetail(task: Task | undefined, reports = false) {
     } }, assessment, fetching, viewSettled, presentation, retry };
 }
 
-/** Reader chrome observes the available window and its errors independently of fetch activity. */
-export function useTaskHistoryDisplay(root: string, id: string, trackDisplay = true) {
+/** Reader chrome observes the available window, its checklist revision and any refusal independently of fetch activity. */
+export function useTaskHistoryDisplay(root: string, id: string) {
   const client = useQueryClient();
   return useCacheSnapshot(() => {
-    if (!id) return { display: false, positioned: false, error: null as unknown };
-    const key = ["task-history", root, id];
-    const state = readState(client, key);
-    return { display: trackDisplay && state.assessment.display,
-      positioned: state.assessment.display && isPositionedHistory(client.getQueryData(key)), error: state.error };
-  }, (a, b) => a.display === b.display && a.positioned === b.positioned && a.error === b.error, [root, id, trackDisplay]);
+    if (!id) return { display: false, positioned: false, checklist: undefined, error: null as unknown };
+    const state = readState<HistoryData>(client, resources.history(root, id).queryKey);
+    return {
+      display: state.data !== undefined,
+      positioned: state.data !== undefined && isPositionedHistory(state.data),
+      checklist: state.data?.pages[0]?.checklist,
+      error: state.error,
+    };
+  }, (a, b) => a.display === b.display && a.positioned === b.positioned && a.checklist === b.checklist && a.error === b.error, [root, id]);
 }
 
 /**
