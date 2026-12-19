@@ -72,11 +72,13 @@ export const turnResources = {
     ...HELD, retry: false,
   }),
   /** The Task's checklist with every result, read again for each version History says it has. */
-  checklist: (root: string, task: string, last: string) => queryOptions({
+  checklist: (root: string, task: string, last: string | undefined) => queryOptions({
     queryKey: ['history-checklist', root, task] as const,
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
-      ({ of: last, checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
-    ...HELD, retry: false,
+      ({ of: last ?? '', checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
+    enabled: last !== undefined,
+    // Opening another view of this same read must not retry a failure that it can already display.
+    ...HELD, retry: false, retryOnMount: false,
   }),
   /** On-demand recorded timeline around one opened checklist item; refetches when reopened or when checklist updates. */
   checklistTimeline: (root: string, task: string, item: string, seq: number) => queryOptions({

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
-import { ReadFailure, ReadNote } from "@/components/ui/loadable";
+import { ReadFailure, ReadNote, useReadAppearance } from "@/components/ui/loadable";
 import { useOfflineShown } from "@/data/reach";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
@@ -211,10 +211,11 @@ export function useReadSet(kind: string, reads: readonly PartRead<unknown>[]): R
 export function ReadPart({ set, skeleton, children }: { set: ReadSet; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
   const offline = useOfflineShown();
   const failed = set.current ? undefined : set.reads.find(read => read.isError);
+  const appearance = useReadAppearance(set.data !== null && !failed);
   if (failed) return <ReadFailure error={failed.error} retry={() => {
     for (const read of set.reads) if (read.isError || read.data === undefined || read.isPlaceholderData) void read.refetch();
   }} />;
-  if (set.data) return <Shown current={set.current}>{children(set.data)}</Shown>;
+  if (set.data) return <Shown current={set.current} className={appearance.className}>{children(set.data)}</Shown>;
   if (offline) return <ReadNote kind="absent" />;
   return <>{skeleton}</>;
 }

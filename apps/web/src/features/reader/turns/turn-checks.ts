@@ -32,7 +32,7 @@ export const ChecklistOf = createContext<TaskChecklistView | null | undefined>(u
 export function useChecklistRead(taskId: string, last: string | undefined) {
   const root = useWorkspaceInfo(info => info.root);
   const ready = last !== undefined;
-  const read = useQuery({ ...turnResources.checklist(root, taskId, last ?? ""), enabled: ready });
+  const read = useQuery(turnResources.checklist(root, taskId, last));
   useKeptUp(read, read.data?.of, last, ready);
   return read;
 }
