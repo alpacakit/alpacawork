@@ -451,11 +451,11 @@ const usageBreakdown = z.strictObject({
   counted: pair(counted).nullable(),
   /**
    * Models, efforts, skills, tools and MCP: every name counted on the chart's days (`rows` count the selected days), the most counted first, with its
-   * count over them; and each bin's count (null before counting began) with its nonzero [name index, count] pairs. A
+   * count over them (`total`) and over the selected period (`period`); and each bin's count (null before counting began) with its nonzero [name index, count] pairs. A
    * model or effort counts launches (`calls` null), and is its `value` in a filter (null: no effort recorded). A skill
    * counts once for each launch that used it, so a bin's names add up to its `calls`.
    */
-  groups: z.array(z.strictObject({ ...group, value: z.string().nullable().optional(), total: count })).nullable(),
+  groups: z.array(z.strictObject({ ...group, value: z.string().nullable().optional(), total: count, period: count })).nullable(),
   series: z.array(point.extend({ calls: count.nullable(), launches: count, counts: z.array(z.tuple([count, count.positive()])) }).nullable()).nullable(),
   rows: z.array(z.strictObject({ ...group, model: z.strictObject({ name: z.string() }).optional(),
     effort: z.string().nullable().optional(), counts: analysisUsageCountsSchema, calls: count.nullable() })),

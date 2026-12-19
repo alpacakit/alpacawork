@@ -725,7 +725,7 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
   return <>{row === 0 && <ChangeStrip />}<div data-chart-row={row} {...keys} className="rounded-xs outline-offset-2 focus-visible:outline-2 focus-visible:outline-ink">
     <div aria-hidden className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-soft">
       <span className="whitespace-nowrap">{scale.label}</span>
-      {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3 narrow:hidden">
+      {lines.length > 0 && <span className="ms-auto flex flex-wrap justify-end gap-x-3">
         {lines.map(({ label, color }, index) => <span key={index} className="flex items-baseline"><LineMark color={color} />{label}</span>)}
       </span>}
     </div>

@@ -180,7 +180,7 @@
   "outcome": {
     "none": "Em andamento",
     "passed": "Sem correções",
-    "reworked": "Precisou de correções",
+    "reworked": "Com correções ou devoluções",
     "stopped": "Parada"
   },
   "overview": {
@@ -222,7 +222,7 @@
       "decisions": "Conta as decisões registradas ou confirmadas tomadas por você nas tarefas aceitas pela primeira vez neste período, reunindo resultados, causas e aspectos afetados na mesma base (as decisões internas da IA são resumidas à parte na camada abaixo). Instruções adicionais não classificadas não entram no denominador.",
       "dimensions": "Compara o desempenho em seis eixos: modelo, skill, esforço, agente, ferramenta e MCP. As duas primeiras colunas (aceitas e sem correções) cobrem as tarefas aceitas pela primeira vez neste período: modelo, agente e esforço atribuem cada tarefa ao seu modelo principal antes da aceitação (tarefas sem inícios aparecem em Sem início), enquanto skill, ferramenta e MCP contabilizam cada item usado antes da aceitação. O denominador da taxa sem correções é o total de aceitas de cada linha. As outras quatro colunas cobrem os inícios realizados no período; tanto a taxa de falha quanto a taxa de medição usam os inícios de cada linha como denominador (medidos conta inícios com tokens registrados; inícios em execução contam como não medidos). Apelidos de um mesmo modelo são unificados.",
       "launches": "Conta todos os inícios realizados neste período pela data de início, incluindo tarefas ainda em andamento. Alterne entre inícios (medidos, tokens não registrados, em execução), tokens consumidos e falhas com o detalhamento por causa. O consumo por status da tarefa abaixo separa tarefas paradas das que aguardam revisão ou estão adiadas.",
-      "quality": "Conta as tarefas aceitas pela primeira vez neste período pela data da primeira aceitação (o trabalho e as trocas em subtarefas compõem a tarefa solicitada), exibindo separadamente as tarefas paradas no período. “Com correções” reúne as tarefas sem devolução do relatório de conclusão que receberam uma instrução de correção em resposta a uma pergunta ou por instrução adicional; pedidos apenas de merge não contam como correções. “Sem escolha nem correção” inclui perguntas apenas de aprovação; tarefas concluídas em um único envio sem nenhuma pergunta aparecem como dado complementar. A média móvel de 7 dias começa 6 dias antes do período.",
+      "quality": "Conta as tarefas aceitas pela primeira vez neste período pela data da primeira aceitação (o trabalho e as trocas em subtarefas compõem a tarefa solicitada), exibindo separadamente as tarefas paradas no período. “Com correções (sem devoluções)” reúne as tarefas sem devolução do relatório de conclusão que receberam uma instrução de correção em resposta a uma pergunta ou por instrução adicional; pedidos apenas de merge não contam como correções. “Sem escolha nem correção” inclui perguntas apenas de aprovação; tarefas concluídas em um único envio sem nenhuma pergunta aparecem como dado complementar. A média móvel de 7 dias começa 6 dias antes do período.",
       "questions": "Agrupa as perguntas das tarefas aceitas pela primeira vez neste período (no estado da primeira aceitação, pela data de aceitação) em respondidas (respostas normais e correções), substituídas por instrução, outras retiradas e em aberto. A mediana de resposta é exibida tanto para todas as perguntas respondidas quanto para as respondidas em até 30 minutos. A adesão às recomendações é exibida tanto sobre respostas identificadas quanto sobre todos os itens recomendáveis.",
       "revisions": "Restaura ao momento da primeira aceitação os entregáveis das tarefas aceitas pela primeira vez neste período (incluindo suas subtarefas), excluindo anexos de evidência por verificação. Os entregáveis com histórico de versões antes de aceitar formam a base medida, divididos em apenas versão inicial, revisados 1 vez e revisados 2+ vezes (3 ou mais versões), mais a parcela de versões adicionais que foram novas revisões. Entregáveis sem histórico de versões antes de aceitar, com momento da versão desconhecido ou sem versões registradas entram em Excluídos; entregáveis descartados antes da aceitação e entregáveis ou versões adicionados após a aceitação também ficam fora da base medida e são exibidos separadamente.",
       "sendBacks": "Conta as tarefas aceitas pela primeira vez neste período pelo número de devoluções do relatório de conclusão antes da primeira aceitação (0, 1 ou 2+ vezes), pela data da primeira aceitação. Tanto para 1 vez quanto para 2+ vezes, os tokens adicionais e o tempo extra de IA (total e média por tarefa) são calculados da primeira devolução até a primeira aceitação. O detalhamento de envios (1 envio, vários envios, sem envio) vale apenas para tarefas com 0 devoluções, enquanto “Sem reenvio após devolução” conta as devolvidas ao menos uma vez sem novo envio registrado. Interações após a aceitação não entram.",
@@ -341,7 +341,7 @@
       "wastedStalled": "Aguardando revisão ou adiadas",
       "wastedStopped": "Tarefas paradas",
       "withChoiceWithoutCorrection": "Com escolha, sem correção",
-      "withCorrections": "Com correções",
+      "withCorrections": "Com correções (sem devoluções)",
       "withSubject": "Versão alvo registrada",
       "withdrawn": "Outras retiradas",
       "withoutChoiceOrCorrection": "Sem escolha nem correção",
@@ -463,7 +463,7 @@
     "grassTip_other": "{{day}}  {{count}} tarefas concluídas",
     "noAgent": "Sem IA designada",
     "passed": "Sem correções",
-    "reworked": "Precisaram de correções",
+    "reworked": "Com correções ou devoluções",
     "stopped": "Paradas"
   },
   "time": {

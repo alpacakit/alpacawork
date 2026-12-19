@@ -7,7 +7,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { Bucket, TasksView, UsageBreakdownView, UsageCounts, UsageView } from "./contract";
-import { useAllPages, useTasksView, useUsageBreakdown, useUsageBreakdownHistory, useUsageView } from "./data";
+import { useTasksView, useUsageBreakdownHistory, useUsageChoices, useUsageView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
 import { dayLabel, daysBetween, delta, format, numberText, share, shareDelta, type Kind } from "./format";
 import { Figure } from "./OverviewParts";
@@ -76,12 +76,7 @@ function colourBook(by: SeriesBy, groups: readonly ChoiceGroup[]) {
   };
 }
 
-/** Combine every fetched page of a paged usage breakdown into its full row list for chart arithmetic. */
-function allBreakdown(data: unknown): UsageBreakdownView {
-  const pages = (data as InfiniteData<UsageBreakdownView>).pages;
-  const first = pages[0]!;
-  return { ...first, breakdown: { ...first.breakdown, rows: pages.flatMap(page => page.breakdown.rows) } };
-}
+const firstPage = (data: unknown): UsageBreakdownView => (data as InfiniteData<UsageBreakdownView>).pages[0]!;
 
 /** Whole-record model and effort lists, read without a bucket only to name and colour launch groups and fill the filters. */
 /**
@@ -97,16 +92,16 @@ export function UsageHistoryDetails({ project, span, openList }: AnalysisDetailP
   const tasks = useTasksView(project, span, bucket, null);
   const [launchBy, setLaunchBy] = useState<SeriesBy>("model");
   const [filter, setFilter] = useState<LaunchFilter>(NO_FILTER);
-  const launches = useAllPages(useUsageBreakdownHistory(project, span, bucket, launchBy, filter));
-  const modelChoices = useAllPages(useUsageBreakdown(project, { period: "all" }, null, "model"));
-  const effortChoices = useAllPages(useUsageBreakdown(project, { period: "all" }, null, "effort"));
+  const launches = useUsageBreakdownHistory(project, span, bucket, launchBy, filter);
+  const modelChoices = useUsageChoices(project, "model");
+  const effortChoices = useUsageChoices(project, "effort");
   const set = useReadSet("usage-history", [usage, tasks, launches, modelChoices, effortChoices]);
   return <div className="space-y-4 pb-5" data-analysis-detail="usage-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisOverview" />}>
       {([usageData, taskData, launchData, models, efforts]) => <UsageHistory
-        view={usageData as UsageView} tasks={taskData as TasksView} launchView={allBreakdown(launchData)}
-        modelChoices={allBreakdown(models)} effortChoices={allBreakdown(efforts)}
+        view={usageData as UsageView} tasks={taskData as TasksView} launchView={launchData as UsageBreakdownView}
+        modelChoices={firstPage(models)} effortChoices={firstPage(efforts)}
         bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy}
         filter={filter} setFilter={setFilter} project={project} span={span} openList={openList} />}
     </ReadPart>
@@ -177,7 +172,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
   const chosenBook = colourBook(activeBy, activeBy === "model" ? modelGroups : effortGroups);
   const breakdown = launchView.breakdown;
   const rawGroups = (breakdown.groups ?? []).map(group => ({
-    key: group.key, value: group.value ?? null, label: group.label, total: group.total,
+    key: group.key, value: group.value ?? null, label: group.label, total: group.total, period: group.period,
   }));
   const launchParts = rawGroups
     .map(group => ({ ...group, color: chosenBook.colorOf(group.key, group.value) }))
@@ -196,12 +191,8 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
     return [...sums].sort((a, b) => a[0] - b[0]);
   });
   const launchBinTotal = (at: number) => launchBinCounts[at]!.reduce((sum, [, count]) => sum + count, 0);
-  const spanPartCounts = launchParts.map(() => 0);
-  for (const row of breakdown.rows) {
-    const index = launchParts.findIndex(part => part.key === row.key);
-    if (index >= 0) spanPartCounts[index] = (spanPartCounts[index] ?? 0) + row.counts.launches;
-  }
-  const spanLaunchTotal = breakdown.rows.reduce((sum, row) => sum + row.counts.launches, 0);
+  const spanPartCounts = launchParts.map(part => part.period);
+  const spanLaunchTotal = launchParts.reduce((sum, part) => sum + part.period, 0);
   const everLaunchTotal = rawGroups.reduce((sum, group) => sum + group.total, 0);
   const appliedFilter: LaunchFilter = {
     model: breakdown.filters.model,
@@ -473,7 +464,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
 }) {
   const { t } = useTranslation("analysis");
   const [callsBy, setCallsBy] = useState<CallsBy>("skill");
-  const read = useAllPages(useUsageBreakdown(project, span, bucket, callsBy));
+  const read = useUsageBreakdownHistory(project, span, bucket, callsBy, null);
   const set = useReadSet("usage-calls", [read]);
   return <section className="border-t border-rule pt-5">
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -482,7 +473,7 @@ function CallsHistory({ project, span, bucket, bins, openList }: {
         items={[["skill", t("usage.by.skill")], ["tool", t("usage.by.tool")], ["mcp", t("usage.by.mcp")]]} />
     </div>
     <ReadPart set={set} skeleton={<RegionSkeleton shape="analysisSection" />}>
-      {([data]) => <CallsContent view={allBreakdown(data)} bucket={bucket} bins={bins} openList={openList} />}
+      {([data]) => <CallsContent view={data as UsageBreakdownView} bucket={bucket} bins={bins} openList={openList} />}
     </ReadPart>
   </section>;
 }
@@ -507,11 +498,10 @@ function CallsContent({ view, bucket, bins, openList }: {
   if (hasRest) parts.push({ key: null, label: t("details.others"), color: REST });
   const partIndex = new Map(groups.map((group, at) => [group.key, Math.min(at, named)]));
   const spanSums = parts.map(() => 0);
-  for (const row of breakdown.rows) {
-    if (!row.calls) continue;
-    const at = partIndex.get(row.key);
+  for (const group of groups) {
+    const at = partIndex.get(group.key);
     if (at === undefined) continue;
-    spanSums[at] = (spanSums[at] ?? 0) + row.calls;
+    spanSums[at] = (spanSums[at] ?? 0) + group.period;
   }
   const series = breakdown.series && breakdown.series.length === bins.length ? breakdown.series : null;
   const detailSeries: DetailSeries[] = parts.map((part, at) => ({

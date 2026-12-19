@@ -30,7 +30,7 @@ test("hours are written to one place under ten and whole from ten; a count is gr
 
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {
   expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
-  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正あり・24件");
+  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
     expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");

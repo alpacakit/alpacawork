@@ -180,7 +180,7 @@
   "outcome": {
     "none": "En curso",
     "passed": "Sin correcciones",
-    "reworked": "Necesitó correcciones",
+    "reworked": "Con correcciones o devoluciones",
     "stopped": "Detenida"
   },
   "overview": {
@@ -222,7 +222,7 @@
       "decisions": "Cuenta las decisiones registradas o confirmadas tomadas por ti en las tareas aceptadas por primera vez en este período y agrupa resultados, causas y aspectos afectados sobre la misma base (las decisiones internas de la IA se resumen aparte en la capa inferior). Las instrucciones adicionales sin clasificar quedan fuera del denominador.",
       "dimensions": "Compara el rendimiento en seis ejes: modelo, skill, esfuerzo, agente, herramienta y MCP. Las dos primeras columnas (aceptadas y sin correcciones) abarcan las tareas aceptadas por primera vez en este período: modelo, agente y esfuerzo asignan cada tarea a su modelo principal previo a la aceptación (las tareas sin arranques aparecen en Sin arranque), mientras que skill, herramienta y MCP suman cada elemento usado antes de aceptar. El denominador de la tasa sin correcciones son las tareas aceptadas de cada fila. Las cuatro columnas restantes abarcan los arranques iniciados en el período; tanto la tasa de fallo como la tasa de medición usan los arranques de cada fila como denominador (medidos cuenta los arranques con tokens registrados; los arranques en ejecución cuentan como no medidos). Los alias de un mismo modelo se unifican.",
       "launches": "Cuenta todos los arranques iniciados en este período según su día de inicio, incluidas las tareas aún en curso. Puedes alternar entre arranques (medidos, sin registro de tokens, en ejecución), tokens consumidos y fallos con su desglose por causa. El consumo por estado de tarea debajo separa las tareas detenidas de las que esperan revisión o están en pausa.",
-      "quality": "Cuenta las tareas aceptadas por primera vez en este período según su fecha de primera aceptación (el trabajo y los intercambios de subtareas se integran en su unidad de tarea solicitada) y muestra aparte las tareas detenidas en el período. «Con correcciones» agrupa las tareas sin devolución del informe de finalización que recibieron una indicación de corrección al responder una pregunta o mediante una instrucción adicional; las solicitudes solo de fusión no cuentan como correcciones. «Sin preguntas de opción ni correcciones» incluye preguntas solo de aprobación; las tareas terminadas en una sola entrega sin ninguna pregunta se muestran como dato secundario. La media móvil de 7 días comienza 6 días antes del período.",
+      "quality": "Cuenta las tareas aceptadas por primera vez en este período según su fecha de primera aceptación (el trabajo y los intercambios de subtareas se integran en su unidad de tarea solicitada) y muestra aparte las tareas detenidas en el período. «Con correcciones (sin devoluciones)» agrupa las tareas sin devolución del informe de finalización que recibieron una indicación de corrección al responder una pregunta o mediante una instrucción adicional; las solicitudes solo de fusión no cuentan como correcciones. «Sin preguntas de opción ni correcciones» incluye preguntas solo de aprobación; las tareas terminadas en una sola entrega sin ninguna pregunta se muestran como dato secundario. La media móvil de 7 días comienza 6 días antes del período.",
       "questions": "Clasifica las preguntas de las tareas aceptadas por primera vez en este período (en su estado al momento de la primera aceptación, según la fecha de aceptación) en respondidas (respuestas normales y correcciones), sustituidas por una instrucción, otras retiradas y abiertas. La mediana del tiempo de respuesta se muestra tanto para todas las preguntas respondidas como para las respondidas en un máximo de 30 minutos. La coincidencia con recomendaciones se muestra tanto sobre respuestas identificadas como sobre todos los elementos recomendables.",
       "revisions": "Restaura al momento de la primera aceptación los entregables de las tareas aceptadas por primera vez en este período (incluidas sus subtareas), excluyendo los adjuntos de evidencia por comprobación. Los entregables con historial de versiones antes de aceptar forman la base medida y se dividen en solo versión inicial, revisados una vez y con varias revisiones (3 o más versiones), más el porcentaje de versiones añadidas que fueron nuevas revisiones. Los entregables sin historial de versiones antes de aceptar, con fecha de versión desconocida o sin versiones registradas se cuentan en Excluidos; los descartados antes de la aceptación y los entregables o versiones añadidos después también quedan fuera de la base medida y se muestran aparte.",
       "sendBacks": "Cuenta las tareas aceptadas por primera vez en este período según cuántas veces se devolvió el informe de finalización antes de la primera aceptación (0, 1 o 2+ veces), por fecha de primera aceptación. Tanto para 1 vez como para 2 o más veces, los tokens adicionales y el tiempo extra de IA (total y promedio por tarea) se calculan desde la primera devolución hasta la primera aceptación. El desglose de entregas (1 entrega, varias entregas, sin entrega) corresponde solo a las tareas con 0 devoluciones, mientras que «Sin nueva entrega tras devolución» cuenta las devueltas al menos una vez sin una nueva entrega registrada. Se excluyen los intercambios posteriores a la aceptación.",
@@ -341,7 +341,7 @@
       "wastedStalled": "Por revisar o en pausa",
       "wastedStopped": "Tareas detenidas",
       "withChoiceWithoutCorrection": "Con opción, sin correcciones",
-      "withCorrections": "Con correcciones",
+      "withCorrections": "Con correcciones (sin devoluciones)",
       "withSubject": "Con versión registrada",
       "withdrawn": "Otras retiradas",
       "withoutChoiceOrCorrection": "Sin preguntas de opción ni correcciones",
@@ -463,7 +463,7 @@
     "grassTip_other": "{{day}}  {{count}} tareas terminadas",
     "noAgent": "Sin IA asignada",
     "passed": "Sin correcciones",
-    "reworked": "Necesitaron correcciones",
+    "reworked": "Con correcciones o devoluciones",
     "stopped": "Detenidas"
   },
   "time": {

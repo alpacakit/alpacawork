@@ -96,8 +96,8 @@ export function resolveAnalysisViewCodec(key: QueryKey): z.ZodType | undefined {
         case "history":
         case "period":
         case null: return viewCodecs.usage.full;
-        case "breakdown":
-        case "history-breakdown": return viewCodecs.usage.breakdown;
+        case "breakdown": return viewCodecs.usage.breakdown;
+        case "history-breakdown": return analysisSchemas.usage.breakdown;
         case "operations": return viewCodecs.usage.operations;
         case "dimensions": return viewCodecs.usage.dimensions;
         default: return undefined;

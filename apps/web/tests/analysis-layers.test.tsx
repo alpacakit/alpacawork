@@ -595,7 +595,7 @@ test("codecs route every analysis view without a cross-view union", () => {
   expect(usageBreakdownCodec).not.toBe(analysisUsageBreakdownViewSchema);
   expect(usageBreakdownCodec.safeParse({ pages: [{ head: headOf("7d"), breakdown: { by: "model", since: null,
     filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [], total: 0, cursor: null } }], pageParams: [null] }).success).toBe(true);
-  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).not.toBe(analysisUsageBreakdownViewSchema);
+  expect(codec("usage", "period=7d&view=history-breakdown&by=skill")).toBe(analysisUsageBreakdownViewSchema);
   expect(codec("usage", "period=7d&view=operations")).toBe(analysisUsageOperationsViewSchema);
   const dimensionCodec = codec("usage", "period=7d&view=dimensions&by=model")!;
   expect(dimensionCodec).not.toBe(analysisUsageDimensionsViewSchema);

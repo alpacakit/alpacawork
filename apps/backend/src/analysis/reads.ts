@@ -538,7 +538,8 @@ class ScopedAnalysis {
   }
 
   /** Launches by model or effort: the groups over the chart's days, and each bin's counts by group. */
-  private async axisSeries(by: AnalysisAxisBy, filters: AnalysisUsageFilters, { bucket, points }: NonNullable<UsageChart['trend']>, slices: Slices) {
+  private async axisSeries(by: AnalysisAxisBy, filters: AnalysisUsageFilters, { bucket, points }: NonNullable<UsageChart['trend']>,
+    slices: Slices, periodByKey: ReadonlyMap<string, number>) {
     const cells = points.map(point => ({ point, counts: new Map<string | null, number>(), launches: 0 }));
     const byBucket = new Map(cells.map(cell => [bucketStart(cell.point.from, bucket), cell]));
     const totals = new Map<string | null, number>();
@@ -554,8 +555,10 @@ class ScopedAnalysis {
       }
       if (slices.due) await slices.pause();
     }
-    const groups = [...totals].map(([value, total]) => ({ ...usageGroup(by, value), total }))
-      .sort((a, b) => b.total - a.total || compareKey(a, b));
+    const groups = [...totals].map(([value, total]) => {
+      const base = usageGroup(by, value);
+      return { ...base, total, period: periodByKey.get(base.key) ?? 0 };
+    }).sort((a, b) => b.total - a.total || compareKey(a, b));
     const index = new Map(groups.map(({ value }, position) => [value, position]));
     return { groups, series: cells.map(({ point, counts, launches }) => ({ ...point, calls: null, launches,
       counts: [...counts].map(([value, count]): [number, number] => [index.get(value)!, count]).sort((a, b) => a[0] - b[0]) })) };
@@ -944,12 +947,16 @@ class ScopedAnalysis {
 
   private async usageBy(by: AnalysisUsageBy, head: AnalysisHead, input: AnalysisUsageInput, chart: UsageChart, slices: Slices) {
     const filters = { model: input.model ?? null, effort: input.effort ?? null, effortMissing: input.effortMissing ?? false };
+    // Cursor follow-up pages only carry remaining breakdown rows; do not recompute or resend chart series/groups.
+    const pageChart: UsageChart = input.cursor ? { history: chart.history, trend: null } : chart;
     const breakdown: Omit<AnalysisUsageBreakdownView['breakdown'], 'total' | 'cursor'> =
-      isAnalysisTallyBy(by) ? { ...this.countedBreakdown(by, head, input, chart), filters } : await (async () => {
+      isAnalysisTallyBy(by) ? { ...this.countedBreakdown(by, head, input, pageChart), filters } : await (async () => {
         const rows = hasAnalysisUsageFilters(input) ? this.usageGroups(this.launchesIn(head.period, input), by)
           : (await this.dimensionDays(by, slices)).map(({ daily, ...dimension }) => ({ ...dimension, counts: daily.count(head.period, this.now), calls: null }))
             .filter(row => row.counts.launches > 0).sort((a, b) => b.counts.launches - a.counts.launches || compareKey(a, b));
-        const trends = chart.trend && isAnalysisAxisBy(by) ? await this.axisSeries(by, input, chart.trend, slices) : { groups: null, series: null };
+        const trends = pageChart.trend && isAnalysisAxisBy(by)
+          ? await this.axisSeries(by, input, pageChart.trend, slices, new Map(rows.map(row => [row.key, row.counts.launches])))
+          : { groups: null, series: null };
         return { by, since: null, filters, counted: null, ...trends, rows };
       })();
     return this.pageUsageBreakdown(head, input, breakdown);
@@ -1019,7 +1026,9 @@ class ScopedAnalysis {
         }
       }
     }
-    const order = [...groups.values()].sort((a, b) => b.total - a.total || compareKey(a, b));
+    const order = [...groups.values()]
+      .map(group => ({ ...group, period: rowGroups.get(group.key)?.calls ?? 0 }))
+      .sort((a, b) => b.total - a.total || compareKey(a, b));
     const at = new Map(order.map((group, index) => [group.key, index]));
     const rows = [...rowGroups.values()].map(({ items, calls, ...dimension }) => ({
       ...dimension, counts: this.useCounts(items), calls,

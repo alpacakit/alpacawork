@@ -944,6 +944,26 @@ test('analysis commands share selection, contribution and tally rules over a sma
         assert.equal(projected.breakdown.series?.length, points);
         assert.deepEqual(projected.breakdown.rows, split.breakdown?.rows);
       }
+      // Cursor follow-up pages on history-breakdown omit groups/series; page 1 includes per-group period totals.
+      for (const by of ['model', 'tool'] as const) {
+        const full = await read<AnalysisUsageView>('usage', { ...trend, by, view: 'history' });
+        const page1 = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
+          ...trend, by, view: 'history-breakdown', limit: '1',
+        });
+        assert.ok(page1.breakdown.groups && page1.breakdown.groups.length > 0, by);
+        assert.ok(page1.breakdown.series && page1.breakdown.series.length > 0, by);
+        const expectedPeriod = new Map(full.breakdown!.rows.map(row => [row.key, by === 'tool' ? row.calls! : row.counts.launches]));
+        for (const group of page1.breakdown.groups!) {
+          assert.equal(group.period, expectedPeriod.get(group.key) ?? 0, `${by}:${group.key}`);
+        }
+        assert.ok(page1.breakdown.cursor, `${by} has a follow-up page when limit=1`);
+        const page2 = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
+          ...trend, by, view: 'history-breakdown', limit: '1', cursor: page1.breakdown.cursor!,
+        });
+        assert.equal(page2.breakdown.groups, null, `${by} page 2 omits groups`);
+        assert.equal(page2.breakdown.series, null, `${by} page 2 omits series`);
+        assert.deepEqual(page2.breakdown.rows.map(row => row.key), full.breakdown!.rows.slice(1, 2).map(row => row.key), by);
+      }
       const after = await read<AnalysisUsageView>('usage', { ...acceptanceRange, from: '2026-09-27', to: '2026-09-28', by: 'tool' });
       assert.deepEqual(after.breakdown?.counted?.previous, toolTotals);
       const [skill, mcp] = await Promise.all([read<AnalysisUsageView>('usage', { ...trend, by: 'skill' }),
