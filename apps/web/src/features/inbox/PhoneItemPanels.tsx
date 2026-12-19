@@ -91,7 +91,9 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     });
     const tracking = watchScrollAway({
       source: document,
-      accepts: element => panel.contains(element) && element.scrollHeight > element.clientHeight + 1,
+      accepts: element => panel.contains(element)
+        && element.matches("[data-sheet-scroll]")
+        && !panel.contains(element.parentElement?.closest("[data-sheet-scroll]") ?? null),
       height: () => footerHeight,
       bottomRoom: () => SCROLL_AWAY_END_ROOM,
       hidden: () => sheet.dataset.panelFooterAway === "hidden",

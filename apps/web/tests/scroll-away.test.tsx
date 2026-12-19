@@ -210,11 +210,11 @@ test('layout compensation rebases direction without revealing a hidden header', 
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
 });
 
-test('overlapping start and end rooms on a short scroller still hide on downward reading and show on upward reading', () => {
+test.each([59, 82, 120])('hides between the two reveal zones when there are %d pixels to scroll', max => {
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);
   Object.defineProperties(area, {
-    scrollHeight: { configurable: true, value: 621 }, clientHeight: { configurable: true, value: 562 },
+    scrollHeight: { value: 562 + max }, clientHeight: { value: 562 },
   });
   let hidden = false;
   const tracking = watchScrollAway({
@@ -222,15 +222,27 @@ test('overlapping start and end rooms on a short scroller still hide on downward
     hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer,
   });
   onTestFinished(tracking.stop);
-  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
-  // The 59px range is covered by the 57px header room and the 24px end room, yet the end can still hide.
-  scroll(20); expect(hidden).toBe(false);
-  scroll(40); expect(hidden).toBe(true);
-  scroll(59); expect(hidden).toBe(true);
-  scroll(59); expect(hidden).toBe(true);
-  scroll(42); expect(hidden).toBe(false);
-  scroll(40); scroll(59); expect(hidden).toBe(true);
-  scroll(23); expect(hidden).toBe(false);
+  const scroll = (top: number) => {
+    area.scrollTop = top;
+    area.dispatchEvent(new Event('scroll'));
+    flushScroll(area);
+  };
+
+  let hiddenAt = 0;
+  for (let top = 1; top <= max; top++) {
+    scroll(top);
+    if (hidden) hiddenAt = top;
+  }
+  expect(hiddenAt).toBeGreaterThan(READING_THRESHOLD);
+  expect(hiddenAt).toBeLessThan(max);
+  expect(hidden).toBe(false);
+
+  // A fresh downward read can still hide the controls, and the start reveals them.
+  scroll(0);
+  scroll(hiddenAt);
+  expect(hidden).toBe(true);
+  scroll(0);
+  expect(hidden).toBe(false);
 });
 
 test('bottomRoom reveals hidden chrome near the end of a scroller and isProtected prevents hiding until cleared', () => {

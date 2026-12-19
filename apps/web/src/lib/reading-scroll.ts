@@ -46,15 +46,14 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
-  const atTop = (top: number, extent: number, height: number) => {
-    const room = topRoom(), end = bottomRoom?.(), max = Math.max(0, extent - height);
-    if (extent <= height + 1) return true;
-    // On a short scroller the start and end rooms overlap. Keep the end room reveal for scrollers that have a
-    // middle stretch; otherwise force-showing either edge leaves no position where reading down can hide chrome.
-    const overlap = end !== undefined && max <= room + end;
-    const start = end !== undefined && overlap ? Math.max(0, max - end) : room;
-    if (top <= start) return true;
-    return !overlap && end !== undefined && max - top <= end;
+  const inRevealZone = (top: number, max: number) => {
+    // Leave enough room for a full directional run and a sample inside each edge.
+    const readingRoom = READING_THRESHOLD + 2;
+    if (max < readingRoom) return true;
+    const start = topRoom(), end = bottomRoom?.();
+    const total = start + (end ?? 0);
+    const scale = total > max - readingRoom ? (max - readingRoom) / total : 1;
+    return top <= start * scale || (end !== undefined && max - top <= end * scale);
   };
   // A resize can move the baseline without a scroll event. Refresh it now, so the next real step is still counted.
   const resized = new ResizeObserver(entries => {
@@ -66,18 +65,18 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
       if (previous && different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
-      if (atTop(top, list.scrollHeight, height)) { run = 0; turn("top"); }
+      if (inRevealZone(top, list.scrollHeight - height)) { run = 0; turn("top"); }
     }
   });
   const sample = (list: HTMLElement, top: number) => {
     if (!accepts(list)) return;
     // One scrollport sample in the read phase feeds bounds, layout and visibility; no writes occur here.
-    const extent = list.scrollHeight, height = list.clientHeight;
-    if (top < 0 || top > Math.max(0, extent - height)) return;
+    const height = list.clientHeight, max = Math.max(0, list.scrollHeight - height);
+    if (top < 0 || top > max) return;
     const previous = last.get(list), layout = layoutSize(list, height);
     if (!previous) resized.observe(list);
     last.set(list, { top, layout });
-    if (atTop(top, extent, height)) { run = 0; pendingTurn = "top"; return; }
+    if (inRevealZone(top, max)) { run = 0; pendingTurn = "top"; return; }
     if (!previous || changed(previous.layout, layout)) { run = 0; return; }
     const step = top - previous.top;
     if (step === 0) return;

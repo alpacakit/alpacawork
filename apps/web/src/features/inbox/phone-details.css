@@ -490,9 +490,11 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   min-height: 0;
   overflow: clip;
 }
-/* The docked sheet's footer overlays the panel so it can slide away; every tab's scroll owner reserves its room. */
-[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll], [data-sheet-scroll], [data-check-catalog-scroll], [data-check-stage-scroll]) {
-  padding-bottom: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-3));
+/* Reserve the measured tab rail at the end of each panel's scrollport. A nested preview
+   is already inside that scrollport and doesn't need another copy of the same space. */
+[data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
+  padding-block-end: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-2));
+  scroll-padding-block-end: var(--phone-panel-footer-h, 0px);
 }
 [data-phone-panel-footer] {
   position: absolute;

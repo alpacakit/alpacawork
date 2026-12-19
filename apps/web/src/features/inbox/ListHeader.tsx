@@ -23,16 +23,46 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   menuTriggerRef?: RefObject<HTMLButtonElement | null>;
   scope?: SearchScope;
 }) {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation(["chrome", "ui"]);
   const face = useViewStore(faceOf);
   const searchOpen = useViewStore((state) => state.searchOpen);
   const searchShown = useViewStore(isSearchShown);
   const open = scope === "tasks" && face === "automations" ? searchOpen : searchShown;
   const offline = useOfflineShown();
-  if (open) return <SearchLine scope={scope} />;
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) header.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
+  }, [open]);
   return (
-    <header data-inbox-left-head data-inbox-controls className="flex flex-none items-center">
-      {ready ? (
+    <header
+      ref={header}
+      role={open ? "search" : undefined}
+      data-inbox-left-head={open ? undefined : ""}
+      data-inbox-search={open ? "" : undefined}
+      data-inbox-controls
+      className="flex flex-none items-center"
+      onBlur={open ? (event) => {
+        const row = event.currentTarget;
+        if (row.contains(event.relatedTarget as Node | null)) return;
+        if (row.querySelector('[data-limits-trigger][aria-expanded="true"]')) return;
+        if (!row.querySelector<HTMLInputElement>("[data-search-input]")?.value) dismissSearch(scope);
+      } : undefined}
+    >
+      {open ? (
+        <div data-inbox-search-field className="flex items-center">
+          <SearchField scope={scope} compact className="flex-1" />
+          <button
+            type="button"
+            data-inbox-icon-button
+            onClick={() => dismissSearch(scope, { restoreFocus: true })}
+            aria-label={t("ui:inbox.searchClose")}
+            className="flex flex-none cursor-pointer items-center justify-center"
+            {...inboxTip(t("ui:inbox.searchClose"))}
+          >
+            <Icon name="close" className="size-(--inbox-sp-4)" />
+          </button>
+        </div>
+      ) : ready ? (
         <ProjectMenu onOpen={onProjectOpen} menuOpen={menuOpen} triggerRef={menuTriggerRef} className="min-w-0 flex-1 text-left" />
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -54,57 +84,22 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />
         </div>
       )}
-      <HistoryButtons />
-      <div data-inbox-header-tools className="flex items-center">
-        {(offline || ready) && (
-          <div data-inbox-header-status className="flex items-center">
-            {offline && <OfflineMark />}
-            {ready && <LimitsMenu />}
-          </div>
-        )}
-        {trailing}
+      <div data-inbox-header-actions className="contents">
+        <HistoryButtons />
+        <div data-inbox-header-tools className="flex items-center">
+          {(offline || ready) && (
+            <div data-inbox-header-status className="flex items-center">
+              {offline && <OfflineMark />}
+              {ready && <LimitsMenu />}
+            </div>
+          )}
+          {!open && trailing}
+        </div>
       </div>
-      {lead}
+      {!open && lead}
     </header>
   );
 });
-
-function SearchLine({ scope }: { scope: SearchScope }) {
-  const { t } = useTranslation("ui");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
-  }, []);
-  return (
-    <div
-      ref={ref}
-      role="search"
-      data-inbox-search
-      data-inbox-controls
-      className="flex flex-none items-center gap-(--inbox-sp-1)"
-      onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        const view = useViewStore.getState();
-        const empty = scope === "tasks" && faceOf(view) === "automations"
-          ? !event.currentTarget.querySelector<HTMLInputElement>("[data-search-input]")?.value
-          : !view.query;
-        if (empty) dismissSearch(scope);
-      }}
-    >
-      <SearchField scope={scope} className="min-w-0 flex-1" />
-      <button
-        type="button"
-        data-inbox-icon-button
-        onClick={() => dismissSearch(scope, { restoreFocus: true })}
-        aria-label={t("inbox.searchClose")}
-        className="flex flex-none cursor-pointer items-center justify-center"
-        {...inboxTip(t("inbox.searchClose"))}
-      >
-        <Icon name="close" className="size-(--inbox-sp-4)" />
-      </button>
-    </div>
-  );
-}
 
 export function ListSearchButton() {
   const { t } = useTranslation("ui");

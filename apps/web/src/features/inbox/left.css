@@ -266,7 +266,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
-[data-inbox-left-head] {
+:is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-project-pad: 6px;
   --inbox-header-gap: var(--inbox-sp-2);
   --project-gap: 4px;
@@ -292,11 +292,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
   min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad));
 }
-[data-inbox-left-head] :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
+:is([data-inbox-left-head], [data-inbox-search]) :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
-[data-inbox-left-head] [data-inbox-header-status] [data-offline-mark] {
+[data-inbox-header-status] [data-offline-mark] {
   flex: none;
 }
 [data-project-heading] {
@@ -375,7 +375,28 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
-/* Search line: the field's look is in system.css; the input only drops its own chrome. */
+/* Keep enough space to type. The controls wrap together when the field needs the full row. */
+[data-inbox] [data-inbox-search] {
+  flex-wrap: wrap;
+  min-block-size: var(--inbox-bar-h);
+  block-size: auto;
+  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+}
+[data-inbox-search-field] {
+  flex: 1 1 13rem;
+  min-inline-size: min(13rem, 100%);
+  gap: var(--inbox-header-gap);
+}
+[data-inbox-search] [data-inbox-header-actions] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-header-gap);
+  margin-inline-start: auto;
+}
+[data-inbox-search] :is([data-limits-stopped], [data-inbox-header-tools]:empty) {
+  display: none;
+}
 [data-inbox-search] [data-search-input] {
   height: 100%;
   padding-inline: 0;
@@ -627,13 +648,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   background: var(--changed);
 }
 /* The column's controls grow together, leaving the heading the rest of the row at every width. */
-[data-inbox-left-stage] [data-inbox-left-head] {
+[data-inbox-left-stage] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-ctrl-h: clamp(20px, calc(7cqi + 4px), 32px);
   --inbox-header-gap: clamp(2px, calc(3.75cqi - 7px), 8px);
   --usage-ring-size: clamp(18px, calc(3.75cqi + 9px), 24px);
   --inbox-history-target: clamp(20px, calc(4cqi + 12px), 28px);
 }
-[data-inbox-left-stage] [data-inbox-left-head] [data-history-buttons] {
+[data-inbox-left-stage] :is([data-inbox-left-head], [data-inbox-search]) [data-history-buttons] {
   gap: calc(var(--inbox-header-gap) / 4);
 }
 [data-inbox-left-stage] [data-inbox-left-head] [data-inbox-views] {
@@ -664,13 +685,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-bar-h: 48px;
   --inbox-ctrl-h: 40px;
   --inbox-header-gap: clamp(4px, calc(6vw - 15px), 8px);
-  height: var(--inbox-bar-h);
   padding-inline: clamp(10px, calc(3vw + 0.4px), var(--inbox-gutter));
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-inbox="sheet"] [data-inbox-left-head] :is([data-limits-trigger], [data-offline-mark]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) :is([data-limits-trigger], [data-offline-mark]) {
   min-width: 36px;
   height: var(--inbox-ctrl-h);
   margin-inline: 0;

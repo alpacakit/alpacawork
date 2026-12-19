@@ -94,7 +94,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("h1 [data-turn-elsewhere]")).toHaveCount(0);
   await expect(page.locator("[data-project-trigger]")).not.toHaveAttribute("aria-description");
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
-  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has tasks awaiting your review");
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has tasks that need your attention");
   await page.locator("[data-inbox-rail]").hover();
   const sampleRowDot = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`);
   await expect(sampleRowDot).toBeVisible();
