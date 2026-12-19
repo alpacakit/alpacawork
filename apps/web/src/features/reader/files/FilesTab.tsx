@@ -191,10 +191,10 @@ const versionOf = (item: MediaSet["items"][number], set: MediaSet, t: (key: stri
 function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; name: ReactNode }) {
   const naming = useDiffNaming(taskId, file);
   const heading = naming && (naming.title ? <DiffTitle title={naming.title} className="min-w-0 truncate" /> : <SummaryCounts summary={naming.summary} className="min-w-0" />);
-  const { value: shown, entry } = useVisibleTaskTab(taskId,
+  const { value: shown, entry, desk } = useVisibleTaskTab(taskId,
     (ref) => ref.kind === "file" && ref.path === file.name ? true : undefined);
   const toggle = () => {
-    if (entry) closeDeskTab(taskId, entry);
+    if (entry && desk) closeDeskTab(desk, entry);
     else if (shown) closeView();
     else openReaderFile(taskId, file.name, "files");
   };

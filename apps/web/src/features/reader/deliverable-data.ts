@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { z } from "zod";
 import {
+  checkItemHistory,
   deliverableChecks,
   deliverableComparison,
   deliverableFrame,
@@ -38,6 +39,15 @@ const frameTask = (frame: DeliverableFrameData | undefined) =>
   typeof frame?.deliverable.task_id === "string" ? frame.deliverable.task_id : "";
 
 /** Single authoritative query key and fetch options for deliverable reads, shared by hooks and cache readers. */
+export function useCheckItemHistory(task: string, item: string, seq?: number, keepPrevious = false) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({
+    ...deliverableReadOptions(root, checkItemHistory, { task, item, ...(seq === undefined ? {} : { at: String(seq) }) }),
+    enabled: !!(root && task && item),
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
+  });
+}
+
 export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>, task = params.task ?? null) {
   const search = new URLSearchParams(params).toString();
   const queryKey = ["deliverables", root, search, task] as const;

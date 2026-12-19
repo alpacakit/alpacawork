@@ -543,7 +543,7 @@
       "history": "Histórico",
       "historyUpdated": "Novidades no Histórico",
       "close": "Fechar {{name}}",
-      "checklistTab": "Detalhes da verificação",
+      "checklistTab": "Histórico da verificação",
       "emptyCheck": "Item não encontrado",
       "reopen_many": "Reabrir {{name}} ({{count}} abas)"
     },

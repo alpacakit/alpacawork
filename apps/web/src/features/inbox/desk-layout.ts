@@ -1,5 +1,5 @@
 import type { ReaderPane } from "@/state/view-store";
-import { fixedKinds, kindNames, kinds, tabFromView, tabId, type Column, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { fixedKinds, isFixedKind, kindNames, kinds, tabFromView, tabId, type Column, type FixedKind, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -8,19 +8,25 @@ export const columnOf = (slot: Slot): Column => slot.startsWith("center.") ? "ce
 export const opposite = (column: Column): Column => column === "center" ? "right" : "center";
 export const fixedSlot = (layout: DeskLayout, kind: FixedKind): Slot => layout.home[kind];
 
-type FixedKind = typeof fixedKinds[number];
 export type DeskLayout = {
   home: Record<Kind, Slot>;
   fixedOrder: FixedKind[];
   split: Record<Column, number | null>;
   maximized: Slot | null;
 };
-export const defaultLayout = (): DeskLayout => ({
-  home: Object.fromEntries(kindNames.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
-  fixedOrder: [...fixedKinds],
+type LayoutRules = { itemLimit: number };
+export type DeskArrangement = DeskLayout & LayoutRules;
+export const taskKinds = kindNames.filter(kind => kind !== "task" && kind !== "analysis" && !kind.startsWith("analysis-"));
+export const analysisKinds = kindNames.filter(kind => kind !== "history" && kind !== "overview");
+const layoutFor = (available: readonly Kind[], itemLimit: number): DeskArrangement => ({
+  home: Object.fromEntries(available.map((kind) => [kind, kinds[kind].defaultHome])) as DeskLayout["home"],
+  fixedOrder: available.filter(isFixedKind),
   split: { center: null, right: null },
   maximized: null,
+  itemLimit,
 });
+export const defaultLayout = () => layoutFor(taskKinds, 3);
+export const defaultAnalysisLayout = () => layoutFor(analysisKinds, 4);
 
 export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
 export type TaskTabs = {
@@ -51,7 +57,7 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
 }
 
 /** Resolve the saved tabs at today's placements. A merge can put two saved selections in one slot. */
-export function deskFromStep(layout: DeskLayout, current: TaskTabs, step: DeskStep, addressed: TabRef | null,
+export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: DeskStep, addressed: TabRef | null,
   options: DeskDestination): TaskTabs {
   const saved = new Map(step.items.map(item => [tabId(item.ref), item]));
   const open = current.open.flatMap(tab => {
@@ -83,7 +89,6 @@ export function deskFromStep(layout: DeskLayout, current: TaskTabs, step: DeskSt
   return tabs;
 }
 
-export const MAX_ITEMS = 3;
 export const MIN_SLOT_HEIGHT = 140;
 export const minWidth = { center: 360, right: 280 } as const;
 
@@ -105,16 +110,16 @@ export function shownAt(layout: DeskLayout, task: TaskTabs, at: Slot, entries = 
   return entries.find((tab) => tab.id === task.shown[at]) ?? entries[0];
 }
 
-export function toggleMaximize(layout: DeskLayout, at: Slot): DeskLayout {
+export function toggleMaximize(layout: DeskArrangement, at: Slot): DeskArrangement {
   return { ...layout, maximized: layout.maximized === at ? null : at };
 }
 
-export function restoreMaximize(layout: DeskLayout): DeskLayout {
+export function restoreMaximize(layout: DeskArrangement): DeskArrangement {
   return layout.maximized ? { ...layout, maximized: null } : layout;
 }
 
 /** End maximize when the current task has no tab in that slot, or a tab was placed elsewhere. */
-export function settleMaximize(layout: DeskLayout, task: TaskTabs, placed?: Slot): DeskLayout {
+export function settleMaximize(layout: DeskArrangement, task: TaskTabs, placed?: Slot): DeskArrangement {
   if (!layout.maximized) return layout;
   if (placed && placed !== layout.maximized) return { ...layout, maximized: null };
   return tabsAt(layout, task, layout.maximized).length ? layout : { ...layout, maximized: null };
@@ -169,16 +174,16 @@ export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination
   return rightVisible ? topOf(opposite(columnOf(source))) : source;
 }
 
-function capItems(open: Entry[], at: Slot, keep?: string): Entry[] {
+function capItems({ itemLimit }: LayoutRules, open: Entry[], at: Slot, keep?: string): Entry[] {
   const items = open.filter((tab) => tab.at === at && !kinds[tab.ref.kind].fixed);
-  if (items.length <= MAX_ITEMS) return open;
+  if (items.length <= itemLimit) return open;
   const ordered = items.filter((tab) => tab.id !== keep).sort((a, b) => a.lastUsed - b.lastUsed);
-  const evicted = new Set(ordered.slice(0, items.length - MAX_ITEMS));
+  const evicted = new Set(ordered.slice(0, items.length - itemLimit));
   return open.filter((tab) => !evicted.has(tab));
 }
 
-function capSlots(open: Entry[]): Entry[] {
-  return slots.reduce<Entry[]>((entries, at) => capItems(entries, at), open);
+function capSlots(layout: DeskArrangement, open: Entry[]): Entry[] {
+  return slots.reduce<Entry[]>((entries, at) => capItems(layout, entries, at), open);
 }
 
 function upsert(open: Entry[], entry: Entry): Entry[] {
@@ -187,9 +192,9 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
     : [...open, entry];
 }
 
-export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: {
+export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, options: {
   from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
-}): { layout: DeskLayout; tabs: TaskTabs } {
+}): { layout: DeskArrangement; tabs: TaskTabs } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
@@ -199,7 +204,7 @@ export function openTab(layout: DeskLayout, task: TaskTabs, ref: TabRef, options
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
   const tabs: TaskTabs = {
-    open: capItems(upsert(ordered, entry), at, id),
+    open: capItems(layout, upsert(ordered, entry), at, id),
     shown: { ...task.shown, [at]: id },
   };
   const nextLayout = options.maximize
@@ -215,15 +220,15 @@ function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?
   return { ...task, shown: { ...task.shown, [at]: next?.id } };
 }
 
-function settleChange(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, placed?: Slot): DeskChange {
+function settleChange(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, placed?: Slot): DeskChange {
   return { layout: settleMaximize(trimSplits(layout, tasks), tasks[task] ?? emptyTabs, placed), tasks };
 }
 
-function changeTask(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, tabs: TaskTabs): DeskChange {
+function changeTask(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, tabs: TaskTabs): DeskChange {
   return settleChange(layout, { ...tasks, [task]: tabs }, task);
 }
 
-export function closeTab(layout: DeskLayout, tasks: DeskChange["tasks"], task: string, id: string): DeskChange {
+export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, id: string): DeskChange {
   const tabs = tasks[task] ?? emptyTabs;
   const tab = tabs.open.find((entry) => entry.id === id);
   if (!tab || kinds[tab.ref.kind].fixed) return { layout, tasks };
@@ -232,7 +237,7 @@ export function closeTab(layout: DeskLayout, tasks: DeskChange["tasks"], task: s
 }
 
 /** Carry task-wide faces across; return from an item to its origin if that origin is still in the slot. */
-export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs): TaskTabs {
+export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs): TaskTabs {
   const shown = { ...next.shown };
   let open = next.open;
   const carried: TaskTabs["shown"] = {};
@@ -250,7 +255,7 @@ export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs)
     const destination = fixed ? layout.home[last.ref.kind] : existing?.at ?? at;
     if (!fixed && !existing?.at) {
       const ref = existing?.ref ?? (last.ref.kind === "files" ? { kind: "files" } as const : last.ref);
-      open = capItems(upsert(open, { ...last, ref, at: destination, from: undefined }), destination, last.id);
+      open = capItems(layout, upsert(open, { ...last, ref, at: destination, from: undefined }), destination, last.id);
     }
     (destination === at ? carried : relocated)[destination] = last.id;
   }
@@ -258,7 +263,7 @@ export function switchTask(layout: DeskLayout, before: TaskTabs, next: TaskTabs)
   return { ...next, open, shown };
 }
 
-export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>): DeskLayout {
+export function trimSplits(layout: DeskArrangement, tasks: Record<string, TaskTabs>): DeskArrangement {
   const used = new Set<Slot>([
     ...Object.values(layout.home),
     ...Object.values(tasks).flatMap((task) => task.open.flatMap((tab) => tab.at ? [tab.at] : [])),
@@ -271,7 +276,7 @@ export function trimSplits(layout: DeskLayout, tasks: Record<string, TaskTabs>):
 type TabBarTarget = { at: Slot; before?: string };
 type SplitTarget = { column: Column; split: "top" | "bottom" };
 export type MoveTarget = TabBarTarget | SplitTarget | { column: Column; merge: true };
-type DeskChange = { layout: DeskLayout; tasks: Record<string, TaskTabs> };
+type DeskChange = { layout: DeskArrangement; tasks: Record<string, TaskTabs> };
 
 function rowsOf(layout: DeskLayout, task: TaskTabs): Entry[] {
   return slots.flatMap((at) => tabsAt(layout, task, at));
@@ -284,7 +289,7 @@ function insert(entries: Entry[], entry: Entry, target: TabBarTarget): Entry[] {
   return open;
 }
 
-function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null, splittingTask?: string): DeskChange {
+function remapColumn(layout: DeskArrangement, tasks: Record<string, TaskTabs>, column: Column, from: Slot, to: Slot, ratio: number | null, splittingTask?: string): DeskChange {
   const home = { ...layout.home };
   for (const kind of kindNames) if (home[kind] === from) home[kind] = to;
   const nextTasks: Record<string, TaskTabs> = {};
@@ -295,7 +300,7 @@ function remapColumn(layout: DeskLayout, tasks: Record<string, TaskTabs>, column
     const shown = { ...tabs.shown, [from]: source && !moves(source) ? source.id : undefined,
       [to]: destination?.id ?? (source && moves(source) ? source.id : undefined) };
     const moved = rowsOf(layout, tabs).map((tab) => moves(tab) ? { ...tab, at: to } : tab);
-    const open = capSlots(moved);
+    const open = capSlots(layout, moved);
     nextTasks[task] = { open, shown };
   }
   return { layout: { ...layout, home, split: { ...layout.split, [column]: ratio } }, tasks: nextTasks };
@@ -320,7 +325,7 @@ export function planSplit(layout: DeskLayout, task: TaskTabs, id: string, { colu
 }
 
 /** A pointer drop and its keyboard equivalent apply the same placement and ordering change. */
-export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: MoveTarget): DeskChange {
+export function moveTab(layout: DeskArrangement, tasks: Record<string, TaskTabs>, task: string, id: string, target: MoveTarget): DeskChange {
   if ("at" in target) return moveToSlot(layout, tasks, task, id, target);
   const { column } = target;
   const top = topOf(column);
@@ -337,7 +342,7 @@ export function moveTab(layout: DeskLayout, tasks: Record<string, TaskTabs>, tas
   return moveToSlot(split.layout, split.tasks, task, id, { at: plan.at });
 }
 
-function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: string, id: string, target: TabBarTarget): DeskChange {
+function moveToSlot(layout: DeskArrangement, tasks: Record<string, TaskTabs>, task: string, id: string, target: TabBarTarget): DeskChange {
   const tabs = tasks[task] ?? emptyTabs;
   const entry = rowsOf(layout, tabs).find((tab) => tab.id === id);
   if (!entry || target.before === id) return { layout, tasks };
@@ -352,7 +357,7 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
     if (!moving) continue;
     const remainder = moving.at && moving.at !== target.at && shownAt(layout, current, moving.at)?.id === id
       ? restoreSelection(layout, current, moving.at, id) : current;
-    const open = capItems(insert(entries, moving, target), target.at, id);
+    const open = capItems(layout, insert(entries, moving, target), target.at, id);
     nextTasks[key] = {
       ...remainder,
       open,
@@ -360,17 +365,16 @@ function moveToSlot(layout: DeskLayout, tasks: Record<string, TaskTabs>, task: s
     };
     if (fixed && key === task) {
       nextLayout.fixedOrder = open.flatMap((tab) =>
-        tab.ref.kind === "history" || tab.ref.kind === "overview" ? [tab.ref.kind] : []);
+        isFixedKind(tab.ref.kind) ? [tab.ref.kind] : []);
     }
   }
   return settleChange(nextLayout, nextTasks, task, target.at);
 }
 
-export function resetLayout(tasks: Record<string, TaskTabs>): DeskChange {
-  const layout = defaultLayout();
+export function resetLayout(tasks: Record<string, TaskTabs>, layout = defaultLayout()): DeskChange {
   const reset: Record<string, TaskTabs> = {};
   for (const [task, tabs] of Object.entries(tasks)) {
-    const open = capSlots(tabs.open.filter((tab) => !kinds[tab.ref.kind].fixed)
+    const open = capSlots(layout, tabs.open.filter((tab) => !kinds[tab.ref.kind].fixed)
       .map((tab) => ({ ...tab, at: tab.at && layout.home[tab.ref.kind] })));
     const shown: TaskTabs["shown"] = {};
     for (const id of Object.values(tabs.shown)) {

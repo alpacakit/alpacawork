@@ -25,7 +25,9 @@ const FADE = 32;
  * not fit (a phone), it scrolls sideways with every word kept, and brings the tab shown into view; an edge with more
  * beyond it fades, so what is out of sight is seen to be there.
  */
-export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, summary = false }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane; summary?: boolean }) {
+export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, summary = false, hideHistory, panelActive = true }: {
+  task: Task; detail: TaskDetail | undefined; pane: ReaderPane; summary?: boolean; hideHistory?: boolean; panelActive?: boolean;
+}) {
   const { t } = useTranslation("reader");
   const { t: ui } = useTranslation("ui");
   const history = pane === "task" && !summary;
@@ -82,19 +84,30 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, s
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
   return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current="[aria-current=page]" />
-    <PaneEntry pane="task" current={history} icon="history" label={t("entries.history")}
-      onSelect={() => useViewStore.getState().setReaderSummary(false)} />
+    {!hideHistory && <PaneEntry pane="task" current={history} icon="history" label={t("entries.history")}
+      onSelect={() => {
+        const state = useViewStore.getState();
+        if (state.reader.open && state.selected === task.id) state.setReaderSummary(false);
+        else state.openTask(task.id, { reader: true, pane: "task" });
+      }} />}
     <PaneEntry pane="overview" current={overview} icon="sidebar" label={ui("inbox.side")}
-      onSelect={() => useViewStore.getState().setReaderSummary(true)} />
+      onSelect={() => {
+        const state = useViewStore.getState();
+        if (state.reader.open && state.selected === task.id) state.setReaderSummary(true);
+        else {
+          state.openTask(task.id, { reader: true, pane: "task" });
+          useViewStore.getState().setReaderSummary(true);
+        }
+      }} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" current={pane === "about"} icon="file" iconClassName="-mx-0.5" label={t("entries.context")}
-      onSelect={() => useViewStore.getState().setReaderPane("about")} />
+      onSelect={() => selectReaderPane(task.id, "about")} />
     <PaneEntry pane="files" current={pane === "files"} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined}
-      onSelect={() => useViewStore.getState().setReaderPane("files")} />
+      onSelect={() => selectReaderPane(task.id, "files")} />
     <PaneEntry pane="stats" current={pane === "stats"} icon="activity" label={t("entries.stats")}
-      onSelect={() => useViewStore.getState().setReaderPane("stats")} />
-    <RelatedEntries task={task} />
+      onSelect={() => selectReaderPane(task.id, "stats")} />
+    <RelatedEntries task={task} pane={pane} active={panelActive} />
   </div>;
 });
 
@@ -103,7 +116,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, s
  * panel (ReaderPanel), which stands beside what the reader shows rather than over it, on any pane.
  * A task alone under its project (no parent, no children) shows no Task tree.
  */
-const RelatedEntries = memo(function RelatedEntries({ task }: { task: Task }) {
+const RelatedEntries = memo(function RelatedEntries({ task, pane, active }: { task: Task; pane: ReaderPane; active: boolean }) {
   const { t } = useTranslation("reader");
   const index = useReaderIndex(task);
   const lists = relatedListsOf(task, index);
@@ -111,20 +124,31 @@ const RelatedEntries = memo(function RelatedEntries({ task }: { task: Task }) {
   if (!family && !dependencies) return null;
   return <>
     <span aria-hidden className="w-2 flex-none" />
-    {family && <RelatedEntry kind="family" icon="family" label={t("family.entry")} count={lists.family!.count} />}
-    {dependencies && <RelatedEntry kind="dependencies" icon="swap" label={t("entries.dependencies")} count={lists.dependencies!.count} />}
+    {family && <RelatedEntry task={task.id} pane={pane} active={active} kind="family" icon="family" label={t("family.entry")} count={lists.family!.count} />}
+    {dependencies && <RelatedEntry task={task.id} pane={pane} active={active} kind="dependencies" icon="swap" label={t("entries.dependencies")} count={lists.dependencies!.count} />}
   </>;
 });
 
-const RelatedEntry = memo(function RelatedEntry({ kind, icon, label, count }: { kind: ReaderPanelKind; icon: IconName; label: string; count: number }) {
+const RelatedEntry = memo(function RelatedEntry({ task, pane, active, kind, icon, label, count }: {
+  task: string; pane: ReaderPane; active: boolean; kind: ReaderPanelKind; icon: IconName; label: string; count: number;
+}) {
   const { t } = useTranslation("reader");
-  const open = useReaderPanel(state => state.kind === kind);
+  const open = useReaderPanel(state => active && state.kind === kind);
   return <button type="button" data-family-entry={kind === "family" ? "" : undefined} data-reader-panel-entry={kind}
-    aria-haspopup="dialog" aria-expanded={open} aria-label={`${label} ${t("family.count", { count })}`} onClick={() => toggleReaderPanel(kind)} ref={panelEntry[kind]}
+    aria-haspopup="dialog" aria-expanded={open} aria-label={`${label} ${t("family.count", { count })}`} onClick={() => {
+      if (!active) useViewStore.getState().openTask(task, { reader: true, pane });
+      toggleReaderPanel(kind);
+    }} ref={active ? panelEntry[kind] : undefined}
     className={TAB}>
     <EntryFace icon={icon} label={label} count={String(count)} />
   </button>;
 });
+
+function selectReaderPane(task: string, pane: ReaderPane) {
+  const state = useViewStore.getState();
+  if (state.reader.open && state.selected === task) state.setReaderPane(pane);
+  else state.openTask(task, { reader: true, pane });
+}
 
 const PaneEntry = memo(function PaneEntry({ pane, current, icon, iconClassName, label, count, onSelect }: {
   pane: ReaderPane | "overview"; current: boolean; icon: IconName; iconClassName?: string; label: string; count?: string; onSelect: () => void;
