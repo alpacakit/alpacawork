@@ -23,9 +23,10 @@ export const gathering = (state: { query: string }) => !!state.query;
 /** The search row stands while asked for and always while a search is set; pressing its button closes what stands. */
 export const isSearchShown = (state: { searchOpen: boolean; query: string }) => state.searchOpen || gathering(state);
 /**
- * The reader's report column, file sheet, context page, or the task's figures (its Stats page).
+ * The reader's panes: the report column, file sheet, context page, the task's figures (Stats), or the same Overview
+ * cards the side column and phone details show.
  */
-export type ReaderPane = "task" | "files" | "about" | "stats";
+export type ReaderPane = "task" | "files" | "about" | "stats" | "overview";
 
 /**
  * The pane a task opens on. Moving the open reader to another task keeps the pane shown, since every task has one of

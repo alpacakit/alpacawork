@@ -38,6 +38,7 @@ import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
+import { useFocusedRun } from "../src/features/automations/open";
 import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
@@ -668,7 +669,7 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   }
 });
 
-test("a task opened over another face shows no automation-run strip above History", async () => {
+test("a task opened over another face reaches its automation runs from Overview and shows no strip above History", async () => {
   startI18n();
   await i18n.changeLanguage("en");
   const base = version();
@@ -685,8 +686,21 @@ test("a task opened over another face shows no automation-run strip above Histor
     await waitFor(() => expect(view.container.querySelector("[data-inbox-face-window] [data-report-feed]")).toBeTruthy());
     expect(view.container.querySelector("[data-task-automation-runs]")).toBeNull();
     expect(view.container.querySelector("[data-task-automation-run]")).toBeNull();
+
+    fireEvent.click(view.container.querySelector("[data-inbox-face-window] [data-reader-entry='overview']")!);
+    const widget = await waitFor(() => {
+      const found = view.container.querySelector("[data-reader-overview] [data-inbox-widget='automations']");
+      expect(found?.textContent).toContain("Rule checker");
+      expect(found?.textContent).toContain("Failed");
+      return found!;
+    });
+    expect(useViewStore.getState().reader.pane).toBe("overview");
+    fireEvent.click(widget.querySelector("[data-inbox-scan-row]")!);
+    expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
+    expect(useFocusedRun.getState()).toEqual({ id: "A1", number: 7 });
   } finally {
     view.unmount();
+    useFocusedRun.setState(null);
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());

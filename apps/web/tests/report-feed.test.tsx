@@ -1281,11 +1281,11 @@ test("the title and its tabs stay on every pane: History, Context and Files, the
   expect(content.querySelectorAll("[data-task-row], [data-files-row]")).toHaveLength(0);
   const entries = await waitFor(() => {
     const found = [...content.querySelectorAll<HTMLElement>("[data-head-title] [data-reader-entries] button")];
-    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Context", "Files 3", "Figures"]);
+    expect(found.map(button => button.getAttribute("aria-label") ?? button.textContent)).toEqual(["History", "Overview", "Context", "Files 3", "Figures"]);
     return found;
   });
   expect(entries[0]!.getAttribute("aria-current")).toBe("page");
-  fireEvent.click(entries[1]!);
+  fireEvent.click(entries[2]!);
   expect(useViewStore.getState().reader.pane).toBe("about");
   await waitFor(() => expect(document.querySelector("[data-task-about]")).not.toBeNull());
   // The head writes no title on a page either.

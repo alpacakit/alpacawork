@@ -16,9 +16,9 @@ const FADE = 32;
 
 /**
  * The task's one row of tabs, under its title on every pane, so the title and the way between panes never leave.
- * Drawn as every row of tabs (tabs.tsx). Left, the reader's panes: History (the reports), Context, Files, numbered by
- * its deliverables once its view says them, and Analysis (its causes and timeline); the one shown is marked. Every task
- * has the same panes: the row is drawn whole from the list's row, so nothing joins it as the task's reads arrive.
+ * Drawn as every row of tabs (tabs.tsx). Left, the reader's panes: History (the reports), Overview, Context, Files,
+ * numbered by its deliverables once its view says them, and Stats; the one shown is marked. Every task has the same
+ * panes: the row is drawn whole from the list's row, so nothing joins it as the task's reads arrive.
  * After a gap, the related lists that open beside what is shown (Task tree, Dependencies), when the task has them; one
  * open is inked, its panel standing under the row.
  * The panes come first so History and Context keep their places from task to task. The row never wraps: where it does
@@ -27,6 +27,7 @@ const FADE = 32;
  */
 export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
   const { t } = useTranslation("reader");
+  const { t: ui } = useTranslation("ui");
   const row = useRef<HTMLDivElement>(null);
   const overflows = useRef(false);
   const [beyond, setBeyond] = useState({ start: false, end: false });
@@ -80,6 +81,7 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
   return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current="[aria-current=page]" />
     <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
+    <PaneEntry pane="overview" shown={pane} icon="sidebar" label={ui("inbox.side")} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
     <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />

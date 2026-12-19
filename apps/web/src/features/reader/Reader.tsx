@@ -2,6 +2,7 @@ import { UrlViewer } from "./viewer/Viewer";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
+import { TaskOverviewView, useTaskOverview } from "@/features/inbox/TaskOverview";
 import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -458,11 +459,18 @@ function ReadingColumn({
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
           : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
+          : pane === "overview" ? <ReaderOverview task={ready} />
             : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} ownsUrl={showUrlViewer} /></LiveReaderPeople>}
         </>}</Loadable>}
       </ReaderBody>
     </div>
   </ReadRetryContext>;
+}
+
+/** The same Overview cards as the side column, shown when the reader itself carries the task's tabs. */
+function ReaderOverview({ task }: { task: Task }) {
+  const { data, read } = useTaskOverview(task);
+  return <div data-reader-overview data-widget-page="overview"><TaskOverviewView data={data} read={read} /></div>;
 }
 
 function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean; measuredTask: string | null; children: ReactNode }) {

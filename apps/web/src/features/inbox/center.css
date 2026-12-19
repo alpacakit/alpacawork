@@ -253,6 +253,17 @@
 [data-inbox="columns"] [data-widget-page] {
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
+/* The reader's own Overview pane: its cards keep their section padding and the reader scrolls them. */
+[data-inbox="columns"] [data-widget-page="overview"] {
+  padding: 0 0 var(--inbox-sp-6);
+}
+[data-inbox] [data-reader-overview] [data-widget-right] {
+  flex: none;
+  overflow: visible;
+}
+[data-inbox] [data-reader-overview] [data-inbox-widget] {
+  padding-inline: 0;
+}
 [data-phone-panel] [data-widget-page] {
   padding: var(--inbox-sp-2) var(--inbox-sp-3);
 }
