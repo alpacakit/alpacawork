@@ -674,6 +674,9 @@ export function PastTurnCheckFooter({
   );
 }
 
+const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-2 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
+const TURN_INDEX_DETAILS = "px-0.5 pb-2.5";
+
 function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
   const { t } = useTurnWords();
   const [open, setOpen] = useState(false);
@@ -683,18 +686,18 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
     setOpen(value => !value);
   };
   return (
-    <div data-turn-check-earlier className="mt-1 border-t border-rule pt-1">
+    <div data-turn-check-earlier className="turn-index-footer py-1">
       <button
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-1.5 py-1 text-left text-xs text-soft hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
+        className={`${TURN_INDEX_ACTION} justify-between text-left`}
       >
         <span>{t("turns.checklist.turnView.earlier", { n: items.length })}</span>
         <DisclosureChevron open={open} />
       </button>
-      <DisclosureBody open={open} className="mr-0 pr-0">
-        <ul className="m-0 flex list-none flex-col p-0">
+      <DisclosureBody open={open}>
+        <ul className={`m-0 flex list-none flex-col ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
             <CheckItemRow
               key={item.id}
@@ -711,7 +714,7 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
   );
 }
 
-const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1 rounded-md border border-transparent px-2.5 py-2 text-left";
+const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
 
 function TurnSummaryRow({ row, onClick, focused, open }: {
   row: IndexedTurn;
@@ -728,7 +731,7 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
   );
   const content = (
     <>
-      <span className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+      <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
         <TurnTag n={row.number} />
         {row.live && (
           <span className="inline-flex items-center gap-1 font-medium text-working">
@@ -760,7 +763,7 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
       aria-current={focused ? "location" : undefined}
       aria-expanded={open}
       onClick={onClick}
-      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:border-lit-line data-[turn-focused]:bg-row-picked data-[turn-focused]:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
+      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-row-picked data-[turn-focused]:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11`}
     >
       {content}
     </button>
@@ -777,8 +780,8 @@ function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   return (
     <>
       <TurnSummaryRow row={row} onClick={onToggle} open={open} />
-      <DisclosureBody open={open} className="mr-0 pr-0">
-        <div className="px-1.5 pb-1">
+      <DisclosureBody open={open}>
+        <div className={TURN_INDEX_DETAILS}>
           <TurnCheckList checks={row.checks} cap={6} onSelectItem={onSelectItem} />
         </div>
       </DisclosureBody>
@@ -843,9 +846,9 @@ export function TurnCheckIndexList({
   };
   return (
     <div data-turn-check-index={mode} data-turn-check-task={taskId}>
-      <ul className="@container/turns m-0 list-none divide-y divide-rule p-0">
+      <ul className="@container/turns m-0 list-none p-0">
         {visible.map(row => (
-          <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-0.5">
+          <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
             {mode === "index" ? (
               <TurnSummaryRow row={row} focused={focusedTurn === row.key} onClick={() => onJumpTurn?.(row.key)} />
             ) : (
@@ -860,15 +863,17 @@ export function TurnCheckIndexList({
         ))}
       </ul>
       {hasOlderTurns && onLoadOlder && (
-        <button
-          type="button"
-          data-load-older-turns
-          disabled={loadingOlder}
-          onClick={onLoadOlder}
-          className="flex min-h-8 w-full items-center justify-center rounded-sm px-2 py-1 text-xs text-soft hover:text-ink disabled:opacity-60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
-        >
-          {t("turns.checklist.turnView.loadOlder")}
-        </button>
+        <div className="turn-index-footer py-1">
+          <button
+            type="button"
+            data-load-older-turns
+            disabled={loadingOlder}
+            onClick={onLoadOlder}
+            className={`${TURN_INDEX_ACTION} justify-center disabled:opacity-60`}
+          >
+            {t("turns.checklist.turnView.loadOlder")}
+          </button>
+        </div>
       )}
       {index.earlier.length > 0 && <EarlierChecks items={index.earlier} onSelectItem={onSelectItem} />}
     </div>

@@ -46,7 +46,7 @@ function TaskHistoryPhone() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl, prelude = false }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown; prelude?: boolean } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -59,7 +59,9 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
-    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
+    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") },
+    ...prelude ? [{ id: "before", kind: "dialogue" as const, at: "2026-09-24T03:00:00Z", title: "What is this list for?", summary: "It shows the search results." }] : [],
+  ]);
   const head = (number: number, from: string, to: string | null = null) => ({ number, from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
@@ -654,7 +656,10 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
-  await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
+  const { row, reply } = await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0", prelude: true });
+  expect(row("before").textContent).toContain("What is this list for?");
+  expect(reply("before").textContent).toContain("It shows the search results.");
+  expect(row("before").closest("[data-turn]")?.querySelector("[data-turn-check-toggle], [data-turn-check-static]")).toBeNull();
   const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
   await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
   expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");

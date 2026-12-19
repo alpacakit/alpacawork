@@ -835,7 +835,8 @@ export class ProjectedHistory {
     const latestByTurn = new Map<number, number>();
     for (const version of versions) {
       const turn = boundaries.recordTurn(version.runId ?? undefined, version.at);
-      if (!turn?.result || Date.parse(version.at) > Date.parse(turn.result.at)) continue;
+      const at = Date.parse(version.at);
+      if (!turn?.result || at < Date.parse(turn.from) || at > Date.parse(turn.result.at)) continue;
       const number = turn.order + 1;
       if (version.number > (latestByTurn.get(number) ?? 0)) latestByTurn.set(number, version.number);
     }
@@ -864,7 +865,8 @@ export class ProjectedHistory {
     if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, live, ...checklist };
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
-      const part = order.part(event)!;
+      const part = order.part(event);
+      if (!part) return event;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = order.head(part.key)!;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',

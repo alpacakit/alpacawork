@@ -17,6 +17,7 @@ type Assignment = { turn: Boundary; link: TurnLink };
 
 const notices = new Set<HistoryEvent['kind']>(['error', 'run_end', 'urgent', 'changed', 'expired', 'withdrawn']);
 const external = (event: HistoryEvent) => event.author?.kind === 'human' || event.author?.kind === 'main' || event.author?.kind === 'parent';
+const isRequestOrAnswer = (event: HistoryEvent) => event.kind === 'request' || event.kind === 'answer';
 /** Words said to the Coordinator are an ask only when a record passed them on to a Task. */
 const isAsk = (event: HistoryEvent, passed: ReadonlySet<string>) => !event.fromChild && (
   event.kind === 'dialogue' && passed.has(event.id) ||
@@ -39,7 +40,7 @@ export function historyTurnBoundaries(events: readonly HistoryEvent[], causes?: 
 
 export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Causes) {
   /** The words said here that a record passed on to a Task: only these open or join a turn. */
-  const passed = new Set(events.flatMap(event => event.message ? [event.message] : []));
+  const passed = new Set(events.flatMap(event => isRequestOrAnswer(event) && event.message ? [event.message] : []));
   const boundaries: Boundary[] = [];
   const parts = new Map<HistoryEvent, EventTurn>();
   const messages = new Map<string, Boundary>();
@@ -166,6 +167,7 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   /** Something was answered since the last ask, whichever turn it stands in: the next ask opens its own. */
   let replied = false;
   for (const event of chronological()) {
+    yield;
     let turn = boundaries.at(-1);
     let part: EventTurn['part'];
     if (isAsk(event, passed)) {
@@ -179,19 +181,24 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
       if (event.message && !messages.has(event.message)) messages.set(event.message, turn);
       if (event.kind === 'dialogue') messages.set(event.id, turn);
       if (event.kind === 'answer' && event.answers) answered.set(`${event.taskId}:${event.answers}`, turn);
-    } else if (event.fromChild && (event.kind === 'request' || event.kind === 'answer') && wordsOf(event)) {
+    } else if (event.fromChild && isRequestOrAnswer(event) && wordsOf(event)) {
       // What the Coordinator passed on to a child of words said here is covered by those words, as what it passed on here is.
       turn = wordsOf(event)!;
       part = 'covered';
     } else {
       const run = runOf(event);
       // A failed Run's end is its whole work's; a record is of what its Run was working on when it was written.
-      if (event.kind === 'request' || event.kind === 'answer') {
+      if (isRequestOrAnswer(event)) {
         turn = questionTurn(event.taskId, event.answers) ??
           (event.kind === 'request' ? turnOf(event.id, undefined, event.at)?.turn : undefined) ?? turn;
       }
       else if (run) turn = turnOf(undefined, run, run === event.id ? undefined : event.at)?.turn ?? turn;
-      turn ??= open(event, true);
+      if (!turn) {
+        // Until work starts, incidental records stand on their own in History.
+        if (!run && !isRequestOrAnswer(event) &&
+          event.author?.kind !== 'owner' && event.author?.kind !== 'member') continue;
+        turn = open(event, true);
+      }
       // What a child says goes on in its own History; here it keeps a turn open no longer.
       if (!event.fromChild) absorb(turn);
       // A member's Run ending belongs with its work; one that waits for a decision still says so itself.
@@ -211,7 +218,6 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
     if (event.kind === 'request') requests.set(event.id, turn);
     if (part === 'work' && toldAsJob(event)) part = 'told';
     parts.set(event, { key: turn.key, part });
-    yield;
   }
   // An execution can survive without any visible event (for example, a continuation whose request is not shown).
   if (!boundaries.length && causes) {

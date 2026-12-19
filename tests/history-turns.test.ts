@@ -43,7 +43,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
     ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
   const rows = [
-    event('before', 0, 'comment'),
+    event('before', 0, 'comment', { author: { kind: 'owner', profileKey: 'fake' } }),
     event('words', 2, 'dialogue', { author: human, summary: 'I sent the work on.' }),
     event('instruction', 2, 'request', { author: { kind: 'main' }, message: 'words' }),
     event('more', 3, 'request', { author: human }),
@@ -59,6 +59,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   ].sort(compareHistoryEvents);
   const turns = historyTurnBoundaries(rows);
   assert.deepEqual(turns.boundaries.map(turn => turn.key), ['before', 'words', 'answer']);
+  assert.equal(turns.boundaries[0]?.beforeFirstAsk, true);
   assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, turns.parts.get(row)])), {
     before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
     more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, 'member-stop': { key: 'words', part: 'work' },
@@ -95,8 +96,11 @@ test('an answer that passes on your words stands under them, and each exchange i
 
 test('only words a record passed to the Task open or join a turn', () => {
   const said = (message: string): TaskActor => ({ kind: 'main', provider: 'claude', conversationId: 'space', message });
-  const current = { ...bundle('T2', 'P1', [report('reply', 3, 'R1'), report('done', 8, 'R2')]),
+  const current = { ...bundle('T2', 'P1', [
+    entry('retitled', 0, { kind: 'retitled', actor: said('before') }), report('reply', 3, 'R1'), report('done', 8, 'R2'),
+  ]),
     dialogues: [
+      { taskId: 'T2', messageId: 'before', at: at(0), words: 'Is this Task needed?', answer: 'Let us discuss it.' },
       { taskId: 'T2', messageId: 'first-words', at: at(1), words: 'Do the first.', answer: 'Started.' },
       { taskId: 'T2', messageId: 'aside', at: at(4), words: 'Just asking.', answer: 'Just answering.' },
       { taskId: 'T2', messageId: 'next-words', at: at(5), words: 'Do the next.', answer: 'Started next.' },
@@ -111,17 +115,30 @@ test('only words a record passed to the Task open or join a turn', () => {
     screenMessage(id: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? { at: at(1), text: id } : undefined; }
   }
   const point = frame(new ScreenRecords([bundle('P1'), current as never]));
-  const page = taskHistoryWindowSchema.parse(new ProjectedHistory().read(point, 'T2'));
+  const history = new ProjectedHistory();
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
   assert.deepEqual(Object.keys(page.turns).sort(), ['first-words', 'next-words']);
   assert.deepEqual([page.turns['first-words']?.number, page.turns['next-words']?.number], [1, 2]);
-  const parts = Object.fromEntries(page.events.map(event => [event.id, event.turn && `${event.turn.key} ${event.turn.part}`]));
-  assert.deepEqual([parts.aside, parts['next-words'], parts.later, parts['again-aside']],
-    ['first-words after', 'next-words ask', 'next-words covered', 'next-words after']);
+  const projected = new Map(page.events.map(event => [event.id, event]));
+  const prelude = projected.get('before');
+  assert.deepEqual([prelude?.kind, prelude?.title, prelude?.summary], ['dialogue', 'Is this Task needed?', 'Let us discuss it.']);
+  for (const id of ['before', 'retitled']) {
+    assert.ok(projected.has(id));
+    assert.equal(projected.get(id)?.turn, undefined);
+  }
+  assert.deepEqual(['aside', 'next-words', 'later', 'again-aside'].map(id => projected.get(id)?.turn), [
+    { key: 'first-words', part: 'after' }, { key: 'next-words', part: 'ask' },
+    { key: 'next-words', part: 'covered' }, { key: 'next-words', part: 'after' },
+  ]);
+  assert.deepEqual(history.versionTurns(point, 'T2', [
+    { number: 1, runId: null, at: at(0) },
+    { number: 2, runId: 'R2', at: at(7) },
+  ]), new Map([[2, { number: 2 }]]));
+  assert.deepEqual(history.versionTurns(point, 'T2', [{ number: 2, runId: 'R1', at: at(2) }]), new Map([[2, { number: 1 }]]));
   const before = historyTurnBoundaries([{ id: 'only-words', at: at(1), taskId: 'T2', kind: 'dialogue', fromChild: false,
     by: null, title: '', summary: '', state: null, author: human }]);
-  assert.equal(before.boundaries.length, 1);
-  assert.equal(before.boundaries[0]?.beforeFirstAsk, true);
-  assert.deepEqual([...before.parts.values()], [{ key: 'only-words', part: 'after' }]);
+  assert.equal(before.boundaries.length, 0);
+  assert.equal(before.parts.size, 0);
 });
 
 test("a turn lasts while the Task's own work for it goes on, with whatever was said meanwhile", () => {
