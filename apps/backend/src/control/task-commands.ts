@@ -15,11 +15,11 @@ import { randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type TaskActor, type TaskKind,
   type TaskLog } from '@alpacawork/raw';
-import { awaitsReview, newProjectColor } from '@alpacawork/contract';
+import { awaitsReview, newProjectColor, PROJECT_POLICY } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
-import { TaskTransition, returnsAt, withControlWrite, type ControlTx } from './task-transition.js';
+import { TaskTransition, returnsAt, withControlWrite, tasksIn, type ControlTx } from './task-transition.js';
 
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
@@ -292,10 +292,28 @@ export class ControlTaskCommands {
           ...(settings === undefined ? [] : ['color' as const]),
           ...(analysisSubject === undefined ? [] : ['analysisSubject' as const])] });
       if (mark !== undefined) records.push(this.record('user_request_changed', { userRequested: mark }));
-      if (records.length) this.transition.appendRecords(tx, task.id, records, undefined, { title, values, settings, analysisSubject });
+      if (records.length) this.transition.appendRecords(tx, task.id, records, undefined,
+        { title, values, settings, analysisSubject }, snapshot.tasks);
       return trigger === undefined && input.trigger !== undefined;
     });
   }
+  /** Restore a single project policy as a normal values edit in the caller's transaction. */
+  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null): number {
+    const db = tx.store.connection;
+    const task = tasksIn(tx).get(project);
+    assertActive(task);
+    if (task.meta.kind !== 'project')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Project policy belongs to a project', { project });
+    const { catalog } = readTaskFields(db);
+    const values = patchedValues(task.id, task.values, { [PROJECT_POLICY]: value }, PROJECT_VALUES, catalog);
+    const record: TaskLog = { ...this.record('body_updated'), changedFields: ['values'] };
+    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored' });
+    const row = db.prepare(`SELECT h.seq FROM change_history h JOIN task_value_versions v ON v.id=h.task_version_id
+      WHERE v.change_log_id=? AND h.kind='project-policy'`).get(record.id);
+    if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change');
+    return Number(row.seq);
+  }
+
   /**
    * Replaces a project's own schema (task-values-store writeProjectSchema), or with null makes it inherit, and records
    * it as a change of the project's settings (body_updated, changed field `schema`), so launches carry the new order.

@@ -7,7 +7,7 @@ import { parseInput } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, type Caller } from '../control/authorize.js';
 import { applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory } from '../control/change-history.js';
-import { operationFingerprint } from '../control/task-transition.js';
+import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
 import { jsonHeaders, requireOperationId } from './request-scope.js';
 
@@ -64,7 +64,9 @@ export function installChangeHistoryRoutes(api: Hono, options: {
       try {
         const receipt = await store.writeOperationAsync({
           opId, operation: 'change-history.restore', fingerprint: operationFingerprint(input),
-        }, () => ({ status: 200, body: applyChangeRestore(store.connection, input, 'person') }), () => {
+        }, () => withControlTransaction(options.root, store.connection, tx => ({
+          status: 200, body: applyChangeRestore(tx, input, 'person'),
+        })), () => {
           authorizeScreen(store.connection, options.callerIn(store.connection, c.req.raw));
         });
         return receipt.body;

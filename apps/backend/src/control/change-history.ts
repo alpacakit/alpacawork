@@ -7,10 +7,12 @@ import {
   type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import { restoreBundleAutomation } from '../automations/bundle-store.js';
-import { appendRestoredCheck, checkRestoreProblem } from './check-catalog.js';
-import { checkFieldsAt, checkStateAt, type CheckFields, type CheckSnapshot } from './check-catalog-state.js';
+import { appendRestoredCheck, checkRestoreCatalog } from './check-catalog.js';
+import { checkFieldsAt, checkOwner, checkSnapshotAt, registeredCheck, type CheckFields, type CheckSnapshot } from './check-catalog-state.js';
 import { readHistoryVersionIfPresent, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
-import { readTaskValues, readValueVersionChanges, writeProjectPolicyValue } from './task-values-store.js';
+import { readValueVersionChanges } from './task-values-store.js';
+import { ControlTaskCommands } from './task-commands.js';
+import type { ControlTx } from './task-transition.js';
 
 type Row = Record<string, SQLOutputValue>;
 type HistoryAction = HistoryEntry['action'];
@@ -88,38 +90,11 @@ function checkFieldsChanges(before: CheckFields | null, after: CheckFields | nul
   push('text', before?.text ?? null, after?.text ?? null);
   push('path', before?.path ?? null, after?.path ?? null);
   push('when', before?.when ?? null, after?.when ?? null);
-  push('pass', before?.passCondition ?? null, after?.passCondition ?? null);
-  push('how', before?.method ?? null, after?.method ?? null);
+  push('pass', before?.pass ?? null, after?.pass ?? null);
+  push('how', before?.how ?? null, after?.how ?? null);
   push('command', before?.command ?? null, after?.command ?? null);
-  push('verificationInstructions', before?.methodText ?? null, after?.methodText ?? null);
+  push('howText', before?.howText ?? null, after?.howText ?? null);
   return changes;
-}
-
-function maxCheckSeq(db: DatabaseSync): number {
-  return Number(db.prepare('SELECT coalesce(max(seq),0) AS seq FROM check_catalog_events').get()!.seq);
-}
-
-function checkFieldsFromSnapshot(db: DatabaseSync, snapshot: CheckSnapshot): CheckFields | null {
-  let definition = snapshot.definition;
-  const method = snapshot.method ?? snapshot.link;
-  if (!definition && snapshot.link) {
-    const seq = maxCheckSeq(db);
-    definition = checkStateAt(db, snapshot.link.global, seq)?.snapshot.definition;
-  }
-  if (!definition && !method) return null;
-  if (method) {
-    const resolved = method as typeof method & { howText?: string };
-    return {
-      text: definition?.text ?? null, path: definition?.path ?? null, when: definition?.when ?? null,
-      passCondition: definition?.pass ?? null, method: resolved.how ?? null,
-      command: resolved.command ?? null, methodText: resolved.howText ?? null,
-    };
-  }
-  return {
-    text: definition?.text ?? null, path: definition?.path ?? null, when: definition?.when ?? null,
-    passCondition: definition?.pass ?? null, method: definition?.how ?? null,
-    command: definition?.command ?? null, methodText: null,
-  };
 }
 
 function scheduleText(config: unknown): string | null {
@@ -258,17 +233,18 @@ export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail 
     const liveVersion = currentAutomationLiveVersion(db, entry.target.id);
     return { entry, changes, liveVersion };
   }
-  const beforeSeq = checkSeqValue(row.before_check_seq);
+  const scope = checkOwner(db, entry.target.id);
   const afterSeq = checkSeqValue(row.after_check_seq);
-  const before = beforeSeq === null ? null : checkFieldsAt(db, entry.target.id, beforeSeq);
-  const after = afterSeq === null ? null : checkFieldsAt(db, entry.target.id, afterSeq);
+  if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
+  const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
+  const after = checkFieldsAt(db, scope, entry.target.id, afterSeq);
   return { entry, changes: checkFieldsChanges(before, after) };
 }
 
 // ---------------------------------------------------------------------------
 // Restore planning
 
-type InternalCheck = { kind: 'check'; entry: string; scopeUuid: string | null; snapshot: CheckSnapshot };
+type InternalCheck = { kind: 'check'; entry: string; snapshot: CheckSnapshot };
 type InternalPolicy = { kind: 'project-policy'; project: string; value: string | null; affectedProjects: string[] };
 type InternalAutomation = { kind: 'automation'; automationId: string; target: { name: string; latest: string; deleted: boolean }; liveDigest: string | null };
 type InternalItem = InternalCheck | InternalPolicy | InternalAutomation;
@@ -279,20 +255,11 @@ type ComputedPlan = {
   git: HistoryEntry[];
 };
 
-function checkScopeUuid(db: DatabaseSync, entry: string): string | null {
-  const row = db.prepare('SELECT project_task_id FROM check_catalog_events WHERE entry=? ORDER BY seq LIMIT 1').get(entry);
-  if (!row) return null;
-  return row.project_task_id === null || row.project_task_id === undefined ? null : String(row.project_task_id);
-}
-
 function checkSnapshotAtSeq(db: DatabaseSync, entry: string, seq: number | null): CheckSnapshot {
   if (seq === null) return {};
-  return checkStateAt(db, entry, seq)?.snapshot ?? {};
-}
-
-function currentCheckFields(db: DatabaseSync, entry: string): CheckFields | null {
-  const seq = maxCheckSeq(db);
-  return seq === 0 ? null : checkFieldsAt(db, entry, seq);
+  const scope = checkOwner(db, entry);
+  if (!scope) throw new Error(`Check history is missing its registration: ${entry}`);
+  return checkSnapshotAt(db, scope, entry, seq);
 }
 
 function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind'], targetId: string): Row | null {
@@ -317,12 +284,12 @@ function currentAutomation(db: DatabaseSync, id: string) {
   };
 }
 
-function currentPolicy(db: DatabaseSync, project: string): { title: string; value: string | null } | null {
-  const row = db.prepare("SELECT title FROM tasks WHERE external_id=? AND kind='project' AND lifecycle<>'deleted'").get(project);
+function currentPolicy(db: DatabaseSync, project: string): { value: string | null } | null {
+  const row = db.prepare(`SELECT v.value FROM tasks t LEFT JOIN task_values v ON v.task_id=t.id AND v.field_id=?
+    WHERE t.external_id=? AND t.kind='project' AND t.lifecycle='active'`).get(PROJECT_POLICY, project);
   if (!row) return null;
-  const values = readTaskValues(db, [project]).get(project) ?? {};
-  const value = values[PROJECT_POLICY];
-  return { title: String(row.title), value: typeof value === 'string' ? value : null };
+  const value: unknown = row.value === null ? null : JSON.parse(String(row.value));
+  return { value: typeof value === 'string' ? value : null };
 }
 
 function defaultSelected(mode: 'undo' | 'point', status: PlanItem['status'], entry: HistoryEntry): boolean {
@@ -331,27 +298,26 @@ function defaultSelected(mode: 'undo' | 'point', status: PlanItem['status'], ent
   return !entry.minor && entry.actor !== null && entry.actor !== 'human';
 }
 
-function stateAfterRow(db: DatabaseSync, row: Row): { check?: CheckSnapshot; policy?: string | null; automation?: AutomationStateVersion | null } {
+function stateAtRow(db: DatabaseSync, row: Row, side: 'before' | 'after'): {
+  check?: CheckSnapshot; policy?: string | null; automation?: AutomationStateVersion | null;
+} {
   const kind = String(row.kind);
-  if (kind === 'check') return { check: checkSnapshotAtSeq(db, String(row.target_id), checkSeqValue(row.after_check_seq)) };
-  if (kind === 'project-policy') return { policy: policyChangeForRow(db, row).after };
-  return { automation: automationStateFromVersion(db, versionIdValue(row.after_version_id)) };
+  if (kind === 'check') return { check: checkSnapshotAtSeq(db, String(row.target_id), checkSeqValue(row[`${side}_check_seq`])) };
+  if (kind === 'project-policy') return { policy: policyChangeForRow(db, row)[side] };
+  return { automation: automationStateFromVersion(db, versionIdValue(row[`${side}_version_id`])) };
 }
 
-function stateBeforeRow(db: DatabaseSync, row: Row): { check?: CheckSnapshot; policy?: string | null; automation?: AutomationStateVersion | null } {
-  const kind = String(row.kind);
-  if (kind === 'check') return { check: checkSnapshotAtSeq(db, String(row.target_id), checkSeqValue(row.before_check_seq)) };
-  if (kind === 'project-policy') return { policy: policyChangeForRow(db, row).before };
-  return { automation: automationStateFromVersion(db, versionIdValue(row.before_version_id)) };
-}
-
-function planCheck(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetSnapshot: CheckSnapshot,
-  entry: HistoryEntry, latestSeq: number): Planned | null {
+function planCheck(db: DatabaseSync, catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
+  row: Row, targetSnapshot: CheckSnapshot, entry: HistoryEntry, latestSeq: number): Planned | null {
   const entryId = String(row.target_id);
-  const currentFields = currentCheckFields(db, entryId);
-  const targetFields = checkFieldsFromSnapshot(db, targetSnapshot);
-  const changes = checkFieldsChanges(currentFields, targetFields);
-  const problem = checkRestoreProblem(db, entryId, targetSnapshot);
+  const scope = checkOwner(db, entryId);
+  if (!scope) throw new Error(`Check history is missing its registration: ${entryId}`);
+  const current = catalog.current(scope, entryId);
+  const currentFields = current && registeredCheck(current, current.link && catalog.global(current.link.global), current.revision);
+  const target = { id: entryId, scope, revision: 0, ...targetSnapshot };
+  const targetFields = registeredCheck(target, target.link && catalog.global(target.link.global), target.revision);
+  const changes = checkFieldsChanges(currentFields ?? null, targetFields ?? null);
+  const problem = catalog.problem(scope, entryId, targetSnapshot);
   let status: PlanItem['status'];
   if (problem !== null) status = 'unsupported';
   else if (mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
@@ -362,7 +328,7 @@ function planCheck(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetSna
   };
   return {
     auto,
-    internal: { kind: 'check', entry: entryId, scopeUuid: checkScopeUuid(db, entryId), snapshot: targetSnapshot },
+    internal: { kind: 'check', entry: entryId, snapshot: targetSnapshot },
   };
 }
 
@@ -438,10 +404,10 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     }
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
-    const before = stateBeforeRow(db, boundary);
+    const before = stateAtRow(db, boundary, 'before');
     let planned: Planned | null = null;
     if (boundaryEntry.target.kind === 'check')
-      planned = planCheck(db, 'undo', boundary, before.check ?? {}, boundaryEntry, latestSeq);
+      planned = planCheck(db, checkRestoreCatalog(db), 'undo', boundary, before.check ?? {}, boundaryEntry, latestSeq);
     else if (boundaryEntry.target.kind === 'project-policy')
       planned = planPolicy(db, 'undo', boundary, before.policy ?? null, boundaryEntry, latestSeq);
     else
@@ -453,30 +419,41 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   }
 
   const position = [boundaryEntry.at, boundaryEntry.seq] as const;
-  const afterRows = db.prepare(`SELECT * FROM change_history WHERE project IS ? AND (at,seq)>(?,?)
-    AND kind IN ('check','automation','project-policy') ORDER BY at DESC,seq DESC`).all(boundaryEntry.project, ...position);
-  const seen = new Map<string, Row>();
+  // The timeline order is (at, seq). The newest write sequence separately guards
+  // the restore against changes since confirmation, including backdated entries.
+  const afterRows = db.prepare(`WITH affected AS (
+      SELECT DISTINCT h.kind,h.target_id FROM change_history h
+      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind<>'git'
+    )
+    SELECT newest.*, (
+        SELECT seq FROM change_history h WHERE h.kind=a.kind AND h.target_id=a.target_id
+        ORDER BY h.seq DESC LIMIT 1
+      ) AS latest_seq, (
+        SELECT seq FROM change_history h WHERE h.kind=a.kind AND h.target_id=a.target_id
+          AND h.project IS :project AND (h.at,h.seq)<=(:at,:seq)
+        ORDER BY h.at DESC,h.seq DESC LIMIT 1
+      ) AS at_or_before, (
+        SELECT seq FROM change_history h WHERE h.kind=a.kind AND h.target_id=a.target_id
+          AND h.project IS :project AND (h.at,h.seq)>(:at,:seq)
+        ORDER BY h.at,h.seq LIMIT 1
+      ) AS first_after
+    FROM affected a JOIN change_history newest ON newest.seq=(
+      SELECT seq FROM change_history h WHERE h.kind=a.kind AND h.target_id=a.target_id
+        AND h.project IS :project AND (h.at,h.seq)>(:at,:seq)
+      ORDER BY h.at DESC,h.seq DESC LIMIT 1
+    ) ORDER BY newest.at DESC,newest.seq DESC`).all({ project: boundaryEntry.project, at: position[0], seq: position[1] });
+  const versionRows = new Map(db.prepare(`SELECT * FROM change_history WHERE seq IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(afterRows.map(row => row.at_or_before ?? row.first_after)))
+    .map(row => [Number(row.seq), row]));
+  const checkCatalog = checkRestoreCatalog(db);
   for (const row of afterRows) {
-    const key = `${String(row.kind)}:${String(row.target_id)}`;
-    if (!seen.has(key)) seen.set(key, row); // newest change per target
-  }
-  for (const row of seen.values()) {
-    const targetKind = String(row.kind);
-    const targetId = String(row.target_id);
     const representative = mapEntry(row);
-    const latest = latestHistoryRow(db, targetKind as HistoryEntry['target']['kind'], targetId);
-    const latestSeq = latest ? Number(latest.seq) : Number(row.seq);
-    const atOrBefore = db.prepare(`SELECT * FROM change_history WHERE kind=? AND target_id=? AND project IS ? AND (at,seq)<=(?,?)
-      ORDER BY at DESC,seq DESC LIMIT 1`).get(targetKind, targetId, boundaryEntry.project, ...position);
-    let target: ReturnType<typeof stateAfterRow>;
-    if (atOrBefore) target = stateAfterRow(db, atOrBefore);
-    else {
-      const earliest = db.prepare(`SELECT * FROM change_history WHERE kind=? AND target_id=? AND project IS ? AND (at,seq)>(?,?)
-        ORDER BY at,seq LIMIT 1`).get(targetKind, targetId, boundaryEntry.project, ...position);
-      target = earliest ? stateBeforeRow(db, earliest) : {};
-    }
+    const targetKind = representative.target.kind, latestSeq = Number(row.latest_seq);
+    const targetRow = versionRows.get(Number(row.at_or_before ?? row.first_after));
+    if (!targetRow) throw new Error(`Restore target has no version: ${representative.seq}`);
+    const target = stateAtRow(db, targetRow, row.at_or_before === null ? 'before' : 'after');
     let planned: Planned | null = null;
-    if (targetKind === 'check') planned = planCheck(db, 'point', row, target.check ?? {}, representative, latestSeq);
+    if (targetKind === 'check') planned = planCheck(db, checkCatalog, 'point', row, target.check ?? {}, representative, latestSeq);
     else if (targetKind === 'project-policy') planned = planPolicy(db, 'point', row, target.policy ?? null, representative, latestSeq);
     else if (targetKind === 'automation') planned = planAutomation(db, 'point', row, target.automation ?? null, representative, latestSeq);
     if (planned) items.push(planned);
@@ -527,59 +504,39 @@ function userActor(actor: string): 'human' {
   throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
 }
 
-function withTransaction<T>(db: DatabaseSync, work: () => T): T {
-  if (db.isTransaction) return work();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = work();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    if (db.isTransaction) db.exec('ROLLBACK');
-    throw error;
-  }
-}
-
-export function applyChangeRestore(db: DatabaseSync, input: HistoryRestoreApply, actor: string): HistoryRestoreResult {
+export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, actor: string): HistoryRestoreResult {
   const parsed = parseInput(historyRestoreApplySchema, input);
   const storedActor = userActor(actor);
-  const run = (): HistoryRestoreResult => {
-    const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
-    if (parsed.token !== planToken(fresh))
+  const db = tx.store.connection;
+  const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
+  if (parsed.token !== planToken(fresh))
+    throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again');
+  const bySeq = new Map(fresh.items.map(item => [item.auto.entry.seq, item]));
+  const chosen: Planned[] = [];
+  for (const selection of parsed.items) {
+    const item = bySeq.get(selection.seq);
+    if (!item || item.auto.expected !== selection.expected || item.auto.status !== 'ready')
       throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again');
-    const bySeq = new Map(fresh.items.map(item => [item.auto.entry.seq, item]));
-    const chosen: Planned[] = [];
-    for (const selection of parsed.items) {
-      const item = bySeq.get(selection.seq);
-      if (!item || item.auto.expected !== selection.expected || item.auto.status !== 'ready')
-        throw new Problem(PROBLEM_CODE.conflict, 'The settings changed after the restore plan; review the plan again');
-      chosen.push(item);
+    chosen.push(item);
+  }
+  const restored: number[] = [];
+  const atMs = Date.now();
+  const atIso = new Date(atMs).toISOString();
+  for (const item of chosen) {
+    const internal = item.internal;
+    if (internal.kind === 'check') {
+      restored.push(appendRestoredCheck(db, {
+        entry: internal.entry, snapshot: internal.snapshot, actor: { kind: 'human' }, at: atIso,
+      }));
+    } else if (internal.kind === 'project-policy') {
+      const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
+      restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value));
+    } else {
+      const result = restoreBundleAutomation(db, '', internal.automationId, internal.target, storedActor, atMs);
+      restored.push(result.historySeq);
     }
-    const restored: number[] = [];
-    const atMs = Date.now();
-    const atIso = new Date(atMs).toISOString();
-    for (const item of chosen) {
-      const internal = item.internal;
-      if (internal.kind === 'check') {
-        const result = appendRestoredCheck(db, {
-          entry: internal.entry, scopeUuid: internal.scopeUuid, snapshot: internal.snapshot,
-          actor: { kind: 'human' }, at: atIso,
-        });
-        restored.push(result.historySeq);
-      } else if (internal.kind === 'project-policy') {
-        const seq = writeProjectPolicyValue(db, internal.project, internal.value, atIso, {
-          actor: storedActor, action: 'restored',
-        });
-        if (seq === null) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change');
-        restored.push(seq);
-      } else {
-        const result = restoreBundleAutomation(db, '', internal.automationId, internal.target, storedActor, atMs);
-        restored.push(result.historySeq);
-      }
-    }
-    return { restored };
-  };
-  return withTransaction(db, run);
+  }
+  return { restored };
 }
 
 /** Records a commit or pull-request reference already saved on a deliverable or observed in a Run. */

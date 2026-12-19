@@ -57,7 +57,7 @@
     "files": "文件",
     "version": "版本",
     "command": "测试命令",
-    "verificationInstructions": "验证说明",
+    "howText": "验证说明",
     "code": "代码",
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本"

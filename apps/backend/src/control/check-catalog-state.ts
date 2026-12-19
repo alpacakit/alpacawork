@@ -20,10 +20,7 @@ export type CatalogEvent =
   | { kind: 'deleted'; detail: null }
   | { kind: 'unfollowed'; detail: { global: string } }
   | { kind: 'restored'; detail: CheckSnapshot };
-export type CheckFields = {
-  text: string | null; path: string | null; when: string | null; passCondition: string | null;
-  method: CheckMethod | null; command: string | null; methodText: string | null;
-};
+export type CheckFields = Pick<CatalogCheck, 'text' | 'path' | 'when' | 'pass' | 'how' | 'command' | 'howText'>;
 /** `auto`: kept from the event that made the check (`added`, or `promoted` for a global one) alone, so later changes do not touch it. */
 export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method; auto?: true };
 
@@ -96,53 +93,34 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?:
   return { folders, entries };
 }
 
-function scopeAtUuid(db: DatabaseSync, uuid: string): Scope | undefined {
-  const row = db.prepare('SELECT id,external_id,title FROM tasks WHERE id=?').get(uuid);
-  return row ? { uuid, id: String(row.external_id), name: String(row.title) } : undefined;
+/** A registration keeps the same project for all of its events, including its first and restored events. */
+export function checkOwner(db: DatabaseSync, entry: string): Scope | undefined {
+  const row = db.prepare(`SELECT e.project_task_id,p.external_id,p.title FROM check_catalog_events e
+    LEFT JOIN tasks p ON p.id=e.project_task_id WHERE e.entry=? ORDER BY e.seq LIMIT 1`).get(entry);
+  if (!row) return undefined;
+  if (row.project_task_id === null) return globalScope;
+  if (row.external_id === null) return undefined;
+  return { uuid: String(row.project_task_id), id: String(row.external_id), name: String(row.title) };
 }
 
-/** One check registration's own stored state at `seq`, or null when it did not exist yet. */
-export function checkStateAt(db: DatabaseSync, entry: string, seq: number): { scopeUuid: string | null; snapshot: CheckSnapshot } | null {
-  const row = db.prepare(`SELECT project_task_id FROM check_catalog_events
-    WHERE entry=? AND seq<=? ORDER BY seq LIMIT 1`).get(entry, seq);
-  if (!row) return null;
-  const scopeUuid = row.project_task_id === null || row.project_task_id === undefined ? null : String(row.project_task_id);
-  const scope = scopeUuid === null ? globalScope : scopeAtUuid(db, scopeUuid);
-  if (!scope) return null;
-  const state = catalogState(db, [scope], entry, seq).entries.get(entry);
+function registrationAt(db: DatabaseSync, scope: Scope, entry: string, throughSeq: number): Entry | undefined {
+  return catalogState(db, [scope], entry, throughSeq).entries.get(entry);
+}
+
+/** The owned state, with its global link resolved separately by the catalog's registeredCheck. */
+export function checkSnapshotAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckSnapshot {
+  const state = registrationAt(db, scope, entry, seq);
+  if (!state) return {};
+  const { definition, link, method, auto } = state;
+  return { definition, link, method, auto };
+}
+
+/** A check's visible fields at an event boundary, including changes to any linked global definition. */
+export function checkFieldsAt(db: DatabaseSync, scope: Scope, entry: string, seq: number): CheckFields | null {
+  const state = registrationAt(db, scope, entry, seq);
   if (!state) return null;
-  const snapshot: CheckSnapshot = {};
-  if (state.definition) snapshot.definition = state.definition;
-  if (state.link) snapshot.link = state.link;
-  if (state.method) snapshot.method = state.method;
-  if (state.auto) snapshot.auto = state.auto;
-  return { scopeUuid, snapshot };
-}
-
-/** The effective wording and method a check registration shows at `seq`, resolving its global link then. */
-export function checkFieldsAt(db: DatabaseSync, entry: string, seq: number): CheckFields | null {
-  const own = checkStateAt(db, entry, seq);
-  if (!own) return null;
-  const { definition, link, method } = own.snapshot;
-  let effectiveDefinition = definition;
-  if (!effectiveDefinition && link) {
-    const global = checkStateAt(db, link.global, seq);
-    effectiveDefinition = global?.snapshot.definition;
-  }
-  const effectiveMethod = method ?? link ?? (effectiveDefinition ? {
-    how: effectiveDefinition.how,
-    ...(effectiveDefinition.command === undefined ? {} : { command: effectiveDefinition.command }),
-  } : undefined);
-  if (!effectiveDefinition && !effectiveMethod) return null;
-  return {
-    text: effectiveDefinition?.text ?? null,
-    path: effectiveDefinition?.path ?? null,
-    when: effectiveDefinition?.when ?? null,
-    passCondition: effectiveDefinition?.pass ?? null,
-    method: effectiveMethod?.how ?? null,
-    command: effectiveMethod?.command ?? null,
-    methodText: effectiveMethod?.howText ?? null,
-  };
+  const global = state.link && registrationAt(db, globalScope, state.link.global, seq);
+  return registeredCheck(state, global, state.revision) ?? null;
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {
@@ -188,5 +166,5 @@ export function catalogView(db: DatabaseSync, scopes: readonly Scope[]) {
     effective.set(check.global?.check ?? check.id, check);
   }
   const byId = (id: string) => effective.get(registrations.get(id)?.global?.check ?? id);
-  return { folders: visibleFolders(scopes, folders), checks: [...effective.values()], revisions, registrations, byId };
+  return { folders: visibleFolders(scopes, folders), entries, checks: [...effective.values()], revisions, registrations, byId };
 }

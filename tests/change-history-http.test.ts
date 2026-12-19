@@ -100,9 +100,28 @@ test('change history reads committed settings and protects a confirmed restore a
   const input = { ...fresh.request, token: fresh.token,
     items: fresh.items.filter(item => item.status === 'ready').map(({ entry, expected }) => ({ seq: entry.seq, expected })) };
   const opId = randomUUID();
+  const staleEditHash = currentTaskHash(fixture.root, project);
   const result = historyRestoreResultSchema.parse(await ok(post(`${rootPath}/restore`, input, opId)));
   assert.equal(result.restored.length, 1);
   assert.equal(await current(), 'Ask for a sign-off before the canary and the release.');
   assert.deepEqual(await ok(post(`${rootPath}/restore`, input, opId)), result);
   assert.deepEqual((await list(2)).entries.map(row => row.action), ['restored', 'updated']);
+  assert.equal((await post('commands/task/update', {
+    task: project, expectedTaskHash: staleEditHash, values: { project_policy: 'Stale editor overwrite' },
+  })).status, 409);
+  assert.equal(await current(), 'Ask for a sign-off before the canary and the release.');
+
+  const archived = (await commands.create({ kind: 'project', parentId: 'P1', userRequested: false,
+    tasks: [{ title: 'Archived project' }] })).tasks[0]!.id;
+  await ok(post('commands/task/update', {
+    task: archived, expectedTaskHash: currentTaskHash(fixture.root, archived), values: { project_policy: 'Archived policy' },
+  }));
+  const rows = historyListSchema.parse(await ok(get(`${rootPath}?project=${archived}&kind=project-policy`)));
+  const active = await plan(rows.entries[0]!.seq);
+  await commands.lifecycle({ id: archived, action: 'archive', expectedTaskHash: currentTaskHash(fixture.root, archived) });
+  assert.equal((await plan(active.request.seq)).items[0]!.status, 'unsupported');
+  assert.equal((await post(`${rootPath}/restore`, {
+    ...active.request, token: active.token, items: active.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })),
+  })).status, 409);
+  assert.equal((await new ControlTaskStore(fixture.root).get(archived)).values.project_policy, 'Archived policy');
 });

@@ -8,12 +8,14 @@ import { PROBLEM_CODE } from '@alpacawork/core';
 import {
   applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
   bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
   saveBundleAutomation, updateBundleReview,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
-import { writeTaskValues, writeProjectPolicyValue } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { writeTaskValues } from '@alpacawork/backend/test-dist/control/task-values-store.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
 
 const human = { kind: 'human' } as const;
@@ -35,7 +37,7 @@ function policyFixture(t: TestContext) {
 }
 
 test('project policy writes are indexed in the shared timeline and undo restores only the selected change', async t => {
-  const { store, project } = policyFixture(t);
+  const { store, project, root } = policyFixture(t);
   const save = (value: string) => store.write(db => writeTaskValues(db, project, { project_policy: value }, new Date().toISOString()));
   save('Policy one');
   save('Policy two');
@@ -62,7 +64,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   assert.equal(plan.items[0]!.status, 'ready');
   assert.deepEqual(plan.items[0]!.changes, [{ label: 'policy', before: 'Policy two', after: 'Policy one' }]);
   assert.ok(plan.token.length <= 200);
-  const applied = store.write(db => applyChangeRestore(db, {
+  const applied = withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token,
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, 'person'));
@@ -79,7 +81,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   const stale = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1 })).entries[0]!;
   const oldPlan = store.read(db => planChangeRestore(db, { seq: stale.seq, mode: 'undo' }));
   save('Policy four');
-  assert.throws(() => store.write(db => applyChangeRestore(db, {
+  assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: oldPlan.request.seq, mode: oldPlan.request.mode, token: oldPlan.token,
     items: [{ seq: oldPlan.items[0]!.entry.seq, expected: oldPlan.items[0]!.expected }],
   }, 'human')), (error: unknown) => (error as { code?: string; status?: number }).code === PROBLEM_CODE.conflict);
@@ -87,13 +89,13 @@ test('project policy writes are indexed in the shared timeline and undo restores
   assert.equal(JSON.parse(String(currentValue!.value)), 'Policy four');
 
   // Only a person applies restores.
-  assert.throws(() => store.write(db => applyChangeRestore(db, {
+  assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: 1, mode: 'undo', token: 'ch1.invalid', items: [{ seq: 1, expected: 1 }],
   }, 'automation')), (error: unknown) => (error as { code?: string }).code === PROBLEM_CODE.forbidden);
 });
 
 test('project policy point restore applies only the selected setting and protects later edits', async t => {
-  const { store, project } = policyFixture(t);
+  const { store, project, root } = policyFixture(t);
   const save = (value: string) => store.write(db => writeTaskValues(db, project, { project_policy: value }, new Date().toISOString()));
   save('Point A');
   save('Point B');
@@ -112,10 +114,10 @@ test('project policy point restore applies only the selected setting and protect
   assert.equal(point.items[0]!.selected, false, 'manual policy edits are left unchecked by default');
   assert.deepEqual(point.items[0]!.changes, [{ label: 'policy', before: 'Point C', after: 'Point B' }]);
   // Omitting the item leaves the policy as it is.
-  assert.throws(() => store.write(db => applyChangeRestore(db, {
+  assert.throws(() => withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: point.request.seq, mode: 'point', token: point.token, items: [],
   }, 'human')));
-  const applied = store.write(db => applyChangeRestore(db, {
+  const applied = withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: point.request.seq, mode: point.request.mode, token: point.token,
     items: [{ seq: point.items[0]!.entry.seq, expected: point.items[0]!.expected }],
   }, 'human'));
@@ -156,7 +158,7 @@ test('check definitions keep their version chain across edits, undo, and restore
 
   const plan = store.read(db => planChangeRestore(db, { seq: updated.seq, mode: 'undo' }));
   assert.equal(plan.items[0]!.status, 'ready');
-  store.write(db => applyChangeRestore(db, {
+  withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token,
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, 'human'));
@@ -166,6 +168,53 @@ test('check definitions keep their version chain across edits, undo, and restore
   assert.equal(store.read(db => db.prepare('SELECT count(*) AS n FROM checklist_events').get()!.n), 1);
   const actions = store.read(db => listChangeHistory(db, { project, kind: 'check', limit: 3 })).entries.map(entry => entry.action);
   assert.deepEqual(actions, ['restored', 'updated', 'created']);
+  const revised = await writeCatalog(root, project, restored.check.catalogRevision, { kind: 'changed', check: checkId,
+    definition: { pass: 'Fits on one screen' } }, human, caller, 'op-post-restore-change');
+  const read = store.read(db => getCheck(db, project, revised.entry));
+  const last = read.history?.at(-1);
+  assert.equal(last?.kind === 'changed' ? last.previous.pass : null, 'No horizontal scroll');
+});
+
+test('a followed check uses the effective global wording and protects its project verification', async t => {
+  const { root, project } = workspace(t);
+  const folder = await writeCatalog(root, project, 0, { kind: 'folder', path: 'Signup', when: 'Before release' }, human, caller, 'op-signup-folder');
+  const local = await writeCatalog(root, project, folder.revision, { kind: 'added', definition: {
+    path: 'Signup', text: 'Inspect signup email', when: 'Before release', pass: 'Email arrives', how: 'self', from: [],
+  } }, human, caller, 'op-local');
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+  const other = (await new ControlTaskCommands(root, human).create({
+    kind: 'project', parentId: 'P1', userRequested: false, tasks: [{ title: 'Second test project' }],
+  })).tasks[0]!.id;
+  const otherFolder = await writeCatalog(root, other, 0, { kind: 'folder', path: 'Signup', when: 'Before release' }, human, caller, 'op-other-folder');
+  const second = await writeCatalog(root, other, otherFolder.revision, { kind: 'added', definition: {
+    path: 'Signup', text: 'Inspect signup link', when: 'Before release', pass: 'Link works', how: 'self', from: [],
+  } }, human, caller, 'op-second');
+  const global = await writeCatalog(root, project, 0, { kind: 'promoted', input: {
+    checks: [local.entry, second.entry], text: 'Inspect the signup flow', when: 'Before release', pass: 'Signup completes',
+    fit: [`${local.entry}@${local.revision}=Use the registration mailbox`, `${second.entry}@${second.revision}=Follow the confirmation link`],
+  } }, human, caller, 'op-promote');
+  const promoted = store.read(db => listChangeHistory(db, { project, kind: 'check', limit: 1 })).entries[0]!;
+  const changes = store.read(db => readChangeHistory(db, promoted.seq)).changes;
+  assert.deepEqual(changes.find(change => change.label === 'pass'), {
+    label: 'pass', before: 'Email arrives', after: 'Signup completes',
+  });
+  assert.deepEqual(changes.find(change => change.label === 'howText'), {
+    label: 'howText', before: null, after: 'Use the registration mailbox',
+  });
+  const globalCreation = store.read(db => listChangeHistory(db, { kind: 'check', target: global.entry })).entries[0]!;
+  const removal = store.read(db => planChangeRestore(db, { seq: globalCreation.seq, mode: 'undo' }));
+  assert.equal(removal.items[0]?.status, 'unsupported');
+
+  const plan = store.read(db => planChangeRestore(db, { seq: promoted.seq, mode: 'undo' }));
+  assert.equal(plan.items[0]?.status, 'ready');
+  assert.deepEqual(plan.items[0]?.changes.find(change => change.label === 'pass'), {
+    label: 'pass', before: 'Signup completes', after: 'Email arrives',
+  });
+  withControlWrite(root, tx => applyChangeRestore(tx, { ...plan.request, token: plan.token,
+    items: plan.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })) }, 'human'));
+  assert.equal(store.read(db => getCheck(db, project, local.entry)).check.pass, 'Email arrives');
+  assert.equal(store.read(db => getCheck(db, other, second.entry)).check.pass, 'Signup completes');
 });
 
 test('automation history restores the saved version only and never changes the live version or runs', async t => {
@@ -209,7 +258,7 @@ test('automation history restores the saved version only and never changes the l
   const plan = store.read(db => planChangeRestore(db, { seq: saveEntry.seq, mode: 'undo' }));
   assert.equal(plan.items[0]!.status, 'ready');
   assert.equal(plan.items[0]!.liveVersion, '1');
-  store.write(db => applyChangeRestore(db, {
+  withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token,
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, 'human'));
@@ -238,7 +287,7 @@ test('deleted automation restores stopped and the shared timeline filters and se
   assert.deepEqual(entries.entries.map(entry => entry.action), ['removed', 'created']);
   const plan = store.read(db => planChangeRestore(db, { seq: entries.entries[0]!.seq, mode: 'undo' }));
   assert.equal(plan.items[0]!.status, 'ready');
-  store.write(db => applyChangeRestore(db, {
+  withControlWrite(root, tx => applyChangeRestore(tx, {
     seq: plan.request.seq, mode: plan.request.mode, token: plan.token,
     items: [{ seq: plan.items[0]!.entry.seq, expected: plan.items[0]!.expected }],
   }, 'person'));

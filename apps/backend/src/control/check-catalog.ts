@@ -9,7 +9,7 @@ import { savedHistoryLocale } from '../receiver/person-state.js';
 import { addedByAi } from './added-by-ai.js';
 import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
-import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
+import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, checkOwner, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
 import { recordCheckHistory } from './change-history-record.js';
 
@@ -94,8 +94,13 @@ function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: Cata
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
-      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed') ORDER BY seq`).all(check.id).flatMap(row => {
+      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed','restored','deleted') ORDER BY seq`).all(check.id).flatMap(row => {
     const detail = JSON.parse(String(row.definition)), revision = Number(row.seq), at = String(row.at);
+    if (row.kind === 'restored' || row.kind === 'deleted') {
+      previous = detail?.definition;
+      return [];
+    }
+    if (row.kind === 'promoted') previous = detail;
     if (row.kind === 'added' || row.kind === 'changed') {
       const replaced = previous;
       previous = detail;
@@ -184,7 +189,7 @@ function catalogChange(db: DatabaseSync, actor: TaskActor, caller: Caller, atOve
     state.lastEventSeq = seq;
     state.lastHistorySeq = event.kind === 'folder' ? null : recordCheckHistory(db, {
       eventSeq: seq, previousSeq: previousSeq === 0 ? null : previousSeq, entry, eventKind: event.kind,
-      project: scope.id, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null,
+      scope, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null,
     });
     return entry;
   } };
@@ -439,60 +444,81 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
   });
 }
 
-/** Why a stored check snapshot cannot be restored into the current catalog, or null when it can. */
-export function checkRestoreProblem(db: DatabaseSync, entry: string, snapshot: CheckSnapshot): string | null {
-  const scopeRow = db.prepare('SELECT project_task_id FROM check_catalog_events WHERE entry=? ORDER BY seq LIMIT 1').get(entry);
-  if (!scopeRow) return 'check_not_found';
-  const scopeUuid = scopeRow.project_task_id === null || scopeRow.project_task_id === undefined ? null : String(scopeRow.project_task_id);
-  let scopes: Scope[];
-  if (scopeUuid === null) scopes = [globalScope];
-  else {
-    const task = db.prepare("SELECT external_id FROM tasks WHERE id=? AND kind='project' AND lifecycle<>'deleted'").get(scopeUuid);
-    if (!task) return 'project_missing';
-    try { scopes = catalogProjects(db, String(task.external_id)); } catch { return 'project_missing'; }
-  }
-  try {
-    if (snapshot.definition) {
-      validateCheckMethod(snapshot.definition);
-      const view = catalogView(db, scopes);
-      assertFolder(view.folders, snapshot.definition.path);
-      if (view.checks.some(check => check.id !== entry && wording(check.text) === wording(snapshot.definition!.text)))
-        return 'duplicate_check';
-      if (scopeUuid !== null) {
-        const exists = db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='task' AND project_task_id=?");
-        for (const source of snapshot.definition.from) if (!exists.get(source, scopeUuid)) return 'source_task_missing';
+/** A planning pass shares the catalog view and duplicate index for all affected checks in each project. */
+export function checkRestoreCatalog(db: DatabaseSync) {
+  const contexts = new Map<string | null, {
+    folders: ReturnType<typeof catalogView>['folders'];
+    definitions: Map<string, Set<string>>;
+    entries: ReturnType<typeof catalogState>['entries'];
+  }>();
+  let globalFollowers: Set<string> | undefined;
+  const context = (scope: Scope) => {
+    const cached = contexts.get(scope.id);
+    if (cached) return cached;
+    const scopes = scope.id === null ? [globalScope] : catalogProjects(db, scope.id);
+    const view = catalogView(db, scopes);
+    const definitions = new Map<string, Set<string>>();
+    for (const check of view.checks) {
+      const text = wording(check.text);
+      const ids = definitions.get(text) ?? new Set<string>();
+      ids.add(check.id);
+      definitions.set(text, ids);
+    }
+    const result = { folders: view.folders, entries: view.entries, definitions };
+    contexts.set(scope.id, result);
+    return result;
+  };
+  const activeProject = db.prepare("SELECT 1 FROM tasks WHERE id=? AND kind='project' AND lifecycle='active'");
+  const sourceTask = db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='task' AND project_task_id=?");
+  return {
+    current(scope: Scope, entry: string) { return context(scope).entries.get(entry); },
+    global(entry: string) { return context(globalScope).entries.get(entry); },
+    problem(scope: Scope, entry: string, snapshot: CheckSnapshot): string | null {
+      if (scope.uuid !== null && !activeProject.get(scope.uuid)) return 'project_missing';
+      try {
+        const catalog = context(scope);
+        if (snapshot.link) {
+          if (scope.uuid === null) return 'invalid_link';
+          validateCheckMethod(snapshot.method ?? snapshot.link);
+          const global = catalog.entries.get(snapshot.link.global);
+          if (!global?.definition || global.scope.uuid !== null) return 'global_check_missing';
+          for (const registration of catalog.entries.values()) {
+            if (registration.id !== entry && registration.scope.uuid === scope.uuid && registration.link?.global === global.id)
+              return 'duplicate_link';
+          }
+        } else if (scope.uuid === null && !snapshot.definition) {
+          globalFollowers ??= new Set([...catalogState(db, allCatalogProjects(db, { includeInactive: true })).entries.values()]
+            .flatMap(registration => registration.link ? [registration.link.global] : []));
+          // Removing a followed global check would also remove its followers' individual settings.
+          if (globalFollowers.has(entry)) return 'check_has_followers';
+        }
+        if (snapshot.definition) {
+          if (scope.uuid !== null) validateCheckMethod(snapshot.definition);
+          assertFolder(catalog.folders, snapshot.definition.path);
+          if (!snapshot.link && [...catalog.definitions.get(wording(snapshot.definition.text)) ?? []].some(id => id !== entry))
+            return 'duplicate_check';
+          if (scope.uuid !== null)
+            for (const source of snapshot.definition.from) if (!sourceTask.get(source, scope.uuid)) return 'source_task_missing';
+        }
+        return null;
+      } catch (error) {
+        if (error instanceof Problem) return 'invalid_check';
+        throw error;
       }
-    }
-    if (snapshot.link) {
-      if (scopeUuid === null) return 'invalid_link';
-      validateCheckMethod(snapshot.link);
-      const global = catalogState(db, [globalScope], snapshot.link.global).entries.get(snapshot.link.global);
-      if (!global?.definition) return 'global_check_missing';
-    }
-    if (snapshot.method) validateCheckMethod(snapshot.method);
-    return null;
-  } catch (error) {
-    if (error instanceof Problem) return 'invalid_check';
-    throw error;
-  }
+    },
+  };
 }
 
 /** Append a restored snapshot as the next immutable check event, after validating the current catalog. */
 export function appendRestoredCheck(db: DatabaseSync, input: {
-  entry: string; scopeUuid: string | null; snapshot: CheckSnapshot; actor: TaskActor; at: string;
-}): { eventSeq: number; historySeq: number } {
-  const problem = checkRestoreProblem(db, input.entry, input.snapshot);
-  if (problem !== null) throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: input.entry, reason: problem });
-  let scope: Scope;
-  if (input.scopeUuid === null) scope = globalScope;
-  else {
-    const task = db.prepare("SELECT external_id,title FROM tasks WHERE id=? AND kind='project' AND lifecycle<>'deleted'").get(input.scopeUuid);
-    if (!task) throw new Problem(PROBLEM_CODE.conflict, 'The project of this check is no longer available', { check: input.entry });
-    scope = { uuid: input.scopeUuid, id: String(task.external_id), name: String(task.title) };
-    catalogProjects(db, scope.id!); // validates the project chain exists
-  }
+  entry: string; snapshot: CheckSnapshot; actor: TaskActor; at: string;
+}): number {
+  const scope = checkOwner(db, input.entry);
+  const problem = scope ? checkRestoreCatalog(db).problem(scope, input.entry, input.snapshot) : 'check_not_found';
+  if (!scope || problem !== null)
+    throw new Problem(PROBLEM_CODE.conflict, 'This check cannot be restored safely', { check: input.entry, reason: problem });
   const change = catalogChange(db, input.actor, { kind: 'human' }, input.at);
   change.append(scope, { kind: 'restored', detail: input.snapshot }, input.entry);
   if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
-  return { eventSeq: change.state.lastEventSeq, historySeq: change.state.lastHistorySeq };
+  return change.state.lastHistorySeq;
 }

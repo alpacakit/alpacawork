@@ -57,7 +57,7 @@
     "files": "Arquivos",
     "version": "Versão",
     "command": "Comando de teste",
-    "verificationInstructions": "Instruções de verificação",
+    "howText": "Instruções de verificação",
     "code": "Código",
     "savedVersion": "Versão salva",
     "liveVersion": "Versão ativa"

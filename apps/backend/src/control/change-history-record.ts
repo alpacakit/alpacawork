@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { HistoryEntry } from '@alpacawork/contract';
-import { checkFieldsAt } from './check-catalog-state.js';
+import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
 export function normalizeHistoryActor(actor: unknown): string | null {
@@ -90,19 +90,15 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   project: string;
   projectTitle: string;
   versionId: number;
-  before: string | null;
-  after: string | null;
   at: number;
   actor: unknown;
-  action?: 'restored';
+  action: 'created' | 'removed' | 'updated' | 'restored';
   task?: string | null;
   minor?: boolean;
-}): number | null {
-  if (input.before === input.after && input.action !== 'restored') return null;
-  const action = input.action ?? (input.before === null ? 'created' : input.after === null ? 'removed' : 'updated');
+}): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'project-policy', targetId: input.project, project: input.project,
-    title: input.projectTitle, action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
+    title: input.projectTitle, action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
     minor: input.minor ?? false, taskVersionId: input.versionId,
   });
 }
@@ -154,14 +150,9 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   });
 }
 
-function checkAction(db: DatabaseSync, entry: string, eventKind: string, previousSeq: number | null, eventSeq: number): HistoryEntry['action'] {
+function checkAction(eventKind: string, previousSeq: number | null, available: boolean): HistoryEntry['action'] {
   if (eventKind === 'restored') return 'restored';
-  if (eventKind === 'deleted') return 'removed';
-  if (eventKind === 'changed' || eventKind === 'overridden') return 'updated';
-  if (eventKind === 'unfollowed') {
-    const afterSnapshot = checkFieldsAt(db, entry, eventSeq);
-    return afterSnapshot ? 'updated' : 'removed';
-  }
+  if (eventKind === 'deleted' || eventKind === 'unfollowed' && !available) return 'removed';
   return previousSeq === null ? 'created' : 'updated';
 }
 
@@ -170,22 +161,22 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   previousSeq: number | null;
   entry: string;
   eventKind: string;
-  project: string | null;
+  scope: Scope;
   at: number;
   actor: unknown;
   task: string | null;
 }): number {
-  const after = checkFieldsAt(db, input.entry, input.eventSeq);
-  const before = input.previousSeq === null ? null : checkFieldsAt(db, input.entry, input.previousSeq);
+  const after = checkFieldsAt(db, input.scope, input.entry, input.eventSeq);
+  const before = input.previousSeq === null ? null : checkFieldsAt(db, input.scope, input.entry, input.eventSeq - 1);
   const title = after?.text ?? before?.text ?? input.entry;
   // Moving a check only changes its position in the catalog.
   const minor = input.eventKind === 'changed' && before !== null && after !== null &&
     before.path !== after.path && before.text === after.text && before.when === after.when &&
-    before.passCondition === after.passCondition && before.method === after.method &&
-    before.command === after.command && before.methodText === after.methodText;
+    before.pass === after.pass && before.how === after.how &&
+    before.command === after.command && before.howText === after.howText;
   return insertHistoryEntry(db, {
-    at: input.at, kind: 'check', targetId: input.entry, project: input.project, title,
-    action: checkAction(db, input.entry, input.eventKind, input.previousSeq, input.eventSeq),
+    at: input.at, kind: 'check', targetId: input.entry, project: input.scope.id, title,
+    action: checkAction(input.eventKind, input.previousSeq, after !== null),
     actor: normalizeHistoryActor(input.actor), task: input.task, minor,
     beforeCheckSeq: input.previousSeq, afterCheckSeq: input.eventSeq,
   });

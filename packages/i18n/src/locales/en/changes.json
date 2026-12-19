@@ -57,7 +57,7 @@
     "files": "Files",
     "version": "Version",
     "command": "Test command",
-    "verificationInstructions": "Verification instructions",
+    "howText": "Verification instructions",
     "code": "Code",
     "savedVersion": "Saved version",
     "liveVersion": "Live version"

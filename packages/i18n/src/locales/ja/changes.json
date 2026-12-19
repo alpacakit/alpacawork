@@ -57,7 +57,7 @@
     "files": "ファイル",
     "version": "版",
     "command": "テストコマンド",
-    "verificationInstructions": "確認手順",
+    "howText": "確認手順",
     "code": "コード",
     "savedVersion": "保存版",
     "liveVersion": "稼働版"

@@ -189,36 +189,31 @@ export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskVa
   history?: { actor?: TaskActor | string | null; action?: 'restored' }): number | null {
   const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
-  const uuid = String(row.id);
-  const previous = new Map(db.prepare('SELECT field_id,value FROM task_values WHERE task_id=?').all(uuid)
+  return writeKnownTaskValues(db, { id: String(row.id), externalId: taskId, kind: String(row.kind), title: String(row.title) },
+    values, at, changeLog, history);
+}
+
+/** Applies the same value write when the enclosing Task save already has its current identity. */
+export function writeKnownTaskValues(db: DatabaseSync, task: { id: string; externalId: string; kind: string; title: string },
+  values: TaskValues, at: string, changeLog: string | null = null,
+  history?: { actor?: TaskActor | string | null; action?: 'restored' }): number | null {
+  const previous = new Map(db.prepare('SELECT field_id,value FROM task_values WHERE task_id=?').all(task.id)
     .map(old => [String(old.field_id), String(old.value)]));
   const next = new Map(Object.entries(values).map(([field, value]) => [field, JSON.stringify(value)]));
   let historySeq: number | null = null;
-  for (const field of new Set([...previous.keys(), ...next.keys()]))
-    if (previous.get(field) !== next.get(field)) {
-      const versionId = replaceValue(db, uuid, field, previous.get(field) ?? null, next.get(field) ?? null, at, changeLog);
-      if (field === PROJECT_POLICY && row.kind === 'project') {
-        const decode = (raw: string | null) => raw === null ? null : (() => { try { const value: unknown = JSON.parse(raw); return typeof value === 'string' ? value : null; } catch { return null; } })();
-        const time = Number.isFinite(Date.parse(at)) ? Date.parse(at) : Date.now();
-        historySeq = recordProjectPolicyHistory(db, {
-          project: taskId, projectTitle: String(row.title), versionId,
-          before: decode(previous.get(field) ?? null), after: decode(next.get(field) ?? null),
-          at: time, actor: history?.actor, action: history?.action,
-        });
-      }
+  for (const field of new Set([...previous.keys(), ...next.keys()])) {
+    const old = previous.get(field) ?? null, value = next.get(field) ?? null;
+    if (old === value) continue;
+    const versionId = replaceValue(db, task.id, field, old, value, at, changeLog);
+    if (field === PROJECT_POLICY && task.kind === 'project') {
+      historySeq = recordProjectPolicyHistory(db, {
+        project: task.externalId, projectTitle: task.title, versionId,
+        action: history?.action ?? (old === null ? 'created' : value === null ? 'removed' : 'updated'),
+        at: Date.parse(at), actor: history?.actor,
+      });
     }
+  }
   return historySeq;
-}
-
-/** Writes only a project's policy value through the normal values Owner (used by change-history restore). */
-export function writeProjectPolicyValue(db: DatabaseSync, project: string, value: string | null, at: string,
-  history?: { actor?: string | null; action?: 'restored' }): number | null {
-  const row = db.prepare('SELECT kind FROM tasks WHERE external_id=?').get(project);
-  if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist', { project }, { reason: { kind: 'task_does_not_exist' } });
-  if (row.kind !== 'project') throw new Problem(PROBLEM_CODE.invalidInput, 'Project policy belongs to a project', { project });
-  const current = { ...(readTaskValues(db, [project]).get(project) ?? {}) };
-  if (value === null) delete current[PROJECT_POLICY]; else current[PROJECT_POLICY] = value;
-  return writeTaskValues(db, project, current, at, null, history);
 }
 /**
  * The time a save's values hold from: the earliest of the log records the save appends (`appended`; they need not be in
