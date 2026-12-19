@@ -73,7 +73,7 @@ export function DrillPane({ place, project }: { place: AnalysisPlace; project: s
   const facts = [
     selection.check,
     selection.metric && t(`overview.metric.${selection.metric}`),
-    selection.facet && t(`overview.metric.${selection.facet}`),
+    selection.facet && t(`overview.metric.${selection.facet === "corrected" && selection.source === "acceptance" ? "withCorrections" : selection.facet}`),
     selection.cause && t(`overview.failure.${selection.cause}`),
     selection.decisionBy && t(`overview.metric.${selection.decisionBy}`),
     selection.decisionCode && t(`overview.decision.${selection.decisionCode}`),

@@ -5,8 +5,8 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { Bucket, TasksView } from "./contract";
 import { useTasksView } from "./data";
 import { DetailBinControl, DetailTrend, type AnalysisDetailProps, type DetailSeries } from "./DetailFigures";
-import { daysBetween, decimalText, duration, format, inUnit, percent } from "./format";
-import { Compare, ReadPart, useReadSet } from "./parts";
+import { daysBetween, decimalText, delta, duration, format, inUnit, percent, previousName, share, shareDelta } from "./format";
+import { Compare, ReadPart, gapTone, useReadSet } from "./parts";
 import { Figure } from "./OverviewParts";
 import type { ListPlace, ListSet, ListValue } from "./place";
 
@@ -56,6 +56,8 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
     : t(kind === "times" ? "unit.times_other" : "unit.questions_other", { count: 2 });
   const perTask = (value: number | null, kind: "times" | "questions") => value === null ? "—" : inUnit(decimalText(value, 2), countUnit(kind));
   const open = (set: ListSet, value: ListValue | null, period = head.period) => () => openList({ ...listCondition(set, value), days: period });
+  const passedGap = before ? delta("tasks", now.passed, before.passed) : null;
+  const shareGap = before ? shareDelta(now.share, before.share) : null;
   const finishedSeries: DetailSeries[] = [
     { label: t("outcome.passed"), color: "bg-done", total: now.passed,
       values: points.map(point => point.counts.passed), list: listCondition("passed", "lead") },
@@ -80,6 +82,16 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
   const record = { from: analysisRecordStart(head), to: head.today };
   return <div className="space-y-5">
     <div>
+      <Figure label={t("tasks.passed")} value={`${format("tasks", now.passed)} · ${share(now.share)}`}
+        open={now.passed ? open("passed", "lead") : undefined} />
+      {before && <div className="flex flex-wrap gap-x-2.5 text-xs text-soft">
+        <span className="whitespace-nowrap">{previousName(length)} {format("tasks", before.passed)}{before.share !== null && `${t("sep")}${share(before.share)}`}</span>
+        <b className="font-normal whitespace-nowrap text-muted">{passedGap}
+          {shareGap !== null && <>{t("sep")}<span className={gapTone(now.share!, before.share!, "up")}>{shareGap}</span></>}</b>
+      </div>}
+      {ever && <Figure label={t("period.all")}
+        value={`${format("tasks", ever.counts.passed)}${ever.counts.share !== null ? `${t("sep")}${share(ever.counts.share)}` : ""}`}
+        open={ever.counts.passed ? open("passed", "lead", record) : undefined} />}
       <Figure label={t("tasks.finished")} value={format("tasks", now.finished)}
         open={now.finished ? open("finished", null) : undefined} />
       <Compare kind="tasks" value={now.finished} previous={before?.finished ?? null} length={length} />
@@ -106,6 +118,10 @@ function TaskHistory({ view, bucket, openList }: { view: TasksView; bucket: Buck
         <Figure label={t("time.answer")} value={format("hours", time.answer)} />
       </div>
       <Figure label={t("details.laterRoundTime")} value={fraction(accepted.rounds.later.ms, totalTime, duration)} />
+      <Figure label={t("details.leadMedian")} value={accepted.leadMedianMs === null ? "—" : format("hours", accepted.leadMedianMs)}
+        open={accepted.leadMedianMs === null ? undefined : open("accepted", "lead")} />
+      {accepted.leadMedianMs !== null && <Compare kind="hours" value={accepted.leadMedianMs}
+        previous={acceptedBefore?.leadMedianMs ?? null} length={length} />}
       {ever && ever.accepted.leadMedianMs !== null && <Figure label={t("details.allTimeMedian")}
         value={format("hours", ever.accepted.leadMedianMs)} open={open("accepted", "lead", record)} />}
     </section>

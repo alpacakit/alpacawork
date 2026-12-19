@@ -66,9 +66,5 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
       {!view.comparisons.total && <p className="text-muted">{t("overview.empty")}</p>}
       <PageTail query={query} />
     </section>
-    {view.diagnostic && <section>
-      <h4 className="font-semibold">{metric("diagnostic")}</h4>
-      <ul>{view.diagnostic.findingIds.map(id => <li key={id}>{id}</li>)}</ul>
-    </section>}
   </div>;
 }

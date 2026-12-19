@@ -11,7 +11,7 @@ import type { Head } from "./contract";
 import { format, type Kind } from "./format";
 import { OPEN, OpenMark } from "./parts";
 import type { DrilldownSelection, ListPlace } from "./place";
-import { BarChart, ChartChanges, ChartGroup, DayAxis, Parts, Row, useScale, type Changes, type DayList, type RowSay } from "./rows";
+import { BarChart, ChartChanges, ChartGroup, DayAxis, Parts, Row, lineTop, useLineLabel, useScale, type Changes, type DayList, type LineScale, type RowSay } from "./rows";
 
 export type OpenMetric = (selection: DrilldownSelection) => void;
 export type OpenList = (list: ListPlace) => void;
@@ -86,7 +86,7 @@ export type ChartSeries = {
 };
 
 export type ChartLine = {
-  name: string; color?: string; values: (number | null)[]; top?: number;
+  name: string; color?: string; values: (number | null)[]; top?: number; scale?: LineScale;
   format?: (value: number) => string;
 };
 
@@ -103,6 +103,7 @@ export function MetricTrend({ name, head, daily, series, lines, kind = "plain", 
   selection?: DrilldownSelection; open: OpenMetric; children?: ReactNode;
 }) {
   const { t } = useTranslation("analysis");
+  const lineLabel = useLineLabel();
   const bins = useMemo(() => daily.map(({ day }) => ({ from: day, to: day, complete: day < head.today })), [daily, head.today]);
   const total = (at: number) => series.reduce((sum, item) => sum + (item.values[at] ?? 0), 0);
   const peak = daily.reduce((max, _, at) => Math.max(max, total(at)), 0);
@@ -127,10 +128,11 @@ export function MetricTrend({ name, head, daily, series, lines, kind = "plain", 
   const chart = <><BarChart
     row={0} height="h-36 narrow:h-26" scale={scale}
     values={at => series.map((item, index) => [item.color, item.values[at] ?? 0, index])}
-    overlay={lines?.map(line => ({
-      label: line.name, top: line.top ?? Math.max(1, ...line.values.map(value => value ?? 0)),
-      values: line.values, color: line.color,
-    }))}
+    overlay={lines?.map(line => {
+      const top = line.top ?? lineTop(line.values, () => true);
+      const bound = line.scale ? lineLabel(line.scale, top) : undefined;
+      return { label: bound ? `${line.name} ${t("sep")} ${bound}` : line.name, top, values: line.values, color: line.color };
+    })}
   /><DayAxis /></>;
   const group = <ChartGroup bins={bins} span={head.period} today={head.today} bucket="day" rows={[row]}
     open={entry => { if ("drill" in entry) open({ ...entry.drill, days: { from: entry.from, to: entry.to } }); }}>

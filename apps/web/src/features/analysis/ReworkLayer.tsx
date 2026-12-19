@@ -89,8 +89,8 @@ export const ReworkLayer = memo(function ReworkLayer({ view, open }: { view: Rew
           values: daily.map(point => point.questions.open), selection: question("open") },
       ]}
       lines={[
-        { name: `${metric("matched")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.identified.value), top: 1, format: percent },
-        { name: `${metric("all")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.all.value), top: 1, format: percent, color: "var(--color-done)" },
+        { name: `${metric("matched")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.identified.value), top: 1, scale: "percent", format: percent },
+        { name: `${metric("all")} · ${metric("rolling7")}`, values: daily.map(point => point.rolling7.all.value), top: 1, scale: "percent", format: percent, color: "var(--color-done)" },
       ]}>
       <Figure label={metric("corrected")} value={format("questions", questions.corrected.questions)}
         open={questions.corrected.questions ? () => open(question("corrected")) : undefined} />

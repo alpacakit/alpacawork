@@ -30,6 +30,8 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
     <Row left={<>
       <BlockTitle name="checks" info={<>
         <Figure label={metric("activeChecks")} value={format("plain", checks.counts.active)} />
+        <Figure label={metric("verdicts")} value={format("times", checks.counts.verdicts)} />
+        <Figure label={metric("ngRate")} value={percent(checks.counts.ngRate)} />
         <Figure label={metric("withSubject")} value={format("times", checks.counts.withSubject)} />
         <Figure label={metric("subjectMissing")} value={format("times", checks.counts.withoutSubject)} />
         <Figure label={metric("excluded")} value={format("plain", checks.counts.excluded)} />
@@ -38,6 +40,8 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
         <Figure label={metric("checkAfterAcceptance")} value={format("times", checks.verdictsAfterAcceptance)} />
       </>} />
       <Figure label={metric("failed")} value={format("times", checks.counts.ng)} open={checks.counts.ng ? () => open(checkNg) : undefined} />
+      <Figure label={metric("verdicts")} value={format("times", checks.counts.verdicts)} />
+      <Figure label={metric("ngRate")} value={percent(checks.counts.ngRate)} />
     </>}>
       <Seg label={t("overview.row.checks")} value={order} onChange={setOrder}
         items={CHECK_ORDERS.map(key => [key, `${metric(key)} · ${format("plain", checks.counts[key])}`])} />
@@ -79,7 +83,7 @@ export const ProcessLayer = memo(function ProcessLayer({ view, activity, rows, o
         total: activity[facet], values: activity.daily.map(point => point[facet]),
         selection: { source: "turnActivity", facet, tab: "turns" },
       }))}
-      lines={[{ name: metric("tokens"), values: activity.daily.map(point => usageTokens(point.attribution.assigned)), format: value => format("tokens", value) }]}>
+      lines={[{ name: metric("tokens"), values: activity.daily.map(point => usageTokens(point.attribution.assigned)), scale: "tokens", format: value => format("tokens", value) }]}>
       {(["assigned", "merged", "unknown"] as const).map(type => <Figure key={type} label={metric(type)}
         value={tokenAmount(type) === null ? "—" : format("tokens", tokenAmount(type)!)} />)}
     </MetricTrend>

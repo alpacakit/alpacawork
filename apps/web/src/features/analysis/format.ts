@@ -86,6 +86,9 @@ export const inUnit = (value: string, unit: string) => text({ value, unit });
  */
 const countWord = (kind: keyof typeof COUNT_WORD, count: number) => writesCountWords() ? word(COUNT_WORD[kind], { count }) : "";
 const writesCountWords = () => once("countWords", () => word("unit.countWords") !== "no");
+/** A kind's unit alone, as a table's heading or a chart's scale says it once ("" for a count in a language that writes none). */
+export const unitOf = (kind: "tasks" | "times" | "prs" | "conversations" | "people" | "questions" | "hours") =>
+  kind === "hours" ? word("unit.hours") : countWord(kind, 2);
 export const format = (kind: Kind, value: number) => text(parts(kind, value));
 /**
  * A number already written with its unit ("962.0M", "1.5 h"), parted again into the number and what

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { subscribeStep } from "@/state/history-step";
-import { daysBetween, dayLabel, splitFigure, monthLabel, numberText, spanLabel, ticks, weekday } from "./format";
+import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberText, spanLabel, ticks, unitOf, weekday } from "./format";
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
 import { OpenMark, tipAround } from "./parts";
@@ -992,6 +992,32 @@ export function linePaths(lines: ReturnType<typeof lineDots>["lines"], inSpan: (
     }
   }
   return { withinD, outsideD };
+}
+
+/**
+ * The top of a per-task line's scale: round, and the larger of the largest value within the chosen span (`inSpan`) and
+ * the 90th percentile of every bin shown resting on ten tasks or more, so the line keeps its course outside the span
+ * too; only a value over that is cut at the top, and marked so. The span's largest counts its bins on ten tasks or more
+ * (one task's large value must not flatten every other day), or every bin of the span when none is.
+ */
+export function lineTop(values: (number | null)[], steady: (at: number) => boolean, inSpan: (at: number) => boolean = () => true): number {
+  const has = (at: number) => values[at] !== null && values[at] !== undefined;
+  const pick = (keep: (at: number) => boolean) => values.filter((_, at) => has(at) && keep(at)) as number[];
+  const spanSteady = pick(at => inSpan(at) && steady(at));
+  const span = spanSteady.length ? spanSteady : pick(inSpan);
+  const shown = pick(steady).sort((a, b) => a - b);
+  const p90 = shown.length ? shown[Math.ceil(shown.length * 0.9) - 1]! : 0;
+  const marks = ticks(Math.max(0, p90, ...span), 1, false);
+  return marks[marks.length - 1] || 1;
+}
+
+export type LineScale = "hours" | "times" | "tasks" | "questions" | "tokens" | "percent";
+/** A line scale's top as written over the chart's right: with as many places as it needs (0.25 stays 0.25). */
+export function useLineLabel() {
+  useTranslation("analysis");
+  return (kind: LineScale, top: number) => kind === "hours" || kind === "tokens" ? format(kind, top)
+    : kind === "percent" ? `${numberText(top * 100)}%`
+      : inUnit(numberText(Math.round(top * 100) / 100), unitOf(kind));
 }
 
 type DayAxisLayout = { named: ReadonlySet<number>; atEnd: ReadonlySet<number> };
