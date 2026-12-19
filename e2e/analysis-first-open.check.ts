@@ -239,6 +239,27 @@ const patch = [
   "@@ -1 +1 @@", "-No total shown", "+Total due: 42", "",
 ].join("\n");
 
+test("closing a task tab returns to its analysis list without repeating the list on Back", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&list=finished&task=${task}`);
+  const list = page.getByRole("tab", { name: "Finished tasks", exact: true });
+  const taskTab = page.locator(`[data-desk-tab="task:${task}"]`);
+  await list.click();
+  await page.getByRole("tab", { name: "Analysis", exact: true }).click();
+  await expect(page).not.toHaveURL(/list=/);
+  await list.click();
+  await taskTab.getByRole("tab").click();
+  await expect(page).toHaveURL(/task=/);
+
+  await taskTab.locator("[data-inbox-tab-close]").click();
+  await expect(taskTab).toHaveCount(0);
+  await expect(list).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/list=finished/);
+  await expect(page).not.toHaveURL(/task=/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/list=|task=/);
+});
+
 const analysisTaskTest = test.extend({
   isolated: true,
   runtimePrepare: async ({}, use) => {

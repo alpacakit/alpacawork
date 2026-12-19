@@ -153,7 +153,7 @@ export function closeDeskTab(task: string, tab: Entry) {
     applyLayout(task, change);
     if (urlTabId(task) === tab.id) addressTab(task, shownAt(change.layout, change.tasks[task]!, tab.at));
     focusSlot(tab.at);
-  }, { bound: true, write: "over" });
+  }, { bound: true, write: tab.ref.kind === "task" ? "close" : "over" });
 }
 
 function urlTabId(task: string) {

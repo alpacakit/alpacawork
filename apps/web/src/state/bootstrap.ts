@@ -20,7 +20,7 @@ import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollow
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, showScreen, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 
@@ -379,9 +379,17 @@ export function useUrlBootstrap() {
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);
-      writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
-      rememberNavigation(root, nextUrl, !!after.taskAddress);
-      if (!useViewStore.getState().navigationReady) applyUrl();
+      const save = () => {
+        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
+        rememberNavigation(root, nextUrl, !!after.taskAddress);
+        if (!useViewStore.getState().navigationReady) applyUrl();
+      };
+      const previous = write === "close" && nextUrl.href !== beforeUrl.href ? previousStepAt(nextUrl) : undefined;
+      if (previous === undefined) { save(); return; }
+      traverse(previous, () => {
+        // Keep surviving tabs as they stood at close, including changes made during the visit.
+        if (JSON.stringify(currentEntry()?.desk) !== JSON.stringify(desk)) showDesk(screenNavigation(), desk);
+      }, save);
     };
     refresh.current = () => {
       if (resume?.waiting()) return;

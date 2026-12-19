@@ -1,9 +1,10 @@
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
-import { useConnection } from "@/data/connection";
+import { commandRoute } from "@alpacawork/contract/command-path";
+import { applyConnection, useConnection } from "@/data/connection";
 
 const read = vi.hoisted(() => ({ timeline: vi.fn(), history: vi.fn() }));
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useWorkspaceInfo: () => "root" }));
@@ -11,22 +12,25 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   checklist: (root: string, task: string, last: string) => ({ queryKey: ["history-checklist", root, task], queryFn: async () => ({ of: last, checklist: null }) }),
   checklistTimeline: (_root: string, task: string, item: string, seq: number) => ({ queryKey: ["timeline", task, item, seq], queryFn: read.timeline, retry: false }),
 } }));
-vi.mock("@/features/reader/deliverable-data", async original => {
-  const actual = await original<object>();
-  return { ...actual, deliverableReadOptions: (_root: string, _schema: unknown, params: Record<string, string>) => ({
-    queryKey: ["deliverable-history", params.task, params.check, params.at ?? ""],
-    staleTime: 0,
-    queryFn: () => read.history(params),
-  }) };
-});
 import { CheckStage } from "@/features/reader/CheckStage";
 
 beforeAll(async () => { document.documentElement.dataset.language = "ja"; await startI18n(); });
+beforeEach(() => {
+  applyConnection({ state: "live" });
+  vi.stubGlobal("fetch", async (input: string) => {
+    const url = new URL(input, location.href);
+    if (url.pathname === `/api/${commandRoute("deliverable/get")}` && url.searchParams.has("item")) {
+      return Response.json(await read.history(Object.fromEntries(url.searchParams)));
+    }
+    return new Response(null, { status: 404 });
+  });
+});
 afterEach(() => {
   cleanup();
   read.history.mockReset();
   read.timeline.mockReset();
-  useConnection.setState({ offline: true });
+  useConnection.setState(useConnection.getInitialState(), true);
+  vi.unstubAllGlobals();
 });
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
