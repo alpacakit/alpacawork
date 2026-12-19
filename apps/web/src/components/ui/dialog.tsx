@@ -221,8 +221,11 @@ function DialogContent({
 
 function DrawerContent({
   className,
+  side = "start",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  side?: "start" | "end";
+}) {
   return (
     <DialogSurface
       surfaceSlot="drawer-content"
@@ -230,7 +233,10 @@ function DrawerContent({
       scrimModal
       aria-describedby={undefined}
       className={cn(
-        "fixed inset-y-0 start-0 z-(--layer-dialog) m-0 flex h-dvh w-[min(22rem,88vw)] animate-drawer flex-col overflow-hidden rounded-none border-e border-lit-line bg-raised p-0 pt-(--screen-top) pb-(--screen-foot) pl-(--screen-left) text-ink outline-none",
+        "fixed inset-y-0 z-(--layer-dialog) m-0 flex h-dvh flex-col overflow-hidden rounded-none bg-raised p-0 pt-(--screen-top) pb-(--screen-foot) text-ink outline-none",
+        side === "end"
+          ? "end-0 w-[min(32rem,100vw)] animate-drawer-end border-s border-lit-line pr-(--screen-right)"
+          : "start-0 w-[min(22rem,88vw)] animate-drawer border-e border-lit-line pl-(--screen-left)",
         className,
       )}
       {...props}

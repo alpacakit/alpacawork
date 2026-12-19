@@ -7,6 +7,7 @@ import { touch, type ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 export { readDeliverableFile } from './deliverable-blobs.js';
 import { appendVersion, type PreparedVersion } from './deliverable-versions.js';
+import { recordDeliverableGitHistory } from './deliverable-git-history.js';
 import { operationFingerprint } from './task-transition.js';
 
 type Declaration = { task: string; name: string; note?: string; forItem?: number };
@@ -45,6 +46,8 @@ export async function writeDeliverable(store: ControlStore, caller: Caller, opId
         case 'declare': break;
         case 'add':
           body = appendVersion(db, id, input, run, at, task => authorize(db, caller, { name: 'task.read' }, { task, quote: null }));
+          recordDeliverableGitHistory(db, { root: store.root, deliverableId: id, version: body.number!, changed: body.changed ?? [],
+            parts: input.parts ?? [], at, caller });
           break;
         case 'drop':
           if (!input.reason.trim()) throw new Problem(PROBLEM_CODE.invalidInput, 'A drop reason is required');

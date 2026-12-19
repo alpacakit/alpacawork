@@ -1,0 +1,182 @@
+{
+  "title": "Historial de cambios",
+  "openItemHistory": "Historial de cambios de este elemento",
+  "join": ", ",
+  "scope": {
+    "allProjects": "Todos los proyectos"
+  },
+  "tabs": {
+    "label": "Pestañas del historial de cambios"
+  },
+  "kind": {
+    "check": "Verificación",
+    "automation": "Automatización",
+    "project-policy": "Política del proyecto",
+    "git": "Git"
+  },
+  "action": {
+    "created": "Creado",
+    "updated": "Actualizado",
+    "removed": "Eliminado",
+    "restored": "Restaurado",
+    "activated": "Activado",
+    "deactivated": "Desactivado",
+    "referenced": "Referenciado",
+    "committed": "Confirmado",
+    "merged": "Fusionado"
+  },
+  "gitStatus": {
+    "merged": "Fusionado",
+    "open": "Abierto",
+    "closed": "Cerrado",
+    "unknown": "Estado desconocido"
+  },
+  "field": {
+    "title": "Título",
+    "name": "Nombre",
+    "text": "Descripción",
+    "when": "Cuándo",
+    "pass": "Criterio de aprobación",
+    "how": "Verificación",
+    "path": "Carpeta",
+    "scope": "Alcance",
+    "enabled": "Activado",
+    "schedule": "Horario",
+    "trigger": "Activador",
+    "condition": "Condición",
+    "run": "Acción",
+    "limits": "Límites",
+    "destinations": "Destinos",
+    "policy": "Política",
+    "summary": "Resumen",
+    "cwd": "Carpeta de trabajo",
+    "fields": "Campos",
+    "status": "Estado",
+    "ref": "Referencia",
+    "branch": "Rama",
+    "files": "Archivos",
+    "version": "Versión"
+  },
+  "actor": {
+    "unknown": "Desconocido",
+    "user": "Tú",
+    "system": "Sistema"
+  },
+  "day": {
+    "todayWithDate": "Hoy ({{date}})",
+    "yesterdayWithDate": "Ayer ({{date}})",
+    "count_one": "{{count}} cambio",
+    "count_many": "{{count}} cambios",
+    "count_other": "{{count}} cambios",
+    "countMore_one": "{{count}}+ cambio",
+    "countMore_many": "{{count}}+ cambios",
+    "countMore_other": "{{count}}+ cambios"
+  },
+  "minor": {
+    "summary_one": "{{count}} cambio menor",
+    "summary_many": "{{count}} cambios menores",
+    "summary_other": "{{count}} cambios menores"
+  },
+  "pager": {
+    "range": "{{start}}–{{end}} de {{total}}",
+    "rangeMore": "{{start}}–{{end}} de {{total}}+",
+    "newer": "{{count}} más recientes",
+    "older": "{{count}} anteriores"
+  },
+  "filters": {
+    "searchPlaceholder": "Buscar cambios",
+    "searchLabel": "Buscar en el historial de cambios",
+    "clearSearch": "Borrar búsqueda",
+    "kindLabel": "Filtrar por tipo",
+    "kindAll": "Todos los tipos",
+    "dayLabel": "Filtrar por fecha",
+    "dayAll": "Todas las fechas",
+    "dayPreset": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "7d": "Últimos 7 días",
+      "30d": "Últimos 30 días"
+    },
+    "clear": "Limpiar filtros",
+    "scopedTarget": "Mostrando el historial de cambios de {{target}}",
+    "showAllItems": "Mostrar todos los elementos"
+  },
+  "list": {
+    "failed": "No se pudo cargar el historial de cambios",
+    "loadMore": "Cargar cambios anteriores",
+    "loadingMore": "Cargando..."
+  },
+  "empty": {
+    "title": "Aún no hay cambios registrados",
+    "body": "Los cambios en verificaciones, automatizaciones, políticas del proyecto y referencias de Git aparecerán aquí.",
+    "filteredTitle": "No hay cambios que coincidan",
+    "filteredBody": "Prueba a limpiar o ajustar la búsqueda o los filtros de tipo y fecha."
+  },
+  "detail": {
+    "failed": "No se pudieron cargar los detalles del cambio",
+    "actor": "Por {{actor}}",
+    "project": "Proyecto: {{project}}",
+    "liveVersion": "En uso: {{version}}",
+    "task": "Tarea",
+    "affectedProjects": "Proyectos afectados: {{projects}}",
+    "gitNote": "El historial y la reversión de archivos se gestionan en Git; la restauración de la aplicación no modifica commits de Git.",
+    "relatedTitle_one": "{{count}} cambio relacionado en la misma tarea",
+    "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
+    "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
+    "restoreUndo": "Revisar deshacer este cambio",
+    "restorePoint": "Revisar restauración al estado posterior",
+    "openCheck": "Abrir verificación",
+    "openAutomation": "Abrir automatización",
+    "openProjectPolicy": "Abrir configuración del proyecto",
+    "openDeliverable": "Abrir entregable"
+  },
+  "diff": {
+    "field": "Campo",
+    "before": "Antes",
+    "after": "Después",
+    "empty": "(ninguno)",
+    "noFieldChanges": "No hay diferencias de campos registradas para esta entrada."
+  },
+  "restore": {
+    "titleUndo": "Revisar cambio a deshacer",
+    "titlePoint": "Revisar configuración a restaurar",
+    "subtitleUndo": "Revierte {{title}} ({{time}}).",
+    "subtitlePoint": "Restaura la configuración al estado justo después de {{title}} ({{time}}).",
+    "conflictTitle": "La configuración cambió durante la revisión",
+    "conflictBody": "Se actualizó el plan de restauración con los valores más recientes. Revisa el alcance antes de aplicar.",
+    "applyFailed": "No se pudo aplicar la restauración",
+    "writeDisabledTitle": "El espacio de trabajo es de solo lectura",
+    "writeDisabledBody": "Puedes revisar el alcance aquí, pero aplicar cambios requiere acceso de escritura.",
+    "planFailed": "No se pudo calcular el alcance de restauración",
+    "nothingTitle": "No hay configuración para restaurar",
+    "nothingBody": "No se encontraron cambios de configuración restaurables para esta selección.",
+    "itemsHeading": "Configuración de la aplicación en alcance",
+    "selectableCount_one": "{{count}} restaurable",
+    "selectableCount_many": "{{count}} restaurables",
+    "selectableCount_other": "{{count}} restaurables",
+    "minorToggle_one": "Cambios menores ({{selected}}/{{count}} seleccionado)",
+    "minorToggle_many": "Cambios menores ({{selected}}/{{count}} seleccionados)",
+    "minorToggle_other": "Cambios menores ({{selected}}/{{count}} seleccionados)",
+    "gitHeading": "Cambios de Git como referencia",
+    "gitNote": "Solo como referencia y sin contarse en la restauración de la aplicación. Revierte archivos con Git.",
+    "selectedSummary_one": "{{count}} ajuste seleccionado",
+    "selectedSummary_many": "{{count}} ajustes seleccionados",
+    "selectedSummary_other": "{{count}} ajustes seleccionados",
+    "cancel": "Cancelar",
+    "submit_one": "Restaurar {{count}} ajuste",
+    "submit_many": "Restaurar {{count}} ajustes",
+    "submit_other": "Restaurar {{count}} ajustes",
+    "submitting": "Restaurando...",
+    "done_one": "Se restauró {{count}} ajuste",
+    "done_many": "Se restauraron {{count}} ajustes",
+    "done_other": "Se restauraron {{count}} ajustes",
+    "status": {
+      "changed-later": "Cambiado después",
+      "unsupported": "No restaurable"
+    },
+    "statusHint": {
+      "changed-later": "Existe un cambio más reciente para este elemento, por lo que no se modifica.",
+      "unsupported": "Este elemento fue eliminado o no admite restauración automática."
+    }
+  }
+}

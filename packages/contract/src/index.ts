@@ -55,3 +55,4 @@ export * from './checklists.js';
 export * from './deliverables.js';
 
 export * from './model-rules.js';
+export * from './change-history.js';

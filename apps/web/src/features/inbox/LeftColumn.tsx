@@ -91,6 +91,7 @@ const ListViewButtons = memo(function ListViewButtons() {
       pressed: face === "automations",
       badge: attention,
     },
+    { id: "changes", icon: "history", label: t("inbox.view.changes"), pressed: face === "changes" },
   ];
 
   return (
@@ -161,7 +162,7 @@ const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;
 const LIST_VIEW_BUTTONS = <ListViewButtons />;
 const LIST_VIEW_BUTTONS_SKELETON = (
   <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
-    {[0, 1, 2].map((index) => (
+    {[0, 1, 2, 3].map((index) => (
       <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
         <Bar className="size-(--inbox-sp-4) rounded-full" />
       </span>

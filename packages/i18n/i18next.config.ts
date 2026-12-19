@@ -70,6 +70,7 @@ export default defineConfig({
       "panels:telemetry.outcome.*", // What became of a request sent, by its outcome (features/telemetry/Telemetry.tsx).
       "panels:telemetry.fields.*", // A kind of information sent, by its field's name (features/telemetry/field-text.ts).
       "analysis:*", // The analysis writes its numbers and names through helpers and by the server's keys (features/analysis).
+      "changes:*", // Change history maps contract kinds, actions, statuses, and field labels via helpers (features/change-history).
     ],
     // Preserve existing catalog order so extracting a key does not reorder unrelated entries.
     sort: false,

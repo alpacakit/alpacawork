@@ -9,6 +9,8 @@ import { SettingsActions } from "@/components/settings/SettingsActions";
 import { Button } from "@/components/ui/button";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { FieldHint } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
+import { openItemChangeHistory } from "@/features/change-history/open";
 import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -160,9 +162,18 @@ export function ProjectPolicySection({ project, projects, note, unread }: { proj
       aria-describedby={unread === undefined ? "project-policy-count" : undefined}
       placeholder={unread ?? t("project.policyExample")} className="min-h-56 whitespace-pre-wrap"
       {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
-    <FieldHint id="project-policy-count" className="mt-0 text-end tabular-nums" aria-hidden={unread !== undefined}>
-      {unread === undefined ? t("project.policyCount", { count: [...policy].length }) : "\u00a0"}
-    </FieldHint>
+    <div className="mt-0 flex items-center justify-between gap-2">
+      {unread === undefined && (
+        <Button type="button" variant="ref" data-project-policy-change-history className="gap-1.5 text-xs narrow:min-h-10"
+          onClick={() => openItemChangeHistory({ kind: "project-policy", target: project.id, project: project.id })}>
+          <Icon name="history" className="size-3.5" />
+          <span>{t("changes:openItemHistory")}</span>
+        </Button>
+      )}
+      <FieldHint id="project-policy-count" className="ms-auto mt-0 text-end tabular-nums" aria-hidden={unread !== undefined}>
+        {unread === undefined ? t("project.policyCount", { count: [...policy].length }) : "\u00a0"}
+      </FieldHint>
+    </div>
     <InheritedLines project={project} projects={projects} />
   </SettingSection>;
 }

@@ -8,6 +8,7 @@ import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsMoved, type AutomationPane, type AutomationsPlace, type OpenAutomation } from "@/features/automations/place";
 import { analysisValues, type AnalysisPlace } from "@/features/analysis/place";
+import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
 
 /**
  * What the reader is looking at: the list's project, the search,
@@ -53,12 +54,14 @@ export type Navigation = { list: TaskList; summary: boolean; project: string | n
    * most one of `automation` and the reader's task is set.
    */
   automation: OpenAutomation | null;
-  /** The analysis face and what is open on it; null on another face. At most one of `automations` and `analysis` is set. */
-  analysis: AnalysisPlace | null };
-/** Which face the screen shows: the list of tasks to work with (Use), the analysis, or the automations. */
-export type FaceName = "use" | "analysis" | "automations";
-export const faceOf = (navigation: Pick<Navigation, "automations" | "analysis">): FaceName =>
-  navigation.automations ? "automations" : navigation.analysis ? "analysis" : "use";
+  /** The analysis face and what is open on it; null on another face. At most one face field is set. */
+  analysis: AnalysisPlace | null;
+  /** The change history face and its filters/detail view; null on another face. */
+  changes: ChangeHistoryPlace | null };
+/** Which face the screen shows: the list of tasks to work with (Use), the analysis, the automations, or the change history. */
+export type FaceName = "use" | "analysis" | "automations" | "changes";
+export const faceOf = (navigation: Pick<Navigation, "automations" | "analysis" | "changes">): FaceName =>
+  navigation.automations ? "automations" : navigation.analysis ? "analysis" : navigation.changes ? "changes" : "use";
 /**
  * Whether a face's own part is under the task's panel: a task opens over any face as one panel (`openTask` leaves the
  * face as it is). What is under it stays drawn, hidden where it would stand in the panel's place, so closing the task
@@ -177,6 +180,10 @@ type ViewState = {
   analysis: AnalysisPlace | null;
   /** Shows the analysis at a place, as `showAutomations` shows the automations; null goes back to the list of tasks. */
   showAnalysis: (place: AnalysisPlace | null) => void;
+  /** The change history face and what is open on it (`Navigation.changes`). */
+  changes: ChangeHistoryPlace | null;
+  /** Shows the change history at a place, as `showAutomations` shows the automations; null goes back to the list of tasks. */
+  showChanges: (place: ChangeHistoryPlace | null) => void;
   /** Apply a validated URL as one transition, without the side effects of the individual navigation actions. */
   applyNavigation: (navigation: Navigation, whole?: boolean) => void;
 };
@@ -308,18 +315,20 @@ function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (
   return (...args: A) => leaveSettingsFace(() => move(...args));
 }
 
-/** The face shown and what is open on it: the automations, the analysis, or neither (the list of tasks). */
-type Face = Pick<Navigation, "automations" | "analysis">;
-const NO_FACE: Face = { automations: null, analysis: null };
+/** The face shown and what is open on it: the automations, the analysis, the change history, or none (the list of tasks). */
+type Face = Pick<Navigation, "automations" | "analysis" | "changes">;
+const NO_FACE: Face = { automations: null, analysis: null, changes: null };
 /** Two analysis places name the same span and layers when their addresses match. */
 const sameAnalysis = (a: AnalysisPlace | null, b: AnalysisPlace | null) => a === b || !!a && !!b
   && String(analysisValues(a)) === String(analysisValues(b));
 /**
- * The one move of the face (the automations or the analysis shown, at a place, or the list of tasks): what moves under a
- * task open over it closes that task, as moving under any surface does.
+ * The one move of the face (the automations, analysis, or change history shown at a place, or the list of tasks):
+ * what moves under a task open over it closes that task, as moving under any surface does.
  */
 function toFace(state: ViewState, face: Face): Partial<ViewState> {
-  const moved = automationsMoved(state.automations, face.automations) || !sameAnalysis(state.analysis, face.analysis);
+  const moved = automationsMoved(state.automations, face.automations)
+    || !sameAnalysis(state.analysis, face.analysis)
+    || changeHistoryMoved(state.changes, face.changes);
   const leavesReader = moved && state.reader.open;
   if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},
@@ -327,7 +336,7 @@ function toFace(state: ViewState, face: Face): Partial<ViewState> {
 }
 /** The face shown by its switch, a link or a notification: coming to a face (not the list's) ends a search too. */
 const showFace = (state: ViewState, face: Face): Partial<ViewState> => ({ ...toFace(state, face),
-  ...(!!face.automations !== !!state.automations || face.analysis) ? { searchOpen: false, query: "", ...state.query ? queryEdit(state) : {} } : {} });
+  ...(!!face.automations !== !!state.automations || face.analysis || (!!face.changes && !state.changes)) ? { searchOpen: false, query: "", ...state.query ? queryEdit(state) : {} } : {} });
 
 /** What closes with the reader or a move in it: every surface over it (`surfacesOf`, state/history-step.ts). */
 const NO_SURFACE = { image: null, view: null } as const;
@@ -363,9 +372,9 @@ export const useViewStore = create<ViewState>((set, get) => ({
   toggleSearch: intent(() => set((state) => isSearchShown(state)
     ? { searchOpen: false, query: "", ...queryEdit(state) }
     : { searchOpen: true })),
-  // On analysis (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
+  // On analysis/changes (or when explicitly searching tasks), a non-empty query moves to the task list; on automations it filters the current view.
   setQuery: intent((query, options) => set((state) => ({
-    ...query && (state.analysis || options?.leaveFace && state.automations)
+    ...query && (state.analysis || state.changes || options?.leaveFace && state.automations)
       ? { ...showFace(state, NO_FACE), searchOpen: state.searchOpen }
       : {},
     query,
@@ -383,7 +392,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
       const pane = openingPane({ task: id, pane: requestedPane, event }, { task: storedReaderAddress(state), pane: state.reader.pane });
-      const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis));
+      const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis || state.changes));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
         ...leaveFace ? showFace(state, NO_FACE) : {},
@@ -441,13 +450,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
   }),
   setAutomationPane: intent((pane) => set((state) => state.automation ? { automation: { ...state.automation, pane } } : {}), true),
   analysis: null,
+  changes: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it
   // closes the task over it. Changing a filter or the look of the current face keeps the reader open.
-  showAutomations: faceIntent((automations) => set((state) => showFace(state, { automations, analysis: null }))),
-  showAnalysis: faceIntent((analysis) => set((state) => showFace(state, { automations: null, analysis }))),
+  showAutomations: faceIntent((automations) => set((state) => showFace(state, { automations, analysis: null, changes: null }))),
+  showAnalysis: faceIntent((analysis) => set((state) => showFace(state, { automations: null, analysis, changes: null }))),
+  showChanges: faceIntent((changes) => set((state) => showFace(state, { automations: null, analysis: null, changes }))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
   applyNavigation: (navigation, whole) => {
-    const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis } = navigation;
+    const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis, changes } = navigation;
     endReaderInput(task);
     if (task) markRead(task);
     // The reader shows the task the URL names, or waits for it while it is looked up (`awaitedTask`).
@@ -457,7 +468,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // A URL names the task the detail opens; the list keeps its shape (the task's row is in its group, or
       // under a parent the reader opens), so its parents are not unfolded for it.
       return {
-        project, list, query, automations, automation: shown ? null : automation, analysis, navigationReady: true, queryEditedBeforeNavigation: false,
+        project, list, query, automations, automation: shown ? null : automation, analysis, changes, navigationReady: true, queryEditedBeforeNavigation: false,
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
           summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
@@ -478,5 +489,5 @@ export function screenNavigation(): Navigation {
   return { project: view.project, list: view.list, summary: !!shown && view.reader.summary, task, taskAddress, pane: view.reader.pane, image: shown ? view.image : null, view: shown ? view.view : null, turnSequence: view.reader.turnSequence,
     event: shown && view.reader.pane === "task" ? view.event : null,
     path: shown && view.filePath?.taskId === shown && view.reader.pane === "files" ? view.filePath.path || null : null,
-    query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis };
+    query: view.query, automations: view.automations, automation: shown ? null : view.automation, analysis: view.analysis, changes: view.changes };
 }

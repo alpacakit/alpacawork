@@ -507,7 +507,8 @@
     "view": {
       "inbox": "Tareas",
       "analysis": "Análisis",
-      "automations": "Automatizaciones"
+      "automations": "Automatizaciones",
+      "changes": "Historial de cambios"
     },
     "otherHeading": "Otras tareas",
     "searchOpen": "Buscar",

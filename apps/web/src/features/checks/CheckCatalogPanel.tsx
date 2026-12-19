@@ -20,6 +20,7 @@ import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
+import { openItemChangeHistory } from "@/features/change-history/open";
 import { useViewStore } from "@/state/view-store";
 
 type Listed = z.output<typeof checkListResultSchema>;
@@ -252,5 +253,13 @@ function CheckDetail({ read, failure, when }: { read: ReturnType<typeof useCatal
       </div>
     </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
+    <div className="pt-1">
+      <button type="button" data-check-change-history
+        onClick={() => openItemChangeHistory({ kind: "check", target: full.id, project: full.project })}
+        className="-mx-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 text-xs text-muted hover:bg-hover hover:text-ink narrow:min-h-11">
+        <Icon name="history" className="size-3.5" />
+        <span>{t("changes:openItemHistory")}</span>
+      </button>
+    </div>
   </div>;
 }

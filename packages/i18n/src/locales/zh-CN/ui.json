@@ -481,7 +481,8 @@
     "view": {
       "inbox": "任务",
       "analysis": "分析",
-      "automations": "自动化"
+      "automations": "自动化",
+      "changes": "变更历史"
     },
     "otherHeading": "其他任务",
     "searchOpen": "搜索",

@@ -24,7 +24,8 @@
     "automationsAttention_many": "{{count}} automatizaciones requieren atención",
     "automationsAttention_other": "{{count}} automatizaciones requieren atención",
     "label": "Pantalla",
-    "use": "Tareas"
+    "use": "Tareas",
+    "changes": "Historial de cambios"
   },
   "gathered": {
     "markAllRead": "Marcar todo como leído"

@@ -4,10 +4,13 @@ import { Button } from "@/components/ui/button";
 import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
+import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
+import { useFrameSelector } from "@/data/workspace-store";
 import { FaceSwitch } from "./FaceSwitch";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { automationsFaceSurface } from "@/features/automations/lazy";
+import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
 import { countUse } from "@/features/telemetry/count";
 import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
@@ -19,11 +22,12 @@ import { HowItWorksPopup, useHowItWorksShown } from "./HowItWorks";
 import { ProjectChoices } from "./ProjectMenu";
 import { openSearchAndFocus } from "./search-ref";
 
-const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
+const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, changeHistoryFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
 export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation(["chrome", "automations"]);
+  const ready = useFrameSelector(data => data !== null);
   const automations = useViewStore(state => !!state.automations);
   const searchLabel = automations ? t("automations:search.label") : t("toolbar.searchLabel");
   const gearLabel = useGearLabel();
@@ -59,7 +63,21 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
           <DialogTitle className="text-base font-semibold">alpacawork</DialogTitle>
           <DialogCloseButton />
         </div>
-        <FaceSwitch className="flex-none px-3 pb-2" onChose={close} />
+        {ready ? (
+          <FaceSwitch className="flex-none px-3 pb-2" onChose={close} />
+        ) : (
+          <div
+            aria-hidden="true"
+            data-bar-menu-faces-skeleton
+            className="animate-placeholder flex flex-none items-center gap-2 px-3 pb-2"
+          >
+            {["w-10", "w-12", "w-14", "w-14"].map((width, index) => (
+              <span key={index} className="flex h-9 items-center px-1.5">
+                <SkeletonBar className={cn("h-3.5", width)} />
+              </span>
+            ))}
+          </div>
+        )}
         <div className="flex-none px-3 pb-2.5">
           <button
             type="button"
@@ -73,7 +91,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
         </div>
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
-          <ProjectChoices onDone={close} focusBack={trigger} />
+          {ready ? <ProjectChoices onDone={close} focusBack={trigger} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
         </div>
         <div role="menu" aria-label={t("appBar.menu")} onKeyDown={moveMenuFocus} className="flex-none border-t border-line p-1">
           {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}

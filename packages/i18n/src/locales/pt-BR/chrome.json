@@ -24,7 +24,8 @@
     "automationsAttention_many": "{{count}} automações requerem atenção",
     "automationsAttention_other": "{{count}} automações requerem atenção",
     "label": "Tela",
-    "use": "Tarefas"
+    "use": "Tarefas",
+    "changes": "Histórico de alterações"
   },
   "gathered": {
     "markAllRead": "Marcar tudo como lido"

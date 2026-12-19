@@ -8,6 +8,8 @@ export type Confirmation = { text: string; when: string; pass: string };
 export type Method = { how: CheckMethod; command?: string; howText?: string };
 export type Definition = Folder & Confirmation & Method & { from: string[] };
 export type Link = Method & { global: string; original?: Confirmation; promoted: Confirmation };
+/** The complete stored state of one check registration, as a restored event sets it. */
+export type CheckSnapshot = { definition?: Definition; link?: Link; method?: Method; auto?: true };
 export type CatalogEvent =
   | { kind: 'folder'; detail: Folder }
   | { kind: 'added'; detail: Definition & { auto?: true } }
@@ -16,7 +18,12 @@ export type CatalogEvent =
   | { kind: 'followed'; detail: Link }
   | { kind: 'overridden'; detail: Method & { global: string } }
   | { kind: 'deleted'; detail: null }
-  | { kind: 'unfollowed'; detail: { global: string } };
+  | { kind: 'unfollowed'; detail: { global: string } }
+  | { kind: 'restored'; detail: CheckSnapshot };
+export type CheckFields = {
+  text: string | null; path: string | null; when: string | null; passCondition: string | null;
+  method: CheckMethod | null; command: string | null; methodText: string | null;
+};
 /** `auto`: kept from the event that made the check (`added`, or `promoted` for a global one) alone, so later changes do not touch it. */
 export type Entry = { id: string; scope: Scope; revision: number; definition?: Definition; link?: Link; method?: Method; auto?: true };
 
@@ -42,12 +49,13 @@ export function allCatalogProjects(db: DatabaseSync, { includeInactive = false }
 export const catalogRevision = (db: DatabaseSync, scope: Scope) => Number(db.prepare(
   'SELECT max(seq) AS revision FROM check_catalog_events WHERE project_task_id IS ?').get(scope.uuid)?.revision ?? 0);
 
-export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string) {
+export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?: string, throughSeq?: number) {
   const rows = db.prepare(`SELECT e.seq,e.project_task_id,e.entry,e.kind,e.definition FROM check_catalog_events e
     WHERE (e.project_task_id IN (SELECT value FROM json_each(?)) OR (e.project_task_id IS NULL AND ?))
-    ${check === undefined ? '' : 'AND e.entry=?'} ORDER BY e.seq`).iterate(
+    ${check === undefined ? '' : 'AND e.entry=?'}
+    ${throughSeq === undefined ? '' : 'AND e.seq<=?'} ORDER BY e.seq`).iterate(
     JSON.stringify(scopes.map(scope => scope.uuid)), Number(scopes.some(scope => scope.id === null)),
-    ...(check === undefined ? [] : [check]));
+    ...(check === undefined ? [] : [check]), ...(throughSeq === undefined ? [] : [throughSeq]));
   const byScope = new Map(scopes.map(scope => [scope.uuid, scope]));
   const folders = new Map<Scope['uuid'], Map<string, Folder>>(), entries = new Map<string, Entry>();
   for (const row of rows) {
@@ -74,10 +82,67 @@ export function catalogState(db: DatabaseSync, scopes: readonly Scope[], check?:
       case 'overridden': entry.method = detail; break;
       case 'unfollowed': delete entry.link; delete entry.method; break;
       case 'deleted': delete entry.definition; delete entry.link; delete entry.method; break;
+      case 'restored': {
+        const snapshot = detail as CheckSnapshot;
+        if (snapshot?.definition) entry.definition = snapshot.definition; else delete entry.definition;
+        if (snapshot?.link) entry.link = snapshot.link; else delete entry.link;
+        if (snapshot?.method) entry.method = snapshot.method; else delete entry.method;
+        if (snapshot?.auto) entry.auto = snapshot.auto; else delete entry.auto;
+        break;
+      }
     }
     entries.set(id, entry);
   }
   return { folders, entries };
+}
+
+function scopeAtUuid(db: DatabaseSync, uuid: string): Scope | undefined {
+  const row = db.prepare('SELECT id,external_id,title FROM tasks WHERE id=?').get(uuid);
+  return row ? { uuid, id: String(row.external_id), name: String(row.title) } : undefined;
+}
+
+/** One check registration's own stored state at `seq`, or null when it did not exist yet. */
+export function checkStateAt(db: DatabaseSync, entry: string, seq: number): { scopeUuid: string | null; snapshot: CheckSnapshot } | null {
+  const row = db.prepare(`SELECT project_task_id FROM check_catalog_events
+    WHERE entry=? AND seq<=? ORDER BY seq LIMIT 1`).get(entry, seq);
+  if (!row) return null;
+  const scopeUuid = row.project_task_id === null || row.project_task_id === undefined ? null : String(row.project_task_id);
+  const scope = scopeUuid === null ? globalScope : scopeAtUuid(db, scopeUuid);
+  if (!scope) return null;
+  const state = catalogState(db, [scope], entry, seq).entries.get(entry);
+  if (!state) return null;
+  const snapshot: CheckSnapshot = {};
+  if (state.definition) snapshot.definition = state.definition;
+  if (state.link) snapshot.link = state.link;
+  if (state.method) snapshot.method = state.method;
+  if (state.auto) snapshot.auto = state.auto;
+  return { scopeUuid, snapshot };
+}
+
+/** The effective wording and method a check registration shows at `seq`, resolving its global link then. */
+export function checkFieldsAt(db: DatabaseSync, entry: string, seq: number): CheckFields | null {
+  const own = checkStateAt(db, entry, seq);
+  if (!own) return null;
+  const { definition, link, method } = own.snapshot;
+  let effectiveDefinition = definition;
+  if (!effectiveDefinition && link) {
+    const global = checkStateAt(db, link.global, seq);
+    effectiveDefinition = global?.snapshot.definition;
+  }
+  const effectiveMethod = method ?? link ?? (effectiveDefinition ? {
+    how: effectiveDefinition.how,
+    ...(effectiveDefinition.command === undefined ? {} : { command: effectiveDefinition.command }),
+  } : undefined);
+  if (!effectiveDefinition && !effectiveMethod) return null;
+  return {
+    text: effectiveDefinition?.text ?? null,
+    path: effectiveDefinition?.path ?? null,
+    when: effectiveDefinition?.when ?? null,
+    passCondition: effectiveDefinition?.pass ?? null,
+    method: effectiveMethod?.how ?? null,
+    command: effectiveMethod?.command ?? null,
+    methodText: effectiveMethod?.howText ?? null,
+  };
 }
 
 export function visibleFolders(scopes: readonly Scope[], folders: ReturnType<typeof catalogState>['folders']) {

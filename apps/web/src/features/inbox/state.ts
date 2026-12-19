@@ -3,6 +3,7 @@ import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
+import { openChangeHistory } from "@/features/change-history/open";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
@@ -21,7 +22,7 @@ export function expandMobileSheetIfNarrow() {
 }
 
 
-export type InboxNavTarget = "inbox" | "analysis" | "automations";
+export type InboxNavTarget = "inbox" | "analysis" | "automations" | "changes";
 /** Right-column sections in the order the user judges a task. */
 export type InboxSectionKey = "checklist" | "artifacts" | "automations" | "family" | "dependencies" | "stats" | "context";
 const deliverableTab = (deliverableId: string, view: DeliverableView = {}) =>
@@ -149,8 +150,8 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 }
 
 export function openInboxAutomationRun(taskId: string, automationId: string, runNumber?: number) {
-  const { automations, analysis } = useViewStore.getState();
-  if (!isNarrow() && (automations !== null || analysis !== null)) {
+  const { automations, analysis, changes } = useViewStore.getState();
+  if (!isNarrow() && (automations !== null || analysis !== null || changes !== null)) {
     openAutomation(automationId, "log", runNumber);
     return;
   }
@@ -205,13 +206,17 @@ export function pickInboxTarget(target: InboxNavTarget) {
     openAutomations();
     return;
   }
+  if (target === "changes") {
+    openChangeHistory();
+    return;
+  }
   leaveSettingsFace(() => {
     const view = useViewStore.getState();
     const narrow = isNarrow();
-    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations) closeReaderStep();
+    if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations && !view.changes) closeReaderStep();
     navigate(() => {
       const current = useViewStore.getState();
-      if (current.automations || current.analysis) current.showAutomations(null);
+      if (current.automations || current.analysis || current.changes) current.showAutomations(null);
       current.setList("inbox");
     });
     foldConversation(narrow);
