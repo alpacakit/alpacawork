@@ -848,12 +848,11 @@ export function TurnCheckIndexList({
     });
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
-  const foldOlder = initialVisibleTurns !== undefined && (rest.length > 0 || hasOlderTurns);
+  const foldOlder = rest.length > 0;
   const { olderOpen } = openState;
   const toggleOlder = (event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
     setOpenState(current => ({ ...current, olderOpen: !current.olderOpen }));
-    if (!olderOpen && !rest.length && hasOlderTurns && !loadingOlder) onLoadOlder?.();
   };
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="@container/turns m-0 list-none p-0">
@@ -905,7 +904,7 @@ export function TurnCheckIndexList({
               className={`${TURN_INDEX_ACTION} justify-between text-left`}
             >
               <span>
-                {rest.length === 0 ? t("turns.checklist.turnView.olderTurnsUnloaded") : hasOlderTurns
+                {hasOlderTurns
                   ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
                   : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
               </span>

@@ -581,7 +581,7 @@ test("a turn jump that first lands on the fallback working card opens the enclos
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
   // Jump while the older page holding Q1's turn head has not arrived yet: lands on the fallback WorkingCard.
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "turn-delayed", true); });
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "turn-delayed", openChecks: true }); });
   expect(document.querySelector('[data-working-row][data-turn="turn-delayed"] [data-working-turn-checks]')).not.toBeNull();
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
@@ -607,7 +607,7 @@ test("a turn jump that first lands on the fallback working card opens the enclos
   expect(document.querySelectorAll("[data-question-turn-checks]")).toHaveLength(1);
   expect(document.querySelectorAll("[data-working-turn-checks]")).toHaveLength(0);
 
-  // Closing the question manually afterwards must stay closed (same turnJump nonce does not reopen it).
+  // Closing the question manually afterwards must stay closed (same move nonce does not reopen it).
   fireEvent.click(questionToggle());
   await waitFor(() => expect(questionToggle().getAttribute("aria-expanded")).toBe("false"));
 });

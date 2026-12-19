@@ -498,9 +498,9 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
 });
 
 const longHistories = [
-  { task: 'T115', before: 86, between: 0, after: 0, titles: ['集計結果を確認しました'] },
-  { task: 'T118', before: 0, between: 0, after: 86, titles: ['照合結果をまとめました'] },
-  { task: 'T112', before: 0, between: 190, after: 0, titles: ['明細を整理しました', '差額を確認しました'] },
+  { task: 'T115', before: 86, gaps: [], after: 0, titles: ['集計結果を確認しました'] },
+  { task: 'T118', before: 0, gaps: [], after: 86, titles: ['照合結果をまとめました'] },
+  { task: 'T112', before: 0, gaps: [2020, 105], after: 0, titles: ['明細を整理しました', '差額を確認しました', '確認が完了しました'] },
 ] as const;
 const longHistoryTest = readOnlyTest(root => {
   projectRows(root, longHistories.map(({ task }) => task));
@@ -510,7 +510,7 @@ const longHistoryTest = readOnlyTest(root => {
       const runs = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
       try {
         runs.write(tx => {
-          for (const { task, before, between, after, titles } of longHistories) {
+          for (const { task, before, gaps, after, titles } of longHistories) {
             const row = db.prepare('SELECT id,revision FROM tasks WHERE external_id=?').get(task)!;
             const id = String(row.id);
             const placement = tx.responsiblePlacement(task)!;
@@ -544,7 +544,7 @@ const longHistoryTest = readOnlyTest(root => {
               appendChecklistEvent(db, id, { kind: 'added', item: number, at: nextTime(), run: null, because: null,
                 detail: { text: `資料を確認する ${number}`, pass: '対象の資料を開ける', how: 'self', path: null, source: { kind: 'none' } } });
               report(`${task}-result-${number}`, title, run.id);
-              if (number < titles.length) outside(between);
+              outside(gaps[index] ?? 0);
             }
             outside(after);
           }
@@ -563,7 +563,7 @@ for (const width of [1440, 320]) {
       if (body.values) body.values.language = 'ja';
       await route.fulfill({ response, json: body });
     });
-    for (const { task, titles, before, between, after } of longHistories) {
+    for (const { task, titles, before, gaps, after } of longHistories) {
       const report = page.locator(`[data-report-key="log:${task}:${task}-result-1"]`);
       const overview = page.locator(width === 320 ? '[data-phone-details]' : '[data-inbox-right-panel]');
       const section = overview.locator('[data-inbox-widget="checklist"]');
@@ -583,7 +583,7 @@ for (const width of [1440, 320]) {
       } else {
         await expect(older).toHaveAttribute('aria-expanded', 'false');
         await older.click();
-        await expect(rows).toHaveCount(2);
+        await expect(rows).toHaveCount(titles.length);
         await expect(rows.last()).toContainText(titles[0]);
       }
       const counts = await rows.evaluateAll(entries => entries.map(row => {
@@ -597,7 +597,7 @@ for (const width of [1440, 320]) {
         await keepShot(page, 'long-history-first-turn-320');
       }
       if (width === 1440) {
-        if (after || between) await expect(report).toHaveCount(0);
+        if (after || gaps.length) await expect(report).toHaveCount(0);
         await rows.last().click();
         await atHistoryTop(report);
         const band = report.locator('[data-turn-check-toggle]');
@@ -614,10 +614,23 @@ for (const width of [1440, 320]) {
         await expect(listed.nth(offset)).toContainText(title);
         await expect(listed.nth(offset).locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts[offset]!);
       }
-      if (after || between) await expect(report).toHaveCount(0);
+      if (after || gaps.length) await expect(report).toHaveCount(0);
       await listed.last().click();
       await atHistoryTop(report);
-      if (after || between) await keepShot(page, `long-history-jump-${task}-${width}`);
+      if (after || gaps.length) await keepShot(page, `long-history-jump-${task}-${width}`);
+      if (gaps.length) {
+        await report.locator('[data-history-turn-trigger]').click();
+        await expect(listed.last()).toHaveAttribute('aria-current', 'location');
+        await listed.nth(1).click();
+        const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
+        await atHistoryTop(second);
+        await keepShot(page, `long-history-next-turn-${width}`);
+        await page.getByRole('button', { name: '最新へ移動', exact: true }).click();
+        const latest = page.locator(`[data-report-key="log:${task}:${task}-result-3"]`);
+        await atHistoryTop(latest);
+        await expect(second).toHaveCount(0);
+        await keepShot(page, `long-history-latest-${width}`);
+      }
     }
   });
 }

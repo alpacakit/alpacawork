@@ -70,7 +70,7 @@ test("the overview index shows the latest turn and can jump to an earlier turn a
   expect(container.querySelector('[data-turn-index-row="T2"]')?.closest("[inert]")).toBeNull();
 });
 
-test("expanding unloaded earlier turns loads one page and switching tasks folds earlier turns again", () => {
+test("loading more turns keeps the fold open until switching tasks", () => {
   const list = checklist([item("C1", "Earlier check", [added(t(-100)), sent("ok", t(-90))])]);
   const newest = boundary("T2", t(60), null, 2);
   const older = boundary("T1", t(0), t(60), 1);
@@ -79,14 +79,15 @@ test("expanding unloaded earlier turns loads one page and switching tasks folds 
     <TurnCheckIndexList checklist={list} turns={turns} taskId={taskId} mode="index"
       initialVisibleTurns={1} hasOlderTurns={hasOlderTurns} onLoadOlder={load} onSelectItem={() => {}} />,
   );
-  const { container, getByRole, rerender } = render(view("A", [newest], true));
-  fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.olderTurnsUnloaded" }));
-  expect(load).toHaveBeenCalledTimes(1);
-  rerender(view("A", [newest, older], true));
+  const { container, getByRole, rerender } = render(view("A", [newest, older], true));
+  fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.olderTurnsMore 1" }));
+  expect(load).not.toHaveBeenCalled();
   expect(getByRole("button", { name: "turns.checklist.turnView.olderTurnsMore 1" }).getAttribute("aria-expanded")).toBe("true");
   expect(container.querySelector('[data-turn-index-row="T1"]')).not.toBeNull();
   fireEvent.click(getByRole("button", { name: "turns.checklist.turnView.loadOlder" }));
-  expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenCalledTimes(1);
+  rerender(view("A", [newest, older], false));
+  expect(getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" }).getAttribute("aria-expanded")).toBe("true");
   rerender(view("B", [newest, older], false));
   expect(getByRole("button", { name: "turns.checklist.turnView.olderTurns 1" }).getAttribute("aria-expanded")).toBe("false");
   expect(container.querySelector('[data-turn-index-row="T1"]')).toBeNull();

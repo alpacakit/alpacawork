@@ -112,10 +112,11 @@ export const files = withAct(defineEntryEndpoint(filesEntry, {
 }), SCREEN);
 
 const historyEntry = defineEntry({ name: 'history', parameters: [query('task', 'Task ID'), query('mode', 'History window: latest, since, protect or older'),
+  defineParameter({ name: 'at', description: 'Inclusive upper cursor for the window', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'before', description: 'Older than this cursor', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'since', description: 'Refresh from this oldest held key', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'keep', description: 'Keep at most this many newest events', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'protect', description: 'Preserve this key through the newest event', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'protect', description: 'Preserve this key through the upper edge', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'limit', description: 'Older events, at most 80', requirement: optional(), codec: codecs.string() })],
   project: ({ values }) => values });
 

@@ -694,7 +694,6 @@
         "noReport": "Sin informe",
         "olderTurns": "Turnos anteriores ({{n}})",
         "olderTurnsMore": "Turnos anteriores ({{n}}+)",
-        "olderTurnsUnloaded": "Turnos anteriores",
         "loadOlder": "Cargar turnos anteriores",
         "earlier": "Aprobadas anteriormente ({{n}})",
         "openCheck": "Abrir detalles de {{id}}"
