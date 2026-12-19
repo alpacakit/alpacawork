@@ -7,10 +7,11 @@ import { stepBack, stepForward } from "@/state/reader-position";
 export function HistoryButtons() {
   const { t } = useTranslation("reader");
   const { back, forward } = useHistoryReach();
+  if (!back && !forward) return null;
   const label = t("readerHeader.back");
   const next = t("readerHeader.forward");
 
-  return <div data-history-buttons className="isolate flex flex-none items-center rounded-md border border-line text-muted"
+  return <div data-history-buttons className="flex flex-none items-center text-muted"
     role="group" aria-label={t("readerHeader.navigation")}>
     <button type="button" data-history-back aria-label={label} title={label} disabled={!back}
       onClick={() => { countUse("history.back"); stepBack(); }}>

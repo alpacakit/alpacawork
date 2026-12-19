@@ -653,7 +653,7 @@ export class ProjectionOwner {
         return left.length - right.length;
       }).flatMap(project => {
         const usable = readable.summary(project.id);
-        return usable ? [{ id: project.id, title: usable.title, parentId: usable.parentId,
+        return usable ? [{ id: project.id, title: usable.title, ...(usable.alias !== undefined ? { alias: usable.alias } : {}), parentId: usable.parentId,
           depth: readable.ancestors(project.id).length, color: usable.color!, cwd: this.locations[project.id] || null, counts: aggregate.menu(project.id) }] : [];
       });
     const taskEdits = [...changeKeys.filter(key => key.kind === 'task').map(key => key.id), ...reloadTasks];

@@ -608,3 +608,32 @@ test('workspace init persists the first project color #39659b', async t => {
   assert.equal(initialized.initializedProject.id, 'P1');
   assert.deepEqual((await new ControlTaskStore(root).get('P1')).settings, { color: '#39659b' });
 });
+
+test('project alias is optional, projected to live index, clearable with null, and rejected on non-projects or over 12 chars', async t => {
+  const h = await served(t);
+  const index = async () => {
+    const response = await fetch(new URL('/api/workspace/live', h.server.url));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const created = (await h.ok(['task', 'new', '--kind', 'project', '--color', '#39659b', '--alias', ' Mobile ', '--title', 'Mobile Platform Rewrite', '--parent', 'P1'])).task;
+  assert.deepEqual(created.settings, { color: '#39659b', alias: 'Mobile' });
+  assert.equal((await index()).projects.find((p: { id: string }) => p.id === created.id).alias, 'Mobile');
+
+  const cleared = await fetch(new URL('/api/commands/task/update', h.server.url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', [CONTRACT_HEADER]: CLI_CONTRACT },
+    body: JSON.stringify({ task: created.id, expectedTaskHash: created.hash, alias: null, opId: randomUUID() }),
+  });
+  assert.equal(cleared.status, 200, await cleared.text());
+  assert.deepEqual((await h.ok(['task', 'get', '--task', created.id])).task.settings, { color: '#39659b' });
+  assert.equal('alias' in (await index()).projects.find((p: { id: string }) => p.id === created.id), false);
+
+  const tooLong = await h.cli(['task', 'update', '--task', created.id, '--expected-task-hash', await h.hash(created.id), '--alias', '1234567890123']);
+  assert.notEqual(tooLong.code, 0);
+
+  const regular = (await h.ok(['task', 'new', '--title', 'Regular task', '--parent', h.project])).task;
+  const nonProject = await h.cli(['task', 'update', '--task', regular.id, '--expected-task-hash', regular.hash, '--alias', 'Nope']);
+  assert.notEqual(nonProject.code, 0);
+  assert.match(JSON.stringify(nonProject.body), /[Oo]nly a project/);
+});

@@ -8,6 +8,7 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
+import { watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
@@ -28,6 +29,8 @@ export function PhoneItemPanels({ data, tab, checklist }: {
   const tabs = usePhoneTabs(state => state.tasks[task]?.tabs ?? noTabs);
   const reading = usePhoneTabReading(task, tab?.id);
   const selected = tabs.findIndex((item) => item.id === tab?.id);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [hiddenTabs, setHiddenTabs] = useState({ start: 0, end: 0 });
   const id = useId();
@@ -36,6 +39,39 @@ export function PhoneItemPanels({ data, tab, checklist }: {
   const tabDomId = (index: number) => `${id}-tab-${index}`;
 
   useInboxTabEscape(!!tab, closePhonePanel);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const footer = footerRef.current;
+    const sheet = footer?.closest<HTMLElement>("[data-viewer-dock-sheet]");
+    if (!tab || !panel || !footer || !sheet) return;
+    let footerHeight = footer.offsetHeight;
+    const writeHidden = (hidden: boolean) => {
+      const next = hidden ? "hidden" : "shown";
+      if (sheet.dataset.panelFooterAway === next) return;
+      sheet.dataset.panelFooterAway = next;
+      footer.inert = hidden;
+    };
+    writeHidden(false);
+    const stopHeight = watchLayerHeight(footer, measured => {
+      footerHeight = measured;
+      sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
+    });
+    const tracking = watchScrollAway({
+      source: document,
+      accepts: element => panel.contains(element) && element.scrollHeight > element.clientHeight + 1,
+      height: () => footerHeight,
+      bottomRoom: () => 24,
+      hidden: () => sheet.dataset.panelFooterAway === "hidden",
+      setHidden: writeHidden,
+      controls: () => footer,
+    });
+    return () => {
+      tracking.stop();
+      stopHeight();
+      writeHidden(false);
+      delete sheet.dataset.panelFooterAway;
+    };
+  }, [tab?.id]);
   useLayoutEffect(() => {
     const strip = bar.current;
     if (!strip || !tab) return;
@@ -114,7 +150,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
         </div>
         <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
       </header>
-      <div data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
+      <div ref={panelRef} data-phone-panel={tab.kind} id={`${id}-content`} role="tabpanel" aria-labelledby={tabDomId(selected)}>
         <ViewerReadingScope value={reading}>
           <OpenTaskTabBody key={tab.id} task={task} project={data.task.projectId}
             files={tab.kind === "files" ? data.detail : undefined} context={tab.kind === "context" ? data.detail : undefined}
@@ -122,7 +158,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
             onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))} />
         </ViewerReadingScope>
       </div>
-      <div data-phone-panel-footer>
+      <div ref={footerRef} data-phone-panel-footer>
         <div data-phone-tab-rail>
           <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
           <div ref={bar} data-phone-panel-tabs

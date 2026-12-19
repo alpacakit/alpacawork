@@ -27,10 +27,11 @@ type ReadingLayout = { size: readonly number[]; room?: readonly number[] };
  * All scrollport geometry reads run in `scroll-hub`'s read phase, while visibility mutations (`turn`) run in its
  * write phase so sibling scroll listeners never interleave DOM writes with layout reads.
  */
-export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
+export function followReading({ source, accepts, topRoom, bottomRoom, turn, layoutSize }: {
   source: ScrollSource;
   accepts: (list: HTMLElement) => boolean;
   topRoom: () => number;
+  bottomRoom?: () => number;
   turn: (way: ReadingWay) => void;
   layoutSize: (list: HTMLElement, height: number) => ReadingLayout;
 }) {
@@ -45,7 +46,11 @@ export function followReading({ source, accepts, topRoom, turn, layoutSize }: {
   };
   const different = (before: readonly number[] = [], after: readonly number[] = []) => before.length !== after.length || before.some((size, at) => size !== after[at]);
   const changed = (before: ReadingLayout, after: ReadingLayout) => different(before.size, after.size) || different(before.room, after.room);
-  const atTop = (top: number, extent: number, height: number) => top <= topRoom() || extent <= height + 1;
+  const atTop = (top: number, extent: number, height: number) => {
+    if (top <= topRoom() || extent <= height + 1) return true;
+    const end = bottomRoom?.();
+    return end !== undefined && extent - height - top <= end;
+  };
   // A resize can move the baseline without a scroll event. Refresh it now, so the next real step is still counted.
   const resized = new ResizeObserver(entries => {
     for (const { target } of entries) {

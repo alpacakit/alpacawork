@@ -335,6 +335,9 @@
     "yesterday": "Ayer"
   },
   "project": {
+    "alias": "Nombre corto",
+    "aliasHint": "Se muestra en encabezados estrechos cuando el nombre completo no cabe (opcional, hasta {{max}} caracteres).",
+    "aliasPlaceholder": "p. ej. Móvil",
     "color": "Color",
     "copyId": "Copiar {{id}}",
     "create": "Crear",

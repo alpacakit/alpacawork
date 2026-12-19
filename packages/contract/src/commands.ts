@@ -661,6 +661,7 @@ const definitions = {
     taskCreateInput, [
       text('title', 'Task title'),
       text('color', 'Project color: six lowercase hex digits #rrggbb. Pass it only when the user names a color; left out, the often-used color farthest from the other projects\' colors'),
+      text('alias', 'Optional short project alias (up to 12 characters) shown in narrow headers'),
       text('kind', `${taskKindSchema.options.join(' or ')}; task when left out`),
       text('parent', 'Parent Task ID, or none for a top project. Runs must name it. Other callers can omit it when one project resolves.',
         { cliDetail: 'See the cwd rule in alpacawork -h.' }),
@@ -685,6 +686,7 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
+    text('alias', 'Short project alias (up to 12 characters) for narrow headers; null clears it, omission keeps it', { nullable: true }),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',

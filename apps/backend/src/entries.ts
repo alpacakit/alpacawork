@@ -743,13 +743,13 @@ export const taskCommands = {
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
           new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
-            kind: input.kind, color: input.color, parentId,
+            kind: input.kind, color: input.color, alias: input.alias, parentId,
             userRequested: caller.awaitReview, tasks: drafts,
             expectedParentHash: input.expectedParentHash,
           }, origin).tasks);
         return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
       }
-      const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
+      const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, alias: input.alias, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
         expectedParentHash: input.expectedParentHash });
       if (input.plan !== undefined) return { tasks };
@@ -764,7 +764,7 @@ export const taskCommands = {
     run: async (root, input, context) => {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
       const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
-        title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
+        title: input.title, values: input.values, color: input.color, alias: input.alias, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
         expectedTaskHash: input.expectedTaskHash, trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
       return { task, ...(result && { ignoredTrigger: true as const }) };

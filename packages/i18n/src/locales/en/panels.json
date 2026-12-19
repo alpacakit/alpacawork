@@ -328,6 +328,9 @@
     "yesterday": "Yesterday"
   },
   "project": {
+    "alias": "Short name",
+    "aliasHint": "Shown in narrow headers when the full name does not fit (optional, up to {{max}} characters).",
+    "aliasPlaceholder": "e.g. Mobile",
     "color": "Color",
     "copyId": "Copy {{id}}",
     "create": "Create",

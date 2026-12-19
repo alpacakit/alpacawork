@@ -209,3 +209,26 @@ test('layout compensation rebases direction without revealing a hidden header', 
   area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
 });
+
+test('bottomRoom reveals hidden chrome near the end of a scroller and isProtected prevents hiding until cleared', () => {
+  const layer = document.createElement('div'), area = document.createElement('div');
+  document.body.append(layer, area);
+  Object.defineProperties(area, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 } });
+  let hidden = false, locked = false;
+  const tracking = watchScrollAway({
+    source: area, accepts: () => true, height: () => 60, bottomRoom: () => 24,
+    hidden: () => hidden, setHidden: value => { hidden = value; },
+    controls: () => layer, isProtected: () => locked,
+  });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
+  scroll(300); scroll(330); expect(hidden).toBe(true);
+  // Entering the last 24px reveals chrome automatically without needing an upward gesture.
+  scroll(1180); expect(hidden).toBe(false);
+  scroll(500); scroll(530); expect(hidden).toBe(true);
+  tracking.reveal(); expect(hidden).toBe(false);
+  locked = true;
+  scroll(600); scroll(640); expect(hidden).toBe(false);
+  locked = false;
+  scroll(680); expect(hidden).toBe(true);
+});

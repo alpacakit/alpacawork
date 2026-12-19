@@ -146,6 +146,7 @@
   },
   "projects": {
     "all": "Todos los proyectos",
+    "allShort": "Todos",
     "menu": "Proyectos",
     "new": "Nuevo proyecto",
     "settings": "Configuración de {{name}}…",

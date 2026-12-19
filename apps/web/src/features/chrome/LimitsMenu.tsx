@@ -95,16 +95,21 @@ function barWords(shown: BarLimit, name: string, now: number, locale: string, t:
 }
 
 /**
- * One agent in the bar: its mark, then a ring as full as the window that holds it, as the menu reads (the name, then its
- * bars). One nothing holds has the ring of no limit (four arcs); one whose limits are unknown, a dash in the ring's place,
- * as an empty ring would read as 0%. A stopped agent's ring is faded, since a spent ring and one past 80% share a colour.
+ * One agent in the bar: its mark inside an integrated usage ring as full as the window that holds it. One nothing holds
+ * draws four open arcs; one whose limits are unknown draws a dashed ring so it never reads as 0%. A stopped agent fades
+ * only its ring while keeping the agent mark crisp, since a spent ring and one past 80% share a colour.
  */
 function BarAgent({ limit }: { limit: BarLimit }) {
   const percent = "window" in limit ? limit.window.usedPercent : 0;
-  return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center gap-1">
-    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} />
-    {limit.kind === "unknown" ? <span className="w-4 text-center text-sm text-muted">—</span>
-      : <span className={cn("grid", limit.kind === "stopped" && "opacity-50")}><UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} /></span>}
+  return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center">
+    <UsageRing
+      percent={percent}
+      tone={limitTone(percent)}
+      open={limit.kind === "unlimited"}
+      unknown={limit.kind === "unknown"}
+      dimRing={limit.kind === "stopped"}
+      round={<AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className="size-3" />}
+    />
   </span>;
 }
 
@@ -140,7 +145,7 @@ export function LimitsMenu() {
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("w-auto min-w-0 gap-4 px-2 narrow:w-auto narrow:min-w-9", stopped && "pr-3")}>
+      className={cn("w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}

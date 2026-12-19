@@ -195,4 +195,45 @@ test.describe("phone", () => {
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });
+
+  test("scrolling down hides the phone header and folded coordinator foot, and scrolling up or reaching the end restores them", async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 390, height: 420 });
+    await page.goto(runtime.origin);
+    const sheet = page.locator('[data-inbox="sheet"]');
+    const scroller = page.locator('[data-list-scroll]');
+    await expect(scroller).toBeVisible();
+    await expect(sheet).toHaveAttribute("data-bar-away", "shown");
+    await expect(sheet).toHaveAttribute("data-foot-away", "shown");
+    const scrollable = await scroller.evaluate(el => el.scrollHeight > el.clientHeight + 60);
+    if (!scrollable) {
+      await scroller.evaluate(el => {
+        const spacer = document.createElement("div");
+        spacer.style.height = "1200px";
+        el.append(spacer);
+      });
+    }
+    const barHeightBefore = await page.locator("[data-bar]").evaluate(el => el.getBoundingClientRect().height);
+    const stepScroll = async (top: number) => {
+      await scroller.evaluate((el, next) => {
+        el.scrollTop = next;
+        el.dispatchEvent(new Event("scroll"));
+      }, top);
+      await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    };
+    await stepScroll(0);
+    await stepScroll(140);
+    await stepScroll(220);
+    await expect(sheet).toHaveAttribute("data-bar-away", "hidden");
+    await expect(sheet).toHaveAttribute("data-foot-away", "hidden");
+    expect(await page.locator("[data-bar]").evaluate(el => el.getBoundingClientRect().height)).toBe(barHeightBefore);
+    await stepScroll(180);
+    await expect(sheet).toHaveAttribute("data-bar-away", "shown");
+    await expect(sheet).toHaveAttribute("data-foot-away", "shown");
+    await stepScroll(260);
+    await expect(sheet).toHaveAttribute("data-bar-away", "hidden");
+    const endTop = await scroller.evaluate(el => el.scrollHeight - el.clientHeight);
+    await stepScroll(endTop);
+    await expect(sheet).toHaveAttribute("data-bar-away", "shown");
+    await expect(sheet).toHaveAttribute("data-foot-away", "shown");
+  });
 });

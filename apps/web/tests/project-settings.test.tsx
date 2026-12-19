@@ -75,7 +75,7 @@ test("the dialog's heading is the project's tile, name and ID; its fields go nam
   expect(heading.textContent).toContain(PROJECT_TASK);
   expect(heading.textContent).not.toContain(PROJECT_TASK.replace(/^P/, "T"));
   expect(heading.querySelector("[data-copy]")!.getAttribute("aria-label")).toContain(PROJECT_TASK);
-  const order = ["project-name", "project-summary", "project-color", "project-parent-shown", "project-location", "project-policy"]
+  const order = ["project-name", "project-alias", "project-summary", "project-color", "project-parent-shown", "project-location", "project-policy"]
     .map((id) => document.getElementById(id)!);
   for (let at = 1; at < order.length; at++)
     expect(order[at - 1]!.compareDocumentPosition(order[at]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -96,6 +96,31 @@ test("name, colour, goal and extracts are saved with one task update; config.yam
   expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Launch Room", color: "#31c8c9", values: { project_policy: "# My goal\n" }, expectedTaskHash: OPEN });
   expect(configCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
+});
+
+test("short name (alias) is saved, cleared to null when emptied, and refused above 12 characters", async () => {
+  const aliased = goal("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } });
+  let saved = false;
+  const fetcher = serve([() => { saved = true; return written(aliased); }, written(goal("# Goal\n", LATEST))],
+    () => saved ? goalView("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } }) : goalView("# Goal\n", OPEN));
+  await openProject();
+  const field = document.getElementById("project-alias") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "x".repeat(13) } });
+  fireEvent.click(save());
+  await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
+  expect(updateCalls(fetcher)).toHaveLength(0);
+  fireEvent.change(field, { target: { value: "  Launch  " } });
+  fireEvent.click(save());
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, alias: "Launch", expectedTaskHash: OPEN });
+  await screen.findByText("Saved");
+  receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), aliased] })), rev: 2 });
+  await queryClient.refetchQueries();
+  fireEvent.change(field, { target: { value: "   " } });
+  await waitFor(() => expect(save().disabled).toBe(false));
+  fireEvent.click(save());
+  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
+  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, alias: null, expectedTaskHash: SAVED_1 });
 });
 
 test("the summary is saved as a value of its own, cleared when emptied, and one too long is refused before it is sent", async () => {

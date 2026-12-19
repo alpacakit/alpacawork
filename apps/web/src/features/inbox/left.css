@@ -220,63 +220,65 @@ html[data-page-inbox-chat-held] [data-inbox] {
   cursor: ns-resize;
   user-select: none;
 }
-/* The header and the search line reach the pane's edges, so their hairline meets the middle's. */
+/* The header and the search line reach the pane's edges, so their hairline meets the middle's.
+   Align the left anchor directly with the task list below (the hover rail overlays from the window edge when called). */
 [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
-  /* Keep the header controls clear of the rail when it opens over the list. */
-  padding-inline-start: calc(var(--inbox-col-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
 }
+/* Frameless quiet history navigation: no outer box, no center divider, whitespace grouping only. */
 [data-history-buttons] {
-  --history-target: 27px;
-  position: relative;
-  border: 0;
-  width: calc(2 * var(--history-target));
-}
-[data-history-buttons]::before {
-  position: absolute;
-  z-index: -1;
-  content: "";
-  inset: 0;
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: inherit;
+  --history-target: 28px;
+  --history-block: var(--history-target);
+  gap: var(--inbox-sp-0);
 }
 [data-history-buttons] > button {
   display: grid;
   flex: none;
   place-items: center;
   inline-size: var(--history-target);
-  block-size: var(--history-target);
-  border-radius: inherit;
+  block-size: var(--history-block);
+  border-radius: var(--inbox-r-sm);
   cursor: pointer;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-history-buttons] > button:not(:disabled):hover { background: var(--inbox-hover); color: var(--inbox-ink); }
-[data-history-buttons] > button:disabled { opacity: .36; cursor: default; }
-[data-history-buttons] > button:focus-visible { outline-offset: -2px; }
-[data-history-buttons] > button + button { border-inline-start: var(--inbox-hair) solid var(--inbox-line); }
-[data-inbox="sheet"] [data-history-buttons] { --history-target: 44px; }
-[data-inbox="sheet"] [data-history-buttons]::before { inset-block: 6px; }
-[data-inbox="sheet"] [data-history-buttons] > button + button {
-  border: 0;
-  position: relative;
+@media (hover: hover) {
+  [data-history-buttons] > button:not(:disabled):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
 }
-[data-inbox="sheet"] [data-history-buttons] > button + button::before {
-  content: "";
-  position: absolute;
-  inset-block: 6px;
-  inset-inline-start: 0;
-  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
+[data-history-buttons] > button:not(:disabled):active {
+  background: var(--inbox-press);
+  color: var(--inbox-ink);
+}
+[data-history-buttons] > button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+[data-history-buttons] > button:focus-visible {
+  outline-offset: -2px;
+}
+[data-inbox="sheet"] [data-history-buttons] {
+  --history-target: 34px;
+  --history-block: 40px;
+  gap: 0;
 }
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
 [data-inbox-left-head] {
-  --inbox-project-pad: var(--inbox-sp-2);
+  --inbox-project-pad: 6px;
+  gap: var(--inbox-sp-2);
+}
+[data-inbox-header-tools] {
+  gap: var(--inbox-sp-2);
+}
+[data-inbox-header-status] {
   gap: var(--inbox-sp-1);
 }
 [data-inbox-left-head] [data-project-trigger] {
-  margin: 0;
   height: var(--inbox-ctrl-h);
-  max-width: 100%;
+  max-width: calc(100% + var(--inbox-project-pad));
   padding-inline: var(--inbox-project-pad);
   border-radius: var(--inbox-r-sm);
   font-size: var(--inbox-fs-lead);
@@ -294,29 +296,29 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border: 0;
   padding: 0;
   margin: 0;
-  gap: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  gap: var(--inbox-sp-1);
 }
 [data-inbox-view-count] {
   position: absolute;
-  inset-block-start: calc(var(--inbox-sp-1) * -1);
-  inset-inline-end: calc(var(--inbox-sp-1) * -1);
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: -3px;
   z-index: 1;
-  height: var(--inbox-sp-4);
-  min-width: var(--inbox-sp-4);
+  height: 15px;
+  min-width: 15px;
   padding-inline: var(--inbox-sp-1);
   border-radius: var(--inbox-r-full);
   font-size: var(--inbox-fs-micro);
-  line-height: var(--inbox-lh-micro);
+  line-height: 15px;
   font-weight: var(--inbox-fw-strong);
   background: var(--turn);
   color: var(--inbox-on-status);
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
 }
-/* Shift the wider 99+ pill further toward the upper-right so the tray icon stays recognizable inside the bar. */
+/* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
 [data-inbox-view-count][data-badge-capped] {
-  inset-block-start: calc(var(--inbox-sp-1) * -1 - var(--inbox-hair));
-  inset-inline-end: calc(var(--inbox-sp-2) * -1);
+  inset-block-start: -3px;
+  inset-inline-end: -5px;
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
@@ -571,41 +573,80 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* Below 312px (where 32px controls crowd the project name), tighten trailing controls while keeping row-text alignment. */
-@container inbox-left-stage (inline-size < 312px) {
+/* Below 400px (narrow dragged left column): scale controls and rings slightly so the bar stays single-row and crisp. */
+@container inbox-left-stage (inline-size < 400px) {
   [data-inbox-left-head] {
-    --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
-    gap: var(--inbox-sp-0);
+    --inbox-ctrl-h: 26px;
+    --usage-ring-size: 22px;
+    gap: var(--inbox-sp-1);
+    padding-inline: var(--inbox-sp-2);
+  }
+  [data-inbox-left-head] [data-history-buttons] {
+    --history-target: 26px;
+    gap: 0;
+  }
+  [data-inbox-left-head] [data-inbox-header-tools] {
+    gap: var(--inbox-sp-1);
   }
   [data-inbox-left-head] [data-project-trigger] {
     font-size: var(--inbox-fs-body);
     line-height: var(--inbox-lh-body);
   }
   [data-inbox-views] {
-    gap: var(--inbox-sp-1);
+    gap: var(--inbox-sp-0);
+  }
+}
+/* Below 320px (extreme dragged column down to 240px): allow the tool group to wrap cleanly onto a second row instead of clipping. */
+@container inbox-left-stage (inline-size < 320px) {
+  [data-inbox-left-head] {
+    height: auto;
+    min-height: var(--inbox-bar-h);
+    flex-wrap: wrap;
+    row-gap: var(--inbox-sp-1);
+    padding-block: var(--inbox-sp-1);
+  }
+  [data-inbox-left-head] > h1 {
+    min-inline-size: 64px;
+  }
+  [data-inbox-left-head] [data-inbox-header-tools] {
+    margin-inline-start: auto;
   }
 }
 
-/* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
+/* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-ctrl-h: 44px;
-  height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
+  --inbox-bar-h: 48px;
+  --inbox-ctrl-h: 40px;
+  height: var(--inbox-bar-h);
   padding-inline: var(--inbox-gutter);
+}
+@media (max-width: 350px) {
+  [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
+    padding-inline: 10px;
+    gap: var(--inbox-sp-1);
+  }
+  [data-inbox="sheet"] [data-inbox-header-tools] {
+    gap: var(--inbox-sp-1);
+  }
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-inbox="sheet"] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
-  min-width: var(--inbox-ctrl-h);
+[data-inbox="sheet"] [data-inbox-left-head] [data-project-trigger] {
+  height: var(--inbox-ctrl-h);
+  margin-inline-start: calc(-1 * var(--inbox-project-pad));
+}
+[data-inbox="sheet"] [data-inbox-left-head] :is([data-limits-trigger], [data-offline-mark]) {
+  min-width: 36px;
   height: var(--inbox-ctrl-h);
   margin-inline: 0;
 }
-/* Phone inbox button: 44px touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
+/* Phone inbox button: 40px touch target wrapping a 32px circular face that anchors the upper-right badge inside safe bar bounds. */
 [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
 [data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
   background: transparent;
@@ -822,4 +863,31 @@ html[data-inbox-page] {
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
+}
+
+/* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
+   animating only compositor transforms (and fade opacity) while keeping reserved bar/foot heights unchanged. */
+[data-inbox="sheet"] [data-bar-inner],
+[data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded],
+[data-inbox="sheet"] [data-coordinator-fold-row] {
+  transition: transform var(--motion-base) var(--ease-out);
+}
+[data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded]::after {
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
+  transform: translateY(calc(-100% - var(--screen-top, 0px)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-list-scroll] {
+  scroll-padding-top: 0px;
+}
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded],
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-fold-row] {
+  transform: translateY(calc(var(--coordinator-foot, 7.5rem) + 1rem));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded]::after {
+  opacity: 0;
+  transition-timing-function: var(--ease-in-out);
 }

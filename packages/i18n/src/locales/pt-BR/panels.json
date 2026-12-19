@@ -335,6 +335,9 @@
     "yesterday": "Ontem"
   },
   "project": {
+    "alias": "Nome curto",
+    "aliasHint": "Exibido em cabeçalhos estreitos quando o nome completo não cabe (opcional, até {{max}} caracteres).",
+    "aliasPlaceholder": "ex.: Celular",
     "color": "Cor",
     "copyId": "Copiar {{id}}",
     "create": "Criar",

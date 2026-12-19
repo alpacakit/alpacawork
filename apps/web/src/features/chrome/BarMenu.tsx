@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
@@ -21,7 +21,13 @@ import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
-export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
+export function BarMenu({ open, onOpenChange, present, triggerRef }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  present: () => Promise<void>;
+  /** Shared ref when the phone header merges ☰ and project selection into one unified trigger. */
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+}) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation(["chrome", "automations"]);
   const automations = useViewStore(state => !!state.automations);
@@ -32,7 +38,8 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const [presenceOpen, setPresenceOpen] = useState(false);
   const howShown = useHowItWorksShown();
   const [howOpen, setHowOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
@@ -47,11 +54,13 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
       {end}
     </button>;
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={t("appBar.menu")} title={t("appBar.menu")} className="flex-none narrow:-ms-2 narrow:w-9" onClick={() => onOpenChange(!open)}>
-      {/* A new version is told by ☰'s corner while the gear is in the menu. */}
-      <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
-    </Button>
+    {!triggerRef && (
+      <Button ref={ownTrigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={t("appBar.menu")} title={t("appBar.menu")} className="flex-none narrow:-ms-2 narrow:w-9" onClick={() => onOpenChange(!open)}>
+        {/* A new version is told by ☰'s corner while the gear is in the menu. */}
+        <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
+      </Button>
+    )}
     {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
     {open && <Drawer open onOpenChange={onOpenChange}>
       <DrawerContent data-bar-menu>

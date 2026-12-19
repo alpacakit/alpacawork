@@ -44,7 +44,7 @@ export function useProjectSave(project: Project) {
     submit: async (valid) => {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
+      const was = base.draft, sent = { ...valid, title: valid.title.trim(), alias: valid.alias.trim(), cwd: valid.cwd.trim() };
       const change = projectChange(was, sent);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
@@ -109,7 +109,7 @@ export function useProjectSave(project: Project) {
   useEffect(() => {
     const schema = tasksSchema.data;
     if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching) return;
-    const start: ProjectDraft = { title: detail.title, color: detail.settings.color, cwd: project.cwd ?? "",
+    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
       ...draftValues(detail.values.values) };
     form.reset(start);

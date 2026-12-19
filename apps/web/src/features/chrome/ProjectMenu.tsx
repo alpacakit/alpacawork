@@ -7,15 +7,19 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { isComposingKey } from "@/components/ui/composing";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
-import { useMarksTasks, useProjectMarks } from "@/data/project-marks";
+import { useProjectMarks } from "@/data/project-marks";
 import { ProjectTile } from "@/components/ui/project-tile";
 import type { WorkspaceInfo } from "@/data/types";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { projectDialogSurface } from "@/features/panels/lazy";
-import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
+import { usePreloadWhenOpen, preloadOnIntent } from "@/lib/lazy-surface";
+import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
+import { inboxTip } from "@/features/inbox/ui/tooltip";
+import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
+import { equalProjectHeaderDisplay, resolveProjectHeaderDisplay, type ProjectHeaderMode } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -76,7 +80,12 @@ export function useProjectShortcuts() {
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
 
-export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?: () => void }) {
+export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
+  className?: string;
+  onOpen?: () => void;
+  menuOpen?: boolean;
+  triggerRef?: React.RefObject<HTMLButtonElement | null>;
+}) {
   const { t } = useTranslation("chrome");
   const name = useViewName();
   const projects = useProjects();
@@ -85,27 +94,86 @@ export function ProjectMenu({ className, onOpen }: { className?: string; onOpen?
   usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
   // Every project's numbers, as the index counts them once over every project (none is added up here).
   const all = useAllProjectCounts();
-  // While one project is in view, Your turn outside its tree is a dot on the name; which and how many are in the menu.
+  // While one project is in view, Your turn outside its tree is a dot on the project tile; which and how many are in the menu.
   const elsewhere = project !== null && all.turn > (projects.find(({ id }) => id === project)?.counts.turn ?? 0);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
   const marks = useProjectMarks();
-  // The project in view, marked before its name when the list holds more than one project (it has projects nested in it).
-  const marksTasks = useMarksTasks();
-  const headMark = project !== null && marksTasks ? marks.get(project) : undefined;
+  const mode: ProjectHeaderMode = onOpen ? "phone" : "desktop";
+  const activeProject = project !== null
+    ? projects.find(({ id }) => id === project) ?? null
+    : projects.length === 1 ? projects[0]! : null;
+  const activeMark = activeProject
+    ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
+    : (project !== null ? marks.get(project) : undefined);
+  const kind = activeProject || project !== null ? "single" : "all";
+  const display = useWidthBucket(
+    headingRef,
+    (width) => resolveProjectHeaderDisplay({
+      width,
+      mode,
+      kind,
+      title: name ?? "",
+      shortAllLabel: t("projects.allShort"),
+      alias: activeProject?.alias,
+    }),
+    { initialWidth: 320, ignoreZero: true, equal: equalProjectHeaderDisplay },
+  );
+  const desktopTip = !onOpen
+    ? activeProject
+      ? `${activeProject.title} (${activeProject.id})`
+      : (display.label !== name ? name : undefined)
+    : undefined;
   return <>
-    <h1 className={cn("min-w-0", className)} title={name ?? undefined}>
-      <button ref={trigger} type="button" data-project-trigger aria-haspopup={onOpen ? "dialog" : "menu"} aria-expanded={onOpen ? undefined : open}
+    <h1 ref={headingRef} className={cn("min-w-0", className)} title={name ?? undefined}>
+      <button
+        ref={trigger}
+        type="button"
+        data-project-trigger=""
+        data-bar-menu-trigger={onOpen ? "" : undefined}
+        data-guide-part={onOpen ? "settings" : undefined}
+        data-project-stage={display.stage}
+        aria-haspopup={onOpen ? "dialog" : "menu"}
+        aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
-        className={cn("flex h-control-sm max-w-full min-w-0 items-center gap-1 rounded-md px-2 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-11",
-          // Its words keep the line of the list's edge; its padding stands out past it, unless a menu button stands there (folded).
-          !onOpen && "-ms-2 max-w-[calc(100%+0.5rem)]")}>
-        {headMark && <ProjectTile name={headMark.name} color={headMark.color} size={24} className="mr-2.5" />}
-        <span className="relative flex min-w-0">
-          <span dir="auto" className="min-w-0 cap-truncate">{name}</span>
-          {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -end-2 bottom-full size-2.5 rounded-full bg-turn ring-2 ring-bg" />}
-        </span>
-        {!onOpen && <Icon name="down" className={cn("size-4 flex-none text-muted", elsewhere && "ml-2")} />}
+        className={cn(
+          "flex h-control-sm max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-10",
+          !onOpen && "-ms-1.5 max-w-[calc(100%+0.375rem)]",
+        )}
+        {...inboxTip(desktopTip)}
+      >
+        {onOpen && (
+          <span className="relative inline-flex flex-none items-center justify-center text-muted">
+            <Icon name="menu" className="size-4.5" />
+            <UpdateMark />
+          </span>
+        )}
+        {display.showMark && (kind === "single" && activeMark ? (
+          <span className="relative inline-flex flex-none">
+            <ProjectTile name={activeMark.name} color={activeMark.color} size={display.markSize} />
+            {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
+          </span>
+        ) : kind === "all" ? (
+          <span
+            aria-hidden="true"
+            data-all-projects-mark=""
+            style={{ width: display.markSize, height: display.markSize }}
+            className="inline-flex flex-none items-center justify-center rounded-sm border border-(--inbox-line) bg-(--inbox-sheet) text-ink"
+          >
+            <Icon name="rows" className={display.markSize === 24 ? "size-3.5" : "size-3"} />
+          </span>
+        ) : null)}
+        {display.label !== null ? (
+          <span className="relative flex min-w-0">
+            <span dir="auto" className="min-w-0 cap-truncate">{display.label}</span>
+            {elsewhere && !activeMark && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-2 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
+          </span>
+        ) : (
+          <span className="sr-only">{name}</span>
+        )}
+        {display.showChevron && <Icon name="down" className="size-3.5 flex-none text-muted" />}
       </button>
     </h1>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>

@@ -33,19 +33,23 @@ function layoutHeight(box: HTMLElement) {
 }
 
 /** The bar and reader header share visibility policy; reading-scroll alone owns direction, thresholds and baselines. */
-export function watchScrollAway({ source, accepts, height, hidden, setHidden, controls }: {
+export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, setHidden, controls, isProtected }: {
   source: ScrollSource;
   accepts: (element: HTMLElement) => boolean;
   height: () => number;
+  bottomRoom?: () => number;
   hidden: () => boolean;
   setHidden: (hidden: boolean) => void;
   controls: () => ParentNode | null;
+  isProtected?: () => boolean;
 }) {
-  const protectedControl = () => controls()?.querySelector('[aria-expanded="true"], :focus-visible, form');
+  const protectedControl = () =>
+    Boolean(isProtected?.() || controls()?.querySelector('[aria-expanded="true"], :focus-visible, form'));
   const tracking = followReading({
     source,
     accepts,
     topRoom: height,
+    bottomRoom,
     // Reserved space can anchor the position; report text growing while the person reads is still reading.
     // Runs in scroll-hub's read phase (before any DOM writes) so reading computed padding never forces layout,
     // while keeping scroll-anchoring order ahead of ResizeObserver intact.
@@ -65,7 +69,8 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
       } else if (hidden()) setHidden(false);
     },
   });
-  const keepVisible = () => { if (protectedControl()) { tracking.reset(); if (hidden()) setHidden(false); } };
+  const reveal = () => { tracking.reset(); if (hidden()) setHidden(false); };
+  const keepVisible = () => { if (protectedControl()) reveal(); };
   const guard = controls();
   const opened = new MutationObserver(keepVisible);
   if (guard) {
@@ -73,7 +78,12 @@ export function watchScrollAway({ source, accepts, height, hidden, setHidden, co
     guard.addEventListener("focusin", keepVisible);
   }
   keepVisible();
-  return { rebase: tracking.reset, reset: (list: HTMLElement) => { tracking.reset(list); if (hidden()) setHidden(false); }, stop: () => {
-    tracking.stop(); opened.disconnect(); guard?.removeEventListener("focusin", keepVisible);
-  } };
+  return {
+    rebase: tracking.reset,
+    reveal,
+    reset: (list: HTMLElement) => { tracking.reset(list); if (hidden()) setHidden(false); },
+    stop: () => {
+      tracking.stop(); opened.disconnect(); guard?.removeEventListener("focusin", keepVisible);
+    },
+  };
 }

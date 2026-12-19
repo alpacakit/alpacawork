@@ -490,12 +490,24 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   min-height: 0;
   overflow: clip;
 }
+[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll], [data-widget-page]) {
+  padding-bottom: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-3));
+}
 [data-phone-panel-footer] {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: center;
   border-top: var(--inbox-hair) solid var(--inbox-line);
+  background: var(--inbox-here);
   padding-inline: var(--inbox-sp-4);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+[data-viewer-dock-sheet][data-panel-footer-away="hidden"] [data-phone-panel-footer] {
+  transform: translateY(100%);
+  transition-timing-function: var(--ease-in-out);
 }
 [data-phone-panel-close] {
   position: relative;

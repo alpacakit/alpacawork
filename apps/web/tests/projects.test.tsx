@@ -204,7 +204,7 @@ test("while one project is in view, Waiting for you outside its tree is a dot on
     expect(dot()).not.toBeNull();
     expect(document.querySelector("[data-project-trigger]")!.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
     await choose("all");
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.all")));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.allShort")));
     expect(dot()).toBeNull();
   } finally { narrow.restore(); }
 });

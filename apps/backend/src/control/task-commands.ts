@@ -13,7 +13,7 @@ import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type TaskActor, type TaskKind,
+import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type ProjectSettings, type TaskActor, type TaskKind,
   type TaskLog } from '@alpacawork/raw';
 import { awaitsReview, newProjectColor } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
@@ -24,8 +24,16 @@ import { TaskTransition, returnsAt, withControlWrite, type ControlTx } from './t
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
-type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
+type CreateTasks = { kind?: TaskKind; color?: string; alias?: string; parentId: string | null;
   userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string };
+
+/** Build next ProjectSettings without leaving undefined alias keys; null clears alias, undefined keeps current. */
+function mergeProjectSettings(current: ProjectSettings, change: { color?: string; alias?: string | null }): ProjectSettings {
+  const next: ProjectSettings = { color: change.color ?? current.color };
+  const alias = change.alias === undefined ? current.alias : change.alias === null ? undefined : change.alias;
+  if (alias !== undefined) next.alias = alias;
+  return next;
+}
 /** What each lifecycle action makes the Task, and the record it writes. */
 const LIFECYCLE = {
   archive: { lifecycle: 'archived', record: 'archived' },
@@ -116,7 +124,8 @@ export class ControlTaskCommands {
 
   private prepareCreate(input: CreateTasks) {
     const kind = input.kind ?? 'task';
-    if (input.color !== undefined) validateTaskSettings(kind, { color: input.color });
+    if (input.color !== undefined || input.alias !== undefined)
+      validateTaskSettings(kind, { color: input.color ?? '#000000', ...(input.alias !== undefined ? { alias: input.alias } : {}) });
     if (kind === 'task' && input.parentId === null)
       throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined,
         { reason: { kind: 'task_needs_parent_project_or_task_project' }, issues: [{ path: 'parent', code: 'required', message: '--parent is required' }] });
@@ -144,7 +153,9 @@ export class ControlTaskCommands {
     // A new task takes its parent's schema; a project has a fixed schema for its own values.
     const fields = readTaskFields(tx.store.connection);
     const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
-    const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
+    const settings = kind === 'project'
+      ? validateTaskSettings('project', { color: input.color ?? listedColorsApart(tx), ...(input.alias !== undefined ? { alias: input.alias } : {}) })
+      : null;
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
@@ -268,11 +279,16 @@ export class ControlTaskCommands {
    * nothing. An update that changes none of these (a project's code location alone, kept outside the database) writes
    * nothing.
    */
-  update(input: { id: string; title?: string; values?: unknown; color?: string; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
+  update(input: { id: string; title?: string; values?: unknown; color?: string; alias?: string | null; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
     expectedTaskHash: string } & DirectionOptions) {
     return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
-      if (input.color !== undefined) validateTaskSettings(task.meta.kind, { ...task.settings, color: input.color });
+      const hasSettingsChange = input.color !== undefined || input.alias !== undefined;
+      const settings = hasSettingsChange
+        ? validateTaskSettings(task.meta.kind, task.settings
+          ? mergeProjectSettings(task.settings, { color: input.color, alias: input.alias })
+          : { color: input.color, ...(input.alias !== undefined ? { alias: input.alias } : {}) })!
+        : undefined;
       if (input.userRequested !== undefined && task.meta.kind === 'project')
         throw new Problem(PROBLEM_CODE.invalidInput, `${task.id} is a project; only a task is the user's request`, undefined,
           { reason: { kind: 'project_only_task_user_s_request', task: String(task.id) } });
@@ -284,13 +300,15 @@ export class ControlTaskCommands {
       const values = input.values === undefined ? undefined
         : patchedValues(task.id, task.values, input.values, schemaFor(tree, snapshot.fields.schemas, task.id), snapshot.fields.catalog);
       const trigger = directionReason(tx.store.connection, task, values, input, this.actor);
-      const settings = input.color === undefined ? undefined : { ...task.settings!, color: input.color };
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
-      if (values !== undefined || settings !== undefined || analysisSubject !== undefined) records.push({ ...this.record('body_updated'), ...(trigger && { reason: { trigger } }),
-        changedFields: [...(values === undefined ? [] : ['values' as const]),
-          ...(settings === undefined ? [] : ['color' as const]),
-          ...(analysisSubject === undefined ? [] : ['analysisSubject' as const])] });
+      const changedFields = [
+        ...(values === undefined ? [] : ['values' as const]),
+        ...(input.color === undefined ? [] : ['color' as const]),
+        ...(input.alias === undefined ? [] : ['alias' as const]),
+        ...(analysisSubject === undefined ? [] : ['analysisSubject' as const]),
+      ];
+      if (changedFields.length) records.push({ ...this.record('body_updated'), ...(trigger && { reason: { trigger } }), changedFields });
       if (mark !== undefined) records.push(this.record('user_request_changed', { userRequested: mark }));
       if (records.length) this.transition.appendRecords(tx, task.id, records, undefined, { title, values, settings, analysisSubject });
       return trigger === undefined && input.trigger !== undefined;
