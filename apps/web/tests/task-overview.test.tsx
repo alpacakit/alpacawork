@@ -10,6 +10,8 @@ import { useInboxStore } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
+import { turnResources } from "../src/data/turns";
 import { dto, historyFixture, homeFixture, screenData, TestWorkspace, tree } from "./fixtures";
 
 vi.mock("../src/features/analysis/lazy", async (importOriginal) => {
@@ -145,4 +147,50 @@ test("split History and Overview of the same task hide the duplicate Overview bu
   await waitFor(() => expect(view.container.querySelector('[data-desk-tab="task-overview"]')).toBeNull());
   await waitFor(() => expect(view.container.querySelector("[data-reader-overview-button]")).toBeTruthy());
   expect(shownAt(analysisDeskLayout.get(), store.getState().tasks[ANALYSIS_DESK]!, "right.top")?.id).toBe("task:T1");
+});
+
+test("a task with a checklist keeps History free of the old checklist bar when a check opens from Overview", async () => {
+  const seeded = data();
+  const root = seeded.info.root;
+  const historyKey = resources.history(root, "T1").queryKey;
+  const historyPage = queryClient.getQueryData<{ pages: Record<string, unknown>[]; pageParams: unknown[] }>(historyKey)!;
+  const checklist = {
+    summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {},
+    groups: [{ path: null, summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, items: [{
+      id: "C1", text: "Check from Overview", pass: "The check is readable", how: "self" as const, path: null,
+      source: { kind: "none" as const }, version: 1, generation: 1, status: "ok" as const, ngs: 0, events: [],
+    }] }],
+  };
+  queryClient.setQueryData(historyKey, { ...historyPage, pages: historyPage.pages.map(page => ({ ...page, checklist: "1:" })) } as never);
+  queryClient.setQueryData(turnResources.checklist(root, "T1", "1:").queryKey, { of: "1:", checklist });
+  queryClient.setQueryData(turnResources.index(root, "T1", "a:0").queryKey, {
+    pages: [{ turns: {}, of: "a:0", nextBefore: null }], pageParams: [null],
+  });
+  history.replaceState(null, "", overview("T1"));
+  const view = render(<TestWorkspace data={{ ...seeded, seed: () => {} }}><Workbench /></TestWorkspace>);
+  const selected = (id: string) => view.container.querySelector(`[data-desk-tab="${id}"] [role="tab"]`)?.getAttribute("aria-selected");
+  await waitFor(() => expect(view.container.querySelector("[data-desk-slot] [data-report-feed]")).toBeTruthy());
+  expect(view.container.querySelector("[data-checklist-toggle]")).toBeNull();
+  const historyList = () => view.container.querySelector<HTMLOListElement>("[data-report-feed] > ol");
+  expect(historyList()?.hidden).toBe(false);
+
+  fireEvent.click(await waitFor(() => {
+    const found = view.container.querySelector<HTMLButtonElement>("[data-desk-slot] [data-reader-overview-button]");
+    expect(found).toBeTruthy();
+    return found!;
+  }));
+  await waitFor(() => expect(selected("task-overview")).toBe("true"));
+
+  act(() => { moveDeskTab(ANALYSIS_DESK, "task:T1", { column: "center", split: "bottom" }); });
+  await waitFor(() => expect(view.container.querySelector('[data-desk-slot="center.bottom"] [data-desk-tab="task:T1"]')).toBeTruthy());
+  const check = await waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>('[data-desk-slot="right.top"] [data-inbox-widget="checklist"] [data-check-row="C1"]');
+    expect(found).toBeTruthy();
+    return found!;
+  });
+  fireEvent.click(check);
+  await waitFor(() => expect(selected("checklist:T1")).toBe("true"));
+  await waitFor(() => expect(view.container.querySelector('[data-desk-slot="center.bottom"] [data-report-feed]')).toBeTruthy());
+  expect(view.container.querySelector("[data-checklist-toggle]")).toBeNull();
+  expect(historyList()?.hidden).toBe(false);
 });

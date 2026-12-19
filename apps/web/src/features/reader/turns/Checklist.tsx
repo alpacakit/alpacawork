@@ -87,9 +87,9 @@ function ChecklistReadFailure({ read }: { read: ReturnType<typeof useChecklistRe
 }
 
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
-export function TaskChecklist({ taskId, projectId, last, emptyReady = false, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
-  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean;
-  children?: ReactNode | ((drawerOpen: boolean) => ReactNode);
+export function TaskChecklist({ taskId, projectId, last, emptyReady = false, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
+  taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean;
+  children?: ReactNode;
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
   // The reader already started this read. Mounting its checklist displays the same result, including a failure.
@@ -99,15 +99,14 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, tur
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
     : read.data?.checklist ?? (face === "wait" ? null : undefined);
   const hasTurns = emptyReady || !!turns?.length || !!hasOlderTurns;
-  const barVisible = (last !== undefined && (!list || list.groups.length > 0 || hasTurns)) || (emptyReady && hasTurns);
+  const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || hasTurns)) || (emptyReady && hasTurns));
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);
-  const drawerOpen = barVisible && open;
   return <ChecklistOf.Provider value={list}>
     {barVisible && <ChecklistBar taskId={taskId} address={address} open={open} list={list} read={read} last={last} projectId={projectId}
       turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />}
     {last !== undefined && face === "failed" && <ChecklistReadFailure read={read} />}
-    {typeof children === "function" ? children(drawerOpen) : children}
+    {children}
   </ChecklistOf.Provider>;
 }
 
