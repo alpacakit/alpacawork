@@ -503,6 +503,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   border-top: var(--inbox-hair) solid var(--inbox-line);
   background: var(--inbox-here);
   padding-inline: var(--inbox-sp-4);
+  transform: translateY(0);
   transition: transform var(--motion-base) var(--ease-out);
 }
 [data-viewer-dock-sheet][data-panel-footer-away="hidden"] [data-phone-panel-footer] {
