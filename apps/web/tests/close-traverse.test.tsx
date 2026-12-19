@@ -75,7 +75,7 @@ test("the three faces are one move: each shows only itself, a task over one clos
   const session = sessionHistory(); fakeNavigation();
   mount(); await wait(5);
   act(() => openAnalysis()); await wait(5);
-  expect([useViewStore.getState().analysis?.look, useViewStore.getState().automations]).toEqual(["tasks", null]);
+  expect([!!useViewStore.getState().analysis, useViewStore.getState().automations]).toEqual([true, null]);
   await open("T2");
   act(() => useViewStore.getState().showAutomations({ tab: "list" })); await wait(5);
   expect([useViewStore.getState().analysis, useViewStore.getState().automations, useViewStore.getState().reader.open])
@@ -86,14 +86,14 @@ test("the three faces are one move: each shows only itself, a task over one clos
   await back();
   expect(useViewStore.getState().automations).not.toBeNull();
   await back();
-  expect([useViewStore.getState().analysis?.look, useViewStore.getState().selected, useViewStore.getState().reader.open]).toEqual(["tasks", "T2", true]);
+  expect([!!useViewStore.getState().analysis, useViewStore.getState().selected, useViewStore.getState().reader.open]).toEqual([true, "T2", true]);
   expect(session._currentIndex).toBe(2);
 });
 
 test("a task opened over the analysis stands on its layers: its × comes back to them, and closing them closes it too", async () => {
   const session = sessionHistory(); fakeNavigation();
   mount(); await wait(5);
-  const home = analysisHome("tasks", { period: "today" });
+  const home = analysisHome({ period: "today" });
   act(() => useViewStore.getState().showAnalysis(home)); await wait(5);
   act(() => useViewStore.getState().showAnalysis({ ...home, list: { set: "passed", value: "lead", group: null, member: null } })); await wait(5);
   const at = session._currentIndex;
@@ -114,9 +114,9 @@ test("without the Navigation API, a task over the analysis closes where it is an
   act(() => openAnalysis()); await wait(5);
   await open("T2");
   act(() => closeReaderStep()); await wait(20);
-  expect([useViewStore.getState().analysis?.look, closed()]).toEqual(["tasks", true]);
+  expect([!!useViewStore.getState().analysis, closed()]).toEqual([true, true]);
   await back();
-  expect([useViewStore.getState().analysis?.look, useViewStore.getState().selected]).toEqual(["tasks", null]);
+  expect([!!useViewStore.getState().analysis, useViewStore.getState().selected]).toEqual([true, null]);
 });
 
 test("an automation a notice opens stands over the face shown: the browser's Back closes it", async () => {

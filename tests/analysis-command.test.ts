@@ -9,9 +9,14 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { ChangeLog, controlDatabasePath, keepControlChanges, keepControlTables, openServerWriter, ControlStore, prepareControlConnection, touch } from '@alpacawork/db';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
+import { ANALYSIS_ACCEPTANCE_CATEGORIES, ANALYSIS_DIMENSION_AXES, ANALYSIS_LAUNCH_STATES,
+  ANALYSIS_REVISION_CATEGORIES, ANALYSIS_TURN_LAUNCH_CLASSES, analysisWaitAges, analysisWaitKinds } from '@alpacawork/contract/analysis-place';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { mcpReadTool } from '@alpacawork/contract/mcp';
-import { analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+import { analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisTasksViewSchema, analysisTurnDetailSchema, analysisTurnsListSchema, analysisUnitValuesSchema, analysisUsageViewSchema, analysisUsageBreakdownViewSchema,
+  analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
+  analysisDrilldownViewSchema, analysisTasksCheckViewSchema, analysisTasksProcessViewSchema, analysisTurnsActivityViewSchema,
+  analysisTasksWaitingViewSchema, analysisUsageDimensionsViewSchema, analysisUsageOperationsViewSchema,
   type AnalysisTasksView, type AnalysisUnitList, type AnalysisUnitValues, type AnalysisUsageView } from '@alpacawork/contract/analysis';
 import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
@@ -39,8 +44,48 @@ const link = 'https://github.com/fictional/app/pull/1';
 const deliverableLink = 'https://github.com/fictional/app/pull/2';
 const longAnswer = 'Check the synthetic record and '.repeat(12) + 'write the result.\n\nKeep this second paragraph.';
 
-function setup(root: string) {
+function seedProcessChecks(db: DatabaseSync, task: string) {
+  const addDeliverable = db.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,?,'',?)");
+  const addVersion = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES(?,?,?,?,'person')");
+  const draft = Number(addDeliverable.run(task, 'Synthetic draft', instant(10)).lastInsertRowid);
+  const evidenceId = Number(addDeliverable.run(task, 'Synthetic evidence', instant(10)).lastInsertRowid);
+  const versions: number[] = [];
+  for (const second of [11, 12, 19, 33]) {
+    versions.push(Number(addVersion.run(draft, versions.length + 1, versions.at(-1) ?? null, instant(second)).lastInsertRowid));
+  }
+  const evidence = Number(addVersion.run(evidenceId, 1, null, instant(11)).lastInsertRowid);
+  const event = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,run_id,detail) VALUES(?,?,?,?,?,?)');
+  const link = db.prepare('INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,?)');
+  const definition = { text: 'Review the draft', pass: 'The synthetic draft is legible.', how: 'self', path: 'Draft',
+    source: { kind: 'catalog', check: 'K42', project, revision: 1, catalogRevision: 1 } };
+  event.run(task, 1, 'added', instant(10), null, JSON.stringify(definition));
+  event.run(task, 2, 'added', instant(34), null, JSON.stringify({ ...definition, text: 'Check after first acceptance' }));
+  const verdict = (kind: 'ok' | 'ng', second: number, generation: number, subject?: number, evidenceVersion?: number) => {
+    const { lastInsertRowid } = event.run(task, 1, kind, instant(second), 1, JSON.stringify({
+      version: 1, generation, receivedVersion: 1, receivedGeneration: generation,
+      how: 'self', via: kind, note: `Synthetic ${kind} at ${second}`,
+    }));
+    if (subject) link.run(lastInsertRowid, subject, 'subject');
+    if (evidenceVersion) link.run(lastInsertRowid, evidenceVersion, 'evidence');
+  };
+  verdict('ng', 13, 0, versions[1], evidence);
+  verdict('ok', 14, 0, versions[2]); // A stale verdict must not end the NG.
+  verdict('ok', 15, 1, versions[1]);
+  verdict('ok', 17, 1, versions[0]); // An older version can never resolve a newer NG.
+  verdict('ok', 21, 1, versions[2]);
+  verdict('ng', 22, 1);
+  verdict('ok', 23, 2, versions[1]);
+  verdict('ng', 24, 2, versions[1]);
+  verdict('ok', 27, 3, versions[1]);
+  verdict('ng', 28, 3, versions[2]);
+  verdict('ok', 29, 4, versions[1]);
+  verdict('ok', 35, 4, versions[3]);
+  return { draft, evidenceId };
+}
+
+function setup(root: string, drilldownCases = false, afterAcceptance = false) {
   const db = prepareControlConnection(new DatabaseSync(controlDatabasePath(root), { enableForeignKeyConstraints: true }));
+  let checked!: ReturnType<typeof seedProcessChecks>;
   try {
     db.exec('BEGIN');
     const insert = db.prepare("INSERT INTO task_log(id,task_id,ordinal,entry) SELECT ?,?,coalesce(max(ordinal),-1)+1,? FROM task_log WHERE task_id=?");
@@ -67,6 +112,18 @@ function setup(root: string) {
           { id: 'analysis-submit', kind: 'reported', at: instant(25), actor, fromState: 'doing', toState: 'waiting' },
         ];
         for (const event of milestones) insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
+        if (drilldownCases) for (const second of [26, 28]) {
+          const id = 'analysis-send-back-' + second;
+          db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+            SELECT ?,task_id,placement_id,placement_revision,task_hash,mode,body,'review_send_back',author,?,'recorded_unconfirmed'
+            FROM requests WHERE id='fixture-request-1'`).run(id, instant(second));
+          db.prepare(`INSERT INTO runs(id,record,prompt)
+            SELECT n,json_set(record,'$.id','R' || n,'$.requestId',?,'$.created_at',?,'$.started_at',?,'$.ended_at',?),prompt
+            FROM runs CROSS JOIN (SELECT max(id)+1 AS n FROM runs) WHERE id=1`)
+            .run(id, instant(second), instant(second), instant(second + 1));
+          db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+            SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run(id, row.id, id, row.id);
+        }
         db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('analysis-answer', 'analysis-question');
         db.prepare('INSERT INTO log_texts(log_id,text) VALUES(?,?)').run('analysis-answer', longAnswer);
       }
@@ -83,6 +140,7 @@ function setup(root: string) {
         .run(deliverableLink).lastInsertRowid);
       db.prepare("INSERT INTO version_parts(version_id,role,label,ordinal,part_id) VALUES(?,'whole','pr',0,?)")
         .run(versionId, partId);
+      if (n === 2) checked = seedProcessChecks(db, String(row.id));
     }
     // The first unit waits continuously from review into a child's question; the other starts its own review later.
     const transition = (id: string, at: string, fromState: string, toState: string) =>
@@ -105,6 +163,21 @@ function setup(root: string) {
       insert.run(event.id, row.id, JSON.stringify({ title: null, description: null, ...event }), row.id);
     }
     db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES(?,?)').run('wait-withdraw', 'wait-question');
+    if (afterAcceptance) {
+      const followed = db.prepare('SELECT id FROM tasks WHERE external_id=?').get('T2')!;
+      const followUp = 'analysis-after-acceptance';
+      const at = instant(40);
+      db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state)
+        VALUES(?,'T2','fixture-placement-2',1,'synthetic-follow-up','new','Synthetic follow-up request after acceptance',
+        'instruction',? ,?,'recorded_unconfirmed')`).run(followUp, JSON.stringify(actor), at);
+      db.prepare(`INSERT INTO runs(id,record,prompt)
+        SELECT n,json_set(record,'$.id','R' || n,'$.requestId',?,'$.created_at',?,'$.started_at',?,'$.ended_at',?,'$.state','succeeded'),prompt
+        FROM runs CROSS JOIN (SELECT max(id)+1 AS n FROM runs) WHERE id=1`).run(followUp, at, at, at);
+      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+        SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run('fixture-request-1', followed.id, 'fixture-request-1', followed.id);
+      db.prepare(`INSERT INTO task_log(id,task_id,ordinal,request_id)
+        SELECT ?,?,max(ordinal)+1,? FROM task_log WHERE task_id=?`).run(followUp, followed.id, followUp, followed.id);
+    }
     const deletedChild = db.prepare("UPDATE tasks SET lifecycle='deleted' WHERE external_id=? RETURNING id").get(rowId(5))!;
     const deletedQuestion = { id: 'deleted-question', kind: 'asked', at: instant(24), askedTo: null,
       decide: [{ title: 'Choose a synthetic option' }], actor: { kind: 'placement', placementId: 'fixture-placement-5' },
@@ -129,6 +202,31 @@ function setup(root: string) {
     db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,reason)
       SELECT 'analysis-named-model',task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,?
       FROM requests WHERE id='fixture-request-1'`).run(JSON.stringify({ placed: { code: 'user' } }));
+    if (drilldownCases) {
+      const asset = db.prepare("INSERT INTO deliverables(task_id,name,note,created_at) VALUES(?,'Deleted target','',?)")
+        .run(deletedChild.id, instant(10)).lastInsertRowid;
+      const version = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES(?,1,NULL,?,'person')")
+        .run(asset, instant(10)).lastInsertRowid;
+      const event = db.prepare('INSERT INTO checklist_events(task_id,item,kind,at,detail) VALUES(?,?,?,?,?)');
+      for (const id of ['T2', 'T4']) {
+        const task = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(id)!.id;
+        event.run(task, 3, 'added', instant(10), JSON.stringify({ text: 'Check restored data', pass: 'Valid output', how: 'self',
+          path: 'Draft', source: { kind: 'catalog', check: 'K43', project, revision: 1, catalogRevision: 1 } }));
+        const verdict = (kind: 'ng' | 'ok', second: number, generation: number) => event.run(task, 3, kind, instant(second), JSON.stringify({
+          version: 1, generation, receivedVersion: 1, receivedGeneration: generation, how: 'self', via: kind, note: kind,
+        })).lastInsertRowid;
+        verdict('ok', 11, 0);
+        const ng = verdict('ng', 12, 0);
+        verdict('ok', 13, 1);
+        if (id === 'T2') db.prepare("INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,'subject')").run(ng, version);
+      }
+      const record = JSON.parse(String(db.prepare('SELECT record FROM runs WHERE id=2').get()!.record));
+      record.launch = inertFixtureLaunch('codex', { model: 'fable' });
+      record.state = 'failed';
+      record.reason = 'exit';
+      record.availability = { cause: 'agent_unavailable' };
+      db.prepare('UPDATE runs SET record=? WHERE id=2').run(JSON.stringify(record));
+    }
     db.exec('COMMIT');
   } finally { db.close(); }
 
@@ -146,6 +244,10 @@ function setup(root: string) {
     ...emptyEvidence(), v: TALLY_VERSION, provider: 'fixture', model: null, tools: { crossing: 1 }, mcp: {}, skills: {},
     subagentTools: 0, state: 'complete',
   }));
+  if (drilldownCases) writeFileSync(join(crossing, RUN_FILES.stdout), [
+    { type: 'thread.started', thread_id: 'synthetic-session-2' }, { type: 'turn.started' },
+    { type: 'turn.failed', error: { message: 'Quota exhausted', cause: 'model_limit' } },
+  ].map(event => JSON.stringify(event)).join('\n') + '\n');
   const recent = runFolder(root, 'R4');
   mkdirSync(recent, { recursive: true });
   writeFileSync(join(recent, RUN_FILES.stdout), [
@@ -159,7 +261,166 @@ function setup(root: string) {
     mcp: { 'fixture:notes': 2, 'fixture:search': 1 }, skills: { one: { call: 1, read: 0 }, two: { call: 0, read: 1 } },
     subagentTools: 0, state: 'complete',
   }));
+  return checked;
 }
+
+test('check and Run drill-downs reconcile visible results with aggregate counts', { timeout: 20_000 }, async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-drilldown-'));
+  const root = join(temp, 'workspace');
+  let original: string | undefined, rootCreated = false;
+  try {
+    original = createOriginal({ ...profiles.small, seed: 'analysis-drilldown' }, join(temp, 'cache')).root;
+    copyWorkspace(original, root);
+    rootCreated = true;
+    setup(root, true);
+    const app = await startServer(root, 0);
+    try {
+      const range = { from: '2026-09-24', to: '2026-09-25', timeZone: 'UTC' };
+      const read = async (command: string, params: Record<string, string>) => {
+        const url = new URL(commandPath('analysis/' + command), app.url);
+        url.search = new URLSearchParams({ ...range, ...params }).toString();
+        const response = await fetch(url);
+        const body = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(body));
+        return body;
+      };
+      const drill = { view: 'drilldown', set: 'accepted', source: 'checkNg', check: 'K43', metric: 'regressed' };
+      const process = analysisTasksProcessViewSchema.parse(await read('tasks', { view: 'process' }));
+      const check = process.checks.rows.find(row => row.key === 'K43')!;
+      assert.deepEqual([check.regressedTasks, check.withSubject, check.withoutSubject], [2, 0, 2]);
+      const tasks = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'tasks' }));
+      assert.equal(tasks.total, check.regressedTasks);
+      assert.equal(tasks.tab, 'tasks');
+      assert.deepEqual(tasks.rows.map(row => row.task), ['T2', 'T4']);
+      const subjects = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'subjects' }));
+      assert.equal(subjects.tab, 'subjects');
+      assert.equal(subjects.total, check.withSubject);
+      assert.equal(subjects.withoutSubject, check.withoutSubject);
+      const history = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'history', subjectMissing: 'true' }));
+      assert.equal(history.tab, 'history');
+      assert.equal(history.total, subjects.withoutSubject);
+      assert.deepEqual(history.rows.map(row => [row.verdict, row.counted, row.hasSubject]), [
+        ['ng', true, false], ['ng', true, false],
+      ]);
+      const earlier = analysisDrilldownViewSchema.parse(await read('list', {
+        ...drill, check: 'K42', metric: 'firstNg', tab: 'history', subjectMissing: 'true',
+      }));
+      assert.equal(earlier.total, 1);
+
+      const sendBacks = { view: 'drilldown', set: 'accepted', source: 'multipleSendBacks', task: 'T4' };
+      const sentBack = analysisDrilldownViewSchema.parse(await read('list', { ...sendBacks, tab: 'tasks' }));
+      const events = analysisDrilldownViewSchema.parse(await read('list', { ...sendBacks, tab: 'sendBacks' }));
+      assert.equal(sentBack.tab, 'tasks');
+      assert.equal(events.tab, 'sendBacks');
+      assert.deepEqual(sentBack.rows.map(row => [row.task, row.count]), [['T2', 2]]);
+      assert.deepEqual(events.rows.map(row => row.task), ['T2', 'T2']);
+
+      const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { view: 'rework' }));
+      for (const facet of ['zero', 'one', 'multiple'] as const) {
+        const count = rework.sendBacks.frequency[facet].tasks;
+        const list = analysisDrilldownViewSchema.parse(await read('list', {
+          view: 'drilldown', set: 'accepted', source: 'multipleSendBacks', tab: 'tasks', facet,
+        }));
+        assert.equal(list.tab, 'tasks');
+        assert.equal(list.matches, count, facet);
+        assert.equal(list.total, count, facet);
+      }
+
+      const dimensions = analysisUsageDimensionsViewSchema.parse(await read('usage', { view: 'dimensions', by: 'model' }));
+      const model = dimensions.rows.find(row => row.label === 'claude-fable-5-2')!;
+      assert.equal(model.failed, 1);
+      const failures = { view: 'drilldown', set: 'used', source: 'runFailures', tab: 'runs', model: model.label };
+      const [usage, list] = await Promise.all([
+        read('usage', { view: 'operations', model: model.label }).then(data => analysisUsageOperationsViewSchema.parse(data)),
+        read('list', failures).then(data => analysisDrilldownViewSchema.parse(data)),
+      ]);
+      assert.equal(usage.usage.launches, model.launches);
+      assert.equal(usage.causes.model_limit, 1);
+      assert.equal(list.tab, 'runs');
+      assert.equal(list.total, model.failed);
+      assert.deepEqual(list.rows.map(row => [row.model, row.cause]), [[model.label, 'model_limit']]);
+    } finally { await app.close(); }
+  } finally {
+    if (rootCreated) removeWorkspace(root);
+    if (original) removeWorkspace(original);
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('an additional request after acceptance keeps the accepted task out of reworked counts and lists', { timeout: 30_000 }, async t => {
+  const temp = mkdtempSync(join(tmpdir(), 'analysis-after-acceptance-'));
+  const root = join(temp, 'workspace');
+  let original: string | undefined, rootCreated = false;
+  try {
+    original = createOriginal({ ...profiles.small, seed: 'analysis-after-acceptance' }, join(temp, 'cache')).root;
+    copyWorkspace(original, root);
+    rootCreated = true;
+    setup(root, false, true);
+    const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
+    try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
+    finally { clock.mock.restore(); }
+    const app = await startServer(root, 0);
+    try {
+      const range = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC' };
+      const read = async <T>(verb: string, params: Record<string, string>): Promise<T> => {
+        const url = new URL(commandPath('analysis/' + verb), app.url);
+        url.search = new URLSearchParams(params).toString();
+        const response = await fetch(url);
+        const data = await response.json();
+        assert.equal(response.status, 200, JSON.stringify(data));
+        return data as T;
+      };
+      const drill = (source: string, extra: Record<string, string> = {}) =>
+        read<unknown>('list', { ...range, view: 'drilldown', set: 'accepted', source, ...extra }).then(data => analysisDrilldownViewSchema.parse(data));
+      const [tasks, daily, core] = await Promise.all([
+        read<AnalysisTasksView>('tasks', range),
+        read<AnalysisTasksView>('tasks', { ...range, bucket: 'day' }),
+        read<unknown>('tasks', { ...range, view: 'core' }).then(data => analysisTasksCoreViewSchema.parse(data)),
+      ]);
+      assert.deepEqual(tasks.counts.value, { passed: 2, reworked: 0, stopped: 0, doneUnaccepted: 0, accepted: 2, finished: 2, share: null });
+      assert.equal(tasks.accepted.value.passedNoQuestions, 1);
+      const dailyPoints = daily.series!.points.filter(point => point.from >= range.from && point.to <= range.to);
+      assert.deepEqual(dailyPoints.map(point => [point.counts.passed, point.counts.reworked]), [[1, 0], [1, 0]]);
+      assert.deepEqual(core.counts.value.withoutCorrectionRate, { numerator: 2, denominator: 2, value: 1 });
+      assert.deepEqual([core.counts.value.withoutChoiceOrCorrection, core.counts.value.withChoiceWithoutCorrection,
+        core.counts.value.corrected, core.counts.value.sentBack], [1, 1, 0, 0]);
+
+      const passed = await read<AnalysisUnitList>('list', { ...range, set: 'passed' });
+      assert.equal(passed.total, tasks.counts.value.passed);
+      assert.deepEqual(passed.rows.map(row => [row.id, row.outcome]), [['T3', 'passed'], ['T2', 'passed']]);
+      const reworked = await read<AnalysisUnitList>('list', { ...range, set: 'reworked' });
+      assert.equal(reworked.total, 0);
+      const accepted = await read<AnalysisUnitList>('list', { ...range, set: 'accepted' });
+      assert.deepEqual(accepted.rows.map(row => [row.id, row.outcome]), [['T3', 'passed'], ['T2', 'passed']]);
+
+      const withoutChoice = await drill('acceptance', { facet: 'withoutChoiceOrCorrection' });
+      assert.deepEqual([withoutChoice.tab, withoutChoice.total], ['tasks', 1]);
+      assert.deepEqual(withoutChoice.rows.map(row => row.task), ['T3']);
+      const withChoice = await drill('acceptance', { facet: 'withChoiceWithoutCorrection' });
+      assert.deepEqual([withChoice.total, withChoice.rows.map(row => row.task)], [1, ['T2']]);
+      assert.equal((await drill('acceptance', { facet: 'withoutCorrection' })).total, 2);
+      assert.equal((await drill('acceptance', { facet: 'corrected' })).total, 0);
+
+      for (const by of ['project', 'model'] as const) {
+        const breakdown = await read<unknown>('tasks', { ...range, view: 'breakdown', by })
+          .then(data => data as { breakdown: { rows: Array<{ passed: number; accepted: number }> } });
+        assert.equal(breakdown.breakdown.rows.reduce((sum, row) => sum + row.passed, 0), tasks.counts.value.passed, by);
+        assert.equal(breakdown.breakdown.rows.reduce((sum, row) => sum + row.accepted, 0), 2, by);
+      }
+      const models = await read<unknown>('usage', { ...range, view: 'dimensions', by: 'model' }).then(data => analysisUsageDimensionsViewSchema.parse(data));
+      assert.equal(models.rows.reduce((sum, row) => sum + row.accepted, 0), 2);
+      assert.equal(models.rows.reduce((sum, row) => sum + row.withoutCorrection, 0), 2);
+      const noRun = models.rows.find(row => row.status === 'noRun')!;
+      const axis = await drill('dimensionAcceptance', { by: 'model', key: noRun.key });
+      assert.equal(axis.total, noRun.accepted);
+      assert.equal((await drill('dimensionAcceptance', { by: 'model', key: noRun.key, facet: 'withoutCorrection' })).total, noRun.withoutCorrection);
+    } finally { await app.close(); }
+  } finally {
+    if (rootCreated) removeWorkspace(root);
+    if (original) removeWorkspace(original);
+    rmSync(temp, { recursive: true, force: true });
+  }
+});
 
 test('analysis commands share selection, contribution and tally rules over a small synthetic workspace', { timeout: 30_000 }, async t => {
   const temp = mkdtempSync(join(tmpdir(), 'analysis-command-'));
@@ -169,7 +430,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
     original = createOriginal({ ...profiles.small, seed: 'analysis-command' }, join(temp, 'cache')).root;
     copyWorkspace(original, root);
     rootCreated = true;
-    setup(root);
+    const checked = setup(root);
     const clock = t.mock.method(Date, 'now', () => Date.parse(tallySince));
     try { assert.equal(openTallyScope(root), Date.parse(tallySince)); }
     finally { clock.mock.restore(); }
@@ -203,6 +464,174 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.deepEqual(points.map(point => point.judgments), [
         { answers: 1, accepts: 1, sendBacks: 0, stops: 0 }, { answers: 0, accepts: 1, sendBacks: 0, stops: 0 },
       ]);
+      await t.test('core and rework projections use the same acceptance cohort and six preceding calendar days', async () => {
+        const selection = { from: '2026-09-26', to: '2026-10-02', timeZone: 'UTC' };
+        const core = analysisTasksCoreViewSchema.parse(await read('tasks', { ...selection, view: 'core' }));
+        const legacy = daily.series!.points.find(point => point.from === selection.from)!.accepted;
+        assert.equal(core.counts.value.accepted, 1);
+        assert.equal(core.counts.value.time.aiMs.total, legacy.time.ai);
+        assert.deepEqual([core.counts.value.tokens.first.total, core.counts.value.tokens.later.total],
+          [legacy.rounds.first.tokens, legacy.rounds.later.tokens]);
+        assert.deepEqual(core.daily.map(({ accepted, rolling7 }) => [accepted, rolling7.withoutChoiceOrCorrection.denominator]),
+          [[1, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 2], [0, 1]]);
+        assert.equal(core.daily[0]!.rolling7.withoutChoiceOrCorrection.value, 0.5);
+        const full = analysisTasksCoreViewSchema.parse(await read('tasks', { from: acceptanceRange.from, to: acceptanceRange.to, timeZone: acceptanceRange.timeZone, view: 'core' }));
+        assert.equal(core.daily[0]!.rolling7.aiMsPerTask.value, full.counts.value.time.aiMs.perTask);
+        assert.equal(core.daily[0]!.rolling7.thisTaskWaitMsPerTask.value, full.counts.value.time.thisTaskWaitMs.perTask);
+        assert.deepEqual(core.activeWork, daily.activeWork);
+        assert.equal(core.daily[6]!.rolling7.withoutChoiceOrCorrection.value, 1);
+        const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
+        assert.equal(rework.sendBacks.accepted, core.counts.value.accepted);
+        assert.equal(rework.questions.closed, 0);
+        assert.deepEqual(rework.daily.map(({ accepted }) => accepted), core.daily.map(({ accepted }) => accepted));
+      });
+      await t.test('overview charts and their lists use the same cohorts and contributions', async () => {
+        const range = { from: '2026-09-25', to: '2026-09-26', timeZone: 'UTC' };
+        const readDrill = async (source: string, params: Record<string, string> = {}, set = 'accepted') =>
+          analysisDrilldownViewSchema.parse(await read('list', { ...range, view: 'drilldown', set, source, ...params }));
+        const [core, rework, process, operations, activity, waiting] = await Promise.all([
+          read('tasks', { ...range, view: 'core' }).then(data => analysisTasksCoreViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'rework' }).then(data => analysisTasksReworkViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'process' }).then(data => analysisTasksProcessViewSchema.parse(data)),
+          read('usage', { ...range, view: 'operations' }).then(data => analysisUsageOperationsViewSchema.parse(data)),
+          read('turns', { ...range, view: 'activity' }).then(data => analysisTurnsActivityViewSchema.parse(data)),
+          read('tasks', { ...range, view: 'waiting' }).then(data => analysisTasksWaitingViewSchema.parse(data)),
+        ]);
+        const matchTasks = async (source: string, filters: Record<string, string>, count: number) => {
+          const result = await readDrill(source, filters);
+          assert.equal(result.tab, 'tasks');
+          assert.equal(result.matches, count, JSON.stringify({ source, ...filters }));
+          return result.rows;
+        };
+        const { value } = core.counts;
+        for (const facet of [...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutQuestionsOneSubmission', 'stopped'] as const)
+          await matchTasks('acceptance', { facet }, value[facet]);
+        await matchTasks('acceptance', { facet: 'withoutCorrection' }, value.withoutCorrectionRate.numerator);
+        for (const [facet, total] of Object.entries({ tokens: value.tokens.total.total,
+          firstTokens: value.tokens.first.total, laterTokens: value.tokens.later.total,
+          aiMs: value.time.aiMs.total, thisTaskWaitMs: value.time.thisTaskWaitMs.total })) {
+          const rows = await matchTasks('acceptance', { facet }, value.accepted);
+          assert.equal(rows.reduce((sum, row) => sum + (row.tokens ?? row.runMs ?? 0), 0), total, facet);
+        }
+        for (const [facet, count] of Object.entries({
+          normal: rework.questions.normal, corrected: rework.questions.corrected.questions,
+          replaced: rework.questions.replaced.questions, withdrawn: rework.questions.withdrawn, open: rework.questions.open,
+          answered: rework.questions.response.count,
+        })) await matchTasks('questions', { facet }, count);
+        for (const [facet, count] of Object.entries({
+          matched: rework.recommendations.identified.numerator, identified: rework.recommendations.identified.denominator,
+          unidentified: rework.recommendations.unidentified, all: rework.recommendations.all.denominator,
+        })) await matchTasks('recommendations', { facet }, count);
+        for (const decisionBy of ['user', 'ai'] as const) {
+          const decisions = decisionBy === 'user' ? rework.decisions.user : process.aiDecisions;
+          for (const [key, rows] of [['decisionCode', decisions.taken], ['decisionCause', decisions.causes], ['decisionAspect', decisions.aspects]] as const)
+            for (const { kind, count } of rows) await matchTasks('decisions', { decisionBy, [key]: kind }, count);
+        }
+
+        for (const facet of ANALYSIS_REVISION_CATEGORIES) {
+          const list = await readDrill('multipleRevisions', { facet, tab: 'deliverables' });
+          assert.equal(list.total, process.deliverables[facet], facet);
+        }
+        for (const facet of ANALYSIS_TURN_LAUNCH_CLASSES) {
+          const list = await readDrill('turnActivity', { facet, tab: 'turns' }, 'used');
+          assert.equal(list.total, activity[facet], facet);
+        }
+        for (const facet of ANALYSIS_LAUNCH_STATES) {
+          const list = await readDrill('launches', { facet, tab: 'launches' }, 'used');
+          assert.equal(list.total, operations.usage[facet], facet);
+        }
+        const unrecordedEffort = await readDrill('launches', { tab: 'launches', effortMissing: 'true' }, 'used');
+        const missing = analysisUsageOperationsViewSchema.parse(await read('usage', { ...range, view: 'operations', effortMissing: 'true' }));
+        assert.equal(unrecordedEffort.total, missing.usage.launches);
+        for (const [cause, count] of Object.entries(operations.causes)) {
+          const list = await readDrill('runFailures', { cause, tab: 'runs' }, 'used');
+          assert.equal(list.total, count, cause);
+        }
+        for (const by of ANALYSIS_DIMENSION_AXES) {
+          const dimension = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...range, view: 'dimensions', by }));
+          const row = dimension.rows[0];
+          if (!row) continue;
+          const { key } = row;
+          const expected = { key: row.key, label: row.label, ...(row.status === undefined ? {} : { status: row.status }) };
+          await matchTasks('dimensionAcceptance', { by, key }, row.accepted);
+          assert.deepEqual(analysisDrilldownViewSchema.parse(await read('list', {
+            ...range, view: 'drilldown', set: 'accepted', source: 'dimensionAcceptance', by, key,
+          })).dimension, expected);
+          await matchTasks('dimensionAcceptance', { by, key, facet: 'withoutCorrection' }, row.withoutCorrection);
+          const launches = await readDrill('launches', { by, key, tab: 'launches' }, 'used');
+          const failed = await readDrill('runFailures', { by, key, tab: 'runs' }, 'used');
+          const measured = await readDrill('launches', { by, key, tab: 'launches', facet: 'measured' }, 'used');
+          assert.deepEqual([launches.total, failed.total, measured.total], [row.launches, row.failed, row.measured], by);
+          assert.deepEqual([launches.dimension, failed.dimension, measured.dimension], [expected, expected, expected], by);
+          if (by === 'model') {
+            const empty = analysisDrilldownViewSchema.parse(await read('list', {
+              ...range, view: 'drilldown', set: 'accepted', source: 'dimensionAcceptance', by, key, task: 'T99999',
+            }));
+            assert.equal(empty.total, 0);
+            assert.deepEqual(empty.dimension, expected);
+            const emptyLaunches = analysisDrilldownViewSchema.parse(await read('list', {
+              ...range, view: 'drilldown', set: 'used', source: 'launches', tab: 'launches', by, key, task: 'T99999',
+            }));
+            assert.equal(emptyLaunches.total, 0);
+            assert.deepEqual(emptyLaunches.dimension, expected);
+          }
+        }
+        for (const value of [...analysisWaitKinds, ...analysisWaitAges]) {
+          const count = value === 'review' || value === 'answer' ? waiting.waitingForUser[value] : waiting.waitAges[value];
+          const list = await read<AnalysisUnitList>('list', { period: 'today', timeZone: 'UTC', set: 'waitingForUser', value });
+          assert.equal(list.total, count, value);
+        }
+      });
+      await t.test('process projections agree with their on-demand details at first acceptance', async () => {
+        const selection = { from: '2026-09-25', to: '2026-09-25', timeZone: 'UTC' };
+        const process = analysisTasksProcessViewSchema.parse(await read('tasks', { ...selection, view: 'process' }));
+        assert.deepEqual(process.checks.rows.map(row => row.key), ['K42']);
+        assert.equal(process.checks.addedAfterAcceptance, 1);
+        assert.equal(process.checks.verdictsAfterAcceptance, 1);
+        const rework = analysisTasksReworkViewSchema.parse(await read('tasks', { ...selection, view: 'rework' }));
+        assert.equal('ai' in rework.decisions, false);
+        const { judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject } = process.checks.counts;
+        assert.deepEqual({ judged, firstNg, regressed, regressedTasks, repeated, ng, verdicts, withSubject, withoutSubject },
+          { judged: 1, firstNg: 1, regressed: 1, regressedTasks: 1, repeated: 1, ng: 4, verdicts: 10, withSubject: 3, withoutSubject: 1 });
+        assert.equal(process.deliverables.revisedMultiple, 1);
+        assert.equal(process.deliverables.versionsAfterAcceptance, 1);
+        const detail = analysisTasksCheckViewSchema.parse(await read('tasks', { ...selection, view: 'check', check: 'K42' }));
+        assert.equal(detail.check.verdicts, verdicts);
+        assert.equal(detail.followUp.parallelWorkIncluded, true);
+        const drill = { ...selection, set: 'accepted', view: 'drilldown', source: 'checkNg', check: 'K42' };
+        const comparison = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'subjects' }));
+        assert.equal(comparison.tab, 'subjects');
+        if (comparison.tab !== 'subjects') return assert.fail('Expected subject versions');
+        const refs = comparison.rows.map(row => [row.subject[0]?.status, row.subject[0]?.after, row.evidence]);
+        const draft = `D${checked.draft}`;
+        assert.deepEqual(refs, [['noMatchingOk', null, []], ['sameVersionOk', `${draft}@2`, []],
+          ['revisedOk', `${draft}@3`, [`D${checked.evidenceId}@1`]]]);
+        assert.deepEqual(detail.comparisons.rows.map(row => row.event).sort(), comparison.rows.map(row => row.event).sort());
+        assert.equal(comparison.withoutSubject, 1);
+        assert.deepEqual(comparison.outcomes, { revisedOk: 1, sameVersionOk: 1, noMatchingOk: 1 });
+        assert.equal(comparison.deliverables, 1);
+        assert.equal(comparison.withEvidence, 1);
+        const history = analysisDrilldownViewSchema.parse(await read('list', { ...drill, tab: 'history' }));
+        if (history.tab !== 'history') return assert.fail('Expected judgment history');
+        assert.equal(history.rows.length, 11);
+        assert.equal(history.rows[1]!.counted, false);
+        const missing = history.rows.find(row => row.note === 'Synthetic ng at 22');
+        assert.deepEqual([missing?.hasSubject, missing?.run], [false, 'R1']);
+      });
+      await t.test('operations, turns, and dimensions return their own projections', async () => {
+        const ops = analysisUsageOperationsViewSchema.parse(await read('usage', { ...base, view: 'operations' }));
+        assert.equal(ops.usage.launches, ops.usage.measured + ops.usage.tokensUnknown + ops.usage.live);
+        const stopped = await read<AnalysisUnitList>('list', { ...base, set: 'used', value: 'wastedStopped' });
+        assert.equal(ops.wasted.stoppedTasks, stopped.total);
+        assert.equal(ops.wasted.stopped, stopped.rows.reduce((sum, row) => sum + (row.value ?? 0), 0));
+        const activity = analysisTurnsActivityViewSchema.parse(await read('turns', { ...base, view: 'activity' }));
+        assert.equal(activity.turns, activity.noRun + activity.oneRun + activity.multipleRuns);
+        const legacyTurns = analysisTurnsListSchema.parse(await read('turns', base));
+        assert.equal(activity.oneRun, legacyTurns.counts.oneRun);
+        const dimension = analysisUsageDimensionsViewSchema.parse(await read('usage', { ...base, view: 'dimensions', by: 'model' }));
+        assert.equal(dimension.rows.reduce((sum, row) => sum + row.launches, 0), ops.usage.launches);
+        assert.equal(dimension.rows.reduce((sum, row) => sum + row.accepted, 0), tasks.counts.value.accepted);
+      });
       const judgments = await read<AnalysisUnitList>('list', { ...base, set: 'judged' });
       assert.deepEqual(judgments.rows.map(({ id, value }) => [id, value]), [['T2', 2], ['T3', 1]]);
       const localDay = { from: '2026-09-24', to: '2026-09-24', timeZone: 'America/New_York' };
@@ -509,12 +938,54 @@ test('analysis commands share selection, contribution and tally rules over a sma
       assert.ok(split.head.previous);
       assert.deepEqual(split.breakdown?.counted, { value: { calls: 0, launches: 0 }, previous: null });
       assert.deepEqual(split.breakdown?.series?.slice(0, 3).map(totalsOf), [null, toolTotals, { calls: 0, launches: 0 }]);
-      for (const [view, points] of [['breakdown', 2], ['history-breakdown', split.series!.points.length]] as const) {
-        const projected = await read<{ breakdown: NonNullable<AnalysisUsageView['breakdown']> }>('usage', {
-          ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view,
-        });
-        assert.equal(projected.breakdown.series?.length, points);
-        assert.deepEqual(projected.breakdown.rows, split.breakdown?.rows);
+      const projectedBreakdown = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+        ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view: 'breakdown',
+      }));
+      assert.equal(projectedBreakdown.breakdown.series?.length, 2);
+      assert.deepEqual(projectedBreakdown.breakdown.rows, split.breakdown?.rows);
+      const projectedHistory = analysisUsageHistoryBreakdownViewSchema.parse(await read('usage', {
+        ...acceptanceRange, from: '2026-09-26', to: '2026-09-27', by: 'tool', view: 'history-breakdown',
+      }));
+      assert.equal(projectedHistory.breakdown.series?.length, split.series!.points.length);
+      assert.equal('rows' in projectedHistory.breakdown, false);
+      // history-breakdown omits rows and carries period totals; choices returns paged launch counts without token fields;
+      // breakdown cursor follow-up pages omit groups/series.
+      for (const by of ['model', 'tool'] as const) {
+        const full = await read<AnalysisUsageView>('usage', { ...trend, by, view: 'history' });
+        const historyOnly = analysisUsageHistoryBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'history-breakdown',
+        }));
+        assert.ok(historyOnly.breakdown.groups && historyOnly.breakdown.groups.length > 0, by);
+        assert.ok(historyOnly.breakdown.series && historyOnly.breakdown.series.length > 0, by);
+        const expectedPeriod = new Map(full.breakdown!.rows.map(row => [row.key, by === 'tool' ? row.calls! : row.counts.launches]));
+        for (const group of historyOnly.breakdown.groups!) {
+          assert.equal(group.period, expectedPeriod.get(group.key) ?? 0, `${by}:${group.key}`);
+        }
+        const page1 = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'breakdown', limit: '1',
+        }));
+        assert.ok(page1.breakdown.cursor, `${by} has a follow-up page when limit=1`);
+        const page2 = analysisUsageBreakdownViewSchema.parse(await read('usage', {
+          ...trend, by, view: 'breakdown', limit: '1', cursor: page1.breakdown.cursor!,
+        }));
+        assert.equal(page2.breakdown.groups, null, `${by} page 2 omits groups`);
+        assert.equal(page2.breakdown.series, null, `${by} page 2 omits series`);
+        assert.deepEqual(page2.breakdown.rows.map(row => row.key), full.breakdown!.rows.slice(1, 2).map(row => row.key), by);
+      }
+      for (const by of ['model', 'effort'] as const) {
+        const full = await read<AnalysisUsageView>('usage', { period: 'all', timeZone: 'UTC', by });
+        const expected = full.breakdown!.rows.map(row => ({ key: row.key, launches: row.counts.launches }));
+        const seen: { key: string; launches: number }[] = [];
+        let cursor: string | null = null;
+        do {
+          const page = analysisUsageChoicesViewSchema.parse(await read('usage', {
+            period: 'all', timeZone: 'UTC', by, view: 'choices', limit: '1', ...(cursor ? { cursor } : {}),
+          }));
+          assert.equal(page.total, expected.length, by);
+          for (const choice of page.choices) seen.push({ key: choice.key, launches: choice.launches });
+          cursor = page.cursor;
+        } while (cursor);
+        assert.deepEqual(seen, expected, by);
       }
       const after = await read<AnalysisUsageView>('usage', { ...acceptanceRange, from: '2026-09-27', to: '2026-09-28', by: 'tool' });
       assert.deepEqual(after.breakdown?.counted?.previous, toolTotals);
@@ -610,7 +1081,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       const params = { period: 'all', bucket: 'week' } as const;
       assert.equal((await reader.tasks(params, actor)).counts.value.accepted, 2);
       assert.deepEqual((await reader.usage({ ...params, by: 'tool' }, actor)).breakdown,
-        { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [] });
+        { by: 'tool', since: null, filters: { model: null, effort: null, effortMissing: false }, counted: null, groups: null, series: null, rows: [], total: 0, cursor: null });
       await t.test('daily waste and its task lists share Run attribution and refresh on task changes', async () => {
         const day = '2026-09-25', prev = '2026-09-24';
         const range = { from: day, to: day, bucket: 'day', timeZone: 'UTC', view: 'history' } as const;
@@ -773,12 +1244,34 @@ test('analysis commands share selection, contribution and tally rules over a sma
       for (const by of ['model', 'effort', 'role', 'agent', 'tool'] as const) {
         const full = await reader.usage({ ...params, by }, actor);
         assert.deepEqual(await reader.usageBreakdown({ ...params, by, view: 'breakdown' }, actor), { head: full.head, breakdown: full.breakdown }, by);
-        const history = await reader.usage({ ...params, by, view: 'history' }, actor);
-        assert.deepEqual((await reader.usageBreakdown({ ...params, by, view: 'history-breakdown' }, actor)).breakdown, history.breakdown, by);
+        if (by === 'model' || by === 'effort' || by === 'tool') {
+          const history = await reader.usage({ ...params, by, view: 'history' }, actor);
+          const { rows: _rows, total: _total, cursor: _cursor, ...expectedHistory } = history.breakdown!;
+          assert.deepEqual((await reader.usageHistoryBreakdown({ ...params, by, view: 'history-breakdown' }, actor)).breakdown, expectedHistory, by);
+        }
         if (by === 'role') assert.deepEqual(full.breakdown!.rows.map(row => [row.key, row.counts.launches]), [['owner', full.counts.value.launches]]);
       }
       const byModel = await reader.tasks({ ...params, by: 'model' }, actor);
       assert.deepEqual(await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown' }, actor), { head: byModel.head, breakdown: byModel.breakdown });
+      const taskPage = await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1 }, actor);
+      assert.equal(taskPage.breakdown.rows.length, 1);
+      assert.equal(taskPage.breakdown.total, byModel.breakdown!.total);
+      if (byModel.breakdown!.total > 1) {
+        assert.ok(taskPage.breakdown.cursor);
+        const nextTaskPage = await reader.tasksBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1,
+          cursor: taskPage.breakdown.cursor! }, actor);
+        assert.deepEqual(nextTaskPage.breakdown.rows.map(row => row.key), byModel.breakdown!.rows.slice(1, 2).map(row => row.key));
+      }
+      const usagePage = await reader.usageBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1 }, actor);
+      const usageFull = await reader.usage({ ...params, by: 'model' }, actor);
+      assert.equal(usagePage.breakdown.rows.length, 1);
+      assert.equal(usagePage.breakdown.total, usageFull.breakdown!.total);
+      if (usageFull.breakdown!.total > 1) {
+        assert.ok(usagePage.breakdown.cursor);
+        const nextUsagePage = await reader.usageBreakdown({ ...params, by: 'model', view: 'breakdown', limit: 1,
+          cursor: usagePage.breakdown.cursor! }, actor);
+        assert.deepEqual(nextUsagePage.breakdown.rows.map(row => row.key), usageFull.breakdown!.rows.slice(1, 2).map(row => row.key));
+      }
       // Read in many zones, the analysis keeps only a few of their days.
       for (const timeZone of Intl.supportedValuesOf('timeZone').slice(0, 20))
         await reader.usage({ ...params, by: 'model', timeZone }, actor);

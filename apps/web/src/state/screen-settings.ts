@@ -14,7 +14,7 @@ export function fitReaderWidth(width: number | null, room: number) {
 }
 export const SPEED_LANE = 92;
 
-type ScreenKey = "project" | "task" | "tasks" | "tab" | "summary" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "look" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card";
+type ScreenKey = "project" | "task" | "tasks" | "tab" | "summary" | "path" | "q" | "set" | "event" | "image" | "view" | "theme" | "settings" | "trigger" | "from" | "to" | "by" | "hook" | "condition" | "action" | "result" | "face" | "automation" | "automationTab" | "automations" | "span" | "list" | "measure" | "group" | "member" | "bin" | "model" | "effort" | "card" | "check" | "drill" | "drillTab" | "drillTask" | "drillCheck" | "drillMetric" | "drillCause" | "drillModel" | "drillEffort" | "drillSubjectMissing" | "drillFacet" | "drillBy" | "drillKey" | "drillDays" | "drillDecisionBy" | "drillDecisionCode" | "drillDecisionCause" | "drillDecisionAspect";
 
 /** Last requested split width in px. Viewport constraints never write this preference. */
 export const readerWidth = deviceValue<number | null>("alpacawork.screen.width", {

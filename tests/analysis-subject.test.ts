@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { analysisTasksViewSchema } from '@alpacawork/contract/analysis';
+import { analysisTasksCoreViewSchema, analysisTasksViewSchema } from '@alpacawork/contract/analysis';
 import { taskWriteResultSchema } from '@alpacawork/contract/control';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -81,6 +81,11 @@ test('CLI and REST record one analysis subject and show open work within the pro
         id: first.id, title: first.title, state: 'todo', analysisSubject: cause, userTurn: false,
       }];
       assert.deepEqual(await read('P1', 'from=2020-01-01&to=2020-01-02'), open);
+      const core = url('analysis/tasks');
+      core.search = 'project=P1&view=core&from=2020-01-01&to=2020-01-02';
+      const coreResponse = await fetch(core);
+      assert.equal(coreResponse.status, 200);
+      assert.deepEqual(analysisTasksCoreViewSchema.parse(await coreResponse.json()).activeWork, open);
       assert.deepEqual(await read(nested.id), [open[2]]);
       assert.deepEqual((await cli('analysis', 'tasks', '--period', 'today', '--bucket', 'day', '--project', 'P1')).activeWork, open);
 
@@ -104,7 +109,7 @@ test('CLI and REST record one analysis subject and show open work within the pro
       assert.equal((await cli('task', 'get', '--task', first.id)).task.analysisSubject, undefined);
       assert.deepEqual(await read(nested.id), []);
 
-      await save('task/report', { task: review.id, expectedTaskHash: (await helpers.get(review.id)).hash, state: 'done' });
+      await save('task/decide', { task: review.id, expectedTaskHash: (await helpers.get(review.id)).hash, decision: 'adopted' });
       await save('task/report', { task: asking.id, expectedTaskHash: (await helpers.get(asking.id)).hash, state: 'stopped' });
       assert.deepEqual(await read('P1'), []);
     } finally { await server.close(); }

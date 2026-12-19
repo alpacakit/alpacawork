@@ -1,5 +1,4 @@
 import { deliverableCommands } from '../deliverable-entries.js';
-import { isBreakdownView } from '@alpacawork/contract/analysis';
 import { mcpCommandHelp, mcpSkill } from './mcp-help.js';
 import { codecs, defineEntry, defineEntryEndpoint, defineEntryNode, defineEntryTree, defineParameter, optional, required, } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
@@ -380,11 +379,43 @@ const implementations = {
   ...taskCommands,
   ...checklistCommands,
   ...deliverableCommands,
-  'analysis/tasks': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.tasksBreakdown(input, requireCaller(context))
-    : context.analysis!.tasks(input, requireCaller(context), (allows, slices) => answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices))) },
-  'analysis/usage': { run: (_root, input, context) => isBreakdownView(input.view) ? context.analysis!.usageBreakdown(input, requireCaller(context))
-    : context.analysis!.usage(input, requireCaller(context)) },
-  'analysis/list': { run: (_root, input, context) => context.analysis!.list(input, requireCaller(context)) },
+  'analysis/tasks': { run: (root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    const readWork: Parameters<typeof analysis.tasks>[2] = (allows, slices) =>
+      answerOnFrame(context, frame => activeAnalysisWork(frame, allows, slices));
+    switch (input.view) {
+      case 'breakdown': return analysis.tasksBreakdown(input, caller);
+      case 'core': return analysis.tasksCore(input, caller, readWork);
+      case 'rework': return analysis.tasksRework(input, caller);
+      case 'process': return analysis.tasksProcess(input, caller);
+      case 'waiting': return analysis.tasksWaiting(input, caller);
+      case 'check': {
+        const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+        return answerOnFrame(context, frame => analysis.tasksCheck(frame, input, caller, readScope));
+      }
+      default: return analysis.tasks(input, caller, readWork);
+    }
+  } },
+  'analysis/usage': { run: (_root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    switch (input.view) {
+      case 'operations': return analysis.usageOperations(input, caller);
+      case 'dimensions': return analysis.usageDimensions(input, caller);
+      case 'choices': return analysis.usageChoices(input, caller);
+      case 'breakdown': return analysis.usageBreakdown(input, caller);
+      case 'history-breakdown': return analysis.usageHistoryBreakdown(input, caller);
+      default: return analysis.usage(input, caller);
+    }
+  } },
+  'analysis/list': { run: (root, input, context) => {
+    const analysis = context.analysis!, caller = requireCaller(context);
+    if (input.view !== 'drilldown') return analysis.list(input, caller);
+    if (input.source === 'turnActivity') {
+      const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
+      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, readScope));
+    }
+    return analysis.drilldown(input, caller);
+  } },
   'analysis/task': { run: (_root, input, context) => context.analysis!.task(input, requireCaller(context)) },
   'analysis/turns': {
     run: (root, input, context) => {

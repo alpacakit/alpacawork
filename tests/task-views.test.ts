@@ -256,6 +256,22 @@ test('an instruction without a prior result reports an ignored decision', async 
     // Reasons are included on request.
     assert.equal((await cli(h.root, ['task', 'get', '--task', h.top.id])).json.reasons, undefined);
 });
+test('a late instruction naming a manually withdrawn question does not change its history to a replacement', async (t) => {
+    const h = await setup(t);
+    const report = new TaskReportService(h.root), question = randomUUID();
+    await h.commands.update({ id: h.top.id, values: { decide: [{ decide_kind: 'choose', decide_question: 'Which format?' }] },
+        expectedTaskHash: h.top.hash });
+    await asResponsible(h, h.top.id, async (actor, caller, expectedTaskHash) => {
+        await report.report({ task: h.top.id, state: 'waiting', askTo: 'user', title: 'Format', description: 'Choose a format.',
+            opId: question, expectedTaskHash }, actor, caller);
+        await report.report({ task: h.top.id, withdraw: question, opId: randomUUID(),
+            expectedTaskHash: (await new ControlTaskStore(h.root).get(h.top.id)).hash }, actor, caller);
+    });
+    await new TaskRequestService(h.root).answer({ task: h.top.id, question, body: 'Use the short format.', opId: randomUUID() },
+        { kind: 'human' }, { kind: 'human' });
+    const detail = (await cli(h.root, ['task', 'get', '--task', h.top.id, '--question', question])).json.question;
+    assert.deepEqual([detail.state, detail.replacedBy], ['withdrawn', null]);
+});
 test('a question is refused until each of its items says what it asks', async (t) => {
     const h = await setup(t);
     await h.commands.update({ id: h.top.id, values: { decide: [{ decide_question: 'Color' }] }, expectedTaskHash: h.top.hash });

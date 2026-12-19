@@ -7,11 +7,13 @@ import { openInboxDeliverable } from "../../inbox/state";
 
 export const ChecklistVerdictVersions = createContext<TaskChecklistView["verdictVersions"] | undefined>(undefined);
 
-function VersionChips({
+export function VersionChips({
   refs,
+  openVersion,
   compact = false,
 }: {
   refs: readonly ChecklistVerdictVersionRef[];
+  openVersion?: (ref: ChecklistVerdictVersionRef) => void;
   compact?: boolean;
 }) {
   const { t } = useTranslation("reader");
@@ -27,7 +29,8 @@ function VersionChips({
       data-checklist-deliverable-role={ref.role}
       onClick={event => {
         event.stopPropagation();
-        openInboxDeliverable(undefined, ref.deliverable, { version: ref.number });
+        if (openVersion) openVersion(ref);
+        else openInboxDeliverable(undefined, ref.deliverable, { version: ref.number });
       }}
       className="min-h-7 gap-(--inbox-sp-1) rounded-(--inbox-r-sm) border-line bg-lit px-(--inbox-sp-2) py-0.5 text-xs font-normal text-ink hover:border-lit-line hover:bg-hover narrow:min-h-11"
     >

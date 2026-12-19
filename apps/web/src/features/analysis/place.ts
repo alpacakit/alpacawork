@@ -1,5 +1,13 @@
 import {
+  ANALYSIS_CHECK_KEY_MAX_LENGTH,
+  ANALYSIS_CHECK_ORDERS as CHECK_ORDERS,
+  ANALYSIS_DIMENSION_AXES as DIMENSION_BYS,
+  ANALYSIS_DRILL_SOURCES as DRILL_SOURCES,
+  ANALYSIS_DRILL_TABS as DRILL_TABS,
+  ANALYSIS_FAILURE_CAUSES as FAILURE_CAUSES,
   ANALYSIS_PERIODS,
+  analysisDrillAllowsMissingSubject,
+  analysisDrillSources,
   addAnalysisDays as addDays,
   analysisPeriodDays,
   analysisRecordStart,
@@ -8,6 +16,9 @@ import {
   type AnalysisPeriod,
   type AnalysisValue,
 } from "@alpacawork/contract/analysis-place";
+import type { AnalysisListInput } from "@alpacawork/contract/analysis";
+import { ASPECTS, CAUSES, DECISION_CODES } from "@alpacawork/raw/reasons";
+import { MAX_TASK_ID_LENGTH, TASK_SEGMENT } from "@alpacawork/raw/task-id";
 import type { LaunchFilter } from "./series";
 
 export const PERIODS = ANALYSIS_PERIODS;
@@ -18,14 +29,43 @@ export type Group = typeof TASK_GROUPS[number] | typeof USAGE_GROUPS[number];
 export const LIST_SETS = ["passed", "reworked", "stopped", "accepted", "finished", "judged", "waitingForUser", "used"] as const;
 export type ListSet = typeof LIST_SETS[number];
 export type ListValue = AnalysisValue;
+export { CHECK_ORDERS, DIMENSION_BYS, DRILL_SOURCES, DRILL_TABS, FAILURE_CAUSES };
+export type CheckOrder = typeof CHECK_ORDERS[number];
+export type DimensionBy = typeof DIMENSION_BYS[number];
+export type DrillSource = typeof DRILL_SOURCES[number];
+export type DrillTab = typeof DRILL_TABS[number];
+export type FailureCause = typeof FAILURE_CAUSES[number];
+/**
+ * What the common drill-down asks (`analysis list --view drilldown`). `source` fixes the accepted or used set; `tab`
+ * defaults to `tasks`. A panel opened on demand is only read while selected.
+ */
+type DrillMetric = Pick<AnalysisListInput, "facet" | "decisionBy" | "decisionCode" | "decisionCause" | "decisionAspect">
+  & { by?: DimensionBy; key?: string; days?: { from: string; to: string } };
+
+export type DrilldownSelection = DrillMetric & {
+  source: DrillSource;
+  tab?: DrillTab;
+  task?: string | null;
+  check?: string | null;
+  metric?: CheckOrder | null;
+  cause?: FailureCause | null;
+  model?: string | null;
+  effort?: string | null;
+  subjectMissing?: boolean;
+  limit?: number;
+};
+/** The drill-down conditions as the URL holds them: every field present, defaults filled. */
+export type DrillPlace = DrillMetric & {
+  source: DrillSource; tab: DrillTab; task: string | null; check: string | null; metric: CheckOrder | null;
+  cause: FailureCause | null; model: string | null; effort: string | null; subjectMissing: boolean;
+};
 
 /**
- * Where the analysis stands, as the URL says it (`face=analysis`): which look (tasks, or the AI's use), which span of
+ * Where the analysis stands, as the URL says it (`face=analysis`): which span of
  * days, and what is open over it — a list of the tasks behind one number, or the share card. A task opened from a list
  * is the reader over the face (the URL's `task`), as on the list of tasks. The span and the layers are what Back undoes
- * one at a time; the look is written over the current step.
+ * one at a time.
  */
-export type Look = "tasks" | "usage";
 /** A span: one of the named periods ending today, or whole days chosen on a chart or stepped to. */
 export type Span = { period: Period } | { from: string; to: string };
 /**
@@ -42,11 +82,12 @@ export type ListPlace = { set: ListSet; value: ListValue | null; group: Group | 
 export const CARD_PERIODS = ["7d", "28d", "all"] as const;
 export type CardPeriod = typeof CARD_PERIODS[number];
 export type CardSpan = { length: CardPeriod; end: string | null };
-/** `card`: the share card open over the analysis, and its days. */
-export type AnalysisPlace = { look: Look; span: Span; list: ListPlace | null; card: CardSpan | null };
+/** `card`: the share card open over the analysis, and its days. `check`: the check whose detail panel is open. `drill`:
+ * the common drill-down panel and its conditions. */
+export type AnalysisPlace = { span: Span; list: ListPlace | null; card: CardSpan | null; check?: string; drill?: DrillPlace };
 
 export const DEFAULT_SPAN: Span = { period: "7d" };
-export const analysisHome = (look: Look = "tasks", span: Span = DEFAULT_SPAN): AnalysisPlace => ({ look, span, list: null, card: null });
+export const analysisHome = (span: Span = DEFAULT_SPAN): AnalysisPlace => ({ span, list: null, card: null });
 
 /** A day the URL names, when it is one on the calendar (2026-13-18 is not). */
 const isDay = (value: string | undefined): value is string =>
@@ -68,7 +109,6 @@ export const sameSpan = (a: Span, b: Span) => spanText(a) === spanText(b);
 /** The analysis the URL names, or null on the list of tasks. */
 export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   if (url.get("face") !== "analysis") return null;
-  const look: Look = url.get("look") === "usage" ? "usage" : "tasks";
   const set = oneOf(LIST_SETS, url.get("list"));
   // Every bin supplies its days; snapshot lists use the end of those days.
   const list: ListPlace | null = set ? {
@@ -81,17 +121,69 @@ export function readAnalysis(url: URLSearchParams): AnalysisPlace | null {
   // tools, MCP: every launch that used one).
   if (list && (list.group === null ? list.member !== null : list.member === null && !WHOLE_GROUPS.has(list.group))) { list.group = null; list.member = null; }
   const card = url.get("card");
-  return { look, span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  const check = validCheck(url.get("check"));
+  const drill = readDrill(url);
+  const place: AnalysisPlace = { span: readSpan(url.get("span")), list, card: card === null ? null : readCard(card) };
+  if (check) place.check = check;
+  if (drill) place.drill = drill;
+  return place;
+}
+
+/** The common drill-down's URL fields (`drill`, `drillTab`, `drillTask`, ...), or null unless the source is valid. */
+function readDrill(url: URLSearchParams): DrillPlace | null {
+  const source = oneOf(DRILL_SOURCES, url.get("drill"));
+  if (!source) return null;
+  const text = (suffix: string) => { const value = url.get(`drill${suffix}`); return value === null || value === "" ? null : value; };
+  return normalizeDrill({
+    source, tab: oneOf(DRILL_TABS, url.get("drillTab")) ?? "tasks",
+    task: text("Task"), check: text("Check"), metric: oneOf(CHECK_ORDERS, text("Metric")),
+    cause: oneOf(FAILURE_CAUSES, text("Cause")), model: text("Model"), effort: text("Effort"),
+    subjectMissing: url.get("drillSubjectMissing") === "1",
+    facet: text("Facet") ?? undefined,
+    by: oneOf(DIMENSION_BYS, text("By")) ?? undefined, key: text("Key") ?? undefined,
+    days: readDays(text("Days")) ?? undefined,
+    decisionBy: oneOf(["user", "ai"] as const, text("DecisionBy")) ?? undefined,
+    decisionCode: oneOf(DECISION_CODES, text("DecisionCode")) ?? undefined,
+    decisionCause: oneOf(CAUSES, text("DecisionCause")) ?? undefined,
+    decisionAspect: oneOf(ASPECTS, text("DecisionAspect")) ?? undefined,
+  });
+}
+
+const validCheck = (value?: string | null) => value && value.length <= ANALYSIS_CHECK_KEY_MAX_LENGTH ? value : null;
+
+/** Keep only the tab and filters the selected source can use. */
+export function normalizeDrill(selection: DrilldownSelection): DrillPlace {
+  const { source, tab = "tasks", task, check, metric, cause, model, effort, subjectMissing } = selection;
+  const { tabs, checkFilters, runFilters, axis, facets } = analysisDrillSources[source];
+  const selectedTab = tabs.includes(tab) ? tab : "tasks";
+  return {
+    source, tab: selectedTab,
+    ...selection.facet && facets?.includes(selection.facet) ? { facet: selection.facet } : {},
+    ...axis && selection.by && selection.key ? { by: selection.by, key: selection.key } : {},
+    ...selection.days ? { days: selection.days } : {},
+    ...source === "decisions" ? {
+      decisionBy: selection.decisionBy ?? "user", decisionCode: selection.decisionCode,
+      decisionCause: selection.decisionCause, decisionAspect: selection.decisionAspect,
+    } : {},
+    task: task && task.length <= MAX_TASK_ID_LENGTH && TASK_SEGMENT.test(task) ? task : null,
+    check: checkFilters ? validCheck(check) : null,
+    metric: checkFilters ? metric ?? null : null,
+    cause: runFilters ? cause ?? null : null,
+    model: runFilters ? model || null : null,
+    effort: runFilters ? effort || null : null,
+    subjectMissing: !!subjectMissing && analysisDrillAllowsMissingSubject(selectedTab),
+  };
 }
 
 /** The breakdowns whose whole has a list of its own (every launch that used any of them). */
 const WHOLE_GROUPS = new Set<Group>(["skill", "tool", "mcp"]);
-export const ANALYSIS_KEYS = ["face", "look", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card"] as const;
+export const ANALYSIS_KEYS = ["face", "span", "list", "measure", "group", "member", "bin", "model", "effort", "card",
+  "check", "drill", "drillTab", "drillTask", "drillCheck", "drillMetric", "drillCause", "drillModel", "drillEffort", "drillSubjectMissing", "drillFacet", "drillBy", "drillKey", "drillDays",
+  "drillDecisionBy", "drillDecisionCode", "drillDecisionCause", "drillDecisionAspect"] as const;
 /** The URL's values for a place, in one order, the defaults left out. */
 export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KEYS[number], string][] {
   if (!place) return [];
   const out: [typeof ANALYSIS_KEYS[number], string][] = [["face", "analysis"]];
-  if (place.look !== "tasks") out.push(["look", place.look]);
   if (!sameSpan(place.span, DEFAULT_SPAN)) out.push(["span", spanText(place.span)]);
   if (place.list) {
     out.push(["list", place.list.set]);
@@ -102,6 +194,26 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
     if (place.list.filter?.model) out.push(["model", place.list.filter.model]);
     if (place.list.filter?.effort) out.push(["effort", place.list.filter.effort]);
   }
+  if (place.check) out.push(["check", place.check]);
+  if (place.drill) {
+    const { source, tab, task, check, metric, cause, model, effort, subjectMissing, facet, by, key, days, decisionBy, decisionCode, decisionCause, decisionAspect } = normalizeDrill(place.drill);
+    out.push(["drill", source]);
+    if (tab !== "tasks") out.push(["drillTab", tab]);
+    if (task) out.push(["drillTask", task]);
+    if (check) out.push(["drillCheck", check]);
+    if (metric) out.push(["drillMetric", metric]);
+    if (cause) out.push(["drillCause", cause]);
+    if (model) out.push(["drillModel", model]);
+    if (effort) out.push(["drillEffort", effort]);
+    if (subjectMissing) out.push(["drillSubjectMissing", "1"]);
+    if (facet) out.push(["drillFacet", facet]);
+    if (by && key) out.push(["drillBy", by], ["drillKey", key]);
+    if (days) out.push(["drillDays", `${days.from}~${days.to}`]);
+    if (decisionBy) out.push(["drillDecisionBy", decisionBy]);
+    if (decisionCode) out.push(["drillDecisionCode", decisionCode]);
+    if (decisionCause) out.push(["drillDecisionCause", decisionCause]);
+    if (decisionAspect) out.push(["drillDecisionAspect", decisionAspect]);
+  }
   if (place.card) out.push(["card", place.card.end ? `${place.card.length}~${place.card.end}` : place.card.length]);
   return out;
 }
@@ -110,19 +222,26 @@ export function analysisValues(place: AnalysisPlace | null): [typeof ANALYSIS_KE
 export function analysisSurfaces(place: AnalysisPlace | null): string[] {
   if (!place) return [];
   const out: string[] = [];
-  if (place.list) out.push(`list:${analysisValues({ ...place, card: null }).filter(([key]) => key !== "face" && key !== "look" && key !== "span").map(pair => pair.join("=")).join("&")}`);
+  if (place.list) out.push(`list:${surfaceParams(analysisValues({ ...place, card: null, check: undefined, drill: undefined }))}`);
+  if (place.check) out.push(`check:${place.check}`);
+  if (place.drill) out.push(`drill:${surfaceParams(analysisValues({ ...place, list: null, card: null, check: undefined }))}`);
   if (place.card) out.push("card");
   return out;
 }
+const surfaceParams = (pairs: [string, string][]) => pairs.filter(([key]) => key !== "face" && key !== "span")
+  .map(pair => pair.join("=")).join("&");
 /** The place with only its `depth` bottom layers open. */
 export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
   const layers = analysisSurfaces(place).slice(0, Math.max(0, depth)).map(surface => surface.split(":")[0]);
-  return { ...place, list: layers.includes("list") ? place.list : null,
-    card: layers.includes("card") ? place.card : null };
+  const next: AnalysisPlace = { span: place.span,
+    list: layers.includes("list") ? place.list : null, card: layers.includes("card") ? place.card : null };
+  if (layers.includes("drill") && place.drill) next.drill = place.drill;
+  if (layers.includes("check") && place.check) next.check = place.check;
+  return next;
 }
 /**
  * Whether going from one analysis to another is a step of its own, besides a layer opening (which every surface is):
- * coming to the analysis or leaving it, and choosing another span. Another look is not.
+ * coming to the analysis or leaving it, and choosing another span.
  */
 export function analysisMoved(before: AnalysisPlace | null, after: AnalysisPlace | null): boolean {
   if (!before || !after) return before !== after;
@@ -163,16 +282,6 @@ export function settleSpan(days: { from: string; to: string }, today: string): S
   const period = periodOfLength(length);
   return period ? { period } : days;
 }
-/**
- * The place a number of an answer opens: its list, in the span that answer was counted for (`head.period`), so the
- * number and the tasks behind it always agree, even while another span is being read.
- */
-export function listOnAnswer(place: AnalysisPlace, head: { period: { from: string; to: string } | null; today: string; firstDay: string | null }, list: ListPlace): AnalysisPlace {
-  const shown = head.period, chosen = spanDays(place.span, head.today, head.firstDay);
-  const span = !shown || shown.from === chosen.from && shown.to === chosen.to ? place.span : settleSpan(shown, head.today);
-  return { ...place, span, list, card: null };
-}
-
 /**
  * The span the arrows move to: the span chosen now, a length of it earlier or later (whatever answer is still on screen),
  * kept within the record; null where there is nothing that way.

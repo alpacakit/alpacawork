@@ -2,7 +2,7 @@ import { i18n } from "@alpacawork/i18n";
 import { grassLevels } from "./charts";
 import { addDays, dateLabel, daysBetween, parts as written, shareParts, text, type Parts } from "./format";
 import { analysisTokenTotal } from "@alpacawork/contract/analysis";
-import type { TasksView, UsageView } from "./contract";
+import type { CoreTasksView, TasksView, UsageView } from "./contract";
 import type { Answer } from "./data";
 
 /**
@@ -39,18 +39,20 @@ export const CARD_DEFAULT: CardChoice = { hero: "tokens", numbers: ["share", "ru
  * its way, an answer for what was asked before standing in for it included, so a card is never drawn from another
  * project's or other days' numbers.
  */
-export function cardFacts(record: Answer<TasksView> | null, tasksAnswer: Answer<TasksView> | null,
-  usageAnswer: Answer<UsageView> | null): CardFacts | null | undefined {
+type CardQuality = { counts: { value: Pick<CoreTasksView["counts"]["value"], "withoutCorrectionRate"> } };
+
+export function cardFacts(record: Answer<Pick<TasksView, "head">> | null, tasksAnswer: Answer<TasksView> | null,
+  usageAnswer: Answer<UsageView> | null, qualityAnswer: Answer<CardQuality> | null): CardFacts | null | undefined {
   if (record?.current && record.data.head.firstDay === null) return null;
   if (!tasksAnswer?.current) return undefined;
   const tasks = tasksAnswer.data, days = tasks.head.period;
   if (tasks.head.firstDay === null) return null;
-  if (!usageAnswer?.current) return undefined;
+  if (!usageAnswer?.current || !qualityAnswer?.current) return undefined;
   const usage = usageAnswer.data;
   // The most-used model is the first row of the usage's breakdown by model, as its table shows it first.
   const model = usage.breakdown?.by === "model" ? usage.breakdown.rows[0]?.model?.name ?? null : null;
   return { from: days.from, to: days.to, tokens: analysisTokenTotal(usage.counts.value.tokens), finished: tasks.counts.value.finished,
-    share: tasks.counts.value.share, runMs: usage.counts.value.runMs, prs: tasks.accepted.value.deliverablePrs, model,
+    share: qualityAnswer.data.counts.value.withoutCorrectionRate.value, runMs: usage.counts.value.runMs, prs: tasks.accepted.value.deliverablePrs, model,
     grass: grassWeeks(tasks.grass, tasks.head) };
 }
 
@@ -65,7 +67,7 @@ function grassWeeks(grass: TasksView["grass"], head: { today: string; firstDay: 
   return weeks;
 }
 
-/** Whether a number has a value to show: a share needs ten accepted, a model a launch. */
+/** Whether a number has a value to show: a share needs accepted work, a model a launch. */
 export const shown = (facts: CardFacts, key: CardNumber) => key === "share" ? facts.share !== null : key === "model" ? facts.model !== null : true;
 
 /** What goes on the card: the number leading (tokens when the one chosen has no value), then up to three of those chosen. */

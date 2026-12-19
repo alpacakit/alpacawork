@@ -192,7 +192,7 @@ function PostLead({ leaving: { to, url, picture }, card, done }: { leaving: Leav
  * it shows: the span, the number leading, those under it, its colours. The numbers are the analysis commands' for the
  * card's span and the project in view (the project is not on the card).
  */
-export function CardPane({ place, reads: { face, tasks, usage }, waitFrom }: {
+export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFrom }: {
   place: AnalysisPlace;
   reads: ReturnType<typeof useCardReads>;
   waitFrom: number;
@@ -211,9 +211,9 @@ export function CardPane({ place, reads: { face, tasks, usage }, waitFrom }: {
     const font = getComputedStyle(box).fontFamily, gauges = measurer(font);
     setLooks(Object.fromEntries(THEMES.map(each => [each, { palette: readPalette(box.querySelector<HTMLElement>(`.theme-${each}`)!), font, icon, ...gauges }])) as Record<Theme, CardLook>);
   }, []);
-  const tasksAnswer = answerOf(tasks), usageAnswer = answerOf(usage);
-  const facts = useMemo(() => cardFacts(face, tasksAnswer, usageAnswer),
-    [face?.data, face?.current, tasksAnswer?.data, tasksAnswer?.current, usageAnswer?.data, usageAnswer?.current]);
+  const tasksAnswer = answerOf(tasks), usageAnswer = answerOf(usage), qualityAnswer = answerOf(quality);
+  const facts = useMemo(() => cardFacts(face, tasksAnswer, usageAnswer, qualityAnswer),
+    [face?.data, face?.current, tasksAnswer?.data, tasksAnswer?.current, usageAnswer?.data, usageAnswer?.current, qualityAnswer?.data, qualityAnswer?.current]);
   // The card is written in the screen's language, so a change of language while it is open writes it again: the
   // picture, the words it is read aloud by and the post's sentence then say the same.
   const language = i18n.resolvedLanguage;
@@ -225,7 +225,7 @@ export function CardPane({ place, reads: { face, tasks, usage }, waitFrom }: {
   const [copying] = useState(canCopyPictures);
   const postHint = useId();
   // As the analysis says it: what failed, no record for these days, or a wait.
-  const failed = tasks.error ?? usage.error;
+  const failed = tasks.error ?? usage.error ?? quality.error;
   const state = svg ? null : failed ? <p className="text-soft">{failed.message}</p>
     : facts === null ? <p className="text-soft">{t("usage.none")}</p> : <CardSkeleton waitFrom={waitFrom} />;
 

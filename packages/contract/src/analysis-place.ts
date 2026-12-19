@@ -47,3 +47,46 @@ export const analysisValuesForSet = (set: AnalysisSet) =>
  * recorded yet.
  */
 export const analysisRecordStart = (head: { firstDay: string | null; today: string }) => head.firstDay ?? head.today;
+
+export const ANALYSIS_CHECK_ORDERS = ['firstNg', 'regressed', 'repeated'] as const;
+export const ANALYSIS_DIMENSION_AXES = ['model', 'skill', 'effort', 'agent', 'tool', 'mcp'] as const;
+export const ANALYSIS_DRILL_SOURCES = [
+  'multipleSendBacks', 'checkNg', 'multipleRevisions', 'runFailures',
+  'acceptance', 'questions', 'recommendations', 'decisions', 'turnActivity', 'launches', 'dimensionAcceptance',
+] as const;
+export const ANALYSIS_DRILL_TABS = ['tasks', 'subjects', 'history', 'sendBacks', 'deliverables', 'runs', 'launches', 'turns'] as const;
+export const ANALYSIS_FAILURE_CAUSES = [
+  'model_limit', 'weekly_limit', 'session_limit', 'usage_limit', 'authentication', 'not_found',
+  'no_result', 'safety', 'overload', 'cancelled', 'timeout', 'launch', 'other',
+] as const;
+
+type DrillSource = typeof ANALYSIS_DRILL_SOURCES[number];
+type DrillTab = typeof ANALYSIS_DRILL_TABS[number];
+
+export const ANALYSIS_ACCEPTANCE_CATEGORIES = ['withoutChoiceOrCorrection', 'withChoiceWithoutCorrection', 'corrected', 'sentBack'] as const;
+export const ANALYSIS_REVISION_CATEGORIES = ['initialOnly', 'revisedOnce', 'revisedMultiple'] as const;
+export const ANALYSIS_TURN_LAUNCH_CLASSES = ['noRun', 'oneRun', 'multipleRuns'] as const;
+export const ANALYSIS_LAUNCH_STATES = ['measured', 'tokensUnknown', 'live'] as const;
+
+/** Drill-down settings shared by request validation and the analysis address. */
+export const analysisDrillSources: Record<DrillSource, {
+  set: AnalysisSet; tabs: readonly DrillTab[]; checkFilters?: true; runFilters?: true;
+  axis?: true; facets?: readonly string[];
+}> = {
+  multipleSendBacks: { set: 'accepted', tabs: ['tasks', 'sendBacks', 'deliverables'], facets: ['zero', 'one', 'multiple'] },
+  checkNg: { set: 'accepted', tabs: ['tasks', 'subjects', 'history'], checkFilters: true },
+  multipleRevisions: { set: 'accepted', tabs: ['tasks', 'deliverables'], facets: ANALYSIS_REVISION_CATEGORIES },
+  runFailures: { set: 'used', tabs: ['tasks', 'runs'], runFilters: true, axis: true, facets: ANALYSIS_LAUNCH_STATES },
+  acceptance: { set: 'accepted', tabs: ['tasks'], facets: [
+    ...ANALYSIS_ACCEPTANCE_CATEGORIES, 'withoutCorrection', 'withoutQuestionsOneSubmission', 'stopped', 'tokens', 'firstTokens', 'laterTokens', 'aiMs', 'thisTaskWaitMs',
+  ] },
+  questions: { set: 'accepted', tabs: ['tasks'], facets: ['answered', 'normal', 'corrected', 'replaced', 'withdrawn', 'open'] },
+  recommendations: { set: 'accepted', tabs: ['tasks'], facets: ['matched', 'identified', 'all', 'unidentified'] },
+  decisions: { set: 'accepted', tabs: ['tasks'] },
+  turnActivity: { set: 'used', tabs: ['tasks', 'turns'], facets: ANALYSIS_TURN_LAUNCH_CLASSES },
+  launches: { set: 'used', tabs: ['tasks', 'launches'], runFilters: true, axis: true, facets: ANALYSIS_LAUNCH_STATES },
+  dimensionAcceptance: { set: 'accepted', tabs: ['tasks'], axis: true, facets: ['withoutCorrection'] },
+};
+
+export const analysisDrillAllowsMissingSubject = (tab: DrillTab) => tab === 'history';
+export const ANALYSIS_CHECK_KEY_MAX_LENGTH = 160;

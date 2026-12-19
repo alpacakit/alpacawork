@@ -22,11 +22,11 @@ export const failureAvailability = (failure: RunFailure | undefined): RunAvailab
 export function readRunFailure(root: string, run: Pick<ReadRunRecord, 'id' | 'state' | 'reason' | 'session' | 'launch' | 'resumes'>): RunFailure | undefined {
   if (run.state !== 'failed' || (run.reason !== 'exit' && run.reason !== 'output')) return;
   const session = run.session?.id ?? null;
-  const folder = runFolder(root, run.id), key = `${root}\0${run.id}\0${session ?? ''}`;
+  const folder = runFolder(root, run.id), key = JSON.stringify([root, run.id, run.launch.adapter, session, run.resumes !== null]);
   let file: string;
   try {
     const stat = statSync(join(folder, RUN_FILES.stdout), { bigint: true });
-    file = `${stat.dev}:${stat.ino}:${stat.nlink}:${stat.size}:${stat.mtimeNs}`;
+    file = `${stat.dev}:${stat.ino}:${stat.nlink}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
   } catch { return; }
   const known = observed.get(key);
   if (known?.file === file) return known.failure;
@@ -38,9 +38,7 @@ export function readRunFailure(root: string, run: Pick<ReadRunRecord, 'id' | 'st
   // may explain it: another conversation's diagnostic is not this Run's.
   const failure = session === null ? read.runFailure : read.failure ?? read.runFailure;
   observed.delete(key);
-  if (failure) {
-    observed.set(key, { file, failure });
-    if (observed.size > OBSERVED_LIMIT) observed.delete(observed.keys().next().value!);
-  }
+  observed.set(key, { file, failure });
+  if (observed.size > OBSERVED_LIMIT) observed.delete(observed.keys().next().value!);
   return failure;
 }

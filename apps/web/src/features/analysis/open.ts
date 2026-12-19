@@ -5,5 +5,5 @@ import { analysisHome, belowLayer, type AnalysisPlace } from "./place";
 let left: AnalysisPlace | null = null;
 useViewStore.subscribe(state => { if (state.analysis) left = belowLayer(state.analysis, 0); });
 
-/** Opens the analysis face where it was last left (its first look, the default span, the first time). */
+/** Opens the analysis face where it was last left (the default span the first time). */
 export const openAnalysis = () => useViewStore.getState().showAnalysis(left ?? analysisHome());

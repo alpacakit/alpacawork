@@ -281,7 +281,8 @@ const rules: Record<AnalysisFindingRule, Rule> = {
     const questions = [...own, ...below.flatMap(task => userQuestions(task.log))];
     const outcome = taskOutcome(root!.log, records.rootState, iso(root!.created), questions);
     const replaced = new Map(records.tasks.flatMap(task => userQuestions(task.log)
-      .filter(question => question.accept && question.replacedBy !== null).map(question => [question.replacedBy!, { question: question.id, task: task.id }])));
+      .flatMap(question => question.accept && question.instructionResponse
+        ? [[question.instructionResponse.id, { question: question.id, task: task.id }] as const] : [])));
     const explicit = new Map(records.tasks.flatMap(task => {
       return decisionEntries(task.log).map(decision => [decision.entry.id, { task, ...decision }] as const);
     }));

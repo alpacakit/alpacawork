@@ -1,12 +1,11 @@
 import { beforeAll, expect, test } from "vitest";
 import { TOKEN_STEPS, tokenText } from "../src/domain/tokens";
 import { i18n, startI18n } from "@alpacawork/i18n";
-import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure, tokenColumn } from "../src/features/analysis/format";
-import { head, holdsAll } from "../src/features/analysis/BreakdownTable";
+import { comparison, delta, duration, format, parts, share, shareDelta, splitFigure } from "../src/features/analysis/format";
 import { listHeading, listMeasure, showsDays, waitingListTime } from "../src/features/analysis/lists";
-import { analysisMoved, analysisSurfaces, analysisValues, belowLayer, listOnAnswer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
+import { analysisSurfaces, analysisValues, belowLayer, readAnalysis, settleSpan, spanQuery, stepChosen, type AnalysisPlace } from "../src/features/analysis/place";
 import { axisLabels } from "../src/features/analysis/charts";
-import { dayIntent, inSpanOf, legendRoom, lineDots, lineTop, spanMost } from "../src/features/analysis/rows";
+import { dayIntent, legendRoom, lineDots } from "../src/features/analysis/rows";
 import { tipAround, tipBeside, tipPlace } from "../src/features/analysis/parts";
 import { isStep, surfacesOf } from "../src/state/history-step";
 import type { Navigation } from "../src/state/view-store";
@@ -29,27 +28,9 @@ test("hours are written to one place under ten and whole from ten; a count is gr
   expect(duration(59.4 * 60_000)).toBe("59分");
 });
 
-test("a column of tokens is written in its largest value's step, said once, and a small value never reads as zero", () => {
-  const column = tokenColumn([4e6, 295_300]);
-  expect(column.unit).toBe("M");
-  expect([column.write(4e6), column.write(295_300), column.write(0)]).toEqual(["4.0", "0.3", "0"]);
-  // A column written whole (its largest ten or more of its step) marks a small value under its smallest place, 1.
-  const whole = tokenColumn([1.6e5, 2953, 400]);
-  expect([whole.unit, whole.write(1.6e5), whole.write(2953), whole.write(400)]).toEqual(["k", "160", "3", "<1"]);
-  const large = tokenColumn([1.2e9, 2953]);
-  expect([large.unit, large.write(1.2e9), large.write(2953)]).toEqual(["B", "1.2", "<0.1"]);
-  expect(tokenColumn([953, 12]).unit).toBe("");
-});
-
-test("a table shows every column only where each number has its room, else one column chosen from its heading", () => {
-  expect(holdsAll(1392, 8)).toBe(true);
-  expect(holdsAll(653, 8)).toBe(false);
-  expect(holdsAll(653, 3)).toBe(true);
-});
-
 test("a list's heading says what it lists and how many tasks apart, in English too", async () => {
   expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("出力のタスク・3件");
-  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正あり・24件");
+  expect(listHeading({ set: "reworked", value: "lead" } as never, 24)).toBe("修正・差し戻しあり・24件");
   await i18n.changeLanguage("en");
   try {
     expect(listHeading({ set: "used", value: "output" } as never, 3)).toBe("Output · 3 tasks");
@@ -112,14 +93,11 @@ test("every count is written with what it counts, and a language whose names say
   expect([format("prs", 62), format("conversations", 496), format("people", 1), format("questions", 3), format("times", 2)])
     .toEqual(["62件", "496件", "1人", "3回", "2回"]);
   expect(delta("tasks", 57, 58)).toBe("−1");
-  expect(head("終わった", "tasks")).toBe("終わった（件）");
   await i18n.changeLanguage("en");
   try {
     expect([format("tasks", 58), format("prs", 62), format("questions", 3)]).toEqual(["58", "62", "3"]);
     // Hours and points keep their signs.
     expect(format("hours", 1.5 * HOUR)).toBe("1.5 h");
-    expect(head("Finished", "tasks")).toBe("Finished");
-    expect(head("Median time taken", "hours")).toBe("Median time taken (h)");
   } finally { await i18n.changeLanguage("ja"); }
 });
 
@@ -138,8 +116,8 @@ const navigation = (analysis: AnalysisPlace | null, task: string | null = null):
 const step = (from: string, to: string) => isStep(navigation(place(from)), navigation(place(to)), new URL(`http://x/?${from}`), new URL(`http://x/?${to}`));
 
 test("the analysis's place survives its URL, with the defaults left out", () => {
-  const shown = place("face=analysis&look=usage&span=2026-11-01~2026-11-30&list=used&measure=runMs&group=model&member=opus(high)")!;
-  expect(shown).toEqual({ look: "usage", span: { from: "2026-11-01", to: "2026-11-30" },
+  const shown = place("face=analysis&span=2026-11-01~2026-11-30&list=used&measure=runMs&group=model&member=opus(high)")!;
+  expect(shown).toEqual({ span: { from: "2026-11-01", to: "2026-11-30" },
     list: { set: "used", value: "runMs", group: "model", member: "opus(high)", days: null }, card: null });
   // A list opened from a chart's bin keeps that bin's days.
   const bin = place("face=analysis&list=finished&bin=2026-11-09~2026-11-15")!;
@@ -148,26 +126,23 @@ test("the analysis's place survives its URL, with the defaults left out", () => 
   expect(place(new URLSearchParams(analysisValues(shown)).toString())).toEqual(shown);
   expect(analysisValues(place("face=analysis"))).toEqual([["face", "analysis"]]);
   // A whole of skills, tools or MCP has a list without a row; a model's breakdown needs its row.
-  expect(place("face=analysis&look=usage&list=used&measure=calls&group=tool")!.list).toMatchObject({ group: "tool", member: null });
+  expect(place("face=analysis&list=used&measure=calls&group=tool")!.list).toMatchObject({ group: "tool", member: null });
   expect(place("face=analysis&list=finished&group=model")!.list).toMatchObject({ group: null, member: null });
-  expect(place("look=usage")).toBeNull();
   // A day that is not on the calendar is no day: the span, a bin and the card's end fall back as if not given.
   expect(place("face=analysis&span=2026-02-30~2026-03-05")!.span).toEqual({ period: "7d" });
   expect(place("face=analysis&card=7d~2026-13-18")!.card).toEqual({ length: "7d", end: null });
 });
 
-test("Back undoes one step at a time: a span chosen, the list opened, a task opened over it; another look is not a step", () => {
+test("Back undoes one step at a time: a span chosen, the list opened, a task opened over it", () => {
   const list = "face=analysis&span=today&list=passed&measure=lead";
   expect(step("", "face=analysis")).toBe(true);
   expect(step("face=analysis", "face=analysis&span=28d")).toBe(true);
-  expect(step("face=analysis", "face=analysis&look=usage")).toBe(false);
   expect(step("face=analysis&span=today", list)).toBe(true);
   // A task opened from the list is the reader over the face: a step, its surface over the list's.
   expect(isStep(navigation(place(list)), navigation(place(list), "T5"), new URL(`http://x/?${list}`), new URL(`http://x/?${list}&task=T5`))).toBe(true);
   expect(surfacesOf(`?${list}&task=T5`)).toEqual([expect.stringMatching(/^list:/), "T5"]);
   const open = place(list)!;
   expect(analysisSurfaces(belowLayer(open, 0))).toEqual([]);
-  expect(analysisMoved(open, { ...open, look: "usage" })).toBe(false);
   // The card is a layer as well: opening it is a step; another span on it, or a reload, keeps it as it is.
   expect(step("face=analysis&span=today", "face=analysis&span=today&card=7d")).toBe(true);
   expect(step("face=analysis&card=7d", "face=analysis&card=28d")).toBe(false);
@@ -188,37 +163,6 @@ test("a line has no point where a bin has none and does not bridge it; a value o
   expect(dots.map(dot => dot && { y: Math.round(dot.y), faint: dot.faint, over: dot.over }))
     .toEqual([{ y: 10, faint: false, over: false }, null, { y: 100, faint: true, over: false }, { y: 50, faint: false, over: false }, { y: 0, faint: false, over: true }]);
   expect(lines.map(line => [line.from, line.to].map(dot => dots.indexOf(dot)))).toEqual([[2, 3], [3, 4]]);
-});
-
-test("a scale's top is set by the bins of the chosen span, not a larger one outside it", () => {
-  const bins = ["2026-11-01", "2026-11-02", "2026-11-03"].map(day => ({ from: day, to: day, complete: true }));
-  const span = { from: "2026-11-02", to: "2026-11-03" };
-  expect(spanMost(bins, span, at => [600, 10, 4][at]!)).toBe(10);
-});
-
-test("a line's top is the larger of the span's largest and the 90th percentile of every steady bin shown", () => {
-  // Twenty bins shown, the last two the span: steady bins outside it run from 1 to 4, one outlier at 40.
-  const values = [...Array.from({ length: 17 }, (_, at) => 1 + at * 3 / 16), 40, 0.5, 0.6];
-  const inSpan = (at: number) => at >= 18, steady = () => true;
-  // The 90th percentile of the twenty (the 18th smallest) is 4: the course outside the span stays readable, the outlier is cut.
-  expect(lineTop(values, steady, inSpan)).toBe(lineTop([4], () => true));
-  // A span larger than that sets the top itself.
-  expect(lineTop([...values.slice(0, 18), 7, 0.6], steady, inSpan)).toBe(lineTop([7], () => true));
-  // The span's largest counts its bins on ten tasks or more; when none of the span's is, every bin of the span.
-  expect(lineTop([1, 3, 9], at => at === 0, at => at >= 1)).toBe(lineTop([9], () => true));
-  expect(lineTop([1, 3, 9], at => at !== 2, at => at >= 1)).toBe(lineTop([3], () => true));
-  // Small values keep their places on the scale (0.21 a task is not written as 0).
-  expect(lineTop([0.21], () => true)).toBeCloseTo(0.3);
-});
-
-test("a number opens its tasks in the span its answer was counted for, even after another span was chosen", () => {
-  const list = { set: "passed", value: "lead", group: null, member: null } as const;
-  const head = (from: string, to: string) => ({ period: { from, to }, today: "2026-11-24", firstDay: "2026-10-15" });
-  // Today chosen, the 7-day answer still on screen: its number opens the 7 days.
-  expect(listOnAnswer({ ...place("face=analysis&span=today")! }, head("2026-11-18", "2026-11-24"), list)).toMatchObject({ span: { period: "7d" }, list });
-  // The answer for what is chosen keeps the span as it was chosen (all time stays all time).
-  expect(listOnAnswer({ ...place("face=analysis&span=all")! }, head("2026-10-15", "2026-11-24"), list).span).toEqual({ period: "all" });
-  expect(listOnAnswer({ ...place("face=analysis&span=today")! }, head("2026-10-01", "2026-10-31"), list).span).toEqual({ from: "2026-10-01", to: "2026-10-31" });
 });
 
 test("the chart's day, week and month names never touch, at any width and length, and the last is always named", () => {

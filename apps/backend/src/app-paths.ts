@@ -12,6 +12,7 @@ export const BACKEND_ENTRIES = {
   'automation-bundle': 'automations/bundle-entry',
   'receiver/read-thread-worker': 'receiver/read-thread-worker',
   'analysis/tally-worker': 'analysis/tally-worker',
+  'analysis/failure-diagnostics-worker': 'analysis/failure-diagnostics-worker',
   'receiver/workspace-file-worker': 'receiver/workspace-file-worker',
   'storage-format': 'storage-format',
   'schema-manifest': 'schema-manifest',

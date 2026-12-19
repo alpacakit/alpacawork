@@ -45,7 +45,7 @@ export function TodayMarks() {
   return <CapCentred className="min-w-0 flex-1 grid-cols-[minmax(0,1fr)]"><div ref={place} className="flex min-w-0 flex-1"><Shown current={answer!.current} className="flex min-w-0">
     <button type="button" aria-label={t("home.label", { marks: words })} title={words}
       {...preloadOnIntent(analysisViewSurface)}
-      onClick={() => useViewStore.getState().showAnalysis(analysisHome("tasks", { period: "today" }))}
+      onClick={() => useViewStore.getState().showAnalysis(analysisHome({ period: "today" }))}
       className="ms-2.5 flex min-w-0 items-center gap-0.5 rounded-sm p-1.5 hover:bg-hover narrow:ms-1.5">
       {hidden > 0 && <span className="me-1 text-xs font-normal text-muted tabular-nums cap-box">+{hidden}</span>}
       {shown.map(row => <i key={row.id} className={cn("block h-3 w-2 flex-none rounded-xs narrow:w-1.5", row.outcome ? MARK[row.outcome] : "bg-rule", fresh.has(row.id) && "animate-land")} />)}

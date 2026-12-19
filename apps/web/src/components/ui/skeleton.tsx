@@ -221,7 +221,6 @@ const TurnWorkLine = ({ embedded = false }: { embedded?: boolean }) => (
 
 /** Shared analysis layout classes so the live views and their loading placeholders keep the same tracks and spacing. */
 export const ANALYSIS_LEADS = "grid grid-cols-4 gap-x-6 narrow:grid-cols-2 narrow:gap-x-3 [&>*:nth-child(n+3)]:narrow:mt-5";
-export const ANALYSIS_CHART_HEAD = "mt-14 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 narrow:mt-10";
 export const ANALYSIS_GRID = "grid grid-cols-[minmax(15rem,calc(25%_-_18px))_minmax(0,1fr)] gap-x-6 @max-5xl:grid-cols-[minmax(15rem,calc(33.333%_-_16px))_minmax(0,1fr)] narrow:block";
 export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
 
@@ -229,12 +228,7 @@ export const ANALYSIS_ROW = "border-t border-rule py-6 narrow:py-5";
  * Coarse analysis placeholder: four lead metric blocks (two by two on mobile), the chart header row, and rows showing
  * where each heading and chart sits without individual bars or calendar cells.
  */
-function AnalysisFace({ charts, calendar = false, changeStrip = false, firstAxis = true }: {
-  charts: readonly (readonly [string, string])[];
-  calendar?: boolean;
-  changeStrip?: boolean;
-  firstAxis?: boolean;
-}) {
+function AnalysisFace() {
   return <div>
     <div className={ANALYSIS_LEADS}>
       {[0, 1, 2, 3].map(at => <div key={at} className="min-w-0">
@@ -243,25 +237,21 @@ function AnalysisFace({ charts, calendar = false, changeStrip = false, firstAxis
         <div className="mt-2 flex h-4 items-center"><Bar className="h-2.5 w-28 narrow:w-20" /></div>
       </div>)}
     </div>
-    <div className={ANALYSIS_CHART_HEAD}>
-      <Bar className="h-3.5 w-16" />
-      <Bar className="h-7 w-40 rounded-md" />
-    </div>
-    {charts.map(([wide, phone], row) => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW, row === 0 && "border-t-0")}>
-      <div className="col-start-1 min-w-0">
-        <div className="flex h-5 items-center"><Bar className="h-3.5 w-24" /></div>
-        <div className="mt-1 flex h-7 items-center"><Bar className="h-5 w-16" /></div>
-        {row < 2 && <div className="mt-3 space-y-2">
-          <Bar className="h-3 w-36 max-w-4/5" />
-          <Bar className="h-3 w-28 max-w-3/5" />
-        </div>}
-        {calendar && row === 0 && <Bar className="mt-6 h-28 w-44 max-w-full rounded-md narrow:mt-4 narrow:h-24" />}
+    <div className="mt-7"><AnalysisSection /></div>
+  </div>;
+}
+
+function AnalysisSection() {
+  return <div>
+    <div className="mb-3 pt-3"><Bar className="h-4 w-32" /></div>
+    {[0, 1, 2].map(row => <div key={row} className={cn(ANALYSIS_GRID, ANALYSIS_ROW)}>
+      <div className="col-start-1 min-w-0 space-y-3">
+        <Bar className="h-4 w-28" />
+        <Bar className="h-3 w-36 max-w-4/5" />
+        <Bar className="h-3 w-28 max-w-3/5" />
       </div>
-      <div className={cn("col-start-2 min-w-0 narrow:mt-3", row === 0 && firstAxis && "pb-6")}>
-        {changeStrip && row === 0 && <div className="mb-2 flex h-9 items-center"><Bar className="h-3 w-36" /></div>}
-        <div className="pt-4 narrow:pt-4.5">
-          <Bar className={cn("w-full rounded-md", wide, phone)} />
-        </div>
+      <div className="col-start-2 min-w-0 narrow:mt-3">
+        <Bar className="h-36 w-full rounded-md narrow:h-26" />
       </div>
     </div>)}
   </div>;
@@ -276,9 +266,8 @@ function AnalysisListRow({ row }: { row: number }) {
 
 /** The shape of each region that waits for data, as it will stand once drawn; not every element, only where the blocks go. */
 const SHAPES = {
-  // The analysis of tasks, and of the AI's use: the same top, their own charts.
-  analysisTasks: () => <AnalysisFace calendar changeStrip charts={[["h-76", "narrow:h-32"], ["h-30", "narrow:h-22"], ["h-30", "narrow:h-22"], ["h-30", "narrow:h-22"]]} />,
-  analysisUsage: () => <AnalysisFace charts={[["h-22", "narrow:h-18"], ["h-56", "narrow:h-22"], ["h-20", "narrow:h-16"], ["h-30", "narrow:h-24"]]} />,
+  analysisOverview: () => <AnalysisFace />,
+  analysisSection: () => <AnalysisSection />,
   // The tasks behind a number: its days, its title, then its rows under their column names.
   analysisList: () => <div className="mt-1">
     <Bar className="h-6 w-48" /><Bar className="mt-2 h-3 w-32" />

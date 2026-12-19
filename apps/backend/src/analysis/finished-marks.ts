@@ -1,11 +1,11 @@
 import type { RecordsReader, TaskSummary } from '../receiver/projection-contract.js';
 import { FrozenRecordsMoved } from '../receiver/frozen-records.js';
 import { analysisLineage } from './facts.js';
-import { taskEnd, taskOutcome, userQuestions } from './rules.js';
+import { laterHistoryOf, taskEnd, taskOutcomeFromHistories, userQuestions, type Outcome } from './rules.js';
 
 const logPart = new Set(['taskLog'] as const);
 
-type Mark = { project: string; title: string; finishedAt: string; outcome: ReturnType<typeof taskOutcome>['outcome'] };
+type Mark = { project: string; title: string; finishedAt: string; outcome: Outcome['outcome'] };
 const metadata = (records: Pick<RecordsReader, 'summary'>, id: string | null) => id === null ? undefined : records.summary(id);
 
 function lineage(records: Pick<RecordsReader, 'summary'>, id: string) {
@@ -29,8 +29,9 @@ function mark(records: RecordsReader, id: string, today: string, dayOf: (time: n
   if (!finishedAt || dayOf(Date.parse(finishedAt)) !== today) return;
   const { log } = records.recordParts(top.id, logPart)!.task.meta;
   const { acceptedAt } = taskEnd(log, top.baseState);
-  const questions = acceptedAt ? [...unitMembers(records, top)].flatMap(task => userQuestions(records.recordParts(task.id, logPart)!.task.meta.log)) : [];
-  const outcome = taskOutcome(log, top.baseState, finishedAt, questions).outcome;
+  const logs = acceptedAt ? [...unitMembers(records, top)]
+    .map(task => task.id === top.id ? log : records.recordParts(task.id, logPart)!.task.meta.log) : [];
+  const outcome = taskOutcomeFromHistories(log, top.baseState, finishedAt, logs.flatMap(userQuestions), logs.map(laterHistoryOf)).outcome;
   return { project: project.id, title: top.title, finishedAt, outcome };
 }
 

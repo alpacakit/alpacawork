@@ -9,6 +9,8 @@ import { analysisFindingRules, analysisSubjectSchema } from '@alpacawork/raw/ana
 import { ASPECTS, CAUSES, DECISION_CODES, decisionOriginSchema, placedReasonSchema, takenReasonSchema, triggerReasonSchema } from '@alpacawork/raw/reasons';
 import { analysisTurnTextSchema, turnKeySchema, turnReasonSchema, turnVerdictSchema } from './history-turns.js';
 import {
+  ANALYSIS_CHECK_KEY_MAX_LENGTH, ANALYSIS_CHECK_ORDERS, ANALYSIS_DIMENSION_AXES, ANALYSIS_DRILL_SOURCES,
+  ANALYSIS_DRILL_TABS, ANALYSIS_FAILURE_CAUSES, analysisDrillAllowsMissingSubject, analysisDrillSources,
   ANALYSIS_PERIODS, ANALYSIS_SETS, analysisJudgmentValues, analysisPeriodDays, analysisRecordStart,
   analysisTaskValues, analysisUsageValues, analysisValuesForSet, analysisWaitAges, analysisWaitKinds,
   analysisWaitingValues, addAnalysisDays, countAnalysisDays, analysisWeekday,
@@ -31,12 +33,13 @@ export const analysisTaskBySchema = z.enum(['model', 'agent', 'project']);
 const analysisTallyBySchema = z.enum(['skill', 'tool', 'mcp']);
 const analysisAxisBySchema = z.enum(['model', 'effort']);
 export const analysisUsageBySchema = z.enum([...analysisTaskBySchema.options, 'effort', 'role', ...analysisTallyBySchema.options]);
-export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown']);
+export const analysisUsageProjectionSchema = z.enum(['period', 'history', 'breakdown', 'history-breakdown', 'choices', 'operations', 'dimensions']);
 export type AnalysisTallyBy = z.infer<typeof analysisTallyBySchema>;
 export const isAnalysisTallyBy = (by: AnalysisUsageBy | undefined): by is AnalysisTallyBy =>
   analysisTallyBySchema.options.some(option => option === by);
 export type AnalysisAxisBy = z.infer<typeof analysisAxisBySchema>;
 export const isAnalysisAxisBy = (by: AnalysisUsageBy): by is AnalysisAxisBy => analysisAxisBySchema.options.some(option => option === by);
+export const analysisAxisBy = analysisAxisBySchema;
 export const analysisSetSchema = z.enum(ANALYSIS_SETS);
 export const analysisValueSchema = z.enum([...analysisTaskValues, ...analysisUsageValues, ...analysisJudgmentValues, ...analysisWaitingValues]);
 
@@ -67,25 +70,85 @@ export type AnalysisUsageFilters = z.infer<typeof usageFilters>;
 export const hasAnalysisUsageFilters = ({ model, effort, effortMissing }: AnalysisUsageFilters) =>
   model !== undefined || effort !== undefined || effortMissing === true;
 /** A view of the breakdown alone needs to know which. */
-export const isBreakdownView = (view: string | undefined) => view === 'breakdown' || view === 'history-breakdown';
 function validateAlone(input: { view?: string | undefined; by?: string | undefined }, ctx: z.RefinementCtx) {
-  if (isBreakdownView(input.view) && !input.by) ctx.addIssue({ code: 'custom', path: ['by'], message: 'This view requires a breakdown' });
+  if ((input.view === 'breakdown' || input.view === 'history-breakdown') && !input.by)
+    ctx.addIssue({ code: 'custom', path: ['by'], message: 'This view requires a breakdown' });
 }
+const analysisPage = { cursor: z.string().min(1).max(2048).optional(), limit: z.number().int().min(1).max(100).optional() };
+const checkKey = z.string().min(1).max(ANALYSIS_CHECK_KEY_MAX_LENGTH);
+export const analysisCheckOrder = z.enum(ANALYSIS_CHECK_ORDERS);
+export const analysisDrillSource = z.enum(ANALYSIS_DRILL_SOURCES);
+const drillTab = z.enum(ANALYSIS_DRILL_TABS);
+export const analysisFailureCause = z.enum(ANALYSIS_FAILURE_CAUSES);
+export const analysisDimensionBy = z.enum(ANALYSIS_DIMENSION_AXES);
+export type AnalysisFailureCause = z.infer<typeof analysisFailureCause>;
+export type AnalysisDimensionBy = z.infer<typeof analysisDimensionBy>;
+
 export const analysisTasksInput = z.strictObject({
   ...scope, ...dates.shape, bucket: analysisBucketSchema.optional(), by: analysisTaskBySchema.optional(),
-  view: z.literal('breakdown').optional(),
-}).superRefine(validateDates).superRefine(validateAlone);
+  view: z.enum(['breakdown', 'core', 'rework', 'process', 'check', 'waiting']).optional(),
+  check: checkKey.optional(), order: analysisCheckOrder.optional(), ...analysisPage,
+}).superRefine(validateDates).superRefine(validateAlone).superRefine((input, ctx) => {
+  const { view, check, order, cursor, limit, bucket, by } = input;
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (view && view !== 'breakdown' && (by || bucket)) issue('view', 'The selected view has a fixed projection');
+  if ((view === 'check') !== (check !== undefined)) issue('check', 'The check view requires one check key');
+  if (order && view !== 'process') issue('order', 'Order applies to the process view');
+  if ((cursor || limit !== undefined) && view !== 'process' && view !== 'check' && view !== 'breakdown' && !(view === undefined && by))
+    issue('cursor', 'Paging applies to the process, check and breakdown views');
+});
 export const analysisUsageInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape, bucket: analysisBucketSchema.optional(), by: analysisUsageBySchema.optional(),
-  view: analysisUsageProjectionSchema.optional(),
-}).superRefine(validateDates).superRefine(validateUsageFilters).superRefine(validateAlone);
+  view: analysisUsageProjectionSchema.optional(), ...analysisPage,
+}).superRefine(validateDates).superRefine(validateUsageFilters).superRefine(validateAlone).superRefine((input, ctx) => {
+  const { view, by, bucket, cursor, limit } = input;
+  const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  if (view === 'dimensions' && !analysisDimensionBy.safeParse(by).success)
+    issue('by', 'Choose model, skill, effort, agent, tool or mcp');
+  if (view === 'choices' && !analysisAxisBySchema.safeParse(by).success)
+    issue('by', 'Choose model or effort');
+  if (view === 'history-breakdown' && by !== undefined && !isAnalysisAxisBy(by) && !isAnalysisTallyBy(by))
+    issue('by', 'Choose model, effort, skill, tool or mcp');
+  if ((view === 'dimensions' || view === 'choices') && hasAnalysisUsageFilters(input))
+    issue('view', `The ${view} view uses the whole selected cohort`);
+  if ((view === 'operations' && by) || ((view === 'operations' || view === 'dimensions' || view === 'choices') && bucket))
+    issue('view', 'The selected view has a fixed projection');
+  if ((cursor || limit !== undefined) && view !== 'dimensions' && view !== 'choices' && view !== 'breakdown' && !(by !== undefined && (view === undefined || view === 'period' || view === 'history')))
+    issue('cursor', 'Paging applies to the dimensions, choices and breakdown views');
+});
 export const analysisListInput = z.strictObject({
   ...scope, ...dates.shape, ...usageFilters.shape,
   set: analysisSetSchema, by: analysisUsageBySchema.optional(), key: z.string().min(1).max(512).optional(),
-  value: analysisValueSchema.optional(), cursor: z.string().min(1).max(2048).optional(),
-  limit: z.number().int().min(1).max(100).optional(),
+  value: analysisValueSchema.optional(), ...analysisPage,
+  view: z.literal('drilldown').optional(), source: analysisDrillSource.optional(), tab: drillTab.optional(),
+  task: taskIdSchema.optional(), check: checkKey.optional(), cause: analysisFailureCause.optional(),
+  metric: analysisCheckOrder.optional(), subjectMissing: z.boolean().optional(),
+  facet: z.string().min(1).max(64).optional(),
+  decisionBy: z.enum(['user', 'ai']).optional(), decisionCode: z.enum(DECISION_CODES).optional(),
+  decisionCause: z.enum(CAUSES).optional(), decisionAspect: z.enum(ASPECTS).optional(),
 }).superRefine(validateDates).superRefine(validateUsageFilters).superRefine((input, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
+  const { source, tab = 'tasks', task, check, cause, metric, facet, by, key,
+    decisionBy, decisionCode, decisionCause, decisionAspect } = input;
+  const decisionFilters = decisionBy || decisionCode || decisionCause || decisionAspect;
+  if (input.view === 'drilldown') {
+    const selection = source && analysisDrillSources[source];
+    if (!selection || input.set !== selection.set) issue('source', 'Choose a drill-down source belonging to the selected set');
+    if (input.value) issue('value', 'Use a drill-down selection or a named task value');
+    if ((by || key || source === 'dimensionAcceptance') && (!selection?.axis || !analysisDimensionBy.safeParse(by).success || !key))
+      issue('by', 'Choose a supported dimension and its row key');
+    if (facet && !selection?.facets?.includes(facet)) issue('facet', 'Choose a category belonging to the selected source');
+    if (source === 'decisions' ? !decisionBy : decisionFilters) issue('decisionBy', 'Select who made the decisions');
+    if (cause && source !== 'runFailures') issue('cause', 'A failure cause applies to Run failures');
+    if ((check || metric) && !selection?.checkFilters) issue('check', 'Check filters apply to check NG');
+    if (selection && !selection.tabs.includes(tab)) issue('tab', 'This tab is unavailable for the selected source');
+    if (input.subjectMissing && !analysisDrillAllowsMissingSubject(tab))
+      issue('subjectMissing', 'Subject filtering applies to check history');
+    if (hasAnalysisUsageFilters(input) && !selection?.runFilters)
+      issue('cause', 'Run filters apply to Run failures');
+    return;
+  }
+  if (source || input.tab || task || check || cause || metric || facet || decisionFilters || input.subjectMissing) issue('view', 'Use the drilldown view with drill-down filters');
   if (!input.by && input.key) issue('key', 'A key requires a breakdown');
   if (input.by && !input.key && !isAnalysisTallyBy(input.by))
     issue('key', 'Model, effort, role, agent and project breakdowns require a row key');
@@ -113,10 +176,13 @@ const turnListFields = {
 };
 export const analysisTurnsInput = z.strictObject({
   ...turnScope, ...turnPaging, ...turnListFields,
-  turn: turnKeySchema.optional(), job: z.string().min(1).max(512).optional(),
+  turn: turnKeySchema.optional(), job: z.string().min(1).max(512).optional(), view: z.literal('activity').optional(),
 }).superRefine((input, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (input.scope && !input.task) issue('scope', 'Scope requires a task');
+  if (input.view && (input.turn || input.job || input.cursor || input.limit !== undefined ||
+    Object.keys(turnListFields).some(key => !(key in dates.shape) && input[key as keyof AnalysisTurnsInput] !== undefined)))
+    issue('view', 'The activity view takes only date and scope filters');
   if (input.turn) {
     const filter = Object.keys(turnListFields).find(key => input[key as keyof AnalysisTurnsInput] !== undefined);
     if (filter) issue(filter, 'List filters cannot be used with a turn');
@@ -217,6 +283,7 @@ const series = <T extends z.ZodType>(point: T) => z.strictObject({
 const model = z.strictObject({ name: z.string(), effort: z.string().nullable() });
 const group = { key: z.string(), label: z.string() };
 const breakdownRow = { ...group, model: model.optional() };
+const viewPage = { total: count, cursor: z.string().nullable() };
 const times = z.strictObject({ review: count, answer: count, ai: count, other: count });
 export const analysisUserWaitMs = (time: Pick<z.infer<typeof times>, 'review' | 'answer'>): number =>
   time.review + time.answer;
@@ -287,6 +354,7 @@ const tasksBreakdown = z.strictObject({
   by: analysisTaskBySchema,
   rows: z.array(z.strictObject({ ...breakdownRow, noOwnerRun: z.literal(true).optional(), finished: count, accepted: count, passed: count, share,
     leadMedianMs: measurement.nullable(), submitsPerAccepted: measurement.nullable() })),
+  ...viewPage,
 });
 const analysisWorkSchema = z.strictObject({
   id: taskIdSchema, title: z.string(), state: taskStateSchema,
@@ -311,6 +379,63 @@ export const analysisTasksViewSchema = z.strictObject({
    */
   unfinished: z.strictObject({ tasks: count, time: z.strictObject({ review: count, answer: count }), waits }),
 });
+const fraction = z.strictObject({ numerator: count, denominator: count, value: measurement.nullable() });
+const average = z.strictObject({ total: count, perTask: measurement.nullable() });
+const coreTrend = z.strictObject({
+  withoutCorrection: fraction, withoutChoiceOrCorrection: fraction,
+  tokensPerTask: fraction, aiMsPerTask: fraction, thisTaskWaitMsPerTask: fraction,
+});
+/** Core measurements all use the same first-accepted task cohort. Child work belongs to its analysis unit. */
+const coreTotals = z.strictObject({
+  accepted: count, stopped: count,
+  withoutChoiceOrCorrection: count, withChoiceWithoutCorrection: count, corrected: count, sentBack: count,
+  withoutQuestionsOneSubmission: count,
+  withoutCorrectionRate: fraction, withoutChoiceOrCorrectionRate: fraction,
+  tokens: z.strictObject({ first: average, later: average, total: average }),
+  time: z.strictObject({ aiMs: average, thisTaskWaitMs: average, awayWaitMs: count, otherTasksWaitMs: count }),
+});
+export const analysisTasksCoreViewSchema = z.strictObject({
+  head: analysisHeadSchema, counts: pair(coreTotals), activeWork: z.array(analysisWorkSchema),
+  daily: z.array(coreTotals.extend({ day: analysisDaySchema, rolling7: coreTrend })),
+});
+export type AnalysisTasksCoreView = z.infer<typeof analysisTasksCoreViewSchema>;
+
+export const analysisSendBackBuckets = [
+  'oneSubmission', 'multipleSubmissions', 'once', 'twice', 'threeOrMore', 'noSubmission', 'noResubmission',
+] as const;
+export type AnalysisSendBackBucket = typeof analysisSendBackBuckets[number];
+export const analysisSendBackFrequencies = ['zero', 'one', 'multiple'] as const;
+export type AnalysisSendBackFrequency = typeof analysisSendBackFrequencies[number];
+const sendBackCost = z.strictObject({
+  tasks: count, events: count, tokens: average, aiMs: average, elapsedMedianMs: measurement.nullable(),
+});
+const questionCounts = z.strictObject({
+  closed: count, open: count,
+  corrected: z.strictObject({ questions: count, tasks: count, direct: count, relayed: count, unknownSource: count, accept: count, choose: count }),
+  normal: count, replaced: z.strictObject({ questions: count, tasks: count }), withdrawn: count,
+  response: z.strictObject({ count, medianMs: measurement.nullable(), within30Minutes: count, within30MinutesMedianMs: measurement.nullable() }),
+});
+const recommendationRates = z.strictObject({ identified: fraction, all: fraction, unidentified: count });
+export const analysisTasksReworkViewSchema = z.strictObject({
+  head: analysisHeadSchema,
+  sendBacks: z.strictObject({
+    accepted: count, all: sendBackCost,
+    multipleTokenShare: fraction, multipleAiShare: fraction,
+    afterAcceptance: count,
+    /** Cost groups by the number of send-backs before first acceptance (zero, one, two or more). */
+    frequency: z.record(z.enum(analysisSendBackFrequencies), sendBackCost),
+    buckets: z.record(z.enum(analysisSendBackBuckets), sendBackCost),
+  }),
+  decisions: z.strictObject({ user: decisionCounts }),
+  questions: questionCounts, recommendations: recommendationRates,
+  daily: z.array(z.strictObject({
+    day: analysisDaySchema, accepted: count,
+    sentBackOnce: count, sentBackMultiple: count,
+    questions: questionCounts, recommendations: recommendationRates, rolling7: recommendationRates,
+  })),
+});
+export type AnalysisTasksReworkView = z.infer<typeof analysisTasksReworkViewSchema>;
+
 export const analysisUsageCountsSchema = z.strictObject({
   launches: count, runMs: count, live: count, newConversations: count,
   tokens: z.strictObject({ output: count, input: count, cache: count }), tokensUnknown: count, tasks: count,
@@ -324,22 +449,26 @@ export function analysisTokenParts(counters: TokenCounters | null): AnalysisUsag
 
 export const analysisTokenTotal = ({ output, input, cache }: AnalysisUsageCounts['tokens']): number =>
   output + input + cache;
-const usageBreakdown = z.strictObject({
+const usageHistoryBreakdown = z.strictObject({
   by: analysisUsageBySchema, since: analysisDaySchema.nullable(),
   /** The launch filters the numbers were counted under. */
   filters: z.strictObject({ model: z.string().nullable(), effort: z.string().nullable(), effortMissing: z.boolean() }),
   counted: pair(counted).nullable(),
   /**
    * Models, efforts, skills, tools and MCP: every name counted on the chart's days (`rows` count the selected days), the most counted first, with its
-   * count over them; and each bin's count (null before counting began) with its nonzero [name index, count] pairs. A
+   * count over them (`total`) and over the selected period (`period`); and each bin's count (null before counting began) with its nonzero [name index, count] pairs. A
    * model or effort counts launches (`calls` null), and is its `value` in a filter (null: no effort recorded). A skill
    * counts once for each launch that used it, so a bin's names add up to its `calls`.
    */
-  groups: z.array(z.strictObject({ ...group, value: z.string().nullable().optional(), total: count })).nullable(),
+  groups: z.array(z.strictObject({ ...group, value: z.string().nullable().optional(), total: count, period: count })).nullable(),
   series: z.array(point.extend({ calls: count.nullable(), launches: count, counts: z.array(z.tuple([count, count.positive()])) }).nullable()).nullable(),
+});
+const usageBreakdown = usageHistoryBreakdown.extend({
   rows: z.array(z.strictObject({ ...group, model: z.strictObject({ name: z.string() }).optional(),
     effort: z.string().nullable().optional(), counts: analysisUsageCountsSchema, calls: count.nullable() })),
+  ...viewPage,
 });
+const usageChoice = z.strictObject({ ...group, value: z.string().nullable(), launches: count });
 export const analysisUsageViewSchema = z.strictObject({
   head: analysisHeadSchema, counts: pair(analysisUsageCountsSchema), ever: analysisUsageCountsSchema.nullable(),
   series: series(point.extend({ counts: analysisUsageCountsSchema })).optional(),
@@ -348,6 +477,12 @@ export const analysisUsageViewSchema = z.strictObject({
 /** With `--view breakdown`: the head (its days) and the one breakdown, without the totals and trends around it. */
 export const analysisTasksBreakdownViewSchema = z.strictObject({ head: analysisHeadSchema, breakdown: tasksBreakdown });
 export const analysisUsageBreakdownViewSchema = z.strictObject({ head: analysisHeadSchema, breakdown: usageBreakdown });
+/** With `--view history-breakdown`: whole-record stacked trends and per-group totals without breakdown rows. */
+export const analysisUsageHistoryBreakdownViewSchema = z.strictObject({ head: analysisHeadSchema, breakdown: usageHistoryBreakdown });
+/** With `--view choices`: paged model or effort filter choices with launch counts only. */
+export const analysisUsageChoicesViewSchema = z.strictObject({
+  head: analysisHeadSchema, by: analysisAxisBySchema, choices: z.array(usageChoice), ...viewPage,
+});
 
 export const analysisListRowSchema = z.strictObject({
   id: taskIdSchema, title: z.string(), project: projectIdSchema, outcome: z.enum(['passed', 'reworked', 'stopped']).nullable(),
@@ -389,6 +524,9 @@ export type AnalysisUsageInput = z.infer<typeof analysisUsageInput>;
 export type AnalysisListInput = z.infer<typeof analysisListInput>;
 export type AnalysisTasksBreakdownView = z.infer<typeof analysisTasksBreakdownViewSchema>;
 export type AnalysisUsageBreakdownView = z.infer<typeof analysisUsageBreakdownViewSchema>;
+export type AnalysisUsageHistoryBreakdownView = z.infer<typeof analysisUsageHistoryBreakdownViewSchema>;
+export type AnalysisUsageChoicesView = z.infer<typeof analysisUsageChoicesViewSchema>;
+export type AnalysisUsageChoice = z.infer<typeof usageChoice>;
 export type AnalysisTaskInput = z.infer<typeof analysisTaskInput>;
 export type AnalysisTaskCounts = z.infer<typeof analysisTaskCountsSchema>;
 export type AnalysisAcceptedTotals = z.infer<typeof analysisAcceptedTotalsSchema>;
@@ -635,3 +773,150 @@ export type AnalysisTraceView = z.infer<typeof analysisTraceViewSchema>;
 export type AnalysisFinding = z.infer<typeof analysisFindingSchema>;
 export type AnalysisFindingsView = z.infer<typeof analysisFindingsViewSchema>;
 export type AnalysisAtView = z.infer<typeof analysisAtViewSchema>;
+
+const checkCounts = z.strictObject({
+  active: count, judged: count, unreached: count, firstNg: count, regressed: count, regressedTasks: count,
+  repeated: count, ngItems: count, verdicts: count, ng: count, excluded: count, excludedWithNg: count,
+  withSubject: count, withoutSubject: count, withNote: count,
+});
+const checkRates = checkCounts.extend({
+  firstNgRate: share, regressedRate: share, repeatedRate: share, ngRate: share,
+});
+const checkGroup = checkRates.extend({ key: checkKey, label: z.string(), category: z.string().nullable() });
+const revisions = z.strictObject({
+  measured: count, initialOnly: count, revisedOnce: count, revisedMultiple: count, revisionRate: share,
+  addedVersions: count, revisedAgainVersions: count, revisedAgainRate: share,
+  importedWithoutHistory: count, importedTimingUnknown: count, withoutVersions: count,
+  addedAfterAcceptance: count, versionsAfterAcceptance: count, droppedBeforeAcceptance: count,
+});
+export const analysisTasksProcessViewSchema = z.strictObject({
+  head: analysisHeadSchema,
+  checks: z.strictObject({ ...viewPage, counts: checkRates, rows: z.array(checkGroup),
+    addedAfterAcceptance: count, verdictsAfterAcceptance: count }),
+  deliverables: revisions,
+  aiDecisions: decisionCounts,
+});
+export type AnalysisTasksProcessView = z.infer<typeof analysisTasksProcessViewSchema>;
+
+export const analysisTasksWaitingViewSchema = z.strictObject({
+  head: analysisHeadSchema, waitingForUser, waitAges,
+  grass: analysisTasksViewSchema.shape.grass.unwrap(),
+});
+export type AnalysisTasksWaitingView = z.infer<typeof analysisTasksWaitingViewSchema>;
+
+const checkItem = z.strictObject({
+  task: taskIdSchema, item: z.string(), check: checkKey, text: z.string(),
+});
+const checkVerdict = checkItem.extend({
+  event: count, at: turnInstant, run: runIdSchema.nullable(), verdict: z.enum(['ok', 'ng']),
+  note: z.string().nullable(), hasSubject: z.boolean(),
+  counted: z.boolean(),
+});
+const comparedSubject = z.strictObject({
+  before: versionRef, after: versionRef.nullable(), okEvent: count.nullable(),
+  status: z.enum(['revisedOk', 'sameVersionOk', 'noMatchingOk']),
+});
+const checkSubject = checkVerdict.extend({ subject: z.array(comparedSubject), evidence: z.array(versionRef) });
+export type AnalysisCheckSubject = z.infer<typeof checkSubject>;
+export type AnalysisCheckVerdict = z.infer<typeof checkVerdict>;
+
+const dailyLaunchCounts = z.strictObject({
+  measured: count, tokensUnknown: count, live: count, tokens: count,
+});
+const operationUsageCounts = dailyLaunchCounts.extend({ launches: count });
+const failedCounts = z.strictObject({
+  failed: count, failureRate: share, measured: count, tokensUnknown: count, tokens: count,
+});
+const opsPoint = z.strictObject({
+  usage: operationUsageCounts, failures: failedCounts,
+  causes: z.partialRecord(analysisFailureCause, count),
+});
+const opsDay = z.strictObject({
+  day: analysisDaySchema, usage: dailyLaunchCounts, failures: z.strictObject({ failed: count }),
+});
+export const analysisUsageOperationsViewSchema = z.strictObject({
+  head: analysisHeadSchema, ...opsPoint.shape, daily: z.array(opsDay),
+  wasted: z.strictObject({ stopped: count, stoppedTasks: count, stalled: count }),
+});
+export type AnalysisUsageOperationsView = z.infer<typeof analysisUsageOperationsViewSchema>;
+
+const dimensionIdentity = z.strictObject({
+  key: z.string(), label: z.string(), status: z.enum(["noRun", "unrecorded"]).optional(),
+});
+const dimensionRow = dimensionIdentity.extend({
+  accepted: count, withoutCorrection: count, withoutCorrectionRate: share,
+  launches: count, failed: count, failureRate: share, measured: count, measurementRate: share, tokens: count,
+});
+export const analysisUsageDimensionsViewSchema = z.strictObject({
+  head: analysisHeadSchema, by: analysisDimensionBy, rows: z.array(dimensionRow), ...viewPage,
+});
+export type AnalysisUsageDimensionsView = z.infer<typeof analysisUsageDimensionsViewSchema>;
+
+const checkModel = turnModel.pick({ model: true, effort: true });
+const checkAttribution = z.strictObject({ assigned: count, merged: count, unknown: count });
+export const analysisTasksCheckViewSchema = z.strictObject({
+  head: analysisHeadSchema, check: checkGroup,
+  calls: z.strictObject({ perTurn: fraction, perTask: fraction, attribution: checkAttribution }),
+  convergence: z.strictObject({ firstOk: count, oneNgThenOk: count, multipleNgThenOk: count, endedNg: count }),
+  followUp: z.strictObject({
+    intervals: count, runMs: fraction, tokens: fraction, parallelWorkIncluded: z.literal(true), overlappingRuns: count,
+    measured: count, tokensUnknown: count, live: count, endedTimeUnknown: count,
+  }),
+  initialModels: z.array(z.strictObject({ identity: checkModel.nullable(), judged: count, ok: count, okRate: share })),
+  topModelSequences: z.array(z.strictObject({
+    sequence: z.array(z.strictObject({ identity: checkModel.nullable(), verdict: z.enum(['ng', 'ok']) })), items: count,
+  })),
+  skills: z.strictObject({ recordedRuns: count, runs: count, rows: z.array(z.strictObject({ name: z.string(), runs: count })) }),
+  comparisons: z.strictObject({ rows: z.array(checkSubject), ...viewPage }),
+});
+export type AnalysisTasksCheckView = z.infer<typeof analysisTasksCheckViewSchema>;
+
+const turnActivity = z.strictObject({
+  turns: count, noRun: count, oneRun: count, multipleRuns: count,
+  attribution: z.strictObject({ assigned: analysisTurnUsageSchema, merged: analysisTurnUsageSchema, unknown: analysisTurnUsageSchema }),
+});
+export const analysisTurnsActivityViewSchema = turnActivity.extend({
+  head: analysisHeadSchema, daily: z.array(turnActivity.extend({ day: analysisDaySchema })),
+});
+export type AnalysisTurnsActivityView = z.infer<typeof analysisTurnsActivityViewSchema>;
+
+const drillTask = z.strictObject({
+  task: taskIdSchema, title: z.string(), count, tokens: count.nullable(), runMs: count.nullable(),
+});
+const drillDeliverable = z.strictObject({
+  task: taskIdSchema, id: deliverableId, name: z.string(), versions: count, latest: versionRef,
+});
+const runFollowUp = z.strictObject({ run: runIdSchema, state: z.string(),
+  relation: z.enum(['retry', 'laterInTask']) });
+const drillRun = z.strictObject({
+  task: taskIdSchema, run: runIdSchema, startedAt: turnInstant, endedAt: turnInstant.nullable(),
+  model: z.string(), state: z.string(), cause: analysisFailureCause, tokens: count.nullable(), runMs: count,
+  followUp: runFollowUp.nullable(),
+});
+const drillSendBack = z.strictObject({
+  task: taskIdSchema, event: z.string(), at: turnInstant,
+});
+const drillHead = { head: analysisHeadSchema, source: analysisDrillSource,
+  /** The selected dimension row on axis-filtered drill-downs, even when the filters leave no rows. */
+  dimension: dimensionIdentity.optional(), ...viewPage };
+const drillLaunch = drillRun.omit({ cause: true, followUp: true });
+const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, title: z.string(),
+  from: turnInstant, launches: count, tokens: count.nullable(), runMs: count });
+
+export const analysisDrilldownViewSchema = z.discriminatedUnion('tab', [
+  z.strictObject({ ...drillHead, tab: z.literal('tasks'), rows: z.array(drillTask), matches: count.optional() }),
+  z.strictObject({ ...drillHead, tab: z.literal('subjects'), rows: z.array(checkSubject), withoutSubject: count,
+    outcomes: z.strictObject({ revisedOk: count, sameVersionOk: count, noMatchingOk: count }),
+    deliverables: count, withEvidence: count }),
+  z.strictObject({ ...drillHead, tab: z.literal('history'), rows: z.array(checkVerdict) }),
+  z.strictObject({ ...drillHead, tab: z.literal('sendBacks'), rows: z.array(drillSendBack) }),
+  z.strictObject({ ...drillHead, tab: z.literal('deliverables'), rows: z.array(drillDeliverable) }),
+  z.strictObject({ ...drillHead, tab: z.literal('launches'), rows: z.array(drillLaunch) }),
+  z.strictObject({ ...drillHead, tab: z.literal('turns'), rows: z.array(drillTurn) }),
+  z.strictObject({ ...drillHead, tab: z.literal('runs'), rows: z.array(drillRun),
+    retries: z.strictObject({ attempts: count, succeeded: count, successRate: share }) }),
+]);
+export type AnalysisDrilldownView = z.infer<typeof analysisDrilldownViewSchema>;
+export type AnalysisDrillRun = z.infer<typeof drillRun>;
+export type AnalysisDrillTask = z.infer<typeof drillTask>;
+export type AnalysisDrillDeliverable = z.infer<typeof drillDeliverable>;

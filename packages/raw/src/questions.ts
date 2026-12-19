@@ -1,6 +1,6 @@
 /** Browser-safe: the only fold for whether a question is open. It reads one Task's log and nothing else. */
 import type { FieldItem } from './control-document.js';
-import { closesQuestion, type TaskLog } from './task-log-schema.js';
+import { closesQuestion, isRequestLog, type TaskLog } from './task-log-schema.js';
 
 /** A question: its destination and what it asks (`decide`) are fixed when it is asked, and null is the user. */
 export type AskedLog = TaskLog & { kind: 'asked'; askedTo: string | null; decide: FieldItem[] };
@@ -35,6 +35,13 @@ export function questionsOf(log: readonly TaskLog[]): Question[] {
 type QuestionClosure = { at: string; kind: 'answered' | 'withdrawn' | 'expired' };
 export const closureOf = ({ closing }: Question): QuestionClosure | null => closing === null ? null : { at: closing.at,
   kind: closing.kind === 'answered' ? 'answered' : closing.kind === 'question_withdrawn' ? 'withdrawn' : 'expired' };
+
+/** The request that caused the withdrawal, when it is recorded in this Task's log. */
+export function questionReplacement(closing: TaskLog | null, find: (id: string) => TaskLog | undefined): TaskLog | null {
+  if (closing?.kind !== 'question_withdrawn' || closing.originCauseId === undefined) return null;
+  const cause = find(closing.originCauseId);
+  return cause && isRequestLog(cause.kind) ? cause : null;
+}
 
 /** The questions open now, or at `at`: asked by then and not closed by then (a Run's end is judged at its end time). */
 export function openQuestions(log: readonly TaskLog[], at?: string): AskedLog[] {

@@ -10,9 +10,12 @@ import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { runSummarySchema } from './run-summary.js';
 import { analysisSubjectSchema } from '@alpacawork/raw/analysis-subject';
 import { analysisTasksInput, analysisUsageInput, analysisListInput, analysisTaskInput, analysisTasksBreakdownViewSchema, analysisUsageBreakdownViewSchema,
+  analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema,
   analysisTraceInput, analysisTraceViewSchema, analysisFindingsInput, analysisFindingsViewSchema, analysisAtInput, analysisAtViewSchema,
   analysisSpanKinds, analysisMarkKinds, analysisFindingRules, ANALYSIS_FINDING_RULE_MEANINGS, ANALYSIS_STEPS_MISSING_MEANINGS, analysisChangesInput, analysisChangesViewSchema,
-  analysisTasksViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
+  analysisTasksViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema, analysisUsageViewSchema, analysisUnitListSchema, analysisUnitValuesSchema,
+  analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema, analysisDrilldownViewSchema,
+  analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema, analysisTurnsActivityViewSchema,
   analysisJudgmentValues, analysisTaskBySchema, analysisTaskValues, analysisUsageBySchema, analysisUsageValues, analysisWaitingValues } from './analysis.js';
 import { analysisTurnsInput, analysisTurnsViewSchema } from './analysis.js';
 import { uiLocales } from '@alpacawork/core/ui-language';
@@ -406,7 +409,7 @@ const analysisTimelineScope = [text('task', 'Task ID (T<number>)'), text('scope'
   text('timeZone', 'IANA zone for display (default: server zone)')];
 const analysisUsageFilters = [text('model', 'Exact model name from collected results, the launch setting or the agent name, in that order'),
   text('effort', 'Exact recorded launch effort'), boolean('effortMissing', 'Only launches without a recorded effort')];
-const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone) or history-breakdown (that, with trends of the whole record)');
+const analysisUsageProjection = text('view', 'What to return: period (selected days, default), history (trends of the whole record), breakdown (the --by breakdown alone), history-breakdown (whole-record stacked trends without rows), choices (paged model or effort choices with launch counts), operations (launches, failures and stopped or stalled usage), or dimensions (one unified --by axis)');
 const analysisTaskGroups = analysisTaskBySchema.options.join(', ');
 const analysisUsageGroups = analysisUsageBySchema.options.join(', ');
 
@@ -420,12 +423,16 @@ const definitions = {
     { cli: false, output: z.object({ name: mcpGuideName, text: z.string() }).strict() }),
   'analysis/tasks': command('read', 'Count finished tasks, acceptance totals and user judgments by period and trend bucket, with counts by wait kind and age at the end of each bucket and period (now for today), lifetime totals, unfinished waits and active analysis work', analysisTasksInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, text('by', `Breakdown (${analysisTaskGroups})`),
-    text('view', 'breakdown: return the --by breakdown alone'),
-  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema]) }),
+    text('view', 'breakdown: return the --by breakdown alone; core: first acceptance and cost; rework: send-backs and questions; process: checks and revisions; check: one check in depth; waiting: current waiting and calendar'),
+    text('check', 'Check key from the process view'), text('order', 'Check sort order (firstNg, regressed, repeated)'),
+    text('cursor', 'Cursor from the preceding process, check or breakdown page'), number('limit', 'Maximum rows per page (up to 100)'),
+  ], { output: z.union([analysisTasksViewSchema, analysisTasksBreakdownViewSchema, analysisTasksCoreViewSchema, analysisTasksReworkViewSchema,
+    analysisTasksProcessViewSchema, analysisTasksCheckViewSchema, analysisTasksWaitingViewSchema]) }),
   'analysis/usage': command('read', 'Count task launches and measured AI usage', analysisUsageInput, [
     ...analysisScope, ...analysisPeriodOptions, analysisBucket, ...analysisUsageFilters, analysisUsageProjection,
     text('by', `Breakdown (${analysisUsageGroups}). Model, effort, skill, tool and MCP breakdowns with --bucket include trends: each bucket lists nonzero [group index, count] pairs. Skill, tool and MCP trends start on their collection date`),
-  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema]) }),
+    text('cursor', 'Cursor from the preceding dimensions, choices or breakdown page'), number('limit', 'Maximum rows in a dimensions, choices or breakdown page (up to 100)'),
+  ], { output: z.union([analysisUsageViewSchema, analysisUsageBreakdownViewSchema, analysisUsageHistoryBreakdownViewSchema, analysisUsageChoicesViewSchema, analysisUsageOperationsViewSchema, analysisUsageDimensionsViewSchema]) }),
   'analysis/list': command('read', 'List the tasks counted in a selected value', analysisListInput, [
     ...analysisScope, ...analysisPeriodOptions, ...analysisUsageFilters,
     text('set', 'Task set (passed, reworked, stopped, doneUnaccepted: done by its owner without the user accepting, accepted, finished, unfinished: not ended as of now whatever the period, judged: tasks with user judgments in the selected days, waitingForUser: awaiting your review or answer at the end of the last selected day (now for today), excluding held tasks, used)'),
@@ -433,7 +440,17 @@ const definitions = {
     text('key', 'Key from the selected row. Omit for skill, tool or MCP totals since collection began. Tool and MCP keys are JSON arrays [provider, name]'),
     text('value', `Per-task value (used: ${analysisUsageValues.join(', ')}. Judged: ${analysisJudgmentValues.join(', ')}; stops include holds; omit for all judgments. WaitingForUser: filter by ${analysisWaitingValues.join(', ')}; omit for all waiting tasks. Value is elapsed wait in milliseconds. Other sets: ${analysisTaskValues.join(', ')}). Tokens sum output, input and cache. Wasted tokens reflect the current state of each Run's task and its ancestors in the analysis unit: wastedStopped for stopped tasks, wastedStalled for tasks on hold or awaiting review, and wasted for both. Use calls to sum tool or MCP calls (a skill counts once for each Run that used it) and launches to count each matching Run once`),
     text('cursor', 'Cursor from the preceding page'), number('limit', 'Maximum rows per page (up to 100)'),
-  ], { output: analysisUnitListSchema }),
+    text('view', 'drilldown: list recorded evidence for a selected metric'),
+    text('source', 'Metric whose records to list'),
+    text('tab', 'Records for the selected source'),
+    text('facet', 'Category of the selected metric'),
+    text('decisionBy', 'Filter by decisions made by the user or AI'),
+    text('decisionCode', 'Select a decision outcome'), text('decisionCause', 'Select a decision cause'),
+    text('decisionAspect', 'Select a decision aspect'),
+    text('task', 'Restrict the drill-down to one task or analysis unit'), text('check', 'Check key from the process view'),
+    text('metric', 'Select checks by firstNg, regressed or repeated; omit for any NG'),
+    text('cause', 'Run failure cause from the operations view'), boolean('subjectMissing', 'Show counted NG judgments without a visible subject'),
+  ], { output: z.union([analysisUnitListSchema, analysisDrilldownViewSchema]) }),
   'analysis/task': command('read', 'Read the analysis values behind one task', analysisTaskInput, [
     ...analysisScope, taskId,
   ], { output: analysisUnitValuesSchema }),
@@ -441,6 +458,7 @@ const definitions = {
     analysisTurnsInput, [
       ...analysisScope, ...analysisPeriodOptions, text('task', 'Restrict work to this task; its default period is all time'),
       text('scope', 'With --task: show its own work (self, default) or include descendants (subtree)'),
+      text('view', 'activity: daily turn usage and launch counts without turn text'),
       text('model', 'Select turns with an attributed Run using this exact model'), text('effort', 'Exact effort, on the same Run as other launch filters'),
       boolean('effortMissing', 'Select turns with a Run without recorded effort'),
       text('role', 'Select turns with an attributed owner, member or coordinator Run'),
@@ -454,7 +472,7 @@ const definitions = {
       text('turn', 'Read this turn key as listed, including its original words and related records'),
       text('job', 'With --turn: read the full text of this request ID from the detail'),
       text('cursor', 'Cursor from the previous page'), number('limit', 'Rows per page (up to 100; default 20 for lists or 50 for details)'),
-    ], { output: analysisTurnsViewSchema, help: help(
+    ], { output: z.union([analysisTurnsViewSchema, analysisTurnsActivityViewSchema]), help: help(
       'Each user message, direct instruction or answer opens a turn. Runs follow recorded requests, callers, delivered returns and taken inputs.',
       'A turn falls on the local day it began. Merged and unknown Runs count once by start day in separate totals; those totals are null when the selection only applies to turns.',
       'Measurements that include earlier Runs are excluded from tokens. Decisions on shared or incompletely linked work are marked unknown.',

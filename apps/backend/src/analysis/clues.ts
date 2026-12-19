@@ -6,6 +6,7 @@ import { ASPECTS, CAUSES, DECISION_CODES, type TakenReason } from '@alpacawork/r
 import type { AnalysisAcceptedTotals } from '@alpacawork/contract/analysis';
 import { finishedClock, type AnalysisFacts, type Unit } from './facts.js';
 import { addSplit, emptySplit, splitWaits, type Activity, type WaitSplit } from './presence.js';
+import { AnswerItemSum, questionResults } from './question-metrics.js';
 import { clocks } from './rules.js';
 
 type Clues = Pick<AnalysisAcceptedTotals, 'waits' | 'answerItems' | 'decisions' | 'questionsReplaced'>;
@@ -29,39 +30,55 @@ class Decisions {
 /** Counts based on recorded decisions, with unclassified instructions kept separately. */
 export class CluesSum {
   readonly waits = emptySplit();
-  readonly answerItems = { total: 0, choice: 0, recommended: 0, recommendable: 0, other: 0, stop: 0, unmatched: 0 };
-  private readonly decisions = new Decisions();
-  private readonly by = { user: new Decisions(), ai: new Decisions() };
-  private decisionCount = 0; private unclassifiedInstructions = 0;
+  private readonly answerItems = new AnswerItemSum();
+  private readonly decisions = new DecisionSum();
   private questionsReplaced = 0;
 
   add(unit: Unit, waits: WaitSplit) {
     addSplit(this.waits, waits);
-    for (const question of unit.asked) {
-      if (question.replacedBy !== null) this.questionsReplaced++;
-      if (!question.answered) continue;
-      if (!question.parts) continue;
-      for (const item of question.parts.items) {
-        const items = this.answerItems;
-        items.total++;
-        items[item.kind]++;
-        if (item.kind === 'choice' && item.recommended) items.recommended++;
-        if (question.recommends[item.n - 1]) items.recommendable++;
-      }
+    for (const { kind, question } of questionResults(unit)) {
+      if (kind === 'replaced') this.questionsReplaced++;
+      if (kind === 'corrected' || kind === 'normal') this.answerItems.add(question);
     }
-    this.decisionCount += unit.instructions.decisions.length;
-    this.unclassifiedInstructions += unit.instructions.unclassifiedInstructions;
-    for (const { by, taken } of unit.instructions.decisions) {
-      this.decisions.add(taken);
+    this.decisions.add(unit.instructions);
+  }
+
+  clues(): Clues {
+    return { waits: { ...this.waits }, answerItems: this.answerItems.counts(),
+      questionsReplaced: this.questionsReplaced, decisions: this.decisions.counts() };
+  }
+}
+
+/** The accepted task views count the same recorded decisions and unclassified instructions. */
+export class DecisionSum {
+  private readonly all = new Decisions();
+  private readonly by = { user: new Decisions(), ai: new Decisions() };
+  private total = 0;
+  private unclassifiedInstructions = 0;
+
+  /** With `only`, count only that side's decisions; without it, count every side and the total. */
+  constructor(private readonly only?: 'user' | 'ai') {}
+
+  add(instructions: Unit['instructions']) {
+    if (!this.only) {
+      this.total += instructions.decisions.length;
+      this.unclassifiedInstructions += instructions.unclassifiedInstructions;
+    }
+    for (const { by, taken } of instructions.decisions) {
+      if (this.only && by !== this.only) continue;
+      if (!this.only) this.all.add(taken);
       this.by[by].add(taken);
     }
   }
 
-  clues(): Clues {
-    return { waits: { ...this.waits }, answerItems: { ...this.answerItems },
-      questionsReplaced: this.questionsReplaced,
-      decisions: { total: this.decisionCount, unclassifiedInstructions: this.unclassifiedInstructions, ...this.decisions.counts(),
-        by: { user: this.by.user.counts(), ai: this.by.ai.counts() } } };
+  /** One side's counts, for the views that return just the user's or just the AI's decisions. */
+  side(side: 'user' | 'ai') {
+    return this.by[side].counts();
+  }
+
+  counts(): Clues['decisions'] {
+    return { total: this.total, unclassifiedInstructions: this.unclassifiedInstructions, ...this.all.counts(),
+      by: { user: this.by.user.counts(), ai: this.by.ai.counts() } };
   }
 }
 
@@ -86,6 +103,8 @@ export function waitsOfResult(facts: AnalysisFacts, unit: Unit, now: number): { 
   if (settled) kept.set(unit, result.split);
   return { split: result.split, settled };
 }
+export type WaitsOf = (unit: Unit) => WaitSplit;
+
 export function waitsOf(facts: AnalysisFacts, unit: Unit, now: number): WaitSplit {
   return waitsOfResult(facts, unit, now).split;
 }

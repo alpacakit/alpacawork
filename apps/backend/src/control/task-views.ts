@@ -25,7 +25,7 @@ import { taskFileRoute } from '@alpacawork/contract/task-file-route';
 import type { ReadRunRecord } from '@alpacawork/contract/run';
 import { isRunEnded, compareRunIds, hasContinuableSession } from '@alpacawork/contract/run';
 import { byTaskNumber } from '@alpacawork/contract/moved';
-import { openQuestions, questionsOf, type AskedLog, type TaskKind, type TaskLog,
+import { openQuestions, questionReplacement, questionsOf, type AskedLog, type TaskKind, type TaskLog,
   type TaskState, type TaskValues } from '@alpacawork/raw';
 import { valuesText } from '@alpacawork/contract';
 import { schemaFor, type TaskFields } from './task-values-store.js';
@@ -241,11 +241,10 @@ function questionRecords(log: readonly TaskLog[], { asked, closing }: ReturnType
     answer: parts?.items.find(part => part.n === index + 1) ?? null,
   })), ...(parts && { answerSource: parts.source, answerHasWords: parts.words }),
     ...(closing?.kind === 'answered' && { decision: decisionAt(closing)?.taken.code ?? null }),
-    ...(closing?.kind === 'question_withdrawn' ? { replacedBy: replacing(log, closing.originCauseId) } : {}) };
+    ...(closing?.kind === 'question_withdrawn' && {
+      replacedBy: questionReplacement(closing, id => log.find(entry => entry.id === id))?.id ?? null,
+    }) };
 }
-/** The instruction whose arrival withdrew a question (its cause, when that is an instruction of the Task); null otherwise. */
-const replacing = (log: readonly TaskLog[], cause: string | undefined): string | null =>
-  cause !== undefined && log.some(entry => entry.id === cause && (entry.kind === 'request_accepted' || entry.kind === 'review_sent_back')) ? cause : null;
 
 export function taskView(source: ControlSource, id: string, options: TaskViewOptions = {}) {
   const task = source.tasks.find(item => item.id === id);

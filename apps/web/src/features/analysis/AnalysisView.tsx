@@ -1,129 +1,146 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, shareIcon } from "@/components/ui/icon";
-import { PendingRegion } from "@/components/ui/loadable";
-import { ListScroll } from "@/features/shell/ListScroll";
-import { useViewStore } from "@/state/view-store";
-import { later as scheduleLater } from "@/lib/later";
-import { cn } from "@/lib/utils";
-import { useAnalysisFreshness, useLaunchReads, useTasksView, useUsageView } from "./data";
-import { daysBetween, spanLabel } from "./format";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Seg } from "@/components/ui/tabs";
-import { PointerTip, ReadPart, useChoices, useReadSet } from "./parts";
-import { cardSpanOf, listOnAnswer, stepChosen, type AnalysisPlace, type ListPlace } from "./place";
-import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
 import type { ReaderMode } from "@/features/reader/Reader";
-import { TasksLook } from "./TasksLook";
-import { UsageLook } from "./UsageLook";
-import { WorkBand } from "./WorkBand";
-import { PERIODS, type Head, type Period, type TasksView, type UsageSeriesView, type UsageView } from "./contract";
-import type { LaunchAnswers } from "./Launches";
+import { ListScroll } from "@/features/shell/ListScroll";
+import { later as scheduleLater } from "@/lib/later";
+import { useViewStore } from "@/state/view-store";
+import type { AnalysisDetailProps } from "./DetailFigures";
+import { AnalysisLayers, loadAnalysisLayers } from "./AnalysisLayers";
+import { CoreLayer } from "./CoreLayer";
+import { OperationsLayer } from "./OperationsLayer";
+import { ProcessLayer } from "./ProcessLayer";
+import { ReworkLayer } from "./ReworkLayer";
+import type { CoreTasksView, ProcessTasksView, ReworkTasksView, TurnsActivityView, UsageDimensionsView, UsageOperationsView, WaitingTasksView } from "./contract";
+import { useCoreLayer, useOperationsLayer, useProcessLayer, useReworkLayer } from "./data";
+import { daysBetween, spanLabel } from "./format";
+import { AnalysisLiveProvider } from "./live";
+import { PointerTip, ReadPart, useReadSet } from "./parts";
+import { cardSpanOf, normalizeDrill, PERIODS, stepChosen, type AnalysisPlace, type CheckOrder, type DimensionBy, type Period, type Span } from "./place";
+import type { OpenList, OpenMetric } from "./OverviewParts";
 
-/** The zone the days are counted in, by its name in the reader's language. */
-const zoneNames = new Map<string, string>();
-function zoneName(zone: string) {
-  const kept = zoneNames.get(zone);
-  if (kept !== undefined) return kept;
-  let name = zone;
-  try {
-    name = new Intl.DateTimeFormat(undefined, { timeZone: zone, timeZoneName: "long" }).formatToParts(new Date()).find(part => part.type === "timeZoneName")?.value ?? zone;
-  } catch {}
-  zoneNames.set(zone, name);
-  return name;
+type Props = { place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean };
+
+export function AnalysisView(props: Props) {
+  return <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider>;
 }
 
-/**
- * The analysis face: what can be counted from the records, for the project in view. The same left edge as the list;
- * the look (tasks, or the AI's use) and the span of days at the top, then the look. Every number opens the tasks
- * behind it in a window beside the page, or over it where there is no room (`AnalysisLayers`).
- */
-export function AnalysisView({ place, mode, windowHost, windowOverlay }: {
-  place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean;
-}) {
+function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
   const { t } = useTranslation("analysis");
-  useAnalysisFreshness();
-  // Warm the detail layers once the analysis face itself opens, instead of during app startup.
   useEffect(() => { scheduleLater(() => void loadAnalysisLayers().catch(() => {}), { priority: "background" }); }, []);
   const project = useViewStore(state => state.project);
-  const { bucket } = useChoices();
-  // What is seen first is read first: the look shown (the AI's use draws the tasks' finished too); its breakdown reads
-  // on its own when it comes near the screen (TasksBreakdown, Breakdown).
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const tasks = useTasksView(project, place.span, bucket, null);
-  const usage = useUsageView(project, place.span, bucket, null, place.look === "usage");
-  // The look's answers are one set (the AI's use draws its finished tasks too): the days said above and the numbers
-  // under them are always the same set's, the last whole one until the new choice's has wholly come.
-  const launches = useLaunchReads(project, place.span, bucket, place.look === "usage");
-  const set = useReadSet(place.look, place.look === "tasks" ? [tasks] : [usage, tasks, ...launches]);
-  const head: Head | undefined = (set.data?.[0] as { head: Head } | undefined)?.head;
-  // The launches' three answers as one value that stays the same while they do, so the usage look (memo) is not drawn
-  // again as each other read of the set comes in.
-  const [models, spanModels] = (set.data?.slice(2) ?? []) as (UsageSeriesView | undefined)[];
-  const series = useMemo(() => ({ models, spanModels }) as LaunchAnswers, [models, spanModels]);
-  const show = (next: Partial<AnalysisPlace>) => useViewStore.getState().showAnalysis({ ...place, ...next });
-  // A number opens the tasks it was counted from: in the span of the answer it stands in, whatever was chosen since. The
-  // same function whatever is open over the face, so opening a list does not draw the face again (its looks are memo).
-  const latest = useRef({ place, head });
-  useLayoutEffect(() => { latest.current = { place, head }; });
-  const open = useCallback((list: Omit<ListPlace, "group" | "member"> & Partial<Pick<ListPlace, "group" | "member">>) => {
-    const { place, head } = latest.current;
-    if (head) useViewStore.getState().showAnalysis(listOnAnswer(place, head, { group: null, member: null, ...list }));
-  }, []);
+  const span = place.span;
+  const core = useCoreLayer(project, span, root);
+  const set = useReadSet("core", [core.tasks]);
+  // Measure proximity against the overview once its loading placeholder has been replaced.
+  const lowerRoot = set.data || core.tasks.isError ? root : null;
+  const head = (set.data?.[0] as CoreTasksView | undefined)?.head;
   const days = head?.period ?? null;
   const length = days ? daysBetween(days.from, days.to) : 0;
-  const preset = "period" in place.span ? place.span.period : null;
-  // The arrows move from the span chosen now, even while the answer for it is still on its way.
-  const earlier = head ? stepChosen(place.span, head, -1) : null, later = head ? stepChosen(place.span, head, 1) : null;
-  const step = (direction: -1 | 1) => { const to = direction < 0 ? earlier : later; if (to) show({ span: to, list: null, card: null }); };
-  const canEarlier = !!earlier, canLater = !!later;
-
-  // The page scrolls as the list does (ListScroll), its scrollbar beside the charts, not over them. It scrolls down
-  // only: everything on it fits its width (the calendar scrolls sideways on its own), and what reaches a little past its
-  // edges unseen (the tabs' wider press area at its right) must not let it slide sideways.
-  return <><ListScroll ref={setRoot} overlaid className="-me-3 overflow-x-hidden overflow-y-auto pe-3">
-    <div className="pb-12">
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 pb-8">
-      <Seg label={t("look.label")} value={place.look} onChange={look => { useChoices.getState().choose({ all: false }); show({ look }); }}
-        items={[["tasks", t("look.tasks")], ["usage", t("look.usage")]]} />
-      {/* The card's way in stands at the row's end: beside the span on a computer, beside the looks on a phone, where
-          the span takes a line of its own. */}
-      <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2 narrow:order-last narrow:ms-0 narrow:w-full">
-        <Seg label={t("period.label")} value={preset ?? ""} onChange={period => show({ span: { period: period as Period }, list: null, card: null })}
-          items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
-        <div className="flex items-center gap-0.5 whitespace-nowrap narrow:w-full">
-          <button type="button" aria-label={t("period.earlier")} title={t("period.earlier")} disabled={!canEarlier} onClick={() => step(-1)}
-            className="grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent">
-            <Icon name="left" className="size-3.5" /></button>
-          <b className="min-w-[13em] px-1.5 text-center font-semibold narrow:min-w-0 narrow:flex-1">
-            {days ? `${spanLabel(days.from, days.to)}${length > 1 && !preset ? `${t("sep")}${t("period.days", { count: length })}` : ""}` : " "}</b>
-          <button type="button" aria-label={t("period.later")} title={t("period.later")} disabled={!canLater} onClick={() => step(1)}
-            className="grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent">
-            <Icon name="right" className="size-3.5" /></button>
+  const preset = "period" in span ? span.period : "";
+  const earlier = head ? stepChosen(span, head, -1) : null;
+  const later = head ? stepChosen(span, head, 1) : null;
+  const showSpan = (next: Span) => useViewStore.getState().showAnalysis({ span: next, list: null, card: null });
+  const open = useCallback<OpenMetric>(selection => {
+    const state = useViewStore.getState();
+    if (state.analysis) state.showAnalysis({ ...state.analysis, drill: normalizeDrill(selection), card: null });
+  }, []);
+  const openList = useCallback<OpenList>(list => {
+    const state = useViewStore.getState();
+    if (state.analysis) state.showAnalysis({ span: state.analysis.span, list, card: null });
+  }, []);
+  const details = useMemo<AnalysisDetailProps>(() => ({ project, span, openList }), [project, span, openList]);
+  const openCheck = useCallback((check: string) => {
+    const state = useViewStore.getState();
+    if (state.analysis) state.showAnalysis({ span: state.analysis.span, list: null, card: null, check });
+  }, []);
+  return <>
+    <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
+      <div className="pb-12">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 narrow:justify-between">
+          <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
+            items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
+          <div className="flex items-center gap-0.5 whitespace-nowrap narrow:order-last narrow:w-full">
+            <StepButton direction="left" next={earlier} step={showSpan} />
+            <b className="min-w-[13em] px-1.5 text-center font-semibold narrow:min-w-0 narrow:flex-1">
+              {days ? `${spanLabel(days.from, days.to)}${length > 1 && !preset ? `${t("sep")}${t("period.days", { count: length })}` : ""}` : " "}
+            </b>
+            <StepButton direction="right" next={later} step={showSpan} />
+          </div>
+          <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold"
+            onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
+            <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
+          </Button>
         </div>
+        <section ref={core.ref} data-analysis-section="core">
+          <ReadPart set={set} skeleton={<OverviewSkeleton core />}>
+            {([view]) => <CoreLayer view={view as CoreTasksView} changes={core.changes.data} changesFailed={core.changes.isError}
+              current={set.current} open={open} details={details} />}
+          </ReadPart>
+        </section>
+        <LowerLayers details={details} root={lowerRoot} open={open} openCheck={openCheck} />
       </div>
-      <span className="narrow:ms-auto"><ShareCardButton place={place} /></span>
-    </div>
-    {/* One part, whichever look: the usage look draws the tasks' answer too (its finished tasks), so it is drawn once both
-        have come and each for what is chosen now (ReadPart); nothing is put in above what is drawn later. */}
-    <ReadPart set={set}
-      skeleton={<PendingRegion key={place.look} pending shape={place.look === "tasks" ? "analysisTasks" : "analysisUsage"} />}>
-      {([first, finished]) => !days || !head ? null : <>
-        {/* Nothing recorded yet: the look keeps its shape at zero, and says what fills it. */}
-        {head.firstDay === null && <p className="mb-8 text-soft narrow:mb-6">{t("face.empty")}</p>}
-        {place.look === "tasks" ? <><WorkBand work={(first as TasksView).activeWork} /><TasksLook view={first as TasksView} current={set.current} span={place.span} root={root} days={days} open={open} zone={zoneName(head.timeZone)} /></>
-          : <UsageLook view={first as UsageView} span={place.span} root={root} tasks={finished as TasksView} days={days} open={open} zone={zoneName(head.timeZone)}
-            series={series} />}</>}
-    </ReadPart>
-    </div></ListScroll>
+    </ListScroll>
     <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
     <PointerTip root={root} />
   </>;
 }
 
-/** The analysis's way to share it: the card over the page, for the span and the project in view, drawn as this device draws sharing. */
-function ShareCardButton({ place }: { place: AnalysisPlace }) {
+function StepButton({ direction, next, step }: { direction: "left" | "right"; next: Span | null; step: (span: Span) => void }) {
   const { t } = useTranslation("analysis");
-  return <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold" onClick={() => useViewStore.getState().showAnalysis({ ...place, list: null, card: cardSpanOf(place.span) })}>
-    <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}</Button>;
+  const name = t(direction === "left" ? "period.earlier" : "period.later");
+  return <button type="button" aria-label={name} title={name} disabled={next === null} onClick={() => { if (next) step(next); }}
+    className="grid size-7 flex-none place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent">
+    <Icon name={direction} className="size-3.5" />
+  </button>;
 }
+
+function OverviewSkeleton({ core = false }: { core?: boolean }) {
+  const [began] = useState(() => performance.now());
+  return <RegionSkeleton shape={core ? "analysisOverview" : "analysisSection"} waitFrom={began} />;
+}
+
+const LowerLayers = memo(function LowerLayers({ details, root, open, openCheck }: {
+  details: AnalysisDetailProps; root: HTMLElement | null; open: OpenMetric; openCheck: (id: string) => void;
+}) {
+  const { project, span } = details;
+  const [order, setOrder] = useState<CheckOrder>("firstNg");
+  const [axis, setAxis] = useState<DimensionBy>("model");
+  const rework = useReworkLayer(project, span, root);
+  const process = useProcessLayer(project, span, root, order);
+  const ops = useOperationsLayer(project, span, root, axis);
+  const reworkSet = useReadSet("rework", [rework.rework]);
+  const processSet = useReadSet("process", [process.process, process.activity]);
+  const opsSet = useReadSet("operations", [ops.operations, ops.waiting, ops.dimensions]);
+  return <>
+    <section ref={rework.ref} className="mt-7" data-analysis-section="rework">
+      <ReadPart set={reworkSet} skeleton={<OverviewSkeleton />}>
+        {([view]) => <ReworkLayer view={view as ReworkTasksView} open={open} />}
+      </ReadPart>
+    </section>
+    <section ref={process.ref} className="mt-7" data-analysis-section="process">
+      <ReadPart set={processSet} skeleton={<OverviewSkeleton />}>
+        {([data, activity]) => {
+          const pages = (data as { pages: ProcessTasksView[] }).pages;
+          return <ProcessLayer view={pages[0]!} rows={pages.flatMap(page => page.checks.rows)} order={order} setOrder={setOrder}
+            activity={activity as TurnsActivityView} details={details} openCheck={openCheck} open={open} hasMore={!!process.process.hasNextPage}
+            pending={process.process.isFetchingNextPage} more={() => void process.process.fetchNextPage()} />;
+        }}
+      </ReadPart>
+    </section>
+    <section ref={ops.ref} className="mt-7" data-analysis-section="operations">
+      <ReadPart set={opsSet} skeleton={<OverviewSkeleton />}>
+        {([operations, waiting, data]) => {
+          const pages = (data as { pages: UsageDimensionsView[] }).pages;
+          return <OperationsLayer operations={operations as UsageOperationsView} waiting={waiting as WaitingTasksView}
+            dimensions={{ by: pages[0]!.by, rows: pages.flatMap(page => page.rows) }} setAxis={setAxis} open={open} details={details}
+            hasMore={!!ops.dimensions.hasNextPage} pending={ops.dimensions.isFetchingNextPage} more={() => void ops.dimensions.fetchNextPage()} />;
+        }}
+      </ReadPart>
+    </section>
+  </>;
+});

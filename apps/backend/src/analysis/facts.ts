@@ -6,7 +6,7 @@ import type { AnalysisUsageCounts } from '@alpacawork/contract/analysis';
 import { taskLogsOf } from '../control/task-history.js';
 import { Slices } from './slices.js';
 import { clocks, conversationKey, EMPTY_TASK_HISTORY, laterInstructionsFrom, reviewRounds, summarizeTaskLog, type AnalysisLogEntry,
-  type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcome, type TaskHistorySummary,
+  type LaterHistory, type Round, firstLaunch, launchOf, modelRun, prLinks, taskOutcomeFromHistories, type TaskHistorySummary,
   userWaits, type UserWait, type Judgment, type Launch, type ModelRun, type Outcome, type RunEvidence, type UserQuestion } from './rules.js';
 import { tallyEligible } from './tally-scope.js';
 import type { Activity } from './presence.js';
@@ -16,7 +16,7 @@ export type TaskNode = {
   kind: 'task' | 'project'; lifecycle: string; requested: boolean; state: TaskBaseState; hold: boolean; created: string;
 };
 export type Unit = {
-  node: TaskNode; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
+  node: TaskNode; taskIds: readonly string[]; outcome: Outcome; log: readonly AnalysisLogEntry[]; ownQuestions: readonly UserQuestion[];
   childQuestions: UserQuestion[]; questions: number;
   judgments: Judgment[];
   /** The user's questions of the subtree asked while the unit was open (`questions` counts them). */
@@ -29,7 +29,9 @@ export type Unit = {
    */
   instructions: ReturnType<typeof laterInstructionsFrom>;
 };
-export type FactLaunch = Launch & { tallyEligible: boolean };
+type LaunchRecord = Pick<RunRecord, 'state' | 'requestId' | 'resumes' | 'supersededBy'>;
+export type FailureRecord = Pick<RunRecord, 'id' | 'state' | 'reason' | 'session' | 'launch' | 'resumes' | 'availability'>;
+export type FactLaunch = Launch & LaunchRecord & { tallyEligible: boolean; failure: FailureRecord | null };
 export type Waste = keyof AnalysisUsageCounts['wasted'];
 export type AnalysisFacts = {
   nodes: ReadonlyMap<string, TaskNode>; units: ReadonlyMap<string, Unit>; rootOf: ReadonlyMap<string, string>;
@@ -73,7 +75,9 @@ const runFromRow = (row: Record<string, unknown>) => {
     launch: { adapter: record.launch.adapter, values: record.launch.values }, pids: { agent: record.pids.agent },
     usage: record.usage && { run: record.usage.run, includesEarlier: record.usage.includesEarlier } };
   const launch = launchOf(run);
-  return { run, launch: launch && { ...launch, tallyEligible: row.tally_eligible === 1 } };
+  const { id, state, requestId, resumes, supersededBy, reason, session, availability } = record;
+  const failure = state === 'failed' ? { id, state, reason, session, launch: record.launch, resumes, availability } : null;
+  return { run, launch: launch && { ...launch, state, requestId, resumes, supersededBy, failure, tallyEligible: row.tally_eligible === 1 } };
 };
 /** Whether a Run was made before another (by its creation, then its number): a unit's first owner Run is the earliest. */
 const madeBefore = (run: RunEvidence, other: RunEvidence) => {
@@ -173,7 +177,7 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
     for (const link of deliverablePrsByTask.get(id) ?? []) deliverablePrs.add(link);
   }
   const instructions = laterInstructionsFrom(own.later, laterHistories);
-  const outcome = taskOutcome(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions]);
+  const outcome = taskOutcomeFromHistories(own.timeline, node.state, node.created, [...ownQuestions, ...childQuestions], laterHistories);
   // A unit done without acceptance stops at its done time as a finished one does at its end.
   const ended = outcome.finishedAt ?? outcome.doneAt;
   const from = Date.parse(outcome.requestedAt), to = ended ? Date.parse(ended) : null;
@@ -181,7 +185,7 @@ export function unitFacts(node: TaskNode, ids: readonly string[], histories: Rea
   const workers = new Set(memberIds);
   // The placement row remembers its final role. Its history retains member assignments before a promotion.
   for (const placementId of own.memberPlacements) workers.add(placementId);
-  return { node, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
+  return { node, taskIds: ids, outcome, log: own.timeline, ownQuestions, childQuestions, judgments, questions: questions.length, asked: questions,
     answers: questions.filter(question => question.answered).length, workers: workers.size, children: ids.length - 1,
     deliverablePrs, firstOwner: firstOwner && modelRun(firstOwner), launches, wasteByTask, instructions };
 }
@@ -223,6 +227,27 @@ export function roundsOf(unit: Unit, now: number): Round[] {
   const rounds = reviewRounds(unit.log, unit.asked, unit.launches, Date.parse(unit.outcome.requestedAt), ended ? Date.parse(ended) : now);
   if (ended) endedRounds.set(unit, rounds);
   return rounds;
+}
+
+const roundTotals = new WeakMap<Unit, ReturnType<typeof summarizeRounds>>();
+function summarizeRounds(rounds: readonly Round[]) {
+  const first = { ms: 0, tokens: 0 }, later = { ms: 0, tokens: 0 };
+  rounds.forEach((round, index) => {
+    const sum = index === 0 ? first : later;
+    sum.ms += round.to - round.from;
+    sum.tokens += round.tokens;
+  });
+  return { first, later };
+}
+
+/** Totals of an ended task's first review round and all following rounds. */
+export function summedRoundsOf(unit: Unit) {
+  let totals = roundTotals.get(unit);
+  if (!totals) {
+    totals = summarizeRounds(roundsOf(unit, 0));
+    roundTotals.set(unit, totals);
+  }
+  return totals;
 }
 
 /**
