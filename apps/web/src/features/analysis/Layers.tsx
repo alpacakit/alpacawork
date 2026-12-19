@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { EFFORT_NONE } from "./series";
 import { useTranslation } from "react-i18next";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { ReadFailure } from "@/components/ui/loadable";
+import { ReadFailure, useReadAppearance } from "@/components/ui/loadable";
 import { useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { useTasksBreakdown, useUnitList, useUsageBreakdown } from "./data";
@@ -28,6 +28,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const row = useRowOf(project, place.span, list);
   const pages = query.data?.pages ?? [];
   const first = pages[0];
+  const appearance = useReadAppearance(first !== undefined);
   const rows = pages.flatMap(page => page.rows);
   const zone = first?.head.timeZone ?? "UTC";
   // A row is named as its breakdown names it (its key is not its name); a whole of skills, tools or MCP by the breakdown.
@@ -52,7 +53,7 @@ export function ListPane({ place, project, days }: { place: AnalysisPlace; proje
   const noDays = !showsDays(list, list.days ?? span);
   const measure = listMeasure(list);
   const columns = noDays ? "grid-cols-[44px_minmax(0,1fr)_minmax(64px,auto)]" : "grid-cols-[44px_minmax(0,1fr)_48px_minmax(64px,auto)]";
-  return <div className="animate-rise">
+  return <div className={appearance.className}>
     <h3 className="text-heading font-semibold">{headingDays ? `${spanLabel(headingDays.from, headingDays.to)}${t("sep")}${title}` : title}</h3>
     <p className="mt-0.5 text-xs text-soft">{[member, filter, spanWords].filter(Boolean).map((words, at) => <span key={at}>{at > 0 && t("sep")}{words}</span>)}</p>
     {rows.length ? <>

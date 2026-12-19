@@ -267,10 +267,6 @@ export function readerFocusReturn(): () => void {
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";
 export const readerOpenedByPress = ({ reader }: Pick<ViewState, "reader">) => reader.entry !== "navigation";
-/** A fresh History entry can paint its heading before mounting the column. */
-export const readerStartsWithHeading = ({ reader, event }: Pick<ViewState, "reader" | "event">) =>
-  reader.entry === "fresh" && reader.open && reader.pane === "task" && event === null;
-
 /**
  * The task the reader waits for, as the URL names it: the reader is open on no task selected, which only the URL makes
  * (every action that opens it selects a task; every one that closes it closes it).

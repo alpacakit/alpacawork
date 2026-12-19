@@ -364,7 +364,7 @@ test('useTaskDetail ignores files arrival before view and refreshing churn, and 
   let detailRenders = 0;
   let historyRenders = 0;
   const detailHook = renderHook(() => { detailRenders++; return useTaskDetail(task, true); }, { wrapper: detailWrapper });
-  const historyHook = renderHook(() => { historyRenders++; return useTaskHistoryDisplay('/detail', 'T1', true); }, { wrapper: detailWrapper });
+  const historyHook = renderHook(() => { historyRenders++; return useTaskHistoryDisplay('/detail', 'T1'); }, { wrapper: detailWrapper });
   await tick();
   const rendersBeforeFiles = detailRenders;
 

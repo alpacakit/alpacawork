@@ -59,6 +59,75 @@ test("the real Reader starts history while view is outstanding, reuses it and re
   expect(calls).toHaveLength(2);
 });
 
+test("the Reader keeps one placeholder until the checklist needed by History settles", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const { container } = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const placeholders = () => container.querySelectorAll('[data-reading-column] [data-skeleton="reports"]');
+  await waitFor(() => expect(placeholders()).toHaveLength(1));
+  const placeholder = placeholders()[0];
+  expect(calls.some(({ url }) => url.includes("task/checklist?"))).toBe(false);
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(calls.filter(({ url }) => url.includes("task/checklist?"))).toHaveLength(1));
+  expect([...placeholders()]).toEqual([placeholder]);
+  expect(container.querySelector("[data-report-feed]")).toBeNull();
+
+  await act(async () => calls.find(({ url }) => url.includes("task/checklist?"))!.answer({
+    summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {},
+  }));
+  await waitFor(() => expect(container.querySelector('[data-report-key="log:T1:known"]')).not.toBeNull());
+  expect(placeholders()).toHaveLength(0);
+  expect(calls.filter(({ url }) => url.includes("task/checklist?"))).toHaveLength(1);
+});
+
+test("a failed checklist leaves History readable and is read again when the Reader is reopened", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  const checks = () => calls.filter(({ url }) => url.includes("task/checklist?"));
+  const open = () => act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  open();
+  const view = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(checks()).toHaveLength(1));
+  await act(async () => checks()[0]!.answer({ error: { code: "unavailable", message: "Read unavailable", retry: "later" } }, 503));
+  await view.findByText("Already readable");
+  expect(checks()).toHaveLength(1);
+
+  act(() => useViewStore.getState().closeReader());
+  open();
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(view.queryByText("Already readable")).toBeNull();
+  await act(async () => checks()[1]!.answer({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {} }));
+  await view.findByText("Already readable");
+  expect(checks()).toHaveLength(2);
+});
+
+test("a failed checklist can be retried from History without hiding its reports", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  const checks = () => calls.filter(({ url }) => url.includes("task/checklist?"));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const view = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(checks()).toHaveLength(1));
+  await act(async () => checks()[0]!.answer({ error: { code: "unavailable", message: "Read unavailable", retry: "later" } }, 503));
+  const report = await view.findByText("Already readable");
+  const failure = await view.findByText("Could not load the checklist");
+  const retry = within(failure.closest('[role="alert"]') as HTMLElement).getByRole("button", { name: "Retry" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(view.getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+
+  await act(async () => checks()[1]!.answer({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {} }));
+  await waitFor(() => expect(view.queryByText("Could not load the checklist")).toBeNull());
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(checks()).toHaveLength(2);
+});
+
 test("returning to a report reuses the pinned deliverable already read", async () => {
   const calls = transport();
   const frame = <DeliverableFrame deliverable="D1" version={2} size="inline" />;

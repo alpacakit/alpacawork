@@ -41,9 +41,8 @@
            while its content is uncovered by a matching clip-path inset (0 layout per frame, crisp corners); it folds back
            via `clipFramedBox` over base in-out, the button's face fading back over its last part (lib/motion.ts growOut, growBack)
    Placeholder a region's pale blocks fade in as one over --motion-slow with ease-in (opacity only, no endless pulse
-           during fetches): a read that ends while they come in is hardly seen, and what it read is drawn at once
-           (Loadable holds nothing). What a panel reads for the first time is one wait with one placeholder; once data
-           arrives it renders immediately without an extra competing fade.
+           during fetches): a read that ends while they come in is hardly seen. A first read draws the whole region
+           as soon as it is ready, briefly fading from partial opacity. Held content opens at full opacity.
    Closing is not animated: what the person dismissed goes at once (but a grown surface folds back into its button,
            a surface that rose sinks, and a panel goes back the way it came).
    Switching tasks or tabs in an already-open reader updates the live reader directly without cloning the previous DOM
@@ -105,6 +104,7 @@
   --animate-*: initial;
   /* A hover card, a scrim: only its opacity. */
   --animate-fade: motion-fade var(--motion-fast) var(--ease-out) both;
+  --animate-read-appearance: motion-read-appearance var(--motion-fast) var(--ease-out) backwards;
   /* A dialog, or a popover over what opened it: rises into place. */
   --animate-rise: motion-rise var(--motion-base) var(--ease-out) both;
   /* The welcome of an empty project: its heading, lead and examples rise in turn, each a little after the one above. */
@@ -128,7 +128,7 @@
      since the beat finds what it plays by name. */
   --animate-recording: motion-recording 2s var(--ease-in-out) infinite;
   /* A placeholder while a region reads: the container fades in once (slow, ease-in, opacity only) so a read that cuts
-     it short is hardly seen, then stays still without pulsing during fetches. What arrives replaces it at once (Loadable). */
+     it short is hardly seen, then stays still without pulsing during fetches. */
   --animate-placeholder: motion-fade var(--motion-slow) var(--ease-in) both;
 
   /* A chart's bar: grows up from its foot when the chart is drawn for another span, look or step of time. */
@@ -143,6 +143,7 @@
   --animate-land: motion-land var(--motion-slow) var(--ease-pop) both;
   @keyframes motion-land { from { opacity: 0; translate: 0 calc(-1 * var(--motion-shift-far)); } }
   @keyframes motion-fade { from { opacity: 0; } }
+  @keyframes motion-read-appearance { from { opacity: 0.45; } }
   @keyframes motion-rise { from { opacity: 0; translate: 0 var(--motion-shift); } }
   @keyframes motion-drop { from { opacity: 0; translate: 0 calc(-1 * var(--motion-shift)); } }
   @keyframes motion-sheet { from { translate: 0 var(--motion-sheet); } }
