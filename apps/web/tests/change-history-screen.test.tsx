@@ -1,0 +1,870 @@
+import type { HistoryDetail, HistoryEntry, HistoryList, HistoryRestorePlan } from "@alpacawork/contract";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { startI18n } from "@alpacawork/i18n";
+import { queryClient } from "../src/data/query-client";
+import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
+import { formatClock } from "../src/domain/time";
+import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
+import { restoreAttemptKey } from "../src/features/change-history/data";
+import { openItemChangeHistory } from "../src/features/change-history/open";
+import { useChangeHistoryTabs } from "../src/features/change-history/tabs";
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
+import { Workbench } from "../src/features/shell/Workbench";
+import { useDialogStore } from "../src/state/dialog-store";
+import { useViewStore } from "../src/state/view-store";
+import { TestWorkspace, dto, narrowScreen, screenData, tree } from "./fixtures";
+
+beforeAll(() => startI18n());
+
+beforeEach(() => {
+  queryClient.clear();
+  localStorage.clear();
+  sessionStorage.clear();
+  history.replaceState(null, "", "/?face=changes");
+  useViewStore.setState({ ...useViewStore.getInitialState(), changes: {} });
+  useDialogStore.setState({ dialog: null });
+  useChangeHistoryTabs.getState().reset();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function nowOffset(hoursAgo: number, daysAgo = 0): number {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(Math.max(0, date.getHours() - hoursAgo), 15, 0, 0);
+  return date.getTime();
+}
+
+const sampleEntries: HistoryEntry[] = [
+  {
+    seq: 105,
+    at: nowOffset(0, 0),
+    target: { kind: "check", id: "K18" },
+    project: "P1",
+    title: "Require clean error handling",
+    action: "updated",
+    actor: "user",
+    task: "T1",
+    minor: false,
+  },
+  {
+    seq: 104,
+    at: nowOffset(1, 0),
+    target: { kind: "automation", id: "A14" },
+    project: "P1",
+    title: "Daily triage",
+    action: "updated",
+    actor: "user",
+    task: "T1",
+    minor: true,
+  },
+  {
+    seq: 103,
+    at: nowOffset(2, 0),
+    target: { kind: "project-policy", id: "P1" },
+    project: "P1",
+    title: "Project policy",
+    action: "updated",
+    actor: "user",
+    task: null,
+    minor: true,
+  },
+  {
+    seq: 102,
+    at: nowOffset(3, 0),
+    target: { kind: "git", id: "PR#315" },
+    project: "P1",
+    title: "Add change history API",
+    action: "merged",
+    actor: "user",
+    task: "T1",
+    minor: false,
+  },
+  ...Array.from({ length: 8 }, (_, index): HistoryEntry => ({
+    seq: 90 - index,
+    at: new Date(
+      new Date().getFullYear(),
+      new Date().getMonth(),
+      new Date().getDate() - 1,
+      18 - index,
+      0,
+      0,
+    ).getTime(),
+    target: { kind: "check", id: `K${30 + index}` },
+    project: "P1",
+    title: `Yesterday check ${index + 1}`,
+    action: "updated",
+    actor: "user",
+    task: null,
+    minor: false,
+  })),
+];
+
+const detailsBySeq: Record<number, HistoryDetail> = {
+  105: {
+    entry: sampleEntries[0]!,
+    changes: [{ label: "pass", before: "Old criteria", after: "New criteria" }],
+    affectedProjects: ["P1"],
+  },
+  104: {
+    entry: sampleEntries[1]!,
+    changes: [{ label: "savedVersion", before: "2", after: "3",
+      beforeSavedAt: "2026-12-18T05:15:00.000Z", afterSavedAt: "2026-12-18T06:30:00.000Z" }],
+  },
+  102: {
+    entry: sampleEntries[3]!,
+    changes: [],
+    git: {
+      type: "pr",
+      ref: "PR #315",
+      url: "https://github.com/alpacakit/alpacawork/pull/315",
+      status: "merged",
+      deliverable: "D42",
+      version: 2,
+      part: "diff",
+      branch: "feature/change-history",
+    },
+  },
+};
+
+function makeWorkspace() {
+  return screenData(
+    tree({
+      tasks: [
+        dto({ id: "P1", kind: "project", title: "Project Alpha" }),
+        dto({ id: "T1", parentId: "P1", title: "Root task" }),
+      ],
+    }),
+  );
+}
+
+function MountedFace() {
+  const place = useViewStore((state) => state.changes ?? {});
+  return <ChangeHistoryFace place={place} />;
+}
+
+describe("ChangeHistoryFace screen behavior", () => {
+  test("renders 4 kinds, folds today's minor changes, paginates past day by 6, and loads next server page", async () => {
+    const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: 85 };
+    const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null };
+    const fetcher = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history/104")) return jsonResponse(detailsBySeq[104]);
+      if (url.includes("/api/change-history/102")) return jsonResponse(detailsBySeq[102]);
+      if (url.includes("/api/change-history?")) {
+        if (url.includes("before=85")) return jsonResponse(secondPage);
+        return jsonResponse(firstPage);
+      }
+      return jsonResponse({ error: { code: "not_found", message: "missing", retry: "fix" } }, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+
+    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
+    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
+    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
+    expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
+
+    // Today's consecutive minor entries (104, 103) are folded behind a toggle.
+    expect(document.querySelector('[data-change-row="104"]')).toBeNull();
+    const minorToggle = document.querySelector<HTMLButtonElement>("[data-change-minor-toggle]")!;
+    expect(minorToggle).toBeTruthy();
+    fireEvent.click(minorToggle);
+    expect(document.querySelector('[data-change-row="104"]')).toBeTruthy();
+    expect(document.querySelector('[data-change-row="103"]')).toBeTruthy();
+
+    // Expanding a check row loads inline diff and shows affected projects.
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-diff-before]")?.textContent).toContain("Old criteria");
+    expect(document.querySelector("[data-change-diff-after]")?.textContent).toContain("New criteria");
+    expect(document.querySelector("[data-change-affected-projects]")).toBeTruthy();
+
+    fireEvent.click(document.querySelector('[data-change-row-toggle="104"]')!);
+    await waitFor(() => {
+      const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
+      expect(row?.querySelector("[data-change-diff-before]")?.textContent).toContain("Version 2");
+      expect(row?.querySelector("[data-change-diff-after]")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+    });
+
+    // Expanding a Git row shows ExternalLinkLine and deliverable opener button.
+    fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
+    const externalLink = document.querySelector<HTMLAnchorElement>('[data-change-git-url] a');
+    expect(externalLink?.href).toBe("https://github.com/alpacakit/alpacawork/pull/315");
+    expect(document.querySelector('[data-change-open-target="102"]')).toBeTruthy();
+
+    // Past day is collapsed initially; opening it loads the trailing server page (nextBefore=85) and paginates 6 items.
+    const dayToggle = document.querySelector<HTMLButtonElement>("[data-change-day-toggle]")!;
+    expect(dayToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(dayToggle);
+    await waitFor(() =>
+      expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true),
+    );
+    const pastSection = dayToggle.closest("section")!;
+    expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(6);
+    const olderBtn = pastSection.querySelector<HTMLButtonElement>("[data-change-day-older]")!;
+    fireEvent.click(olderBtn);
+    await waitFor(() => expect(pastSection.querySelectorAll("[data-change-row]")).toHaveLength(2));
+  });
+
+  test("opens detail tabs while preserving timeline search query, expanded row, and DOM surface", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+      // Check catalog endpoints return minimal valid payloads.
+      if (url.includes("checklist/list")) return jsonResponse({ folders: [], checks: [] });
+      if (url.includes("checklist/get")) {
+        return jsonResponse({
+          check: {
+            id: "K18",
+            project: "P1",
+            path: "",
+            text: "Require clean error handling",
+            when: "Always",
+            pass: "New criteria",
+            how: { kind: "review" },
+            sourceTasks: [],
+            auto: false,
+            global: false,
+          },
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <Workbench />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+
+    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
+    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
+    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
+    expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
+
+    // Enter a search query and expand row 105.
+    const searchInput = document.querySelector<HTMLInputElement>("[data-change-search]")!;
+    fireEvent.change(searchInput, { target: { value: "error" } });
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-open-target="105"]')).toBeTruthy());
+
+    // Opening check K18 in a separate tab inside Change History.
+    fireEvent.click(document.querySelector('[data-change-open-target="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
+
+    // Timeline stays mounted behind PreservedSurface with its search draft intact.
+    expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
+
+    // Pressing Escape closes the active detail tab view back to the timeline while keeping it in the tab bar.
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeNull());
+    expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
+    expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
+
+    // Re-activating the kept tab shows it again; clicking the timeline tab returns to timeline.
+    const checkTabBtn = document.querySelector<HTMLButtonElement>('[data-inbox-tab="check-catalog"] [role="tab"]')!;
+    fireEvent.click(checkTabBtn);
+    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeTruthy());
+
+    const timelineTab = document.querySelector<HTMLButtonElement>('[data-desk-tab="timeline"] [role="tab"]')!;
+    fireEvent.click(timelineTab);
+    await waitFor(() => expect(document.querySelector('[data-change-detail-tab="check-catalog"]')).toBeNull());
+
+    // Closing the detail tab removes it from the tab bar cleanly.
+    const closeBtn = document.querySelector<HTMLButtonElement>('[data-inbox-tab="check-catalog"] [data-inbox-tab-close]')!;
+    fireEvent.click(closeBtn);
+    expect(document.querySelector('[data-inbox-tab="check-catalog"]')).toBeNull();
+  });
+
+  test("restore drawer renders typed statuses, excludes Git from count, handles conflict re-plan, and applies restore", async () => {
+    let planCount = 0;
+    let applyCount = 0;
+
+    const makePlan = (token: string): HistoryRestorePlan => ({
+      request: { seq: 105, mode: "point" },
+      token,
+      items: [
+        {
+          entry: sampleEntries[0]!,
+          changes: [{ label: "pass", before: "Old criteria", after: "New criteria" }],
+          status: "ready",
+          selected: true,
+          expected: 105,
+        },
+        {
+          entry: sampleEntries[1]!,
+          changes: [{ label: "schedule", before: "0 9 * * *", after: "0 10 * * *" }],
+          status: "changed-later",
+          selected: false,
+          expected: 104,
+        },
+        {
+          entry: sampleEntries[2]!,
+          changes: [{ label: "policy", before: "v1", after: "v2" }],
+          status: "unsupported",
+          selected: false,
+          expected: 103,
+        },
+      ],
+      git: [sampleEntries[3]!],
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history/restore-plan")) {
+        planCount += 1;
+        return jsonResponse(makePlan(`tok-${planCount}`));
+      }
+      if (url.includes("/api/change-history/restore")) {
+        applyCount += 1;
+        const body = JSON.parse(String(init?.body ?? "{}")) as { token?: string };
+        if (applyCount === 1) {
+          expect(body.token).toBe("tok-1");
+          return jsonResponse(
+            { error: { code: "conflict", message: "Changed meanwhile", retry: "reread" } },
+            409,
+          );
+        }
+        expect(body.token).toBe("tok-2");
+        return jsonResponse({ restored: [105] });
+      }
+      if (url.includes("/api/change-history?")) {
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+
+    // Screen title lives on the timeline tab; the filter bar leads with project scope instead of repeating it.
+    expect(document.querySelector('[data-desk-tab="timeline"]')?.textContent).toBeTruthy();
+    expect(document.querySelector("[data-change-scope]")).toBeTruthy();
+    expect(document.querySelector("[data-change-history-face] h2")).toBeNull();
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-point="105"]')).toBeTruthy());
+
+    // Open restore drawer.
+    fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-restore-item="105"]')).toBeTruthy());
+
+    // Ready item is checked; Git reference is separate and excluded from count (count = 1).
+    const readyCheckbox = document.querySelector<HTMLInputElement>('[data-restore-item="105"] input[type="checkbox"]')!;
+    expect(readyCheckbox.checked).toBe(true);
+    expect(readyCheckbox.disabled).toBe(false);
+    expect(document.querySelector("[data-change-restore-git]")).toBeTruthy();
+    expect(document.querySelector("[data-change-restore-count]")?.textContent).toContain("1");
+
+    // Expand minor items inside drawer and verify changed-later and unsupported checkboxes are disabled.
+    const minorBtn = document.querySelector<HTMLButtonElement>("[data-change-restore-minor] button")!;
+    fireEvent.click(minorBtn);
+    const laterBox = document.querySelector<HTMLInputElement>('[data-restore-item="104"] input[type="checkbox"]')!;
+    const unsupportedBox = document.querySelector<HTMLInputElement>('[data-restore-item="103"] input[type="checkbox"]')!;
+    expect(laterBox.disabled).toBe(true);
+    expect(unsupportedBox.disabled).toBe(true);
+
+    // First submit returns 409 conflict -> displays conflict banner and re-fetches restore-plan (tok-2).
+    fireEvent.click(document.querySelector('[data-change-restore-submit]')!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-conflict]")).toBeTruthy());
+    await waitFor(() => expect(planCount).toBe(2));
+
+    // Second submit uses tok-2 and succeeds, closing the drawer.
+    fireEvent.click(document.querySelector('[data-change-restore-submit]')!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-drawer]")).toBeNull());
+    expect(applyCount).toBe(2);
+  });
+
+  test("openItemChangeHistory narrows scope and allows returning to all items", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse({ entries: sampleEntries.slice(0, 1), nextBefore: null }),
+    );
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    act(() => {
+      openItemChangeHistory({ kind: "check", target: "K18", project: "P1" });
+    });
+
+    await waitFor(() =>
+      expect(document.querySelector("[data-change-target-scope]")?.textContent).toContain(
+        "K18 · Require clean error handling",
+      ),
+    );
+    // Only the scoped target banner clear button is shown when no extra search/day filter is active.
+    expect(document.querySelector("[data-change-clear-filters]")).toBeNull();
+
+    fireEvent.click(document.querySelector("[data-change-clear-target]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-target-scope]")).toBeNull());
+    expect(useViewStore.getState().changes?.target).toBeUndefined();
+    expect(useViewStore.getState().changes?.kind).toBeUndefined();
+  });
+
+  test("phone startup menu stays intact before workspace index arrives and navigates to change history once ready", async () => {
+    const narrow = narrowScreen(true);
+    try {
+      history.replaceState(null, "", "/");
+      useViewStore.setState(useViewStore.getInitialState());
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/change-history?")) {
+          return jsonResponse({ entries: sampleEntries.slice(0, 2), nextBefore: null });
+        }
+        return jsonResponse({ automations: [], cursor: null });
+      });
+
+      const view = render(
+        <QueryClientProvider client={queryClient}>
+          <WorkspaceContext value={null}>
+            <TooltipProvider>
+              <Workbench />
+            </TooltipProvider>
+          </WorkspaceContext>
+        </QueryClientProvider>,
+      );
+
+      // Opening the bar menu while index is still missing must not throw "Workspace index is missing".
+      const menuTrigger = document.querySelector<HTMLButtonElement>("[data-bar-menu-trigger]")!;
+      expect(menuTrigger).toBeTruthy();
+      fireEvent.click(menuTrigger);
+      await waitFor(() => expect(document.querySelector("[data-bar-menu]")).toBeTruthy());
+      expect(document.querySelector("[data-bar-menu-faces-skeleton]")).toBeTruthy();
+      expect(document.querySelector('[data-bar-menu] [data-skeleton="rows"]')).toBeTruthy();
+
+      // Once the workspace index arrives, the menu upgrades in place and lets the user open Change History.
+      const workspace = makeWorkspace();
+      workspace.seed();
+      const store = createWorkspaceStore(workspace);
+      view.rerender(
+        <QueryClientProvider client={queryClient}>
+          <WorkspaceContext value={store}>
+            <TooltipProvider>
+              <Workbench />
+            </TooltipProvider>
+          </WorkspaceContext>
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => expect(document.querySelector('[data-bar-menu] [data-face="changes"]')).toBeTruthy());
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-bar-menu] [data-face="changes"]')!);
+      await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+      expect(useViewStore.getState().changes).not.toBeNull();
+    } finally {
+      narrow.restore();
+    }
+  });
+
+  test("restore apply reuses opId and pinned restore identity on retry after dropped response, and mints new opId when selection, token, or workspace changes", async () => {
+    let planCount = 0;
+    let restoreCalls = 0;
+    const sent: Array<{ opId: string | null; restoreId: string | null; token: string; seqs: number[] }> = [];
+
+    const makeTwoReadyPlan = (token: string): HistoryRestorePlan => ({
+      request: { seq: 105, mode: "point" },
+      token,
+      items: [
+        {
+          entry: sampleEntries[0]!,
+          changes: [{ label: "pass", before: "Old criteria", after: "New criteria" }],
+          status: "ready",
+          selected: true,
+          expected: 105,
+        },
+        {
+          entry: { ...sampleEntries[1]!, minor: false },
+          changes: [{ label: "schedule", before: "0 9 * * *", after: "0 10 * * *" }],
+          status: "ready",
+          selected: true,
+          expected: 104,
+        },
+      ],
+      git: [],
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history/restore-plan")) {
+        planCount += 1;
+        return jsonResponse(makeTwoReadyPlan(`tok-${planCount}`));
+      }
+      if (url.includes("/api/change-history/restore")) {
+        restoreCalls += 1;
+        const headers = new Headers(init?.headers);
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          token: string;
+          items: Array<{ seq: number; expected: number }>;
+        };
+        sent.push({
+          opId: headers.get("X-Alpacawork-Op-Id"),
+          restoreId: headers.get("X-Alpacawork-Restore-Id"),
+          token: body.token,
+          seqs: body.items.map((item) => item.seq),
+        });
+        if (restoreCalls === 1 || restoreCalls === 3) {
+          throw new TypeError("Failed to fetch");
+        }
+        if (restoreCalls === 2) {
+          return jsonResponse({ restored: [105, 104] });
+        }
+        if (restoreCalls === 4) {
+          return jsonResponse(
+            { error: { code: "conflict", message: "Changed meanwhile", retry: "reread" } },
+            409,
+          );
+        }
+        return jsonResponse({ restored: [105, 104] });
+      }
+      if (url.includes("/api/change-history?")) {
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-point="105"]')).toBeTruthy());
+
+    // 1) Open drawer (tok-1), first submit drops response, retry with same selection reuses opId + restoreId and reads accepted result.
+    fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
+
+    fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-error]")).toBeTruthy());
+
+    fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-drawer]")).toBeNull());
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.opId).toBeTruthy();
+    expect(sent[0]!.restoreId).toBeTruthy();
+    expect(sent[1]!.opId).toBe(sent[0]!.opId);
+    expect(sent[1]!.restoreId).toBe(sent[0]!.restoreId);
+
+    // 2) Reopen drawer (new plan tok-2): new opId; after drop, changing selection mints another opId; 409 conflict replans (tok-3) with new opId.
+    fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
+    await waitFor(() => expect(planCount).toBe(2));
+    await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
+
+    fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-error]")).toBeTruthy());
+    expect(sent[2]!.token).toBe("tok-2");
+    expect(sent[2]!.opId).not.toBe(sent[1]!.opId);
+
+    // Uncheck item 104 so selection changes -> distinct operation id.
+    const item104Box = document.querySelector<HTMLInputElement>('[data-restore-item="104"] input[type="checkbox"]')!;
+    fireEvent.click(item104Box);
+    fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-conflict]")).toBeTruthy());
+    await waitFor(() => expect(planCount).toBe(3));
+    expect(sent[3]!.seqs).toEqual([105]);
+    expect(sent[3]!.opId).not.toBe(sent[2]!.opId);
+
+    // After conflict replan (tok-3), applying uses yet another opId and succeeds.
+    fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-drawer]")).toBeNull());
+    expect(sent[4]!.token).toBe("tok-3");
+    expect(sent[4]!.opId).not.toBe(sent[3]!.opId);
+
+    // Workspace change also produces a distinct operation identity even with identical payload.
+    const samePayload = {
+      seq: 105,
+      mode: "point" as const,
+      token: "tok-3",
+      items: [{ seq: 105, expected: 105 }],
+    };
+    expect(restoreAttemptKey("/workspace-a", samePayload)).not.toBe(
+      restoreAttemptKey("/workspace-b", samePayload),
+    );
+  });
+
+  test("phone opens detail tabs in the shared bottom docked sheet, preserves timeline state when collapsed, and reopens via the pill", async () => {
+    const narrow = narrowScreen(true);
+    try {
+      const phoneEntries: HistoryEntry[] = [
+        sampleEntries[0]!,
+        sampleEntries[1]!,
+        sampleEntries[3]!,
+        {
+          seq: 101,
+          at: nowOffset(4, 0),
+          target: { kind: "check", id: "K19" },
+          project: "P1",
+          title: "Verify payment webhook",
+          action: "created",
+          actor: "user",
+          task: "T1",
+          minor: false,
+        },
+      ];
+      const gitWithRawUrl: HistoryDetail = {
+        entry: sampleEntries[3]!,
+        changes: [],
+        git: {
+          type: "pr",
+          ref: "https://github.com/alpacakit/alpacawork/pull/315",
+          url: "https://github.com/alpacakit/alpacawork/pull/315",
+          status: "unknown",
+          deliverable: "D42",
+          version: 2,
+          part: "diff",
+          branch: "feature/change-history",
+        },
+      };
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+        if (url.includes("/api/change-history/104")) return jsonResponse(detailsBySeq[104]);
+        if (url.includes("/api/change-history/102")) return jsonResponse(gitWithRawUrl);
+        if (url.includes("/api/change-history/101")) {
+          return jsonResponse({ entry: phoneEntries[3]!, changes: [] });
+        }
+        if (url.includes("/api/change-history?")) {
+          return jsonResponse({ entries: phoneEntries, nextBefore: null });
+        }
+        if (url.includes("checklist/list")) return jsonResponse({ folders: [], checks: [] });
+        if (url.includes("checklist/get")) {
+          return jsonResponse({
+            check: {
+              id: "K18",
+              project: "P1",
+              path: "",
+              text: "Require clean error handling",
+              when: "Always",
+              pass: "New criteria",
+              how: { kind: "review" },
+              sourceTasks: [],
+              auto: false,
+              global: false,
+            },
+          });
+        }
+        if (url.includes("deliverable/get")) {
+          return jsonResponse({
+            deliverable: {
+              id: "D42",
+              task: "T1",
+              name: "Release checklist template",
+              note: "",
+            },
+            latest: 2,
+            version: {
+              number: 2,
+              based_on: 1,
+              change: "Add registration check",
+              created_at: "2026-12-19T00:00:00.000Z",
+              source: "user",
+              turn: null,
+            },
+            parts: [],
+            preceding: 1,
+            following: null,
+            verdicts: [],
+            addresses: [],
+            run: null,
+          });
+        }
+        if (url.includes("automations/")) {
+          return jsonResponse({ automation: { id: "A14", name: "Daily triage", status: "draft", versions: [] } });
+        }
+        return jsonResponse({}, 404);
+      });
+
+      render(
+        <TestWorkspace data={makeWorkspace()}>
+          <Workbench />
+        </TestWorkspace>,
+      );
+
+      await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+      // Phone uses the bottom docked sheet rather than a top tab bar inside the face.
+      expect(document.querySelector("[data-change-history-face] [data-inbox-tabbar]")).toBeNull();
+
+      // Wait for the search to settle before exercising the detail tabs in the filtered timeline.
+      const searchInput = document.querySelector<HTMLInputElement>("[data-change-search]")!;
+      fireEvent.change(searchInput, { target: { value: "checklist" } });
+      await waitFor(() => expect(new URL(location.href).searchParams.get("chQ")).toBe("checklist"));
+      await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
+      fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
+      await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
+      expect(document.querySelector('[data-change-detail="102"] [data-change-git-ref]')).toBeNull();
+      expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("Status unknown");
+      expect(document.querySelector('[data-change-detail="102"]')?.textContent).not.toContain("No field-level diff");
+
+      // Open Git deliverable in the shared bottom docked sheet; its tab title upgrades to the deliverable name.
+      fireEvent.click(document.querySelector('[data-change-open-target="102"]')!);
+      await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeTruthy());
+      await waitFor(() =>
+        expect(
+          document.querySelector('[data-viewer-dock-sheet][data-open] [data-phone-panel-tabs] [role="tab"]')?.textContent,
+        ).toContain("Release checklist template"),
+      );
+
+      // Collapse sheet -> timeline search draft and expanded row remain intact, and the reopen pill appears.
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
+      await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeNull());
+      expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("checklist");
+      expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy();
+      expect(document.querySelector("[data-phone-tabs-reopen]")).toBeTruthy();
+
+      // Open 3 more detail tabs so the phone docked rail holds 4 tabs.
+      for (const seq of [105, 104, 101]) {
+        const selector = `[data-change-row-toggle="${seq}"]`;
+        await waitFor(() => expect(document.querySelector(selector)).toBeTruthy());
+        fireEvent.click(document.querySelector(selector)!);
+        await waitFor(() => expect(document.querySelector(`[data-change-open-target="${seq}"]`)).toBeTruthy());
+        fireEvent.click(document.querySelector(`[data-change-open-target="${seq}"]`)!);
+        await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeTruthy());
+        if (seq !== 101) {
+          fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
+          await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeNull());
+        }
+      }
+
+      const phoneTabs = document.querySelectorAll('[data-viewer-dock-sheet][data-open] [data-phone-panel-tabs] [role="tab"]');
+      expect(phoneTabs).toHaveLength(4);
+
+      // Collapsing and clicking the reopen pill restores the active tab sheet.
+      fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
+      await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeNull());
+      fireEvent.click(document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]")!);
+      await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeTruthy());
+    } finally {
+      narrow.restore();
+    }
+  });
+
+  test("restore drawer expands single minor undo directly and explains creation undo, code diffs, limits, and automation saved vs live versions", async () => {
+    const minorUndoPlan: HistoryRestorePlan = {
+      request: { seq: 104, mode: "undo" },
+      token: "tok-minor",
+      items: [
+        {
+          entry: sampleEntries[1]!,
+          changes: [
+            { label: "savedVersion", before: "2", after: "1" },
+            { label: "limits", before: JSON.stringify({ perDay: 2 }), after: JSON.stringify({ perDay: 1 }) },
+            { label: "code", before: "// main.ts\nconst hour = 10;\n", after: "// main.ts\nconst hour = 9;\n" },
+          ],
+          status: "ready",
+          selected: true,
+          expected: 104,
+          liveVersion: "1",
+        },
+      ],
+      git: [],
+    };
+    const pointUnselectedPlan: HistoryRestorePlan = {
+      request: { seq: 105, mode: "point" },
+      token: "tok-point",
+      items: [
+        {
+          entry: { ...sampleEntries[0]!, action: "created" },
+          changes: [{ label: "text", before: "Require clean error handling", after: null }],
+          status: "ready",
+          selected: false,
+          expected: 105,
+        },
+        {
+          entry: { ...sampleEntries[1]!, minor: false },
+          changes: [{ label: "liveVersion", before: "2", after: "1" }],
+          status: "unsupported",
+          selected: false,
+          expected: 104,
+          liveVersion: "2",
+        },
+      ],
+      git: [],
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/change-history/104")) return jsonResponse(detailsBySeq[104]);
+      if (url.includes("/api/change-history/105")) return jsonResponse(detailsBySeq[105]);
+      if (url.includes("/api/change-history/restore-plan")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { seq?: number };
+        return jsonResponse(body.seq === 104 ? minorUndoPlan : pointUnselectedPlan);
+      }
+      if (url.includes("/api/change-history?")) {
+        return jsonResponse({ entries: sampleEntries.slice(0, 4), nextBefore: null });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-change-row="105"]')).toBeTruthy());
+    fireEvent.click(document.querySelector("[data-change-minor-toggle]")!);
+    fireEvent.click(document.querySelector('[data-change-row-toggle="104"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-undo="104"]')).toBeTruthy());
+
+    // 1) Single minor undo is NOT folded behind a minor accordion.
+    fireEvent.click(document.querySelector('[data-change-restore-undo="104"]')!);
+    await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-restore-minor]")).toBeNull();
+    expect(document.querySelector("[data-restore-current]")?.textContent).toContain("Version 2");
+    expect(document.querySelector("[data-restore-after]")?.textContent).toContain("Version 1");
+    expect(document.querySelector('[data-restore-diff-row="limits"]')?.textContent).toContain("Up to 2 a day");
+    expect(document.querySelector("[data-restore-live-note]")?.textContent).toContain("Version 1");
+
+    // Code diff starts collapsed with a concise summary and expands into DiffBlock on click.
+    expect(document.querySelector("[data-change-code-diff]")).toBeNull();
+    fireEvent.click(document.querySelector("[data-change-code-toggle]")!);
+    await waitFor(() => expect(document.querySelector("[data-change-code-diff]")).toBeTruthy());
+    expect(document.querySelector("[data-change-code-diff]")?.textContent).toContain("const hour = 10;");
+
+    // Close drawer and open point restore where ready item starts unchecked.
+    fireEvent.click(document.querySelector("[data-change-restore-drawer] footer button")!);
+    await waitFor(() => expect(document.querySelector("[data-change-restore-drawer]")).toBeNull());
+
+    fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-restore-point="105"]')).toBeTruthy());
+    fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
+
+    await waitFor(() => expect(document.querySelector("[data-change-restore-select-hint]")).toBeTruthy());
+    expect(document.querySelector('[data-restore-item="105"] [data-restore-effect-note]')?.textContent).toContain("removes this check");
+    expect(document.querySelector('[data-restore-item="104"] [data-restore-status-hint]')?.textContent).toContain("Only the running version changed");
+  });
+});

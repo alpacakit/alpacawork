@@ -11,9 +11,17 @@ export function rawSchemaShape(db: DatabaseSync): string {
 }
 /** All values are SQLite-typed raw bytes. No JS decoding, numeric rounding, or whole-history JSON aggregate. */
 export function rowsDigest(db: DatabaseSync, table: string, columns?: string[], where = ''): string {
-  const fields = columns ?? db.prepare(`PRAGMA table_xinfo(${quote(table)})`).all().map(r => String(r.name));
-  const select = ['rowid', ...fields].flatMap(f => [`typeof(${quote(f)})`, `CAST(${quote(f)} AS BLOB)`]).join(',');
-  const statement = db.prepare(`SELECT ${select} FROM ${quote(table)} ${where} ORDER BY rowid`);
+  const info = db.prepare(`PRAGMA table_xinfo(${quote(table)})`).all();
+  const fields = columns ?? info.map(column => String(column.name));
+  const tableKind = db.prepare("SELECT wr FROM pragma_table_list(?) WHERE schema='main'").get(table);
+  const withoutRowid = Number(tableKind?.wr) === 1;
+  const primaryKey = info.filter(column => Number(column.pk) > 0)
+    .sort((a, b) => Number(a.pk) - Number(b.pk)).map(column => String(column.name));
+  const keys = withoutRowid ? primaryKey : ['rowid'];
+  const identity = withoutRowid ? fields : [...keys, ...fields];
+  const select = identity.flatMap(f => [`typeof(${quote(f)})`, `CAST(${quote(f)} AS BLOB)`]).join(',');
+  const order = keys.map(quote).join(',');
+  const statement = db.prepare(`SELECT ${select} FROM ${quote(table)} ${where} ORDER BY ${order}`);
   statement.setReturnArrays(true);
   const hash = createHash('sha256'), length = Buffer.alloc(8);
   for (const row of statement.iterate()) {

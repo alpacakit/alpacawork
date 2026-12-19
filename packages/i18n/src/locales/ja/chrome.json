@@ -20,7 +20,8 @@
     "automations": "自動化",
     "automationsAttention_other": "対応待ちの自動化 {{count}}件",
     "label": "画面",
-    "use": "タスク"
+    "use": "タスク",
+    "changes": "変更履歴"
   },
   "gathered": {
     "markAllRead": "すべて既読に"

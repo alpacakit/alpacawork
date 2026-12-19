@@ -25,7 +25,7 @@ export function controlRecoveryEvidence(db: DatabaseSync): RecoveryEvidence {
     const name = String(row.name);
     // Opaque payloads, credentials, and derived usage names do not carry app identifiers.
     if (['automation_signal_receipts', 'automation_signal_items', 'automation_run_data', 'automation_versions', 'automation_bundles',
-      'automation_previews', 'automation_operation_data', 'automation_task_inputs', ...automationSecretsTables, 'analysis_run_skills'].includes(name)) continue;
+      'automation_previews', 'automation_operation_data', 'automation_task_inputs', ...automationSecretsTables, 'analysis_run_skills', 'run_git_observations'].includes(name)) continue;
     const table = name.replaceAll('"','""');
     const columns = name === 'automation_runs' ? 'automation_id,number'
       : name === 'automation_operations' ? 'requested_task_id,request_id'

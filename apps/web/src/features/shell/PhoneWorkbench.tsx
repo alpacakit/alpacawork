@@ -8,6 +8,7 @@ import { subscribeReads } from "@/data/read-model";
 import { WorkspaceContext } from "@/data/workspace-store";
 import { LazyAnalysisView } from "@/features/analysis/lazy";
 import { LazyAutomationsFace } from "@/features/automations/lazy";
+import { LazyChangeHistoryFace } from "@/features/change-history/lazy";
 import { usePresenceActivity } from "@/data/presence";
 import { BarMenu } from "@/features/chrome/BarMenu";
 import { Bar, BarRoom } from "@/features/chrome/Bar";
@@ -136,8 +137,11 @@ const PhoneCoordinatorSkeleton = memo(function PhoneCoordinatorSkeleton() {
 const PhoneFace = memo(function PhoneFace({ widthTier }: { widthTier: ListWidthTier }) {
   const automations = useViewStore(state => state.automations);
   const analysis = useViewStore(state => state.analysis);
+  const changes = useViewStore(state => state.changes);
   const alternate = automations ? <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
     <BarRoom /><LazyAutomationsFace place={automations} />
+  </div> : changes ? <div className="-mx-3 flex min-h-67.5 flex-1 basis-0 flex-col">
+    <BarRoom /><LazyChangeHistoryFace place={changes} />
   </div> : analysis ? <LazyAnalysisView place={analysis} mode="sheet" /> : null;
   return <ListPane ready overlaid alternate={alternate} widthTier={widthTier} />;
 });

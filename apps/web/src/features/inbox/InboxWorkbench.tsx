@@ -27,6 +27,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const settingsOpen = useSettingsFaceKind() !== null;
   const windowOpen = readerOpen || automationOpen;
   const face = useViewStore(faceOf);
+  const deskFace = face === "use" || face === "analysis";
   const railPinned = useDeviceValue(railPin);
   const savedReaderWidth = useDeviceValue(readerWidth);
   const mainRef = useRef<HTMLElement>(null);
@@ -46,7 +47,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const sideMode = !settingsOpen && showSide && (placement === "pinned" || desk.center || !regionReady)
     ? (placement === "pinned" ? "pinned" : "strip") : undefined;
   usePageFlag("data-page-inbox-tabbar", settingsOpen || !regionReady && urlOpensDetail);
-  const faceSplit = useStageCanDock(faceStageRef, regionReady && !settingsOpen && face === "automations");
+  const faceSplit = useStageCanDock(faceStageRef, regionReady && !settingsOpen && !deskFace);
   const faceStageMode = windowOpen ? (faceSplit ? "split" : "overlay") : undefined;
   const faceOverlay = faceStageMode === "overlay";
   const faceStageStyle = useMemo<CSSProperties>(() => {
@@ -72,7 +73,7 @@ export function InboxWorkbench({ ready, regionReady, progress, dialogs, guide }:
       <main
         ref={mainRef}
         id="main"
-        data-inbox-desk={regionReady && !settingsOpen && face !== "automations" || undefined}
+        data-inbox-desk={regionReady && !settingsOpen && deskFace || undefined}
         data-inbox-side-mode={sideMode}
         data-desk-right-only={regionReady && !settingsOpen && showSide && !desk.center && placement === "pinned" || undefined}
         style={columnWidths}

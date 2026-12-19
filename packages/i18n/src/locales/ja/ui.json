@@ -481,7 +481,8 @@
     "view": {
       "inbox": "タスク",
       "analysis": "分析",
-      "automations": "自動化"
+      "automations": "自動化",
+      "changes": "変更履歴"
     },
     "otherHeading": "その他のタスク",
     "searchOpen": "検索",

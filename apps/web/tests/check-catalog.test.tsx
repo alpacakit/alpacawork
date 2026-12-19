@@ -6,14 +6,17 @@ const folder = (under: string) => ({ projects: [], splitSuggested: false,
   folders: under === "" ? [{ path: "Screens", when: "When a screen changes", project: "P1", count: 2 }]
     : under === "Screens" ? [{ path: "Screens/Phone", when: "When a phone screen changes", project: "P1", count: 1 }] : [],
   checks: under === "Screens/Phone" ? [{ id: "K7", project: "P1", path: "Screens/Phone", text: "Nothing runs off a phone's width", when: "When a phone screen changes" }]
-    : under === "Screens" ? [{ id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" }] : [] });
+    : under === "Screens" ? [
+      { id: "K5", project: "P1", path: "Screens", text: "The changed screen was used", when: "When a screen changes" },
+      { id: "K9", project: null, path: "Screens", text: "Keyboard operation", when: "When a screen changes" },
+    ] : [] });
 vi.mock("@/data/checks", () => ({
   useCheckFolder: (_project: string, under: string) => ({ data: folder(under) }),
   useCatalogCheck: (_project: string, check: string, enabled: boolean) => {
     if (!enabled) return {};
     if (check === "K8") return { isError: true, error: new Error("Check read failed"), refetch: vi.fn() };
     return { data: {
-      check: { id: check, project: "P1", path: check === "K6" ? "Screens" : "Screens/Phone",
+      check: { id: check, project: check === "K9" ? null : "P1", path: check === "K6" || check === "K9" ? "Screens" : "Screens/Phone",
         text: "Nothing runs off a phone's width", when: "When a phone screen changes", pass: "No sideways scroll at 390px",
         how: "self", sourceTasks: ["T4"], revision: 1, catalogRevision: 3 },
       ...(check === "K6" && { replacement: { id: "K7", path: "Screens/Phone" } }),
@@ -90,4 +93,18 @@ test("a failed check read leaves the catalog available at its folder", async () 
   });
   row.click();
   await waitFor(() => expect(container.querySelector('[data-check="K5"] [data-check-detail]')).not.toBeNull());
+});
+
+test("a global check opens its history even when the catalog is opened from a project", async () => {
+  useViewStore.setState({ project: "P1" });
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <CheckCatalog task={{ id: "T9", projectId: "P1" }} owner="T9" view={{ check: "K9", path: "Screens", scope: "global" }} />
+  </QueryClientProvider>);
+  const historyLink = await waitFor(() => {
+    const link = container.querySelector<HTMLButtonElement>('[data-check="K9"] [data-check-change-history]');
+    expect(link).not.toBeNull();
+    return link!;
+  });
+  historyLink.click();
+  expect(useViewStore.getState()).toMatchObject({ project: null, changes: { kind: "check", target: "K9" } });
 });

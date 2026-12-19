@@ -4,6 +4,7 @@ import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
+import { changeHistoryMoved, changeHistorySurfaces, readChangeHistory } from "@/features/change-history/place";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -94,8 +95,11 @@ export function surfacesOf(search: string): string[] {
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
   }).map(([kind, value]) => `${kind}:${value}`)];
 }
-/** The face's own surfaces, under the reader's window: on the analysis face, its layers (a list, a task's values, the card). */
-const faceSurfaces = (url: URLSearchParams): string[] => analysisSurfaces(readAnalysis(url));
+/** The face's own surfaces, under the reader's window: analysis layers or a change history detail tab. */
+const faceSurfaces = (url: URLSearchParams): string[] => [
+  ...analysisSurfaces(readAnalysis(url)),
+  ...changeHistorySurfaces(readChangeHistory(url)),
+];
 /** Where the reader's window stands in the stack (`surfacesOf`): over the face's own surfaces. */
 const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)).length;
 
@@ -210,6 +214,14 @@ export function closeAnalysisLayer(depth: number) {
   }), { write: "over" });
 }
 
+/** A detail tab opened from change history closed (its ×, Esc, or clicking the timeline tab). */
+export function closeChangeHistoryView() {
+  navigate(() => closeSurface(0, () => {
+    const { changes, showChanges } = useViewStore.getState();
+    if (changes?.view) showChanges({ ...changes, view: undefined });
+  }), { write: "over" });
+}
+
 /**
  * The one decision of what a change of the screen is to the history: a step of its own when it opens a surface or
  * moves to another thing to read (another task, wherever it was pressed; a folder or document, in the Files tab or in
@@ -229,6 +241,7 @@ export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, af
     || automationsMoved(before.automations, after.automations)
     || after.automation?.id !== before.automation?.id && !!after.automation || !!after.automation && before.automation?.pane !== after.automation.pane
     || analysisMoved(before.analysis, after.analysis)
+    || changeHistoryMoved(before.changes, after.changes)
     || !before.automations && !after.automations && gathering(before) !== gathering(after)
     || !!readerOn(after) && (readerOn(before) !== readerOn(after) || before.pane !== after.pane || before.path !== after.path
       || !!before.view && !!after.view && before.view !== after.view);

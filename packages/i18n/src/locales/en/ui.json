@@ -494,7 +494,8 @@
     "view": {
       "inbox": "Tasks",
       "analysis": "Analysis",
-      "automations": "Automations"
+      "automations": "Automations",
+      "changes": "Change history"
     },
     "otherHeading": "Other tasks",
     "searchOpen": "Search",

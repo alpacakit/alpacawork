@@ -23,6 +23,7 @@ import { useHistoryEvent } from "./history-event";
 import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
+import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
 
 const TASK_LIST_KEY = "tasks";
 
@@ -181,8 +182,8 @@ function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | u
  */
 export function readNavigation(url: URL, index: TaskIndex, root: string, projects: Projects, missing: ReadonlySet<string>,
   { turnSequence = isTurnSequenceNavigation(), from }: { turnSequence?: boolean; from?: Navigation } = {}): Navigation {
-  // A task the URL names beside the analysis face is the reader over it.
-  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams);
+  // A task the URL names beside another face is the reader over it.
+  const automations = readAutomations(url.searchParams), analysis = readAnalysis(url.searchParams), changes = readChangeHistory(url.searchParams);
   const requestedTask = urlValue("task", url);
   const row = requestedTask ? taskAtAddress(requestedTask, index) ?? readerTask(queryClient, root, requestedTask) : undefined;
   const refusal = requestedTask ? readQuery(queryClient, ['task', root, requestedTask])?.state.error : undefined;
@@ -219,7 +220,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
     image: shown ? validImage(image, pane, path, detail) : null,
     view: validView(view, shown, pane),
     event: shown && pane === "task" ? target.event : null,
-    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis };
+    query: urlValue("q", url) ?? "", turnSequence, automations, automation: shown ? null : readOpenAutomation(url.searchParams), analysis, changes };
 }
 
 /**
@@ -240,7 +241,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   // The navigation's keys are written afresh in one order, so one navigation has one URL whatever URL it came from
   // (the repair below compares them).
   // A task and the project are named by their Task IDs.
-  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS] as const) setUrlValue(key, null, url);
+  for (const key of ["project", "task", "tab", "summary", "path", "q", TASK_LIST_KEY, "image", "view", "event", ...AUTOMATIONS_KEYS, ...OPEN_AUTOMATION_KEYS, ...ANALYSIS_KEYS, ...CHANGE_HISTORY_KEYS] as const) setUrlValue(key, null, url);
   const task = readerOn(navigation);
   if (navigation.project) setUrlValue("project", navigation.project, url);
   if (task) setUrlValue("task", task, url);
@@ -253,7 +254,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
   if (task && navigation.view) setUrlValue("view", navigation.view, url);
   if (task && navigation.pane === "task" && navigation.event) setUrlValue("event", navigation.event, url);
   for (const [key, value] of [...automationsValues(navigation.automations), ...analysisValues(navigation.analysis),
-    ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
+    ...changeHistoryValues(navigation.changes), ...task ? [] : openAutomationValues(navigation.automation)]) setUrlValue(key, value, url);
   return url;
 }
 
@@ -310,7 +311,7 @@ export function useUrlBootstrap() {
       }
       const navigation = readNavigation(url, index, root, projects, missing, fresh
         ? { turnSequence: false, from: screenNavigation() } : undefined);
-      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations) {
+      if (!fresh && !currentEntry() && !url.searchParams.has(TASK_LIST_KEY) && !navigation.analysis && !navigation.automations && !navigation.changes) {
         navigation.list = listForOpenedTask(navigation.task, store.getState().info.home, index, root) ?? navigation.list;
       }
       // An edit made before the first index came (the screen not up yet) takes precedence over the URL query.
@@ -367,7 +368,7 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !base?.searchParams.has(TASK_LIST_KEY)) {
+      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }

@@ -21,6 +21,8 @@ import { AnalysisReader, warmAnalysisWhenIdle } from '../analysis/reads.js';
 import { saveRunSkills } from '../analysis/run-skills.js';
 import { startTallyJob } from '../analysis/tally-job.js';
 import { openTallyScope } from '../analysis/tally-scope.js';
+import { openRunGitScope } from '../runs/run-git-scope.js';
+import { startRunGitImport } from './run-git-import.js';
 import { mcpRequestBytes, type McpFileReadOptions } from '@alpacawork/contract/mcp';
 import { installMcpRoute } from './mcp-route.js';
 import { readMcpFile } from './mcp-file.js';
@@ -109,6 +111,7 @@ import { taskFolder } from '../control/task-store.js';
 import { FileJournal } from '../control/file-journal.js';
 import { installTaskFileRoutes, installAttachmentFileRoutes } from './file-routes.js';
 import { installCoordinatorRoutes } from './coordinator-routes.js';
+import { installChangeHistoryRoutes } from './change-history-routes.js';
 import { installRunStepsRoutes } from './run-steps-routes.js';
 import { CoordinatorConversation } from '../coordinator/conversation.js';
 import { ReturnRouter } from '../control/return-router.js';
@@ -407,9 +410,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
   }
   const tallySince = openTallyScope(root);
+  const runGitSince = openRunGitScope(root);
   const analysis = new AnalysisReader(root, tallySince, changes.log);
   startupCleanup.push(() => analysis.close());
-  let stopAnalysisTally: (() => Promise<void>) | undefined, stopAnalysisWarm: (() => void) | undefined;
+  let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined,
+    stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
     verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
   const generation = randomUUID();
@@ -822,6 +827,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
     recorded: operationRecorded }));
   installTelemetryRoutes(api, telemetry, request => { authorizeRead(callerOf(request), SCREEN); });
   installVoiceRoutes(api, root, request => { authorizeRead(callerOf(request), SCREEN); });
+  installChangeHistoryRoutes(api, {
+    root, read: readControl, caller: callerOf, mutate: orderedWrite,
+    callerIn: (db, request) => identifyIn(root, db, scopeOf(request).claim),
+    readJson: request => body(request, 32 * 1024),
+  });
   api.get('/api/automations/:id/hook', c => {
     authorizeRead(callerOf(c.req.raw), { name: 'automation.hook.get' });
     const origin = publicHost === undefined ? commandOrigin(c.req.raw) : `https://${publicHost}`;
@@ -1440,6 +1450,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (lifecycle.state === 'accepting') console.error('Run skill usage could not be saved', faultReason(error));
       });
     });
+    stopRunGitHistory = startRunGitImport(root, runGitSince, changes.log, orderedWrite);
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
   }
   function close(): Promise<void> {
@@ -1450,6 +1461,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await stopTelemetry?.();
       stopAnalysisWarm?.();
       await stopAnalysisTally?.();
+      await stopRunGitHistory?.();
       analysis.close();
       await firstRunSkills.close();
       await updates?.close();

@@ -5,8 +5,8 @@ import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationInputResultSchema } from "@alpacawork/contract/automation";
 import { api } from "@/data/resources";
-import { useWorkspaceInfo } from "@/data/queries";
-import { useWorkspaceSelector } from "@/data/workspace-store";
+import { useProjects, useWorkspaceInfo } from "@/data/queries";
+import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
 import { useViewStore } from "@/state/view-store";
 import { inProject, triggerCategory } from "@/domain/automations";
@@ -79,7 +79,7 @@ export function useTaskAutomationRuns(taskId: string | null) {
  * One directory serves the table, the home's waiting rows and the face's dot.
  */
 export function useAutomationList() {
-  const root = useWorkspaceInfo(info => info.root), version = useWorkspaceInfo(info => info.automationsVersion);
+  const root = useFrameSelector(data => data?.info.root ?? ""), version = useFrameSelector(data => data?.info.automationsVersion ?? "");
   const client = useQueryClient();
   return useQuery<AutomationList>({ queryKey: ["automations", root, version], enabled: !!root, staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[1] === root ? previous : undefined,
@@ -103,7 +103,7 @@ export function useAutomationList() {
 export function useAutomationsInView(): { automations: ListedAutomation[] | undefined; list: AutomationList | undefined; failed: unknown; retry: () => unknown } {
   const list = useAutomationList();
   const project = useViewStore(state => state.project);
-  const projects = useWorkspaceInfo(info => info.projects);
+  const projects = useProjects();
   const automations = useMemo(() => list.data?.automations.filter(automation => inProject(automation.project, project, projects)), [list.data, project, projects]);
   return { automations, list: list.data,
     failed: list.error, retry: list.refetch };

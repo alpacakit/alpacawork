@@ -9,6 +9,16 @@
 [data-inbox="columns"] [data-inbox-tab="checklist"] {
   max-inline-size: var(--inbox-check-tab-max);
 }
+[data-change-history-face] [data-inbox-tabbar] [data-inbox-tab] {
+  flex: none;
+  max-inline-size: var(--inbox-file-tab-max);
+}
+[data-change-history-face] [data-inbox-tabbar] [data-inbox-tab="history"] {
+  max-inline-size: none;
+}
+[data-change-history-face] [data-inbox-tabbar] [role="tab"] {
+  cursor: pointer;
+}
 [data-inbox] [data-inbox-tab] [role="tab"] {
   color: inherit;
   font: inherit;
