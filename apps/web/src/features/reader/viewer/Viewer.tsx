@@ -24,7 +24,8 @@ import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-ret
 import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
+import { isNarrow, useViewStore } from "@/state/view-store";
+import { openReaderFile } from "../../inbox/state";
 import { diffDocument, useDiffNaming, OFFSCREEN_DIFF_BODY, type DiffNaming } from "../diff/DiffPages";
 import { DIFF_FILE_HEAD, DiffFileHeading } from "../diff/DiffParts";
 import { CommitList, CommitsToggle, DiffTitle } from "../diff/commits";
@@ -70,8 +71,12 @@ export type ViewerDocument =
   /** A text the viewer cannot cut into pages (a diff too large, or no patch): shown whole. */
   | { kind: "whole"; content: ReactNode };
 
-/** Opens a file in the viewer over the reader: a Task's file (relative path) or one of its code locations (absolute). */
-export const openView = (owner: string, path: string) => useViewStore.getState().setView(viewerAddress(owner, path));
+/** Open a Task file or a file in one of its code locations at the reader's current place. */
+export function openView(owner: string, path: string) {
+  const state = useViewStore.getState();
+  if (!isNarrow() && state.analysis) openReaderFile(owner, path);
+  else state.setView(viewerAddress(owner, path));
+}
 
 /** The URL names the viewer's content, and its current browser entry keeps the place being read. */
 export function UrlViewer({ task, renderProse, onFollow }: Reading & { task: ComponentProps<typeof CheckCatalog>["task"] }) {

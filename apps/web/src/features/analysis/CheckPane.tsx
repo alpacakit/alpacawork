@@ -26,7 +26,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
   const model = (row: typeof view.initialModels[number]["identity"]) =>
     row ? [row.model, row.effort].filter(Boolean).join(" · ") : metric("modelUnrecorded");
   const ng = (criteria: "firstNg" | "regressed" | "repeated") =>
-    detailDrill({ source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
+    detailDrill(place, { source: "checkNg", check: check.key, metric: criteria, tab: "tasks" });
   return <div className="space-y-4 pb-5" data-analysis-detail="check">
     <DetailHeading title={`${check.key} · ${check.label}`} days={head.period} />
     <div className="grid gap-x-4 rounded-lg border border-rule p-3 sm:grid-cols-2">

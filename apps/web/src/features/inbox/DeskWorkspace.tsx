@@ -1,0 +1,239 @@
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { useTranslation } from "react-i18next";
+import { Icon } from "@/components/ui/icon";
+import { TaskId } from "@/components/ui/task-id";
+import { TabMarker } from "@/components/ui/tabs";
+import { useOwnElement } from "@/features/reader/reader-panel-place";
+import { useDeviceValue } from "@/lib/device-storage";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
+import { DeskColumn } from "./DeskColumn";
+import { useDeskTabControls } from "./DeskTabControls";
+import { RightDock, type DockContent } from "./RightDock";
+import { emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type Entry } from "./desk-layout";
+import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
+import { isFixedKind, type Slot } from "./tab-kinds";
+import { usePageFlag } from "./inbox-page";
+import { inboxTip } from "./ui/tooltip";
+import type { RightPlacement } from "./column-width";
+
+export const deskColumnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
+
+export function DeskTaskId({ id }: { id: string }) {
+  return <TaskId id={id} data-desk-task-id="" className="flex-none cap-box text-xs font-medium tabular-nums text-muted" />;
+}
+export function useDeskShape(task: string | null) {
+  const { store, preferences } = deskModel(task);
+  const layout = useDeviceValue(preferences);
+  const tabs = store(state => task ? state.tasks[task] ?? emptyTabs : emptyTabs);
+  const visible = useMemo(() => task ? visibleSlots(layout, tabs, true) : [], [task, layout, tabs]);
+  return { layout, tabs, visible, center: visible.some(at => columnOf(at) === "center"), right: visible.some(at => columnOf(at) === "right") };
+}
+
+const surfaceScroller = "[data-reader-content], [data-widget-right], [data-list-scroll]";
+
+/** Keep each shared surface mounted while its live element is placed under the selected tab. */
+export function useSurface(mark: string) {
+  const element = useOwnElement(true, mark);
+  const parked = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  const positions = useRef(new WeakMap<HTMLElement, ScrollToOptions>());
+  const pending = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const onScroll = (event: Event) => {
+      const node = event.target;
+      if (!(node instanceof HTMLElement) || !node.matches(surfaceScroller)
+        || element.parentElement === parked.current || pending.current !== null) return;
+      positions.current.set(node, { top: node.scrollTop, left: node.scrollLeft, behavior: "instant" });
+    };
+    element.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      element.removeEventListener("scroll", onScroll, true);
+      if (pending.current !== null) cancelAnimationFrame(pending.current);
+      pending.current = null;
+    };
+  }, [element]);
+  const place = useCallback((slot: HTMLElement | null) => {
+    const host = slot ?? parked.current;
+    if (!element || !host || element.parentElement === host) return;
+    if (pending.current !== null) cancelAnimationFrame(pending.current);
+    pending.current = null;
+    const destination = host as HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
+    if (element.isConnected && destination.moveBefore) destination.moveBefore(element, null);
+    else host.append(element);
+    if (slot) pending.current = requestAnimationFrame(() => {
+      for (const node of element.querySelectorAll<HTMLElement>(surfaceScroller)) {
+        const saved = positions.current.get(node);
+        if (saved) node.scrollTo(saved);
+      }
+      pending.current = null;
+    });
+    setShown(!!slot);
+  }, [element]);
+  return { element, parked, place, shown };
+}
+
+type TabWords = Pick<Parameters<typeof OpenItemTabs>[0], "checklist" | "deliverables" | "deliverableEntities">;
+type SlotContent = { body: ReactNode; reading?: ReactNode; badge?: ReactNode };
+
+export function DeskWorkspace({
+  placement, layout, tabs, visible, center, right, desk, words, historyHasNew = false,
+  fallback, empty, paint, dock,
+}: { placement: RightPlacement; desk: string | null; words: TabWords; historyHasNew?: boolean;
+  fallback?: ReactNode; empty?: boolean;
+  paint: (entry: Entry) => SlotContent;
+  dock?: (content: DockContent) => ReactNode;
+} & ReturnType<typeof useDeskShape>) {
+  const entries = useMemo(() => Object.fromEntries(slots.map(at => [at, tabsAt(layout, tabs, at)])) as Record<Slot, Entry[]>, [layout, tabs]);
+  const rightVisible = placement === "pinned";
+  const centerSlots = visible.filter(at => columnOf(at) === "center");
+  const rightSlots = visible.filter(at => columnOf(at) === "right");
+  const rightInMain = !center && right && !rightVisible;
+  const mainSlots = rightInMain ? rightSlots : centerSlots;
+  const mainColumn = rightInMain ? "right" : "center";
+  const rightTabs = rightSlots.flatMap(at => entries[at]);
+  const controls = useDeskTabControls(desk, visible.flatMap(at => entries[at]), layout, tabs);
+  const urlTab = useAddressedDeskTab(desk);
+  const urlEntry = tabs.open.find(entry => entry.id === urlTab && !isFixedKind(entry.ref.kind));
+  const urlSlot = urlEntry?.at;
+  useInboxTabEscape(!!urlSlot && visible.includes(urlSlot) && shownAt(layout, tabs, urlSlot)?.id === urlTab, () => {
+    if (desk && urlEntry) closeDeskTab(desk, urlEntry);
+  });
+  useEscapeLayer(!!layout.maximized && !!desk, ESCAPE_LAYER.coordinator - 2, (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.closest("[data-one-input-area], [data-search-input]")
+      || target.matches("input, textarea, select, [contenteditable]"))) return false;
+    restoreDeskMaximize();
+    return true;
+  });
+  usePageFlag("data-page-inbox-tabbar", !!desk);
+  const paintSlot = (at: Slot, pin?: ReactNode) => {
+    const active = shownAt(layout, tabs, at, entries[at]);
+    if (!desk || !active) return null;
+    return <DeskSlot key={at} at={at} entries={entries[at]} active={active} maximized={layout.maximized === at}
+      desk={desk} words={words} pin={pin} historyHasNew={historyHasNew && layout.home.history === at}
+      tabBar={controls.tabBar} {...paint(active)} />;
+  };
+  const side: DockContent | null = desk && {
+    key: desk, visible: right && !rightInMain, resize: center,
+    render: (pin, expanded) => expanded && <div className={deskColumnClass}>
+      <DeskColumn column="right" slots={rightSlots} ratio={layout.split.right} paint={paintSlot} pin={pin} />
+    </div>,
+    strip: (open, expanded) => <DeskStrip task={desk} entries={rightTabs} words={words} expanded={expanded} open={open} />,
+  } || null;
+
+  return <>
+    {(!desk || center || !rightVisible || !right) && <div data-inbox-col className={deskColumnClass}>
+      {mainSlots.length
+        ? <DeskColumn column={mainColumn} slots={mainSlots} ratio={layout.split[mainColumn]} paint={paintSlot} />
+        : <section data-inbox-center-pane data-empty={empty || undefined} className={deskColumnClass}>{fallback}</section>}
+    </div>}
+    {side && (dock ? dock(side) : <RightDock desk={side} placement={placement} />)}
+    {controls.popup}
+  </>;
+}
+
+function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    const sizedPart = ":is([data-desk-tab], [data-desk-tab-actions])";
+    let available = 0;
+    const fit = () => {
+      if (!available) return;
+      // Measure the expanded labels before applying the compact row's spacing.
+      bar.removeAttribute("data-desk-compact");
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
+      let preferred = Math.max(0, children.length - 1) * gap;
+      for (const tab of children) {
+        const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
+        let width = tab.getBoundingClientRect().width;
+        if (name) width += name.scrollWidth - name.clientWidth;
+        const limit = parseFloat(getComputedStyle(tab).maxWidth);
+        preferred += Number.isFinite(limit) ? Math.min(width, limit) : width;
+      }
+      bar.toggleAttribute("data-desk-compact", preferred > available + 1);
+    };
+    const resize = new ResizeObserver(([box]) => {
+      available = box?.contentRect.width ?? 0;
+      fit();
+    });
+    resize.observe(bar);
+    // Fit DOM changes before the next animation frame can measure the landing or place the marker.
+    // The resize observer supplies the row width, including when the row first appears.
+    const content = new MutationObserver((changes) => {
+      const sizingChanged = changes.some(({ target, addedNodes, removedNodes }) => {
+        if (target === bar) {
+          // The drag placeholder and selection marker take no space in the row.
+          return [...addedNodes, ...removedNodes].some(node => node instanceof Element && node.matches(sizedPart));
+        }
+        return (target instanceof Element ? target : target.parentElement)?.closest(sizedPart) != null;
+      });
+      if (sizingChanged) fit();
+    });
+    content.observe(bar, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-selected"] });
+    document.fonts?.addEventListener("loadingdone", fit);
+    return () => {
+      resize.disconnect();
+      content.disconnect();
+      document.fonts?.removeEventListener("loadingdone", fit);
+    };
+  }, [ref]);
+}
+
+const DeskSlot = memo(function DeskSlot({
+  at, entries, active, maximized, desk, words, pin, historyHasNew, tabBar, body, reading, badge,
+}: SlotContent & {
+  at: Slot; entries: Entry[]; active: Entry; maximized: boolean; pin?: ReactNode;
+  desk: string; words: TabWords; historyHasNew: boolean;
+  tabBar: ReturnType<typeof useDeskTabControls>["tabBar"];
+}) {
+  const { t } = useTranslation("ui");
+  const stableEntries = useShallow((next: Entry[]) => next)(entries);
+  const activate = useCallback((entry: Entry) => activateDeskTab(desk, entry), [desk]);
+  const close = useCallback((entry: Entry) => closeDeskTab(desk, entry), [desk]);
+  const bar = useRef<HTMLDivElement>(null);
+  useCompactDeskTabs(bar);
+  const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
+  const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
+  return <section data-desk-slot={at} data-inbox-center-pane className={`${deskColumnClass} overflow-hidden`} aria-label={label}>
+    <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
+      <TabMarker scope={desk} current={SHOWN_ITEM_TAB} />
+      <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
+        historyHasNew={historyHasNew} activate={activate} close={close} />
+      <div data-desk-tab-actions className="ms-auto flex flex-none items-center gap-(--inbox-sp-1)">
+        {badge}
+        <button type="button" data-inbox-icon-button data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
+          onClick={() => toggleDeskMaximize(at)} className="grid flex-none cursor-pointer place-items-center" {...inboxTip(maxLabel)}>
+          <Icon name={maximized ? "minimize" : "maximize"} className="size-(--inbox-sp-4)" />
+        </button>
+        {pin}
+      </div>
+      {reading}
+    </div>
+    <div data-desk-body className={deskColumnClass}>{body}</div>
+  </section>;
+});
+
+function DeskStrip({ task, entries, words, open, expanded }: {
+  task: string; entries: Entry[]; words: TabWords; expanded: boolean;
+  open: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const describe = useTabPresentation(task, words.checklist, words.deliverables, words.deliverableEntities);
+  return entries.map(entry => <DeskStripTab key={entry.id} task={task} entry={entry} describe={describe} open={open} expanded={expanded} />);
+}
+
+function DeskStripTab({ task, entry, describe, open, expanded }: {
+  task: string; entry: Entry; describe: ReturnType<typeof useTabPresentation>; expanded: boolean;
+  open: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const { name, accessibleName, icon, tip } = usePresentedTab(entry.ref, describe);
+  return <button type="button" data-inbox-icon-button data-inbox-right-icon-button data-desk-strip-tab={entry.id}
+    aria-label={accessibleName ?? name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
+    {...inboxTip(tip, "left")} onClick={event => { activateDeskTab(task, entry); open(event); }}>
+    <Icon name={icon} data-inbox-right-strip-icon />
+  </button>;
+}

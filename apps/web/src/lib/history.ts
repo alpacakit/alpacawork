@@ -24,7 +24,7 @@ import { useSyncExternalStore } from "react";
  * The part of the browser's Navigation API the page uses: the entry it stands on and those of this page it keeps, each
  * by its key, and a move to one by its key. Missing it (an old browser), the page has none of that to go by.
  */
-type NavigationEntry = { key: string };
+type NavigationEntry = { key: string; url: string | null };
 type Navigation = EventTarget & {
   canGoBack: boolean;
   canGoForward: boolean;
@@ -39,6 +39,15 @@ const navigationApi = (): Navigation | null => {
 
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
+
+export function previousStepAt(url: URL): string | undefined {
+  const navigation = navigationApi();
+  if (!navigation) return;
+  const entries = navigation.entries();
+  const index = entries.findIndex(entry => entry.key === navigation.currentEntry?.key);
+  const previous = entries[index - 1];
+  if (previous?.url === url.href) return previous.key;
+}
 function subscribeReach(notify: () => void) {
   const navigation = navigationApi();
   navigation?.addEventListener("currententrychange", notify);
@@ -78,8 +87,8 @@ export function attachScreen(next: Screen) {
 /** Shows the URL where the browser is, on the screen showing it. */
 export const showScreen = () => screen?.show();
 
-/** How an intent's change is written: a step of its own, or over the current step. */
-export type Write = "step" | "over";
+/** How an intent is recorded: a new step, an update, or a close that can return to the previous step. */
+export type Write = "step" | "over" | "close";
 type Intent = { run: () => void; on?: string | null; write?: Write };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
@@ -191,7 +200,7 @@ export function traverse(key: string, landed?: () => void, failed?: () => void) 
     // Given up. Moved on meanwhile, the popstate says where to (a person's own move); still here, `failed` applies.
     if (move !== current || currentStepKey() !== current.source) return;
     move = null;
-    if (current.failed) apply({ run: current.failed });
+    if (current.failed) apply({ run: current.failed, write: "over" });
     drain();
   });
 }
@@ -201,7 +210,7 @@ function arrive(done: Move, pageMoved: boolean) {
   if (pageMoved) screen?.show();
   // The move's own outcome first (a URL opened straight on the surface written without it), then the intents given
   // meanwhile, in turn.
-  if (done.landed) apply({ run: done.landed });
+  if (done.landed) apply({ run: done.landed, write: "over" });
   drain();
 }
 

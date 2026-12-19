@@ -114,9 +114,9 @@ function Way({ name, label, face, disabled, onClick, describedBy, children }: {
   name: string; label?: string; face: string; disabled: boolean; onClick: () => void; describedBy?: string; children: ReactNode;
 }) {
   return <button type="button" disabled={disabled} onClick={onClick} aria-label={label} aria-describedby={describedBy}
-    className="group flex w-16 flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-md py-1 text-xs text-muted outline-offset-2 hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted narrow:w-auto narrow:min-w-0 narrow:flex-1">
+    className="group flex min-w-12 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-md px-1 py-1 text-xs text-muted outline-offset-2 hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
     <span className={cn("relative grid size-12 place-items-center overflow-hidden rounded-full narrow:size-11 transition-transform group-active:translate-y-px after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:bg-white/12 after:opacity-0 after:transition-opacity group-hover:after:opacity-100 group-disabled:after:opacity-0", face)}>{children}</span>
-    <span className="text-center [word-break:keep-all]">{name}</span>
+    <span className="max-w-full text-center [overflow-wrap:anywhere]">{name}</span>
   </button>;
 }
 
@@ -291,17 +291,18 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
       {THEMES.map(each => <div key={each} className={`theme-${each}`}>{PROBE.map(name => <i key={name} data-token={name} className={name} />)}</div>)}
     </div>
     <CardPreview ref={preview} picture={svg && input ? { svg, label: cardWords(input) } : undefined}>{state}</CardPreview>
-    {/* The services first, then what stays on this device, apart by a rule; one line under them says what a service's
-        press does. On a phone the ways share the width. */}
-    <div className="mt-5 flex items-start gap-2 narrow:gap-0">
-      {DESTINATIONS.map(each => <Way key={each.key} name={each.name} label={t("card.postTo", { name: each.name })} face={each.face}
-        disabled={!current} onClick={() => post(each)} describedBy={postHint}>
-        <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={each.mark} /></svg></Way>)}
-      <span aria-hidden className="mx-2 mt-3 h-6 w-px flex-none bg-line narrow:mx-1" />
-      {sharing && <Way name={t("card.more")} face={DEVICE} disabled={!current} onClick={() => void share()}><Icon name={shareIcon()} className="size-5" /></Way>}
-      <Way name={t("card.copy")} face={DEVICE} disabled={!current} onClick={copy}>
-        {copied ? <CopiedMark picture={preview} className="size-5" /> : <Icon name="copy" className="size-5" />}</Way>
-      <Way name={t("card.save")} face={DEVICE} disabled={!current} onClick={() => void save()}><Icon name="download" className="size-5" /></Way>
+    <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2">
+      <div className="flex max-w-full flex-wrap gap-x-1">
+        {DESTINATIONS.map(each => <Way key={each.key} name={each.name} label={t("card.postTo", { name: each.name })} face={each.face}
+          disabled={!current} onClick={() => post(each)} describedBy={postHint}>
+          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={each.mark} /></svg></Way>)}
+      </div>
+      <div className="flex max-w-full flex-wrap gap-x-1">
+        {sharing && <Way name={t("card.more")} face={DEVICE} disabled={!current} onClick={() => void share()}><Icon name={shareIcon()} className="size-5" /></Way>}
+        <Way name={t("card.copy")} face={DEVICE} disabled={!current} onClick={copy}>
+          {copied ? <CopiedMark picture={preview} className="size-5" /> : <Icon name="copy" className="size-5" />}</Way>
+        <Way name={t("card.save")} face={DEVICE} disabled={!current} onClick={() => void save()}><Icon name="download" className="size-5" /></Way>
+      </div>
     </div>
     {leaving ? <PostLead key={leaving.at} leaving={leaving} card={preview} done={() => setLeaving(null)} />
       : <p id={postHint} className="mt-2 text-xs text-muted">{copying ? t("card.postHintCopy") : t("card.postHintSave")}</p>}
