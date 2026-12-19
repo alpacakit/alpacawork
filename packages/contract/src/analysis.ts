@@ -920,3 +920,13 @@ export type AnalysisDrilldownView = z.infer<typeof analysisDrilldownViewSchema>;
 export type AnalysisDrillRun = z.infer<typeof drillRun>;
 export type AnalysisDrillTask = z.infer<typeof drillTask>;
 export type AnalysisDrillDeliverable = z.infer<typeof drillDeliverable>;
+
+/** Client wait budget for rebuilding the whole history. */
+export const ANALYSIS_REBUILD_WAIT_MS = 10 * 60_000;
+export const analysisRebuildSchema = z.object({
+  rebuiltAt: z.iso.datetime(),
+  durationMs: z.number().int().nonnegative(),
+  tasks: z.number().int().nonnegative(),
+  units: z.number().int().nonnegative(),
+  runs: z.number().int().nonnegative(),
+}).strict();
