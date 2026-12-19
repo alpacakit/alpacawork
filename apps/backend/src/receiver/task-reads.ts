@@ -774,12 +774,16 @@ export class ProjectedHistory {
     return { turns };
   }
 
-  async turnIndex(frame: PublishedFrame, id: string, before?: number): Promise<TaskTurnIndex> {
+  async turnIndex(frame: PublishedFrame, id: string, before?: number, include?: string): Promise<TaskTurnIndex> {
     if (isProject(frame, id)) return { turns: {}, nextBefore: null };
     const order = await finishRecordsAsync(this.turnSteps(frame, id));
     const { boundaries } = order.boundaries;
     const end = Math.min(boundaries.length, before === undefined ? boundaries.length : before - 1);
-    const start = Math.max(0, end - TURN_INDEX_PAGE_SIZE);
+    let start = Math.max(0, end - TURN_INDEX_PAGE_SIZE);
+    if (include) {
+      const target = boundaries.findIndex(boundary => boundary.key === include);
+      if (target >= 0 && target < start) start = target;
+    }
     const turns = Object.fromEntries(boundaries.slice(start, end).reverse().map(({ key }) => [key, this.turn(order, id, key)!.head]));
     return { turns, nextBefore: start > 0 ? start + 1 : null };
   }

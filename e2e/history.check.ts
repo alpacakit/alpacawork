@@ -271,10 +271,10 @@ checklistTest('the checklist opens from task details and returns focus when clos
   const center = page.locator('[data-inbox-center-pane]');
   const before = await center.boundingBox();
   await check.click();
-  await expect(center.getByRole('tab', { name: 'Check the saved file', selected: true })).toBeVisible();
+  await expect(center.getByRole('tab', { name: 'C1 · Check the saved file', selected: true })).toBeVisible();
   await expect(center.locator('[data-check-stage="T111/C1"]')).toContainText('Check the saved file');
   expect(await center.boundingBox()).toEqual(before);
-  await center.getByRole('button', { name: 'Close Check the saved file', exact: true }).click();
+  await center.getByRole('button', { name: 'Close C1 · Check the saved file', exact: true }).click();
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
   await expect(check).toBeFocused();
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);

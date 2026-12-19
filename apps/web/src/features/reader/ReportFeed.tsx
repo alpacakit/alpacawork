@@ -739,7 +739,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const heldJumpHead = turnJump && (heldPages?.[0]?.turns?.[turnJump.turnKey]
     ?? heads.get(turnJump.turnKey)
     ?? (liveTurn?.key === turnJump.turnKey ? liveTurn.head : null));
-  const turnIndex = useTaskTurnIndex(task.kind === "task" ? task.id : "", !!turnJump && !heldJumpHead);
+  const turnIndex = useTaskTurnIndex(task.kind === "task" ? task.id : "", !!turnJump && !heldJumpHead, turnJump?.turnKey);
   const jumpHead = heldJumpHead ?? (turnJump
     ? turnIndex.data?.pages.find(page => Object.hasOwn(page.turns, turnJump.turnKey))?.turns[turnJump.turnKey] : undefined);
   useEffect(() => {

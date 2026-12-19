@@ -1,4 +1,4 @@
-import { createContext, use, useMemo } from "react";
+import { createContext, use, useEffect, useMemo } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
@@ -38,19 +38,25 @@ export function useChecklistRead(taskId: string, last: string | undefined, { ret
 }
 
 /** All turn lists page through the same catalog, independently of the displayed History window. */
-export function useTaskTurnIndex(taskId: string, enabled = true) {
+export function useTaskTurnIndex(taskId: string, enabled = true, includeTurn?: string) {
   const root = useWorkspaceInfo(info => info.root);
   const version = useHeldHistoryMarks(root, taskId).history;
   const active = enabled && !!taskId && version !== undefined;
-  const query = useInfiniteQuery({ ...turnResources.index(root, taskId, version ?? ""), enabled: active });
+  const query = useInfiniteQuery({ ...turnResources.index(root, taskId, version ?? "", includeTurn), enabled: active });
   useKeptUp(query, query.data?.pages[0]?.of, version, active);
+  const hasIncluded = !includeTurn || (query.data?.pages.some(page => Object.hasOwn(page.turns, includeTurn)) ?? false);
+  const checkedIncluded = !includeTurn || (query.data?.pages.some(page => page.included === includeTurn) ?? false);
+  useEffect(() => {
+    if (!active || !query.data || hasIncluded || checkedIncluded || !query.hasNextPage || query.isFetching || query.isFetchNextPageError) return;
+    void query.fetchNextPage();
+  }, [active, query.data, hasIncluded, checkedIncluded, query.hasNextPage, query.isFetching, query.isFetchNextPageError, query.fetchNextPage]);
   return query;
 }
 
 export function useTaskTurnChecks(taskId: string, focusedTurn?: string) {
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
-  const index = useTaskTurnIndex(taskId);
+  const index = useTaskTurnIndex(taskId, true, focusedTurn);
   const focused = focusedTurn ? collectTurnHeads(history.data?.pages).get(focusedTurn) : undefined;
   const turns = useMemo(() => {
     const pages = index.data?.pages ?? [];
