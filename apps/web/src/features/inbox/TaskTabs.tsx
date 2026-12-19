@@ -11,6 +11,7 @@ import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
+import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
@@ -202,6 +203,7 @@ export function useTabPresentation(
     }
     const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
     const tip = shown.kind === "file" ? shown.path : name;
+    if (task === ANALYSIS_DESK && prefix) return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
 }
@@ -222,12 +224,13 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 }
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
   kind: string;
   icon: IconName;
   tone?: string;
   mark?: ReactNode;
   name: string;
+  accessibleName?: string;
   tip?: string;
   active: boolean;
   onPick?: () => void;
@@ -237,12 +240,13 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
-  const closeLabel = t("inbox.tabs.close", { name });
+  const closeLabel = t("inbox.tabs.close", { name: accessibleName ?? name });
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
       <button
         type="button"
         role="tab"
+        aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
         className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-1) pe-(--inbox-sp-1) text-left"

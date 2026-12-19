@@ -148,7 +148,7 @@ export function startDeskDrag(
   chip.dataset.deskGhostChip = "";
   chip.querySelector("[data-inbox-tab-close]")?.remove();
   chip.classList.add("shadow-float");
-  const iconOnly = source.hasAttribute("data-desk-fixed") && !!source.closest("[data-desk-compact]");
+  const iconOnly = !source.hasAttribute("data-active") && !!source.closest("[data-desk-compact]");
   chip.style.height = `${origin.height}px`;
   const captions = document.createElement("div");
   captions.dataset.deskCaption = "";

@@ -1,4 +1,18 @@
+import type { Locator } from "@playwright/test";
 import { test, expect, settleMotion, swipe } from "./fixtures.ts";
+
+async function expectShareActionsToFit(card: Locator) {
+  const actions = card.getByRole("button", { name: /^(Post to (X|Bluesky|Threads)|Copy|Save)$/ });
+  await expect(actions).toHaveCount(5);
+  await expect.poll(() => actions.evaluateAll(buttons => {
+    const bounds = buttons[0]?.closest("[data-analysis-layer]")?.getBoundingClientRect();
+    if (!bounds) return false;
+    return buttons.every(button => {
+      const { left, right } = button.getBoundingClientRect();
+      return left >= bounds.left && right <= bounds.right;
+    });
+  })).toBe(true);
+}
 
 test("opening a share card shows its loading state and starts reading its numbers while its code is held", async ({ page, runtime }) => {
   let releaseCardCode!: () => void;
@@ -140,16 +154,33 @@ test("the share card uses the desktop tab strip when the side column cannot dock
   await expect(page.locator("[data-desk-slot]")).toHaveCount(1);
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const card = page.locator('[data-desk-slot="right.top"] [data-analysis-layer="card"]');
-  await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
+  await expectShareActionsToFit(card);
   await expect(page.getByRole("tab", { name: "Analysis", exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 760, height: 540 });
+  await page.setViewportSize({ width: 760, height: 720 });
   const strip = page.locator('[data-desk-strip-tab="analysis-card"]');
   await expect(strip).toBeVisible();
   await strip.click();
   await expect(card).toBeVisible();
+  await expectShareActionsToFit(card);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await expect(strip).toBeVisible();
+});
+
+test("four analysis tabs leave room for the selected title and stay selectable", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?face=analysis&list=finished&check=fixture-check&drill=runFailures&card=7d`);
+  const tabs = page.locator('[data-desk-slot="right.top"]').getByRole("tab");
+  await expect(tabs).toHaveCount(4);
+  const list = tabs.filter({ hasText: "Finished tasks" });
+  await list.click();
+  await expect(list).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => list.locator("[data-inbox-tab-name]").evaluate(name => {
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    return name.getBoundingClientRect().width >= text.getBoundingClientRect().width;
+  })).toBe(true);
+  await expect(page.getByRole("tab", { name: "Share", exact: true })).toHaveAttribute("aria-selected", "false");
 });
 
 test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
@@ -203,6 +234,7 @@ test.describe("phone", () => {
     const card = page.getByRole("dialog", { name: "Share" });
     await expect(card).toBeVisible();
     await settleMotion(page, card);
+    await expectShareActionsToFit(card);
     const grip = (await card.getByRole("separator").boundingBox())!;
     const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
     await swipe(page, from, { ...from, y: from.y + 200 });

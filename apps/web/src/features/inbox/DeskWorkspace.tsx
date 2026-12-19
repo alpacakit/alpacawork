@@ -143,20 +143,15 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
     let available = 0;
     const fit = () => {
       if (!available) return;
-      const compact = bar.hasAttribute("data-desk-compact");
+      // Measure the expanded labels before applying the compact row's spacing.
+      bar.removeAttribute("data-desk-compact");
       const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
       const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
       let preferred = Math.max(0, children.length - 1) * gap;
       for (const tab of children) {
         const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
         let width = tab.getBoundingClientRect().width;
-        // Count each name at its natural width, including the fixed names visually hidden in compact mode.
-        if (name) {
-          width += name.scrollWidth - name.clientWidth;
-          if (compact && tab.hasAttribute("data-desk-fixed")) {
-            width += name.clientWidth + parseFloat(getComputedStyle(name.parentElement!).columnGap);
-          }
-        }
+        if (name) width += name.scrollWidth - name.clientWidth;
         const limit = parseFloat(getComputedStyle(tab).maxWidth);
         preferred += Number.isFinite(limit) ? Math.min(width, limit) : width;
       }
@@ -235,9 +230,9 @@ function DeskStripTab({ task, entry, describe, open, expanded }: {
   task: string; entry: Entry; describe: ReturnType<typeof useTabPresentation>; expanded: boolean;
   open: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const { name, icon, tip } = usePresentedTab(entry.ref, describe);
+  const { name, accessibleName, icon, tip } = usePresentedTab(entry.ref, describe);
   return <button type="button" data-inbox-icon-button data-inbox-right-icon-button data-desk-strip-tab={entry.id}
-    aria-label={name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
+    aria-label={accessibleName ?? name} aria-controls="inbox-right-panel" aria-expanded={expanded} tabIndex={expanded ? -1 : undefined}
     {...inboxTip(tip, "left")} onClick={event => { activateDeskTab(task, entry); open(event); }}>
     <Icon name={icon} data-inbox-right-strip-icon />
   </button>;

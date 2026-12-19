@@ -8,7 +8,7 @@ import { Reader } from "@/features/reader/Reader";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
 import { useViewStore } from "@/state/view-store";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { DeskTaskId, DeskWorkspace, deskColumnClass, useSurface, type useDeskShape } from "./DeskWorkspace";
+import { DeskWorkspace, deskColumnClass, useSurface, type useDeskShape } from "./DeskWorkspace";
 import { OpenTaskTabBody } from "./TaskTabs";
 import type { RightPlacement } from "./column-width";
 import { useOpenTaskCore } from "./side-shared";
@@ -34,7 +34,6 @@ export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacemen
         };
         const owner = tabOwner("", ref);
         return isItemTab(ref) && owner ? {
-          badge: <DeskTaskId id={owner} />,
           body: <AnalysisItemBody key={id} owner={owner} tab={ref} />,
         } : { body: null };
       }}
