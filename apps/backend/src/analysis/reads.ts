@@ -698,7 +698,7 @@ class ScopedAnalysis {
   async selectedCheck(db: DatabaseSync, input: AnalysisTasksInput, slices: Slices) {
     const head = this.head(input);
     const units = await this.acceptedIn(head, slices), tasks = await acceptedMembers(units, this.facts, slices);
-    const { items } = await readAcceptedChecks(db, tasks, this.allows, slices, { check: input.check, refs: true });
+    const { items } = await readAcceptedChecks(db, tasks, { kind: 'visible', allows: this.allows, refs: true }, slices, { check: input.check });
     return { head, items, models: this.models };
   }
 

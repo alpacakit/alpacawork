@@ -514,8 +514,11 @@ test('analysis catches up without rebuilding across a server restart and a prune
     return {
       core: await route('tasks', 'view=core'),
       rework: await route('tasks', 'view=rework'),
-      process: analysisTasksProcessViewSchema.parse(await route('tasks', 'view=process')),
-      operations: analysisUsageOperationsViewSchema.parse(await route('usage', 'view=operations')),
+      process: await route('tasks', 'view=process'),
+      operations: await route('usage', 'view=operations'),
+      waiting: await route('tasks', 'view=waiting'),
+      dimensions: await route('usage', 'view=dimensions&by=model'),
+      history: await route('usage', 'view=history'),
       list: await route('list', 'set=accepted'),
       task: await read(app, commandPath('analysis/task') + '?task=T2&timeZone=UTC'),
     };
@@ -546,7 +549,14 @@ test('analysis catches up without rebuilding across a server restart and a prune
       db.prepare("UPDATE runs SET record=json_set(record,'$.ended_at',NULL,'$.state','running') WHERE id=4").run();
     });
     const live = await views(app);
-    assert.ok(live.process.checks.rows.some(row => row.key === 'K44' && row.firstNg === 1));
+    const checks = analysisTasksProcessViewSchema.parse(live.process).checks;
+    assert.ok(checks.rows.some(row => row.key === 'K44' && row.firstNg === 1));
+    assert.ok(checks.counts.withNote > 0);
+    const derived = new DatabaseSync(storePath, { readOnly: true });
+    try {
+      const { fact } = derived.prepare("SELECT fact FROM analysis_process WHERE id='T2'").get()!;
+      assert.doesNotMatch(String(fact), /The synthetic draft is legible|Synthetic ng at|"run":|"because":/);
+    } finally { derived.close(); }
     assert.notDeepEqual(before.operations, live.operations);
     assert.equal(meta().last_rebuilt_at, previous.last_rebuilt_at);
     previous = meta();
@@ -607,6 +617,13 @@ test('analysis catches up without rebuilding across a server restart and a prune
       try { assert.deepEqual(await views(fresh), delta); }
       finally { await fresh.close(); }
     });
+    const previousFormat = new DatabaseSync(storePath);
+    try {
+      previousFormat.exec(`UPDATE analysis_meta SET schema_version=2;
+        UPDATE analysis_process SET fact='{"obsolete":true}'`);
+    } finally { previousFormat.close(); }
+    assert.deepEqual(await views(restarted), delta);
+    assert.equal(meta().schema_version, 3);
     writeFileSync(storePath, 'Invalid synthetic analysis database');
     assert.deepEqual(await views(restarted), delta);
     assert.notEqual(meta().last_rebuilt_at, rebuilt.rebuiltAt);

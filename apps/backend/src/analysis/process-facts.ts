@@ -1,13 +1,16 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { AcceptedTask } from './accepted-selection.js';
-import { readAcceptedChecks, type AcceptedCheck } from './check-metrics.js';
+import { countedVerdicts, readAcceptedChecks, summarizeAcceptedCheck, type CheckSummary } from './check-metrics.js';
 import { accumulatorAt } from './daily-metrics.js';
 import { addDeliverableRevision, deliverableCounts, finishDeliverableCounts, readDeliverableRevisions,
   type DeliverableRevision } from './deliverable-metrics.js';
 import type { TaskNode } from './facts.js';
 import type { Slices } from './slices.js';
 
-type Check = Omit<AcceptedCheck, 'unit' | 'task'>;
+type Check = Omit<CheckSummary, 'task' | 'at' | 'withSubject'> & {
+  // One group per counted NG with subjects. Any visible owner makes that NG count once.
+  subjectOwners?: readonly (readonly string[])[];
+};
 export type ProcessFacts = {
   at: number;
   checks: readonly Check[];
@@ -17,12 +20,13 @@ export type ProcessFacts = {
 };
 
 export async function buildProcessFacts(db: DatabaseSync, tasks: readonly AcceptedTask[], slices: Slices) {
-  const { items, laterByTask } = await readAcceptedChecks(db, tasks, () => true, slices, {
-    countLater: true, subjectOwners: true,
-  });
+  const { items, laterByTask } = await readAcceptedChecks(db, tasks, { kind: 'owners' }, slices);
   const checks = new Map<string, Check[]>();
-  for (const { task, item, key, verdicts } of items) {
-    accumulatorAt(checks, task, () => []).push({ item, key, verdicts });
+  for (const item of items) {
+    const verdicts = countedVerdicts(item);
+    const { withSubject: _, ...summary } = summarizeAcceptedCheck(item, verdicts);
+    const subjectOwners = verdicts.flatMap(({ links }) => links.subjectOwners ? [links.subjectOwners] : []);
+    accumulatorAt(checks, item.task, () => []).push(subjectOwners.length ? { ...summary, subjectOwners } : summary);
     if (slices.due) await slices.pause();
   }
   const revisions = new Map<string, DeliverableRevision[]>();
@@ -45,7 +49,7 @@ export async function buildProcessFacts(db: DatabaseSync, tasks: readonly Accept
 
 export async function summarizeProcessFacts(tasks: readonly AcceptedTask[], stored: ReadonlyMap<string, ProcessFacts>,
   nodes: ReadonlyMap<string, TaskNode>, allows: (project: string) => boolean, slices: Slices) {
-  const items: AcceptedCheck[] = [];
+  const items: CheckSummary[] = [];
   const deliverables = deliverableCounts();
   let addedAfterAcceptance = 0, verdictsAfterAcceptance = 0;
   const visible = (id: string) => {
@@ -61,11 +65,9 @@ export async function summarizeProcessFacts(tasks: readonly AcceptedTask[], stor
     if (fact.at !== accepted.at) throw new Error('Analysis process facts have a different acceptance time');
     addedAfterAcceptance += fact.addedAfterAcceptance;
     verdictsAfterAcceptance += fact.verdictsAfterAcceptance;
-    for (const check of fact.checks) {
-      const verdicts = check.verdicts.map(verdict => verdict.links.subjectOwners ? {
-        ...verdict, links: { ...verdict.links, hasSubject: verdict.links.subjectOwners.some(visible) },
-      } : verdict);
-      items.push({ ...check, verdicts, unit: accepted.unit, task: node.id });
+    for (const { subjectOwners, ...check } of fact.checks) {
+      const withSubject = subjectOwners?.filter(owners => owners.some(visible)).length ?? 0;
+      items.push({ ...check, withSubject, at: accepted.at, task: node.id });
       if (slices.due) await slices.pause();
     }
     for (const revision of fact.revisions) addDeliverableRevision(deliverables, revision);

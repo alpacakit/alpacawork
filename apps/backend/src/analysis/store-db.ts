@@ -2,7 +2,7 @@ import { closeSync, openSync, statSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { hasCode } from '@alpacawork/core';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 // Bump when any materialized analysis rule changes.
 export const LOGIC_VERSION = 1;
 const tables = ['analysis_tasks', 'analysis_runs', 'analysis_units', 'analysis_process', 'analysis_messages'] as const;
