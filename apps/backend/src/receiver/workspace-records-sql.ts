@@ -202,8 +202,8 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
       fixed('ROWID id about_run_id answers_question author body head_run_id mode placement_id placement_revision purpose reason reply_to submitted_at task_hash wait_cycle_id',
         'requests_immutable (ROWID is from INSERT)', [requestRow, sharedMessage('request')]),
       mutable('delivery_state', requestRow, reads('request', 'sender', 'unclosedSent'), sharedMessage('request')),
-      mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack ai_explicit ai_prefix', sharedMessage('request')),
-      fixed('model_pick', 'requests_immutable', [requestRow, sharedMessage('request')]),
+      mutable('coordinator_files_expired_at coordinator_tasks_set coordinator_input coordinator_turn_no ai_stack', sharedMessage('request')),
+      fixed('model_pick ai_explicit ai_prefix', 'requests_immutable', [requestRow, sharedMessage('request')]),
     ],
   },
   runs: {
@@ -274,7 +274,7 @@ const recordTableLedger: Readonly<Record<string, TableChangeSpec>> = {
     pk: pairKey('request_id', 'task_uuid'),
     keyKind: 'refusal',
     link: colKey('task_uuid'),
-    rules: [mutable('request_id task_uuid refused_at problem_json code_only', own('refusal', 'dialogues'))],
+    rules: [mutable('id request_id task_uuid refused_at problem_json code_only', own('refusal', 'dialogues'))],
   },
   coordinator_conversations: {
     pk: colKey('id'),

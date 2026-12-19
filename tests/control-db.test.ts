@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { ControlStore, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
+import { ControlStore, controlRecoveryEvidence, openControlDatabase, packagedMigrations, readControlDatabase, withReadSession } from '../packages/db/dist/index.js';
 import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
@@ -779,4 +779,74 @@ test('dialogues and refusal snapshots require a screen Request and never accept 
     /dialogue requires a screen Request/);
   assert.throws(() => db.prepare('UPDATE coordinator_refusals SET request_id=? WHERE request_id=?').run(taskRequest, message),
     /refusal requires a screen Request/);
+});
+
+test('db structure and index migration removes redundant task_log uniqueness, adds missing indexes/FKs, omits immutable kind on update, and skips FTS tables in recovery evidence', async t => {
+  const explain = (db: DatabaseSync, sql: string) =>
+    db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(row => String(row.detail));
+
+  const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
+
+  // 1. task_log drops redundant UNIQUE(task_id, id) while keeping PK(id) and UNIQUE(task_id, ordinal).
+  const logUniqueSets = (db.prepare("PRAGMA index_list('task_log')").all() as { name: string; unique: number }[])
+    .filter(idx => idx.unique === 1)
+    .map(idx => (db.prepare(`PRAGMA index_info("${idx.name}")`).all() as { name: string }[]).map(col => col.name).join(','));
+  assert.ok(!logUniqueSets.includes('task_id,id'), `redundant UNIQUE(task_id,id) must not remain: ${JSON.stringify(logUniqueSets)}`);
+  assert.ok(logUniqueSets.includes('task_id,ordinal'));
+
+  // 2. Indexed plans for reverse dependencies, scoped task_log decision checks, change history, reservations, migration receipts, and refusal task FK.
+  assert.ok(explain(db, "SELECT task_id FROM task_dependencies WHERE after_task_id='T2'").some(d => d.includes('task_dependencies_after')));
+  assert.ok(explain(db, `SELECT count(*) AS n FROM task_log
+    WHERE task_id=(SELECT id FROM tasks WHERE external_id='T2') AND kind='reported'
+      AND json_extract(entry,'$.runId')='R1'`).every(d => !/\bSCAN task_log\b/.test(d)));
+  assert.ok(explain(db, "SELECT seq FROM change_history WHERE project='P1' AND kind='git' ORDER BY at DESC, seq DESC LIMIT 20")
+    .some(d => d.includes('change_history_project_kind_timeline')));
+  assert.ok(explain(db, "SELECT count(*) FROM file_path_reservations WHERE operation_id='op-1'")
+    .some(d => d.includes('file_path_reservations_operation')));
+  assert.ok(explain(db, "SELECT response_json FROM cli_operations WHERE operation='migration/open' ORDER BY committed_at DESC LIMIT 1")
+    .some(d => d.includes('cli_operations_migration_open')));
+  assert.ok(explain(db, "SELECT id FROM coordinator_refusals WHERE task_uuid='u-1'")
+    .some(d => d.includes('coordinator_refusals_task')));
+
+  // 3. coordinator_refusals carries an explicit INTEGER PRIMARY KEY and allows multiple refusals per (request_id, task_uuid).
+  const refusalCols = db.prepare("PRAGMA table_info('coordinator_refusals')").all() as { name: string; pk: number }[];
+  assert.equal(refusalCols.find(c => c.name === 'id')?.pk, 1);
+
+  // 4. model_rule_versions.project enforces FK to tasks(external_id) and project ID format.
+  const insertRule = db.prepare(`INSERT INTO model_rule_versions
+    (kind, project, role, work, target, version, content, state, origin, reason, change_id, created_at)
+    VALUES ('policy', ?, NULL, NULL, NULL, ?, '{"works":[],"efforts":[],"exclude":[]}', 'normal', 'user', 'test', 'chg-1', '2026-12-19T00:00:00Z')`);
+  assert.throws(() => insertRule.run('P999999', 1), /FOREIGN KEY constraint failed/);
+  assert.throws(() => insertRule.run(task.id, 1), /CHECK constraint failed/);
+  assert.doesNotThrow(() => insertRule.run(null, 2));
+  assert.doesNotThrow(() => insertRule.run(project.id, 1));
+
+  // 5. controlRecoveryEvidence skips derived change_history_search* FTS5 tables.
+  const prepare = DatabaseSync.prototype.prepare;
+  const scannedFts: string[] = [];
+  const ftsHook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+    if (/FROM "change_history_search/i.test(sql)) scannedFts.push(sql);
+    return prepare.call(this, sql);
+  });
+  try { controlRecoveryEvidence(db); } finally { ftsHook.mock.restore(); }
+  assert.deepEqual(scannedFts, []);
+
+  // 6. saveTask omits immutable `kind` from UPDATE tasks SET ... so SQLite skips parent-key FK checks on external_id.
+  await fixture(async root => {
+    const commands = new ControlTaskCommands(root, { kind: 'human' });
+    const t1 = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'One' }] })).tasks[0]!;
+    const t2 = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'Two' }] })).tasks[0]!;
+    await commands.dependencies({ task: t1.id, after: [t2.id], expectedTaskHash: t1.hash });
+    const t1Dep = await new ControlTaskStore(root).get(t1.id);
+    const taskUpdates: string[] = [];
+    const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
+      if (/^\s*UPDATE tasks SET\b/i.test(sql)) taskUpdates.push(sql);
+      return prepare.call(this, sql);
+    });
+    try {
+      await commands.update({ id: t1.id, title: 'One updated', expectedTaskHash: t1Dep.hash });
+    } finally { hook.mock.restore(); }
+    assert.ok(taskUpdates.length > 0);
+    assert.ok(taskUpdates.every(sql => !/\bkind\s*=/.test(sql)), `UPDATE tasks must not set immutable kind: ${taskUpdates.join('; ')}`);
+  });
 });

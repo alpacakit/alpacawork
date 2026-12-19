@@ -170,7 +170,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       options = input.options;
       const result = previousResult(tx, context, input, seat);
       const adviseCompletion = origin === 'standalone' && speaksForUser(actor) && options.decision === 'adopted' && hasOpenUserQuestion(task.meta.log);
-      if (options.result !== undefined) assertDecisionTarget(db, options.result, result?.subject, adviseCompletion);
+      if (options.result !== undefined) assertDecisionTarget(db, task.id, options.result, result?.subject, adviseCompletion);
       if (!result || alreadyDecided(db, task.id, result.subject, kind, seat)) {
         if (origin === 'standalone' || options.result !== undefined) throw unavailableResult(options.result, adviseCompletion);
         return undefined;
@@ -184,7 +184,7 @@ export function recordResultDecision(tx: ControlTx, context: DecisionContext, in
       subject = result.subject;
     }
   }
-  if (origin === 'answer' && options.result !== undefined) assertDecisionTarget(db, options.result, subject);
+  if (origin === 'answer' && options.result !== undefined) assertDecisionTarget(db, task.id, options.result, subject);
   if (!options.decision || !subject) return undefined;
   if (actor.kind === 'placement' && (!acting || !seat || acting.placementId !== actor.placementId))
     throw new Error('An agent decision needs its authorized Run and placement');
@@ -203,11 +203,11 @@ function unavailableResult(result?: string, adviseCompletion = false) {
     { result: result ?? null });
 }
 
-function assertDecisionTarget(db: DatabaseSync, named: string, subject?: Subject, adviseCompletion = false) {
+function assertDecisionTarget(db: DatabaseSync, taskId: string, named: string, subject?: Subject, adviseCompletion = false) {
   if (subject && (named === subject.subjectLog || named === subject.question)) return;
   if (named === subject?.subjectRun && (subject.subjectLog === null || db.prepare(`SELECT count(*) AS n FROM task_log
-    WHERE kind='reported' AND json_extract(entry,'$.runId')=? AND (json_extract(entry,'$.toState')='done' OR
-    json_extract(entry,'$.stage.action')='report_done')`).get(named)?.n === 1)) return;
+    WHERE task_id=(SELECT id FROM tasks WHERE external_id=?) AND kind='reported' AND json_extract(entry,'$.runId')=? AND (json_extract(entry,'$.toState')='done' OR
+    json_extract(entry,'$.stage.action')='report_done')`).get(taskId, named)?.n === 1)) return;
   const returned = db.prepare('SELECT request_id,cause_log_id,boundary_run_id FROM returns WHERE id=?').get(named);
   if (subject && returned && (subject.subjectLog !== null && returned.cause_log_id === subject.subjectLog ||
     subject.subjectLog === null && subject.subjectRun !== null && returned.boundary_run_id === runNumber(subject.subjectRun))) return;

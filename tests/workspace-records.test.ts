@@ -1180,21 +1180,23 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     }));
   });
   assert.throws(() => h.db.prepare("UPDATE requests SET model_pick=NULL WHERE id='cov-req-1'").run(), /request ownership is immutable/);
+  assert.throws(() => h.db.prepare("UPDATE requests SET ai_explicit=1 WHERE id='cov-req-1'").run(), /request ownership is immutable/);
+  assert.throws(() => h.db.prepare("UPDATE requests SET ai_prefix='[\"c\"]' WHERE id='cov-req-1'").run(), /request ownership is immutable/);
   const convReqRows = verifyStep('requests INSERT coordinator request', 'requests', ['conversation_id', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
     h.db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state,coordinator_turn_no)
       VALUES ('cov-creq-1',?,'new','Coordinator msg','instruction','{"kind":"human"}',?,'queued',1)`).run(convId, at);
   });
   assert.deepEqual([...new Set(convReqRows.map(row => row.tbl))], ['requests'],
     'adding a coordinator Request must emit only requests rows (visible_turns trigger must not emit coordinator_conversations)');
-  verifyStep('requests UPDATE mutable columns', 'requests', ['delivery_state', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack', 'ai_explicit', 'ai_prefix'], () => {
-    h.db.prepare(`UPDATE requests SET delivery_state='aborted', coordinator_files_expired_at=?, coordinator_tasks_set=1, coordinator_input='{}', coordinator_turn_no=2, ai_stack='["claude"]', ai_explicit=1, ai_prefix='["c"]' WHERE id='cov-creq-1'`).run(at);
+  verifyStep('requests UPDATE mutable columns', 'requests', ['delivery_state', 'coordinator_files_expired_at', 'coordinator_tasks_set', 'coordinator_input', 'coordinator_turn_no', 'ai_stack'], () => {
+    h.db.prepare(`UPDATE requests SET delivery_state='aborted', coordinator_files_expired_at=?, coordinator_tasks_set=1, coordinator_input='{}', coordinator_turn_no=2, ai_stack='["claude"]' WHERE id='cov-creq-1'`).run(at);
   });
 
   // 11. task_dialogues & 12. coordinator_refusals: INSERT & DELETE
   verifyStep('task_dialogues INSERT', 'task_dialogues', ['task_uuid', 'request_id'], () => {
     h.db.prepare("INSERT INTO task_dialogues(task_uuid,request_id) VALUES (?,'cov-creq-1')").run(t5Uuid);
   });
-  verifyStep('coordinator_refusals INSERT', 'coordinator_refusals', ['request_id', 'task_uuid', 'refused_at', 'problem_json', 'code_only'], () => {
+  verifyStep('coordinator_refusals INSERT', 'coordinator_refusals', ['id', 'request_id', 'task_uuid', 'refused_at', 'problem_json', 'code_only'], () => {
     h.db.prepare(`INSERT INTO coordinator_refusals(request_id,task_uuid,problem_json,refused_at)
       VALUES ('cov-creq-1',?,'{"code":"denied"}',?)`).run(t5Uuid, at);
   });

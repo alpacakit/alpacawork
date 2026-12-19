@@ -953,9 +953,9 @@
   },
   {
     "file": "apps/backend/src/control/task-store.ts",
-    "sql": "UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?, revision=?,updated_at=? WHERE id=?",
+    "sql": "UPDATE tasks SET parent_id=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?, revision=?,updated_at=? WHERE id=?",
     "table": "tasks",
-    "line": 495,
+    "line": 500,
     "status": "touch"
   },
   {
