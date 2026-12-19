@@ -274,6 +274,59 @@ describe("deliverable media slider", () => {
     await screen.findByText("1 of 2");
   });
 
+  test("DeliverableStage arrow keys select, focus, and reveal parts even when focus returns without changing selection", async () => {
+    const calls = mockDeliverableTransport();
+    const part = (label: string) => ({
+      label, role: "whole" as const, kind: "url" as const, path: null, ref: `https://example.org/${label}`,
+    });
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableStage target={{ kind: "deliverable", id: "D1" }} />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get"))!.answer({
+      latest: 1,
+      deliverable: { id: "D1", name: "Parts", note: "" },
+      version: { turn: null, number: 1, based_on: null, change: null, source: "agent", created_at: "2026-10-10T12:00:00Z" },
+      parts: [part("first"), part("second"), part("third")],
+      preceding: null, following: null, verdicts: [], addresses: [], run: null,
+    }));
+
+    const strip = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>("[data-stage-parts]");
+      expect(el?.querySelectorAll("[data-stage-toggle]").length).toBe(3);
+      return el!;
+    });
+    const buttons = () => [...strip.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
+    const selected = () => strip.querySelector<HTMLButtonElement>('[data-stage-toggle][aria-pressed="true"]')?.textContent;
+    strip.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
+    buttons().forEach((button, index) => {
+      button.getBoundingClientRect = () => new DOMRect(index * 90 - strip.scrollLeft, 0, 80, 36);
+    });
+
+    buttons()[0]!.focus();
+    expect(fireEvent.keyDown(buttons()[0]!, { key: "ArrowRight" })).toBe(false);
+    expect(document.activeElement).toBe(buttons()[1]);
+    expect(selected()).toBe("second");
+    expect(container.querySelector('a[href="https://example.org/second"]')).not.toBeNull();
+    expect(fireEvent.keyDown(buttons()[1]!, { key: "ArrowDown" })).toBe(false);
+    expect(document.activeElement).toBe(buttons()[2]);
+    expect(selected()).toBe("third");
+    expect(strip.scrollLeft).toBeGreaterThan(0);
+
+    // Moving focus back onto the already-selected first part still reveals it.
+    fireEvent.click(buttons()[0]!);
+    expect(selected()).toBe("first");
+    strip.scrollLeft = 120;
+    buttons()[1]!.focus();
+    expect(fireEvent.keyDown(buttons()[1]!, { key: "ArrowLeft" })).toBe(false);
+    expect(document.activeElement).toBe(buttons()[0]);
+    expect(selected()).toBe("first");
+    expect(strip.scrollLeft).toBe(0);
+    expect(buttons()[0]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+  });
+
   test("DeliverableMediaGallery previews on desktop mouse hover, pins on click/tap/step without sliding, and opens slider from main media only", () => {
     const onOpenPart = vi.fn();
     const parts = [

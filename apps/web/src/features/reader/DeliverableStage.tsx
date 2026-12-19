@@ -917,6 +917,14 @@ function DeliverableStageContent({
   );
 }
 
+/** Brings a chosen or focused part into the row, clear of the fade when the control fits; a wider control keeps edge alignment. */
+function revealPart(strip: HTMLElement | null, item: Element | null | undefined) {
+  if (!strip || !item) return;
+  const fade = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
+  const room = Math.max(0, strip.clientWidth - item.getBoundingClientRect().width);
+  bringIntoRow(strip, item, Math.min(fade, room / 2));
+}
+
 /**
  * The parts of the version in one row that scrolls sideways, so the part shown below stays on screen however many
  * parts there are. A part chosen out of view (opened from an embed) is brought into view; one pressed in view stays put.
@@ -938,11 +946,7 @@ function PartStrip({
   const more = useScrollMore(strip);
   const selectedUnchanged = !!selected && unchangedOptions.some(option => option.label === selected);
   useEffect(() => {
-    const chosen = strip?.querySelector<HTMLElement>('[data-stage-toggle][aria-pressed="true"]');
-    if (!strip || !chosen) return;
-    const fade = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
-    const room = Math.max(0, strip.clientWidth - chosen.getBoundingClientRect().width);
-    bringIntoRow(strip, chosen, Math.min(fade, room / 2));
+    revealPart(strip, strip?.querySelector('[data-stage-toggle][aria-pressed="true"]'));
   }, [strip, selected, foldOpen]);
   useEffect(() => {
     if (selectedUnchanged) setFoldOpen(true);
@@ -951,14 +955,16 @@ function PartStrip({
     const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
       : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
     if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const row = event.currentTarget;
     const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>("[data-stage-toggle]") : null;
-    if (!target || !event.currentTarget.contains(target)) return;
+    if (!target || !row.contains(target)) return;
     event.preventDefault();
-    const choices = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
+    const choices = [...row.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
     const next = choices[choices.indexOf(target) + step];
     if (!next) return;
     next.focus({ preventScroll: true });
     next.click();
+    revealPart(row, next);
   };
   return (
     <div
