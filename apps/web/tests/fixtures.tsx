@@ -13,7 +13,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
 import {
 adapterCatalog,DEFAULT_FIELDS,DEFAULT_LIMITS,DEFAULT_SCHEMA,isSystemField,eventOf,fieldCatalog,historyEventSchema,homeRowSchema,placeHome,questionSchema,userTurn,
-renderContext,type Ball,type TaskValues
+renderContext,type Ball,type ServerSettings,type TaskValues
 } from "@alpacawork/contract";
 import {
 livePlacementOf,liveRunOf,projectedIndexSchema,controlRunSchema,controlTaskSchema,controlTreeSchema,
@@ -356,6 +356,15 @@ export const baselines = (tasks = [dto()]): ReadBaselines => ({
   checkpoint: { at: "2026-09-24T10:00:00Z", tasks: Object.fromEntries([project(), ...tasks].map((task) => [task.id, taskBaseline(rowOf(dto(task)))])) },
   reads: {}, firstSeen: new Map(),
 });
+export function serverSettingsFixture(overrides: Partial<ServerSettings> = {}): ServerSettings {
+  return {
+    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(),
+    aiStack: [], coordinatorAiStack: [],
+    modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
+    ...overrides,
+  };
+}
+
 export function screenData(value: Served = tree(), baseline = baselines(value.tasks)) {
   const index = indexOf(value);
   // Reads the server would answer, put in the cache now and again by TestWorkspace (a test may clear it in between).
@@ -372,10 +381,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     if (openingLive)
       useConnection.setState({ state: 'live', fresh: true, writable: index.writable, offline: false });
     const serverSettings = resources.serverSettings(value.root).queryKey;
-    if (!queryClient.getQueryData(serverSettings)) queryClient.setQueryData(serverSettings, {
-      hash: "a".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog(), aiStack: [], coordinatorAiStack: [],
-      modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
-    });
+    if (!queryClient.getQueryData(serverSettings)) queryClient.setQueryData(serverSettings, serverSettingsFixture());
     seedViews(value);
     // The workspace's fields as `field list` answers them: the app's defaults, none changed.
     const fieldsKey = ["fields", value.root];

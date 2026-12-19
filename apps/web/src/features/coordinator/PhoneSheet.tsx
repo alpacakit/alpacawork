@@ -101,6 +101,8 @@ function keepFoot(sheet: HTMLElement, grew: number) {
  */
 export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & {
   label: string; below: number; room: number; expanded: boolean; onLetGo: () => void;
+  /** The covered part of the layout viewport below the sheet and whatever stands under it. */
+  footOffset?: number;
   /**
    * Where its height is kept (`sheetExtent`): the coordinator's conversation unless another sheet names its own. `null`:
    * kept only while it is open, for a sheet whose contents do not change from one opening to the next.
@@ -110,7 +112,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   first?: number;
   /** Takes off its copy, as it slides away once closed, the marks that name the live surface (leaveSheet). */
   unname?: (copy: HTMLElement) => void;
-}>(function PhoneSheet({ className, children, style, label, below, room, expanded, onLetGo, store: given = conversationExtent, first = FIRST, unname, ...props }, ref) {
+}>(function PhoneSheet({ className, children, style, label, below, room, expanded, onLetGo, footOffset = 0, store: given = conversationExtent, first = FIRST, unname, ...props }, ref) {
   const { t } = useTranslation("ui");
   const own = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => own.current!, []);
@@ -152,6 +154,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     addEventListener("resize", resize); return () => removeEventListener("resize", resize);
   }, []);
   const most = room;
+  const bottom = footOffset + below;
   const within = (height: number) => Math.round(Math.max(Math.min(LEAST, most), Math.min(height, most)));
   // The height it keeps, as the hand gave it (or its first), before the room draws it shorter.
   const kept = extent === null ? roomyScreen * first : extent - below;
@@ -172,7 +175,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   };
   // The glide under way (its ending) and the height it is laid out at meanwhile. Each change of the height it is laid out
   // at moves what it shows by as much the other way (keepFoot), so its top edge alone moves, uncovering or covering.
-  const gliding = useRef<{ stop: () => void; tall: number; to: number; below: number; most: number } | null>(null);
+  const gliding = useRef<{ stop: () => void; tall: number; to: number; bottom: number; most: number } | null>(null);
   useLayoutEffect(() => {
     const sheet = own.current!;
     if (glideFrom === null) {
@@ -190,15 +193,15 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
     const room = scroll && tall > resting ? scrollRoomAt(sheet, scroll, resting) - scroll.scrollTop : 0;
     const content = { element: scroll, from: missed, to: Math.max(0, tall - resting - room) };
     // Landed, it is laid out at its height (the ending above, in the render that follows, even when it does not move).
-    gliding.current = { tall, to: resting, below, most, stop: glideTop(sheet, glideFrom, resting, [...sheet.querySelectorAll("[data-sheet-grip], [data-sheet-top]")], content,
+    gliding.current = { tall, to: resting, bottom, most, stop: glideTop(sheet, glideFrom, resting, [...sheet.querySelectorAll("[data-sheet-grip], [data-sheet-top]")], content,
       () => setGlideFrom(null)) };
   }, [glideFrom]);
   // The heights it goes by changing on the way (the keyboard closing, the input growing), it lands where it is at once:
   // the clip was measured for the heights it started with.
   useLayoutEffect(() => {
     const was = gliding.current;
-    if (was && (was.to !== resting || was.below !== below || was.most !== most)) setGlideFrom(null);
-  }, [resting, below, most]);
+    if (was && (was.to !== resting || was.bottom !== bottom || was.most !== most)) setGlideFrom(null);
+  }, [resting, bottom, most]);
   // What it holds is drawn into it from elsewhere in the tree (a portal), so React's handlers here never hear a press
   // on a part of it marked to size it: the sheet listens on its own element.
   useEffect(() => {
@@ -312,7 +315,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
   // rests at is published for what keeps room under it (the coordinator's dock), which follows that, not each height the
   // hand draws. `data-sheet-sizing` is the hand's to write (take, letGo), not rendered.
   return <div ref={own} {...props} data-sheet-rest={resting}
-    style={{ ...style, bottom: below, maxHeight: room, height: `calc(clamp(0, var(${HAND}, ${height}), ${most}) * 1px)`,
+    style={{ ...style, bottom, maxHeight: room, height: `calc(clamp(0, var(${HAND}, ${height}), ${most}) * 1px)`,
       opacity: `clamp(0.2, calc(var(${HAND}, 1) / var(${FADE}, 1)), 1)` }}
     className={cn("fixed inset-x-0 flex flex-col overflow-hidden", className)}>
     <div role="separator" aria-orientation="horizontal" aria-label={label} aria-valuenow={height} aria-valuemin={Math.min(LEAST, most)} aria-valuemax={most}
