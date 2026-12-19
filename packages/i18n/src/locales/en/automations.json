@@ -562,11 +562,6 @@
     "otherCount_other": "{{count}} need attention",
     "openList": "Open list"
   },
-  "taskRuns": {
-    "label": "Automations triggered by this task",
-    "more_one": "Show {{count}} more automation run",
-    "more_other": "Show {{count}} more automation runs"
-  },
   "filter": {
     "all": "All",
     "stage": {

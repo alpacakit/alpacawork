@@ -365,7 +365,7 @@ export function hasRightContent(widgets: readonly Widget[], detail: TaskDetail |
   return widgets.length > 0 || showsFilesEntry(widgets, detail);
 }
 
-type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
+export type OpenTaskData = ReturnType<typeof useSideTaskData> & { task: Task };
 
 const EMPTY_WIDGETS: Widget[] = [];
 
@@ -453,7 +453,7 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
 }
 
 const noop = () => {};
-type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
+export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
 /** New-arrival pill for rows with records the user has yet to see. */
 function FreshMark() {

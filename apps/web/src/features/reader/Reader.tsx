@@ -2,7 +2,7 @@ import { UrlViewer } from "./viewer/Viewer";
 import { TaskStats } from "./turns/TaskStats";
 import { TurnWordsScope } from "./turns/task-facts";
 import { LazyAutomationWindow } from "@/features/automations/lazy";
-import { TaskAutomationRuns } from "@/features/automations/TaskAutomationRuns";
+import { TaskOverviewView, useTaskOverview } from "@/features/inbox/TaskOverview";
 import { endTime } from '@/features/telemetry/count';
 import { useObserveRead } from "@/state/read-store";
 import { useAnswerCueLifetime } from "./answer-cue";
@@ -123,6 +123,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
   const pane = useViewStore((state) => (surfaceShown && !deskHistory ? inline?.pane ?? state.reader.pane : "task"));
+  const summary = useViewStore((state) => (surfaceShown && !deskHistory && !inline ? state.reader.summary : false));
   const filePath = useViewStore((state) => (surfaceShown && state.reader.pane === "files" ? state.filePath : null));
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
@@ -193,6 +194,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
           deskOwnsView={deskHistory?.showUrlViewer === false}
           inline={inline}
           pane={pane}
+          summary={summary}
           shownPath={shownPath}
           filePath={filePath}
           people={people}
@@ -231,7 +233,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  * all reading observers, scroll listeners, and live subscriptions.
  */
 function ReaderSurface({
-  task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, shownPath, filePath, people, detailRead,
+  task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, summary, shownPath, filePath, people, detailRead,
   stageBody, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
@@ -241,6 +243,7 @@ function ReaderSurface({
   deskOwnsView?: boolean;
   inline?: ReaderInline;
   pane: ReaderPane;
+  summary: boolean;
   shownPath: string | null;
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
@@ -283,10 +286,11 @@ function ReaderSurface({
   }, []);
   const headerLayer = useRef<HTMLDivElement>(null);
   const sheet = mode === "sheet";
-  // The task's checklist and automation runs stand with its details: the side column beside the middle column, the
-  // details tab of a phone's sheet. A reader with its own tabs and neither beside it shows them over History.
+  // The task's checklist stands with its details: the side column beside the middle column, the details tab of a
+  // phone's sheet. A reader with its own tabs and neither beside it shows it over History.
   const detailsOverHistory = tabs && !sheet;
   const inlinePlace = inline?.place ?? null;
+  const historyShown = showsTaskHistory(pane, summary, inlinePlace);
   const handlesUrlView = inline?.handlesUrlView ?? false;
   const placing = useRef<string | null>(null);
   const placeKey = `${task.id}/${pane}/${shownPath ?? ""}`;
@@ -329,7 +333,7 @@ function ReaderSurface({
     </div>
     {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {history.positioned && !inlinePlace && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
+      {historyShown && history.positioned && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
         <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
           {t("reportFeed.jumpToLatest")}
         </Button>
@@ -340,7 +344,7 @@ function ReaderSurface({
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} summary={summary} />}
           <ReaderPanelSlot />{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
@@ -348,6 +352,8 @@ function ReaderSurface({
           <ReadingColumn
             task={task}
             pane={pane}
+            summary={summary}
+            historyShown={historyShown}
             shownPath={shownPath}
             filePath={filePath}
             people={people}
@@ -402,12 +408,14 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
  * subscriptions, MutationObservers, and ResizeObservers through one Owner.
  */
 function ReadingColumn({
-  task, pane, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
+  task, pane, summary, historyShown, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
   opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
   pane: ReaderPane;
+  summary: boolean;
+  historyShown: boolean;
   shownPath: string | null;
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
@@ -450,7 +458,7 @@ function ReadingColumn({
       className={cn(!wide && COLUMN.body, hidden && "invisible")}>
       <ReaderBody stageBody={stageBody} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
-        {pane === "task" && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
+        {historyShown && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
           action={{ label: t("reportFeed.jumpToLatest"), run: () => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' }) }} />}
         {presentation.kind === 'written' && !detail ? <>
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
@@ -464,11 +472,22 @@ function ReadingColumn({
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
           : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
-            : <LiveReaderPeople id={task.id}>{detailsOverHistory && <TaskAutomationRuns taskId={ready.id} />}<ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} ownsUrl={showUrlViewer} /></LiveReaderPeople>}
+          : summary ? <ReaderOverview task={ready} />
+            : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} ownsUrl={showUrlViewer} /></LiveReaderPeople>}
         </>}</Loadable>}
       </ReaderBody>
     </div>
   </ReadRetryContext>;
+}
+
+/** Whether the reader draws the task's History, the only place its latest-position and window-refusal actions belong. */
+const showsTaskHistory = (pane: ReaderPane, summary: boolean, inlinePlace: string | null) =>
+  pane === "task" && !summary && !inlinePlace;
+
+/** The same Overview cards as the side column, shown in History's place when the reader has its own tab row. */
+function ReaderOverview({ task }: { task: Task }) {
+  const { data, read } = useTaskOverview(task);
+  return <div data-reader-overview data-widget-page="overview"><TaskOverviewView data={data} read={read} /></div>;
 }
 
 function ReaderBody({ stageBody, measuredTask, children }: { stageBody: boolean; measuredTask: string | null; children: ReactNode }) {

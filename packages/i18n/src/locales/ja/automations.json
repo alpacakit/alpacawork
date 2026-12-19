@@ -536,10 +536,6 @@
     "otherCount_other": "要確認 {{count}}",
     "openList": "一覧を開く"
   },
-  "taskRuns": {
-    "label": "このタスクで実行された自動化",
-    "more_other": "ほか {{count}}件の自動化を表示"
-  },
   "filter": {
     "all": "すべて",
     "stage": {
