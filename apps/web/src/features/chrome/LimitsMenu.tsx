@@ -149,10 +149,10 @@ export function LimitsMenu() {
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
-      {stopped && <>
-        <span className="hidden text-sm whitespace-nowrap text-error @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
-        <span className="text-sm whitespace-nowrap text-error @min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
-      </>}
+      {stopped && <span data-limits-stopped className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-error">
+        <span className="hidden @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
+        <span className="@min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
+      </span>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the

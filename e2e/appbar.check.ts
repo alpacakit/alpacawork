@@ -1,4 +1,5 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
+import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
 import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
 
@@ -103,6 +104,106 @@ test("history and two limit rings fit beside the project switcher in a narrow de
         && (index === 0 || rect.left >= rects[index - 1]!.right)
         && [...buttons[index]!.querySelectorAll("svg")].every(icon => inside(icon.getBoundingClientRect(), rect)));
     }), `left column at ${width}px`).toBe(true);
+  }
+});
+
+test("with every agent stopped, the project switch, history and limit controls stay apart across narrow headers", async ({ page, runtime, browser }) => {
+  const limits = (): { agents: AgentLimits[]; stack: { adapter: AgentLimits["adapter"]; model: string | null }[] } => {
+    const agents = (["opencode", "claude"] as const).map((adapter, at) => ({
+      adapter, state: "ok" as const, account: null, failedAt: null, observedAt: SAMPLE_NOW,
+      windows: [{ kind: "weekly" as const, minutes: 10_080, model: null, usedPercent: 100,
+        resetsAt: new Date(Date.parse(SAMPLE_NOW) + (30 + 20 * at) * 3_600_000).toISOString() }],
+    }));
+    return { agents, stack: agents.map(({ adapter }) => ({ adapter, model: null })) };
+  };
+  const useStoppedLimits = (target: Page) => target.route("**/api/limits*", route => route.fulfill({ json: limits() }));
+  const headerProblems = (target: Page) => target.locator("[data-inbox-left-head]").evaluate(head => {
+    const eps = 0.5, problems: string[] = [];
+    const rect = (element: Element) => element.getBoundingClientRect();
+    const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - eps && inner.right <= outer.right + eps
+      && inner.top >= outer.top - eps && inner.bottom <= outer.bottom + eps;
+    const name = (element: Element) => element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 24) ?? element.tagName;
+    const row = rect(head);
+    const buttons = [...head.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
+    const boxes = buttons.map(button => rect(button));
+    buttons.forEach((button, index) => {
+      if (!inside(boxes[index]!, row)) problems.push(`${name(button)} outside header`);
+      for (let other = 0; other < index; other++) {
+        const overlap = Math.min(boxes[index]!.right, boxes[other]!.right) - Math.max(boxes[index]!.left, boxes[other]!.left);
+        if (overlap > eps) problems.push(`${name(buttons[other]!)} and ${name(button)} overlap by ${overlap.toFixed(1)}px`);
+      }
+    });
+    const trigger = head.querySelector<HTMLElement>("[data-project-trigger]")!;
+    const triggerBox = rect(trigger);
+    for (const part of trigger.querySelectorAll<HTMLElement>("[data-project-tile], [data-all-projects-mark], [dir=auto], svg")) {
+      if (part.getClientRects().length && !inside(rect(part), triggerBox)) problems.push(`project ${part.tagName} outside its trigger`);
+    }
+    const limitTrigger = head.querySelector<HTMLElement>("[data-limits-trigger]");
+    if (limitTrigger) {
+      const box = rect(limitTrigger);
+      for (const part of limitTrigger.querySelectorAll<HTMLElement>("[data-limits-agent], [data-limits-stopped]")) {
+        if (part.getClientRects().length && !inside(rect(part), box)) problems.push(`limit ${part.getAttribute("data-limits-agent") ? "ring" : "time"} outside its trigger`);
+      }
+    }
+    return problems;
+  });
+  const expectHeaderFits = (target: Page, label: string) =>
+    expect.poll(() => headerProblems(target), { message: label }).toEqual([]);
+
+  await useStoppedLimits(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runtime.origin);
+  const header = page.locator("[data-inbox-left-head]");
+  const trigger = page.locator("header [data-limits-trigger]");
+  await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
+  for (const width of [300, 240]) {
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await expectHeaderFits(page, `desktop stopped without history, left ${width}px`);
+  }
+  await page.locator("[data-inbox-open-other]").click();
+  await expect(header.locator("[data-history-back]")).toBeEnabled();
+  for (const width of [300, 240]) {
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
+  }
+  await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("[data-limit-agent]")).toHaveCount(2);
+  await expect(dialog.locator("[data-limit-window]").first()).toContainText("100%");
+  await expect(dialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: "en-US" });
+  const phone = await phoneContext.newPage();
+  try {
+    await phone.clock.setFixedTime(new Date(SAMPLE_NOW));
+    await useStoppedLimits(phone);
+    await phone.goto(runtime.origin);
+    await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
+    for (const width of [390, 320]) {
+      await phone.setViewportSize({ width, height: 900 });
+      await expectHeaderFits(phone, `phone stopped without history, ${width}px`);
+    }
+    await phone.locator("[data-inbox-open-other]").click();
+    await expect(phone.locator("[data-history-back]")).toBeEnabled();
+    for (const width of [390, 320]) {
+      await phone.setViewportSize({ width, height: 900 });
+      await expectHeaderFits(phone, `phone stopped with history, ${width}px`);
+    }
+    await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
+    await phone.locator("[data-list-scroll]").first().evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event("scroll")); });
+    await expect(phone.locator('[data-inbox="sheet"]')).toHaveAttribute("data-bar-away", "shown");
+    await phone.locator("header [data-limits-trigger]").click();
+    const phoneDialog = phone.getByRole("dialog");
+    await expect(phoneDialog.locator("[data-limit-agent]")).toHaveCount(2);
+    await expect(phoneDialog.locator("[data-limit-window]").first()).toContainText("100%");
+    await expect(phoneDialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
+    await phone.keyboard.press("Escape");
+    await expect(phoneDialog).toHaveCount(0);
+  } finally {
+    await phoneContext.close();
   }
 });
 

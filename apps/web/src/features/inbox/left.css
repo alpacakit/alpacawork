@@ -284,6 +284,21 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-header-status]:empty {
   display: none;
 }
+/* One row, one width rule for both desktop and phone: the project switcher keeps its smallest mark, history and the
+   trailing buttons keep their sizes, and the limits control gives up width first by truncating its stopped time. */
+[data-inbox-left-head] > [data-project-heading] {
+  min-inline-size: calc(24px + var(--inbox-project-pad));
+}
+[data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
+  min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad));
+}
+[data-inbox-left-head] :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+[data-inbox-left-head] [data-inbox-header-status] [data-offline-mark] {
+  flex: none;
+}
 [data-project-heading] {
   --project-mark-room: 0px;
   --project-dot-room: 0px;

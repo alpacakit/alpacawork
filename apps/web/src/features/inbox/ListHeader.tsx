@@ -55,9 +55,9 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
         </div>
       )}
       <HistoryButtons />
-      <div data-inbox-header-tools className="flex flex-none items-center">
+      <div data-inbox-header-tools className="flex items-center">
         {(offline || ready) && (
-          <div data-inbox-header-status className="flex flex-none items-center">
+          <div data-inbox-header-status className="flex items-center">
             {offline && <OfflineMark />}
             {ready && <LimitsMenu />}
           </div>
