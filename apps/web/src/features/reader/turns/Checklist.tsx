@@ -90,7 +90,7 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
   const list = last === undefined
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
     : read.data?.checklist ?? (read.isError ? undefined : null);
-  const hasTurns = !!turns?.length || !!hasOlderTurns;
+  const hasTurns = emptyReady || !!turns?.length || !!hasOlderTurns;
   const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || hasTurns)) || (emptyReady && hasTurns));
   const address = checklistAddress(taskId);
   const open = useViewStore(state => state.view === address);

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { answerPicks, compareHistoryEvents, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnsInput, taskTurnsSchema, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
+import { answerPicks, compareHistoryEvents, historyCursor, historyEventKey, requestHeading, runningSinceOf, runUsage, runUsageSource, sumUsage, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsInput, taskTurnsSchema, TURN_INDEX_PAGE_SIZE, type ChecklistRunContext, type TurnWork } from '@alpacawork/contract';
 import { analysisTurnDetailSchema, analysisTurnsListSchema } from '@alpacawork/contract/analysis';
 import { taskHistoryWindowSchema } from '@alpacawork/contract/control';
 import { RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -43,7 +43,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   const event = (id: string, n: number, kind: HistoryEvent['kind'], extra: Partial<HistoryEvent> = {}): HistoryEvent =>
     ({ id, at: at(n), taskId: 'T2', kind, fromChild: false, by: null, title: '', summary: '', state: null, ...extra });
   const rows = [
-    event('before', 0, 'comment'),
+    event('before', 0, 'comment', { author: { kind: 'owner', profileKey: 'fake' } }),
     event('words', 2, 'dialogue', { author: human, summary: 'I sent the work on.' }),
     event('instruction', 2, 'request', { author: { kind: 'main' }, message: 'words' }),
     event('more', 3, 'request', { author: human }),
@@ -59,6 +59,7 @@ test('History groups linked instructions, keeps actionable records in view and o
   ].sort(compareHistoryEvents);
   const turns = historyTurnBoundaries(rows);
   assert.deepEqual(turns.boundaries.map(turn => turn.key), ['before', 'words', 'answer']);
+  assert.equal(turns.boundaries[0]?.beforeFirstAsk, true);
   assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, turns.parts.get(row)])), {
     before: { key: 'before', part: 'work' }, words: { key: 'words', part: 'ask' }, instruction: { key: 'words', part: 'covered' },
     more: { key: 'words', part: 'ask' }, failure: { key: 'words', part: 'notice' }, 'member-stop': { key: 'words', part: 'work' },
@@ -68,6 +69,33 @@ test('History groups linked instructions, keeps actionable records in view and o
   });
   assert.equal(turns.boundaries.at(-1)?.result, null);
   assert.equal(historyTurnBoundaries([event('parent', 1, 'request', { author: { kind: 'parent', taskId: 'T1', profileKey: 'fake' } })]).boundaries[0]?.key, 'parent');
+});
+
+test('the turn index pages by turn rather than by History records and addresses an unloaded report', async () => {
+  const id = 'T2';
+  const count = TURN_INDEX_PAGE_SIZE + 1;
+  const requests = Array.from({ length: count }, (_, i) => request(`ask-${i}`, id, 'owner', 2 * i, human, `R${i + 1}`));
+  const reports = requests.map((ask, i) => report(`result-${i}`, 2 * i + 1, ask.runId!));
+  const outside = Array.from({ length: 86 }, (_, i) => entry(`external-${i}`, 2 * count + i));
+  const task = { ...bundle(id, 'P1', [...reports, ...outside]), placements: [place(id, 'owner')], requests,
+    runs: requests.map((ask, i) => run(ask.runId!, id, 'owner', ask.id, 2 * i, 2 * i + 1)) };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const latest = history.read(point, id);
+  assert.ok(!latest.events.some(event => event.id === reports.at(-1)!.id), 'the first History page ends above the latest result');
+  const first = taskTurnIndexSchema.parse(await history.turnIndex(point, id));
+  assert.deepEqual(Object.values(first.turns).map(turn => turn.number),
+    Array.from({ length: TURN_INDEX_PAGE_SIZE }, (_, index) => count - index));
+  assert.equal(first.nextBefore, 2);
+  const older = taskTurnIndexSchema.parse(await history.turnIndex(point, id, first.nextBefore!));
+  assert.deepEqual(Object.values(older.turns).map(turn => turn.number), [1]);
+  assert.equal(older.nextBefore, null);
+  const result = first.turns[requests.at(-1)!.id]!.result!;
+  const widened = history.read(point, id, { mode: 'protect', since: result.cursor, protect: result.cursor });
+  const reached = widened.events.at(-1)!;
+  assert.equal(historyEventKey(reached), result.key);
+  assert.equal(historyCursor(reached), result.cursor);
+  assert.equal(reached.title, result.heading.text);
 });
 
 test('an answer that passes on your words stands under them, and each exchange is its own turn', () => {
@@ -95,8 +123,11 @@ test('an answer that passes on your words stands under them, and each exchange i
 
 test('only words a record passed to the Task open or join a turn', () => {
   const said = (message: string): TaskActor => ({ kind: 'main', provider: 'claude', conversationId: 'space', message });
-  const current = { ...bundle('T2', 'P1', [report('reply', 3, 'R1'), report('done', 8, 'R2')]),
+  const current = { ...bundle('T2', 'P1', [
+    entry('retitled', 0, { kind: 'retitled', actor: said('before') }), report('reply', 3, 'R1'), report('done', 8, 'R2'),
+  ]),
     dialogues: [
+      { taskId: 'T2', messageId: 'before', at: at(0), words: 'Is this Task needed?', answer: 'Let us discuss it.' },
       { taskId: 'T2', messageId: 'first-words', at: at(1), words: 'Do the first.', answer: 'Started.' },
       { taskId: 'T2', messageId: 'aside', at: at(4), words: 'Just asking.', answer: 'Just answering.' },
       { taskId: 'T2', messageId: 'next-words', at: at(5), words: 'Do the next.', answer: 'Started next.' },
@@ -111,17 +142,30 @@ test('only words a record passed to the Task open or join a turn', () => {
     screenMessage(id: string) { return current.dialogues.some(dialogue => dialogue.messageId === id) ? { at: at(1), text: id } : undefined; }
   }
   const point = frame(new ScreenRecords([bundle('P1'), current as never]));
-  const page = taskHistoryWindowSchema.parse(new ProjectedHistory().read(point, 'T2'));
+  const history = new ProjectedHistory();
+  const page = taskHistoryWindowSchema.parse(history.read(point, 'T2'));
   assert.deepEqual(Object.keys(page.turns).sort(), ['first-words', 'next-words']);
   assert.deepEqual([page.turns['first-words']?.number, page.turns['next-words']?.number], [1, 2]);
-  const parts = Object.fromEntries(page.events.map(event => [event.id, event.turn && `${event.turn.key} ${event.turn.part}`]));
-  assert.deepEqual([parts.aside, parts['next-words'], parts.later, parts['again-aside']],
-    ['first-words after', 'next-words ask', 'next-words covered', 'next-words after']);
+  const projected = new Map(page.events.map(event => [event.id, event]));
+  const prelude = projected.get('before');
+  assert.deepEqual([prelude?.kind, prelude?.title, prelude?.summary], ['dialogue', 'Is this Task needed?', 'Let us discuss it.']);
+  for (const id of ['before', 'retitled']) {
+    assert.ok(projected.has(id));
+    assert.equal(projected.get(id)?.turn, undefined);
+  }
+  assert.deepEqual(['aside', 'next-words', 'later', 'again-aside'].map(id => projected.get(id)?.turn), [
+    { key: 'first-words', part: 'after' }, { key: 'next-words', part: 'ask' },
+    { key: 'next-words', part: 'covered' }, { key: 'next-words', part: 'after' },
+  ]);
+  assert.deepEqual(history.versionTurns(point, 'T2', [
+    { number: 1, runId: null, at: at(0) },
+    { number: 2, runId: 'R2', at: at(7) },
+  ]), new Map([[2, { number: 2 }]]));
+  assert.deepEqual(history.versionTurns(point, 'T2', [{ number: 2, runId: 'R1', at: at(2) }]), new Map([[2, { number: 1 }]]));
   const before = historyTurnBoundaries([{ id: 'only-words', at: at(1), taskId: 'T2', kind: 'dialogue', fromChild: false,
     by: null, title: '', summary: '', state: null, author: human }]);
-  assert.equal(before.boundaries.length, 1);
-  assert.equal(before.boundaries[0]?.beforeFirstAsk, true);
-  assert.deepEqual([...before.parts.values()], [{ key: 'only-words', part: 'after' }]);
+  assert.equal(before.boundaries.length, 0);
+  assert.equal(before.parts.size, 0);
 });
 
 test("a turn lasts while the Task's own work for it goes on, with whatever was said meanwhile", () => {

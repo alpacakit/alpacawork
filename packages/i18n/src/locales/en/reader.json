@@ -666,6 +666,8 @@
         "checksLabel_other": "{{count}} checks",
         "currentTurn": "In progress",
         "noReport": "No report",
+        "olderTurns": "Earlier turns ({{n}})",
+        "olderTurnsMore": "Earlier turns ({{n}}+)",
         "loadOlder": "Load older turns",
         "earlier": "Earlier passed items ({{n}})",
         "openCheck": "Open details for {{id}}"

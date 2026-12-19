@@ -27,7 +27,7 @@ import { runStatsVersionSteps } from './history-run-stats.js';
 import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, finishRecordsAsync, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
-import { requestHeading, TURNS_READ_MAX, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
+import { requestHeading, TURN_INDEX_PAGE_SIZE, TURNS_READ_MAX, type TaskTurnIndex, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
 import { checklistVersion } from '../control/checklist-events.js';
 
 /** Keep each head and its live executions. */
@@ -498,32 +498,33 @@ export function historyWindow(events: readonly HistoryEvent[], input: HistoryWin
   // A read ends at the events it was asked for; what the work tells between them comes with them, within the limit.
   const through = (start: number, count: number) => Math.min(historyCount(events, count, start, at => told(events[at]!)), start + Math.max(count, HISTORY_WINDOW_MAX / 4));
   // The list is newest first, in code-unit cursor order (the same comparison as compareHistoryEvents).
-  const boundary = (key: string) => {
+  const boundary = (key: string, skipEqual = true) => {
     let low = 0, high = events.length;
     while (low < high) {
       const middle = (low + high) >>> 1;
       const cursor = historyCursor(events[middle]!);
-      if (cursor >= key) low = middle + 1;
+      if (cursor > key || skipEqual && cursor === key) low = middle + 1;
       else high = middle;
     }
     return low;
   };
-  let start = 0, end: number;
+  const start = request.mode === 'older' ? boundary(request.before) : request.at ? boundary(request.at, false) : 0;
+  let end: number;
   switch (request.mode) {
-    case 'latest': end = through(0, HISTORY_WINDOW_SIZE); break;
-    case 'older': start = boundary(request.before); end = through(start, request.limit); break;
-    case 'since': end = Math.min(boundary(request.since), through(0, request.keep)); break;
+    case 'latest': end = through(start, HISTORY_WINDOW_SIZE); break;
+    case 'older': end = through(start, request.limit); break;
+    case 'since': end = Math.min(boundary(request.since), through(start, request.keep)); break;
     case 'protect':
       if (request.protect < request.since) throw new Problem(PROBLEM_CODE.invalidInput, 'Protected event is outside the held window');
       // The protected position widens the window as far as it, never narrows it: the window `since` would read (the
       // newest HISTORY_WINDOW_SIZE of what is held) stays, so rows below the protected one are not cut and read back.
-      end = Math.max(boundary(request.protect), Math.min(boundary(request.since), through(0, HISTORY_WINDOW_SIZE)));
-      if (end > HISTORY_WINDOW_MAX) throw new Problem(PROBLEM_CODE.conflict, 'History window is too large',
+      end = Math.max(boundary(request.protect), Math.min(boundary(request.since), through(start, HISTORY_WINDOW_SIZE)));
+      if (end - start > HISTORY_WINDOW_MAX) throw new Problem(PROBLEM_CODE.conflict, 'History window is too large',
         { limit: HISTORY_WINDOW_MAX }, { reason: { kind: 'history_window_too_large', limit: HISTORY_WINDOW_MAX } });
       break;
   }
   const page = events.slice(start, end), oldestKey = page.length ? historyCursor(page.at(-1)!) : null;
-  return { events: page, oldestKey, hasOlder: end < events.length };
+  return { events: page, oldestKey, hasOlder: Math.max(start, end) < events.length };
 }
 
 type EventPart = { events: HistoryEvent[]; reads: ObservedRead[]; checkedPv: PublishedFrame['pv'] };
@@ -773,6 +774,16 @@ export class ProjectedHistory {
     return { turns };
   }
 
+  async turnIndex(frame: PublishedFrame, id: string, before?: number): Promise<TaskTurnIndex> {
+    if (isProject(frame, id)) return { turns: {}, nextBefore: null };
+    const order = await finishRecordsAsync(this.turnSteps(frame, id));
+    const { boundaries } = order.boundaries;
+    const end = Math.min(boundaries.length, before === undefined ? boundaries.length : before - 1);
+    const start = Math.max(0, end - TURN_INDEX_PAGE_SIZE);
+    const turns = Object.fromEntries(boundaries.slice(start, end).reverse().map(({ key }) => [key, this.turn(order, id, key)!.head]));
+    return { turns, nextBefore: start > 0 ? start + 1 : null };
+  }
+
   private *windowTurns(frame: PublishedFrame, id: string, history: HistoryOrder, request: HistoryWindowRequest): RecordWork<{
     window: ReturnType<typeof historyWindow>;
     part: (event: HistoryEvent) => ReturnType<WindowTurns['parts']['get']>;
@@ -835,7 +846,8 @@ export class ProjectedHistory {
     const latestByTurn = new Map<number, number>();
     for (const version of versions) {
       const turn = boundaries.recordTurn(version.runId ?? undefined, version.at);
-      if (!turn?.result || Date.parse(version.at) > Date.parse(turn.result.at)) continue;
+      const at = Date.parse(version.at);
+      if (!turn?.result || at < Date.parse(turn.from) || at > Date.parse(turn.result.at)) continue;
       const number = turn.order + 1;
       if (version.number > (latestByTurn.get(number) ?? 0)) latestByTurn.set(number, version.number);
     }
@@ -864,7 +876,8 @@ export class ProjectedHistory {
     if (!window.events.length) return { generation: frame.generation, sourcePv: frame.pv, ...window, turns, live, ...checklist };
     const events = window.events.map((event): HistoryEvent => {
       if (!order) return event;
-      const part = order.part(event)!;
+      const part = order.part(event);
+      if (!part) return event;
       if (!Object.hasOwn(turns, part.key)) turns[part.key] = order.head(part.key)!;
       // What a job says is read with its turn: here it is only a place a link can name.
       return part.part === 'told' ? { id: event.id, kind: event.kind, taskId: event.taskId, fromChild: event.fromChild, at: event.at, state: event.state, by: null, title: '', summary: '',

@@ -5,7 +5,8 @@ import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { readQuery } from '@/data/read-model';
-import { holdHistory, type HistoryReader } from '@/data/history-window';
+import { moveHistory } from '@/data/history-resource';
+import { holdHistory, type HistoryReader, type HistoryWindow } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
 import { deliverableReference } from '@alpacawork/contract/report-media';
 import { taskStatement } from '@alpacawork/contract/coordinator';
@@ -67,6 +68,7 @@ import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion"
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
+import { checklistAddress } from "@/domain/viewer-target";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
@@ -93,7 +95,7 @@ import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
-import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTurnChecks } from "./turns/turn-checks";
+import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTaskTurnIndex, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HistoryTurnTrigger } from "./turns/HistoryTurnTrigger";
@@ -314,7 +316,8 @@ const Feed = memo(function Feed(props: FeedProps) {
   const current = useMemo(() => ({ historyQuery, pages: heldPages, reveal }), [historyQuery, heldPages, reveal]);
   const deferred = useDeferredValue(current);
   // Ordinary history updates can draw later. Install live-work changes and reveal catch-up synchronously.
-  const pages = heldPages && (deferred.reveal === reveal && deferred.historyQuery === historyQuery && deferred.pages?.[0]?.live === heldPages[0]?.live
+  const pages = heldPages && (deferred.reveal === reveal && deferred.historyQuery === historyQuery
+    && deferred.pages?.[0]?.at === heldPages[0]?.at && deferred.pages?.[0]?.live === heldPages[0]?.live
     ? deferred.pages ?? heldPages : heldPages);
   const scope = JSON.stringify([root, taskId]);
   const lastLive = useLastLiveTurn(scope, pages?.[0]?.live);
@@ -328,8 +331,8 @@ type FeedBodyProps = FeedProps & {
   history: ReturnType<typeof useTaskHistory>;
   historyRead: ReturnType<typeof useReadState>;
   historyQuery: ReturnType<typeof readQuery>;
-  heldPages: TaskHistoryDTO[] | undefined;
-  pages: TaskHistoryDTO[] | undefined;
+  heldPages: HistoryWindow[] | undefined;
+  pages: HistoryWindow[] | undefined;
   offline: boolean;
 };
 const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
@@ -337,12 +340,17 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const root = useWorkspaceInfo(info => info.root);
   const queryClient = useQueryClient();
   const words = useFeedWordSet();
-  const boundaries = useMemo(() => turnBoundaries(pages), [pages]);
-  const turnJump = useInboxStore(state => state.turnJump && state.turnJump.taskId === task.id ? state.turnJump : null);
+  const historyMove = useInboxStore(({ historyMove }) => historyMove?.taskId === task.id ? historyMove : null);
+  const turnJump = historyMove?.target.kind === 'turn' ? historyMove.target : null;
+  const checklistOpen = useViewStore(state => state.view === checklistAddress(task.id));
+  const turnIndex = useTaskTurnIndex(task.kind === "task" ? task.id : "", checklistBar && checklistOpen);
+  const boundaries = useMemo(() => turnBoundaries(task.id, turnIndex.data?.pages ?? []), [task.id, turnIndex.data]);
+  const loadOlderTurns = useCallback(() => void turnIndex.fetchNextPage(), [turnIndex.fetchNextPage]);
+  const requestedMove = useRef(0);
   const narrow = useNarrow();
   const phonePanel = usePhonePanel();
   const panelCoversHistory = narrow && !!phonePanel;
-  const seenTurnJump = useRef<{ nonce: number; landedOnRecord: boolean }>({ nonce: 0, landedOnRecord: false });
+  const seenMove = useRef<{ nonce: number; complete: boolean }>({ nonce: 0, complete: false });
   const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
   const [deliverableOverrides] = useState(() => new DeliverableOverrideStore());
@@ -474,7 +482,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const drawnTurns = useRef<FeedTurn[]>([]);
   const everyTurn = useMemo(() => feedTurns(rows, heads, told, drawnTurns.current), [rows, heads, told]);
   drawnTurns.current = everyTurn;
-  const loadOlder = useCallback(() => void history.fetchNextPage(), [history.fetchNextPage]);
   /** The turn the work going on is for: the live projection's active turn when known, else the newest live work turn in History. */
   const liveTurn = liveWorkingTurn
     ? everyTurn.find(turn => turn.key === liveWorkingTurn.key) ?? null
@@ -516,7 +523,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     initial: FIRST_SCREEN_PLACES,
     chunk: CHUNK_PLACES,
     active: held,
-    all: openingAll || restoring || !!(picked ?? imageId) || !!(turnJump && (seenTurnJump.current.nonce !== turnJump.nonce || !seenTurnJump.current.landedOnRecord)) || (pages?.length ?? 0) > 1,
+    all: openingAll || restoring || !!(picked ?? imageId) || !!(historyMove && (seenMove.current.nonce !== historyMove.nonce || !seenMove.current.complete)) || (pages?.length ?? 0) > 1,
     needsAll: current => !!event && !layoutHasEvent(sliceLayout(layout, current), event),
   });
   const catchingUp = pages !== heldPages || partial;
@@ -732,36 +739,43 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // where it stands on the screen (heldReport): the rows move from where they were seen around it, so what arrives in
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
-  // A selection lands at the report's own row. A jump can start at the working card
-  // and finish at the report when History links it to the turn, keeping any check disclosure changed in between.
-  // Hidden desk History and phone Overview suspend the effect through PreservedSurface. An item panel sits over it.
+  // Resolve turns to their report positions before asking the same window that serves ordinary History reads.
+  // Hidden desk History and phone Overview suspend the effect through PreservedSurface.
+  const jumpHead = turnJump && (heldPages?.[0]?.turns?.[turnJump.turnKey]
+    ?? heads.get(turnJump.turnKey)
+    ?? turnIndex.data?.pages.find(page => Object.hasOwn(page.turns, turnJump.turnKey))?.turns[turnJump.turnKey]
+    ?? (liveTurn?.key === turnJump.turnKey ? liveTurn.head : null));
   useEffect(() => {
-    if (!turnJump || panelCoversHistory) return;
-    const seen = seenTurnJump.current;
-    if (seen.nonce === turnJump.nonce && seen.landedOnRecord) return;
-    const turn = everyTurn.find(each => each.key === turnJump.turnKey);
-    const waiting = turn?.head ? waitingCheckRecord(turn) : undefined;
-    const report = waiting ?? (turn && turnEnd(turn));
-    const destination = turnJumpTarget(feedList.current, turnJump.turnKey, report?.key);
-    if (!destination) {
-      if (historyReady && !history.hasNextPage) seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord: true };
-      return;
+    if (!historyMove || panelCoversHistory || !heldPages || turnJump && !jumpHead) return;
+    const { nonce } = historyMove, seen = seenMove.current;
+    if (seen.nonce === nonce && seen.complete) return;
+    const result = jumpHead?.waiting ?? jumpHead?.result;
+    const address = result ?? jumpHead?.start;
+    const destination = turnJump && turnJumpTarget(feedList.current, turnJump.turnKey, address?.key);
+    const target = turnJump ? (result ? destination?.record : destination?.working ?? destination?.record)
+      : feedList.current?.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(firstReport?.key ?? '')}"]`) ?? feedList.current;
+    if (requestedMove.current !== nonce) {
+      requestedMove.current = nonce;
+      if (!turnJump) { moveHistory(queryClient, root, task.id, { kind: 'latest' }); return; }
+      if (address && (result || !target)) {
+        moveHistory(queryClient, root, task.id, { kind: 'at', cursor: address.cursor });
+        if (historyQuery?.state.fetchStatus !== 'idle') return;
+      }
     }
-    const { section, record, working } = destination;
-    if (report && !record) return;
-    const firstLanding = seen.nonce !== turnJump.nonce;
-    if (!firstLanding && !record) return;
-    const target = record || working || section;
+    if (!historyReady || !target || (!turnJump && (heldPages[0]?.at || history.isError))) return;
+    const firstLanding = seen.nonce !== nonce;
+    if (!firstLanding && !result) return;
     const frame = requestAnimationFrame(() => {
-      if (!target.isConnected || useInboxStore.getState().turnJump?.nonce !== turnJump.nonce) return;
-      const landedOnRecord = !!record || (!working && turn?.head?.live === false && historyReady && !history.hasNextPage);
-      seenTurnJump.current = { nonce: turnJump.nonce, landedOnRecord };
-      if (waiting) chosenStore.openRow(waiting);
-      if (firstLanding && turnJump.openChecks) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
+      if (!target.isConnected || useInboxStore.getState().historyMove?.nonce !== nonce) return;
+      seenMove.current = { nonce, complete: !!result || !jumpHead?.live };
+      const turn = turnJump && everyTurn.find(each => each.key === turnJump.turnKey);
+      const waiting = turn && waitingCheckRecord(turn);
+      if (waiting && waiting.key === result?.key) chosenStore.openRow(waiting);
+      if (firstLanding && turnJump?.openChecks) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
       scrollReport(target, "start", () => lightRow(target));
     });
     return () => cancelAnimationFrame(frame);
-  }, [turnJump, panelCoversHistory, historyReady, history.hasNextPage, layout, liveWorkingTurn, liveTurn, everyTurn, chosenStore]);
+  }, [historyMove, turnJump, jumpHead, panelCoversHistory, historyReady, history.isError, historyQuery, heldPages, everyTurn, firstReport, chosenStore, queryClient, root, task.id]);
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);
@@ -815,7 +829,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
-      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (boundaries.length > 0 || !!history.hasNextPage || !!liveTurn)} showBar={checklistBar} turns={boundaries} hasOlderTurns={!!history.hasNextPage} onLoadOlder={loadOlder} loadingOlder={history.isFetchingNextPage}>
+      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)} showBar={checklistBar} turns={boundaries} hasOlderTurns={turnIndex.hasNextPage} onLoadOlder={loadOlderTurns} loadingOlder={turnIndex.isFetchingNextPage}>
       {drawerOpen => <>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
@@ -1072,6 +1086,8 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
   const { turn, places, carded } = plan;
   const endRow = turnEnd(turn), end = !!endRow;
   const waitingRow = waitingCheckRecord(turn);
+  const resultKey = turn.head?.result?.key;
+  const checkResult = resultKey ? turn.above.find(row => row.key === resultKey) : endRow;
   // Single owner of which slot renders this turn's checks so a turn never duplicates or drops its check band.
   // A waiting question/review row can only render checks once its turn has a head; until then, an attached live
   // WorkingCard owns the band.
@@ -1080,8 +1096,8 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
     : (carded && liveCard) || askedLive ? "working-card"
     : !turn.head ? null
     : turn.head.live ? "live-head"
-    : endRow ? "past-row"
-    : "resultless";
+    : checkResult ? "past-row"
+    : turn.head.result ? null : "resultless";
   return <FeedTurnKey.Provider value={turn.key}><li data-turn={turn.key} className={`relative [&_article]:border-b-0 ${hasNextTurn ? TURN_ROOM : ""}`}>
     {checkOwner === "live-head" && turn.head && <div className={`${INSET} pl-(--gutter) has-[[data-working-turn-checks]]:pb-1`}>
       <WorkingTurnChecks turnKey={turn.key} turnNumber={turn.head.number} from={turn.head.from} to={turn.head.to}
@@ -1110,7 +1126,7 @@ const FeedTurnSection = memo(function FeedTurnSection({ plan, hasNextTurn, self,
       const figures: TurnSpan | null = turn.head && !turn.head.live && row.key === endRow?.key
         ? { from: turn.head.from, tokens: turn.head.tokens } : null;
       const rowOwnsChecks = (checkOwner === "waiting-row" && row.key === waitingRow?.key)
-        || (checkOwner === "past-row" && row.key === endRow?.key);
+        || (checkOwner === "past-row" && row.key === checkResult?.key);
       const turnWork: EmbeddedTurnWork | null = place.work && turn.head
         ? { turnKey: turn.key, result: turn.above[0]?.key, head: turn.head, liveWork, records: turn.work, named } : null;
       return <HistoryItem key={row.key} row={row} hands={place.hands} reply={false} passed={place.passed} answers={place.answers}

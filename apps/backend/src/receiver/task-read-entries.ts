@@ -112,10 +112,11 @@ export const files = withAct(defineEntryEndpoint(filesEntry, {
 }), SCREEN);
 
 const historyEntry = defineEntry({ name: 'history', parameters: [query('task', 'Task ID'), query('mode', 'History window: latest, since, protect or older'),
+  defineParameter({ name: 'at', description: 'Inclusive upper cursor for the window', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'before', description: 'Older than this cursor', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'since', description: 'Refresh from this oldest held key', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'keep', description: 'Keep at most this many newest events', requirement: optional(), codec: codecs.string() }),
-  defineParameter({ name: 'protect', description: 'Preserve this key through the newest event', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'protect', description: 'Preserve this key through the upper edge', requirement: optional(), codec: codecs.string() }),
   defineParameter({ name: 'limit', description: 'Older events, at most 80', requirement: optional(), codec: codecs.string() })],
   project: ({ values }) => values });
 
@@ -146,6 +147,19 @@ const turnsEntry = defineEntry({ name: 'turns', parameters: [
   defineParameter({ name: 'job', description: 'Read one request in full, using a single turn', requirement: optional(), codec: codecs.string() }),
 ], project: ({ values }) => values });
 const historyJob = z.string().min(1).max(512);
+const turnIndexEntry = defineEntry({ name: 'turn-index', parameters: [query('task', 'Task ID'),
+  defineParameter({ name: 'before', description: 'Turns before this number', requirement: optional(), codec: codecs.string() }),
+], project: ({ values }) => values });
+const turnIndexInput = z.strictObject({ task: taskIdSchema, before: z.coerce.number().int().positive().optional() });
+export const turnIndex = withAct(defineEntryEndpoint(turnIndexEntry, {
+  handler: (input: ReturnType<typeof turnIndexEntry.project>, context: Context) => {
+    const { task, before } = parseInput(turnIndexInput, input);
+    return answerOnFrame(context, frame => {
+      requireListedTask(frame, task);
+      return historyReads.turnIndex(frame, task, before);
+    });
+  }, channels: [bindHttpEntry({ method: 'GET' })],
+}), SCREEN);
 export const turns = withAct(defineEntryEndpoint(turnsEntry, {
   handler: async (input: ReturnType<typeof turnsEntry.project>, context: Context) => {
     const { job: requested, ...selection } = input;

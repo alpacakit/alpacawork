@@ -24,7 +24,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { answerOnFrame, checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turns, view, type ProjectedReadContext } from './task-read-entries.js';
+import { answerOnFrame, checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turnIndex, turns, view, type ProjectedReadContext } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -320,6 +320,7 @@ const sharedNodes = [updateNode, ...firstRunNodes,
     defineEntryNode({ name: 'view', description: 'Opened Task', endpoints: [view] }),
     defineEntryNode({ name: 'files', description: "Opened Task's folder files", endpoints: [files] }),
     defineEntryNode({ name: 'history', description: 'Task chronology', endpoints: [history] }),
+    defineEntryNode({ name: 'turn-index', description: 'List History turns', endpoints: [turnIndex] }),
     defineEntryNode({ name: 'turns', description: 'Work in the selected History turns', endpoints: [turns] }),
     defineEntryNode({ name: 'run-stats', description: 'Task Run statistics', endpoints: [runStats] }),
     defineEntryNode({ name: 'checklist', description: 'Task checklist with every result', endpoints: [checklist], children: [
