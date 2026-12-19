@@ -20,6 +20,10 @@ export function projectHeaderRegion(width: number): ProjectHeaderStage {
   return 3;
 }
 
+/** The width a heading needs to keep a readable label beside its marks and disclosure, when its floor keeps only those. */
+export const projectHeaderLabelMin = (floorWidth: number): number =>
+  Math.max(PROJECT_HEADER_MEDIUM_MIN, floorWidth + READABLE_FULL_WIDTH);
+
 /** `width` is the space left for text after the header's controls and the trigger's marks. */
 export function resolveProjectHeaderDisplay(
   width: number,

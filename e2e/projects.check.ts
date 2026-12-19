@@ -115,15 +115,21 @@ test("a second project's tasks join the list under their own IDs; the header's m
       kind: "managed", automatic: false, checkOverdue: false, completion: null,
       phase: { kind: "available", candidateId: "c1", version: "999.0.0", runs: 0, requiresNoRuns: false },
     } }));
-    await phone.goto(`${runtime.origin}/?project=${mob.project}`);
-    const trigger = phone.locator("h1 [data-project-trigger]");
-    const updateMark = trigger.locator("[data-update-mark]");
-    const waitingMark = trigger.locator("[data-turn-elsewhere]");
-    await expect(updateMark).toBeVisible();
-    await expect(waitingMark).toBeVisible();
-    const [update, waiting] = await Promise.all([updateMark.boundingBox(), waitingMark.boundingBox()]);
-    expect(update!.y + update!.height).toBeLessThan(waiting!.y);
-    await expect.poll(() => dotDrawnWhole(phone, "h1 [data-turn-elsewhere]")).toBe(true);
+    for (const width of [320, 390]) {
+      await phone.setViewportSize({ width, height: 640 });
+      await phone.goto(`${runtime.origin}/?project=${mob.project}`);
+      const trigger = phone.locator("h1 [data-project-trigger]");
+      const updateMark = trigger.locator("[data-update-mark]");
+      const waitingMark = trigger.locator("[data-turn-elsewhere]");
+      await expect(updateMark).toBeVisible();
+      await expect(waitingMark).toBeVisible();
+      const [update, waiting, tile] = await Promise.all([
+        updateMark.boundingBox(), waitingMark.boundingBox(), trigger.locator("[data-project-tile]").boundingBox()]);
+      expect(update!.y + update!.height, `${width}px: update mark above waiting mark`).toBeLessThan(waiting!.y);
+      // The waiting mark belongs to the menu at the outer corner, clear of the project's own tile.
+      expect(tile!.x - (waiting!.x + waiting!.width), `${width}px: waiting mark away from project tile`).toBeGreaterThanOrEqual(8);
+      await expect.poll(() => dotDrawnWhole(phone, "h1 [data-turn-elsewhere]")).toBe(true);
+    }
   } finally { await phone.close(); }
 });
 

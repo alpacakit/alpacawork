@@ -93,7 +93,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
               {ready && <LimitsMenu />}
             </div>
           )}
-          {!open && trailing}
+          {!open && trailing && <div data-inbox-header-trailing className="contents">{trailing}</div>}
         </div>
       </div>
       {!open && lead}

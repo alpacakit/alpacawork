@@ -139,17 +139,17 @@ test("history and two limit rings fit beside the project switcher in a narrow de
   await expect(header.locator("[data-history-back]")).toBeEnabled();
   await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
 
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await setWidth(width);
     await expectFits(`left column at ${width}px with two limit rings`);
   }
   await page.context().setOffline(true);
   await expect(header.locator("[data-offline-mark]")).toBeVisible();
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await setWidth(width);
     await expectFits(`left column at ${width}px offline with two limit rings`);
   }
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await setWidth(width);
     await page.locator("[data-search-toggle]").click();
     const searchHeader = page.locator("[data-inbox-search]");
@@ -177,6 +177,16 @@ test("with every agent stopped, the project switch, history and limit controls s
   const useStoppedLimits = (target: Page) => target.route("**/api/limits*", route => route.fulfill({ json: limits() }));
   const expectHeaderFits = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
     expect.poll(() => headerProblems(target, selector), { message: label }).toEqual([]);
+  const expectStoppedReading = async (target: Page, label: string, withTime: boolean) => {
+    const stopped = target.locator("[data-limits-stopped]");
+    const reading = withTime ? /\d{1,2}\/\d{1,2}.*\d{1,2}:\d{2}/ : /\d{1,2}\/\d{1,2}/;
+    await expect.poll(() => stopped.evaluate(element => ({
+      text: element.textContent ?? "",
+      whole: element.scrollWidth <= element.clientWidth + 0.5
+        && element.getBoundingClientRect().right <= element.closest("[data-limits-trigger]")!.getBoundingClientRect().right + 0.5,
+    })), { message: label }).toMatchObject({ whole: true, text: expect.stringMatching(reading) });
+    await expect(stopped, label).not.toContainText("…");
+  };
 
   await useStoppedLimits(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -184,15 +194,16 @@ test("with every agent stopped, the project switch, history and limit controls s
   const header = page.locator("[data-inbox-left-head]");
   const trigger = page.locator("header [data-limits-trigger]");
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped without history, left ${width}px`);
   }
   await page.locator("[data-inbox-open-other]").click();
   await expect(header.locator("[data-history-back]")).toBeEnabled();
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
+    await expectStoppedReading(page, `desktop stopped with history, left ${width}px`, width <= 300);
   }
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
   await trigger.click();
@@ -204,9 +215,10 @@ test("with every agent stopped, the project switch, history and limit controls s
   await expect(dialog).toHaveCount(0);
   await page.context().setOffline(true);
   await expect(page.locator("[data-inbox-left-head] [data-offline-mark]")).toBeVisible();
-  for (const width of [300, 240]) {
+  for (const width of [520, 300, 240]) {
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped offline with history, left ${width}px`);
+    await expectStoppedReading(page, `desktop stopped offline with history, left ${width}px`, width <= 300);
   }
   await page.context().setOffline(false);
 
@@ -226,6 +238,7 @@ test("with every agent stopped, the project switch, history and limit controls s
     for (const width of [390, 320]) {
       await phone.setViewportSize({ width, height: 900 });
       await expectHeaderFits(phone, `phone stopped with history, ${width}px`);
+      await expectStoppedReading(phone, `phone stopped with history, ${width}px`, false);
     }
     await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
     await phone.locator("[data-list-scroll]").first().evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event("scroll")); });

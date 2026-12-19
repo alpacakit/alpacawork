@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -10,14 +10,92 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, resolveStoppedForm, staleWords, STOPPED_FORMS, stoppedWords, type StoppedForm, windowLabel } from "@/domain/limits";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
 import { cn } from "@/lib/utils";
 import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
+import { contentWidth, useWidthBucket } from "@/lib/element-width";
+import { projectHeaderLabelMin } from "./project-header-display";
 
 /* Hallmark · component: plan limits in the bar · genre: modern-minimal · theme: the app's own tokens (working, warn, error, line) */
+
+const identityWidth = (width: number) => width;
+const px = (value: string) => { const size = parseFloat(value); return Number.isFinite(size) ? size : 0; };
+const drawn = (element: Element | null): element is HTMLElement => !!element && element.getClientRects().length > 0;
+interface StoppedRooms {
+  /** Room while the project heading keeps a readable label beside its controls. */
+  preferred: number;
+  /** Room when the heading gives up all but its mark, as the header's width rule allows. */
+  full: number;
+}
+const ROOMLESS: StoppedRooms = { preferred: Infinity, full: Infinity };
+
+/** The width the header has for the stopped words, with every other control at its own size. The header's layout
+ *  decides it: a narrow desktop column keeps the words on its action row, while a single-row header shares that row
+ *  with its heading, whose label is kept when a wording still fits beside it. */
+function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
+  const header = trigger.closest<HTMLElement>("[data-inbox-left-head]");
+  if (!header || !(header.getBoundingClientRect().width > 0)) return ROOMLESS;
+  const triggerStyle = getComputedStyle(trigger);
+  const stopped = trigger.querySelector<HTMLElement>("[data-limits-stopped]");
+  const parts = [...trigger.children].filter((child): child is HTMLElement =>
+    child !== stopped && child instanceof HTMLElement && getComputedStyle(child).position !== "absolute" && drawn(child));
+  const triggerGap = px(triggerStyle.columnGap);
+  const chrome = px(triggerStyle.paddingLeft) + px(triggerStyle.paddingRight)
+    + parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0) + triggerGap * parts.length;
+  const history = header.querySelector<HTMLElement>("[data-history-buttons]");
+  const offline = header.querySelector<HTMLElement>("[data-offline-mark]");
+  const historyWidth = drawn(history) ? history.getBoundingClientRect().width : 0;
+  const offlineWidth = drawn(offline) ? offline.getBoundingClientRect().width : 0;
+  const headerStyle = getComputedStyle(header);
+  if (headerStyle.flexWrap === "wrap") {
+    const actions = header.querySelector<HTMLElement>("[data-inbox-header-actions]");
+    if (!actions) return ROOMLESS;
+    const status = trigger.closest<HTMLElement>("[data-inbox-header-status]");
+    const gaps = (historyWidth > 0 ? px(getComputedStyle(actions).columnGap) : 0)
+      + (offlineWidth > 0 && status ? px(getComputedStyle(status).columnGap) : 0);
+    const room = contentWidth(actions) - historyWidth - offlineWidth - chrome - gaps;
+    return { preferred: room, full: room };
+  }
+  const heading = header.querySelector<HTMLElement>("[data-project-heading]");
+  const headingFloor = heading ? px(getComputedStyle(heading).minInlineSize) || heading.getBoundingClientRect().width : 0;
+  const trailing = header.querySelector<HTMLElement>("[data-inbox-header-trailing]");
+  const trailingItems = trailing ? [...trailing.children].filter((child): child is HTMLElement => drawn(child)) : [];
+  const trailingWidth = trailingItems.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0);
+  const gap = px(headerStyle.columnGap);
+  const count = 2 + (historyWidth > 0 ? 1 : 0) + (offlineWidth > 0 ? 1 : 0) + trailingItems.length;
+  const gaps = gap * (count - 1) - (offlineWidth > 0 ? gap / 2 : 0);
+  const full = contentWidth(header) - headingFloor - historyWidth - offlineWidth - trailingWidth - chrome - gaps;
+  return { preferred: full - (projectHeaderLabelMin(headingFloor) - headingFloor), full };
+}
+
+/** Follows the header's layout, so a changed width, history or connection state picks a wording that still fits. */
+function useStoppedRoom(trigger: RefObject<HTMLButtonElement | null>, active: boolean): StoppedRooms {
+  const [room, setRoom] = useState(ROOMLESS);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const element = trigger.current;
+    if (!element) return;
+    const measure = () => {
+      const next = stoppedRoom(element);
+      setRoom(current => (next.preferred === current.preferred && next.full === current.full)
+        || (Math.abs(next.preferred - current.preferred) < 0.25 && Math.abs(next.full - current.full) < 0.25) ? current : next);
+    };
+    measure();
+    const header = element.closest<HTMLElement>("[data-inbox-left-head]");
+    if (!header || typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+    const resized = new ResizeObserver(measure);
+    const watched = new Set<Element>([header, element]);
+    for (const node of header.querySelectorAll("[data-project-heading], [data-history-buttons], [data-offline-mark], [data-inbox-header-trailing], [data-search-toggle], [data-inbox-views]")) watched.add(node);
+    for (const node of watched) resized.observe(node);
+    const changed = new MutationObserver(measure);
+    changed.observe(header, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "data-project-marked"] });
+    return () => { resized.disconnect(); changed.disconnect(); };
+  });
+  return room;
+}
 
 /** A rounded label must not show 100% while the provider still reports room. */
 const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
@@ -133,10 +211,32 @@ export function LimitsMenu() {
   const trigger = useRef<HTMLButtonElement>(null);
   const agents = limits.data?.agents ?? [];
   const shown = limits.data ? barLimit(limits.data, now) : null;
+  const stopped = shown?.kind === "stopped" ? shown.window : null;
+  const stoppedLabels = stopped ? Object.fromEntries(STOPPED_FORMS.map(form =>
+    [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<StoppedForm, string> : null;
+  const probes = {
+    full: useRef<HTMLSpanElement>(null),
+    compact: useRef<HTMLSpanElement>(null),
+    short: useRef<HTMLSpanElement>(null),
+    brief: useRef<HTMLSpanElement>(null),
+    word: useRef<HTMLSpanElement>(null),
+  };
+  const widths: Record<StoppedForm, number> = {
+    full: useWidthBucket(probes.full, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
+    compact: useWidthBucket(probes.compact, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
+    short: useWidthBucket(probes.short, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
+    brief: useWidthBucket(probes.brief, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
+    word: useWidthBucket(probes.word, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
+  };
+  const rooms = useStoppedRoom(trigger, !!stopped);
+  const fitting = stoppedLabels ? resolveStoppedForm(rooms.preferred, widths) : null;
+  const stoppedForm = stoppedLabels
+    ? fitting && fitting !== "word" ? fitting : resolveStoppedForm(rooms.full, widths)
+    : null;
+  const stoppedLabel = stoppedLabels && stoppedForm ? stoppedLabels[stoppedForm] : null;
   if (!shown || !limits.data) return null;
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
-  const stopped = shown.kind === "stopped" ? shown.window : null;
   const bar = stopped ? [shown] : barLimits(limits.data, now);
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
   const stackLabel = t("limits.openStack", { title: t("panels:agentSettings.aiStack.title") });
@@ -146,13 +246,14 @@ export function LimitsMenu() {
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
       style={{ "--limits-ring-count": bar.length } as CSSProperties}
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
+      className={cn("relative w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
-      {stopped && <span data-limits-stopped className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-error">
-        <span className="hidden @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
-        <span className="@min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
+      {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
+      {/* Every wording is measured in the bar's own lettering, so the header can pick the fullest one that fits it. */}
+      {stoppedLabels && <span aria-hidden="true" className="pointer-events-none invisible absolute top-0 start-0 h-0 overflow-clip whitespace-nowrap text-sm">
+        {STOPPED_FORMS.map(form => <span key={form} ref={probes[form]} className="inline-block whitespace-nowrap">{stoppedLabels[form]}</span>)}
       </span>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top

@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { AgentLimits, LimitWindow } from "@alpacawork/contract/agent-limits";
-import { barLimit, barLimits, besideModelWindow, limitTone, resetWords, stoppedWords, windowLabel } from "../src/domain/limits";
+import { barLimit, barLimits, besideModelWindow, limitTone, resetWords, resolveStoppedForm, stoppedWords, windowLabel } from "../src/domain/limits";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, options);
@@ -67,10 +67,17 @@ test("with every agent in the stack spent, the bar says the one that works again
     .toMatchObject({ kind: "stopped", agent: { adapter: "codex" }, window: { resetsAt: null } });
   const stopped = barLimit(response([claude], [row("claude", "opus")]), NOW);
   expect(stopped && stopped.kind === "stopped" && stoppedWords(stopped.window, NOW, "en", t)).toMatch(/29/);
-  // A narrow bar says the time when the agent is back later today on this device's clock, and the day when it is not.
+  // The shorter forms keep the date and time together unless the room only allows the day or the time alone.
   const morning = new Date(2026, 10, 25, 9, 0).getTime(), back = (hours: number) => at(new Date(morning + hours * 3_600_000).toISOString(), week(100));
-  expect(stoppedWords(back(8), morning, "en", t, true)).toMatch(/^Until 5:00\sPM$/);
-  expect(stoppedWords(back(16), morning, "en", t, true)).toBe("Until 11/26");
+  expect(stoppedWords(back(8), morning, "en", t, "short")).toMatch(/^Until 5:00\sPM$/);
+  expect(stoppedWords(back(16), morning, "en", t, "short")).toMatch(/^Until 11\/26, 1:00\sAM$/);
+  expect(stoppedWords(back(16), morning, "en", t, "brief")).toBe("Until 11/26");
+  expect(stoppedWords(back(16), morning, "en", t, "compact")).toMatch(/^Stopped until 11\/26, 1:00\sAM$/);
+  expect(stoppedWords(back(16), morning, "en", t, "word")).toBe("Stopped");
+  expect(resolveStoppedForm(200, { full: 180, compact: 150, short: 120, brief: 70, word: 40 })).toBe("full");
+  expect(resolveStoppedForm(140, { full: 180, compact: 150, short: 120, brief: 70, word: 40 })).toBe("short");
+  expect(resolveStoppedForm(60, { full: 180, compact: 150, short: 120, brief: 70, word: 40 })).toBe("word");
+  expect(resolveStoppedForm(20, { full: 180, compact: 150, short: 120, brief: 70, word: 40 })).toBeNull();
 });
 
 test("an agent nothing holds (an API key, or one that reports no limits) is where work goes, so the bar never says stopped for it", () => {
@@ -158,9 +165,9 @@ test("a reset within a day says how long until it, a later one when; a past one 
   const window = at(new Date(resetAt).toISOString(), week(100));
   expect(resetWords(window.resetsAt, minuteStart, "en", t)).toBe("Resets in 1 min");
   expect(resetWords(window.resetsAt, minuteStart, "en", t, true)).toBe("in 1 min");
-  expect(stoppedWords(window, minuteStart, "en", t, true)).toMatch(/^Until 3:01\sPM$/);
+  expect(stoppedWords(window, minuteStart, "en", t, "short")).toMatch(/^Until 3:01\sPM$/);
   expect(resetWords(window.resetsAt, resetAt, "en", t)).toBeNull();
-  expect(stoppedWords(window, resetAt, "en", t, true)).toBe("Stopped");
+  expect(stoppedWords(window, resetAt, "en", t, "short")).toBe("Stopped");
 });
 
 test("a context limit's own mistakes are told as such", async () => {

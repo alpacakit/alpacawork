@@ -168,7 +168,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
             <UpdateMark />
             {elsewhere && (
               <i data-turn-elsewhere aria-hidden="true"
-                className="absolute -end-1.5 -top-1.5 size-(--project-dot-size) rounded-full bg-turn ring-2 ring-bg" />
+                className="absolute -bottom-1 -start-1 size-(--project-dot-size) rounded-full bg-turn ring-2 ring-bg" />
             )}
           </span>
         )}
