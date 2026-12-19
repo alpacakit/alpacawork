@@ -1887,12 +1887,13 @@ test('pruning skips while published frame external mark differs from S so undecl
   });
   try {
     await owner.start();
-    // Advance resolvedRecordChangeSeq to 1 on the published frame.
+    const previousSeq = owner.resolvedRecordChangeSeq;
+    // Advance the published frame over an additional write before the watch resets.
     productWrite(store, [{ kind: 'task', id: t1.external_id }], db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Initial S write', t1.id);
     });
     await owner.read(log.latest);
-    assert.equal(owner.resolvedRecordChangeSeq, 1);
+    assert.equal(owner.resolvedRecordChangeSeq, previousSeq + 1);
 
     // 1. Trigger a full rebuild via external write and fail assembly after resetWatch() committed.
     rawControlWrite(root, db => {
@@ -1904,7 +1905,7 @@ test('pruning skips while published frame external mark differs from S so undecl
     store.write(db => {
       db.prepare('UPDATE tasks SET title=?, revision=revision+1 WHERE id=?').run('Undeclared after failed rebuild', t1.id);
     });
-    assert.equal(owner.resolvedRecordChangeSeq, 1, 'old published frame still holds seq=1');
+    assert.equal(owner.resolvedRecordChangeSeq, previousSeq + 1, 'old published frame still holds its pre-reset sequence');
     assert.equal(Number(store.connection.prepare('SELECT max(seq) AS s FROM record_changes').get()!.s), 1,
       'resetWatch() must have recreated record_changes before assembly failed');
     assert.equal(owner.pruneRecordChanges(0), 0, 'pruning must remain blocked after a failed rebuild');
@@ -2506,6 +2507,7 @@ test('frozen read-point contract across database changes, server states, mixed w
     {
       row: '6 (prune: current frame passes, older frame detects record-rows-missing)',
       readAndMutate: async w => {
+        w.owner.pruneRecordChanges(0);
         const olderFrame = w.owner.current!;
         productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
           db.prepare("UPDATE tasks SET title='Before prune', revision=revision+1 WHERE external_id='T5'").run();
@@ -2623,12 +2625,13 @@ test('frozen read-point contract across database changes, server states, mixed w
     {
       row: '21 (operation straddling watch reset and seq=1 S write on unrelated task)',
       prepare: async w => {
-        // Prune seq = 1 before the watch reset so post-reset seq = 1 verifies lastPruned reset.
+        w.owner.pruneRecordChanges(0);
+        // Prune the next write before the watch resets, then reuse a lower sequence after reset.
         productWrite(w.store!, [{ kind: 'task', id: 'T5' }], db => {
-          db.prepare("UPDATE tasks SET title='Pre-reset seq=1', revision=revision+1 WHERE external_id='T5'").run();
+          db.prepare("UPDATE tasks SET title='Before watch reset', revision=revision+1 WHERE external_id='T5'").run();
         });
         await w.owner.read(w.log.latest);
-        assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21 prepare: pre-reset seq=1 must prune');
+        assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21 prepare: the pre-reset write must prune');
       },
       readAndMutate: async w => {
         let attempts = 0;
