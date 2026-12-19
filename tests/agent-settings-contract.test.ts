@@ -5,7 +5,7 @@ import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentS
   selectionSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, AgentUnavailable, agentChoices } from '@alpacawork/contract/agent-selection';
 import { resolveLaunchOptions, resolveLaunchArgv } from '@alpacawork/contract/launch-options';
-import { agentLaunchSchema, agentInvocationSchema } from '@alpacawork/contract/agent-launch';
+import { agentLaunchSchema, agentInvocationSchema, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 const modelsWithOptionalEffort = {
   ...defaultAgentSetting('grok'),
   params: { model: ['model-with-effort', 'fixed-model'], effort: ['high', 'low', 'medium'] },
@@ -54,6 +54,17 @@ test('omitted settings follow the adapter, explicit lists replace defaults, and 
   const required = { ...edited(params, '[--model {model}] --effort {effort}'), adapter: 'grok' as const };
   assert.deepEqual(schema.parse(required).without, {});
   assert.equal(schema.safeParse({ ...required, without }).success, false);
+});
+test('Antigravity offers Gemini Helium and passes the chosen model and effort to its launch', () => {
+  const compiled = compileAgentSetting('agy', defaultAgentSetting('agy'));
+  const choices = agentChoices(compiled);
+  assert.deepEqual(choices.find(choice => choice.key === 'model')!.candidates,
+    ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
+  assert.deepEqual(choices.find(choice => choice.key === 'effort')!.candidates, ['medium', 'low', 'high', 'xhigh']);
+  const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin',
+    explicit: { model: 'gemini-helium', effort: 'high' } });
+  assert.deepEqual(resolveAgentLaunchArgv(launch, { result: '/synthetic-result' }),
+    ['alpacawork-agent', 'agy', '--model', 'gemini-helium', '--effort', 'high', '-o', '/synthetic-result']);
 });
 test('param overrides keep adapter order and append custom keys in written order', () => {
   const setting = agentSettingSchemaFor('codex').parse({ params: { zebra: ['one'], effort: ['high', 'low'], alpha: ['two'] } });
