@@ -91,91 +91,114 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       const progress = animation.effect?.getComputedTiming().progress;
       return typeof progress === 'number' && Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
     };
-    type Motion = { frame: Animation; body: Animation; from: BoxRect; to: BoxRect };
+    type Motion = { frame: Animation; body: Animation; from: BoxRect; to: BoxRect; scrollTop: number };
+    type ContentMeasure = { natural: BoxRect; styles: CSSStyleDeclaration; scrollTop: number };
     let active: Motion | null = null;
     let drawn: BoxRect | null = null;
-    const clearBody = () => { content.style.transform = ''; content.style.clipPath = ''; };
+    let scrollable = false;
+    const setOverflow = (value: '' | 'auto') => { if (popup.style.overflowY !== value) popup.style.overflowY = value; };
+    const restoreScroll = (scrollTop: number) => { if (scrollTop > 0) popup.scrollTop = scrollTop; };
     const stop = () => {
       if (!active) return;
       const current = active;
       active = null;
       cancelClipFramedBox(popup);
       current.body.cancel();
-      clearBody();
-      popup.style.overflow = '';
+      setOverflow(scrollable ? 'auto' : '');
+      restoreScroll(current.scrollTop);
     };
-    const layout = () => {
+    const sameBox = (a: BoxRect, b: BoxRect) => Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5
+      && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
+    const measureContent = (): ContentMeasure => ({ natural: rectOf(content), styles: getComputedStyle(popup), scrollTop: popup.scrollTop });
+    // Read everything before writing the new position, so one content change costs no extra synchronous layout.
+    function layout(measure: true): { box: BoxRect; content: ContentMeasure };
+    function layout(measure?: false): { box: BoxRect };
+    function layout(measure = false): { box: BoxRect; content?: ContentMeasure } {
       const label = anchor.current!.getBoundingClientRect();
       const room = { width: view.innerWidth, height: view.innerHeight };
       popup.style.maxHeight = `${Math.max(0, room.height - 16)}px`;
       const measured = popup.getBoundingClientRect();
+      scrollable = popup.scrollHeight > popup.clientHeight + 0.5;
+      const contentMeasure = measure ? measureContent() : undefined;
       const above = label.top - 6 - measured.height;
       const below = label.bottom + 6;
       const preferred = above >= 8 ? above : below;
-      popup.style.left = `${Math.max(8, Math.min(label.left, room.width - measured.width - 8))}px`;
-      popup.style.top = `${Math.max(8, Math.min(preferred, room.height - measured.height - 8))}px`;
-      return rectOf(popup);
+      const left = Math.max(8, Math.min(label.left, room.width - measured.width - 8));
+      const top = Math.max(8, Math.min(preferred, room.height - measured.height - 8));
+      popup.style.left = `${left}px`;
+      popup.style.top = `${top}px`;
+      const box = { left, top, width: measured.width, height: measured.height };
+      return contentMeasure ? { box, content: contentMeasure } : { box };
     };
-    const move = (from: BoxRect, to: BoxRect) => {
+    const move = (from: BoxRect, to: BoxRect, measure: ContentMeasure) => {
       stop();
       drawn = to;
-      const natural = rectOf(content), styles = getComputedStyle(popup);
+      const { natural, styles, scrollTop } = measure;
       const chrome = (Number.parseFloat(styles.borderTopWidth) || 0) + (Number.parseFloat(styles.borderBottomWidth) || 0)
         + (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0);
       const distance = Math.max(Math.abs(to.height - from.height), Math.abs(to.top - from.top), Math.abs(to.left - from.left));
-      if (reducedMotion() || distance < 0.5) return;
+      if (reducedMotion() || distance < 0.5) { setOverflow(scrollable ? 'auto' : ''); return; }
       const visible = (box: BoxRect) => Math.min(natural.height, Math.max(0, box.height - chrome));
       const clip = (height: number) => {
         const inset = Math.max(0, natural.height - height);
         return inset < 0.5 ? 'inset(0px 0px 0px 0px)' : `inset(0px 0px ${inset}px 0px)`;
       };
       const dx = from.left - to.left, dy = from.top - to.top;
-      popup.style.overflow = 'visible';
       const radius = styles.borderRadius;
       const time = unfoldTime(distance, duration('unfold'), duration('slow')), curve = easing('unfold');
-      const frame = clipFramedBox(popup, from, to, { fromRadius: radius, toRadius: radius, duration: time, easing: curve });
-      if (!frame) { popup.style.overflow = ''; return; }
+      const frame = clipFramedBox(popup, from, to, { fromRadius: radius, toRadius: radius, duration: time, easing: curve, hostRect: to });
+      if (!frame) { setOverflow(scrollable ? 'auto' : ''); return; }
+      // The card's own scroll container is lifted while the painted frame moves; cards that never scroll keep no inline overflow.
+      setOverflow('');
       const body = content.animate([
         { transform: `translate3d(${dx}px, ${dy}px, 0px)`, clipPath: clip(visible(from)) },
         { transform: 'translate3d(0px, 0px, 0px)', clipPath: clip(visible(to)) },
       ], { duration: time, easing: curve });
       syncStartTimes([body], frame.startTime);
-      active = { frame, body, from, to };
+      active = { frame, body, from, to, scrollTop };
       const motion = active;
       void Promise.allSettled([frame.finished, body.finished]).then(() => {
         if (active !== motion) return;
         active = null;
-        clearBody();
-        popup.style.overflow = '';
+          setOverflow(scrollable ? 'auto' : '');
+        restoreScroll(scrollTop);
       });
     };
     const place = () => {
       if (active) stop();
-      drawn = layout();
+      drawn = layout().box;
+      setOverflow(scrollable ? 'auto' : '');
     };
     const sized = () => {
-      const next = layout();
-      if (!drawn) { drawn = next; return; }
-      if (active && Math.abs(next.left - active.to.left) < 0.5 && Math.abs(next.top - active.to.top) < 0.5
-        && Math.abs(next.width - active.to.width) < 0.5 && Math.abs(next.height - active.to.height) < 0.5) { drawn = next; return; }
-      const from = active ? lerpBox(active.from, active.to, progressOf(active.frame)) : drawn;
-      if (Math.abs(next.width - from.width) > 0.5) { stop(); drawn = next; return; }
-      if (Math.abs(next.left - from.left) < 0.5 && Math.abs(next.top - from.top) < 0.5
-        && Math.abs(next.width - from.width) < 0.5 && Math.abs(next.height - from.height) < 0.5) { drawn = next; return; }
-      move(from, next);
+      if (active) {
+        const next = layout().box;
+        if (sameBox(next, active.to)) { drawn = next; return; }
+        const from = lerpBox(active.from, active.to, progressOf(active.frame));
+        stop();
+        if (Math.abs(next.width - from.width) > 0.5 || sameBox(next, from)) { drawn = next; setOverflow(scrollable ? 'auto' : ''); return; }
+        move(from, next, measureContent());
+        return;
+      }
+      const measured = layout(true);
+      const next = measured.box;
+      if (!drawn) { drawn = next; setOverflow(scrollable ? 'auto' : ''); return; }
+      if (Math.abs(next.width - drawn.width) > 0.5 || sameBox(next, drawn)) { drawn = next; setOverflow(scrollable ? 'auto' : ''); return; }
+      move(drawn, next, measured.content!);
     };
     place();
     const resize = sizeObserver(popup, sized);
     resize.observe(popup);
     view.addEventListener('resize', place);
-    at.addEventListener('scroll', place, true);
-    return () => { stop(); resize.disconnect(); view.removeEventListener('resize', place); at.removeEventListener('scroll', place, true); };
+    // Scrolling inside the card itself keeps where it was read; only the page around it moves the card away from its label.
+    const follow = (event: Event) => { if (!popup.contains(event.target as Node)) place(); };
+    at.addEventListener('scroll', follow, true);
+    return () => { stop(); resize.disconnect(); view.removeEventListener('resize', place); at.removeEventListener('scroll', follow, true); };
   }, [at]);
   return createPortal(<div ref={card} data-badge-card onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave} role="dialog" aria-label={name}
-    className="fixed z-(--layer-popover) w-72 max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-lit-line bg-raised p-3 text-sm text-ink shadow-float"
+    className="fixed z-(--layer-popover) w-72 max-w-[calc(100vw-16px)] overflow-visible rounded-md border border-lit-line bg-raised p-3 text-sm text-ink shadow-float"
     style={{ left: 8, top: 8 }}>
     <div ref={inside} className="flow-root">
-      <div className="flex items-center gap-1.5 text-xs text-muted">{header}</div>
+      <div data-badge-head className="flex items-center gap-1.5 text-xs text-muted">{header}</div>
       {children}<div className="mt-2 flex gap-2">{actions}</div>
     </div>
   </div>, anchor.current?.closest<HTMLElement>('[data-badge-card]') ?? at.body);

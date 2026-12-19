@@ -157,10 +157,10 @@ export function flipTranslateY(
   element: HTMLElement,
   fromY: number,
   timing: KeyframeAnimationOptions,
-  options: { to?: number; startTime?: CSSNumberish | null } = {},
+  options: { to?: number; startTime?: CSSNumberish | null; moved?: boolean } = {},
 ): Animation {
   const toY = options.to ?? 0;
-  const composite = timing.composite === "add" && !movedByOthers(element) ? "replace" : timing.composite;
+  const composite = timing.composite === "add" && !(options.moved ?? movedByOthers(element)) ? "replace" : timing.composite;
   const fromFrame = `translateY(${fromY}px)`;
   const toFrame = toY === 0 ? (composite === "add" ? "translateY(0px)" : "none") : `translateY(${toY}px)`;
   const animation = element.animate([{ transform: fromFrame }, { transform: toFrame }], { ...timing, composite });
@@ -233,7 +233,7 @@ export type FlowSiblingGlide = {
   toY: number;
 };
 
-function findScrollContainer(element: HTMLElement, stopAtScope?: HTMLElement | null): HTMLElement | null {
+export function findScrollContainer(element: HTMLElement, stopAtScope?: HTMLElement | null): HTMLElement | null {
   let node = element.parentElement;
   while (node && node !== element.ownerDocument.body) {
     if (stopAtScope && node === stopAtScope) return node;
@@ -278,9 +278,9 @@ function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
 }
 
 /** The part of the screen where `element` scrolls into sight: its scroll container's box, within the window. */
-export function flowView(element: HTMLElement, scope?: HTMLElement | null): { top: number; bottom: number } {
+export function flowView(element: HTMLElement, scope?: HTMLElement | null, scrollRoot?: HTMLElement | null): { top: number; bottom: number } {
   const height = element.ownerDocument.defaultView?.innerHeight ?? 900;
-  const root = findScrollContainer(element, scope);
+  const root = scrollRoot === undefined ? findScrollContainer(element, scope) : scrollRoot;
   const rect = root && root !== element.ownerDocument.body ? root.getBoundingClientRect() : null;
   if (!rect || rect.height <= 0) return { top: 0, bottom: height };
   return { top: Math.max(0, rect.top), bottom: Math.min(height, rect.bottom) };
@@ -320,6 +320,7 @@ export function glideFlowAround(
     pinned?: HTMLElement | null;
     pinnedBelow?: boolean;
     scope?: HTMLElement | null;
+    scrollRoot?: HTMLElement | null;
     siblingId?: string;
     surfaceId?: string;
     startTime?: CSSNumberish | null;
@@ -331,7 +332,7 @@ export function glideFlowAround(
   const viewHeight = element.ownerDocument.defaultView?.innerHeight ?? 900;
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
-  const scrollRoot = findScrollContainer(element, scope);
+  const scrollRoot = options.scrollRoot === undefined ? findScrollContainer(element, scope) : options.scrollRoot;
   // How far above and below where it is laid out a sibling is drawn during the glide.
   const highest = Math.min(fromY, toY);
   const lowest = Math.max(fromY, toY);
@@ -379,9 +380,12 @@ export function glideFlowAround(
     ...(options.siblingId ? { id: options.siblingId } : {}),
     composite: "add",
   };
+  // Whether a sibling already moves elsewhere is read for the whole set before any glide starts, so the checks do not
+  // each flush style after the previous sibling's animation was added.
+  const moved = siblingTiming.composite === "add" ? new Map(siblings.map(sibling => [sibling, movedByOthers(sibling)])) : null;
   for (const sibling of siblings) {
     if (typeof sibling.animate !== "function") continue;
-    const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY });
+    const animation = flipTranslateY(sibling, fromY, siblingTiming, { to: toY, moved: moved?.get(sibling) });
     animations.push(animation);
     siblingGlides.push({ element: sibling, animation, fromY, toY });
   }
@@ -724,6 +728,8 @@ export function clipFramedBox(
     fill?: FillMode;
     id?: string;
     startTime?: CSSNumberish | null;
+    /** The element's laid-out box, when the caller just measured it, so placing the frame needs no extra layout read. */
+    hostRect?: BoxRect;
   },
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
@@ -751,7 +757,7 @@ export function clipFramedBox(
   if (!hasFill && bw <= 0 && rings.length === 0 && shadows.length === 0) return null;
 
   const maxSpread = rings.length ? rings[rings.length - 1]!.spread : 0;
-  const hostRect = element.getBoundingClientRect();
+  const hostRect = options.hostRect ?? element.getBoundingClientRect();
   const baseUnion = unionRect(effectiveFrom, to);
   const union = maxSpread > 0 ? insetRect(baseUnion, -maxSpread) : baseUnion;
   const fromRadiusStr = formatRadii(fromRadii);
