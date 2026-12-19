@@ -718,9 +718,11 @@ describe("ChangeHistoryFace screen behavior", () => {
       // Phone uses the bottom docked sheet rather than a top tab bar inside the face.
       expect(document.querySelector("[data-change-history-face] [data-inbox-tabbar]")).toBeNull();
 
-      // Set a search draft, expand Git row 102, and verify URL duplication / unknown tag / setting-empty note are gone.
+      // Wait for the search to settle before exercising the detail tabs in the filtered timeline.
       const searchInput = document.querySelector<HTMLInputElement>("[data-change-search]")!;
       fireEvent.change(searchInput, { target: { value: "checklist" } });
+      await waitFor(() => expect(new URL(location.href).searchParams.get("chQ")).toBe("checklist"));
+      await waitFor(() => expect(document.querySelector('[data-change-row-toggle="102"]')).toBeTruthy());
       fireEvent.click(document.querySelector('[data-change-row-toggle="102"]')!);
       await waitFor(() => expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy());
       expect(document.querySelector('[data-change-detail="102"] [data-change-git-ref]')).toBeNull();
@@ -745,13 +747,9 @@ describe("ChangeHistoryFace screen behavior", () => {
 
       // Open 3 more detail tabs so the phone docked rail holds 4 tabs.
       for (const seq of [105, 104, 101]) {
-        const toggle = document.querySelector(`[data-change-row-toggle="${seq}"]`);
-        if (toggle) {
-          fireEvent.click(toggle);
-        } else {
-          fireEvent.click(document.querySelector("[data-change-minor-toggle]")!);
-          fireEvent.click(document.querySelector(`[data-change-row-toggle="${seq}"]`)!);
-        }
+        const selector = `[data-change-row-toggle="${seq}"]`;
+        await waitFor(() => expect(document.querySelector(selector)).toBeTruthy());
+        fireEvent.click(document.querySelector(selector)!);
         await waitFor(() => expect(document.querySelector(`[data-change-open-target="${seq}"]`)).toBeTruthy());
         fireEvent.click(document.querySelector(`[data-change-open-target="${seq}"]`)!);
         await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeTruthy());
