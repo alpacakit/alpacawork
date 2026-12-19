@@ -6,6 +6,7 @@
     "allProjects": "すべてのプロジェクト"
   },
   "tabs": {
+    "backToTimeline": "変更履歴へ戻る",
     "label": "変更履歴のタブ"
   },
   "kind": {

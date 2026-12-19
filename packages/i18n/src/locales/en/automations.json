@@ -300,6 +300,7 @@
     "noRequiredFixes": "No fixes are required"
   },
   "runs": {
+    "title": "Run history",
     "arrived": "Data",
     "detailFailed": "Could not load details for this run",
     "didFor": "Actions",

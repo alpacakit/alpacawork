@@ -249,12 +249,12 @@ test.describe("automation and change history tabs", () => {
     await page.reload();
     const sheet = page.locator("[data-viewer-dock-sheet][data-open]");
     await expect(sheet).toBeVisible();
-    await sheet.locator("[data-phone-panel-close]").click();
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
     await expect(sheet).toHaveCount(0);
     await expect(search).toHaveValue("review");
     await page.locator("[data-phone-tabs-reopen]").click();
     await expect(sheet.getByRole("tab")).toContainText("Evening summary");
-    await sheet.locator("[data-phone-panel-close]").click();
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
     await openChange("Morning review");
     await expect(sheet.getByRole("tab")).toHaveCount(2);
     await sheet.getByRole("tab", { name: "Evening summary" }).click();

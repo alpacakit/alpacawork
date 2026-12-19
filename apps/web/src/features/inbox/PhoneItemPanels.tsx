@@ -37,6 +37,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   tabListLabel,
   renderTitle,
   headerExtra,
+  dismissLabel,
   onDismiss,
   onSelect,
   onClose,
@@ -48,6 +49,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   tabListLabel: string;
   renderTitle: (id: string, tab: T) => ReactNode;
   headerExtra?: ReactNode;
+  dismissLabel?: string;
   onDismiss: () => void;
   onSelect: (tab: T) => void;
   onClose: (tab: T) => void;
@@ -146,12 +148,13 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
               {renderTitle(`${id}-title`, activeTab)}
               <Button
                 variant="ghost"
-                size="icon"
-                data-phone-panel-close
-                aria-label={t("reader:viewer.collapsePanel")}
-                title={t("reader:viewer.collapsePanel")}
+                size={dismissLabel ? "default" : "icon"}
+                data-phone-panel-close={dismissLabel ? "labeled" : ""}
+                aria-label={dismissLabel ?? t("reader:viewer.collapsePanel")}
+                title={dismissLabel ? undefined : t("reader:viewer.collapsePanel")}
                 onClick={onDismiss}
               >
+                {dismissLabel}
                 <Icon name="down" />
               </Button>
             </div>

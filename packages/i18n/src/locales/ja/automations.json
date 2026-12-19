@@ -289,6 +289,7 @@
     "noRequiredFixes": "必須の修正はありません"
   },
   "runs": {
+    "title": "実行履歴",
     "arrived": "受信内容",
     "detailFailed": "この実行の詳細を読み込めませんでした",
     "didFor": "実行内容",

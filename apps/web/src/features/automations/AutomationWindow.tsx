@@ -205,7 +205,7 @@ function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: Aut
     {(["about", "log", "code"] as const).map(each => <button key={each} type="button" data-automation-pane={each}
       aria-current={pane === each ? "page" : undefined} onClick={() => { if (pane !== each) setPane(each); }} className={TAB}>
       <EntryFace icon={PANES[each]} iconClassName={each === "about" ? "-mx-0.5" : undefined}
-        label={each === "log" ? t("reader:entries.history") : t(each === "about" ? "pane.about" : "pane.code")} />
+        label={each === "log" ? t("runs.title") : t(each === "about" ? "pane.about" : "pane.code")} />
     </button>)}
   </div>;
 }

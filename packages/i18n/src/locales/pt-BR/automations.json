@@ -311,6 +311,7 @@
     "noRequiredFixes": "Não há correções obrigatórias"
   },
   "runs": {
+    "title": "Histórico de execuções",
     "arrived": "Dados",
     "detailFailed": "Não foi possível carregar os detalhes desta execução",
     "didFor": "Ações",

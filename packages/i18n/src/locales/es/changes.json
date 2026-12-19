@@ -6,6 +6,7 @@
     "allProjects": "Todos los proyectos"
   },
   "tabs": {
+    "backToTimeline": "Volver a los cambios",
     "label": "Pestañas del historial de cambios"
   },
   "kind": {

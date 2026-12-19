@@ -725,6 +725,7 @@ function PhoneHistorySheet({ view }: { view?: string }) {
     tabs={kept?.tabs ?? (active ? [active] : [])}
     activeTab={active}
     tabListLabel={t("tabs.label")}
+    dismissLabel={t("tabs.backToTimeline")}
     renderTitle={(id, tab) => <HistoryTitle id={id} tab={tab} describe={describe} />}
     onDismiss={showChangeHistoryTimeline}
     onSelect={tab => activatePhoneTab("changes", tab.id)}
