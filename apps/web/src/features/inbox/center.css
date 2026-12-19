@@ -141,6 +141,10 @@
   row-gap: var(--inbox-sp-2);
   padding-block: var(--inbox-sp-1);
 }
+/* The parts strip scrolls sideways and clips its overflow, so its controls draw the focus ring inside their edges. */
+:root[data-input="keyboard"] [data-inbox] [data-stage-parts] :is([data-stage-toggle], [data-part-fold]):focus-visible {
+  outline-offset: calc(-1 * var(--inbox-ring));
+}
 [data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
   position: relative;
   height: var(--inbox-ctrl-h);

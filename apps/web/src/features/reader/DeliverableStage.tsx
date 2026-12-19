@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -938,14 +938,36 @@ function PartStrip({
   const more = useScrollMore(strip);
   const selectedUnchanged = !!selected && unchangedOptions.some(option => option.label === selected);
   useEffect(() => {
-    const chosen = strip?.querySelector('[aria-pressed="true"]');
-    if (strip && chosen) bringIntoRow(strip, chosen);
-  }, [strip, selected]);
+    const chosen = strip?.querySelector<HTMLElement>('[data-stage-toggle][aria-pressed="true"]');
+    if (!strip || !chosen) return;
+    const fade = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
+    const room = Math.max(0, strip.clientWidth - chosen.getBoundingClientRect().width);
+    bringIntoRow(strip, chosen, Math.min(fade, room / 2));
+  }, [strip, selected, foldOpen]);
   useEffect(() => {
     if (selectedUnchanged) setFoldOpen(true);
   }, [selectedUnchanged]);
+  const moveByArrow = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
+      : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>("[data-stage-toggle]") : null;
+    if (!target || !event.currentTarget.contains(target)) return;
+    event.preventDefault();
+    const choices = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
+    const next = choices[choices.indexOf(target) + step];
+    if (!next) return;
+    next.focus({ preventScroll: true });
+    next.click();
+  };
   return (
-    <div ref={setStrip} data-stage-parts="" data-more={more} className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]">
+    <div
+      ref={setStrip}
+      data-stage-parts=""
+      data-more={more}
+      onKeyDown={moveByArrow}
+      className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]"
+    >
       <div className="flex w-max gap-1.5">
         {options.map(option => (
           <Button
