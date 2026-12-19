@@ -351,3 +351,133 @@ test("the analysis keeps drill-down, check history and deliverable tabs together
   expect(location.search).not.toContain("task=");
   expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
 });
+
+test("analysis detail tabs update in place, keep task and deliverable tabs, and follow Back and Forward", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const refs = () => tabs().open.map(tab => tab.ref);
+  const drillTabs = () => tabs().open.filter(tab => tab.id === "analysis-drill");
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.ref;
+  const span = { period: "7d" } as const;
+  const days = (day: string) => ({ from: day, to: day });
+  const showDrill = (selection: Parameters<typeof normalizeDrill>[0], nextSpan: typeof span | { period: "28d" } = span) =>
+    act(() => useViewStore.getState().showAnalysis({ span: nextSpan, list: null, card: null, drill: normalizeDrill(selection) }));
+
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  act(() => openInboxDeliverable("T1", "D1", { version: 2 }));
+  expect(refs().some(ref => ref.kind === "task")).toBe(true);
+  expect(refs().some(ref => ref.kind === "deliverable")).toBe(true);
+
+  showDrill({ source: "acceptance", days: days("2026-12-12") });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { days: days("2026-12-12") } } });
+  showDrill({ source: "acceptance", days: days("2026-12-13") });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { days: days("2026-12-13") } } });
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance", days: days("2026-12-12") } } });
+  await act(() => move(1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance", days: days("2026-12-13") } } });
+  showDrill({ source: "runFailures", days: days("2026-12-13"), cause: "timeout", model: "opus" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "timeout", model: "opus" } } });
+  showDrill({ source: "runFailures", days: days("2026-12-13"), cause: "session_limit", model: "opus" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "session_limit" } } });
+  showDrill({ source: "checkNg", check: "K42", tab: "tasks" }, { period: "28d" });
+  expect(drillTabs()).toHaveLength(1);
+  expect(drillTabs()[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { span: { period: "28d" }, drill: { source: "checkNg", check: "K42" } } });
+  expect(refs().some(ref => ref.kind === "task" && ref.owner === "T1")).toBe(true);
+  expect(refs().some(ref => ref.kind === "deliverable" && ref.deliverableId === "D1")).toBe(true);
+
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { span: { period: "7d" }, drill: { source: "runFailures", cause: "session_limit" } } });
+  await act(() => move(-1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "runFailures", cause: "timeout" } } });
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { span: { period: "28d" }, drill: { source: "checkNg", check: "K42" } } });
+  expect(drillTabs()).toHaveLength(1);
+});
+
+test("analysis lists and checks reuse their tab and a drill-down from a check opens beside it", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const only = (id: string) => tabs().open.filter(tab => tab.id === id);
+  const span = { period: "7d" } as const;
+  const list = (set: "finished" | "passed", day: string) => ({
+    span, card: null,
+    list: { set, value: set === "passed" ? "lead" as const : null, group: null, member: null, days: { from: day, to: day } },
+  });
+
+  act(() => useViewStore.getState().showAnalysis(list("finished", "2026-12-12")));
+  expect(only("analysis-list")).toHaveLength(1);
+  expect(only("analysis-list")[0]!.ref).toMatchObject({ kind: "analysis-list", place: { list: { set: "finished", days: { from: "2026-12-12", to: "2026-12-12" } } } });
+  act(() => useViewStore.getState().showAnalysis(list("passed", "2026-12-13")));
+  expect(only("analysis-list")).toHaveLength(1);
+  expect(only("analysis-list")[0]!.ref).toMatchObject({ kind: "analysis-list", place: { list: { set: "passed", value: "lead", days: { from: "2026-12-13", to: "2026-12-13" } } } });
+
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K42" }));
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K43" }));
+  expect(only("analysis-check")).toHaveLength(1);
+  expect(only("analysis-check")[0]!.ref).toMatchObject({ kind: "analysis-check", place: { check: "K43" } });
+  act(() => useViewStore.getState().showAnalysis({ span, list: null, card: null, check: "K43",
+    drill: normalizeDrill({ source: "checkNg", check: "K43", metric: "firstNg", tab: "tasks" }) }));
+  expect(only("analysis-check")).toHaveLength(1);
+  expect(only("analysis-drill")).toHaveLength(1);
+  expect(only("analysis-drill")[0]!.ref).toMatchObject({ kind: "analysis-drill", place: { check: "K43", drill: { source: "checkNg", check: "K43", metric: "firstNg" } } });
+});
+
+test("selecting the same analysis while a task tab is shown brings its detail tab back to the front", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top")?.ref;
+  const place = { span: { period: "7d" } as const, list: null, card: null,
+    drill: normalizeDrill({ source: "acceptance", days: { from: "2026-12-12", to: "2026-12-12" } }) };
+  act(() => useViewStore.getState().showAnalysis(place));
+  expect(selected()?.kind).toBe("analysis-drill");
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  expect(selected()?.kind).toBe("task");
+  expect(useViewStore.getState().reader.open).toBe(true);
+
+  act(() => useViewStore.getState().showAnalysis(place));
+  expect(useViewStore.getState().reader.open).toBe(false);
+  expect(selected()).toMatchObject({ kind: "analysis-drill", place: { drill: { source: "acceptance" } } });
+  expect(tabs().open.filter(tab => tab.id === "analysis-drill")).toHaveLength(1);
+  expect(tabs().open.some(tab => tab.id === "task:T1")).toBe(true);
+  expect(new URL(location.href).searchParams.has("task")).toBe(false);
+});

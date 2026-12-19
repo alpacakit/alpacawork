@@ -1,5 +1,5 @@
 import type { OpenAutomation } from "@/features/automations/place";
-import { analysisHome, analysisValues, type AnalysisPlace } from "@/features/analysis/place";
+import type { AnalysisPlace } from "@/features/analysis/place";
 import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
@@ -56,9 +56,6 @@ const historyAddress = () => ({ pane: "task", view: null } as const);
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 const onRight = { defaultHome: "right.top" } as const;
 
-const layerId = (kind: AnalysisKind, place: AnalysisPlace) =>
-  `${kind}:${new URLSearchParams(analysisValues(place)).toString()}`;
-
 export const kinds: { [K in Kind]: TabKind<K> } = {
   history: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
   overview: { ...onRight, scope: "task", fixed: true, address: historyAddress },
@@ -66,13 +63,9 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   automations: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
   changes: { defaultHome: "center.top", scope: "task", fixed: true, address: historyAddress },
   "automation-preview": { ...onRight, scope: "item", address: historyAddress },
-  "analysis-check": { ...onRight, scope: "item", address: historyAddress,
-    idOf: ({ place }) => layerId("analysis-check", { ...analysisHome(place.span), check: place.check }) },
-  "analysis-drill": { ...onRight, scope: "item", address: historyAddress,
-    idOf: ({ place }) => layerId("analysis-drill", { ...analysisHome(place.span),
-      drill: place.drill && { ...place.drill, tab: "tasks" } }) },
-  "analysis-list": { ...onRight, scope: "item", address: historyAddress,
-    idOf: ({ place }) => layerId("analysis-list", { ...analysisHome(place.span), list: place.list }) },
+  "analysis-check": { ...onRight, scope: "item", address: historyAddress },
+  "analysis-drill": { ...onRight, scope: "item", address: historyAddress },
+  "analysis-list": { ...onRight, scope: "item", address: historyAddress },
   "analysis-card": { ...onRight, scope: "item", address: historyAddress },
   task: { ...onRight, scope: "item", idOf: ({ owner }) => `task:${owner}`,
     address: (_, tab) => ({ pane: tab.pane ?? "task", view: null, path: tab.path }) },

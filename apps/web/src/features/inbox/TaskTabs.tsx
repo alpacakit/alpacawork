@@ -217,7 +217,9 @@ export function useTabPresentation(
       }
     }
     const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
-    const tip = shown.kind === "file" ? shown.path : history?.text || name;
+    const tip = shown.kind === "file" ? shown.path
+      : shown.kind === "analysis-check" ? (shown.place.check ? `${name} · ${shown.place.check}` : name)
+      : history?.text || name;
     if (task === ANALYSIS_DESK && prefix) return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };

@@ -241,11 +241,13 @@ export function belowLayer(place: AnalysisPlace, depth: number): AnalysisPlace {
 }
 /**
  * Whether going from one analysis to another is a step of its own, besides a layer opening (which every surface is):
- * coming to the analysis or leaving it, and choosing another span.
+ * coming to the analysis or leaving it, choosing another span, or choosing another target in a detail layer. Changing
+ * only the share card's days keeps the step it was on.
  */
 export function analysisMoved(before: AnalysisPlace | null, after: AnalysisPlace | null): boolean {
   if (!before || !after) return before !== after;
-  return !sameSpan(before.span, after.span);
+  const layers = (place: AnalysisPlace) => JSON.stringify(analysisValues({ ...place, card: null }));
+  return !sameSpan(before.span, after.span) || layers(before) !== layers(after);
 }
 
 /** The whole days of a span, by the server's today and its first day of records. */

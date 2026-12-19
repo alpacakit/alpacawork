@@ -326,7 +326,7 @@ function toFace(state: ViewState, face: Face): Partial<ViewState> {
   const moved = automationsMoved(state.automations, face.automations)
     || !sameAnalysis(state.analysis, face.analysis)
     || changeHistoryMoved(state.changes, face.changes);
-  const leavesReader = moved && state.reader.open;
+  const leavesReader = (moved || !!face.analysis) && state.reader.open;
   if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},
     ...leavesReader ? { ...readerWithoutSelection(state), ...NO_SURFACE, event: null } : {} };

@@ -191,6 +191,48 @@ test("four analysis tabs leave room for the selected title and stay selectable",
   await expect(page.getByRole("tab", { name: "Share", exact: true })).toHaveAttribute("aria-selected", "false");
 });
 
+test("analysis graph selections reuse their detail tab while different tasks open in their own tabs", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis`);
+  await page.getByRole("button", { name: "All time", exact: true }).click();
+  const process = page.locator('[data-analysis-section="process"]');
+  await process.scrollIntoViewIfNeeded();
+  const chart = process.locator("[data-chart-row]").first();
+  await expect(chart).toBeVisible();
+  await expect.poll(() => process.locator("[data-day-column]").count()).toBeGreaterThan(20);
+  const right = page.locator('[data-desk-slot="right.top"]');
+  const drillTab = right.locator('[data-desk-tab="analysis-drill"]');
+  const drill = right.locator('[data-analysis-detail="drill"]');
+
+  // The sample's turns are on the first day of the record.
+  await chart.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/drill=turnActivity/);
+  await expect(page).toHaveURL(url => url.searchParams.get("drillDays") === "2026-09-25~2026-09-25");
+  await expect(drillTab).toHaveCount(1);
+  await expect(drillTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+
+  // Choosing another condition of the graph updates the same tab.
+  await process.locator("button:visible").filter({ hasText: "No launch" }).first().click();
+  await expect(page).toHaveURL(/drill=turnActivity/);
+  await expect(page).toHaveURL(/drillFacet=noRun/);
+  await expect(drillTab).toHaveCount(1);
+  await expect(drillTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+
+  await drill.locator('[data-seg="tasks"]').click();
+  await expect(page).toHaveURL(url => url.searchParams.get("drill") === "turnActivity" && url.searchParams.get("drillTab") === null);
+  await expect(drill.locator('[data-unit-row="T111"]').first()).toBeVisible();
+  await expect(drillTab).toHaveCount(1);
+  await drill.locator('[data-unit-row="T111"]').first().click();
+  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await drillTab.getByRole("tab").click();
+  await drill.locator('[data-unit-row="T113"]').first().click();
+  await expect(right.locator('[data-desk-tab="task:T113"]')).toHaveCount(1);
+  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await expect(drillTab).toHaveCount(1);
+});
+
 test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
   await page.goto(`${runtime.origin}/?face=analysis`);
   const face = page.locator("[data-list-scroll]");
