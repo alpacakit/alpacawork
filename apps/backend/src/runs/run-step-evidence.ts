@@ -27,6 +27,7 @@ export type RunStepEvidenceReading = {
   totals: ReturnType<typeof stepTotals>;
   /** Step journal end times by the step index's number (n). */
   stepTimes: Map<number, string>;
+  journalFailure?: { cause: unknown };
 };
 
 /**
@@ -43,24 +44,28 @@ export function readRunStepEvidence(folder: string, adapter: AgentAdapter | unde
       if (!size) return 'unsupported';
       const lines = new JsonlReader(() => steps?.unreadable(), STEP_LINE_LIMIT, adapter?.skipOutputLine);
       const observe = (value: unknown, line: number) => { options.onRow?.(value, line); steps?.observeRow(value, line); };
-      lines.readFd(fd, observe, maxBytes);
+      lines.readFd(fd, observe, Math.min(size, maxBytes));
       if (size <= maxBytes) lines.finish(observe);
       return size > maxBytes || lines.rejection ? 'partial' : 'complete';
     });
   } catch (error) {
     if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ELOOP')) throw error;
   }
-  try { steps?.readJournalTimes(); } catch { /* Step times are optional; ingestion time remains the observed time. */ }
+  let journalFailure: RunStepEvidenceReading['journalFailure'];
+  try { steps?.readJournalTimes(); } catch (cause) { journalFailure = { cause }; }
   const observations = steps ? [...steps.observations()] : [];
   const totals = steps ? stepTotals(observations) : { outputs: noOutputs(), produced: noProduced(), truncated: false };
   const stepTimes = new Map<number, string>();
   for (const { entry } of observations) if (entry.endedAt) stepTimes.set(entry.n, entry.endedAt);
-  return { state, observations, totals, stepTimes };
+  return { state, observations, totals, stepTimes, journalFailure };
 }
 
 /** Successful Git occurrences in one Run's completed steps, with journal times when kept. */
-export function observedRunGit(folder: string, adapter: AgentAdapter | undefined, cwd: string): RunGitObservation[] {
-  if (!adapter) return [];
-  const read = readRunStepEvidence(folder, adapter, cwd);
-  return runGitObservations(read.totals.produced, step => read.stepTimes.get(step) ?? null);
+export function observedRunGit(folder: string, adapter: AgentAdapter, cwd: string): {
+  state: RunStepEvidenceReading['state']; observations: RunGitObservation[];
+} {
+  // The analysis byte budget is not a boundary on what Git history observes.
+  const read = readRunStepEvidence(folder, adapter, cwd, { maxBytes: Infinity });
+  if (read.journalFailure) throw new Error('Reading Git observation times failed', read.journalFailure);
+  return { state: read.state, observations: runGitObservations(read.totals.produced, step => read.stepTimes.get(step) ?? null) };
 }

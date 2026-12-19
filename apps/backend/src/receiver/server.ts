@@ -21,9 +21,8 @@ import { AnalysisReader, warmAnalysisWhenIdle } from '../analysis/reads.js';
 import { saveRunSkills } from '../analysis/run-skills.js';
 import { startTallyJob } from '../analysis/tally-job.js';
 import { openTallyScope } from '../analysis/tally-scope.js';
-import { startRunGitHistoryJob } from '../runs/run-git-job.js';
-import { recordRunGitHistory } from '../runs/run-git-history.js';
 import { openRunGitScope } from '../runs/run-git-scope.js';
+import { startRunGitImport } from './run-git-import.js';
 import { mcpRequestBytes, type McpFileReadOptions } from '@alpacawork/contract/mcp';
 import { installMcpRoute } from './mcp-route.js';
 import { readMcpFile } from './mcp-file.js';
@@ -1451,16 +1450,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (lifecycle.state === 'accepting') console.error('Run skill usage could not be saved', faultReason(error));
       });
     });
-    stopRunGitHistory = startRunGitHistoryJob(root, runGitSince, changes.log, batch => {
-      if (lifecycle.state !== 'accepting') return;
-      void retryBusy(() => orderedWrite(() => {
-        const control = new ControlStore(root);
-        try { control.write(db => recordRunGitHistory(db, batch)); }
-        finally { control.close(); }
-      }), settleAbort.signal).catch(error => {
-        if (lifecycle.state === 'accepting') console.error('Run Git history could not be saved', faultReason(error));
-      });
-    });
+    stopRunGitHistory = startRunGitImport(root, runGitSince, changes.log, orderedWrite);
     stopAnalysisWarm = warmAnalysisWhenIdle(analysis, () => lifecycle.state === 'accepting' && !queuedWrites && !queuedReads);
   }
   function close(): Promise<void> {

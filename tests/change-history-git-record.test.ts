@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { HistoryDetail } from '@alpacawork/contract';
 import { formatReportDiff } from '@alpacawork/contract/report-diff';
 import { RUN_FILES, runFolder } from '@alpacawork/contract/run';
@@ -11,8 +14,8 @@ import { listChangeHistory, readChangeHistory } from '@alpacawork/backend/test-d
 import { prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { runGitObservations } from '@alpacawork/backend/test-dist/runs/git-evidence.js';
-import { recordRunGitHistory, type RunGitHistoryBatch } from '@alpacawork/backend/test-dist/runs/run-git-history.js';
-import { startRunGitHistoryJob } from '@alpacawork/backend/test-dist/runs/run-git-job.js';
+import { recordRunGitHistory } from '@alpacawork/backend/test-dist/runs/run-git-history.js';
+import { startRunGitImport } from '@alpacawork/backend/test-dist/receiver/run-git-import.js';
 import { RunStore } from '@alpacawork/runs';
 import { ChangeLog, ControlStore } from '@alpacawork/db';
 import { initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
@@ -198,49 +201,116 @@ test('Run Git history records observed occurrences once from Runs, independent o
   assert.equal(newer.find(detail => detail.git?.type === 'pr')?.entry.action, 'created');
 });
 
-test('the independent Run Git job observes a finished Run change without analysis rows or its period', async t => {
+const jsonl = (rows: unknown[]) => rows.map(row => JSON.stringify(row) + '\n').join('');
+
+function gitStep(id: string, line: number, command: string, output: string, at: string) {
+  return {
+    stdout: jsonl([
+      { type: 'item.started', item: { type: 'command_execution', id, command } },
+      { type: 'item.completed', item: { type: 'command_execution', id, command, aggregatedOutput: output, exitCode: 0 } },
+    ]),
+    journal: jsonl([{ event: 'end', line, id, at, source: 'observed', state: 'done', output: null }]),
+  };
+}
+
+async function until(check: () => boolean, description: string) {
+  const deadline = performance.now() + 5_000;
+  while (!check()) {
+    assert.ok(performance.now() < deadline, description);
+    await delay(20);
+  }
+}
+
+test('the receiver recovers late and partial Git evidence, failed saves and process restart', async t => {
   const { root, project, task } = workspace(t);
-  const store = new ControlStore(root);
-  t.after(() => store.close());
+  let store = new ControlStore(root);
   const since = Date.parse('2026-12-19T06:00:00.000Z');
-  const old = runRow(root, task.id, '2026-12-19T05:59:00.000Z');
-  assert.ok(old);
-  const log = new ChangeLog();
-  let resolveBatch!: (batch: RunGitHistoryBatch) => void;
-  const batches: RunGitHistoryBatch[] = [];
-  const received = new Promise<RunGitHistoryBatch>(resolve => { resolveBatch = resolve; });
-  const stop = startRunGitHistoryJob(root, since, log, batch => {
-    batches.push(batch);
-    resolveBatch(batch);
-  });
-  t.after(async () => { await stop(); });
-  const id = runRow(root, task.id, '2026-12-19T06:05:00.000Z');
-  const folder = runFolder(root, id), command = 'git commit -m proof && gh pr create --fill';
+  const at = (time: string) => `2026-12-19T${time}.000Z`;
+  writeFileSync(join(root, '.alpacawork', 'analysis-tally-since'), '2099-01-01T00:00:00.000Z');
+  const missed = runRow(root, task.id, at('06:04:00'));
+  const id = runRow(root, task.id, at('06:05:00'));
+  const folder = runFolder(root, id);
   mkdirSync(folder, { recursive: true });
-  const sha = 'abcdef1234567', pr = 'https://github.com/acme/app/pull/12';
-  const rows = [
-    { type: 'item.started', item: { type: 'command_execution', id: 'pr', command } },
-    { type: 'item.completed', item: { type: 'command_execution', id: 'pr', command,
-      aggregatedOutput: `[feature/history ${sha}] proof\n${pr}`, exitCode: 0 } },
-  ];
-  writeFileSync(join(folder, RUN_FILES.stdout), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
-  writeFileSync(join(folder, RUN_FILES.steps), [
-    { event: 'start', line: 0, id: 'pr', at: '2026-12-19T06:05:01.000Z', source: 'observed',
-      fingerprint: { line: command, bodyDigest: null }, parentId: null },
-    { event: 'end', line: 0, id: 'pr', at: '2026-12-19T06:05:02.000Z', source: 'observed', state: 'done', output: null },
-  ].map(row => JSON.stringify(row)).join('\n') + '\n');
-  log.append([{ kind: 'run', id }]);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const batch = await Promise.race([received, new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Run Git job did not report the finished Run')), 5_000);
-  })]).finally(() => { if (timer) clearTimeout(timer); });
-  assert.equal(batches.length >= 1, true);
-  assert.deepEqual(batch.map(item => item.runId), [id]);
-  store.write(db => recordRunGitHistory(db, batch));
-  const entries = store.read(db => listGit(db, project)).entries;
-  assert.equal(entries.length, 2, 'the Run before the history boundary is not backfilled');
-  const details = entries.map(entry => store.read(db => readChangeHistory(db, entry.seq)));
-  assert.equal(details.find(detail => detail.git?.type === 'commit')?.entry.at, Date.parse('2026-12-19T06:05:02.000Z'));
-  assert.equal(details.find(detail => detail.git?.type === 'commit')?.git?.branch, 'feature/history');
-  assert.equal(details.find(detail => detail.git?.type === 'pr')?.git?.ref, 'https://github.com/acme/app/pull/12');
+
+  function writeRun(time: string, sha: string, run = runRow(root, task.id, at(time))) {
+    const path = runFolder(root, run);
+    const step = gitStep('commit', 0, 'git commit -m proof', `[history ${sha}] proof`, at(time));
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, RUN_FILES.stdout), step.stdout);
+    writeFileSync(join(path, RUN_FILES.steps), step.journal);
+    return run;
+  }
+
+  writeRun('05:59:00', 'aaa0000');
+  const later = writeRun('06:06:00', 'bbb0000');
+  const first = gitStep('initial', 0, 'git commit -m proof && gh pr create --fill',
+    '[history ccc0000] proof\nhttps://github.com/acme/app/pull/12', at('06:05:02'));
+  const readable = gitStep('readable', 2, 'git commit -m proof', '[history eee0000] proof', at('06:05:04'));
+  const late = gitStep('late', 4, 'gh pr create --fill', 'https://github.com/acme/app/pull/13', at('06:05:03'));
+  const tail = late.stdout.length - 4;
+  const stdout = join(folder, RUN_FILES.stdout), journal = join(folder, RUN_FILES.steps);
+  const details = () => store.read(db => listGit(db, project).entries.map(entry => readChangeHistory(db, entry.seq)));
+  const refs = () => details().map(detail => detail.git?.ref);
+  const log = new ChangeLog();
+  let failures = 0;
+  const stop = startRunGitImport(root, since, log, async work => {
+    try { return await work(); }
+    catch (error) { failures++; throw error; }
+  }, 100);
+  let child: ReturnType<typeof fork> | undefined, childExit: Promise<unknown[]> | undefined;
+  try {
+    log.append([{ kind: 'run', id }, { kind: 'run', id: later }]);
+    await until(() => refs().includes('bbb0000'), 'the receiver should import the later Run');
+
+    store.write(db => db.exec(`CREATE TRIGGER fail_git_save BEFORE INSERT ON change_history
+      WHEN NEW.action = 'created' BEGIN SELECT RAISE(ABORT, 'synthetic Git save failure'); END`));
+    writeFileSync(journal, first.journal);
+    writeFileSync(stdout, first.stdout);
+    await until(() => failures > 0, 'the late stdout should reach the receiver without another Run change');
+    assert.deepEqual(refs(), ['bbb0000'], 'the first reference must roll back when the second insert fails');
+
+    store.write(db => db.exec('DROP TRIGGER fail_git_save'));
+    await until(() => refs().length === 3, 'the receiver should retry the failed transaction');
+    const [latest, ...initial] = details();
+    assert.equal(latest?.git?.ref, 'bbb0000');
+    assert.ok(initial.every(detail => detail.entry.at === Date.parse(at('06:05:02'))));
+    assert.equal(initial.find(detail => detail.git?.type === 'commit')?.git?.branch, 'history');
+
+    appendFileSync(journal, readable.journal);
+    appendFileSync(stdout, readable.stdout + late.stdout.slice(0, tail));
+    await until(() => refs().includes('eee0000'), 'complete evidence before the torn line should be saved');
+    // Complete the torn stdout line before its step time becomes available.
+    appendFileSync(stdout, late.stdout.slice(tail));
+    await delay(250);
+    assert.equal(refs().length, 4);
+    appendFileSync(journal, late.journal);
+    await until(() => refs().includes('https://github.com/acme/app/pull/13'), 'the receiver should read the late step time');
+    assert.deepEqual(refs().slice(0, 3), ['bbb0000', 'eee0000', 'https://github.com/acme/app/pull/13']);
+    assert.equal(details()[2]?.entry.at, Date.parse(at('06:05:03')));
+
+    await stop();
+    writeRun('06:04:00', 'ddd0000', missed);
+    store.close();
+    store = new ControlStore(root, { busyTimeoutMs: 1_000 }, true);
+    const entry = join(root, 'restart-git-import.mjs');
+    writeFileSync(entry, `
+      import { ChangeLog } from ${JSON.stringify(import.meta.resolve('@alpacawork/db'))};
+      import { startRunGitImport } from ${JSON.stringify(import.meta.resolve('@alpacawork/backend/test-dist/receiver/run-git-import.js'))};
+      const stop = startRunGitImport(${JSON.stringify(root)}, ${since}, new ChangeLog(), async work => work());
+      process.once('message', async () => { await stop(); process.disconnect(); });
+    `);
+    child = fork(entry, { execArgv: [] });
+    childExit = once(child, 'exit');
+    await until(() => refs().includes('ddd0000'), 'a fresh process should import a Run missed during downtime');
+    child.send('stop');
+    assert.deepEqual(await childExit, [0, null]);
+    assert.deepEqual(refs().sort(), [
+      'bbb0000', 'ccc0000', 'ddd0000', 'eee0000', 'https://github.com/acme/app/pull/12', 'https://github.com/acme/app/pull/13',
+    ]);
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) child.kill();
+    await childExit;
+    await stop();
+    store.close();
+  }
 });

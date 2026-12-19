@@ -66,7 +66,7 @@ test('shared step evidence reader reads journal end times for observed Git occur
       fingerprint: { line: command, bodyDigest: null }, parentId: null },
     { event: 'end', line: 0, id: 'pr', at: '2026-12-19T06:10:05.000Z', source: 'observed', state: 'done', output: null },
   ].map(row => JSON.stringify(row)).join('\n') + '\n');
-  assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder)
+  assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder).observations
     .map(item => [item.title, item.at]), [
     ['コミット abcdef1', '2026-12-19T06:10:05.000Z'],
     ['PR #12', '2026-12-19T06:10:05.000Z'],

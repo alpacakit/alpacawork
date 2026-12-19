@@ -1,92 +1,125 @@
 import { lstatSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { hasCode } from '@alpacawork/core';
-import { runFolder, runNumber } from '@alpacawork/contract/run';
+import { RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
 import { runIdSchema } from '@alpacawork/contract';
 import { readControl } from '../control/task-store.js';
 import { runtimeAdapter } from '../agents/registry.js';
 import { observedRunGit } from './run-step-evidence.js';
 import { runGitEligible } from './run-git-scope.js';
-import type { RunGitHistoryBatch, RunGitHistoryBatchItem } from './run-git-history.js';
+import type { RunGitHistoryBatchItem } from './run-git-history.js';
 
-const BATCH_SIZE = 32;
+const HINT_LIMIT = 256, HINT_BATCH = 16, PAGE_SIZE = 128, CACHE_LIMIT = 8192;
+const JOURNAL_GRACE_MS = 30_000;
 const { root, since } = workerData as { root: string; since: number };
 const port = parentPort!;
-type GitRun = { id: string; adapter: string; cwd: string };
-const runSource = `SELECT 'R' || id AS id, json_extract(record,'$.launch.adapter') AS adapter,
-  json_extract(record,'$.cwd') AS cwd FROM runs WHERE ${runGitEligible}`;
-const pending = new Set<string>(), done = new Set<string>();
-let history: GitRun[] = [], recent: GitRun[] = [], running = false, stopped = false;
+type GitRun = { id: number; adapter: string; cwd: string };
+const runFields = `id, json_extract(record,'$.launch.adapter') AS adapter, json_extract(record,'$.cwd') AS cwd`;
+const hints = new Set<string>(), savedSnapshots = new Map<number, string>();
+let scanBefore: number | null = null;
+let queue: GitRun[] = [];
+let awaiting: { id: number; snapshot: string | null } | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
 
-function observe({ id, adapter, cwd }: GitRun): RunGitHistoryBatchItem | undefined {
-  const folder = runFolder(root, id);
-  if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) return;
-  const reader = runtimeAdapter(adapter);
-  return { runId: id, observations: reader ? observedRunGit(folder, reader, cwd || root) : [] };
+function evidenceSnapshot(folder: string) {
+  const stdout = fileStamp(join(folder, RUN_FILES.stdout));
+  if (!stdout || stdout.size === 0n) return null;
+  const journal = fileStamp(join(folder, RUN_FILES.steps));
+  return {
+    key: `${stdout.key}/${journal?.key ?? ''}`,
+    changedAt: Math.max(stdout.changedAt, journal?.changedAt ?? 0),
+  };
 }
 
-function loadPending() {
-  const ids: string[] = [];
-  for (const id of pending) {
-    pending.delete(id);
-    ids.push(id);
-    if (ids.length === BATCH_SIZE) break;
+function fileStamp(path: string) {
+  const stat = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  if (!stat) return null;
+  if (!stat.isFile()) throw new Error('Expected a regular Git evidence file');
+  return { key: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`,
+    changedAt: Number(stat.ctimeMs), size: stat.size };
+}
+
+function remember(id: number, snapshot: string) {
+  savedSnapshots.delete(id);
+  savedSnapshots.set(id, snapshot);
+  if (savedSnapshots.size > CACHE_LIMIT) savedSnapshots.delete(savedSnapshots.keys().next().value!);
+}
+
+function observe({ id, adapter, cwd }: GitRun) {
+  const runId = `R${id}` as const, reader = runtimeAdapter(adapter);
+  if (!reader) return;
+  const folder = runFolder(root, runId);
+  if (!lstatSync(dirname(folder)).isDirectory() || !lstatSync(folder).isDirectory()) return;
+  const before = evidenceSnapshot(folder);
+  if (!before || savedSnapshots.get(id) === before.key) return;
+
+  const read = observedRunGit(folder, reader, cwd || root);
+  if (evidenceSnapshot(folder)?.key !== before.key) return;
+  // Most Runs have journal times before they end. Allow a late journal to supply them before using the Run end.
+  const waitForTimes = Date.now() - before.changedAt < JOURNAL_GRACE_MS && read.observations.some(item => item.at === null);
+  const observations = waitForTimes ? read.observations.filter(item => item.at !== null) : read.observations;
+  const snapshot = read.state === 'complete' && !waitForTimes ? before.key : null;
+  if (!observations.length) {
+    if (snapshot !== null) remember(id, snapshot);
+    return;
   }
+  const item: RunGitHistoryBatchItem = { runId, observations };
+  awaiting = { id, snapshot };
+  port.postMessage({ item });
+}
+
+function loadQueue() {
+  const ids = [...hints].slice(0, HINT_BATCH);
+  for (const id of ids) hints.delete(id);
+  const before = scanBefore;
   try {
-    return readControl(root, db => db.prepare(runSource + ' AND runs.id IN (SELECT value FROM json_each(?))')
-      .all(since, JSON.stringify(ids.map(runNumber))) as GitRun[]);
-  } catch {
-    for (const id of ids) if (!done.has(id)) pending.add(id);
-    port.postMessage({ issue: ids.join(', ') });
-    return [];
+    const { changed, page } = readControl(root, db => ({
+      changed: ids.length ? db.prepare(`SELECT ${runFields} FROM runs WHERE ${runGitEligible}
+        AND id IN (SELECT value FROM json_each(?))`).all(since, JSON.stringify(ids.map(runNumber))) as GitRun[] : [],
+      // Limit the candidate rows before checking eligibility. A pass walks even a large pre-history DB a page at a time.
+      page: before === null ? [] : db.prepare(`WITH page AS MATERIALIZED (
+        SELECT id, record, state FROM runs WHERE id < ? ORDER BY id DESC LIMIT ?
+      ) SELECT ${runFields}, (${runGitEligible}) AS eligible FROM page ORDER BY id DESC`)
+        .all(before, PAGE_SIZE, since) as (GitRun & { eligible: number | null })[],
+    }));
+    scanBefore = page.length === PAGE_SIZE ? page.at(-1)!.id : null;
+    queue = [...new Map([...changed, ...page.filter(run => run.eligible)].map(run => [run.id, run])).values()];
+  } catch (error) {
+    // The next pass can reconstruct these hints from the Run rows.
+    scanBefore = null;
+    port.postMessage({ issue: `reading eligible Runs: ${String(error)}` });
   }
+}
+
+function schedule() {
+  if (timer || awaiting || !(queue.length || hints.size || scanBefore !== null)) return;
+  timer = setTimeout(work, 20);
 }
 
 function work() {
-  if (stopped) return;
-  if (!recent.length && pending.size) recent = loadPending();
-  const batch: RunGitHistoryBatch = [], until = performance.now() + 20;
-  while (recent.length || !pending.size && history.length) {
-    if (batch.length >= BATCH_SIZE || performance.now() >= until) break;
-    const run = recent.pop() ?? history.pop()!;
-    if (done.has(run.id)) continue;
-    try {
-      const item = observe(run);
-      if (item) {
-        done.add(run.id);
-        if (item.observations.length) batch.push(item);
-      }
-    } catch (error) {
-      // A missing Run folder may be read again if the Run changes; other faults are reported once.
-      if (!hasCode(error, 'ENOENT')) port.postMessage({ issue: run.id });
+  timer = undefined;
+  if (!queue.length) loadQueue();
+  const until = performance.now() + 20;
+  while (queue.length && !awaiting && performance.now() < until) {
+    const run = queue.shift()!;
+    try { observe(run); }
+    catch (error) {
+      if (!hasCode(error, 'ENOENT')) port.postMessage({ issue: `R${run.id}: ${String(error)}` });
     }
   }
-  if (batch.length) port.postMessage({ batch });
-  if (pending.size || recent.length || history.length) setTimeout(work, 20);
-  else running = false;
+  schedule();
 }
 
-function rescan(): boolean {
-  try {
-    history = readControl(root, db => db.prepare(runSource + " ORDER BY julianday(json_extract(record,'$.ended_at')), runs.id")
-      .all(since) as GitRun[]).filter(run => !done.has(run.id));
-    return true;
-  } catch {
-    port.postMessage({ issue: 'rescan' });
-    if (!stopped) setTimeout(() => {
-      if (stopped) return;
-      if (rescan() && !running && (pending.size || recent.length || history.length)) {
-        running = true; setImmediate(work);
-      }
-    }, 100);
-    return false;
+port.on('message', (message: { scan?: true; ids?: string[]; saved?: boolean }) => {
+  if (message.saved !== undefined && awaiting) {
+    if (message.saved && awaiting.snapshot !== null) remember(awaiting.id, awaiting.snapshot);
+    awaiting = undefined;
   }
-}
-
-port.on('message', (message: { stop?: true; rescan?: true; ids?: string[] }) => {
-  if (message.stop) { stopped = true; port.close(); return; }
-  if (message.rescan) rescan();
-  for (const id of message.ids ?? []) if (runIdSchema.safeParse(id).success && !done.has(id)) pending.add(id);
-  if (!running) { running = true; setImmediate(work); }
+  if (message.scan && scanBefore === null) scanBefore = Number.MAX_SAFE_INTEGER;
+  for (const id of message.ids ?? []) {
+    if (hints.size >= HINT_LIMIT) break;
+    if (runIdSchema.safeParse(id).success) hints.add(id);
+  }
+  schedule();
 });
