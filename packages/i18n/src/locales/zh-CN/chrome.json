@@ -130,7 +130,7 @@
   },
   "projects": {
     "all": "所有项目",
-    "allShort": "全部",
+    "allShort": "所有项目",
     "menu": "项目",
     "new": "新建项目",
     "settings": "{{name}} 的设置…",

@@ -130,7 +130,7 @@
   },
   "projects": {
     "all": "すべてのプロジェクト",
-    "allShort": "すべて",
+    "allShort": "全プロジェクト",
     "menu": "プロジェクト",
     "new": "プロジェクトを作成",
     "settings": "{{name}} の設定…",

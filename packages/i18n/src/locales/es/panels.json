@@ -336,7 +336,7 @@
   },
   "project": {
     "alias": "Nombre corto",
-    "aliasHint": "Se muestra en encabezados estrechos cuando el nombre completo no cabe (opcional, hasta {{max}} caracteres).",
+    "aliasHint": "Se muestra como nombre del proyecto en la parte superior de la pantalla cuando hay poco espacio (opcional, hasta {{max}} caracteres).",
     "aliasPlaceholder": "p. ej. Móvil",
     "color": "Color",
     "copyId": "Copiar {{id}}",
