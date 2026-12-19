@@ -6,11 +6,12 @@ import type { CoordinatorSnapshot } from './coordinator';
 import { z } from 'zod';
 import { startReadRetention } from './read-retention';
 import { hashKey, notifyManager, replaceEqualDeep, type Query as QueryRecord, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskHistorySchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskProjectedSearchSchema, closedPageScope,
+import { projectShelfSchema, type ProjectShelfDTO, controlTaskHeadSchema, projectedIndexSchema, taskProjectedPageSchema, taskProjectedFilesSchema, taskProjectedViewSchema, taskProjectedSearchSchema, closedPageScope,
   livePlacementOf, liveRunOf, type TaskPageRowDTO, type TaskRowDTO, type ProjectedIndexDTO, type TaskProjectedViewDTO, type ControlTaskHeadDTO, type ProjectionResourceKind, type TaskViewRunDTO, type LiveRunDTO } from '@alpacawork/contract/control';
 import { noticeStateResponseSchema, personalSettingsResponseSchema, taskChecklistViewSchema, taskRunStatsSchema, turnWorkSchema } from '@alpacawork/contract';
 import { analysisCodecsModule } from '@/features/analysis/codecs-lazy';
 import type { QueryCacheNotifyEvent } from '@tanstack/react-query';
+import { historyPageSchema } from './history-window';
 
 type Query = QueryRecord<any, any, any, any>;
 
@@ -94,8 +95,8 @@ export type TaskRead = TaskProjectedViewDTO | WrittenRead;
 export const isWrittenRead = (value: TaskRead): value is WrittenRead => 'kind' in value && value.kind === 'written';
 const taskReadSchema = z.union([readViewSchema, writtenReadSchema]);
 /** A History window is one continuous page (history-window.ts): never a list of pages to join. */
-const historyPages = pages(taskHistorySchema).refine(value => value.pages.length === 1
-  && (value.pages as z.infer<typeof taskHistorySchema>[]).every(page => page.events.every(event => event.taskId.length > 0)));
+const historyPages = pages(historyPageSchema).refine(value => value.pages.length === 1
+  && (value.pages as z.infer<typeof historyPageSchema>[]).every(page => page.events.every(event => event.taskId.length > 0)));
 const taskPages = pages(taskProjectedPageSchema), searchPages = pages(taskProjectedSearchSchema);
 type ReadCodecResolver = (key: QueryKey) => z.ZodType | undefined;
 const registeredCodecs = new Map<string, ReadCodecResolver>();

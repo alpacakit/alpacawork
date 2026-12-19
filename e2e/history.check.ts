@@ -1,5 +1,8 @@
 import { projectRows } from './fixture/list-rows.ts';
-import { ControlStore } from '@alpacawork/db';
+import { ControlStore, taskHash } from '@alpacawork/db';
+import { RunStore } from '@alpacawork/runs';
+import { runRecordSchema } from '@alpacawork/contract/run';
+import { record } from '../tests/runs-fixtures.ts';
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
@@ -376,7 +379,12 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
-  const link = index.locator('[data-turn-index-row]').first();
+  const rows = index.locator('[data-turn-index-row]');
+  const older = index.locator('[data-turn-older-toggle]');
+  await expect(rows).toHaveCount(1);
+  await expect(older).toBeVisible();
+  await expect(older).toHaveAttribute('aria-expanded', 'false');
+  const link = rows.first();
   await expect(link).toBeVisible();
   const key = await link.getAttribute('data-turn-index-row');
   const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
@@ -402,7 +410,10 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await expect(check).toBeInViewport();
   await keepShot(page, 'desktop-turn-checks-revealed');
 
-  const current = index.locator('[data-turn-index-row]').last();
+  await older.click();
+  await expect(older).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(2);
+  const current = rows.nth(1);
   const currentKey = await current.getAttribute('data-turn-index-row');
   expect(currentKey).not.toBe(key);
   await current.click();
@@ -424,8 +435,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   expect(Math.abs(countOffset)).toBeLessThanOrEqual(0.5);
   await keepShot(page, 'desktop-current-turn-checks-revealed');
 
-  // At the right panel's minimum width in a longer locale (pt-BR), every metadata token
-  // and the trailing "to history" link stay readable without overlapping or clipping outside the panel.
+  // At the right panel's minimum width, translated labels and trailing controls fit in both states.
   const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
   try {
     const narrowPage = await narrowCtx.newPage();
@@ -438,37 +448,192 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
     });
     await open(narrowPage, runtime, '?task=T111&agent=1');
     const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
-    await expect(narrowIndex).toContainText('Em andamento');
-    await expect(narrowIndex).toContainText('Ir ao histórico');
-    const layoutIssues = await narrowPage.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>('[data-inbox-right-panel]')!;
-      const panelRect = panel.getBoundingClientRect();
-      const issues: string[] = [];
-      for (const row of panel.querySelectorAll<HTMLElement>('[data-turn-index-row]')) {
-        const rowRect = row.getBoundingClientRect();
-        if (rowRect.right > panelRect.right + 1) issues.push(`row overflows panel: ${row.textContent}`);
-        const meta = row.querySelector<HTMLElement>('[data-turn-summary-meta]');
-        const metaParent = meta?.parentElement ?? row;
-        const tokens = [...(meta?.children ?? []), ...(meta && metaParent !== row ? [...metaParent.children].filter(el => el !== meta) : [])]
-          .filter((el): el is HTMLElement => el instanceof HTMLElement);
-        for (let i = 0; i < tokens.length; i++) {
-          const a = tokens[i]!.getBoundingClientRect();
-          if (a.right > panelRect.right + 1) issues.push(`token overflows panel: ${tokens[i]!.textContent}`);
-          for (let j = i + 1; j < tokens.length; j++) {
-            const b = tokens[j]!.getBoundingClientRect();
-            const overlaps = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-            if (overlaps) issues.push(`overlap: "${tokens[i]!.textContent}" vs "${tokens[j]!.textContent}"`);
+    const narrowRows = narrowIndex.locator('[data-turn-index-row]');
+    const narrowOlder = narrowIndex.locator('[data-turn-older-toggle]');
+    const expectRowsToFit = async (state: string) => {
+      await settleMotion(narrowPage, narrowIndex);
+      const layout = await narrowIndex.evaluate(index => {
+        const panel = index.closest('[data-inbox-right-panel]')!.getBoundingClientRect();
+        const issues: string[] = [];
+        const outside = (part: DOMRect, box: DOMRect) => part.left < box.left - 1 || part.right > box.right + 1;
+        for (const row of index.querySelectorAll('[data-turn-index-row], [data-turn-older-toggle]')) {
+          const rowRect = row.getBoundingClientRect();
+          if (outside(rowRect, panel)) issues.push(`row overflows panel: ${row.textContent}`);
+          const meta = row.querySelector('[data-turn-summary-meta]');
+          const band = meta && row.lastElementChild;
+          const bandText = band?.firstElementChild;
+          const tokens = [
+            ...[...row.children].filter(el => el !== meta && el !== band),
+            ...(meta?.children ?? []),
+            ...[...(bandText?.children ?? [])].flatMap(el => el.hasAttribute('data-turn-check-counts') ? [...el.children] : [el]),
+            ...(band?.lastElementChild?.children ?? []),
+          ].map(el => ({ label: el.textContent || el.querySelector('[data-icon]')?.getAttribute('data-icon'), box: el.getBoundingClientRect() }));
+          for (const [i, { label, box: a }] of tokens.entries()) {
+            if (outside(a, rowRect)) issues.push(`token overflows row: ${label}`);
+            for (const { label: other, box: b } of tokens.slice(i + 1)) {
+              if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+                issues.push(`overlap: "${label}" vs "${other}"`);
+              }
+            }
           }
         }
-      }
-      return { panelWidth: Math.round(panelRect.width), issues };
-    });
-    expect(layoutIssues.panelWidth).toBe(280);
-    expect(layoutIssues.issues).toEqual([]);
+        return { panelWidth: Math.round(panel.width), issues };
+      });
+      expect(layout, state).toEqual({ panelWidth: 280, issues: [] });
+    };
+    await expect(narrowRows).toHaveCount(1);
+    await expect(narrowOlder).toBeVisible();
+    await expect(narrowOlder).toHaveAttribute('aria-expanded', 'false');
+    await expect(narrowOlder).toHaveText('Turnos anteriores (1)');
+    await expectRowsToFit('folded');
+    await narrowOlder.click();
+    await expect(narrowOlder).toHaveAttribute('aria-expanded', 'true');
+    await expect(narrowRows).toHaveCount(2);
+    await expect(narrowRows.nth(1)).toContainText('Em andamento');
+    await expect(narrowRows.locator('[data-icon="right"]')).toHaveCount(2);
+    await expectRowsToFit('expanded');
   } finally {
     await narrowCtx.close();
   }
 });
+
+const longHistories = [
+  { task: 'T115', before: 86, gaps: [], after: 0, titles: ['集計結果を確認しました'] },
+  { task: 'T118', before: 0, gaps: [], after: 86, titles: ['照合結果をまとめました'] },
+  { task: 'T112', before: 0, gaps: [2020, 105], after: 0, titles: ['明細を整理しました', '差額を確認しました', '確認が完了しました'] },
+] as const;
+const longHistoryTest = readOnlyTest(root => {
+  projectRows(root, longHistories.map(({ task }) => task));
+  const store = new ControlStore(root);
+  try {
+    store.write(db => {
+      const runs = new RunStore(root, { busyTimeoutMs: 1000 }, false, db);
+      try {
+        runs.write(tx => {
+          for (const { task, before, gaps, after, titles } of longHistories) {
+            const row = db.prepare('SELECT id,revision FROM tasks WHERE external_id=?').get(task)!;
+            const id = String(row.id);
+            const placement = tx.responsiblePlacement(task)!;
+            const insert = db.prepare('INSERT INTO task_log(id,task_id,ordinal,entry,request_id) VALUES (?,?,?,?,?)');
+            let ordinal = Number(db.prepare('SELECT COALESCE(MAX(ordinal),-1)+1 AS n FROM task_log WHERE task_id=?').get(id)!.n);
+            let minute = 0;
+            const nextTime = () => new Date(Date.UTC(2026, 9, 2, 9, minute++)).toISOString();
+            const report = (key: string, title: string, runId?: string) => {
+              insert.run(key, id, ordinal++, JSON.stringify({ id: key, kind: 'reported', at: nextTime(), title,
+                description: null, actor: runId ? { kind: 'placement', placementId: placement.id } : { kind: 'human' },
+                fromState: runId ? 'doing' : null, toState: runId ? 'done' : null, runId }), null);
+            };
+            const outside = (count: number) => {
+              for (let i = 0; i < count; i++) report(`${task}-note-${minute}`, `外部記録 ${minute + 1}`);
+            };
+            outside(before);
+            for (const [index, title] of titles.entries()) {
+              const number = index + 1;
+              const request = `${task}-ask-${number}`;
+              const submittedAt = nextTime();
+              const body = `資料を確認してください ${number}`;
+              tx.insertRequest({ id: request, taskId: task, placementId: placement.id, placementRevision: placement.revision,
+                taskHash: taskHash(id, Number(row.revision)), headRunId: null, waitCycleId: null, mode: 'new',
+                body, purpose: 'instruction', author: { kind: 'human' }, submittedAt, deliveryState: 'queued' });
+              const n = Number(db.prepare('UPDATE run_sequence SET next_number=next_number+1 RETURNING next_number-1 AS n').get()!.n);
+              const run = runRecordSchema.parse(record(`R${n}`, { task, cwd: root, agent: 'codex', placementId: placement.id,
+                requestId: request, created_at: submittedAt, started_at: submittedAt, ended_at: nextTime(), state: 'succeeded' }));
+              db.prepare("INSERT INTO runs(id,record,prompt,result,result_state) VALUES (?,?,?,?,'present')")
+                .run(n, JSON.stringify(run), body, title);
+              insert.run(request, id, ordinal++, null, request);
+              appendChecklistEvent(db, id, { kind: 'added', item: number, at: nextTime(), run: null, because: null,
+                detail: { text: `資料を確認する ${number}`, pass: '対象の資料を開ける', how: 'self', path: null, source: { kind: 'none' } } });
+              report(`${task}-result-${number}`, title, run.id);
+              outside(gaps[index] ?? 0);
+            }
+            outside(after);
+          }
+        });
+      } finally { runs.close(); }
+    });
+  } finally { store.close(); }
+});
+
+for (const width of [1440, 320]) {
+  longHistoryTest(`long histories keep complete turn lists and exact report jumps at ${width}px`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/settings/get*', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (body.values) body.values.language = 'ja';
+      await route.fulfill({ response, json: body });
+    });
+    for (const { task, titles, before, gaps, after } of longHistories) {
+      const report = page.locator(`[data-report-key="log:${task}:${task}-result-1"]`);
+      const overview = page.locator(width === 320 ? '[data-phone-details]' : '[data-inbox-right-panel]');
+      const section = overview.locator('[data-inbox-widget="checklist"]');
+      const rows = section.locator('[data-turn-index-row]');
+      const older = section.locator('[data-turn-older-toggle]');
+      await open(page, runtime, `?task=${task}&agent=1`);
+      if (width === 320) {
+        await page.locator('[data-phone-switch]').click();
+        const head = section.locator('[data-widget-fold-head]');
+        if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+      }
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(titles.at(-1)!);
+      if (titles.length === 1) {
+        await expect(older).toHaveCount(0);
+        await expect(rows.first()).toContainText(/ターン\s*1/);
+      } else {
+        await expect(older).toHaveAttribute('aria-expanded', 'false');
+        await older.click();
+        await expect(rows).toHaveCount(titles.length);
+        await expect(rows.last()).toContainText(titles[0]);
+      }
+      const counts = await rows.evaluateAll(entries => entries.map(row => {
+        const summary = row.querySelector('[data-turn-accordion-toggle], [data-turn-accordion-static]') ?? row;
+        return [...summary.querySelectorAll('[data-turn-check-counts] > span > span:not([aria-hidden])')]
+          .map(count => count.textContent).join(' ');
+      }));
+      expect(counts.every(Boolean)).toBe(true);
+      if (before && width === 320) {
+        await settleMotion(page, section, true);
+        await keepShot(page, 'long-history-first-turn-320');
+      }
+      if (width === 1440) {
+        if (after || gaps.length) await expect(report).toHaveCount(0);
+        await rows.last().click();
+        await atHistoryTop(report);
+        const band = report.locator('[data-turn-check-toggle]');
+        await expect(band).toHaveAttribute('aria-expanded', 'true');
+        await expect(report.locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts.at(-1)!);
+      } else {
+        await rows.last().locator('[data-turn-accordion-toggle]').click();
+        await expect(rows.last()).toContainText('資料を確認する 1');
+      }
+      await open(page, runtime, `?task=${task}&view=turns:${task}&agent=1`);
+      const listed = page.locator('[data-widget-page="turns"] [data-turn-index-row]');
+      await expect(listed).toHaveCount(titles.length);
+      for (const [offset, title] of [...titles].reverse().entries()) {
+        await expect(listed.nth(offset)).toContainText(title);
+        await expect(listed.nth(offset).locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts[offset]!);
+      }
+      if (after || gaps.length) await expect(report).toHaveCount(0);
+      await listed.last().click();
+      await atHistoryTop(report);
+      if (after || gaps.length) await keepShot(page, `long-history-jump-${task}-${width}`);
+      if (gaps.length) {
+        await report.locator('[data-history-turn-trigger]').click();
+        await expect(listed.last()).toHaveAttribute('aria-current', 'location');
+        await listed.nth(1).click();
+        const second = page.locator(`[data-report-key="log:${task}:${task}-result-2"]`);
+        await atHistoryTop(second);
+        await keepShot(page, `long-history-next-turn-${width}`);
+        await page.getByRole('button', { name: '最新へ移動', exact: true }).click();
+        const latest = page.locator(`[data-report-key="log:${task}:${task}-result-3"]`);
+        await atHistoryTop(latest);
+        await expect(second).toHaveCount(0);
+        await keepShot(page, `long-history-latest-${width}`);
+      }
+    }
+  });
+}
 
 const longRoute = `https://example.com/${'0123456789abcdefghijklmnopqrstuvwxyz'.repeat(5)}`;
 

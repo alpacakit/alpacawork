@@ -259,7 +259,7 @@ export function advanceTurnRuns(index: HistoryTurnRecords, records: RecordsReade
   };
   for (const boundary of boundaryChanges) {
     const turn = index.turns.get(boundary.key)!;
-    if (turn.boundary.result !== boundary.result || boundary.asks.some((ask, i) => ask !== turn.boundary.asks[i]))
+    if (turn.boundary.result !== boundary.result || turn.boundary.waiting !== boundary.waiting || boundary.asks.some((ask, i) => ask !== turn.boundary.asks[i]))
       invalid.turns.add(boundary.key);
     turn.boundary = boundary;
   }

@@ -467,7 +467,7 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
 
   const options: PartStripOption[] = mode === "change"
     ? changeParts.map(p => ({ label: p.label, mark: null }))
-    : mode === "compare" && comparisonParts
+    : mode === "compare"
       ? compareOptions
       : wholeParts.map(p => ({ label: p.label, mark: null }));
 

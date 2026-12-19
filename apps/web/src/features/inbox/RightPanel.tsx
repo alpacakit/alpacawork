@@ -1036,8 +1036,8 @@ function ChecklistWidgetCard({
   const [okOpen, setOkOpen] = useState(false);
   const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history");
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
-  const focusedTurn = useInboxStore((state) => state.turnJump?.taskId === taskId ? state.turnJump.turnKey : null);
-  const jumpToTurn = useInboxStore((state) => state.jumpToTurn);
+  const focusedTurn = useInboxStore(({ historyMove }) => historyMove?.taskId === taskId && historyMove.target.kind === 'turn' ? historyMove.target.turnKey : null);
+  const moveHistoryTo = useInboxStore((state) => state.moveHistoryTo);
   const { value: activeCheck } = useVisibleTaskTab(taskId, (ref) => ref.kind === "checklist" ? ref.itemId : undefined);
   const openChecks = useOpenTabKeys(taskId, "checklist");
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
@@ -1117,11 +1117,12 @@ function ChecklistWidgetCard({
           checklist={checklist}
           turns={turns}
           mode={turnMode}
+          initialVisibleTurns={1}
           hasOlderTurns={hasOlderTurns}
           onLoadOlder={loadOlderTurns}
           loadingOlder={loadingOlderTurns}
           onSelectItem={(itemId, seq) => openInboxCheck(taskId, itemId, seq)}
-          onJumpTurn={(turnKey) => jumpToTurn(taskId, turnKey, true)}
+          onJumpTurn={(turnKey) => moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: true })}
           focusedTurn={turnMode === "index" ? focusedTurn : null}
         />
       ) : flatList}

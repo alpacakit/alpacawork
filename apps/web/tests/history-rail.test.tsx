@@ -1,6 +1,7 @@
 import { afterEach,beforeAll,expect,onTestFinished,test,vi } from "vitest";
 import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
+import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
 import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
@@ -46,7 +47,7 @@ function TaskHistoryPhone() {
  * newer one's work (1.2M tokens) hangs folded under its report. `asks`: the newer one ends with a question that waits
  * for you in place of a report. `checklist`: the Task's checklist, read with History.
  */
-async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown } = {}) {
+async function twoTurns({ live = false, reading = false, asks = false, reviewing = false, checklist, surface, turnsUrl, prelude = false }: { surface?: "desk" | "strip" | "phone"; turnsUrl?: string; live?: boolean; reading?: boolean; asks?: boolean | "parent"; reviewing?: boolean; checklist?: unknown; prelude?: boolean } = {}) {
   await inEnglish();
   onTestFinished(() => {
     useViewStore.setState(useViewStore.getInitialState());
@@ -59,7 +60,9 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
     { id: "D1", kind: "dialogue", at: "2026-09-24T05:00:00Z", title: "An empty search shows everything", summary: "I asked the Task.", ...part("D1", "ask") },
     { id: "E0", kind: "report", at: "2026-09-24T04:05:00Z", title: "The list is sorted", summary: "Sorted.", ...part("D0", "result") },
     { id: "R0", kind: "request", at: "2026-09-24T04:00:20Z", by: "main", message: "D0", title: "Sort the list", summary: "Sort the list.", ...part("D0", "covered") },
-    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") }]);
+    { id: "D0", kind: "dialogue", at: "2026-09-24T04:00:00Z", title: "The list is not sorted", summary: "I asked the Task.", ...part("D0", "ask") },
+    ...prelude ? [{ id: "before", kind: "dialogue" as const, at: "2026-09-24T03:00:00Z", title: "What is this list for?", summary: "It shows the search results." }] : [],
+  ]);
   const head = (number: number, from: string, to: string | null = null) => ({ number, from, to, seats: 1, tokens: 1_200_000, version: "1", live: false, reasons: [] });
   const seat = { key: "o", role: "owner", task: "T1", title: null, agent: "claude", modelId: null, effort: null, agents: 1, ms: 1000, tokens: 1_200_000, skills: [], mcp: [], anew: 0, compacted: 0, aim: null };
   const work = { version: "1", ms: 540_000, toResult: true, tokens: 1_200_000, seats: [seat], jobs: [], notes: [], working: [], verdicts: [] };
@@ -71,11 +74,25 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
   }));
   // `reading`: History says the Task has a checklist, and neither it nor the turns' work has been read yet.
   const read = { checklist: turnResources.checklist(base.info.root, "T1", "1:").queryKey, work: (key: string) => turnResources.work(base.info.root, "T1", key).queryKey };
+  const address = (id: string) => {
+    const event = events.find(each => each.id === id)!;
+    return { key: historyEventKey(event), cursor: historyCursor(event) };
+  };
+  const result = (id: string, text: string) => ({ ...address(id), heading: { text } });
+  const turns = {
+    D1: { ...head(2, "2026-09-24T05:00:00Z"), live,
+      ...asks === "parent" ? { start: address("D1") }
+        : { result: result("E1", "Empty searches show nothing") } },
+    D0: { ...head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z"), result: result("E0", "The list is sorted") },
+  };
+  const catalog = turnResources.index(base.info.root, "T1", "").queryKey;
   const data = { ...base, seed: () => { base.seed();
     queryClient.setQueryData(resources.history(base.info.root, "T1").queryKey,
-      { pages: [{ events, nextBefore: null, live: null, turns: { D1: { ...head(2, "2026-09-24T05:00:00Z"), live }, D0: head(1, "2026-09-24T04:00:00Z", "2026-09-24T05:00:00Z") }, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+      { pages: [{ events, nextBefore: null, live: null, turns, ...reading || checklist ? { checklist: "1:" } : {} }], pageParams: [null] });
+    queryClient.setQueryData(catalog, { pages: [{ turns, nextBefore: null, of: "a:0" }], pageParams: [null] });
     if (checklist) queryClient.setQueryData(read.checklist, { of: "1:", checklist } as never);
     for (const key of ["D1", "D0"]) if (reading) queryClient.removeQueries({ queryKey: read.work(key) }); else queryClient.setQueryData(read.work(key), { work } as never); } };
+  onTestFinished(() => queryClient.removeQueries({ queryKey: catalog }));
   if (checklist) onTestFinished(() => { queryClient.removeQueries({ queryKey: read.checklist }); });
   if (reading) onTestFinished(() => { vi.unstubAllGlobals(); for (const queryKey of [read.checklist, read.work("D1"), read.work("D0")]) queryClient.removeQueries({ queryKey }); });
   if (surface) {
@@ -97,7 +114,7 @@ async function twoTurns({ live = false, reading = false, asks = false, reviewing
       : <ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} />}
   </TooltipProvider></TestWorkspace>);
   const row = (id: string) => document.querySelector<HTMLElement>(`[data-report-key$=":${id}"]`)!;
-  await waitFor(() => expect(row("D0")).not.toBeNull());
+  await waitFor(() => expect(row("D0"), `older turn with question recipient ${asks || "none"}`).not.toBeNull());
   const reply = (id: string) => document.querySelector<HTMLElement>(`li[data-reply-of$=":${id}"]`)!;
   return { row, reply, turn: (key: string) => document.querySelector<HTMLElement>(`[data-turn="${key}"]`)!, read, work };
 }
@@ -537,7 +554,7 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().jumpToTurn("T1", "D1", true); });
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1", openChecks: true }); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
@@ -654,7 +671,10 @@ test("reopening the phone Turns tab highlights the turn reached in History and k
 });
 
 test("the shared Turns tab opens for zero checks and reuses the same tab for another turn", async () => {
-  await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0" });
+  const { row, reply } = await twoTurns({ surface: "desk", turnsUrl: "turns:T1?turn=D0", prelude: true });
+  expect(row("before").textContent).toContain("What is this list for?");
+  expect(reply("before").textContent).toContain("It shows the search results.");
+  expect(row("before").closest("[data-turn]")?.querySelector("[data-turn-check-toggle], [data-turn-check-static]")).toBeNull();
   const tab = () => document.querySelector('[data-widget-page="turns"] [data-turn-check-index="index"]');
   await waitFor(() => expect(tab()?.querySelectorAll("button[data-turn-index-row]")).toHaveLength(2));
   expect(tab()?.querySelector('[data-turn-index-row="D1"]')?.textContent).toContain("Empty searches show nothing");

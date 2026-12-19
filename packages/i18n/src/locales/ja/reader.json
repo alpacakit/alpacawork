@@ -641,6 +641,8 @@
         "checksLabel_other": "チェック {{count}} 件",
         "currentTurn": "作業中",
         "noReport": "報告なし",
+        "olderTurns": "以前のターン ({{n}})",
+        "olderTurnsMore": "以前のターン ({{n}}+)",
         "loadOlder": "さらに古いターンを読み込む",
         "earlier": "それ以前の確定項目 ({{n}})",
         "openCheck": "{{id}} の詳細を開く"

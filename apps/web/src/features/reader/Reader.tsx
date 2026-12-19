@@ -13,7 +13,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { closeReaderStep } from "@/state/history-step";
 import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
-import { historyWindowRefused, moveHistoryToLatest } from "@/data/history-resource";
+import { historyWindowRefused } from "@/data/history-resource";
 import { useQueryClient } from "@tanstack/react-query";
 import { AwaitedLookup } from "./AwaitedLookup";
 import { failureCause, titleTurn } from "@/domain/lead";
@@ -35,6 +35,7 @@ import { DEFAULT_SCHEMA, renderContext, type TaskValues } from "@alpacawork/cont
 import { useFieldCatalog } from "@/data/fields";
 import { shownCatalog } from "@/domain/field-display";
 import { Message } from "@/components/ui/message";
+import { Button } from "@/components/ui/button";
 import { problemText } from "@/features/forms/problem-text";
 import { Loadable, ReadFailure, ReadNote, ReadRetryContext } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
@@ -59,6 +60,7 @@ import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type Reader
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { usePageFlag } from "@/features/inbox/inbox-page";
+import { useInboxStore } from "@/features/inbox/state";
 import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 export type ReaderMode = "sheet" | "embedded";
@@ -253,6 +255,7 @@ function ReaderSurface({
   readArea: RefObject<HTMLDivElement | null>;
   content: RefObject<HTMLDivElement | null>;
 }) {
+  const { t } = useTranslation("reader");
   const { detail, assessment, fetching, viewSettled } = detailRead;
   useAnswerCueLifetime(task.id, pane);
   // The reports do not wait for the opened view: a held History is drawn with the row, and what only the view says
@@ -329,6 +332,11 @@ function ReaderSurface({
     </div>
     {/* Under the head: the reports and whatever the URL opens above them in UrlViewer. */}
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {history.positioned && !inlinePlace && !historyWindowRefused(history.error) && <div className="flex justify-end px-4 narrow:px-3">
+        <Button type="button" variant="quiet" onClick={() => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' })}>
+          {t("reportFeed.jumpToLatest")}
+        </Button>
+      </div>}
       <div ref={content} data-sheet-scroll data-reader-content style={{ touchAction: swipeable ? "pan-y pinch-zoom" : undefined }}
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="reader-content min-h-0 flex-1 overflow-auto px-4 py-2 text-base [overflow-wrap:anywhere] narrow:px-3">
@@ -359,7 +367,6 @@ function ReaderSurface({
             stageBody={stageBody}
             detailsOverHistory={detailsOverHistory}
             showUrlViewer={showUrlViewer}
-            root={root}
             content={content}
             placing={placing}
             viewSettled={viewSettled}
@@ -400,7 +407,7 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
  */
 function ReadingColumn({
   task, pane, summary, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
-  opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer, root,
+  opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
@@ -421,7 +428,6 @@ function ReadingColumn({
   stageBody: boolean;
   detailsOverHistory: boolean;
   showUrlViewer: boolean;
-  root: string;
   content: RefObject<HTMLDivElement | null>;
   placing: RefObject<string | null>;
   viewSettled: boolean;
@@ -430,7 +436,6 @@ function ReadingColumn({
   onStart: (scrolled: boolean) => void;
 }) {
   const { t } = useTranslation("reader");
-  const client = useQueryClient();
   const follow = openTaskLink;
   const { detail, failure, query: view, presentation, retry: retryRead } = detailRead;
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, true, task.id, pane, shownPath, detail?.id, viewSettled, resetHeader, onStart, placing);
@@ -451,7 +456,7 @@ function ReadingColumn({
       <ReaderBody stageBody={stageBody} measuredTask={!hidden && detail?.id === task.id ? task.id : null}>
         {/* A History read back too far to read again whole keeps what it showed, and offers its newest events instead. */}
         {pane === "task" && historyWindowRefused(historyError) && <Message data-read-failure tone="error" size="line" title={problemText(historyError)}
-          action={{ label: t("reportFeed.jumpToLatest"), run: () => moveHistoryToLatest(client, root, task.id) }} />}
+          action={{ label: t("reportFeed.jumpToLatest"), run: () => useInboxStore.getState().moveHistoryTo(task.id, { kind: 'latest' }) }} />}
         {presentation.kind === 'written' && !detail ? <>
           <WrittenContext fields={presentation.earlier?.values.fields ?? DEFAULT_SCHEMA} values={presentation.document.values as TaskValues} onFollow={follow} />
           {offline ? <ReadNote kind="absent" /> : view.isError ? <ReadFailure error={view.error} retry={retryRead} /> : <RegionSkeleton shape="reports" />}

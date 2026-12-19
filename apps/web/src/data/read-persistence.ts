@@ -9,6 +9,7 @@ import { minimumTaskVersion, readGetTicket, readAcquisition, recordCheckpointAcq
   recordReadProof, requiredReadKeys, readLifetime, ensureReadCodecs, type Acquisition } from './read-model';
 import { protectReadRefusals, readDataSize, readSize, selectGroups } from './read-retention';
 import { later } from '@/lib/later';
+import { isPositionedHistory } from './history-window';
 
 export const useReadPersistence = create<{
   restore: 'pending' | 'restored' | 'skipped';
@@ -321,7 +322,7 @@ function heldThisSession(query: Query | undefined): boolean {
 function candidates(client: QueryClient, leaving = false): Candidate[] {
   const snapshot = dehydrate(client, { shouldDehydrateMutation: () => false, shouldRedactErrors: () => false,
     shouldDehydrateQuery: query => query.state.data !== undefined && !!readCodec(query.queryKey) && query.queryKey[0] !== 'task-search'
-      && (leaving || query.queryKey[0] !== 'task-history' || !query.isActive()) });
+      && (query.queryKey[0] !== 'task-history' || !isPositionedHistory(query.state.data) && (leaving || !query.isActive())) });
   return snapshot.queries.flatMap(raw => {
     const query = client.getQueryCache().get(raw.queryHash)!, acquisition = readAcquisition(query), proof = getReadProof(query);
     if (!acquisition || !proof) return [];
