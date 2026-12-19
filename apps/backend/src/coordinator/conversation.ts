@@ -25,6 +25,7 @@ import { TaskRepository } from '../control/task-store.js';
 import { assertQuestionReplyApplicable, questionSnapshot, replyQuestion } from '../control/question-rules.js';
 import { assignedSession, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { agentEnvironment } from '../runs/env.js';
+import { runtimeAdapter } from '../agents/registry.js';
 import { StopDeliveryOwner, coordinatorCwd } from '../runs/execution-control.js';
 import { createCoordinatorReadState } from '../receiver/person-state.js';
 import { assertSkillInvocations } from './skill-invocations.js';
@@ -324,7 +325,7 @@ export class CoordinatorConversation {
         if (run?.state === 'joined' || run?.state === 'queued' && run.joinRequested) return;
         if (run?.state !== 'queued') throw new Problem(PROBLEM_CODE.conflict, 'Message has already left the queue', undefined, { reason: { kind: 'message_has_already_left_queue' } });
         const working = activeCoordinatorRuns(db, conversation.id).find(item => item.state === 'running');
-        if (!working || pendingCoordinatorReset(db, conversation.id))
+        if (!working || !runtimeAdapter(working.launch.adapter)?.acceptsLiveInput || pendingCoordinatorReset(db, conversation.id))
           throw new Problem(PROBLEM_CODE.conflict, 'Message cannot reach the working agent; it remains queued', undefined,
             { reason: { kind: 'message_cannot_reach_working_agent_it_remains_queued' } });
         tx.setJoinRequested(run.id);

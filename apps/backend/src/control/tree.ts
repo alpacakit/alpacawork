@@ -29,7 +29,7 @@ export type RunFolderFacts = { readonly activity: RunActivityView | null; readon
  */
 export function runView(run: ReadRunRecord, files: RunFolderFacts | undefined): ControlRunDTO {
   const errorCause = runErrorCause(run.availability, files?.errorCause);
-  return { ...recordedRun(run), takesInput: !!runtimeAdapter(run.launch.adapter)?.input,
+  return { ...recordedRun(run), takesInput: runtimeAdapter(run.launch.adapter)?.acceptsLiveInput === true,
     ...(errorCause ? { errorCause } : {}),
     activity: run.state === 'running' ? files?.activity ?? null : null };
 }
