@@ -18,6 +18,9 @@
 [data-inbox] [data-inbox-rail-pin] {
   display: none;
 }
+[data-inbox] [data-inbox-rail-handle] {
+  display: none;
+}
 [data-inbox] [data-inbox-rail-pin][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
@@ -32,23 +35,60 @@
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] {
     z-index: var(--layer-project-rail);
   }
-  /* What says the rail is there: a short bar in the gap, on the header row's line; in the colour of "your turn" when
-     another project waits on the person. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]::before {
+  /* What says the rail opens from here: a pull tab at the window's edge, on the header row's line, with a chevron
+     pointing into the sheet and a vertical bar that turns to "your turn" when another project waits. */
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] {
+    display: flex;
+    position: absolute;
+    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+    inset-inline-start: 0;
+    z-index: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--inbox-gutter);
+    height: var(--inbox-ctrl-h);
+    border-block: var(--inbox-hair) solid var(--inbox-line-strong);
+    border-inline-end: var(--inbox-hair) solid var(--inbox-line-strong);
+    border-start-end-radius: var(--inbox-r-sm);
+    border-end-end-radius: var(--inbox-r-sm);
+    background: var(--inbox-ground);
+    color: var(--inbox-ink-2);
+    transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle]::before {
     content: "";
     position: absolute;
-    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-sp-6)) / 2);
-    inset-inline-start: calc((var(--inbox-gutter) - var(--inbox-sp-1)) / 2);
+    inset-block-start: 50%;
+    inset-inline-start: 0;
     width: var(--inbox-sp-1);
     height: var(--inbox-sp-6);
-    border-radius: var(--inbox-r-full);
+    border-start-end-radius: var(--inbox-r-full);
+    border-end-end-radius: var(--inbox-r-full);
     background: var(--inbox-line-strong);
+    translate: 0 -50%;
   }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting]::before {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] svg {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: var(--inbox-sp-0);
+    width: var(--inbox-sp-3);
+    height: var(--inbox-sp-3);
+    margin: 0;
+    translate: 0 -50%;
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) [data-inbox-rail-handle] {
+    background: var(--inbox-raised);
+    color: var(--inbox-ink);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
     background: var(--turn);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle] {
+    color: var(--turn);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
     position: absolute;
+    z-index: 1;
     inset-block: 0;
     inset-inline-start: 0;
     background: var(--inbox-ground);

@@ -172,3 +172,59 @@ test("New project makes it in the project in view, names each wrong field, and k
     rmSync(code, { recursive: true, force: true });
   }
 });
+
+test("the collapsed rail shows a pull handle and opens from the pointer or keyboard to the waiting project", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const mob = await addProject(page, runtime);
+  const visit = async (project?: string) => {
+    const feed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/events");
+    await page.goto(`${runtime.origin}/${project ? `?project=${project}` : ""}`);
+    expect((await feed).status()).toBe(200);
+    await expect(page.locator("[data-inbox-rail]:not([data-inbox-rail-skeleton])")).toBeVisible();
+  };
+  const handle = page.locator("[data-inbox-rail-handle]");
+  const bar = () => handle.evaluate(element => {
+    const pseudo = getComputedStyle(element, "::before");
+    return { width: pseudo.width, height: pseudo.height, color: pseudo.backgroundColor };
+  });
+  const bodyX = () => page.locator("[data-inbox-rail-body]").evaluate(element => element.getBoundingClientRect().x);
+
+  await visit();
+  await page.mouse.move(700, 450);
+  await expect(handle).toBeVisible();
+  await expect(handle).toHaveAttribute("aria-hidden", "true");
+  expect(await handle.boundingBox()).toMatchObject({ x: 0, width: 12, height: 32 });
+  await expect(handle.locator('svg[data-icon="right"]')).toBeVisible();
+  await expect(page.locator("[data-inbox-rail]")).not.toHaveAttribute("data-inbox-rail-waiting");
+  const neutralBar = await bar();
+
+  await visit(mob.project);
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
+  await page.mouse.move(700, 450);
+  await expect.poll(bodyX).toBeLessThanOrEqual(0);
+  expect(await bar()).toMatchObject({ width: "4px", height: "24px" });
+  expect((await bar()).color).not.toBe(neutralBar.color);
+  expect((await bar()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-dot]').evaluate(element => getComputedStyle(element).backgroundColor));
+
+  await page.mouse.move(5, 300);
+  await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+  const waitingDot = page.locator('[data-rail-project="P1"] [data-inbox-rail-dot]');
+  await expect(waitingDot).toBeVisible();
+  await expect.poll(() => dotDrawnWhole(page, '[data-rail-project="P1"] [data-inbox-rail-dot]')).toBe(true);
+  await page.locator('[data-rail-project="P1"]').click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
+
+  await visit(mob.project);
+  await page.mouse.move(700, 450);
+  await expect.poll(bodyX).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+  await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+  for (let step = 0; step < 20 && await page.evaluate(() => document.activeElement?.getAttribute("data-rail-project") !== "P1"); step++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(page.locator('[data-rail-project="P1"]')).toBeFocused();
+  await expect(waitingDot).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
+});

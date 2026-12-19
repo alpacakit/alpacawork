@@ -12,19 +12,20 @@ test("the heading width picks the three display bands", () => {
   expect(projectHeaderRegion(71)).toBe(3);
 });
 
-test("a wide header keeps a long formal name and lets the header truncate its end", () => {
+test("a wide header shows a fitting formal name, otherwise the fitting alias, or truncates the formal name without one", () => {
   const english = { label: "Synthetic development project", width: 244 };
   const japanese = { label: "業務ツールと開発基盤の刷新プロジェクト", width: 306 };
   const alias = { label: "基盤刷新", width: 56 };
   expect(resolveProjectHeaderDisplay(198, english, undefined, wide)).toEqual({ stage: 1, label: english.label });
-  expect(resolveProjectHeaderDisplay(160, japanese, alias, wide)).toEqual({ stage: 1, label: japanese.label });
+  expect(resolveProjectHeaderDisplay(306, japanese, alias, wide)).toEqual({ stage: 1, label: japanese.label });
+  expect(resolveProjectHeaderDisplay(160, japanese, alias, wide)).toEqual({ stage: 2, label: alias.label });
 });
 
-test("a medium header prefers a fitting alias and otherwise truncates the formal name while readable width remains", () => {
+test("a medium header shows a fitting formal name, otherwise a fitting alias, otherwise truncates while readable width remains", () => {
   const english = { label: "Synthetic development project", width: 244 };
   const japanese = { label: "業務ツールと開発基盤の刷新プロジェクト", width: 306 };
   const alias = { label: "基盤刷新", width: 56 };
-  expect(resolveProjectHeaderDisplay(120, { label: "Mobile web", width: 60 }, alias, medium)).toEqual({ stage: 2, label: alias.label });
+  expect(resolveProjectHeaderDisplay(120, { label: "Mobile web", width: 60 }, alias, medium)).toEqual({ stage: 1, label: "Mobile web" });
   expect(resolveProjectHeaderDisplay(56, japanese, alias, medium)).toEqual({ stage: 2, label: alias.label });
   expect(resolveProjectHeaderDisplay(55, japanese, alias, medium)).toEqual({ stage: 2, label: japanese.label });
   expect(resolveProjectHeaderDisplay(42, english, undefined, medium)).toEqual({ stage: 2, label: english.label });

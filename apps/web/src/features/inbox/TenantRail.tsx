@@ -59,6 +59,7 @@ export const TenantRail = memo(function TenantRail() {
       aria-description={waitingElsewhere ? tc("projects.elsewhereTurn") : undefined}
       className="select-none"
     >
+      <RailHandle />
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
       <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
@@ -124,6 +125,16 @@ export const TenantRail = memo(function TenantRail() {
   );
 });
 
+/** The pull tab at the window's start edge: its chevron says the rail opens from here, and its vertical bar turns
+ * orange while another project waits on the person. */
+function RailHandle() {
+  return (
+    <span data-inbox-rail-handle aria-hidden="true">
+      <Icon name="right" />
+    </span>
+  );
+}
+
 /** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */
 export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
   return (
@@ -133,6 +144,7 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
       data-inbox-rail-skeleton
       className="animate-placeholder select-none"
     >
+      <RailHandle />
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
         <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
           {[0, 1, 2].map((index) => (

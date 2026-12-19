@@ -1,10 +1,10 @@
 /**
- * The project header's adaptive display, from its own width band and the available text width.
- * Stage 1 keeps the formal name (the header truncates it at the end when it is long).
- * Stage 2 prefers a fitting alias; without one, or when the alias does not fit, it keeps the formal name
- * while at least three full-width characters (42px) fit, and otherwise goes to Stage 3.
- * Stage 3 shows only the mark, with the disclosure reserved and shown on desktop.
- * "All projects" keeps its own staged choice: full label when it fits, else the short label when it fits, else the mark.
+ * The project header's display, from the space left for text after its controls and marks.
+ * A formal name that fits is shown in full (Stage 1). When it does not fit, a configured alias that fits is shown
+ * (Stage 2). When neither fits, the existing stages remain: a long formal name is truncated while the heading has room
+ * (Stage 1 in a wide heading, Stage 2 with readable width in a medium one), and otherwise only the mark is shown
+ * (Stage 3). "All projects" keeps its own staged choice: full label when it fits, else the short label when it fits,
+ * else the mark.
  */
 export type ProjectHeaderStage = 1 | 2 | 3;
 export type ProjectHeaderKind = "single" | "all";
@@ -32,10 +32,9 @@ export function resolveProjectHeaderDisplay(
     if (short && short.width <= width) return { stage: 2, label: short.label };
     return { stage: 3, label: null };
   }
+  if (full.width <= width) return { stage: 1, label: full.label };
+  if (short && short.width <= width) return { stage: 2, label: short.label };
   if (region === 1) return { stage: 1, label: full.label };
-  if (region === 2) {
-    if (short && short.width <= width) return { stage: 2, label: short.label };
-    if (width >= READABLE_FULL_WIDTH) return { stage: 2, label: full.label };
-  }
+  if (region === 2 && width >= READABLE_FULL_WIDTH) return { stage: 2, label: full.label };
   return { stage: 3, label: null };
 }
