@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
-import { equalProjectHeaderDisplay, resolveProjectHeaderDisplay, type ProjectHeaderMode } from "./project-header-display";
+import { resolveProjectHeaderDisplay } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -79,7 +79,7 @@ export function useProjectShortcuts() {
  * (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it then has no ▾.
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
-const STAGE_TWO_TEXT = "narrow:text-sm";
+const COMPACT_LABEL = "text-sm";
 const identityWidth = (width: number) => width;
 
 export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
@@ -96,13 +96,11 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
   usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
   // Every project's numbers, as the index counts them once over every project (none is added up here).
   const all = useAllProjectCounts();
-  // While one project is in view, Your turn outside its tree is a dot on the project tile; which and how many are in the menu.
+  // The dot stands beside the picker; the menu assigns counts to their projects.
   const elsewhere = project !== null && all.turn > (projects.find(({ id }) => id === project)?.counts.turn ?? 0);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const marks = useProjectMarks();
-  const mode: ProjectHeaderMode = onOpen ? "phone" : "desktop";
   const activeProject = project !== null
     ? projects.find(({ id }) => id === project) ?? null
     : projects.length === 1 ? projects[0]! : null;
@@ -110,33 +108,42 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
   const kind = activeProject || project !== null ? "single" : "all";
-  const alias = activeProject?.alias;
-  const aliasRef = useRef<HTMLSpanElement>(null);
-  const aliasWidth = useWidthBucket(aliasRef, identityWidth, {
-    active: Boolean(alias),
+  const short = kind === "all" ? t("projects.allShort") : activeProject?.alias;
+  const textRoom = useRef<HTMLSpanElement>(null);
+  const fullLabel = useRef<HTMLSpanElement>(null);
+  const shortLabel = useRef<HTMLSpanElement>(null);
+  const fullWidth = useWidthBucket(fullLabel, identityWidth, { initialWidth: Infinity, ignoreZero: true });
+  const shortWidth = useWidthBucket(shortLabel, identityWidth, {
+    active: Boolean(short),
     initialWidth: Infinity,
     ignoreZero: true,
   });
   const display = useWidthBucket(
-    headingRef,
-    (width) => resolveProjectHeaderDisplay({
-      width,
-      mode,
-      kind,
-      title: name ?? "",
-      shortAllLabel: t("projects.allShort"),
-      alias,
-      aliasWidth,
-    }),
-    { initialWidth: 320, ignoreZero: true, equal: equalProjectHeaderDisplay },
+    textRoom,
+    width => resolveProjectHeaderDisplay(width,
+      { label: name ?? "", width: fullWidth },
+      short ? { label: short, width: shortWidth } : undefined),
+    { equal: (a, b) => a.stage === b.stage && a.label === b.label },
   );
+  const showAllMark = kind === "all" && (!onOpen || display.stage === 3);
+  const markSize = display.stage === 3 ? 24 : 20;
   const desktopTip = !onOpen
     ? activeProject
       ? `${activeProject.title} (${activeProject.id})`
       : (display.label !== name ? name : undefined)
     : undefined;
   return <>
-    <h1 ref={headingRef} className={cn("min-w-0", className)} title={name ?? undefined}>
+    <h1
+      data-project-heading
+      data-project-marked={kind === "single" || !onOpen || undefined}
+      data-project-elsewhere={elsewhere || undefined}
+      className={cn("relative min-w-0", className)}
+      title={name ?? undefined}
+    >
+      <span ref={textRoom} data-project-text-room aria-hidden="true" className="invisible pointer-events-none absolute top-0 h-0 overflow-clip">
+        <span ref={fullLabel} data-project-measure={name} />
+        {short && <span ref={shortLabel} data-project-measure={short} className={COMPACT_LABEL} />}
+      </span>
       <button
         ref={trigger}
         type="button"
@@ -146,49 +153,38 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         data-project-stage={display.stage}
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
+        aria-label={name ?? undefined}
         aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
-        className={cn(
-          "flex h-control-sm max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-hover aria-expanded:bg-hover narrow:h-10 narrow:gap-1",
-          !onOpen && "-ms-1.5 max-w-[calc(100%+0.375rem)]",
-        )}
+        className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
         {...inboxTip(desktopTip)}
       >
-        {alias && (
-          <span ref={aliasRef} aria-hidden="true" dir="auto" className={cn("invisible absolute w-max whitespace-nowrap", STAGE_TWO_TEXT)}>
-            {alias}
-          </span>
-        )}
         {onOpen && (
           <span className="relative inline-flex flex-none items-center justify-center text-muted">
-            <Icon name="menu" className="size-4.5" />
+            <Icon name="menu" className="size-(--project-menu-size)" />
             <UpdateMark />
           </span>
         )}
-        {display.showMark && (kind === "single" && activeMark ? (
-          <span className="relative inline-flex flex-none">
-            <ProjectTile name={activeMark.name} color={activeMark.color} size={display.markSize} />
-            {elsewhere && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
-          </span>
-        ) : kind === "all" ? (
+        {kind === "single" && activeMark && (
+          <ProjectTile name={activeMark.name} color={activeMark.color} size={markSize} />
+        )}
+        {showAllMark && (
           <span
             aria-hidden="true"
             data-all-projects-mark=""
-            style={{ width: display.markSize, height: display.markSize }}
+            style={{ width: markSize, height: markSize }}
             className="inline-flex flex-none items-center justify-center rounded-sm border border-(--inbox-line) bg-(--inbox-sheet) text-ink"
           >
-            <Icon name="rows" className={display.markSize === 24 ? "size-3.5" : "size-3"} />
+            <Icon name="rows" className={markSize === 24 ? "size-3.5" : "size-3"} />
           </span>
-        ) : null)}
-        {display.label !== null ? (
-          <span className="relative flex min-w-0">
-            <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && STAGE_TWO_TEXT)}>{display.label}</span>
-            {elsewhere && !activeMark && <i data-turn-elsewhere aria-hidden="true" className="absolute -top-0.5 -end-2 size-2 rounded-full bg-turn ring-[1.5px] ring-bg" />}
-          </span>
-        ) : (
-          <span className="sr-only">{name}</span>
         )}
-        {display.showChevron && <Icon name="down" className="size-3.5 flex-none text-muted" />}
+        {display.label !== null && (
+          <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && COMPACT_LABEL)}>{display.label}</span>
+        )}
+        {elsewhere && (
+          <i data-turn-elsewhere aria-hidden="true" className="size-(--project-dot-size) flex-none self-start mt-1.5 rounded-full bg-turn" />
+        )}
+        {!onOpen && display.stage !== 3 && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
       </button>
     </h1>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>
@@ -217,12 +213,12 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const row = (value: string | null, label: ReactNode, count: ProjectCounts, shortcut: number, depth = 0, mark?: string) =>
     <Button key={value ?? ""} variant="ghost" role="menuitemradio" aria-checked={project === value} data-project-item={value ?? "all"}
       onClick={() => choose(value)}
-      className={cn("h-9 w-full justify-start gap-2.5 px-2.5 font-normal", project === value && "bg-hover font-semibold")}>
+      className={cn("min-h-9 w-full justify-start gap-2.5 px-2.5 font-normal", project === value && "bg-hover font-semibold")}>
       <span className="flex w-3.5 flex-none justify-center">{project === value && <Icon name="check" className="size-3.5" />}</span>
       {/* A project is always marked here: the menu shows projects themselves. */}
-      <span dir="auto" className="flex min-w-0 flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${depth}em` } : undefined}>
+      <span className="flex min-w-0 flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${Math.min(depth, 3)}em` } : undefined}>
         {mark && marks.get(mark) && <ProjectTile name={marks.get(mark)!.name} color={marks.get(mark)!.color} size={20} />}
-        <span className="cap-box">{label}</span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
       </span>
       <CountMarks counts={count} className="text-sm" />
       {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
@@ -237,11 +233,11 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
     </Button>;
   return <>
     {projects.length > 1 && <div role="group" className="border-b border-line pb-1">
-      {row(null, t("projects.all"), all, 0)}
+      {row(null, <span className="min-w-0 whitespace-normal wrap-anywhere">{t("projects.all")}</span>, all, 0)}
     </div>}
     <div role="group" className={cn(projects.length > 1 && "pt-1")}>
       {/* The only project is every project: choosing it shows them all. */}
-      {projects.map(({ id, title, counts, depth }, at) => row(projects.length > 1 ? id : null, <><span className="min-w-0 truncate">{title}</span><span data-project-id className="flex-none text-xs text-soft">{" "}{id}</span></>, counts, at + 1, depth, id))}
+      {projects.map(({ id, title, counts, depth }, at) => row(projects.length > 1 ? id : null, <><span dir="auto" className="min-w-0 whitespace-normal wrap-anywhere">{title}</span><span data-project-id className="flex-none text-xs text-soft">{" "}{id}</span></>, counts, at + 1, depth, id))}
     </div>
     <div role="group" className="mt-1 border-t border-line pt-1">
       {/* A dialog gives the focus back to what had it: the header's name, not this row that goes with the menu. A

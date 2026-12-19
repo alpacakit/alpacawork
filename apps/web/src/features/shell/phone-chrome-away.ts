@@ -1,22 +1,16 @@
-import { useLayoutEffect, type RefObject } from "react";
-import { watchScrollAway } from "@/lib/scroll-away";
+import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
+import { SCROLL_AWAY_END_ROOM, watchScrollAway } from "@/lib/scroll-away";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { hasNewUnreadReply } from "@/features/coordinator/read-boundary";
+import type { ReadingFoot } from "@/features/reader/reader-header-away";
 import { useBar } from "@/state/bar";
-import { storedReaderTask, useViewStore } from "@/state/view-store";
-
-/** Reveal chrome again once the person reaches within this distance of the scroller's end. */
-const BOTTOM_REVEAL_ROOM = 24;
+import { isSearchShown, storedReaderTask, useViewStore } from "@/state/view-store";
 
 function isMainVerticalScroller(root: HTMLElement, element: HTMLElement): boolean {
   if (!root.contains(element)) return false;
   if (!element.closest("#main")) return false;
   if (element.closest(".reader-reading, [data-viewer-dock], [data-coordinator-panel], [role='dialog']")) return false;
   return element.scrollHeight > element.clientHeight + 1;
-}
-
-function isReaderVerticalScroller(root: HTMLElement, element: HTMLElement): boolean {
-  if (!root.contains(element)) return false;
-  return element.matches("[data-reader-content]") && Boolean(element.closest(".reader-reading"));
 }
 
 function isBarProtected(root: HTMLElement): boolean {
@@ -43,120 +37,80 @@ function isFootProtected(root: HTMLElement): boolean {
   return false;
 }
 
-/**
- * Coordinates phone scroll-away chrome (top bar and folded coordinator foot) using the same
- * `watchScrollAway` / `followReading` owner and 200ms compositor-only transitions as `useReaderHeaderAway`.
- * Mutates only `data-bar-away`, `data-foot-away`, and `inert` directly on the DOM so scrolling causes
- * zero React re-renders and zero layout reflow.
- */
-export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>) {
+function writeFoot(root: HTMLElement, hidden: boolean) {
+  root.dataset.footAway = hidden ? "hidden" : "shown";
+  const card = root.querySelector<HTMLElement>("[data-coordinator-card]");
+  if (card) card.inert = hidden && card.hasAttribute("data-coordinator-folded");
+  const row = root.querySelector<HTMLElement>("[data-coordinator-fold-row]");
+  if (row) row.inert = hidden;
+}
+
+/** The list and reader have separate scrollports; the visible reader owns its header and the shared foot together. */
+export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): ReadingFoot {
+  const reader = useRef<(() => void) | null>(null);
+  const foot = useMemo<ReadingFoot>(() => ({
+    setHidden: hidden => { if (rootRef.current) writeFoot(rootRef.current, hidden); },
+    isProtected: () => rootRef.current !== null && isFootProtected(rootRef.current),
+    attach: reveal => {
+      reader.current = reveal;
+      return () => { reader.current = null; };
+    },
+  }), [rootRef]);
+
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
 
     const writeBar = (hidden: boolean) => {
-      const next = hidden ? "hidden" : "shown";
-      if (root.dataset.barAway === next) return;
-      root.dataset.barAway = next;
+      root.dataset.barAway = hidden ? "hidden" : "shown";
       const inner = root.querySelector<HTMLElement>("[data-bar-inner]");
       if (inner) inner.inert = hidden;
     };
 
-    const writeFoot = (hidden: boolean) => {
-      const next = hidden ? "hidden" : "shown";
-      if (root.dataset.footAway === next) return;
-      root.dataset.footAway = next;
-      const card = root.querySelector<HTMLElement>("[data-coordinator-card]");
-      if (card) {
-        if (card.hasAttribute("data-coordinator-folded")) card.inert = hidden;
-        else if (!hidden) card.inert = false;
-      }
-      const foldRow = root.querySelector<HTMLElement>("[data-coordinator-fold-row]");
-      if (foldRow) foldRow.inert = hidden;
-    };
-
-    root.dataset.barAway = "shown";
-    root.dataset.footAway = "shown";
+    writeBar(false);
+    writeFoot(root, false);
 
     const barWatcher = watchScrollAway({
       source: document,
       accepts: element => isMainVerticalScroller(root, element),
       height: () => useBar.getState().height,
-      bottomRoom: () => BOTTOM_REVEAL_ROOM,
+      bottomRoom: () => SCROLL_AWAY_END_ROOM,
       hidden: () => root.dataset.barAway === "hidden",
       setHidden: hidden => {
         writeBar(hidden);
-        if (hidden) {
-          if (!isFootProtected(root)) writeFoot(true);
-        } else {
-          writeFoot(false);
-        }
+        if (!reader.current && (!hidden || !foot.isProtected())) writeFoot(root, hidden);
       },
       controls: () => root.querySelector("[data-bar]"),
       isProtected: () => isBarProtected(root),
     });
 
-    const readerFootWatcher = watchScrollAway({
-      source: document,
-      accepts: element => isReaderVerticalScroller(root, element),
-      height: () => {
-        const header = root.querySelector<HTMLElement>(".reader-reading [data-reader-header]");
-        return header?.offsetHeight ?? useBar.getState().height;
-      },
-      bottomRoom: () => BOTTOM_REVEAL_ROOM,
-      hidden: () => root.dataset.footAway === "hidden",
-      setHidden: hidden => {
-        if (hidden && isFootProtected(root)) return;
-        writeFoot(hidden);
-      },
-      controls: () => root.querySelector("[data-coordinator-card]"),
-      isProtected: () => isFootProtected(root),
-    });
-
     const revealFoot = () => {
-      readerFootWatcher.reveal();
-      writeFoot(false);
-    };
-
-    const revealAll = () => {
-      barWatcher.reveal();
-      readerFootWatcher.reveal();
-      writeBar(false);
-      writeFoot(false);
+      if (reader.current) reader.current();
+      else writeFoot(root, false);
     };
 
     const stopConversation = useConversation.subscribe((state, previous) => {
-      const reply = state.conversation?.turns.at(-1);
-      const before = previous.conversation?.turns.at(-1);
-      const arrived = reply?.answeredAt && !reply.seen && !state.seen.has(reply.id)
-        && (reply.id !== before?.id || reply.answeredAt !== before.answeredAt);
-      if (state.expanded || arrived) revealFoot();
+      if ((state.expanded && !previous.expanded) || hasNewUnreadReply(state.conversation, previous.conversation)) revealFoot();
     });
 
-    let lastPlace = placeKey(useViewStore.getState());
-    const stopView = useViewStore.subscribe(state => {
-      const nextPlace = placeKey(state);
-      if (nextPlace !== lastPlace) {
-        lastPlace = nextPlace;
-        revealAll();
+    const stopView = useViewStore.subscribe((state, previous) => {
+      if (placeKey(state) !== placeKey(previous)) {
+        barWatcher.reveal();
+        revealFoot();
       }
+      // Open search releases the inert bar before the synchronous commit tries to focus its input.
+      if (isSearchShown(state) && !isSearchShown(previous)) barWatcher.reveal();
     });
 
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.closest("[data-bar]")) {
-        barWatcher.reveal();
-        writeBar(false);
-      } else if (target.closest("[data-coordinator-card], [data-coordinator-fold-area]")) {
-        revealFoot();
-      }
+      if (target instanceof HTMLElement && target.closest("[data-coordinator-card], [data-coordinator-fold-area]")) revealFoot();
     };
     root.addEventListener("focusin", onFocusIn);
 
-    // Watch composer opening or send-grace split pills inside the coordinator foot so it returns immediately.
+    // A composer or send-grace control can open without receiving focus.
     const footObserver = new MutationObserver(() => {
-      if (root.dataset.footAway === "hidden" && isFootProtected(root)) revealFoot();
+      if (root.dataset.footAway === "hidden" && foot.isProtected()) revealFoot();
     });
     footObserver.observe(root, {
       subtree: true,
@@ -167,17 +121,18 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>) {
 
     return () => {
       barWatcher.stop();
-      readerFootWatcher.stop();
       stopConversation();
       stopView();
       root.removeEventListener("focusin", onFocusIn);
       footObserver.disconnect();
       writeBar(false);
-      writeFoot(false);
+      writeFoot(root, false);
       delete root.dataset.barAway;
       delete root.dataset.footAway;
     };
-  }, [rootRef]);
+  }, [foot, rootRef]);
+
+  return foot;
 }
 
 function placeKey(state: ReturnType<typeof useViewStore.getState>): string {

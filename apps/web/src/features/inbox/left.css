@@ -228,7 +228,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 /* Frameless quiet history navigation: no outer box, no center divider, whitespace grouping only. */
 [data-history-buttons] {
-  --history-target: 28px;
+  --history-target: var(--inbox-history-target, 28px);
   --history-block: var(--history-target);
   gap: var(--inbox-sp-0);
 }
@@ -268,23 +268,61 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 [data-inbox-left-head] {
   --inbox-project-pad: 6px;
-  gap: var(--inbox-sp-2);
+  --inbox-header-gap: var(--inbox-sp-2);
+  --project-gap: 4px;
+  --project-chevron-size: 0.875rem;
+  --project-menu-size: 18px;
+  --project-dot-size: 6px;
+  gap: var(--inbox-header-gap);
 }
 [data-inbox-header-tools] {
-  gap: var(--inbox-sp-2);
+  gap: var(--inbox-header-gap);
 }
 [data-inbox-header-status] {
-  gap: var(--inbox-sp-1);
+  gap: calc(var(--inbox-header-gap) / 2);
 }
-[data-inbox-left-head] [data-project-trigger] {
-  height: var(--inbox-ctrl-h);
-  max-width: calc(100% + var(--inbox-project-pad));
-  padding-inline: var(--inbox-project-pad);
-  border-radius: var(--inbox-r-sm);
+[data-inbox-header-status]:empty {
+  display: none;
+}
+[data-project-heading] {
+  --project-mark-room: 0px;
+  --project-dot-room: 0px;
+  --project-disclosure-room: calc(var(--project-chevron-size) + var(--project-gap));
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
   font-weight: var(--inbox-fw-strong);
   letter-spacing: 0;
+}
+[data-project-heading][data-project-marked] {
+  --project-mark-room: calc(20px + var(--project-gap));
+}
+[data-project-heading][data-project-elsewhere] {
+  --project-dot-room: calc(var(--project-dot-size) + var(--project-gap));
+}
+[data-inbox="sheet"] [data-project-heading] {
+  --project-disclosure-room: calc(var(--project-menu-size) + var(--project-gap));
+}
+/* The text probe has the same room as the labelled trigger, even when the visible trigger is only a mark. */
+[data-project-text-room] {
+  inset-inline: 0 calc(var(--inbox-project-pad) + var(--project-mark-room) + var(--project-disclosure-room) + var(--project-dot-room));
+}
+[data-project-measure] {
+  position: absolute;
+  inline-size: max-content;
+  white-space: nowrap;
+}
+[data-project-measure]::before {
+  content: attr(data-project-measure);
+}
+[data-inbox-left-head] [data-project-trigger] {
+  height: var(--inbox-ctrl-h);
+  min-height: var(--inbox-ctrl-sm-h);
+  max-width: calc(100% + var(--inbox-project-pad));
+  margin-inline-start: calc(-1 * var(--inbox-project-pad));
+  padding-inline: var(--inbox-project-pad);
+  gap: var(--project-gap);
+  border-radius: var(--inbox-r-sm);
+  font: inherit;
   color: var(--inbox-ink);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
@@ -573,44 +611,32 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] [data-inbox-stacked-row] [data-unread] {
   background: var(--changed);
 }
-/* Below 400px (narrow dragged left column): scale controls and rings slightly so the bar stays single-row and crisp. */
-@container inbox-left-stage (inline-size < 400px) {
-  [data-inbox-left-head] {
-    --inbox-ctrl-h: 26px;
-    --usage-ring-size: 22px;
-    gap: var(--inbox-sp-1);
-    padding-inline: var(--inbox-sp-2);
-  }
-  [data-inbox-left-head] [data-history-buttons] {
-    --history-target: 26px;
-    gap: 0;
-  }
-  [data-inbox-left-head] [data-inbox-header-tools] {
-    gap: var(--inbox-sp-1);
-  }
-  [data-inbox-left-head] [data-project-trigger] {
-    font-size: var(--inbox-fs-body);
-    line-height: var(--inbox-lh-body);
-  }
-  [data-inbox-views] {
-    gap: var(--inbox-sp-0);
-  }
+/* The column's controls grow together, leaving the heading the rest of the row at every width. */
+[data-inbox-left-stage] [data-inbox-left-head] {
+  --inbox-ctrl-h: clamp(20px, calc(7cqi + 4px), 32px);
+  --inbox-header-gap: clamp(2px, calc(3.75cqi - 7px), 8px);
+  --usage-ring-size: clamp(18px, calc(3.75cqi + 9px), 24px);
+  --inbox-history-target: clamp(20px, calc(4cqi + 12px), 28px);
 }
-/* Below 320px (extreme dragged column down to 240px): allow the tool group to wrap cleanly onto a second row instead of clipping. */
-@container inbox-left-stage (inline-size < 320px) {
-  [data-inbox-left-head] {
-    height: auto;
-    min-height: var(--inbox-bar-h);
-    flex-wrap: wrap;
-    row-gap: var(--inbox-sp-1);
-    padding-block: var(--inbox-sp-1);
-  }
-  [data-inbox-left-head] > h1 {
-    min-inline-size: 64px;
-  }
-  [data-inbox-left-head] [data-inbox-header-tools] {
-    margin-inline-start: auto;
-  }
+[data-inbox-left-stage] [data-inbox-left-head] [data-history-buttons] {
+  gap: calc(var(--inbox-header-gap) / 4);
+}
+[data-inbox-left-stage] [data-inbox-left-head] [data-inbox-views] {
+  gap: calc(var(--inbox-header-gap) / 2);
+}
+[data-inbox-left-stage] [data-inbox-header-status] {
+  --inbox-button-pad: clamp(2px, calc(5.7cqi - 10.8px), 12px);
+}
+[data-inbox-left-stage] [data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
+  height: var(--inbox-ctrl-h);
+  padding-block: 0;
+}
+[data-inbox-left-stage] [data-inbox-header-status] [data-offline-mark] {
+  --inbox-button-pad: 0px;
+  width: var(--inbox-ctrl-h);
+}
+[data-inbox-left-stage] [data-inbox-header-status] [data-limits-trigger] {
+  gap: calc(var(--inbox-header-gap) * 0.75);
 }
 
 /* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */
@@ -622,24 +648,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-bar-h: 48px;
   --inbox-ctrl-h: 40px;
+  --inbox-header-gap: clamp(4px, calc(6vw - 15px), 8px);
   height: var(--inbox-bar-h);
-  padding-inline: var(--inbox-gutter);
-}
-@media (max-width: 350px) {
-  [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
-    padding-inline: 10px;
-    gap: var(--inbox-sp-1);
-  }
-  [data-inbox="sheet"] [data-inbox-header-tools] {
-    gap: var(--inbox-sp-1);
-  }
+  padding-inline: clamp(10px, calc(3vw + 0.4px), var(--inbox-gutter));
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
-}
-[data-inbox="sheet"] [data-inbox-left-head] [data-project-trigger] {
-  height: var(--inbox-ctrl-h);
-  margin-inline-start: calc(-1 * var(--inbox-project-pad));
 }
 [data-inbox="sheet"] [data-inbox-left-head] :is([data-limits-trigger], [data-offline-mark]) {
   min-width: 36px;

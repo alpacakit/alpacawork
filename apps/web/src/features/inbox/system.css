@@ -841,7 +841,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-sp-3);
+  padding-inline: var(--inbox-button-pad, var(--inbox-sp-3));
 }
 /* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
    screen's. */

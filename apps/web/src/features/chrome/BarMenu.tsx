@@ -1,6 +1,5 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
@@ -25,8 +24,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   present: () => Promise<void>;
-  /** Shared ref when the phone header merges ☰ and project selection into one unified trigger. */
-  triggerRef?: RefObject<HTMLButtonElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
 }) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation(["chrome", "automations"]);
@@ -38,8 +36,6 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
   const [presenceOpen, setPresenceOpen] = useState(false);
   const howShown = useHowItWorksShown();
   const [howOpen, setHowOpen] = useState(false);
-  const ownTrigger = useRef<HTMLButtonElement>(null);
-  const trigger = triggerRef ?? ownTrigger;
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
@@ -54,13 +50,6 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
       {end}
     </button>;
   return <>
-    {!triggerRef && (
-      <Button ref={ownTrigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
-        aria-label={t("appBar.menu")} title={t("appBar.menu")} className="flex-none narrow:-ms-2 narrow:w-9" onClick={() => onOpenChange(!open)}>
-        {/* A new version is told by ☰'s corner while the gear is in the menu. */}
-        <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
-      </Button>
-    )}
     {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
     {open && <Drawer open onOpenChange={onOpenChange}>
       <DrawerContent data-bar-menu>
@@ -82,7 +71,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
         </div>
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
-          <ProjectChoices onDone={close} focusBack={trigger} />
+          <ProjectChoices onDone={close} focusBack={triggerRef} />
         </div>
         <div role="menu" aria-label={t("appBar.menu")} onKeyDown={moveMenuFocus} className="flex-none border-t border-line p-1">
           {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}
@@ -93,7 +82,7 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
         </div>
       </DrawerContent>
     </Drawer>}
-    {howOpen && <HowItWorksPopup anchorRef={trigger} align="start" onClose={() => setHowOpen(false)} />}
-    {presenceOpen && <PresencePopup anchorRef={trigger} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
+    {howOpen && <HowItWorksPopup anchorRef={triggerRef} align="start" onClose={() => setHowOpen(false)} />}
+    {presenceOpen && <PresencePopup anchorRef={triggerRef} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
   </>;
 }

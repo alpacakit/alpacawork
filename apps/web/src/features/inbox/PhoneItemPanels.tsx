@@ -8,7 +8,7 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
-import { watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
+import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
@@ -60,7 +60,7 @@ export function PhoneItemPanels({ data, tab, checklist }: {
       source: document,
       accepts: element => panel.contains(element) && element.scrollHeight > element.clientHeight + 1,
       height: () => footerHeight,
-      bottomRoom: () => 24,
+      bottomRoom: () => SCROLL_AWAY_END_ROOM,
       hidden: () => sheet.dataset.panelFooterAway === "hidden",
       setHidden: writeHidden,
       controls: () => footer,

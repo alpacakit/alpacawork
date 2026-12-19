@@ -1,6 +1,9 @@
 import { followReading } from "./reading-scroll";
 import type { ScrollSource } from "./scroll-hub";
 
+/** Keep the controls within reach when reading reaches the end. */
+export const SCROLL_AWAY_END_ROOM = 24;
+
 /**
  * Tells `measured` a layer's laid-out height now and whenever it changes, for the room kept for it under it. The height
  * is the layout's own, never rounded to whole pixels (offsetHeight): a rounded room leaves up to half a pixel between

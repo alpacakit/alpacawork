@@ -25,6 +25,7 @@ import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
+import { ReadingFootContext } from "@/features/reader/reader-header-away";
 import { usePhoneChromeAway } from "./phone-chrome-away";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
@@ -44,7 +45,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
-  usePhoneChromeAway(pageRef);
+  const readingFoot = usePhoneChromeAway(pageRef);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
@@ -60,7 +61,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
-        <PhoneReader />
+        <ReadingFootContext value={readingFoot}><PhoneReader /></ReadingFootContext>
       </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape={listTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />

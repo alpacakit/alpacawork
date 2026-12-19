@@ -76,6 +76,36 @@ test("limits show the full account and update time, without the stack's model, o
   }
 });
 
+test("history and two limit rings fit beside the project switcher in a narrow desktop column", async ({ page, runtime }) => {
+  const agents: AgentLimits[] = (["opencode", "claude"] as const).map(adapter => ({
+    adapter, state: "ok", account: null, failedAt: null, observedAt: SAMPLE_NOW,
+    windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }],
+  }));
+  await page.route("**/api/limits*", route => route.fulfill({ json: {
+    agents, stack: agents.map(({ adapter }) => ({ adapter, model: null })),
+  } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(runtime.origin);
+  const header = page.locator("[data-inbox-left-head]");
+  await page.locator("[data-inbox-open-other]").click();
+  await expect(header.locator("[data-history-back]")).toBeEnabled();
+  await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
+
+  for (const width of [300, 240]) {
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await expect.poll(() => header.evaluate(head => {
+      const row = head.getBoundingClientRect();
+      const buttons = [...head.querySelectorAll("button")];
+      const rects = buttons.map(button => button.getBoundingClientRect());
+      const inside = (bounds: DOMRect, outer: DOMRect) => bounds.left >= outer.left && bounds.right <= outer.right
+        && bounds.top >= outer.top && bounds.bottom <= outer.bottom;
+      return rects.every((rect, index) => inside(rect, row)
+        && (index === 0 || rect.left >= rects[index - 1]!.right)
+        && [...buttons[index]!.querySelectorAll("svg")].every(icon => inside(icon.getBoundingClientRect(), rect)));
+    }), `left column at ${width}px`).toBe(true);
+  }
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {
@@ -239,5 +269,13 @@ test.describe("phone", () => {
     await stepScroll(endTop);
     await expect(sheet).toHaveAttribute("data-bar-away", "shown");
     await expect(sheet).toHaveAttribute("data-foot-away", "shown");
+    await stepScroll(140);
+    await stepScroll(220);
+    await expect(sheet).toHaveAttribute("data-bar-away", "hidden");
+    await page.keyboard.press("Control+k");
+    const search = page.locator("[data-search-input]");
+    await expect(search).toBeFocused();
+    await page.keyboard.type("Invoice");
+    await expect(search).toHaveValue("Invoice");
   });
 });

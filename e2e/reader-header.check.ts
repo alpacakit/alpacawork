@@ -2,7 +2,7 @@ import { projectRows } from './fixture/list-rows.ts';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { expect, open, readOnlyTest, settleMotion } from './fixtures.ts';
+import { expect, open, openAbout, readOnlyTest, settleMotion } from './fixtures.ts';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
 import { patchTask, taskFolder } from './fixture/task-state.ts';
 
@@ -62,5 +62,35 @@ test.describe('phone reading header', () => {
     await wheel(page, 90); await shown(header(page));
     await wheel(page, 90); await hidden(header(page));
     expect(await header(page).evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+    const phone = page.locator('[data-inbox="sheet"]');
+    await expect(phone).toHaveAttribute('data-foot-away', 'hidden');
+    await content(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await shown(header(page));
+    await expect(phone).toHaveAttribute('data-foot-away', 'shown');
+  });
+
+  test('the Context copy action clears the returned bottom tabs', async ({ page, runtime }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: runtime.origin });
+    await openReading(page, runtime);
+    await openAbout(page.locator('aside[data-reader-mode]'));
+    const context = page.locator('[data-widget-page="context"]');
+    const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
+    const tabs = sheet.locator('[data-phone-panel-footer]');
+    const bottomRoom = () => context.evaluate(el => getComputedStyle(el).paddingBottom);
+    const shownRoom = await bottomRoom();
+    await context.evaluate(el => { el.scrollTop = 150; });
+    await settleMotion(page, sheet);
+    await context.evaluate(el => { el.scrollTop = 260; });
+    await expect(sheet).toHaveAttribute('data-panel-footer-away', 'hidden');
+    expect(await bottomRoom()).toBe(shownRoom);
+
+    await context.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(sheet).toHaveAttribute('data-panel-footer-away', 'shown');
+    await settleMotion(page, sheet);
+    const copy = context.locator('[data-copy]');
+    const copyBox = (await copy.boundingBox())!;
+    expect(copyBox.y + copyBox.height).toBeLessThan((await tabs.boundingBox())!.y);
+    await copy.tap();
+    await expect(copy).toHaveAttribute('data-copy', 'done');
   });
 });

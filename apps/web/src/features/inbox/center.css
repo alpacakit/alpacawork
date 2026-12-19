@@ -254,7 +254,7 @@
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
 [data-phone-panel] [data-widget-page] {
-  padding: var(--inbox-sp-2) var(--inbox-sp-3);
+  padding: var(--inbox-sp-2) var(--inbox-sp-3) calc(var(--inbox-sp-2) + var(--phone-panel-footer-h, 0px));
 }
 
 /* Stats and context — shared across desktop tabs and the phone sheet. */

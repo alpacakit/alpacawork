@@ -490,7 +490,7 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   min-height: 0;
   overflow: clip;
 }
-[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll], [data-widget-page]) {
+[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll]) {
   padding-bottom: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-3));
 }
 [data-phone-panel-footer] {
