@@ -131,7 +131,7 @@
   "projects": {
     "all": "所有项目",
     "allShort": "所有项目",
-    "elsewhereTurn": "其他项目有待验收的任务",
+    "elsewhereTurn": "其他项目有需要你处理的任务",
     "menu": "项目",
     "new": "新建项目",
     "settings": "{{name}} 的设置…",
