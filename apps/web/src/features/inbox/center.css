@@ -365,7 +365,7 @@
   line-height: var(--inbox-lh-meta);
 }
 
-[data-desk-history], [data-desk-overview], [data-desk-analysis] {
+[data-desk-surface] {
   display: flex;
   flex: 1;
   flex-direction: column;

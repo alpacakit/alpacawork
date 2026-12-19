@@ -14,7 +14,7 @@ import { useOpenTaskCore } from "./side-shared";
 import { navigate } from "@/lib/history";
 
 export function ResourceDesk({ desk, placement, ...shape }: { desk: ResourceDeskKind; placement: RightPlacement } & ReturnType<typeof useDeskShape>) {
-  const surface = useSurface("data-desk-resource");
+  const surface = useSurface();
   const automations = useViewStore(state => state.automations);
   const changes = useViewStore(state => state.changes);
   const { deliverables, deliverableEntities } = useOpenTaskCore();

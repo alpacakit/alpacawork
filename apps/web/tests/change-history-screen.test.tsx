@@ -631,7 +631,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           url: "https://github.com/alpacakit/alpacawork/pull/315",
           status: "unknown",
           deliverable: "D42",
-          version: 2,
+          version: 1,
           part: "diff",
           branch: "feature/change-history",
         },
@@ -665,6 +665,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           });
         }
         if (url.includes("deliverable/get")) {
+          const number = Number(new URL(url, location.href).searchParams.get("version") ?? 2);
           return jsonResponse({
             deliverable: {
               id: "D42",
@@ -674,16 +675,20 @@ describe("ChangeHistoryFace screen behavior", () => {
             },
             latest: 2,
             version: {
-              number: 2,
-              based_on: 1,
+              number,
+              based_on: number === 2 ? 1 : null,
               change: "Add registration check",
               created_at: "2026-12-19T00:00:00.000Z",
               source: "user",
               turn: null,
             },
-            parts: [],
-            preceding: 1,
-            following: null,
+            parts: ["diff", "Notes"].map(label => ({
+              label, role: "whole", kind: "url", path: null,
+              ref: `https://example.org/${label}`,
+              bound_version: number,
+            })),
+            preceding: number === 2 ? 1 : null,
+            following: number === 1 ? 2 : null,
             verdicts: [],
             addresses: [],
             run: null,
@@ -725,12 +730,25 @@ describe("ChangeHistoryFace screen behavior", () => {
         ).toContain("Release checklist template"),
       );
 
+      const latestButton = await screen.findByRole("button", { name: "Latest: Version 2" });
+      fireEvent.click(latestButton);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Latest: Version 2" })).toBeNull());
+      fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+
       // Collapse sheet -> timeline search draft and expanded row remain intact, and the reopen pill appears.
       fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
       await waitFor(() => expect(document.querySelector('[data-viewer-dock-sheet][data-open]')).toBeNull());
       expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("checklist");
       expect(document.querySelector('[data-change-detail="102"]')).toBeTruthy();
       expect(document.querySelector("[data-phone-tabs-reopen]")).toBeTruthy();
+
+      fireEvent.click(document.querySelector<HTMLButtonElement>("[data-phone-tabs-reopen]")!);
+      await waitFor(() => {
+        const sheet = document.querySelector('[data-viewer-dock-sheet][data-open]');
+        expect(sheet?.querySelector("[data-version-meta]")?.textContent).toContain("Version 2");
+        expect(sheet?.querySelector('[data-stage-toggle][aria-pressed="true"]')?.textContent).toBe("Notes");
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Back to changes" }));
 
       // Open 3 more detail tabs so the phone docked rail holds 4 tabs.
       for (const seq of [105, 104, 101]) {

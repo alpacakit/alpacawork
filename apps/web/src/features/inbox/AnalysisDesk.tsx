@@ -14,7 +14,7 @@ export function AnalysisDesk({ placement, ...shape }: { placement: RightPlacemen
   const analysis = useViewStore(state => state.analysis);
   const project = useViewStore(state => state.project);
   const { deliverables, deliverableEntities } = useOpenTaskCore();
-  const surface = useSurface("data-desk-analysis");
+  const surface = useSurface();
 
   return <DeskTabsContext value={ANALYSIS_DESK}><AnalysisLiveProvider>
     <DeskWorkspace placement={placement} {...shape} desk={ANALYSIS_DESK}

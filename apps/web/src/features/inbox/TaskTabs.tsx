@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { changeDeskDeliverableView, DeskTabsContext } from "./desk-tabs";
+import { changePhoneDeliverableView } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
@@ -20,7 +21,7 @@ import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { ReadFailure } from "@/components/ui/loadable";
 import { formatLogTime } from "@/domain/time";
-import { deliverableViewOf, viewerTarget } from "@/domain/viewer-target";
+import { deliverableViewOf, type DeliverableView, viewerTarget } from "@/domain/viewer-target";
 import { DockedFileViewer, HeadTakes, SourceViewToggle, UrlViewer } from "@/features/reader/viewer/Viewer";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { FilesTab, type FilesTask } from "@/features/reader/files/FilesTab";
@@ -337,13 +338,17 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "deliverable") {
+    const { deliverableId } = activeTab;
+    const changeView = inPanel
+      ? (changes: DeliverableView) => changePhoneDeliverableView(task, deliverableId, changes)
+      : desk ? (changes: DeliverableView) => changeDeskDeliverableView(desk, deliverableId, changes) : undefined;
     return (
       <DeliverableStage
-        key={activeTab.deliverableId}
-        target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
+        key={deliverableId}
+        target={{ kind: "deliverable", id: deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
         presentation={inPanel ? "panel" : "pane"}
-        onViewChange={desk && !inPanel ? changes => changeDeskDeliverableView(desk, activeTab.deliverableId, changes) : undefined}
+        onViewChange={changeView}
       />
     );
   }

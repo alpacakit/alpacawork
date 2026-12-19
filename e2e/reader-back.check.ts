@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { commandPost } from "./command-post.ts";
 import { questionRow } from "./fixture/list-rows.ts";
 import { expect, open, test } from "./fixtures.ts";
@@ -191,7 +191,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
 });
 
 test.describe("automation and change history tabs", () => {
-  test.use({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  test.use({ viewport: { width: 1440, height: 680 }, reducedMotion: "reduce" });
 
   test("reuse the automation preview and keep linked changes beside the timeline", async ({ page, runtime }) => {
     const origin = runtime.origin;
@@ -213,10 +213,20 @@ test.describe("automation and change history tabs", () => {
       data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary" },
     });
     expect(renamed.ok(), await renamed.text()).toBe(true);
+    await Promise.all(Array.from({ length: 7 }, (_, index) => create(`Scheduled rule ${index + 1}`)));
+
+    const scrollList = async (list: Locator) => {
+      await expect.poll(() => list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(0);
+      await list.evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    };
 
     await page.goto(origin + "/?agent=1&face=automations");
     const row = (id: string) => page.locator(`[data-automation-open="${id}"]`);
     const preview = page.locator('[data-desk-tab="automation-preview"]');
+    const automationList = page.locator("[data-automations][data-list-scroll]");
+    await expect(automationList.locator("[data-automation-open]")).toHaveCount(9);
+    await scrollList(automationList);
     await row(morning.id).click();
     await expect(preview).toContainText("Morning review");
     await row(evening.id).click();
@@ -226,6 +236,9 @@ test.describe("automation and change history tabs", () => {
     await page.locator('[data-face="changes"]:visible').click();
     const timeline = page.locator("[data-change-timeline-scroll]");
     const search = page.locator("[data-change-search]");
+    const newest = timeline.locator("[data-change-row-toggle]").first();
+    if (await newest.getAttribute("aria-expanded") !== "true") await newest.click();
+    await scrollList(timeline);
     await search.fill("review");
     const openChange = async (title: string) => {
       const entry = timeline.locator('[data-change-kind="automation"]')

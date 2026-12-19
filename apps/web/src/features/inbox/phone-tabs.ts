@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { updateChangeHistory } from "@/features/change-history/open";
 import { historyLinkView } from "@/features/change-history/tabs";
+import type { DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
@@ -82,6 +83,20 @@ function select(task: string, tab: InboxTab) {
 function isOpenContext(task: string) {
   const state = useViewStore.getState();
   return task === "changes" ? !!state.changes && !storedReaderTask(state) : storedReaderTask(state) === task;
+}
+
+/** Change the visible deliverable address without leaving its tab or adding a browser step. */
+export function changePhoneDeliverableView(task: string, id: string, changes: DeliverableView) {
+  navigate(() => {
+    if (!isOpenContext(task)) return;
+    const active = usePhoneTabs.getState().tasks[task]?.active;
+    if (active?.kind !== "deliverable" || active.deliverableId !== id) return;
+
+    const next = { ...active, ...changes };
+    if (tabAddress(task, active).view === tabAddress(task, next).view) return;
+    updatePhoneTab(task, next);
+    select(task, next);
+  }, { bound: true, write: "over" });
 }
 
 export function activatePhoneTab(task: string, id: string) {
