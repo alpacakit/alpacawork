@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Worker } from 'node:worker_threads';
 import { backendEntry } from '../app-paths.js';
-import { ControlStore, openReadPointObserver, recordSequence, sameWriteMark, type ChangeLog,
+import { ControlStore, openReadPointObserver, recordSequence, sameWriteMark, soundControlFile, type ChangeLog,
   type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { speaksForUser } from '@alpacawork/raw';
 import { taskLogsOf } from '../control/task-history.js';
@@ -249,7 +249,9 @@ export class AnalysisStore {
     if (this.rebuilding) return this.rebuilding;
     const start = performance.now();
     this.rebuilding = this.enqueue(() => this.publishReplacement(async path => {
-      const worker = new Worker(backendEntry('analysis/rebuild-worker'), { workerData: { root: this.root, tallySince: this.tallySince, path } });
+      const worker = new Worker(backendEntry('analysis/rebuild-worker'), {
+        workerData: { root: this.root, tallySince: this.tallySince, path, soundFile: soundControlFile(this.root) },
+      });
       const result = await new Promise<BuiltFacts>((resolve, reject) => {
         let built: BuiltFacts | undefined, failure: Error | undefined;
         worker.once('message', (reply: BuiltFacts) => { built = reply; });

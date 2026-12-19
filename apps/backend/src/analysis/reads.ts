@@ -1267,11 +1267,15 @@ export class AnalysisReader {
   private readonly tallies = new Map<string, Tally>();
   private modelSnapshot?: ReadonlyMap<string, string>;
   private readonly timeZone = serverZone();
+  private started = false;
   constructor(private readonly root: string, private readonly tallySince: number, journal?: ChangeLog) {
     this.facts = new AnalysisStore(root, tallySince, journal);
   }
   close() { this.facts.close(); }
-  rebuild() { return this.facts.rebuild(); }
+  rebuild() {
+    this.started = true;
+    return this.facts.rebuild();
+  }
 
   updateTallies(batch: Iterable<readonly [id: string, tally: Tally | null]>) {
     for (const [id, tally] of batch) {
@@ -1297,6 +1301,7 @@ export class AnalysisReader {
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
     apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices()): Promise<T> {
+    this.started = true;
     const { facts, extra: { readScope, project } } = await this.facts.read(db => {
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       return { readScope, project: analysisProject(input.project, readScope) };
@@ -1329,6 +1334,8 @@ export class AnalysisReader {
    * project, the last 7 days by day). Serve calls it once, in a quiet moment after it starts (warmAnalysisWhenIdle).
    */
   async warm() {
+    // An explicit request already starts the facts or replaces their file.
+    if (this.started) return;
     const person = { kind: 'human' } as const;
     await this.tasks({ period: '7d', bucket: 'day' }, person);
     await this.usage({ period: '7d', bucket: 'day', view: 'history' }, person);
