@@ -482,8 +482,9 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
   settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored'): string {
   const checkedMeta = validateControlHead(meta);
   if (meta.id !== id) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
-  const row = db.prepare('SELECT id,revision,settings FROM tasks WHERE external_id = ?').get(id);
+  const row = db.prepare('SELECT id,kind,revision,settings FROM tasks WHERE external_id = ?').get(id);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', undefined, { reason: { kind: 'task_does_not_exist' } });
+  if (String(row.kind) !== meta.kind) throw new Problem(PROBLEM_CODE.invalidInput, 'Task kind is immutable', undefined, { reason: { kind: 'task_identity_mismatch' } });
   const revision = Number(row.revision);
   if (expectedHash !== null && taskHash(String(row.id), revision) !== expectedHash)
     throw new Problem(PROBLEM_CODE.conflict, 'Task changed; reload before retrying', undefined, { reason: { kind: 'task_changed' } });
@@ -496,8 +497,9 @@ function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, met
     throw new Problem(PROBLEM_CODE.conflict, 'Task history cannot be rewritten', undefined, { reason: { kind: 'task_history_cannot_rewritten' } });
   const checkedSettings = validateTaskSettings(meta.kind, settings === undefined
     ? row.settings === null ? null : JSON.parse(String(row.settings)) : settings);
-  db.prepare(`UPDATE tasks SET parent_id=?,kind=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
-    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.kind, meta.title, meta.lifecycle,
+  // Omit immutable `kind` so SQLite skips parent-key FK checks on generated `external_id`.
+  db.prepare(`UPDATE tasks SET parent_id=?,title=?,lifecycle=?,base_state=?,hold=?,user_requested=?,settings=?,analysis_subject=?,
+    revision=?,updated_at=? WHERE id=?`).run(parent ? String(parent.id) : null, meta.title, meta.lifecycle,
     meta.baseState, meta.hold ? 1 : 0, userRequestedOf(meta.log) ? 1 : 0,
     checkedSettings === null ? null : JSON.stringify(checkedSettings),
     checkedMeta.analysisSubject ? JSON.stringify(checkedMeta.analysisSubject) : null,
