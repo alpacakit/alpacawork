@@ -16,6 +16,25 @@
 /* The reports stand in a box of their own with a diff or a file over them (Reader), so not a direct child. */
 .reader-reading .reader-content { @variant narrow { padding-top: calc(var(--reader-header-h, 0px) + 0.5rem); } }
 
+[data-turn-check-index] [data-turn-index-list] > li + li,
+.turn-index-footer {
+  border-top: 1px solid var(--color-rule);
+}
+
+[data-turn-check-index] [data-turn-index-list] > li:has(> button[data-turn-focused]),
+[data-turn-check-index] [data-turn-index-list] > li:has(> button[data-turn-focused]) + li,
+[data-turn-check-index] [data-turn-index-list]:has(> li:last-child > button[data-turn-focused]) + .turn-index-footer {
+  border-top-color: transparent;
+}
+
+@media (hover: hover) {
+  [data-turn-check-index] [data-turn-index-list] > li:has(> button:hover),
+  [data-turn-check-index] [data-turn-index-list] > li:has(> button:hover) + li,
+  [data-turn-check-index] [data-turn-index-list]:has(> li:last-child > button:hover) + .turn-index-footer {
+    border-top-color: transparent;
+  }
+}
+
 /* A task timeline's day dividers (ReportFeed DayHead), a thin band across the column where a day has turned
  * (today's rows have none). Each heads its day's rows and is sticky inside them, so it stays at the top while they pass
  * under it and the next day's pushes it out. Stuck (`data-stuck`, sticky-heads.ts), it steps back to the aside grey,

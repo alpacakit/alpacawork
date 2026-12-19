@@ -200,8 +200,9 @@
 [data-inbox] [data-widget-check-figure] {
   padding-top: var(--inbox-sp-2);
 }
-[data-inbox] [data-widget-check-figure] + [data-turn-check-index] {
+[data-inbox] [data-widget-right] [data-widget-check-figure] + [data-turn-check-index] {
   margin-top: var(--inbox-sp-2);
+  margin-inline: calc(var(--inbox-row-inset) * -1);
 }
 
 [data-inbox] :is([data-widget-big], [data-widget-figure]) {

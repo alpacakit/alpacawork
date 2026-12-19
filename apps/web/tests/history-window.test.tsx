@@ -6,7 +6,7 @@ import { historyWindow, holdHistory, replaceHistory, widenHistory } from '../src
 import { requestOlder } from '../src/data/read-demand';
 import { evaluateRead, observeReadProofs, readEntry, readQuery } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, resources } from '../src/data/resources';
-import { moveHistoryToLatest } from '../src/data/history-resource';
+import { moveHistory } from '../src/data/history-resource';
 import { dto, indexOf, tree } from './fixtures';
 
 // The real History resource, Query, transport and decoder; only fetch answers, as a server holding `events` would.
@@ -28,7 +28,8 @@ function server(initial: Event[]) {
   const window = (events: Event[], hasOlder: boolean) => ({ generation: 'a', sourcePv: state.pv, events, hasOlder,
     live: null, oldestKey: events.length ? historyCursor(events.at(-1)!) : null });
   const answer = (query: URLSearchParams): [unknown, number] => {
-    const all = newest(), mode = query.get('mode');
+    const at = query.get('at'), mode = query.get('mode');
+    const all = newest().filter(event => at === null || historyCursor(event) <= at);
     if (mode === 'older') {
       const below = all.filter(e => historyCursor(e) < query.get('before')!), limit = Number(query.get('limit'));
       return [window(below.slice(0, limit), below.length > limit), 200];
@@ -84,6 +85,35 @@ async function screen(initial: Event[]) {
 }
 const ids = (client: QueryClient) => client.getQueryData<InfiniteData<TaskHistoryDTO>>(['task-history', '/fixture', 'T1'])
   ?.pages.flatMap(page => page.events.map(each => Number(each.id.slice(1))));
+
+test('History positions replace failed and unfinished reads, and refresh only the selected range', async () => {
+  const s = await screen(numbers(1, 2200).map(n => event(n)));
+  const move = (n: number) => moveHistory(s.client, '/fixture', 'T1', { kind: 'at', cursor: historyCursor(event(n)) });
+  const latest = numbers(2121, 2200).reverse();
+  s.holdAnswers(true);
+  move(20);
+  await eventually(() => expect(s.pending).toHaveLength(1));
+  s.pending.shift()!.fail();
+  await eventually(() => expect(s.query().state.status).toBe('error'));
+  expect(s.ids()).toEqual(latest);
+
+  move(100);
+  await eventually(() => expect(s.pending).toHaveLength(1));
+  const superseded = s.pending.shift()!;
+  s.holdAnswers(false);
+  move(2000);
+  const selected = numbers(1921, 2000).reverse();
+  await eventually(() => expect(s.ids()).toEqual(selected));
+  superseded.answer();
+  s.change(events => events.push(event(2201)));
+  await eventually(() => expect(s.current()).toBe('current'));
+  expect(s.requests.at(-1)?.get('at')).toBe(historyCursor(event(2000)));
+  expect(s.ids()).toEqual(selected);
+
+  moveHistory(s.client, '/fixture', 'T1', { kind: 'latest' });
+  await eventually(() => expect(s.ids()).toEqual(numbers(2122, 2201).reverse()));
+});
+
 const emptyKeyed = { upsert: {}, remove: [] };
 function patchOf(index: ProjectedIndexDTO, requiredPv: Partial<IndexPatchDTO['requiredPv']>): IndexPatchDTO {
   return { rev: index.rev + 1, generation: index.generation, sourcePv: Math.max(index.sourcePv + 1, ...Object.values(requiredPv).flatMap(each => Object.values(each.upsert))) as IndexPatchDTO['sourcePv'],
@@ -191,7 +221,7 @@ test('a protected range past the limit is refused: the window stays, and moving 
   await eventually(() => expect((s.query().state.error as { reason?: { kind: string } } | null)?.reason?.kind).toBe('history_window_too_large'));
   expect(s.ids()).toEqual(numbers(1, HISTORY_WINDOW_MAX).reverse());
   expect(s.current()).not.toBe('current');
-  moveHistoryToLatest(s.client, '/fixture', 'T1');
+  moveHistory(s.client, '/fixture', 'T1', { kind: 'latest' });
   await eventually(() => expect(s.ids()).toEqual(numbers(HISTORY_WINDOW_MAX - 78, HISTORY_WINDOW_MAX + 1).reverse()));
   expect(s.modes().at(-1)).toBe('latest');
 });

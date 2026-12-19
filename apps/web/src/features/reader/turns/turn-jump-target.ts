@@ -5,5 +5,5 @@ export function turnJumpTarget(feed: HTMLElement | null, turnKey: string, report
   const record = reportKey && section.querySelector<HTMLElement>(`li[data-report-key="${CSS.escape(reportKey)}"]`);
   const working = section.hasAttribute("data-working-row") ? section
     : section.querySelector<HTMLElement>(":scope > ol > [data-working-row]:not([data-turn])");
-  return { section, record: record || null, working };
+  return { record: record || null, working };
 }

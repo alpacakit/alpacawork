@@ -1,6 +1,6 @@
-import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
+import { TURNS_READ_MAX, analysisTurnTextSchema, taskChecklistTimelineSchema, taskChecklistViewSchema, taskRunStatsSchema, taskTurnIndexSchema, taskTurnsSchema, type TurnWork } from '@alpacawork/contract';
 import { useEffect, useRef } from 'react';
-import { queryOptions, type UseQueryResult } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, type UseQueryResult } from '@tanstack/react-query';
 import { ApiError } from './client';
 import { useConnection } from './connection';
 import type { z } from 'zod';
@@ -36,6 +36,18 @@ function flush(task: string) {
 const HELD = { staleTime: 'static' } as const;
 
 export const turnResources = {
+  index: (root: string, task: string, version: string) => infiniteQueryOptions({
+    queryKey: ['history-turn-index', root, task] as const,
+    initialPageParam: null as number | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ task });
+      if (pageParam !== null) params.set('before', String(pageParam));
+      const page = await api.request(`task/turn-index?${params}`, taskTurnIndexSchema, signal);
+      return { ...page, of: version };
+    },
+    getNextPageParam: page => page.nextBefore,
+    ...HELD, retry: false,
+  }),
   /**
    * The work of one turn, which says its own version: a turn that ended is read once, and one still going is read again
    * only when History says another version. What did not change in it stays the object it was. null: it is gone. Kept as
