@@ -19,7 +19,7 @@ test("opening a share card shows its loading state and starts reading its number
     await page.getByRole("button", { name: "Analysis", exact: true }).click();
     const open = page.getByRole("button", { name: "Share", exact: true });
     await open.click();
-    const card = page.getByRole("dialog", { name: "Share" });
+    const card = page.locator('[data-analysis-layer="card"]');
     await expect(card.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect.poll(() => totalsRequested).toBe(true);
     await page.keyboard.press("Escape");
@@ -53,11 +53,11 @@ test("in a short window the share card's picture keeps its size when its code ar
     });
     await page.goto(`${runtime.origin}/?face=analysis`);
     await page.getByRole("button", { name: "Share", exact: true }).click();
-    const card = page.getByRole("dialog", { name: "Share" });
+    const card = page.locator('[data-analysis-layer="card"]');
     const frame = card.getByRole("status", { name: "Loading" }).locator("..");
     await expect(frame).toBeVisible();
     await settleMotion(page, card, true);
-    const body = card.locator("[data-analysis-layer]");
+    const body = card;
     // [the room kept for the scrollbar, taller than the window]. The room is there while the card waits.
     const scroll = () => body.evaluate(node => [Math.round(node.getBoundingClientRect().width) - node.clientWidth, node.scrollHeight > node.clientHeight]);
     const [barWhileWaiting] = await scroll();
@@ -66,7 +66,7 @@ test("in a short window the share card's picture keeps its size when its code ar
     const picture = card.getByRole("img", { name: /^AI task summary/ });
     await expect(picture).toBeVisible();
     await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
-    // The picture and its controls overflow the window, so the bar is really there once they have come.
+    // The picture and its controls overflow the tab, so the scrollbar is needed once they arrive.
     expect(await scroll()).toEqual([barWhileWaiting, true]);
     expect(barWhileWaiting).toBeGreaterThan(0);
     const drawn = (await picture.boundingBox())!;
@@ -99,7 +99,7 @@ test("a service's button says what became of the picture, then opens that servic
   await context.route(/^https:\/\/(x\.com|bsky\.app|www\.threads\.com)\//, route => route.fulfill({ body: "" }));
   await page.goto(`${runtime.origin}/?face=analysis`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Share" });
+  const card = page.locator('[data-analysis-layer="card"]');
   await expect(card.getByRole("img", { name: /^AI task summary/ })).toBeVisible();
   const posted = async (opened: Promise<import("@playwright/test").Page>, start: string) => {
     const url = (await opened).url();
@@ -134,26 +134,22 @@ test("a service's button says what became of the picture, then opens that servic
   await expect(card.getByRole("button", { name: "Open Threads" })).toBeVisible();
 });
 
-test("the share card stays beside the coordinator at both widths", async ({ page, runtime }) => {
-  await page.setViewportSize({ width: 1024, height: 640 });
+test("the share card uses the desktop tab strip when the side column cannot dock", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
+  await expect(page.locator("[data-desk-slot]")).toHaveCount(1);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const card = page.getByRole("dialog", { name: "Share" });
+  const card = page.locator('[data-desk-slot="right.top"] [data-analysis-layer="card"]');
   await expect(card.getByRole("button", { name: "Post to X" })).toBeVisible();
-  await settleMotion(page, card);
-  // The coordinator's input at the screen's foot, the card, and the card's scrolling part.
-  const edges = () => page.evaluate(() => {
-    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const input = box("[data-coordinator-card] :is([data-coordinator-capsule], [data-composer-frame])");
-    const panel = box("[data-analysis-panel]"), body = box("[data-analysis-layer]");
-    return { inputLeft: input.left, inputRight: input.right, inputTop: input.top, panelLeft: panel.left, panelBottom: panel.bottom, bodyBottom: body.bottom };
-  });
-  // Beside it: what scrolls goes on to the card's foot.
-  const beside = await edges();
-  expect(beside.inputRight).toBeLessThanOrEqual(beside.panelLeft);
-  expect(beside.panelBottom - beside.bodyBottom).toBeLessThan(24);
+  await expect(page.getByRole("tab", { name: "Analysis", exact: true })).toBeVisible();
   await page.setViewportSize({ width: 760, height: 540 });
-  await expect.poll(async () => { const at = await edges(); return at.inputRight <= at.panelLeft; }).toBe(true);
+  const strip = page.locator('[data-desk-strip-tab="analysis-card"]');
+  await expect(strip).toBeVisible();
+  await strip.click();
+  await expect(card).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(strip).toBeVisible();
 });
 
 test("the analysis keeps its scrollbar's room beside its charts, not over them", async ({ page, runtime }) => {
@@ -165,18 +161,17 @@ test("the analysis keeps its scrollbar's room beside its charts, not over them",
   expect(room).toBeGreaterThanOrEqual(12);
 });
 
-test("resizing the analysis window leaves room for the charts", async ({ page, runtime }) => {
+test("resizing the analysis side column leaves room for the charts", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(`${runtime.origin}/?face=analysis`);
-  // The card stands in the window a number's tasks open in.
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  const panel = page.locator("aside[data-analysis-panel]");
+  const panel = page.locator('[data-desk-slot="right.top"]');
   await expect(panel).toBeVisible();
   await settleMotion(page, panel);
   const width = async () => Math.round((await panel.boundingBox())!.width);
-  const start = await width(), from = (await page.locator("[data-face-window-edge]").boundingBox())!;
+  const start = await width(), from = (await page.locator('[data-inbox-side="pinned"] > [data-inbox-col-edge="right"]').boundingBox())!;
   const drag = async (to: number) => {
-    const edge = (await page.locator("[data-face-window-edge]").boundingBox())!;
+    const edge = (await page.locator('[data-inbox-side="pinned"] > [data-inbox-col-edge="right"]').boundingBox())!;
     await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
     await page.mouse.down();
     await page.mouse.move(to, edge.y + 200, { steps: 6 });
@@ -191,8 +186,8 @@ test("resizing the analysis window leaves room for the charts", async ({ page, r
     return charts.x + charts.width <= (await panel.boundingBox())!.x;
   }).toBe(true);
   await drag(20);
-  const stage = (await page.locator("[data-inbox-face-stage]").boundingBox())!;
-  await expect.poll(width).toBe(Math.round(stage.width - 480));
+  const center = page.locator('[data-desk-slot="center.top"]');
+  await expect.poll(async () => Math.round((await center.boundingBox())!.width)).toBeGreaterThanOrEqual(360);
 });
 
 test.describe("phone", () => {

@@ -1,13 +1,14 @@
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
-import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk } from "@/features/inbox/CenterWorkspace";
+import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { moveDeskTab, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { InboxWorkbench } from "@/features/inbox/InboxWorkbench";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { MIN_DOCK_VIEWPORT_WIDTH, readerWidth } from "@/state/screen-settings";
+import { readerWidth } from "@/state/screen-settings";
 import { useViewStore } from "@/state/view-store";
 import {
   openInboxCheck,
@@ -47,7 +48,7 @@ import { Workbench } from "../src/features/shell/Workbench";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
-  useDeskPlacement(placement === "pinned");
+  useDeskPlacement("T1", placement === "pinned");
   useUrlBootstrap();
   return <InboxDesk placement={placement} {...useDeskShape("T1")} />;
 }
@@ -613,65 +614,6 @@ test("automations face overlays the window when stage width is below MIN_DOCK_VI
   } finally {
     rectSpy.mockRestore();
     readerWidth.remove();
-    wide.unmount();
-    useViewStore.setState(useViewStore.getInitialState());
-    useInboxStore.setState(useInboxStore.getInitialState());
-    useConversation.setState(useConversation.getInitialState());
-    queryClient.clear();
-  }
-});
-
-test("analysis windows follow the face stage canFitDock rule without covering the left column", async () => {
-  startI18n();
-  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const view = renderDesktop(data);
-  try {
-    expect(view.container.querySelector("[data-inbox-face-window]")).toBeNull();
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(view.container.querySelector("[data-inbox-left]")).toBeTruthy();
-    expect(view.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(true);
-
-    // Opening a task from the list shares the same face window while hiding the layer underneath.
-    act(() => useViewStore.getState().openTask("T1", { reader: true }));
-    expect(view.container.querySelector('[data-inbox-face-window] [data-reader-mode="embedded"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("hidden");
-
-    // Closing the task restores the analysis list in the same window slot.
-    act(() => useViewStore.getState().closeReader());
-    expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')?.parentElement?.className).toContain("contents");
-
-    // Share card uses the same face window rule.
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: null, card: { length: "7d", end: null } }));
-    expect(view.container.querySelector('[data-inbox-face-stage="overlay"]')).toBeTruthy();
-    await waitFor(() => expect(view.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-  } finally {
-    view.unmount();
-    useViewStore.setState(useViewStore.getInitialState());
-    useInboxStore.setState(useInboxStore.getInitialState());
-    useConversation.setState(useConversation.getInitialState());
-    queryClient.clear();
-  }
-
-  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const width = this.hasAttribute("data-inbox-face-stage") ? MIN_DOCK_VIEWPORT_WIDTH : 0;
-    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 600, width, height: 600, toJSON: () => ({}) } as DOMRect;
-  });
-  useViewStore.setState({ navigationReady: true });
-  pickInboxTarget("analysis");
-  const wide = renderDesktop(data);
-  try {
-    const base = useViewStore.getState().analysis!;
-    act(() => useViewStore.getState().showAnalysis({ ...base, list: { set: "passed", value: null, group: null, member: null } }));
-    expect(wide.container.querySelector('[data-inbox-face-stage="split"]')).toBeTruthy();
-    await waitFor(() => expect(wide.container.querySelector('[data-inbox-face-window] [data-analysis-panel="embedded"]')).toBeTruthy());
-    expect(wide.container.querySelector("[data-inbox-face-pane]")?.hasAttribute("inert")).toBe(false);
-  } finally {
-    rectSpy.mockRestore();
     wide.unmount();
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());

@@ -327,7 +327,7 @@ test("a list's next page stands as rows while it is read, and one that could not
   const place = { ...analysisHome(), list: { set: "finished" as const, value: null, group: null, member: null } };
   const view = render(
     <TestWorkspace data={screenData()}>
-      <AnalysisLiveProvider><AnalysisLayers place={place} project={null} days={null} mode="sheet" /></AnalysisLiveProvider>
+      <AnalysisLiveProvider><AnalysisLayers place={place} project={null} days={null} /></AnalysisLiveProvider>
     </TestWorkspace>,
   );
   await vi.waitFor(() => expect(view.container.querySelectorAll("[data-analysis-layer] li")).toHaveLength(100));
@@ -431,7 +431,7 @@ test("the initial placeholder reserves space before it fades in and only the ove
   });
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   const view = render(<TestWorkspace data={screenData()}>
-    <AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" />
+    <AnalysisLiveProvider><AnalysisView place={analysisHome({ period: "7d" })} mode="embedded" /></AnalysisLiveProvider>
   </TestWorkspace>);
   const section = view.container.querySelector('[data-analysis-section="core"]')!;
   const skeleton = section.querySelector<HTMLElement>('[data-skeleton="analysisOverview"]');

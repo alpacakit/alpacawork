@@ -146,8 +146,9 @@ export function useAnalysisLayer(layer: "core" | "rework" | "process" | "operati
     observer.observe(node);
     return () => observer.disconnect();
   }, [supported, node, root]);
+  const showing = useContext(AnalysisReadVisibility);
   const canRead = layer === "core" || !supported || (!!root && (near || visible));
-  useAnalysisLiveReads(canRead && visible, keys);
+  useAnalysisLiveReads(showing && canRead && visible, keys);
   // Proximity starts the first read. The controller decides when to refresh a held value.
   return { ref: setNode, readOptions: { enabled: canRead, staleTime: "static" as const }, visible };
 }

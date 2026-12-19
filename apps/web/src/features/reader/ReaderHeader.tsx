@@ -32,8 +32,8 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
  * this ID and its insert mark first, then the parent, the older ancestors (under a 600px head never) and last the project's
  * square. The clip and `useClipInert` hide steps that wrap and remove them from the tab order.
  */
-export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow }: {
-  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void }) {
+export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, inDeskTab = false }: {
+  ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; inDeskTab?: boolean }) {
   const { t } = useTranslation("reader");
   const index = useTaskIndex();
   const sheet = useSheetControl();
@@ -64,8 +64,10 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
             </div>
           </nav>
         </div>
-        <span data-reader-actions className={`flex flex-none items-center ${HEAD_ROW}`}><ListPager id={task.id} /></span>
-        <FrameButtons />
+        {!inDeskTab && <>
+          <span data-reader-actions className={`flex flex-none items-center ${HEAD_ROW}`}><ListPager id={task.id} /></span>
+          <FrameButtons />
+        </>}
       </div>
     </header>
   );

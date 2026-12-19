@@ -1,3 +1,4 @@
+import { listTitle } from "@/features/analysis/lists";
 import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
@@ -10,7 +11,7 @@ import { TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
-import { kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
+import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
 import { Message } from "@/components/ui/message";
@@ -89,7 +90,7 @@ export function useTabPresentation(
   deliverables: OpenTaskData["deliverables"],
   deliverableEntities: readonly DeliverableSummary[],
 ) {
-  const { t } = useTranslation(["ui", "reader"]);
+  const { t } = useTranslation(["ui", "reader", "analysis"]);
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
     const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
@@ -123,6 +124,30 @@ export function useTabPresentation(
     let tone = "text-muted";
     let mark: ReactNode | undefined;
     switch (shown.kind) {
+      case "analysis":
+        name = t("inbox.view.analysis");
+        icon = "activity";
+        break;
+      case "analysis-check":
+        name = t("analysis:overview.checkDetail");
+        icon = "checks";
+        break;
+      case "analysis-drill":
+        name = t(`analysis:overview.source.${shown.place.drill!.source}`);
+        icon = "activity";
+        break;
+      case "analysis-list":
+        name = listTitle(shown.place.list!);
+        icon = "checks";
+        break;
+      case "analysis-card":
+        name = t("analysis:card.make");
+        icon = "image";
+        break;
+      case "task":
+        name = shown.owner;
+        icon = "history";
+        break;
       case "history":
         name = t("inbox.tabs.history");
         icon = "history";
@@ -175,7 +200,7 @@ export function useTabPresentation(
         break;
       }
     }
-    const prefix = otherTask ? `${otherTask} · ` : "";
+    const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
     const tip = shown.kind === "file" ? shown.path : name;
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
@@ -183,8 +208,10 @@ export function useTabPresentation(
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
   const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
+  const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const presentation = describe(ref);
-  return automation ? { ...presentation, name: automation.name, tip: automation.name } : presentation;
+  const name = automation?.name ?? task?.title;
+  return name ? { ...presentation, name, tip: name } : presentation;
 }
 
 export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Parameters<typeof ItemTab>[0], "kind" | "icon" | "name"> & {
@@ -212,7 +239,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, tip = nam
   const { t } = useTranslation("ui");
   const closeLabel = t("inbox.tabs.close", { name });
   return (
-    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && (kind === "history" || kind === "overview") ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
+    <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined} className="relative flex min-w-0 items-center">
       <button
         type="button"
         role="tab"
@@ -328,7 +355,8 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   if (activeTab.kind === "turns") {
-    return <OpenTaskTurnsBody key={task} taskId={task} focusedTurn={activeTab.turnKey} />;
+    const owner = tabOwner(task, activeTab);
+    return <OpenTaskTurnsBody key={owner} taskId={owner} focusedTurn={activeTab.turnKey} />;
   }
 
   const owner = tabOwner(task, activeTab);

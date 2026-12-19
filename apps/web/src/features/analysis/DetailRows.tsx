@@ -10,13 +10,13 @@ import { VersionChips } from "@/features/reader/turns/ChecklistDeliverableRefs";
 import { navigate } from "@/lib/history";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { instant, spanLabel } from "./format";
-import { More, type OpenMetric } from "./OverviewParts";
-import { normalizeDrill, type DrilldownSelection } from "./place";
+import { More } from "./OverviewParts";
+import { normalizeDrill, type AnalysisPlace, type DrilldownSelection } from "./place";
 
-export const detailDrill: OpenMetric = (selection: DrilldownSelection) => {
+export function detailDrill(place: AnalysisPlace, selection: DrilldownSelection) {
   const state = useViewStore.getState();
-  if (state.analysis) state.showAnalysis({ ...state.analysis, drill: normalizeDrill(selection) });
-};
+  if (state.analysis) state.showAnalysis({ ...(isNarrow() ? state.analysis : place), drill: normalizeDrill(selection) });
+}
 
 export function DetailHeading({ title, days, children }: {
   title: ReactNode; days: { from: string; to: string }; children?: ReactNode;

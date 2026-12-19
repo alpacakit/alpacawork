@@ -4,7 +4,8 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
 import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
-import { InboxDesk, useDeskShape } from "@/features/inbox/CenterWorkspace";
+import { InboxDesk } from "@/features/inbox/CenterWorkspace";
+import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
 import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
@@ -32,7 +33,7 @@ async function inEnglish() {
 
 function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
   useUrlBootstrap();
-  useDeskPlacement(pinned);
+  useDeskPlacement("T1", pinned);
   return <InboxDesk placement={pinned ? "pinned" : "strip"} {...useDeskShape("T1")} />;
 }
 

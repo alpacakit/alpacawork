@@ -23,13 +23,13 @@ import { PointerTip, ReadPart, useReadSet } from "./parts";
 import { cardSpanOf, normalizeDrill, PERIODS, stepChosen, type AnalysisPlace, type CheckOrder, type DimensionBy, type Period, type Span } from "./place";
 import type { OpenList, OpenMetric } from "./OverviewParts";
 
-type Props = { place: AnalysisPlace; mode: ReaderMode; windowHost?: Element | null; windowOverlay?: boolean };
+type Props = { place: AnalysisPlace; mode: ReaderMode };
 
 export function AnalysisView(props: Props) {
-  return <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider>;
+  return props.mode === "sheet" ? <AnalysisLiveProvider><AnalysisBody {...props} /></AnalysisLiveProvider> : <AnalysisBody {...props} />;
 }
 
-function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
+function AnalysisBody({ place, mode }: Props) {
   const { t } = useTranslation("analysis");
   useEffect(() => { scheduleLater(() => void loadAnalysisLayers().catch(() => {}), { priority: "background" }); }, []);
   const project = useViewStore(state => state.project);
@@ -87,7 +87,7 @@ function AnalysisBody({ place, mode, windowHost, windowOverlay }: Props) {
         <LowerLayers details={details} root={lowerRoot} open={open} openCheck={openCheck} />
       </div>
     </ListScroll>
-    <AnalysisLayers place={place} project={project} days={days} mode={mode} windowHost={windowHost} windowOverlay={windowOverlay} />
+    {mode === "sheet" && <AnalysisLayers place={place} project={project} days={days} />}
     <PointerTip root={root} />
   </>;
 }
