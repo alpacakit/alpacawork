@@ -393,7 +393,8 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
           <div
             ref={scrollRef}
             data-change-timeline-scroll
-            className="min-h-0 flex-1 overflow-y-auto px-5 py-3 pb-10 narrow:px-3"
+            data-list-scroll
+            className="min-h-0 flex-1 overflow-y-auto px-5 py-3 pb-10 narrow:scroll-pb-(--list-foot) narrow:px-3 narrow:pb-(--list-foot)"
           >
             {listQuery.isError ? (
               <ReadFailure
