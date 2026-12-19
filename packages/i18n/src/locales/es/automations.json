@@ -588,12 +588,6 @@
     "otherCount_other": "{{count}} pendientes",
     "openList": "Abrir lista"
   },
-  "taskRuns": {
-    "label": "Automatizaciones activadas por esta tarea",
-    "more_many": "Mostrar {{count}} ejecuciones más",
-    "more_one": "Mostrar {{count}} ejecución más",
-    "more_other": "Mostrar {{count}} ejecuciones más"
-  },
   "filter": {
     "all": "Todas",
     "stage": {

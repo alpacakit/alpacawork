@@ -1,25 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
-import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
-import { TurnWordsScope } from "../reader/turns/task-facts";
 import { useInboxTabEscape } from "./TaskTabs";
 import { PhoneItemPanels } from "./PhoneItemPanels";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
-import { cardLabel, hasRightContent, stripButtonLabel, useWidgets, Widgets } from "./RightPanel";
-import { useSideTaskData } from "./side-shared";
-import { showInboxHistory, type InboxTab } from "./state";
+import { cardLabel, stripButtonLabel } from "./RightPanel";
+import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
+import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
-
-const neverArrived = () => false;
 
 /** Keeps the detail sheet in place while item panels are over it. */
 export function usePhoneReaderInline(): ReaderInline {
@@ -33,10 +28,9 @@ export function usePhoneReaderInline(): ReaderInline {
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
-  const onChange = useCallback((show: boolean) => navigate(() => {
-    if (useViewStore.getState().reader.pane !== "task") showInboxHistory();
+  const onChange = useCallback((show: boolean) => {
     useViewStore.getState().setReaderSummary(show);
-  }, { bound: true }), []);
+  }, []);
   return useMemo(() => ({
     place,
     pane: "task",
@@ -57,9 +51,8 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
 }) {
   const { t } = useTranslation("ui");
   const { t: reader } = useTranslation("reader");
-  const data = { ...useSideTaskData(), task };
-  const { widgets, checklist, loading, turns, hasOlderTurns, loadOlderTurns, loadingOlderTurns } = useWidgets(data);
-  const loadOlder = useCallback(() => { void loadOlderTurns(); }, [loadOlderTurns]);
+  const { data, read } = useTaskOverview(task);
+  const { widgets, checklist } = read;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
   useEffect(() => {
@@ -151,36 +144,8 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
       {reading}
     </div>
     <PhoneItemPanels key={task.id} data={data} tab={panel} checklist={checklist} />
-    {visited && <TurnWordsScope>
-      <div data-phone-fold-view hidden={!open}>
-        <div ref={foldFlow} data-widget-right aria-busy={loading}>
-          {loading && widgets.length === 0 ? (
-            <>
-              <div data-phone-skeleton><RegionSkeleton shape="overviewPrimary" /></div>
-              <div data-phone-skeleton><RegionSkeleton shape="overviewSecondary" /></div>
-            </>
-          ) : !hasRightContent(widgets, data.detail) ? (
-            <p data-widget-empty className="m-0">{t("inbox.widgets.nothing")}</p>
-          ) : (
-            <Widgets
-              key={data.task.id}
-              task={data.task}
-              detail={data.detail}
-              shelves={data.shelves}
-              index={data.index}
-              lists={data.lists}
-              widgets={widgets}
-              checklist={checklist}
-              turns={turns}
-              hasOlderTurns={hasOlderTurns}
-              loadOlderTurns={loadOlder}
-              loadingOlderTurns={loadingOlderTurns}
-              arrived={neverArrived}
-              phone
-            />
-          )}
-        </div>
-      </div>
-    </TurnWordsScope>}
+    {visited && <div data-phone-fold-view hidden={!open}>
+      <TaskOverviewView data={data} read={read} phone foldFlow={foldFlow} />
+    </div>}
   </div>;
 }

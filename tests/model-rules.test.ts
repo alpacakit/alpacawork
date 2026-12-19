@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRulePolicy, requestModelPickSchema } from '@alpacawork/contract';
+import { type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey, type ModelWorkKey, type ModelRuleOrder, type ModelRulePolicy, modelRulesReadResultSchema, requestModelPickSchema } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { parseAgentsSettings, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { defaultCoordinatorAiStack, ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
@@ -47,7 +47,7 @@ function addCatalogItem(db: DatabaseSync, task: string, folder: string) {
       source: { kind: 'catalog', check: 'K1', project: 'P1', revision } } });
 }
 
-test('a child wildcard hides the parent check, and only approval of every policy source moves the work row before policy', t => {
+test('a parent check outranks broader child orders, and only approval of every policy source moves the work row before policy', t => {
   const { root, project, model, add, store } = fixture(t);
   const task = seedFixtureTask(root, project, 'Implement the change');
   const folder = 'Quality/Code', target = { kind: 'check' as const, project: 'P1', check: 'K1', folder };
@@ -62,7 +62,7 @@ test('a child wildcard hides the parent check, and only approval of every policy
   const parent = ruleKey('P1', key);
   const deeper = { ...parent, target: { kind: 'folder', folder: `${folder}/Runtime` } } as const;
   const other = { ...parent, target: { kind: 'folder', folder: 'Operations' } } as const;
-  add([
+  const initial = add([
     edit(modelRootKey('*'), { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),
     edit(ruleKey('P1', owner), { prefix: [effort], exclude: [], preferTo: [] }),
     edit(parent, { prefix: [say], exclude: [], preferTo: ['P1'] }),
@@ -78,14 +78,101 @@ test('a child wildcard hides the parent check, and only approval of every policy
   const folders = add(['Quality', folder].map(folder => edit(
     { ...parent, project, target: { kind: 'folder', folder } }, { prefix: [effort], exclude: [], preferTo: [] },
   )));
-  assert.equal(model().select(input([])).record.workVersion, folders.rows[1]?.activeVersion);
-  assert.deepEqual(folders.hidden, [parent, deeper]);
+  assert.equal(model().select(input([])).record.workVersion, initial.rows[2]?.activeVersion);
+  assert.deepEqual(folders.hidden, []);
   const work = add([edit(ruleKey(project, owner), { prefix: [effort], exclude: [], preferTo: [] })]);
-  assert.ok(work.hidden.some(key => key.kind === 'order' && key.target?.folder === other.target.folder));
+  assert.deepEqual(work.hidden, [ruleKey('P1', owner)]);
   const replaced = add([edit(ruleKey(project, { ...owner, work: null }), { prefix: [spare], exclude: [], preferTo: [] })]);
-  assert.ok(replaced.hidden.some(key => key.kind === 'order' && key.target?.kind === 'check'));
+  assert.deepEqual(replaced.hidden, []);
   assert.equal(model().select({ project, key: { ...key, work: '設計', target: { ...target, folder: 'Other' } } }).record.workVersion,
     replaced.rows[0]!.activeVersion);
+});
+
+test('review specificity spans scopes and clearing an override only releases its own key', t => {
+  const { project, model, add } = fixture(t);
+  const base = { kind: 'order', project: null, role: 'review', work: '設計', target: null } as const;
+  const folder = { ...base, target: { kind: 'folder', folder: 'UI/Phone' } } as const;
+  const target = { kind: 'check', project: null, check: 'K3', folder: 'UI/Phone' } as const;
+  const order = (row: typeof say | typeof spare) => ({ prefix: [row], exclude: [], preferTo: [] });
+  const choose = (check: string) => model().select({ project, key: { role: 'review', work: base.work, target: { ...target, check } } });
+  add([edit({ ...base, project }, order(effort)), edit(folder, order(say)), edit({ ...base, target }, order(spare)),
+    edit({ ...folder, project, target: { kind: 'folder', folder: 'UI' } }, order(effort))]);
+  assert.equal(choose('K3').rows[0]?.agent, 'codex');
+  assert.equal(choose('K4').rows[0]?.values.model, 'sonnet');
+  const key = { ...folder, project };
+  const local = add([edit(key, order(effort))]).rows[0]!;
+  assert.equal(choose('K4').rows[0]?.values.model, 'opus');
+  add([{ ...edit(key, { cleared: true, prefix: [], exclude: [], preferTo: [] }), expectedVersion: 1, expectedActiveVersion: local.activeVersion }]);
+  assert.equal(choose('K4').rows[0]?.values.model, 'sonnet');
+  assert.equal(model().get(key, undefined, undefined, true).history?.length, 2);
+});
+
+test('an invalid project order rolls back the global edit in the same save', t => {
+  const { project, model, add } = fixture(t);
+  const root = modelRootKey('*');
+  assert.throws(() => add([
+    edit(root, { prefix: [say], exclude: [], preferTo: [] }),
+    edit(ruleKey(project, owner), { prefix: [], exclude: [], preferTo: [] }),
+  ]), /requires an order/);
+  assert.equal(model().view(root).latestVersion, 0);
+});
+
+function revision(rules: ModelRules, key: ModelRuleKey) {
+  const { latestVersion: expectedVersion, activeVersion: expectedActiveVersion } = rules.view(key);
+  return { key, expectedVersion, expectedActiveVersion, reason: 'Update model settings' };
+}
+
+test('removing or restoring work names cannot strand a project override or revive it on re-registration', t => {
+  const { project, model, add } = fixture(t);
+  const rules = model();
+  const policy = { kind: 'policy', project: null } as const;
+  const work = 'Illustration';
+  const selection: ModelWorkKey = { role: 'make', work, target: null };
+  const key = ruleKey(project, selection);
+  const initial = rules.view(policy).active!;
+  const original = initial.content as ModelRulePolicy;
+  const extended = { ...original, works: [...original.works, work] };
+  add([edit(key, { prefix: [say], preferTo: [], exclude: [] }), { ...revision(rules, policy), content: extended }]);
+  const before = revision(rules, policy);
+  for (const change of [{ ...before, content: original }, { ...before, to: initial.version }]) {
+    assert.throws(() => add([change]), (error: any) => error.code === 'invalid_input' &&
+      error.detail.work === work && error.detail.reference.project === project);
+    assert.deepEqual(revision(rules, policy), before);
+    assert.equal(rules.select({ project, key: selection }).rows[0]?.values.model, 'sonnet');
+  }
+  add([{ ...before, to: initial.version }, { ...revision(rules, key), content: { cleared: true, prefix: [], exclude: [], preferTo: [] } }]);
+  add([{ ...revision(rules, policy), content: extended }]);
+  assert.equal(rules.select({ project, key: selection }).record.workVersion, null);
+  assert.equal(rules.get(key, undefined, undefined, true).history?.length, 2);
+});
+
+test('a coordinator restore checks the final default order in either batch order and rolls back all versions', t => {
+  for (const reverse of [false, true]) {
+    const { model, add } = fixture(t);
+    const rules = model();
+    const root = modelRootKey('*'), coordinator = modelRootKey('coordinator');
+    const order = (prefix: ModelRuleOrder['prefix']) => ({ prefix, exclude: [], preferTo: [] });
+    const first = add([edit(coordinator, order([]))]).rows[0]!;
+    const batch = (prefix: ModelRuleOrder['prefix']) => {
+      const changes = [{ ...revision(rules, coordinator), to: first.latestVersion }, { ...revision(rules, root), content: order(prefix) }];
+      return add(reverse ? changes.reverse() : changes);
+    };
+    const before = [root, coordinator].map(key => revision(rules, key));
+    assert.throws(() => batch(['stop']), /no eligible launch candidates/);
+    assert.deepEqual([root, coordinator].map(key => revision(rules, key)), before);
+    add([{ ...revision(rules, coordinator), content: order([say]) }, { ...revision(rules, root), content: order(['stop']) }]);
+    batch([spare, 'stop']);
+    assert.equal(defaultCoordinatorAiStack(rules.db, configure())[0]?.values.model, spare.values.model);
+  }
+});
+
+test('coordinator falls back to the configured default order before automatic completion', t => {
+  const { model, add } = fixture(t);
+  add([edit(modelRootKey('*'), { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),
+    edit(modelRootKey('coordinator'), { prefix: [say], exclude: [], preferTo: [] })]);
+  modelRulesReadResultSchema.parse(model().list({ project: 'P1', editor: 'settings' }));
+  assert.deepEqual(model().select({ project: null, key: { role: 'coordinator', work: null, target: null } }).rows.map(row => row.agent),
+    ['claude', 'codex']);
 });
 
 test('a project Run can read the ancestor rule version listed by the CLI and is denied sibling rules', async t => {

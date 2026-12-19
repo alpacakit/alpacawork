@@ -134,17 +134,14 @@ test.each([
   renderServer();
   expect(save().disabled).toBe(true);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
-  const model = () => document.querySelector<HTMLSelectElement>(
-    `[data-ai-stack="tasks"] [data-ai-stack-row="${automatic ? "codex" : "claude"}"] [data-ai-stack-choice="model"] select`
-  )!;
-  model().focus();
+  parallel().focus();
   if (edited) fireEvent.change(parallel(), { target: { value: "7" } });
 
   await act(async () => finishRead(answer({ ...settings(LATEST, true), limits: { ...DEFAULT_LIMITS, parallel: 6 } })));
   await waitFor(() => expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: LATEST }));
   if (!edited) {
     await waitFor(() => expect(parallel().value).toBe("6"));
-    expect(document.activeElement).toBe(model());
+    expect(document.activeElement).toBe(parallel());
     fireEvent.change(parallel(), { target: { value: "7" } });
   }
   expect(parallel().value).toBe("7");
@@ -209,21 +206,6 @@ test("a relative command serve refuses is shown under that agent's command field
   expect(within(card).getByText(i18n.t('agentSettings.errors.invalidCommand', { ns: 'panels' }))).toBeTruthy();
   expect(document.querySelector('[data-agents-refused]')).toBeNull();
   expect(saveCalls(fetcher)).toHaveLength(1);
-});
-
-test("a save the AI stack refuses says why by the button and takes the eye to the row to fix", async () => {
-  const fetcher = serverFetch([answer(serverSettings(SAVED_1))], [{ ...serverSettings(),
-    aiStack: [{ agent: 'claude', values: { model: 'opus', effort: 'high' } }, { agent: 'gone', values: {} }] }]);
-  await openServer();
-  fireEvent.change(parallel(), { target: { value: "3" } });
-  fireEvent.click(save());
-  await waitFor(() => expect(document.querySelector('[data-ai-stack-refused]')).not.toBeNull());
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Fallback 1: Agent')));
-  expect(saveCalls(fetcher)).toHaveLength(0);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove Fallback 1' }));
-  await waitFor(() => expect(document.querySelector('[data-ai-stack-refused]')).toBeNull());
-  fireEvent.click(save());
-  await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
 });
 
 test("a broken YAML read and a limit below its minimum block saving without dropping the source", async () => {
@@ -421,31 +403,6 @@ test('while a save is out, departure waits for the answer and the next save send
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(2));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
-});
-
-test('when the order save fails, the saved configuration stays active and the order edit is kept', async () => {
-  const original = serverSettings();
-  const expired = { ...original, modelRoots: { ...original.modelRoots, tasks: { latestVersion: 2, activeVersion: 10 } } };
-  const installed = { ...expired, hash: SAVED_1, limits: { ...DEFAULT_LIMITS, parallel: 3 } };
-  const fetcher = serverFetch([answer(installed)], [original, installed], [refusal(409)]);
-  await openServer();
-  await act(async () => {
-    queryClient.setQueryData(configKey, expired);
-    // React Query notifies the form on the next scheduler turn.
-    await new Promise<void>(resolve => setTimeout(resolve, 0));
-  });
-  const model = screen.getAllByLabelText('Primary: Model')[0] as HTMLSelectElement;
-  fireEvent.change(model, { target: { value: 'sonnet' } });
-  fireEvent.change(parallel(), { target: { value: '3' } });
-  fireEvent.click(save());
-  await screen.findByText(i18n.t('panels:settings.server.configSaved'));
-  const requests = fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/model/rules/set') || String(url).includes('/api/commands/config/set'));
-  expect(requests.map(([url]) => new URL(String(url), window.location.href).pathname)).toEqual(['/api/commands/config/set', '/api/commands/model/rules/set']);
-  const order = JSON.parse(String((requests[1]?.[1] as RequestInit).body));
-  expect(order.changes[0]).toMatchObject({ expectedVersion: 2, expectedActiveVersion: 10, prefix: [{ agent: 'claude', values: { model: 'sonnet' } }] });
-  expect((screen.getAllByLabelText('Primary: Model')[0] as HTMLSelectElement).value).toBe('sonnet');
-  expect(queryClient.getQueryData(configKey)).toMatchObject({ hash: SAVED_1 });
-  expect(parallel().value).toBe('3');
 });
 
 test('loading latest after a lost server save preserves an actual restore refusal and the typed draft, then permits a distinct new save', async () => {
