@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useId, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -28,9 +28,9 @@ const FOLDED_ROWS = 2;
  * settings change, and keeps the save back. Both stacks are this one list; only their words differ.
  */
 /** `refusedRows`, `refused`: what a save refused, by row ID or for the list as a whole, beside what the list finds itself. */
-export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fixed }: {
+export function AiStack({ title, single, kind, rows, agents, onChange, refusedRows, refused, fixed }: {
   kind: StackKind; rows: StackRowDraft[]; agents: AgentDraft[]; onChange: (rows: StackRowDraft[]) => void;
-  fixed?: boolean;
+  fixed?: boolean; title?: string; single?: boolean;
   refusedRows?: ReadonlyMap<string, string | undefined>; refused?: string;
 }) {
   const { t } = useTranslation('panels');
@@ -43,7 +43,9 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fi
   const canFold = hiddenRows.length > 0;
   const folded = canFold && !expanded;
   const shown = folded ? rows.slice(0, FOLDED_ROWS + 1) : rows;
-  const listId = `${stackHeadingId(kind)}-rows`;
+  const id = useId();
+  const heading = title ? id : stackHeadingId(kind);
+  const listId = `${heading}-rows`;
   const enabled = defaultAgentOrder(agents.filter(agent => agent.enabled !== false), agent => agent.name);
   const start = kind === 'coordinator' ? coordinatorStart : startValues;
   const added = newStackRow(agents, rows, start);
@@ -66,14 +68,14 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fi
   }, [focus]);
   return <div className="flex flex-col gap-2">
     {/* Brought into view with room above it, so its edge stands clear of the tabs' rule. */}
-    <section aria-labelledby={stackHeadingId(kind)} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised [--stack-peek:--spacing(11)] narrow:[--stack-peek:--spacing(18)]">
+    <section aria-labelledby={heading} data-ai-stack={kind} className="@container/ai-stack min-w-0 scroll-mt-4 rounded-lg border border-line bg-raised [--stack-peek:--spacing(11)] narrow:[--stack-peek:--spacing(18)]">
       <div className="px-4 pt-4 pb-3 narrow:px-3">
         {/* Focusable by the screen alone: the input's AI opens the settings onto it. */}
-        <h3 id={stackHeadingId(kind)} tabIndex={-1} className="text-base font-semibold">{t(stackTitleKey(kind))}</h3>
-        <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>
+        <h3 id={heading} tabIndex={-1} className="text-base font-semibold">{title ?? t(stackTitleKey(kind))}</h3>
+        {!title && <p className="mt-1 text-sm text-pretty text-muted [word-break:auto-phrase]">{t(kind === 'tasks' ? 'agentSettings.aiStack.lead' : 'agentSettings.coordinatorStack.lead')}</p>}
         {fixed && <p className="mt-1 text-sm text-muted">{t('agentSettings.aiStack.fixed')}</p>}
       </div>
-      <ol id={listId} ref={list} aria-labelledby={stackHeadingId(kind)} className="m-0 list-none p-0">
+      <ol id={listId} ref={list} aria-labelledby={heading} className="m-0 list-none p-0">
         {shown.map((row, index) => <StackRow key={row.id} row={row} index={index} count={rows.length} peek={folded && index === FOLDED_ROWS}
           canRemove={!row.automatic}
           agents={agents} enabled={enabled} start={start}
@@ -94,7 +96,7 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fi
             <Icon name={folded ? 'down' : 'up'} className="size-4" />
             {folded ? t('agentSettings.aiStack.showMore', { count: hiddenRows.length }) : t('agentSettings.aiStack.collapse')}
           </Button>}
-          <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add className={cn(canFold && 'ms-auto')}
+          {(!single || !rows.length) && <Button ref={add} type="button" variant="outline" disabled={!added} data-ai-stack-add className={cn(canFold && 'ms-auto')}
             onClick={() => {
               if (!added) return;
               setExpanded(true);
@@ -102,7 +104,7 @@ export function AiStack({ kind, rows, agents, onChange, refusedRows, refused, fi
               setFocus({ row: added.id, part: 'choice' });
             }}>
             {t(rows.length ? 'agentSettings.aiStack.add' : 'agentSettings.aiStack.addFirst')}
-          </Button>
+          </Button>}
         </div>
         {refused && <FieldError className="mt-2">{refused}</FieldError>}
       </div>

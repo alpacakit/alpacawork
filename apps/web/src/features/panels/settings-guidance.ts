@@ -20,7 +20,8 @@ function shortProjectName(title: string) {
 }
 
 const TAB_EXAMPLE_KEYS = {
-  ai: ["settings.ask.ai.setup", "settings.ask.ai.fallback", "settings.ask.ai.specialist"],
+  models: ["settings.ask.ai.fallback"],
+  ai: ["settings.ask.ai.setup", "settings.ask.ai.specialist"],
   snippets: ["settings.ask.snippets.review"],
   skills: [],
   notifications: ["settings.ask.notifications.actionOnly", "settings.ask.notifications.quiet", "settings.ask.notifications.mobile"],

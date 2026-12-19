@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { ModelSettings } from "./ModelSettings";
 import { HostTab } from "./HostTab";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
 import { AdvancedServerOptions, AiSettingsTab, ServerDraftFooter, ServerDraftProvider, ServerFolderLines, showsServerDraft } from "./ServerSettingsTab";
@@ -17,7 +18,7 @@ import { UpdateConfirmDialog, UpdateSettingsTab, useUpdateMarked, VersionLine } 
 
 import { useSettingsFrame } from "./SettingsFrame";
 
-const TABS = ["ai", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
+const TABS = ["ai", "models", "snippets", "skills", "notifications", "projects", "general", "apps", "host", "update"] as const satisfies readonly SettingsTab[];
 const TAB_DESCRIPTION = {
   ai: "settings.server.aiNote",
   notifications: "settings.personal.pushScope",
@@ -38,6 +39,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   const { Bar, Body, Footer, tabListClass, tabClass } = useSettingsFrame();
   const { tab: requestedTab = "ai", request, focus } = opening;
   const navigation = useSettingsLeave()!;
+  const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);
   const [snippetActions, setSnippetActions] = useState<HTMLDivElement | null>(null);
   const focusNotifications = focus === "notifications";
   const focusStack = focus === "tasksAi" ? "tasks" : focus === "coordinatorAi" ? "coordinator" : undefined;
@@ -83,6 +85,9 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <TabsContent value="ai" forceMount hidden={tab !== "ai"}>
         <AiSettingsTab />
       </TabsContent>
+      <TabsContent value="models">
+        <ModelSettings actions={modelActions} focus={focusStack} request={request} />
+      </TabsContent>
       <TabsContent value="snippets">
         <SnippetsTab actions={snippetActions} />
       </TabsContent>
@@ -110,7 +115,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       </TabsContent>
   </>;
 
-  return <ServerDraftProvider show={setTab} focusStack={focusStack ? { kind: focusStack, request: request ?? 0 } : undefined}>
+  return <ServerDraftProvider show={setTab}>
     <Tabs value={tab} activationMode="manual" className="min-h-0 flex-1"
       onValueChange={value => {
         const destination = value as SettingsTab;
@@ -121,6 +126,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         {panels}
       </Body>
       {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}
+      {tab === "models" && <Footer ref={setModelActions} data-settings-foot />}
       {tab === "snippets" && <Footer ref={setSnippetActions} />}
     </Tabs>
   </ServerDraftProvider>;

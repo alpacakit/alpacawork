@@ -959,7 +959,7 @@ export const taskCommands = {
       const project = key?.project ?? input.project;
       if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
       const rules = modelRules(root, db);
-      return rules.get(rules.commandKey({ ...input, key }), input.version);
+      return rules.get(rules.commandKey({ ...input, key }), input.version, undefined, input.history === 'all');
     }),
   },
   'model/rules/preview': {
