@@ -143,7 +143,7 @@ function UsageHistory({ view, tasks, launchView, modelChoices, effortChoices, bu
   if (head.firstDay === null || !points.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
   const bins: Bin[] = points.map(({ from, to, complete }) => ({ from, to, complete }));
   return <div className="space-y-5">
-    <p className="text-xs leading-relaxed text-soft">{t("details.usageBasis")}</p>
+    <p className="text-xs text-soft">{t("details.usageBasis")}</p>
     <UsageCharts view={view} tasks={tasks} launchView={launchView} modelChoices={modelChoices} effortChoices={effortChoices}
       bins={bins} bucket={bucket} launchBy={launchBy} setLaunchBy={setLaunchBy} filter={filter} setFilter={setFilter}
       openList={openList} />
@@ -440,7 +440,7 @@ function UsageCharts({ view, tasks, launchView, modelChoices, effortChoices, bin
         </Row>
       </div>
     </ChartGroup>
-    <div className="space-y-1 pt-2 text-xs leading-relaxed text-soft">
+    <div className="space-y-1 pt-2 text-xs text-soft">
       <p>{t("details.perFinishedBasis")}</p>
       <p>{t("details.wastedShareBasis")}</p>
     </div>
@@ -556,9 +556,9 @@ function CallsContent({ view, bucket, bins, openList }: {
           {allTime > 0 && <p className="text-xs text-soft">{t("lead.ever", { value: format("times", allTime) })}</p>}
         </>}
       </div>
-      <p className="text-xs leading-relaxed text-soft">{t("details.callsSince", { date: dayLabel(since) })}</p>
+      <p className="text-xs text-soft">{t("details.callsSince", { date: dayLabel(since) })}</p>
     </div>
-    <p className="text-xs leading-relaxed text-soft">{t("details.callsBasis")}</p>
+    <p className="text-xs text-soft">{t("details.callsBasis")}</p>
     {series && detailSeries.length > 0 && <DetailTrend title={t("details.callsTrend")} head={head} bucket={bucket}
       bins={bins} series={detailSeries} kind="times" openList={openList} />}
   </div>;

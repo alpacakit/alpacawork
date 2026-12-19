@@ -33,7 +33,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       onClick={event => { if (!narrow && event.currentTarget.matches(":focus-visible")) event.preventDefault(); }}
       aria-label={t("overview.infoLabel", { name })}
       className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink">
-      <span aria-hidden="true" className="text-base leading-none">ⓘ</span>
+      <span aria-hidden="true" className="text-base">ⓘ</span>
     </PopoverTrigger>
     <PopoverContent ref={card} onPointerEnter={hover.cancel} onPointerLeave={narrow ? undefined : hover.leave}
       onOpenAutoFocus={event => { if (!narrow) event.preventDefault(); }}
@@ -43,7 +43,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
         <Button type="button" variant="ghost" size="icon" aria-label={t("overview.closeInfo")}
           className="-me-1 -mt-1 size-7" onClick={() => setShown(false)}><Icon name="close" className="size-3" /></Button>
       </div>
-      <div className="mt-1 space-y-2 text-sm leading-relaxed text-soft">{children}</div>
+      <div className="mt-1 space-y-2 text-sm text-soft">{children}</div>
     </PopoverContent>
   </Popover>;
 }
@@ -57,7 +57,7 @@ export function BlockTitle({ name, info }: { name: string; info?: ReactNode }) {
   const { t } = useTranslation("analysis");
   const title = t(`overview.row.${name}`);
   return <div className="mb-3 flex items-center gap-1.5">
-    <h3 className="text-base font-semibold leading-snug">{title}</h3>
+    <h3 className="text-base font-semibold">{title}</h3>
     <InfoCard name={title}><p>{t(`overview.info.${name}`)}</p>{info}</InfoCard>
   </div>;
 }
