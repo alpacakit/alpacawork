@@ -31,6 +31,7 @@ export default {
     target: [
       { target: 'deb', arch: ['x64'] },
     ],
+    icon: appIconPath,
     executableName: 'alpacawork-desktop',
     syncDesktopName: true,
     category: 'Development',
@@ -56,6 +57,8 @@ export default {
     target: [
       { target: 'zip', arch: ['arm64'] },
     ],
+    // PWA maskable artwork on Apple's 824 px continuous-corner plate in a transparent 1024 px canvas.
+    icon: 'build/icon-macos.png',
     category: 'public.app-category.developer-tools',
     darkModeSupport: true,
     identity: '-',
@@ -80,6 +83,7 @@ export default {
     target: [
       { target: 'nsis', arch: ['x64'] },
     ],
+    icon: appIconPath,
     executableName: PROJECT_META.name,
     extraResources: [
       { from: appIconPath, to: 'icon.png' },

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { onboardingChannels } from './onboarding-channels.js';
+import { markHiddenTitlebar } from './titlebar.js';
 import { createUpdatesBridge } from './update-bridge.js';
 
 function listen(channel, listener) {
@@ -9,6 +10,7 @@ function listen(channel, listener) {
 }
 
 if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostname === 'onboarding') {
+  markHiddenTitlebar(process.platform);
   const waiting = location.pathname === '/waiting.html';
   const updates = createUpdatesBridge(ipcRenderer, onboardingChannels);
   contextBridge.exposeInMainWorld('alpacaworkOnboarding', waiting ? {
