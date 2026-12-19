@@ -90,7 +90,7 @@ export const historyRestorePlanSchema = z.object({
 
 export const historyRestoreApplySchema = historyRestoreInputSchema.extend({
   token: z.string().min(1).max(200),
-  items: z.array(z.strictObject({ seq: sequence, expected: sequence })).min(1).max(100)
+  items: z.array(z.strictObject({ seq: sequence, expected: sequence })).min(1)
     .refine(items => new Set(items.map(item => item.seq)).size === items.length, 'Select each change once'),
 });
 

@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { PROBLEM_CODE } from '@alpacawork/core';
+import { historyRestoreApplySchema } from '@alpacawork/contract';
 import {
   applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory,
 } from '@alpacawork/backend/test-dist/control/change-history.js';
@@ -23,6 +24,12 @@ import { initializeControlFixture, seedFixtureTask } from './helpers/control-fix
 
 const human = { kind: 'human' } as const;
 const caller = { kind: 'human' } as const;
+
+test('a restore can submit selections across more than one history page', () => {
+  const items = Array.from({ length: 120 }, (_, index) => ({ seq: index + 2, expected: index + 2 }));
+  const request = { seq: 1, mode: 'point' as const, token: 'confirmation-token', items };
+  assert.deepEqual(historyRestoreApplySchema.parse(request).items, items);
+});
 
 function workspace(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-change-history-'));
