@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { type ChangeKey, type ChangeRead } from '@alpacawork/db';
-import { decodeRecordChangeRow, type RecordChangeRow } from '../receiver/workspace-records-sql.js';
+import { decodeRecordChangeRow, runNumber, type RecordChangeOwner, type RecordChangeRow } from '../receiver/workspace-records-sql.js';
 import type { Slices } from './slices.js';
 
 export type Targets = { tasks: Set<string>; runs: Set<string>; messages: Set<string> };
@@ -52,8 +52,7 @@ export async function reconcileRuns(db: DatabaseSync, slices: Slices, stamps: Re
   for (const id of missing) dirty.add(id);
 }
 
-type Keys = Map<ChangeKey['kind'], Set<string>>;
-const add = (byKind: Keys, { kind, id }: ChangeKey) => {
+const add = <Kind>(byKind: Map<Kind, Set<string>>, kind: Kind, id: string) => {
   let ids = byKind.get(kind);
   if (!ids) byKind.set(kind, ids = new Set());
   ids.add(id);
@@ -62,19 +61,21 @@ const add = (byKind: Keys, { kind, id }: ChangeKey) => {
 /** Use the committed rows when retained. The live journal also sees file observations. */
 export async function changeTargets(db: DatabaseSync, from: number, through: number, live: ChangeRead | undefined,
   sameProcess: boolean, slices: Slices): Promise<Targets | null> {
-  const byKind: Keys = new Map();
+  const byKind = new Map<ChangeKey['kind'], Set<string>>();
+  const ownerLinks = new Map<RecordChangeOwner, Set<string>>();
+  const deferOwner = (kind: RecordChangeOwner, id: string) => add(ownerLinks, kind, id);
   const result = targets();
   if (live?.kind === 'overflow' || from > through) return null;
-  if (live?.kind === 'changes') for (const batch of live.batches) for (const key of batch.keys) add(byKind, key);
+  if (live?.kind === 'changes') for (const batch of live.batches) for (const { kind, id } of batch.keys) add(byKind, kind, id);
   if (through > from) {
-    const rows = db.prepare('SELECT seq,tbl,op,old_pk,new_pk,old_link,new_link FROM record_changes WHERE seq > ? ORDER BY seq');
+    const rows = db.prepare('SELECT seq,tbl,op,old_pk,new_pk,old_link,new_link FROM record_changes WHERE seq > ? AND seq <= ? ORDER BY seq');
     let expected = from + 1;
-    for (const row of rows.iterate(from) as Iterable<unknown> as Iterable<RecordChangeRow>) {
+    for (const row of rows.iterate(from, through) as Iterable<unknown> as Iterable<RecordChangeRow>) {
       if (row.op === 'X') return null;
       if (row.seq !== expected) break;
       expected++;
-      const decoded = decodeRecordChangeRow(db, row);
-      for (const key of decoded.keys) add(byKind, key);
+      const decoded = decodeRecordChangeRow(db, row, undefined, deferOwner);
+      for (const { kind, id } of decoded.keys) add(byKind, kind, id);
       for (const task of decoded.extraOwners) result.tasks.add(task);
       if (slices.due) await slices.pause();
     }
@@ -87,24 +88,31 @@ export async function changeTargets(db: DatabaseSync, from: number, through: num
   for (const id of byKind.get('request') ?? []) result.messages.add(id);
   for (const id of byKind.get('dialogue') ?? []) result.messages.add((JSON.parse(id) as [string, string])[1]);
 
-  const owners = (kind: ChangeKey['kind'], sql: string, ids = byKind.get(kind)) => {
+  const owners = async (sql: string, ids?: Set<string>, encode = jsonIds) => {
     if (!ids?.size) return;
-    for (const row of db.prepare(sql + selected).iterate(jsonIds(ids))) result.tasks.add(String(row.task));
-  };
-  owners('log', 'SELECT t.external_id AS task FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id');
-  owners('decision', 'SELECT task_id AS task FROM result_decisions WHERE id');
-  owners('placement', 'SELECT task_id AS task FROM placements WHERE id');
-  owners('deliverable', 'SELECT t.external_id AS task FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id',
-    new Set([...(byKind.get('deliverable') ?? [])].map(String)));
-  const checklist = byKind.get('checklist');
-  if (checklist) {
-    const uuids = new Set<string>();
-    for (const id of checklist) {
-      if (id.startsWith('[')) uuids.add((JSON.parse(id) as [string, number])[0]);
-      else result.tasks.add(id);
+    for (const row of db.prepare(sql).iterate(encode(ids))) {
+      if (row.task != null) result.tasks.add(String(row.task));
+      if (slices.due) await slices.pause();
     }
-    owners('checklist', 'SELECT external_id AS task FROM tasks WHERE id', uuids);
+  };
+  for (const id of byKind.get('checklist') ?? []) {
+    if (id.startsWith('[')) deferOwner('task', (JSON.parse(id) as [string, number])[0]);
+    else result.tasks.add(id);
   }
+  await owners('SELECT external_id AS task FROM tasks WHERE id' + selected, ownerLinks.get('task'));
+  await owners('SELECT task_id AS task FROM runs WHERE id' + selected, ownerLinks.get('run'),
+    ids => JSON.stringify([...ids].map(runNumber)));
+  await owners(`SELECT r.task_id AS task FROM json_each(?) ids
+    LEFT JOIN run_attempts a ON a.attempt_id=json_extract(ids.value,'$[0]')
+    JOIN runs r ON r.id=coalesce(a.run_no,json_extract(ids.value,'$[1]'))`, ownerLinks.get('attempt'),
+    ids => JSON.stringify([...ids].map(id => [id, runNumber(id)])));
+  await owners('SELECT to_task_id AS task FROM returns WHERE id' + selected, ownerLinks.get('return'));
+  await owners('SELECT t.external_id AS task FROM checklist_events e JOIN tasks t ON t.id=e.task_id WHERE e.seq' + selected,
+    ownerLinks.get('verdict'));
+  await owners('SELECT t.external_id AS task FROM task_log l JOIN tasks t ON t.id=l.task_id WHERE l.id' + selected, byKind.get('log'));
+  await owners('SELECT task_id AS task FROM result_decisions WHERE id' + selected, byKind.get('decision'));
+  await owners('SELECT task_id AS task FROM placements WHERE id' + selected, byKind.get('placement'));
+  await owners('SELECT t.external_id AS task FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id' + selected, byKind.get('deliverable'));
   const conversations = byKind.get('conversation');
   if (conversations?.size) {
     for (const row of db.prepare('SELECT id FROM requests WHERE coordinator_turn_no IS NOT NULL AND conversation_id' + selected)

@@ -22,7 +22,9 @@ import { projectedIndexSchema } from '@alpacawork/contract/control';
 import { ProjectionOwner } from '@alpacawork/backend/test-dist/receiver/projection-owner.js';
 import { AnalysisReader, analysisKept } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { openTallyScope } from '@alpacawork/backend/test-dist/analysis/tally-scope.js';
-import { setAnalysisSlice } from '@alpacawork/backend/test-dist/analysis/slices.js';
+import { setAnalysisSlice, Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
+import { changeTargets } from '@alpacawork/backend/test-dist/analysis/store-inputs.js';
+import { RECORD_CHANGES_TABLE_SQL } from '@alpacawork/backend/test-dist/receiver/workspace-records-sql.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -436,6 +438,50 @@ test('an additional request after acceptance keeps the accepted task out of rewo
     if (original) removeWorkspace(original);
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+test('analysis resolves repeated change owners in one batch and keeps old and new links within the replay range', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`${RECORD_CHANGES_TABLE_SQL};
+    CREATE TABLE tasks(id TEXT PRIMARY KEY, external_id TEXT UNIQUE);
+    INSERT INTO tasks VALUES ('first','T1'), ('second','T2'), ('removed-link','T3'), ('verdict-task','T4');
+    CREATE TABLE task_log(id TEXT PRIMARY KEY, task_id TEXT);
+    INSERT INTO task_log VALUES ('kept','first');
+    CREATE TABLE checklist_events(seq INTEGER PRIMARY KEY, task_id TEXT);
+    INSERT INTO checklist_events VALUES (12,'verdict-task');
+    CREATE TABLE run_attempts(attempt_id TEXT PRIMARY KEY, run_no INTEGER);
+    INSERT INTO run_attempts VALUES ('attempt',11);
+    CREATE TABLE runs(id INTEGER PRIMARY KEY, task_id TEXT);
+    INSERT INTO runs VALUES (10,'T5'), (11,'T6'), (12,'T7');
+    CREATE TABLE returns(id TEXT PRIMARY KEY, to_task_id TEXT);
+    INSERT INTO returns VALUES ('returned','T8');`);
+  const mark = db.prepare('INSERT INTO record_changes(tbl,op,old_pk,new_pk,old_link,new_link) VALUES (?,?,?,?,?,?)');
+  mark.run('task_log', 'I', null, 'kept', null, 'first');
+  for (let index = 0; index < 4096; index++) mark.run('task_log', 'U', 'kept', 'kept', 'first', 'first');
+  mark.run('task_dialogues', 'U', '["first","old-message"]', '["second","new-message"]', 'first', 'second');
+  mark.run('task_log', 'D', 'removed', null, 'removed-link', null);
+  mark.run('runs', 'U', 'R9', 'R9', '["T2",null]', '["T2",null]');
+  mark.run('verdict_versions', 'I', null, '[12,3]', null, '12');
+  mark.run('run_usage_observations', 'D', 'R10', null, 'R10', null);
+  mark.run('run_inputs', 'U', 'input', 'input', 'attempt', 'R12');
+  mark.run('return_resolutions', 'D', 'returned', null, 'returned', null);
+  const through = Number(mark.run('tasks', 'X', 'T99', 'T99', null, null).lastInsertRowid) - 1;
+  const queries = t.mock.method(db, 'prepare');
+  const found = await changeTargets(db, 0, through, undefined, false, new Slices());
+  assert.ok(queries.mock.callCount() < 10, 'A repeated owner must not cause another SQL lookup');
+  assert.deepEqual(found, { tasks: new Set(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']),
+    runs: new Set(['R9', 'R10']), messages: new Set(['old-message', 'new-message']) });
+  assert.equal(await changeTargets(db, 0, through + 1, undefined, false, new Slices()), null);
+  db.exec('DELETE FROM record_changes WHERE seq=1');
+  assert.equal(await changeTargets(db, 0, through, undefined, false, new Slices()), null);
+  const journal = new ChangeLog();
+  journal.append([{ kind: 'activity', id: 'R9' }]);
+  assert.deepEqual(await changeTargets(db, 0, through, journal.readSince(0), true, new Slices()),
+    { tasks: new Set(), runs: new Set(['R9']), messages: new Set() });
+  assert.equal(await changeTargets(db, through + 1, through, journal.readSince(0), true, new Slices()), null);
+  journal.appendUnknown();
+  assert.equal(await changeTargets(db, through, through, journal.readSince(0), true, new Slices()), null);
 });
 
 test('analysis catches up without rebuilding across a server restart and a pruned change log', { timeout: 30_000 }, async t => {

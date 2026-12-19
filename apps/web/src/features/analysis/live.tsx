@@ -36,7 +36,7 @@ function createController(client: QueryClient): LiveController {
       return query.promise?.catch(() => {});
     }
     const { data, status, isInvalidated } = query.state;
-    if (status !== "error" && (data === undefined || (!isInvalidated && !assessRead(client, query).needsRead))) return;
+    if (!isInvalidated && status !== "error" && (data === undefined || !assessRead(client, query).needsRead)) return;
     return query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
   };
   const pauseRefresh = () => {
@@ -52,10 +52,11 @@ function createController(client: QueryClient): LiveController {
     refreshVisible,
     async refreshAfterRebuild() {
       pauseRefresh();
-      const visible = visibleQueries();
-      await Promise.all([...visible].map(query => query.cancel({ revert: true })));
-      for (const query of cache.findAll({ queryKey: ['analysis-view'] })) query.invalidate();
-      await Promise.all([...visible].map(refresh));
+      const queries = cache.findAll({ queryKey: ["analysis-view"] });
+      // Old reads (including proximity prefetches) cannot certify a result after the rebuild.
+      await Promise.all(queries.map(query => query.cancel({ revert: true })));
+      for (const query of queries) query.invalidate();
+      await refreshVisible();
     },
     pauseRefresh,
     scheduleRefresh() {
