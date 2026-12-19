@@ -323,14 +323,20 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-header-status]:empty {
   display: none;
 }
-/* One row, one width rule for both desktop and phone: the project switcher keeps its smallest control (the mark and its
-   disclosure), history and the trailing buttons keep their sizes, and the limits control gives up width first by
-   truncating its stopped time. */
+/* Shared header width allocation: the project heading (or search field) gives up width first, while the operations
+   beside it keep their sizes. Only the limits control shrinks, and only its stopped time, down to its rings. */
 [data-inbox-left-head] > [data-project-heading] {
   min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
 }
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
   min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad));
+}
+[data-inbox-left-stage] [data-inbox-header-actions] {
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--inbox-header-gap);
 }
 :is([data-inbox-left-head], [data-inbox-search]) :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
   flex: 0 1 auto;
@@ -712,7 +718,37 @@ html[data-page-inbox-chat-held] [data-inbox] {
   width: var(--inbox-ctrl-h);
 }
 [data-inbox-left-stage] [data-inbox-header-status] [data-limits-trigger] {
-  gap: calc(var(--inbox-header-gap) * 0.75);
+  --inbox-limits-gap: calc(var(--inbox-header-gap) * 0.75);
+  gap: var(--inbox-limits-gap);
+  /* The rings and their padding never shrink; only a stopped time gives way to the available room. */
+  min-inline-size: calc(
+    var(--limits-ring-count, 1) * var(--usage-ring-size, 1.5rem)
+    + var(--limits-ring-count, 1) * var(--inbox-limits-gap)
+    - var(--inbox-limits-gap)
+    + 2 * var(--inbox-button-pad, 0px)
+  );
+}
+/* Narrow desktop columns: put the heading or search field on the first row and all operations together on a second,
+   non-wrapping row. The column's controls still scale with its width, while the action row has the full room and never
+   mixes into the heading or wraps onto a third row. */
+@container inbox-left-stage (inline-size < 460px) {
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--inbox-bar-h);
+    padding-block: var(--inbox-sp-1);
+    gap: var(--inbox-sp-0);
+  }
+  [data-inbox-left] :is([data-inbox-left-head] > [data-project-heading], [data-inbox-search] > [data-inbox-search-field]) {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+  }
+  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) > [data-inbox-header-actions] {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+    justify-content: flex-end;
+    gap: var(--inbox-sp-0);
+  }
 }
 
 /* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */

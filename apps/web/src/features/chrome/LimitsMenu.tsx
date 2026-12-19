@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -144,6 +144,7 @@ export function LimitsMenu() {
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
+      style={{ "--limits-ring-count": bar.length } as CSSProperties}
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
       className={cn("w-auto min-w-0 gap-1.5 px-1.5 narrow:w-auto narrow:min-w-9", stopped && "pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps

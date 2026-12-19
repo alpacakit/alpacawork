@@ -3,6 +3,50 @@ import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
 import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
 
+/** Actual layout faults in a shared header row: controls overlap, fall outside it, or cut off their icons/marks. */
+const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => target.locator(selector).evaluate(head => {
+  const eps = 0.5, problems: string[] = [];
+  const rect = (element: Element) => element.getBoundingClientRect();
+  const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - eps && inner.right <= outer.right + eps
+    && inner.top >= outer.top - eps && inner.bottom <= outer.bottom + eps;
+  const name = (element: Element) => element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 24) ?? element.tagName;
+  const row = rect(head);
+  const buttons = [...head.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
+  const boxes = buttons.map(button => rect(button));
+  if (head.scrollWidth > head.clientWidth + eps) problems.push(`header content overflows by ${(head.scrollWidth - head.clientWidth).toFixed(1)}px`);
+  buttons.forEach((button, index) => {
+    if (!inside(boxes[index]!, row)) problems.push(`${name(button)} outside header`);
+    for (let other = 0; other < index; other++) {
+      const overlapX = Math.min(boxes[index]!.right, boxes[other]!.right) - Math.max(boxes[index]!.left, boxes[other]!.left);
+      const overlapY = Math.min(boxes[index]!.bottom, boxes[other]!.bottom) - Math.max(boxes[index]!.top, boxes[other]!.top);
+      if (overlapX > eps && overlapY > eps) problems.push(`${name(buttons[other]!)} and ${name(button)} overlap by ${overlapX.toFixed(1)}x${overlapY.toFixed(1)}px`);
+    }
+    for (const icon of button.querySelectorAll("svg")) {
+      if (icon.getClientRects().length && !inside(rect(icon), boxes[index]!)) problems.push(`${name(button)} icon outside its button`);
+    }
+  });
+  const trigger = head.querySelector<HTMLElement>("[data-project-trigger]");
+  if (trigger) {
+    const triggerBox = rect(trigger);
+    for (const part of trigger.querySelectorAll<HTMLElement>("[data-project-tile], [data-all-projects-mark], [dir=auto], svg")) {
+      if (part.getClientRects().length && !inside(rect(part), triggerBox)) problems.push(`project ${part.tagName} outside its trigger`);
+    }
+    const desktop = !head.closest('[data-inbox="sheet"]');
+    if (desktop && ![...trigger.querySelectorAll<SVGElement>('svg[data-icon="down"]')].some(icon => icon.getClientRects().length)) {
+      problems.push("desktop project trigger has no disclosure mark");
+    }
+    if (!desktop && !trigger.querySelector('svg[data-icon="menu"]')) problems.push("phone project trigger is not integrated with its menu");
+  }
+  const limitTrigger = head.querySelector<HTMLElement>("[data-limits-trigger]");
+  if (limitTrigger) {
+    const box = rect(limitTrigger);
+    for (const part of limitTrigger.querySelectorAll<HTMLElement>("[data-limits-agent], [data-limits-stopped]")) {
+      if (part.getClientRects().length && !inside(rect(part), box)) problems.push(`limit ${part.getAttribute("data-limits-agent") ? "ring" : "time"} outside its trigger`);
+    }
+  }
+  return problems;
+});
+
 test("the search shortcut focuses an existing query without clearing its results", async ({ page, runtime }) => {
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
@@ -88,23 +132,37 @@ test("history and two limit rings fit beside the project switcher in a narrow de
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(runtime.origin);
   const header = page.locator("[data-inbox-left-head]");
+  const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+  const expectFits = (label: string, selector?: string) =>
+    expect.poll(() => headerProblems(page, selector), { message: label }).toEqual([]);
   await page.locator("[data-inbox-open-other]").click();
   await expect(header.locator("[data-history-back]")).toBeEnabled();
   await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
 
   for (const width of [300, 240]) {
-    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
-    await expect.poll(() => header.evaluate(head => {
-      const row = head.getBoundingClientRect();
-      const buttons = [...head.querySelectorAll("button")];
-      const rects = buttons.map(button => button.getBoundingClientRect());
-      const inside = (bounds: DOMRect, outer: DOMRect) => bounds.left >= outer.left && bounds.right <= outer.right
-        && bounds.top >= outer.top && bounds.bottom <= outer.bottom;
-      return rects.every((rect, index) => inside(rect, row)
-        && (index === 0 || rect.left >= rects[index - 1]!.right)
-        && [...buttons[index]!.querySelectorAll("svg")].every(icon => inside(icon.getBoundingClientRect(), rect)));
-    }), `left column at ${width}px`).toBe(true);
+    await setWidth(width);
+    await expectFits(`left column at ${width}px with two limit rings`);
   }
+  await page.context().setOffline(true);
+  await expect(header.locator("[data-offline-mark]")).toBeVisible();
+  for (const width of [300, 240]) {
+    await setWidth(width);
+    await expectFits(`left column at ${width}px offline with two limit rings`);
+  }
+  for (const width of [300, 240]) {
+    await setWidth(width);
+    await page.locator("[data-search-toggle]").click();
+    const searchHeader = page.locator("[data-inbox-search]");
+    await expect(searchHeader).toBeVisible();
+    await expectFits(`search header at ${width}px offline with two limit rings`, "[data-inbox-search]");
+    const input = searchHeader.locator("[data-search-input]");
+    const box = await input.boundingBox();
+    expect(box, `search input at ${width}px`).not.toBeNull();
+    expect(box!.width, `search input at ${width}px`).toBeGreaterThanOrEqual(120);
+    await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
+    await expect(header).toBeVisible();
+  }
+  await page.context().setOffline(false);
 });
 
 test("with every agent stopped, the project switch, history and limit controls stay apart across narrow headers", async ({ page, runtime, browser }) => {
@@ -117,43 +175,8 @@ test("with every agent stopped, the project switch, history and limit controls s
     return { agents, stack: agents.map(({ adapter }) => ({ adapter, model: null })) };
   };
   const useStoppedLimits = (target: Page) => target.route("**/api/limits*", route => route.fulfill({ json: limits() }));
-  const headerProblems = (target: Page) => target.locator("[data-inbox-left-head]").evaluate(head => {
-    const eps = 0.5, problems: string[] = [];
-    const rect = (element: Element) => element.getBoundingClientRect();
-    const inside = (inner: DOMRect, outer: DOMRect) => inner.left >= outer.left - eps && inner.right <= outer.right + eps
-      && inner.top >= outer.top - eps && inner.bottom <= outer.bottom + eps;
-    const name = (element: Element) => element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 24) ?? element.tagName;
-    const row = rect(head);
-    const buttons = [...head.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
-    const boxes = buttons.map(button => rect(button));
-    buttons.forEach((button, index) => {
-      if (!inside(boxes[index]!, row)) problems.push(`${name(button)} outside header`);
-      for (let other = 0; other < index; other++) {
-        const overlap = Math.min(boxes[index]!.right, boxes[other]!.right) - Math.max(boxes[index]!.left, boxes[other]!.left);
-        if (overlap > eps) problems.push(`${name(buttons[other]!)} and ${name(button)} overlap by ${overlap.toFixed(1)}px`);
-      }
-    });
-    const trigger = head.querySelector<HTMLElement>("[data-project-trigger]")!;
-    const triggerBox = rect(trigger);
-    for (const part of trigger.querySelectorAll<HTMLElement>("[data-project-tile], [data-all-projects-mark], [dir=auto], svg")) {
-      if (part.getClientRects().length && !inside(rect(part), triggerBox)) problems.push(`project ${part.tagName} outside its trigger`);
-    }
-    const desktop = !head.closest('[data-inbox="sheet"]');
-    if (desktop && ![...trigger.querySelectorAll<SVGElement>('svg[data-icon="down"]')].some(icon => icon.getClientRects().length)) {
-      problems.push("desktop project trigger has no disclosure mark");
-    }
-    if (!desktop && !trigger.querySelector('svg[data-icon="menu"]')) problems.push("phone project trigger is not integrated with its menu");
-    const limitTrigger = head.querySelector<HTMLElement>("[data-limits-trigger]");
-    if (limitTrigger) {
-      const box = rect(limitTrigger);
-      for (const part of limitTrigger.querySelectorAll<HTMLElement>("[data-limits-agent], [data-limits-stopped]")) {
-        if (part.getClientRects().length && !inside(rect(part), box)) problems.push(`limit ${part.getAttribute("data-limits-agent") ? "ring" : "time"} outside its trigger`);
-      }
-    }
-    return problems;
-  });
-  const expectHeaderFits = (target: Page, label: string) =>
-    expect.poll(() => headerProblems(target), { message: label }).toEqual([]);
+  const expectHeaderFits = (target: Page, label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => headerProblems(target, selector), { message: label }).toEqual([]);
 
   await useStoppedLimits(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -179,6 +202,13 @@ test("with every agent stopped, the project switch, history and limit controls s
   await expect(dialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
+  await page.context().setOffline(true);
+  await expect(page.locator("[data-inbox-left-head] [data-offline-mark]")).toBeVisible();
+  for (const width of [300, 240]) {
+    await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
+    await expectHeaderFits(page, `desktop stopped offline with history, left ${width}px`);
+  }
+  await page.context().setOffline(false);
 
   const phoneContext = await browser.newContext({ viewport: { width: 390, height: 900 }, locale: "en-US" });
   const phone = await phoneContext.newPage();
