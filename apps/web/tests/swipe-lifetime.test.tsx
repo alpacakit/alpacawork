@@ -180,6 +180,23 @@ test("a departing card reads its own animations and opacity before its copy is p
   card.remove();
 });
 
+test('a departing card that shows nothing at all leaves from opacity 0 rather than becoming opaque', () => {
+  const card = document.createElement('aside');
+  card.dataset.readerMode = 'sheet';
+  card.style.opacity = '0';
+  card.append(document.createElement('div'));
+  document.body.append(card);
+  const flights: Keyframe[][] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+    if (this.hasAttribute('data-flying-card')) flights.push(frames as Keyframe[]);
+    return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+  });
+  flyAway('send', 'Sent', 2);
+  expect(flights[0]?.[0]?.opacity).toBe(0);
+  window.dispatchEvent(new Event('pagehide'));
+  card.remove();
+});
+
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 86px
   render(<Swipe />);

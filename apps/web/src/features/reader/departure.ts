@@ -45,7 +45,8 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   holding?.leave(false);
   if (document.visibilityState === 'hidden') return null;
   const style = getComputedStyle(card);
-  const cardOpacity = Number.parseFloat(style.opacity) || 1;
+  const parsedOpacity = Number.parseFloat(style.opacity);
+  const cardOpacity = Number.isNaN(parsedOpacity) ? 1 : parsedOpacity;
   // The viewport is read before the copy is placed: reading it afterwards would lay the newly placed copy out.
   const viewWidth = innerWidth, viewHeight = innerHeight;
   const transform = style.transform || "none";
