@@ -104,6 +104,30 @@ test("a failed checklist leaves History readable and is read again when the Read
   expect(checks()).toHaveLength(2);
 });
 
+test("a failed checklist can be retried from History without hiding its reports", async () => {
+  const { data } = prepare();
+  const calls = transport();
+  const checks = () => calls.filter(({ url }) => url.includes("task/checklist?"));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
+  const view = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  await waitFor(() => expect(calls.some(({ url }) => url.includes("task/history?"))).toBe(true));
+  await act(async () => calls.find(({ url }) => url.includes("task/history?"))!.answer({ ...page, checklist: "1:" }));
+  await waitFor(() => expect(checks()).toHaveLength(1));
+  await act(async () => checks()[0]!.answer({ error: { code: "unavailable", message: "Read unavailable", retry: "later" } }, 503));
+  const report = await view.findByText("Already readable");
+  const failure = await view.findByText("Could not load the checklist");
+  const retry = within(failure.closest('[role="alert"]') as HTMLElement).getByRole("button", { name: "Retry" });
+  fireEvent.click(retry);
+  await waitFor(() => expect(checks()).toHaveLength(2));
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(view.getByRole("button", { name: "Retry" }).getAttribute("aria-disabled")).toBe("true");
+
+  await act(async () => checks()[1]!.answer({ summary: { unchecked: 0, ok: 0, ng: 0, excluded: 0 }, groups: [], senders: {} }));
+  await waitFor(() => expect(view.queryByText("Could not load the checklist")).toBeNull());
+  expect(view.getByText("Already readable")).toBe(report);
+  expect(checks()).toHaveLength(2);
+});
+
 test("returning to a report reuses the pinned deliverable already read", async () => {
   const calls = transport();
   const frame = <DeliverableFrame deliverable="D1" version={2} size="inline" />;

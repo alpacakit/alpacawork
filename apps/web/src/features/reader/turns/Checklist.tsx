@@ -80,6 +80,12 @@ function useCatalogScope() {
 export const checklistFace = (read: ReturnType<typeof useChecklistRead>, list?: TaskChecklistView | null) =>
   list || read.data?.checklist ? "read" as const : read.errorUpdateCount ? "failed" as const : "wait" as const;
 
+function ChecklistReadFailure({ read }: { read: ReturnType<typeof useChecklistRead> }) {
+  const { t } = useTurnWords();
+  return <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")}
+    retry={() => read.refetch({ cancelRefetch: false })} />;
+}
+
 /** The checklist at History's revision, also used by the reports that show checks as of their result. */
 export function TaskChecklist({ taskId, projectId, last, emptyReady = false, showBar = true, turns, hasOlderTurns, onLoadOlder, loadingOlder, children }: {
   taskId: string; projectId: string; last: string | undefined; emptyReady?: boolean; showBar?: boolean;
@@ -88,9 +94,10 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
 }) {
   // The reader already started this read. Mounting its checklist displays the same result, including a failure.
   const read = useChecklistRead(taskId, last, { retryOnMount: false });
+  const face = checklistFace(read);
   const list = last === undefined
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
-    : read.data?.checklist ?? (read.isError ? undefined : null);
+    : read.data?.checklist ?? (face === "wait" ? null : undefined);
   const hasTurns = emptyReady || !!turns?.length || !!hasOlderTurns;
   const barVisible = showBar && ((last !== undefined && (!list || list.groups.length > 0 || hasTurns)) || (emptyReady && hasTurns));
   const address = checklistAddress(taskId);
@@ -99,6 +106,7 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
   return <ChecklistOf.Provider value={list}>
     {barVisible && <ChecklistBar taskId={taskId} address={address} open={open} list={list} read={read} last={last} projectId={projectId}
       turns={turns} hasOlderTurns={hasOlderTurns} onLoadOlder={onLoadOlder} loadingOlder={loadingOlder} />}
+    {last !== undefined && face === "failed" && <ChecklistReadFailure read={read} />}
     {typeof children === "function" ? children(drawerOpen) : children}
   </ChecklistOf.Provider>;
 }
@@ -158,17 +166,15 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
   taskId: string; projectId: string; list: TaskChecklistView | null | undefined; read: ReturnType<typeof useChecklistRead>; last: string | undefined;
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
-  const { t } = useTurnWords();
   const list = providedList ?? read.data?.checklist;
   const face = checklistFace(read, list);
   const [focusedCheck, setFocusedCheck] = useState<{ id: string; nonce: number } | null>(null);
-  const failure = <ReadFailure className="my-2" error={read.error ?? undefined} what={t("turns.checklist.unread")} retry={() => read.refetch()} />;
   const behind = last !== undefined && read.isError && read.data?.of !== last;
   const catalog = <CheckCatalogButton taskId={taskId} className="ms-auto -me-1.5" />;
   const reading = useViewerReading();
   const turnMode = !!list && (!!turns?.length || !!hasOlderTurns);
   return <CatalogScope value={{ task: taskId, project: projectId }}>
-    {face === "read" ? <>{behind && failure}
+    {face === "read" ? <>{behind && <ChecklistReadFailure read={read} />}
       {turnMode ? <>
         <div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
         <TurnCheckIndexList
@@ -188,7 +194,7 @@ function ChecklistBody({ taskId, projectId, list: providedList, read, last, turn
       </> : <ul className="m-0 list-none p-0"><Folders list={list!} inWell shown={item => ({ item, status: item.status })} counts={list!.groups.length > 1} headingAction={catalog} reading={reading} /></ul>}
       </>
       : <><div className="flex justify-end py-1 narrow:py-1.5">{catalog}</div>
-        {face === "failed" ? failure : <RegionSkeleton shape="checklist" className="mt-2" />}</>}
+        {face === "wait" && <RegionSkeleton shape="checklist" className="mt-2" />}</>}
   </CatalogScope>;
 }
 

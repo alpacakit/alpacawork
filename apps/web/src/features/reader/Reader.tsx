@@ -267,17 +267,18 @@ function ReaderSurface({
   const root = useWorkspaceInfo((info) => info.root);
   const history = useTaskHistoryDisplay(root, pane === "task" ? task.id : "");
   // History alone says whether the task has a checklist. Observe the same Query the feed will use before mounting rows.
-  const checklist = useQuery({ ...turnResources.checklist(root, task.id, history.checklist), notifyOnChangeProps: ["data", "error"] });
+  const checklist = useQuery({ ...turnResources.checklist(root, task.id, history.checklist), notifyOnChangeProps: ["data", "error", "isFetchedAfterMount"] });
   const waiting = useRef({ key: "", from: 0, first: false });
   const opening = JSON.stringify([root, task.id, pane]);
   if (waiting.current.key !== opening) waiting.current = { key: opening, from: performance.now(), first: !history.display };
   const { from: waitFrom, first } = waiting.current;
   const unavailable = useOfflineShown();
   // A cached History can open from the task row. A new History waits for its view and known checklist in the same region.
+  // Retrying after the first result keeps the History that already appeared.
   const initialPending = pane === "task" && !summary && !unavailable && (
     (!history.display && !history.error && !detailRead.query.isError)
     || (first && detailRead.query.isPending)
-    || (history.checklist !== undefined && !checklist.data && !checklist.error)
+    || (history.checklist !== undefined && !checklist.data && !checklist.error && !checklist.isFetchedAfterMount)
   );
   const reports = useMemo(() => detail ?? (history.display ? rowDetail(task) : undefined), [detail, task, history.display]);
   // What was read is shown as its group's assessment allows; the held DOM stays mounted either way.
