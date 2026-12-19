@@ -28,8 +28,9 @@ const schemaOfTasks = (url: URL) => ({ task: url.searchParams.get("task"), from:
  * The screen of every project: one list of every project's tasks, each named by its own ID; a project is a
  * project Task, one nested in another under it. The header's name narrows the list to a project's tree, its nested
  * projects' included (a menu with each project indented under its own, the numbers of its tree and ⌘ keys), a phone's
- * too, where a dot on the name tells Your turn waits outside the tree in view; what the detail counts (Remaining) is
- * what is in view. A project is made with its name and the project it is in, and its goal and guidance are its body.
+ * too, where a dot on its menu tells Your turn waits outside the tree in view; on a desktop the project rail carries
+ * that mark. What the detail counts (Remaining) is what is in view. A project is made with its name and the project it
+ * is in, and its goal and guidance are its body.
  */
 beforeAll(() => startI18n());
 beforeEach(() => {
@@ -116,6 +117,7 @@ test("with one project the header is the project's title", async () => {
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
   expect(projectTrigger("default")).toBeTruthy();
   expect(document.querySelector("[data-turn-elsewhere]")).toBeNull();
+  expect(document.querySelector("[data-inbox-rail]")?.hasAttribute("data-inbox-rail-waiting")).toBe(false);
 });
 
 test("the header's name lists every project, a nested one indented under its own, with its tree's numbers and keys; choosing one narrows the list to its tree", async () => {
@@ -191,6 +193,8 @@ const choose = async (id: string) => {
   fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!));
 };
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
+const railWaiting = () => document.querySelector("[data-inbox-rail]")?.hasAttribute("data-inbox-rail-waiting") ?? false;
+const railDot = (id: string) => document.querySelector(`[data-rail-project="${id}"] [data-inbox-rail-dot]`);
 
 test("the phone project switcher marks Waiting for you outside the current tree and clears the mark for all projects", async () => {
   const narrow = narrowScreen(true);
@@ -201,38 +205,75 @@ test("the phone project switcher marks Waiting for you outside the current tree 
     await choose("P100");
     await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
     const trigger = projectTrigger("alpacawork");
-    // Mobile rewrite's tree waits: the dot says only that something waits, for the reader to find in the menu.
+    // Mobile rewrite's tree waits: the dot sits on the menu icon, for the reader to find in the menu.
     expect(dot()).not.toBeNull();
-    expect(trigger.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
+    expect(dot()!.closest("[data-project-tile]")).toBeNull();
+    expect(dot()!.parentElement!.querySelector('svg[data-icon="menu"]')).toBeTruthy();
+    expect(trigger.getAttribute("aria-description")).toBe(i18n.t("chrome:projects.elsewhereTurn"));
     await choose("all");
     await waitFor(() => expect(projectTrigger(i18n.t("chrome:projects.all"))).toBeTruthy());
     expect(dot()).toBeNull();
+    expect(projectTrigger(i18n.t("chrome:projects.all")).getAttribute("aria-description")).toBeNull();
   } finally { narrow.restore(); }
 });
 
-test("a project's own Waiting for you and another's work under way put no dot on its name", async () => {
+test("the phone menu carries no elsewhere dot when only the project in view waits", async () => {
+  const narrow = narrowScreen(true);
+  try {
+    mount(projectsTree([alpWaits], homeFixture([{ taskId: "T1", section: "review" }])));
+    await waitFor(() => expect(rowIds()).toEqual(["T1"]));
+    await choose("P100");
+    await waitFor(() => expect(rowIds()).toEqual(["T1"]));
+    expect(dot()).toBeNull();
+    expect(projectTrigger("alpacawork").getAttribute("aria-description")).toBeNull();
+  } finally { narrow.restore(); }
+});
+
+test("a project's own Waiting for you and another's work under way put no rail mark, while another project's waiting does", async () => {
   // Only alpacawork waits on the reader; Mobile rewrite has a task at work, which is not Your turn.
   mount(projectsTree([alpWaits, taskFixture({ id: "T3", parentId: "P200", title: "Mob works", state: "doing", projectId: "P200" })],
     homeFixture([{ taskId: "T3", section: "doing" }, { taskId: "T1", section: "review" }])));
   await waitFor(() => expect(rowIds()).toHaveLength(2));
+  expect(railWaiting()).toBe(false);
   await choose("P100");
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
   expect(dot()).toBeNull();
+  expect(railWaiting()).toBe(false);
+  expect(railDot("P100")).toBeNull();
+  expect(railDot("P200")).toBeNull();
   await choose("P200");
   await waitFor(() => expect(rowIds()).toEqual(["T3"]));
-  expect(dot()).not.toBeNull();
+  expect(dot()).toBeNull();
+  expect(railWaiting()).toBe(true);
+  expect(railDot("P100")).toBeTruthy();
+  expect(railDot("P200")).toBeNull();
+  expect(document.querySelector('[data-rail-project="P100"]')?.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
+  expect(document.querySelector("[data-inbox-rail]")?.getAttribute("aria-description")).toBe(i18n.t("chrome:projects.elsewhereTurn"));
 });
 
-test("a nested project's Waiting for you is in its parent's tree: no dot while the parent is in view", async () => {
+test("all projects shows no elsewhere mark on the desktop rail while each waiting project row keeps its dot", async () => {
+  mount();
+  await waitFor(() => expect(rowIds()).toContain("T1"));
+  expect(dot()).toBeNull();
+  expect(railWaiting()).toBe(false);
+  expect(railDot("P200")).toBeTruthy();
+  expect(document.querySelector("[data-inbox-rail]")?.getAttribute("aria-description")).toBeNull();
+});
+
+test("a nested project's Waiting for you is in its parent's tree: no rail mark while the parent is in view", async () => {
   mount(projectsTree([webWaits], homeFixture([{ taskId: "T4", section: "review" }])));
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
+  expect(railWaiting()).toBe(false);
   await choose("P200");
   await waitFor(() => expect(projectTrigger("Mobile rewrite")).toBeTruthy());
   expect(rowIds()).toEqual(["T4"]);
   expect(dot()).toBeNull();
+  expect(railWaiting()).toBe(false);
   await choose("P100");
   await waitFor(() => expect(rowIds()).toEqual([]));
-  expect(dot()).not.toBeNull();
+  expect(dot()).toBeNull();
+  expect(railWaiting()).toBe(true);
+  expect(railDot("P200")).toBeTruthy();
 });
 
 test("what waits on the reader (remaining) is counted in view: every project's, or the one project's tree", async () => {

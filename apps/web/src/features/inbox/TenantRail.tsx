@@ -10,6 +10,7 @@ import { usePresenceActivity } from "@/data/presence";
 import { useProjectMarks } from "@/data/project-marks";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
+import { useTurnElsewhere } from "@/features/chrome/turn-elsewhere";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
@@ -48,13 +49,14 @@ export const TenantRail = memo(function TenantRail() {
 
   const multi = projects.length > 1;
   /** Another project has something waiting on the person: the edge says so while the rail is away. */
-  const waitingElsewhere = multi && projects.some((proj) => proj.id !== currentProject && proj.counts.turn > 0);
+  const waitingElsewhere = useTurnElsewhere();
 
   return (
     <nav
       data-inbox-rail
       data-inbox-rail-waiting={waitingElsewhere || undefined}
       aria-label={t("inbox.railLabel")}
+      aria-description={waitingElsewhere ? tc("projects.elsewhereTurn") : undefined}
       className="select-none"
     >
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
@@ -191,6 +193,7 @@ function RailTileButton({
   onClick: () => void;
   children: React.ReactNode;
 } & Record<`data-${string}`, string>) {
+  const { t } = useTranslation("tree");
   return (
     <div className="relative flex w-full items-center justify-center">
       {active && (
@@ -204,6 +207,7 @@ function RailTileButton({
         type="button"
         {...rest}
         aria-label={label}
+        aria-description={turnCount > 0 ? t("home.turn") : runningCount > 0 ? t("home.running") : undefined}
         aria-pressed={active}
         onClick={onClick}
         className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"

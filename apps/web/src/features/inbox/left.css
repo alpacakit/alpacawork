@@ -272,7 +272,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --project-gap: 4px;
   --project-chevron-size: 0.875rem;
   --project-menu-size: 18px;
-  --project-dot-size: 6px;
   gap: var(--inbox-header-gap);
 }
 [data-inbox-header-tools] {
@@ -284,14 +283,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-header-status]:empty {
   display: none;
 }
-/* One row, one width rule for both desktop and phone: the project switcher keeps its smallest control (the mark, its
-   disclosure and any elsewhere dot), history and the trailing buttons keep their sizes, and the limits control gives up
-   width first by truncating its stopped time. */
+/* One row, one width rule for both desktop and phone: the project switcher keeps its smallest control (the mark and its
+   disclosure), history and the trailing buttons keep their sizes, and the limits control gives up width first by
+   truncating its stopped time. */
 [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad) + var(--project-dot-room));
+  min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
 }
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad) + var(--project-dot-room));
+  min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad));
 }
 [data-inbox-left-head] :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
   flex: 0 1 auto;
@@ -302,8 +301,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-project-heading] {
   --project-mark-room: 0px;
-  --project-dot-room: 0px;
   --project-disclosure-room: calc(var(--project-chevron-size) + var(--project-gap));
+  --project-dot-size: 6px;
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
   font-weight: var(--inbox-fw-strong);
@@ -312,15 +311,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-project-heading][data-project-marked] {
   --project-mark-room: calc(20px + var(--project-gap));
 }
-[data-project-heading][data-project-elsewhere] {
-  --project-dot-room: calc(var(--project-dot-size) + var(--project-gap));
-}
 [data-inbox="sheet"] [data-project-heading] {
   --project-disclosure-room: calc(var(--project-menu-size) + var(--project-gap));
 }
 /* The text probe has the same room as the labelled trigger, even when the visible trigger is only a mark. */
 [data-project-text-room] {
-  inset-inline: 0 calc(var(--inbox-project-pad) + var(--project-mark-room) + var(--project-disclosure-room) + var(--project-dot-room));
+  inset-inline: 0 calc(var(--inbox-project-pad) + var(--project-mark-room) + var(--project-disclosure-room));
 }
 [data-project-measure] {
   position: absolute;

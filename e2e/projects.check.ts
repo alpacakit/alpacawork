@@ -20,8 +20,9 @@ test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root =
  * The screen of every project on a real server. A project is a Task of kind project, at the top or in
  * another project; its tasks join the one list under their own IDs (one numbering). The header's name narrows the list
  * to a project and what is nested in it, its menu lists the projects nested under theirs with each one's numbers (its
- * whole subtree's, counted by the server), and the URL keeps the choice, a phone's too, where a dot on the name tells a
- * project outside the view waits; the groups' counts are those of what is in view.
+ * whole subtree's, counted by the server), and the URL keeps the choice, a phone's too, where a dot on its menu tells a
+ * project outside the view waits; on a desktop the project rail carries that mark. The groups' counts are those of
+ * what is in view.
  */
 test.use({ isolated: true });
 
@@ -31,8 +32,8 @@ async function post(page: Page, runtime: Runtime, path: string, data: object): P
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
 }
-/** The header's dot is drawn whole: each edge of it is hit where it is, nothing around it clipping it off. */
-const dotDrawnWhole = (page: Page) => page.locator("h1 [data-turn-elsewhere]").evaluate((dot) => {
+/** The marker dot is drawn whole: each edge of it is hit where it is, nothing around it clipping it off. */
+const dotDrawnWhole = (page: Page, selector: string) => page.locator(selector).evaluate((dot) => {
   const { left, right, top, bottom } = dot.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2;
   return [[x, top + 0.5], [x, bottom - 0.5], [left + 0.5, y], [right - 0.5, y]]
     .every(([px, py]) => document.elementFromPoint(px!, py!) === dot);
@@ -88,9 +89,16 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("h1")).toHaveText("Mobile rewrite");
   await expect(page.locator("li[data-row]")).toHaveCount(2);
   for (const id of mob.tasks) await expect(row(page, id)).toBeVisible();
-  // The sample project's waits are a dot on the name, standing above its line and drawn whole.
-  await expect(page.locator("h1 [data-turn-elsewhere]")).toBeVisible();
-  expect(await dotDrawnWhole(page)).toBe(true);
+  // The header's name carries no dot: the sample project's waits sit on its rail row when the rail opens, and on the
+  // edge while it is away.
+  await expect(page.locator("h1 [data-turn-elsewhere]")).toHaveCount(0);
+  await expect(page.locator("[data-project-trigger]")).toHaveAttribute("aria-description", "Another project has tasks awaiting your review");
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
+  await page.locator("[data-inbox-rail]").hover();
+  const sampleRowDot = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`);
+  await expect(sampleRowDot).toBeVisible();
+  await expect.poll(() => dotDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`)).toBe(true);
+  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-dot]`)).toHaveCount(0);
   await expect(page.locator('[data-section="review"] h2')).toContainText("2");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(mob.project);
   await page.reload();

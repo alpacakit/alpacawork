@@ -147,6 +147,7 @@
   "projects": {
     "all": "Todos os projetos",
     "allShort": "Projetos",
+    "elsewhereTurn": "Outro projeto tem tarefas aguardando revisão",
     "menu": "Projetos",
     "new": "Novo projeto",
     "settings": "Configurações de {{name}}…",

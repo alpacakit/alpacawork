@@ -20,6 +20,7 @@ import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
 import { projectHeaderRegion, resolveProjectHeaderDisplay } from "./project-header-display";
+import { useTurnElsewhere } from "./turn-elsewhere";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -73,10 +74,11 @@ export function useProjectShortcuts() {
  * The header's name is the list's project filter: pressed, it lists every project Task, one nested in another
  * indented under it, each with the numbers that ask for the reader and its ⌘ key, and Create project at the end.
  * The list keeps its form; it shows only the chosen project's tasks, its nested projects' included. It is the only way
- * to choose, a phone's too: while one project is in view, an orange dot on the name says one outside it has
- * Your turn. Its last rows open the project dialog: Create project, and the settings of the project in view (while
- * every project is, Project settings, which asks which). In a folded bar the name opens the bar's menu instead
- * (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it then has no ▾.
+ * to choose, a phone's too: while one project is in view, an orange dot on the phone's menu icon says one outside it
+ * has Your turn; on a desktop the rail's project rows carry that mark. Its last rows open the project dialog: Create
+ * project, and the settings of the project in view (while every project is, Project settings, which asks which). In a
+ * folded bar the name opens the bar's menu instead (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it
+ * then has no ▾.
  */
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
 const COMPACT_LABEL = "text-sm";
@@ -94,10 +96,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
   const project = useViewStore((state) => state.project);
   const [open, setOpen] = useState(false);
   usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
-  // Every project's numbers, as the index counts them once over every project (none is added up here).
-  const all = useAllProjectCounts();
-  // The dot stands beside the picker; the menu assigns counts to their projects.
-  const elsewhere = project !== null && all.turn > (projects.find(({ id }) => id === project)?.counts.turn ?? 0);
+  // The phone's menu icon carries the dot; the menu assigns counts to their projects.
+  const elsewhere = useTurnElsewhere();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const marks = useProjectMarks();
@@ -140,7 +140,6 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
       ref={heading}
       data-project-heading
       data-project-marked={kind === "single" || !onOpen || undefined}
-      data-project-elsewhere={elsewhere || undefined}
       className={cn("relative min-w-0", className)}
       title={name ?? undefined}
     >
@@ -158,7 +157,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-label={name ?? undefined}
-        aria-description={elsewhere ? t("home.turn", { ns: "tree" }) : undefined}
+        aria-description={elsewhere ? t("projects.elsewhereTurn") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
         {...inboxTip(desktopTip)}
@@ -167,6 +166,10 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
           <span className="relative inline-flex flex-none items-center justify-center text-muted">
             <Icon name="menu" className="size-(--project-menu-size)" />
             <UpdateMark />
+            {elsewhere && (
+              <i data-turn-elsewhere aria-hidden="true"
+                className="absolute -end-1.5 -top-1.5 size-(--project-dot-size) rounded-full bg-turn ring-2 ring-bg" />
+            )}
           </span>
         )}
         {kind === "single" && activeMark && (
@@ -184,9 +187,6 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         )}
         {display.label !== null && (
           <span dir="auto" className={cn("min-w-0 cap-truncate", display.stage === 2 && COMPACT_LABEL)}>{display.label}</span>
-        )}
-        {elsewhere && (
-          <i data-turn-elsewhere aria-hidden="true" className="size-(--project-dot-size) flex-none self-start mt-1.5 rounded-full bg-turn" />
         )}
         {!onOpen && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
       </button>
