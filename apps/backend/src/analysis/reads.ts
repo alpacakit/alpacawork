@@ -1297,7 +1297,7 @@ export class AnalysisReader {
    */
   private async scoped<T>(input: { project?: string; timeZone?: string }, caller: Caller, needs: 'facts' | 'scope',
     apply: (view: ScopedAnalysis, slices: Slices) => T | Promise<T>, slices = new Slices()): Promise<T> {
-    const { facts, extra: { readScope, project } } = await this.facts.read(slices, db => {
+    const { facts, extra: { readScope, project } } = await this.facts.read(db => {
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       return { readScope, project: analysisProject(input.project, readScope) };
     });

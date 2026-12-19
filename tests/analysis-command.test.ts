@@ -503,7 +503,22 @@ test('analysis catches up without rebuilding across a server restart and a prune
     assert.ok(live.process.checks.rows.some(row => row.key === 'K44' && row.firstNg === 1));
     assert.notDeepEqual(before.operations, live.operations);
     assert.equal(meta().last_rebuilt_at, previous.last_rebuilt_at);
+    previous = meta();
   } finally { await app.close(); }
+
+  edit(db => {
+    db.prepare(`UPDATE runs SET record=json_set(record,'$.ended_at',?,'$.state','failed','$.reason','timeout') WHERE id=4`).run(instant(24));
+  });
+  const resumed = await startServer(root, 0);
+  try {
+    const operations = await read(resumed, commandPath('analysis/usage') + '?' + range + '&view=operations');
+    assert.equal(operations.causes.timeout, 1);
+    const replayed = meta();
+    assert.equal(replayed.record_schema_cookie, previous.record_schema_cookie);
+    assert.equal(replayed.last_rebuilt_at, previous.last_rebuilt_at);
+    assert.ok(Number(replayed.last_record_seq) > Number(previous.last_record_seq));
+    previous = replayed;
+  } finally { await resumed.close(); }
 
   edit(db => {
     check(db, 9, 'added', 96, { ...addCheck, text: 'Check the next version' });
@@ -531,7 +546,7 @@ test('analysis catches up without rebuilding across a server restart and a prune
     assert.equal(delta.operations.causes.timeout, 1);
     const caughtUp = meta();
     assert.equal(caughtUp.last_rebuilt_at, previous.last_rebuilt_at, JSON.stringify({ previous, caughtUp }));
-    assert.notEqual(caughtUp.record_schema_cookie, previous.record_schema_cookie);
+    assert.equal(caughtUp.record_schema_cookie, previous.record_schema_cookie);
     const { restoreId } = await read(restarted, '/api/runtime/recovery');
     const rebuilt = await read(restarted, commandPath('analysis/rebuild'), { method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Alpacawork-Restore-Id': restoreId,

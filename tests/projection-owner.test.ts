@@ -1857,7 +1857,7 @@ test('pruning skips while published frame external mark differs from S so undecl
   const timings: Record<string, unknown>[] = [];
   let owner: ProjectionOwner;
   // The server invokes pruning from periodic tasks, so bind the call outside assembly's async context.
-  const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges());
+  const pruneOutsideAssembly = AsyncResource.bind(() => owner.pruneRecordChanges(0));
   owner = new ProjectionOwner({
     root, generation: 'reset-prune', log,
     personal: async () => ({ person: null, presence: 'active' as const, host: 'local', coordinatorWork: { active: false, runs: [] } }),
@@ -1907,7 +1907,7 @@ test('pruning skips while published frame external mark differs from S so undecl
     assert.equal(owner.resolvedRecordChangeSeq, 1, 'old published frame still holds seq=1');
     assert.equal(Number(store.connection.prepare('SELECT max(seq) AS s FROM record_changes').get()!.s), 1,
       'resetWatch() must have recreated record_changes before assembly failed');
-    assert.equal(owner.pruneRecordChanges(), 0, 'pruning must remain blocked after a failed rebuild');
+    assert.equal(owner.pruneRecordChanges(0), 0, 'pruning must remain blocked after a failed rebuild');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
       'record_changes row must survive pruning while rebuild is unpublished');
 
@@ -1938,13 +1938,13 @@ test('pruning skips while published frame external mark differs from S so undecl
       return origExec(sql);
     };
     try {
-      assert.throws(() => owner.pruneRecordChanges(), /Synthetic prune commit failure/);
+      assert.throws(() => owner.pruneRecordChanges(0), /Synthetic prune commit failure/);
     } finally {
       writer.exec = origExec;
     }
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 1,
       'rolled-back prune must leave the record_changes row in place');
-    assert.equal(owner.pruneRecordChanges(), 1, 'pruning succeeds once the published frame carries S current external mark');
+    assert.equal(owner.pruneRecordChanges(0), 1, 'pruning succeeds once the published frame carries S current external mark');
     assert.equal(Number(store.connection.prepare('SELECT count(*) AS n FROM record_changes').get()!.n), 0);
   } finally {
     console.error = origError;
@@ -2513,7 +2513,7 @@ test('frozen read-point contract across database changes, server states, mixed w
         await w.owner.read(w.log.latest);
         w.resetMetrics();
         const res = await standardRead(w, () => {
-          assert.equal(w.owner.pruneRecordChanges(), 1);
+          assert.equal(w.owner.pruneRecordChanges(0), 1);
         }, false);
         return {
           ...res,
@@ -2628,7 +2628,7 @@ test('frozen read-point contract across database changes, server states, mixed w
           db.prepare("UPDATE tasks SET title='Pre-reset seq=1', revision=revision+1 WHERE external_id='T5'").run();
         });
         await w.owner.read(w.log.latest);
-        assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21 prepare: pre-reset seq=1 must prune');
+        assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21 prepare: pre-reset seq=1 must prune');
       },
       readAndMutate: async w => {
         let attempts = 0;
@@ -2660,7 +2660,7 @@ test('frozen read-point contract across database changes, server states, mixed w
           retries: attempts - 1,
           checkAfter: () => {
             assert.equal(w.owner.resolvedRecordChangeSeq, 1, 'row 21: post-reset S write must produce seq=1');
-            assert.equal(w.owner.pruneRecordChanges(), 1, 'row 21: post-reset seq=1 must be pruned, not skipped by pre-reset watermark');
+            assert.equal(w.owner.pruneRecordChanges(0), 1, 'row 21: post-reset seq=1 must be pruned, not skipped by pre-reset watermark');
           },
         };
       },

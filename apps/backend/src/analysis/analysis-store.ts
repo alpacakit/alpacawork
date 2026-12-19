@@ -1,6 +1,8 @@
 import { mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
+import { backendEntry } from '../app-paths.js';
 import { ControlStore, openReadPointObserver, recordSequence, sameWriteMark, type ChangeLog,
   type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { speaksForUser } from '@alpacawork/raw';
@@ -33,7 +35,9 @@ type State = {
   data: AnalysisFacts;
 };
 const NO_ACTIONS = () => [];
-const STORAGE_SLICE = SLICE_MS - 12;
+// Fact loading is shared by every view. Its slice should not depend on which request arrived first.
+const STORAGE_RESERVE_MS = SLICE_MS - 20;
+type BuiltFacts = { rebuiltAt: string; tasks: number; units: number; runs: number };
 const TASK_BATCH = 250;
 
 async function coordinatorMessages(db: DatabaseSync, slices: Slices, ids?: Set<string>) {
@@ -183,6 +187,14 @@ async function hydrate(db: DatabaseSync, meta: AnalysisMeta, slices: Slices) {
   return state;
 }
 
+function sourcePosition(db: DatabaseSync) {
+  const workspace = String(db.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id);
+  // A recreated watch advances the schema cookie and starts a new sequence.
+  const watermark: Watermark = { record_schema_cookie: Number(db.prepare('PRAGMA schema_version').get()!.schema_version),
+    last_record_seq: recordSequence(db) };
+  return { workspace, watermark };
+}
+
 /**
  * The server's single owner of durable analysis facts. The facts published to readers are immutable.
  * Catch-up and rebuild prepare new facts from one control WAL snapshot, then publish only after the derived commit.
@@ -198,7 +210,7 @@ export class AnalysisStore {
   private observer?: ReadPointObserver;
   private external?: WriteMark;
   private turn: Promise<unknown> = Promise.resolve();
-  private rebuilding?: Promise<{ rebuiltAt: string; durationMs: number; tasks: number; units: number; runs: number }>;
+  private rebuilding?: Promise<BuiltFacts & { durationMs: number }>;
   private closed = false;
 
   constructor(private readonly root: string, private readonly tallySince: number, private readonly journal?: ChangeLog) {
@@ -225,10 +237,10 @@ export class AnalysisStore {
     return next;
   }
 
-  read<T>(slices: Slices, before: (db: DatabaseSync) => T) {
+  read<T>(before: (db: DatabaseSync) => T) {
     return this.enqueue(() => this.readControl(async (db, external) => {
       const extra = before(db);
-      const { data: facts } = await this.sync(db, external, slices);
+      const { data: facts } = await this.sync(db, external, new Slices(STORAGE_RESERVE_MS));
       return { facts, extra };
     }));
   }
@@ -236,11 +248,23 @@ export class AnalysisStore {
   rebuild() {
     if (this.rebuilding) return this.rebuilding;
     const start = performance.now();
-    this.rebuilding = this.enqueue(() => this.readControl(async (db, external) => {
-      const { meta, data, runs } = await this.sync(db, external, new Slices(STORAGE_SLICE), true);
-      return { rebuiltAt: meta.last_rebuilt_at, durationMs: Math.round(performance.now() - start),
-        tasks: [...data.nodes.values()].filter(node => node.kind === 'task').length, units: data.units.size, runs: runs.size };
-    })).finally(() => { this.rebuilding = undefined; });
+    this.rebuilding = this.enqueue(() => this.publishReplacement(async path => {
+      const worker = new Worker(backendEntry('analysis/rebuild-worker'), { workerData: { root: this.root, tallySince: this.tallySince, path } });
+      const result = await new Promise<BuiltFacts>((resolve, reject) => {
+        let built: BuiltFacts | undefined, failure: Error | undefined;
+        worker.once('message', (reply: BuiltFacts) => { built = reply; });
+        worker.once('error', error => { failure = error; });
+        worker.once('exit', code => {
+          if (code === 0 && built) resolve(built);
+          else reject(failure ?? new Error(`Analysis rebuild worker exited: ${code}`));
+        });
+      });
+      return { ...result, durationMs: Math.round(performance.now() - start) };
+    })).then(result => {
+      this.state = undefined;
+      return result;
+    }).catch(error => { throw new Error('Could not rebuild analysis', { cause: error }); })
+      .finally(() => { this.rebuilding = undefined; });
     return this.rebuilding;
   }
 
@@ -270,20 +294,17 @@ export class AnalysisStore {
     }
   }
 
-  private async sync(db: DatabaseSync, external: WriteMark, slices: Slices, force = false) {
+  private async sync(db: DatabaseSync, external: WriteMark, slices: Slices) {
     const live = this.journal?.read('analysis');
-    const workspace = String(db.prepare('SELECT id FROM workspace_identity WHERE singleton=1').get()!.id);
-    // The projection recreates its watch table on startup or after an outside write, resetting its sequence.
-    const watermark: Watermark = { record_schema_cookie: Number(db.prepare('PRAGMA schema_version').get()!.schema_version),
-      last_record_seq: recordSequence(db) };
+    const { workspace, watermark } = sourcePosition(db);
     const file = derivedFileMark(this.path);
     const previous = this.state;
-    const held = !force && file && (file === this.mark && previous?.meta.workspace_id === workspace
+    const held = file && (file === this.mark && previous?.meta.workspace_id === workspace
       ? previous : await this.load(workspace, slices));
     const changedOutside = this.external && !sameWriteMark(this.external, external);
     try {
       const next = held ? await this.catchUp(db, held, watermark, live, held === previous && !changedOutside, changedOutside === true, slices)
-        : await this.replace(db, workspace, watermark, slices);
+        : await this.publishReplacement(path => this.writeReplacement(db, path, workspace, watermark, slices));
       if (this.closed) throw new Error('Analysis store is closed');
       if (live) this.journal!.acknowledge('analysis', live.through);
       this.external = external;
@@ -291,25 +312,40 @@ export class AnalysisStore {
       return this.state = next;
     } catch (error) {
       this.state = undefined;
-      throw new Error(force ? 'Could not rebuild analysis' : 'Could not synchronize analysis', { cause: error });
+      throw new Error('Could not synchronize analysis', { cause: error });
     }
   }
 
-  private async replace(db: DatabaseSync, workspace: string, watermark: Watermark, slices: Slices) {
+  private async publishReplacement<T>(build: (path: string) => Promise<T>) {
     const temporary = mkdtempSync(join(this.directory, 'analysis-build-'));
     const path = join(temporary, 'analysis.sqlite');
     try {
-      const derived = createDerived(path);
-      let state: State;
-      try {
-        state = newState({ workspace_id: workspace, restore_id: this.restore, schema_version: SCHEMA_VERSION, logic_version: LOGIC_VERSION,
-          tally_since: this.tallySince, ...watermark, last_rebuilt_at: '', last_synced_at: '' });
-        await this.refresh(db, derived, state, watermark, null, slices);
-      } finally { derived.close(); }
+      const result = await build(path);
       if (this.closed) throw new Error('Analysis store is closed');
       renameSync(path, this.path);
-      return state;
+      return result;
     } finally { rmSync(temporary, { recursive: true, force: true }); }
+  }
+
+  private async writeReplacement(db: DatabaseSync, path: string, workspace: string, watermark: Watermark, slices: Slices) {
+    const derived = createDerived(path);
+    try {
+      const state = newState({ workspace_id: workspace, restore_id: this.restore, schema_version: SCHEMA_VERSION, logic_version: LOGIC_VERSION,
+        tally_since: this.tallySince, ...watermark, last_rebuilt_at: '', last_synced_at: '' });
+      await this.refresh(db, derived, state, watermark, null, slices);
+      return state;
+    } finally { derived.close(); }
+  }
+
+  /** Build an unpublished replacement in the caller's temporary directory. */
+  buildFile(path: string): Promise<BuiltFacts> {
+    return this.readControl(async db => {
+      const { workspace, watermark } = sourcePosition(db);
+      const { meta, data, runs } = await this.writeReplacement(db, path, workspace, watermark, new Slices());
+      let tasks = 0;
+      for (const node of data.nodes.values()) if (node.kind === 'task') tasks++;
+      return { rebuiltAt: meta.last_rebuilt_at, tasks, units: data.units.size, runs: runs.size };
+    });
   }
 
   private async catchUp(db: DatabaseSync, state: State, watermark: Watermark, live: ReturnType<ChangeLog['read']> | undefined,
