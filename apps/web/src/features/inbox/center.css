@@ -145,6 +145,13 @@
 :root[data-input="keyboard"] [data-inbox] [data-stage-parts] :is([data-stage-toggle], [data-part-fold]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
+/* Long part names fit inside both edge fades so the label can be truncated while its full text remains the button's name. */
+[data-inbox] [data-stage-parts] {
+  container-type: inline-size;
+}
+[data-inbox] [data-stage-parts] :is([data-stage-toggle], [data-part-fold]) {
+  max-width: calc(100cqw - var(--more-edge, 0px) * 2);
+}
 [data-inbox="sheet"] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) :is([data-stage-toggle], [data-deliverable-latest], [data-deliverable-restart]) {
   position: relative;
   height: var(--inbox-ctrl-h);
