@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect } from "react";
 import { create } from "zustand";
-import { deliverableAddress, deliverableViewOf, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableAddress, type DeliverableView } from "@/domain/viewer-target";
 import { activateDeskTab, DeskTabsContext, useVisibleTaskTab } from "../inbox/desk-tabs";
 import type { useDeliverableFrameState } from "./deliverable-data";
 
@@ -8,8 +8,8 @@ type Frame = Pick<ReturnType<typeof useDeliverableFrameState>, "read" | "current
 const usePresentedViews = create<Record<string, string>>(() => ({}));
 
 /**
- * The tab address is its opening intent. The mounted stage owns the view after
- * its version, comparison or part controls have been used.
+ * Match a reference against what the selected tab has actually loaded.
+ * The desk owns the requested view, which can still be loading.
  */
 export function useDeliverableDeskView(
   id: string,
@@ -42,7 +42,6 @@ export function useDeliverableDeskView(
   const presented = usePresentedViews(state => key && surface === "reference" ? state[key] : undefined);
   const { entry, desk: activeDesk } = useVisibleTaskTab(presented && address === presented ? frame.taskId : undefined,
     ref => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
-  if (!activeDesk || entry?.ref.kind !== "deliverable") return undefined;
-  const ref = { ...entry.ref, ...deliverableViewOf(view), version: frame.current?.number };
-  return () => activateDeskTab(activeDesk, { ...entry, ref });
+  if (!activeDesk || !entry) return undefined;
+  return () => activateDeskTab(activeDesk, entry);
 }

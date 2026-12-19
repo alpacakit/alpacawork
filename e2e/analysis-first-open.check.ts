@@ -232,6 +232,7 @@ test("resizing the analysis side column leaves room for the charts", async ({ pa
 const task = `T${111}`;
 const checkItem = "C1";
 const body = "The invoice preview shows the amount due.";
+const latestBody = "The latest invoice preview also shows the currency.";
 const code = "export const total = 42;";
 const patch = [
   "diff --git a/receipt.txt b/receipt.txt", "--- a/receipt.txt", "+++ b/receipt.txt",
@@ -254,39 +255,49 @@ function prepareAnalysisTask(root: string, codeRoot: string) {
   const configPath = join(root, "config.yaml");
   const config = parse(readFileSync(configPath, "utf8"));
   const at = "2026-09-25T12:00:00.000Z";
-  patchTask(root, task, { logs: [{
-    id: "analysis-receipt", at, kind: "reported", actor: { kind: "human" }, fromState: null, toState: null,
-    title: "Receipt files", description: `![Receipt diff](receipt.diff)\n\n![Receipt patch](receipt.patch)\n\n[Receipt source](${codePath})`,
-  }] });
-
-  const file = `# Receipt preview\n\n${body}\n`;
-  const digest = createHash("sha256").update(file).digest("hex");
-  const blobFolder = join(root, ".alpacawork", "blobs", digest.slice(0, 2));
-  mkdirSync(blobFolder, { recursive: true });
-  writeFileSync(join(blobFolder, digest), file);
   const control = new ControlStore(root);
   try {
-    control.write(db => {
+    const deliverable = control.write(db => {
       const row = db.prepare("SELECT t.id, p.external_id AS project FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?").get(task)!;
       const id = String(row.id);
       const project = String(row.project);
       config.projects = { ...config.projects, [project]: { ...config.projects?.[project], cwd: codeRoot } };
       const deliverable = db.prepare("INSERT INTO deliverables(task_id,name,created_at) VALUES (?,'Receipt preview',?)").run(id, at).lastInsertRowid;
-      const version = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,created_at,source) VALUES (?,1,?,'person')").run(deliverable, at).lastInsertRowid;
-      db.prepare("INSERT INTO blobs VALUES (?,?,?)").run(digest, Buffer.byteLength(file), at);
-      const part = db.prepare("INSERT INTO deliverable_parts(kind,blob,path) VALUES ('file',?,'receipt.md')").run(digest).lastInsertRowid;
-      db.prepare("INSERT INTO version_parts VALUES (?,'whole','Receipt',0,?)").run(version, part);
+      let previous: number | bigint | null = null;
+      let checkedVersion: number | bigint | undefined;
+      for (const [index, text] of ["The first invoice preview omits the total.", body, latestBody].entries()) {
+        const file = `# Receipt preview\n\n${text}\n`;
+        const digest = createHash("sha256").update(file).digest("hex");
+        const blobFolder = join(root, ".alpacawork", "blobs", digest.slice(0, 2));
+        mkdirSync(blobFolder, { recursive: true });
+        writeFileSync(join(blobFolder, digest), file);
+        const version: number | bigint = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,based_on,created_at,source) VALUES (?,?,?,?,'person')")
+          .run(deliverable, index + 1, previous, at).lastInsertRowid;
+        db.prepare("INSERT INTO blobs VALUES (?,?,?)").run(digest, Buffer.byteLength(file), at);
+        const part = db.prepare("INSERT INTO deliverable_parts(kind,blob,path) VALUES ('file',?,'receipt.md')").run(digest).lastInsertRowid;
+        db.prepare("INSERT INTO version_parts VALUES (?,'whole','Receipt',0,?)").run(version, part);
+        const summary = db.prepare("INSERT INTO deliverable_parts(kind,ref) VALUES ('url',?)")
+          .run(`https://example.test/receipt/${index + 1}`).lastInsertRowid;
+        db.prepare("INSERT INTO version_parts VALUES (?,'whole','Summary',1,?)").run(version, summary);
+        if (text === body) checkedVersion = version;
+        previous = version;
+      }
       appendChecklistEvent(db, id, { kind: "added", item: 1, at, run: null, because: null,
         detail: { text: "Verify the amount due", pass: "The receipt shows the total", how: "self", path: null, source: { kind: "none" } } });
       const verdict = appendChecklistEvent(db, id, { kind: "ng", item: 1, at, run: null, because: null,
         detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: "self", via: "ng", note: "The total lacks its currency" } });
-      db.prepare("INSERT INTO verdict_versions VALUES (?,?,'subject')").run(verdict, version);
+      db.prepare("INSERT INTO verdict_versions VALUES (?,?,'subject')").run(verdict, checkedVersion!);
+      return deliverable;
     });
+    patchTask(root, task, { logs: [{
+      id: "analysis-receipt", at, kind: "reported", actor: { kind: "human" }, fromState: null, toState: null,
+      title: "Receipt files", description: `![Receipt diff](receipt.diff)\n\n![Receipt patch](receipt.patch)\n\n[Receipt source](${codePath})\n\n![Receipt comparison](deliverable:D${deliverable}@1..3#Receipt)`,
+    }] });
   } finally { control.close(); }
   writeFileSync(configPath, stringify(config));
 }
 
-analysisTaskTest("the check history marks its verdict and links to the visible receipt when split", async ({ page, runtime }) => {
+analysisTaskTest("the check history links to the matching receipt and can reopen it after a version change", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const url = new URL(runtime.origin);
   url.search = new URLSearchParams({ agent: "1", face: "analysis", task, view: `checklist:${task}/${checkItem}` }).toString();
@@ -303,6 +314,48 @@ analysisTaskTest("the check history marks its verdict and links to the visible r
   await expect(top.getByText(body, { exact: true })).toHaveCount(0);
   await top.locator("[data-deliverable-shown]").click();
   await expect(bottom.getByRole("tab", { name: /Receipt preview$/, selected: true })).toBeVisible();
+  await bottom.locator("[data-deliverable-latest]").click();
+  await expect(bottom.getByText(latestBody, { exact: true })).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await expect(top.locator("[data-deliverable-shown]")).toBeVisible();
+  await page.goBack();
+  await expect(bottom.getByText(latestBody, { exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await bottom.getByRole("button", { name: "Summary", exact: true }).click();
+  await expect(bottom.getByRole("button", { name: "Summary", pressed: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await bottom.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(bottom.locator('[data-deliverable-view="compare"]')).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  await expect(bottom.locator('[data-deliverable-view="whole"]')).toBeVisible();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+});
+
+analysisTaskTest("a history reference reopens its original comparison base", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
+  const top = page.locator('[data-desk-slot="right.top"]');
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
+  const report = top.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
+  const disclosure = report.getByRole("button", { name: /Receipt files$/ });
+  const open = report.locator("[data-deliverable-frame] [data-frame-open]");
+  const openReference = async () => {
+    if (await disclosure.getAttribute("aria-expanded") === "false") await disclosure.click();
+    await open.click();
+  };
+  await openReference();
+  await top.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  const range = bottom.locator("[data-compare-range]");
+  await expect(range).toHaveText("Version 1 → Version 3");
+  await bottom.locator("[data-compare-base-previous]").click();
+  await expect(range).toHaveText("Version 2 → Version 3");
+  await openReference();
+  await expect(range).toHaveText("Version 1 → Version 3");
 });
 
 analysisTaskTest("a task tab opens its details and reads diff, patch and code in the analysis desk", async ({ page, runtime }) => {

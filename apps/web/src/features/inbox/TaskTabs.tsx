@@ -1,5 +1,5 @@
 import { listTitle } from "@/features/analysis/lists";
-import { memo, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -12,6 +12,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
+import { changeDeskDeliverableView, DeskTabsContext } from "./desk-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
 import { inboxTip } from "./ui/tooltip";
@@ -300,6 +301,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   inPanel?: boolean;
 }) {
   const fileEntry = useViewerEntry();
+  const desk = useContext(DeskTabsContext);
   if (activeTab.kind === "file") {
     const { view } = tabAddress(task, activeTab);
     const target = view ? viewerTarget(view) : null;
@@ -324,6 +326,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
         target={{ kind: "deliverable", id: activeTab.deliverableId, ...deliverableViewOf(activeTab) }}
         onFollow={openTaskLink}
         presentation={inPanel ? "panel" : "pane"}
+        onViewChange={desk && !inPanel ? changes => changeDeskDeliverableView(desk, activeTab.deliverableId, changes) : undefined}
       />
     );
   }

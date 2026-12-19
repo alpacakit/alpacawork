@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
-import { viewerTarget } from "@/domain/viewer-target";
+import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
@@ -124,6 +124,24 @@ export function reopenDeskTab(task: string, id: string) {
   if (!entry?.at) return;
   selectDeskTab(task, { ...entry, at: entry.at });
   revealHiddenTab(task, id);
+}
+
+/** Change the view in its own slot, keeping the current browser step and the selection of other slots. */
+export function changeDeskDeliverableView(task: string, id: string, changes: DeliverableView) {
+  navigate(() => {
+    const { store, preferences } = deskModel(task);
+    const { tasks, rightVisible, rightPeek } = store.getState();
+    const tabs = tasks[task] ?? emptyTabs;
+    const entry = showingTab(preferences.get(), tabs, rightVisible || rightPeek,
+      ref => ref.kind === "deliverable" && ref.deliverableId === id);
+    if (!entry || entry.ref.kind !== "deliverable") return;
+
+    const ref = { ...entry.ref, ...changes };
+    if (tabAddress(task, entry.ref).view === tabAddress(task, ref).view) return;
+    const open = tabs.open.map(tab => tab === entry ? { ...entry, ref } : tab);
+    store.setState({ tasks: { ...tasks, [task]: { ...tabs, open } } });
+    if (urlTabId(task) === entry.id) addressTab(task, { ref });
+  }, { bound: true, write: "over" });
 }
 
 export function closeDeskTab(task: string, tab: Entry) {
