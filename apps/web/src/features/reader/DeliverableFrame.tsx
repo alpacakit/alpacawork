@@ -1,7 +1,5 @@
-import { useVisibleTaskTab } from "../inbox/desk-tabs";
-import { iconForFile } from "../inbox/side-preview";
+import { activateDeskTab, useVisibleTaskTab } from "../inbox/desk-tabs";
 import { baseName } from "@/domain/task-files";
-import { useViewStore } from "@/state/view-store";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -22,6 +20,7 @@ import {
   type DeliverableFrameOverride,
   type DeliverableSlideKey,
 } from "./deliverable-view";
+import { DeliverableTabLink } from "./DeliverableTabLink";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import { DeliverableOpenActions } from "./DeliverableOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
@@ -70,10 +69,6 @@ export function DeliverableFrame(props: Props) {
   const gallery = useContext(MarkdownGallery);
   const { open: openViewer, viewer } = useImageViewer();
   const id = props.deliverable;
-  const selected = useViewStore((state) => state.selected);
-  const { entry: shown } = useVisibleTaskTab(props.inHistory ? selected : undefined,
-    (ref) => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
-  const showing = shown?.at;
   const frameKey = props.mediaKey !== undefined && props.occurrence !== undefined
     ? deliverableFrameKey(props.mediaKey, props.occurrence)
     : null;
@@ -143,6 +138,8 @@ export function DeliverableFrame(props: Props) {
     taskId,
   } = frame;
 
+  const { entry: shown, desk } = useVisibleTaskTab(props.inHistory ? taskId : undefined,
+    ref => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
@@ -150,7 +147,7 @@ export function DeliverableFrame(props: Props) {
   });
 
   const caption = props.caption?.trim();
-  if (showing && props.size === "inline") {
+  if (desk && shown && props.size === "inline") {
     const title = lead ?? (name || caption || id);
     const singleFile = (props.part || wholeParts.length === 1) ? part?.path : null;
     const fileName = singleFile ? baseName(singleFile) : undefined;
@@ -159,28 +156,8 @@ export function DeliverableFrame(props: Props) {
       : lead && name && name !== title
         ? name
         : current ? t("deliverable.version", { n: current.number }) : undefined;
-    return (
-      <button
-        type="button"
-        data-deliverable-shown={id}
-        className={cn(
-          "@container/deliverable-shown flex w-full min-w-0 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-line bg-lit px-(--inbox-sp-3) py-(--inbox-sp-2) text-left hover:bg-hover",
-          props.className,
-        )}
-        onClick={() => openInboxDeliverable(selected, id, { version: props.version, mode: props.show, against: props.against, part: props.part })}
-      >
-        <Icon name={singleFile ? iconForFile(singleFile) : "file"} className="size-(--inbox-list-icon) flex-none text-muted" />
-        <span className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
-          <span className="min-w-0 cap-truncate text-sm font-medium text-ink">{title}</span>
-          {detail && (
-            <span data-deliverable-shown-detail="" className={cn("min-w-0 cap-truncate text-xs text-muted @max-[30rem]/deliverable-shown:hidden", fileName && detail === fileName && "font-mono")}>
-              {detail}
-            </span>
-          )}
-        </span>
-        <span className="shrink-0 cap-box text-xs font-medium text-muted">{t("deliverable.shownInTab")}</span>
-      </button>
-    );
+    return <DeliverableTabLink id={id} title={title} detail={detail} file={singleFile} className={props.className}
+      onOpen={() => activateDeskTab(desk, shown)} />;
   }
   if (!data) {
     return (

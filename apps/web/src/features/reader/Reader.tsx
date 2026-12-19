@@ -126,7 +126,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
   const pane = useViewStore((state) => taskTab ? taskTab.pane ?? "task" : (surfaceShown && !deskHistory ? inline?.pane ?? state.reader.pane : "task"));
-  const summary = useViewStore((state) => (surfaceShown && !deskHistory && !inline && !taskTab ? state.reader.summary : false));
+  const summary = useViewStore((state) => taskTab ? (onAddress && (taskTab.pane ?? "task") === "task" && state.reader.summary) : (surfaceShown && !deskHistory && !inline ? state.reader.summary : false));
   const readerPath = useViewStore((state) => (surfaceShown && state.reader.pane === "files" ? state.filePath : null));
   const filePath = taskTab ? (taskTab.path === undefined ? null : { taskId: taskTab.owner, path: taskTab.path }) : readerPath;
   const task = useReaderTask(selected);
@@ -163,7 +163,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   // The same keyed panel survives moving through a task still being looked up.
   const shownTask = useRef(task);
   if (task) shownTask.current = task;
-  const family = !taskTab && readerOpen && shownTask.current && <ReaderPanel key="related" task={shownTask.current} onFollow={follow} />;
+  const family = onAddress && readerOpen && shownTask.current && <ReaderPanel key="related" task={shownTask.current} onFollow={follow} />;
   if (!open || !task) return <>
     {awaited && <ReaderCardContext value={null}>
     <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><AwaitedSurface address={awaited} mode={mode} /></ReaderFrame></ReaderStatusPeopleContext>
@@ -197,6 +197,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
           showUrlViewer={surfaceShown && onAddress}
           deskOwnsView={!!taskTab || deskHistory?.showUrlViewer === false}
           inDeskTab={!!taskTab}
+          panelActive={onAddress}
           inline={inline}
           pane={pane}
           summary={summary}
@@ -238,7 +239,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  * all reading observers, scroll listeners, and live subscriptions.
  */
 function ReaderSurface({
-  task, mode, tabs, showUrlViewer, deskOwnsView, inDeskTab, inline, pane, summary, shownPath, filePath, people, detailRead,
+  task, mode, tabs, showUrlViewer, deskOwnsView, inDeskTab, panelActive, inline, pane, summary, shownPath, filePath, people, detailRead,
   stageBody, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
@@ -247,6 +248,7 @@ function ReaderSurface({
   showUrlViewer: boolean;
   deskOwnsView?: boolean;
   inDeskTab?: boolean;
+  panelActive: boolean;
   inline?: ReaderInline;
   pane: ReaderPane;
   summary: boolean;
@@ -350,8 +352,8 @@ function ReaderSurface({
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} summary={summary} />}
-          <ReaderPanelSlot />{!inlinePlace && notes}
+          {inline ? inline.render(task, pane, inlinePlace && reading) : (tabs || inDeskTab) && <ReaderEntries task={task} detail={detail} pane={pane} summary={summary} hideHistory={inDeskTab && pane === "task" && !summary} panelActive={panelActive} />}
+          {panelActive && <ReaderPanelSlot />}{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
         <PreservedSurface shown={!inlinePlace}>

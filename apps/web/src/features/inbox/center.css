@@ -395,7 +395,7 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-[data-desk-compact] > [data-desk-tab][data-active] :is([data-inbox-tab-icon], [data-verdict-square]) {
+[data-desk-compact] > [data-desk-tab][data-active] [data-inbox-tab-icon] {
   display: none;
 }
 @media (hover: hover) {

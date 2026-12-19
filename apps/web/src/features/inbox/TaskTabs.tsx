@@ -34,6 +34,7 @@ import { openTaskLink } from "@/state/bootstrap";
 import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Checklist";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { useCheckItemHistory } from "@/features/reader/deliverable-data";
 import { CheckStage } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -118,7 +119,7 @@ export function useTabPresentation(
   }, [cachedAutomations]);
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
-  return (shown: TabRef) => {
+  return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
     const otherTask = "owner" in shown && shown.owner !== task ? shown.owner : undefined;
     let name: string;
     let icon: IconName;
@@ -193,16 +194,16 @@ export function useTabPresentation(
         break;
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
-        const status = check?.status ?? "unchecked";
+        const status = history?.asOf?.status ?? history?.now?.status ?? check?.status;
         name = check?.text ?? t("inbox.tabs.checklistTab");
-        icon = CHECK_MARK[status];
-        tone = CHECK_TONE[status];
+        icon = status ? CHECK_MARK[status] : "checks";
+        if (status) tone = CHECK_TONE[status];
         if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
         break;
       }
     }
     const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
-    const tip = shown.kind === "file" ? shown.path : name;
+    const tip = shown.kind === "file" ? shown.path : history?.text || name;
     if (task === ANALYSIS_DESK && prefix) return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
@@ -211,7 +212,11 @@ export function useTabPresentation(
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
   const automation = useAutomation(ref.kind === "automation" ? ref.automationId : null).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
-  const presentation = describe(ref);
+  const check = ref.kind === "checklist" ? ref : undefined;
+  const owner = check?.owner ?? "";
+  const first = useCheckTabRead(check?.itemId ? "" : owner).resolved;
+  const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
+  const presentation = describe(ref, history.data);
   const name = automation?.name ?? task?.title;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
@@ -434,28 +439,30 @@ function ContextTab({ task }: { task: ContextTask }) {
   );
 }
 
+function useCheckTabRead(taskId: string, itemId?: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  const history = useTaskHistory(root, taskId);
+  const read = useChecklistRead(taskId, history.data?.pages[0]?.checklist);
+  const checklist = read.data?.checklist;
+  const ordered = useMemo(() => checklist ? orderedCheckItems(checklist) : [], [checklist]);
+  const resolved = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
+  return { resolved, pending: read.isPending && !checklist };
+}
+
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
   const { t } = useTranslation("ui");
-  const root = useWorkspaceInfo((info) => info.root);
-  const history = useTaskHistory(root, taskId);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const lastCheck = history.data?.pages[0]?.checklist;
-  const checkRead = useChecklistRead(taskId, lastCheck);
-  const checklist = checkRead.data?.checklist;
-  const ordered = useMemo(() => (checklist ? orderedCheckItems(checklist) : []), [checklist]);
-  const resolvedEntry = itemId
-    ? ordered.find((entry) => entry.item.id === itemId) ?? null
-    : ordered[0] ?? null;
-  const resolvedId = itemId || resolvedEntry?.item.id || "";
+  const { resolved, pending } = useCheckTabRead(taskId, itemId);
+  const resolvedId = itemId || resolved?.id;
 
   if (resolvedId) {
     return (
       <CheckStage
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
-        checklistItem={resolvedEntry?.item ?? null}
+        checklistItem={resolved ?? null}
         projectId={projectId}
         presentation={inPanel ? "panel" : "pane"}
         showTitle={showTitle}
@@ -463,7 +470,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
     );
   }
 
-  if (checkRead.isPending && !checklist) {
+  if (pending) {
     return (
       <div className="p-(--inbox-sp-6)">
         <RegionSkeleton shape="checklist" />

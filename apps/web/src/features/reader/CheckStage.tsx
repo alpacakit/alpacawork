@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { deliverableReadOptions } from "./deliverable-data";
+import { useCheckItemHistory } from "./deliverable-data";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -62,13 +62,7 @@ export function CheckStage({
   // The address alone says which point of the check is shown (`seq`: just after that event, as a past row or a chosen
   // verdict names it). The stage is mounted per check, so moving between points of one check keeps its history pane as
   // the reader left it and the last read on screen until the next arrives.
-  const historyRead = useQuery({
-    ...deliverableReadOptions(root, checkItemHistory, {
-      task: target.task, item: target.item, ...(target.seq === undefined ? {} : { at: String(target.seq) }),
-    }),
-    enabled: !!root,
-    placeholderData: keepPreviousData,
-  });
+  const historyRead = useCheckItemHistory(target.task, target.item, target.seq, true);
   const checklistRead = useQuery({
     ...turnResources.checklist(root, target.task, ""),
     enabled: propChecklistItem === undefined && !!root && !!target.task,

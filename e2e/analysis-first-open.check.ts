@@ -1,3 +1,11 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse, stringify } from "yaml";
+import { ControlStore } from "@alpacawork/db";
+import { appendChecklistEvent } from "@alpacawork/backend/test-dist/control/checklist-events.js";
+import { patchTask, taskFolder } from "./fixture/task-state.ts";
 import type { Locator } from "@playwright/test";
 import { test, expect, settleMotion, swipe } from "./fixtures.ts";
 
@@ -219,6 +227,116 @@ test("resizing the analysis side column leaves room for the charts", async ({ pa
   await drag(20);
   const center = page.locator('[data-desk-slot="center.top"]');
   await expect.poll(async () => Math.round((await center.boundingBox())!.width)).toBeGreaterThanOrEqual(360);
+});
+
+const task = `T${111}`;
+const checkItem = "C1";
+const body = "The invoice preview shows the amount due.";
+const code = "export const total = 42;";
+const patch = [
+  "diff --git a/receipt.txt b/receipt.txt", "--- a/receipt.txt", "+++ b/receipt.txt",
+  "@@ -1 +1 @@", "-No total shown", "+Total due: 42", "",
+].join("\n");
+
+const analysisTaskTest = test.extend({
+  isolated: true,
+  runtimePrepare: async ({}, use) => {
+    const codeRoot = mkdtempSync(join(tmpdir(), "receipt-code-"));
+    try { await use(root => prepareAnalysisTask(root, codeRoot)); }
+    finally { rmSync(codeRoot, { recursive: true, force: true }); }
+  },
+});
+
+function prepareAnalysisTask(root: string, codeRoot: string) {
+  const codePath = join(codeRoot, "receipt.ts");
+  writeFileSync(codePath, code);
+  for (const extension of ["diff", "patch"]) writeFileSync(join(taskFolder(root, task), `receipt.${extension}`), patch);
+  const configPath = join(root, "config.yaml");
+  const config = parse(readFileSync(configPath, "utf8"));
+  const at = "2026-09-25T12:00:00.000Z";
+  patchTask(root, task, { logs: [{
+    id: "analysis-receipt", at, kind: "reported", actor: { kind: "human" }, fromState: null, toState: null,
+    title: "Receipt files", description: `![Receipt diff](receipt.diff)\n\n![Receipt patch](receipt.patch)\n\n[Receipt source](${codePath})`,
+  }] });
+
+  const file = `# Receipt preview\n\n${body}\n`;
+  const digest = createHash("sha256").update(file).digest("hex");
+  const blobFolder = join(root, ".alpacawork", "blobs", digest.slice(0, 2));
+  mkdirSync(blobFolder, { recursive: true });
+  writeFileSync(join(blobFolder, digest), file);
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const row = db.prepare("SELECT t.id, p.external_id AS project FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=?").get(task)!;
+      const id = String(row.id);
+      const project = String(row.project);
+      config.projects = { ...config.projects, [project]: { ...config.projects?.[project], cwd: codeRoot } };
+      const deliverable = db.prepare("INSERT INTO deliverables(task_id,name,created_at) VALUES (?,'Receipt preview',?)").run(id, at).lastInsertRowid;
+      const version = db.prepare("INSERT INTO deliverable_versions(deliverable_id,number,created_at,source) VALUES (?,1,?,'person')").run(deliverable, at).lastInsertRowid;
+      db.prepare("INSERT INTO blobs VALUES (?,?,?)").run(digest, Buffer.byteLength(file), at);
+      const part = db.prepare("INSERT INTO deliverable_parts(kind,blob,path) VALUES ('file',?,'receipt.md')").run(digest).lastInsertRowid;
+      db.prepare("INSERT INTO version_parts VALUES (?,'whole','Receipt',0,?)").run(version, part);
+      appendChecklistEvent(db, id, { kind: "added", item: 1, at, run: null, because: null,
+        detail: { text: "Verify the amount due", pass: "The receipt shows the total", how: "self", path: null, source: { kind: "none" } } });
+      const verdict = appendChecklistEvent(db, id, { kind: "ng", item: 1, at, run: null, because: null,
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: "self", via: "ng", note: "The total lacks its currency" } });
+      db.prepare("INSERT INTO verdict_versions VALUES (?,?,'subject')").run(verdict, version);
+    });
+  } finally { control.close(); }
+  writeFileSync(configPath, stringify(config));
+}
+
+analysisTaskTest("the check history marks its verdict and links to the visible receipt when split", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const url = new URL(runtime.origin);
+  url.search = new URLSearchParams({ agent: "1", face: "analysis", task, view: `checklist:${task}/${checkItem}` }).toString();
+  await page.goto(url.href);
+  const top = page.locator('[data-desk-slot="right.top"]');
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
+  await expect(top.getByRole("tab", { name: /Check history$/ }).locator('[data-verdict-square="ng"]')).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toBeVisible();
+  await top.locator("[data-frame-open]").click();
+  const receiptTab = top.getByRole("tab", { name: /Receipt preview$/ });
+  await receiptTab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  await expect(bottom.getByText(body, { exact: true })).toBeVisible();
+  await expect(top.getByText(body, { exact: true })).toHaveCount(0);
+  await top.locator("[data-deliverable-shown]").click();
+  await expect(bottom.getByRole("tab", { name: /Receipt preview$/, selected: true })).toBeVisible();
+});
+
+analysisTaskTest("a task tab opens its details and reads diff, patch and code in the analysis desk", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
+  const desk = page.locator('[data-desk-slot="right.top"]');
+  const entries = desk.locator("[data-reader-entries]");
+  await expect(entries.locator('[data-reader-entry="task"]')).toHaveCount(0);
+  await entries.locator('[data-reader-entry="about"]').click();
+  await expect(desk.locator("[data-task-about]")).toBeVisible();
+  await entries.locator('[data-reader-entry="stats"]').click();
+  await expect(desk.locator("[data-run-stats]")).toBeVisible();
+  await entries.locator('[data-reader-entry="files"]').click();
+  await desk.locator("[data-files-disclosure]").click();
+  await expect(desk.locator('[data-file-row="receipt.diff"]')).toBeVisible();
+  await entries.locator('[data-reader-entry="task"]').click();
+  await desk.locator("[data-family-entry]").click();
+  await expect(page.locator('[data-reader-panel="family"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  const report = desk.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
+  const diff = (ext: string) => report.locator(`[data-diff-summary-item="receipt.${ext}"] [data-diff-open]`);
+  if (!await diff("diff").count()) await report.locator("button[aria-expanded]").first().click();
+  for (const extension of ["diff", "patch"]) {
+    await diff(extension).click();
+    await expect(desk.locator("[data-viewer-pages]")).toContainText("Total due: 42");
+    await expect(desk.getByRole("tab", { selected: true, name: new RegExp(`receipt\\.${extension}$`) })).toBeVisible();
+    await page.goBack();
+    await expect(report).toBeVisible();
+  }
+  await report.locator("[data-code-path]").click();
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
+  await expect(page).toHaveURL(url => url.searchParams.get("face") === "analysis");
+  await page.reload();
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
 });
 
 test.describe("phone", () => {

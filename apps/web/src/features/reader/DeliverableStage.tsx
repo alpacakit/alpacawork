@@ -16,6 +16,8 @@ import { useWidthBucket } from "@/lib/element-width";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
+import { activateDeskTab, useVisibleTaskTab } from "../inbox/desk-tabs";
+import { DeliverableTabLink } from "./DeliverableTabLink";
 import { openInboxCheck, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
@@ -208,6 +210,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     taskId,
   } = frame;
 
+  const { entry: shown, desk } = useVisibleTaskTab(presentation === "embedded" && current ? taskId : undefined,
+    ref => ref.kind === "deliverable" && ref.deliverableId === id
+      && (ref.version ?? data?.latest) === current?.number ? true : undefined);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
@@ -280,6 +285,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
     }),
     [activePartText, activePartUrl, activeFilePart],
   );
+
+  if (desk && shown && current) {
+    return <DeliverableTabLink id={id} title={frame.name || id} detail={t("deliverable.version", { n: current.number })}
+      onOpen={() => activateDeskTab(desk, shown)} />;
+  }
 
   if (read.isPending && !data) {
     return (

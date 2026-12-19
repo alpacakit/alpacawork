@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
@@ -9,7 +9,7 @@ import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, deskFromStep,
 import { analysisDeskLayout, deskLayout } from "./desk-preferences";
 import { analysisRightPin, rightPin } from "./preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisLayerTabs, analysisReaderTab } from "./analysis-desk-address";
-import { isFixedKind, tabAddress, tabFromView, tabId, type Column, type Slot, type TabRef } from "./tab-kinds";
+import { isFixedKind, tabAddress, tabFromView, tabId, tabOwner, type Column, type Slot, type TabRef } from "./tab-kinds";
 
 type DeskState = { tasks: Record<string, TaskTabs>; rightVisible: boolean; rightPeek: boolean; peekRequest?: object };
 const createDeskStore = () => create<DeskState>(() => ({ tasks: {}, rightVisible: false, rightPeek: false }));
@@ -21,7 +21,7 @@ const analysisDesk = {
   defaults: defaultAnalysisLayout, canOpenRight: true, pin: analysisRightPin,
 };
 export const deskModel = (key: string | null) => key === ANALYSIS_DESK ? analysisDesk : taskDesk;
-export const DeskTabsContext = createContext(false);
+export const DeskTabsContext = createContext<string | null>(null);
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
@@ -385,9 +385,9 @@ export function useDeskPeekVisibility(task: string | null, peek: boolean) {
 /** Use the selected desk tabs, or the URL for content drawn by the reader itself. */
 export function useVisibleTaskTab<T>(task: string | null | undefined, select: (ref: TabRef) => T | undefined) {
   const desk = useContext(DeskTabsContext);
-  const current = useViewStore((state) => !!task && state.selected === task && state.reader.open);
+  const { store, preferences } = deskModel(desk);
   const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
-    if (!task || state.selected !== task) return {};
+    if (desk === ANALYSIS_DESK || !task || state.selected !== task) return {};
     const tab = tabFromView(task, state.reader.pane, state.view);
     const target = state.view && viewerTarget(state.view);
     const file = target && target.kind === "file" && target.owner === task
@@ -400,18 +400,18 @@ export function useVisibleTaskTab<T>(task: string | null | undefined, select: (r
     return {};
   }));
   const shown = (matches: (ref: TabRef) => boolean) => {
-    if (!desk || !current || !task) return undefined;
-    const state = useDeskTabs.getState();
-    return showingTab(deskLayout.get(), state.tasks[task] ?? emptyTabs, state.rightVisible || state.rightPeek, matches);
+    if (!desk || !task) return undefined;
+    const state = store.getState();
+    return showingTab(preferences.get(), state.tasks[desk] ?? emptyTabs, state.rightVisible || state.rightPeek,
+      ref => tabOwner(desk, ref) === task && matches(ref));
   };
-  const entry = useSyncExternalStore(subscribeDeskVisibility, () => shown((ref) => select(ref) !== undefined));
-  const readerShown = useSyncExternalStore(subscribeDeskVisibility,
-    () => !desk || !!(reader.host && shown((ref) => ref.kind === reader.host)));
-  return { value: entry ? select(entry.ref) : readerShown ? reader.value : undefined, entry };
-}
-
-function subscribeDeskVisibility(notify: () => void) {
-  const tabs = useDeskTabs.subscribe(notify);
-  const layout = deskLayout.subscribe(notify);
-  return () => { tabs(); layout(); };
+  const subscribe = useCallback((notify: () => void) => {
+    const tabs = store.subscribe(notify);
+    const layout = preferences.subscribe(notify);
+    return () => { tabs(); layout(); };
+  }, [store, preferences]);
+  const entry = useSyncExternalStore(subscribe, () => shown(ref => select(ref) !== undefined));
+  const readerShown = useSyncExternalStore(subscribe,
+    () => !desk || !!(reader.host && shown(ref => ref.kind === reader.host)));
+  return { value: entry ? select(entry.ref) : readerShown ? reader.value : undefined, entry, desk };
 }

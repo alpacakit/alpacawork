@@ -46,7 +46,7 @@ export const InboxDesk = memo(function InboxDesk({ placement, ...shape }: {
         showSource={!!sourceByTab[active.id]} onShowSource={next => changeSource(active.id, next)} />,
     };
   };
-  return <DeskTabsContext.Provider value>
+  return <DeskTabsContext.Provider value={task?.id ?? null}>
     <DeskWorkspace placement={placement} {...shape} desk={task?.id ?? null}
       words={{ checklist, deliverables, deliverableEntities }} historyHasNew={historyHasNew} paint={paint}
       empty={!readerOpen} fallback={<div className={deskColumnClass} ref={history.place} />}

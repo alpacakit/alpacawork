@@ -79,7 +79,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     fromView: (task, _, target, destination) => {
       if (target?.kind !== "file") return null;
       if (destination !== "analysis" && target.owner === task && target.reads === "file" && target.where === "task") return { kind: "file", path: target.path };
-      return (destination === "phone" || destination === "analysis" && target.where === "task" && target.reads === "file") ? { kind: "file", owner: target.owner, path: target.path } : null;
+      return (destination === "phone" || destination === "analysis") ? { kind: "file", owner: target.owner, path: target.path } : null;
     },
     address: (task, tab) => itemAddress(viewerAddress(tabOwner(task, tab), tab.path)),
   },

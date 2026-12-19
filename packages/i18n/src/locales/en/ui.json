@@ -528,7 +528,7 @@
       "history": "History",
       "historyUpdated": "New in History",
       "close": "Close {{name}}",
-      "checklistTab": "Check detail",
+      "checklistTab": "Check history",
       "emptyCheck": "Check item not found"
     },
     "page": {

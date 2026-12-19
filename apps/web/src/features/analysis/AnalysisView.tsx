@@ -61,7 +61,7 @@ function AnalysisBody({ place, mode }: Props) {
   }, []);
   return <>
     <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
-      <div className="pb-12">
+      <div className="@container/analysis pb-12">
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 narrow:justify-between">
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
