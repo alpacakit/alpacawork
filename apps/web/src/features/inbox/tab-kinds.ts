@@ -18,30 +18,31 @@ type TabFields = {
   "analysis-drill": { place: AnalysisPlace };
   "analysis-list": { place: AnalysisPlace };
   "analysis-card": { place: AnalysisPlace };
-  task: { owner: string; event?: string; pane?: ReaderPane; path?: string };
+  task: { owner: string; event?: string };
+  "task-overview": { owner: string };
   file: { path: string; owner?: string };
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   automation: { automationId: string; runNumber?: number; owner?: string };
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
   turns: { turnKey?: string; owner?: string };
-  stats: object;
-  context: object;
-  files: { path?: string };
+  stats: { owner?: string };
+  context: { owner?: string };
+  files: { path?: string; owner?: string };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type FaceDeskKind = "analysis" | "automations" | "changes";
 export type FixedKind = "history" | "overview" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
-export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "automation-preview">;
+export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
-  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "automation-preview" && !("place" in ref);
+  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "task-overview" && ref.kind !== "automation-preview" && !("place" in ref);
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 /** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
 type Target = ReturnType<typeof viewerTarget>;
-type Address = { pane: ReaderPane; view: string | null; path?: string };
+type Address = { pane: ReaderPane; view: string | null; path?: string; summary?: boolean };
 type Destination = "desk" | "phone" | "analysis" | "changes";
 
 interface TabKind<K extends Kind> {
@@ -67,11 +68,13 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   "analysis-drill": { ...onRight, scope: "item", address: historyAddress },
   "analysis-list": { ...onRight, scope: "item", address: historyAddress },
   "analysis-card": { ...onRight, scope: "item", address: historyAddress },
-  task: { ...onRight, scope: "item", idOf: ({ owner }) => `task:${owner}`,
-    address: (_, tab) => ({ pane: tab.pane ?? "task", view: null, path: tab.path }) },
+  task: { ...onRight, scope: "item", idOf: ({ owner }) => `task:${owner}`, address: historyAddress },
+  "task-overview": { ...onRight, scope: "item", address: () => ({ pane: "task", view: null, summary: true }) },
   files: {
     ...onRight, scope: "task",
-    fromView: (_, pane) => pane === "files" ? { kind: "files" } : null,
+    idOf: (tab) => tab.owner ? `files:${tab.owner}` : "files",
+    fromView: (task, pane, _, destination) => pane === "files"
+      ? { kind: "files", ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => ({ pane: "files", view: null, path: tab.path }),
   },
   file: {
@@ -128,12 +131,16 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   stats: {
     ...onRight, scope: "task",
-    fromView: (_, pane, target) => !target && pane === "stats" ? { kind: "stats" } : null,
+    idOf: (tab) => tab.owner ? `stats:${tab.owner}` : "stats",
+    fromView: (task, pane, target, destination) => !target && pane === "stats"
+      ? { kind: "stats", ...(destination === "analysis" && { owner: task }) } : null,
     address: () => ({ pane: "stats", view: null }),
   },
   context: {
     ...onRight, scope: "task",
-    fromView: (_, pane, target) => !target && pane === "about" ? { kind: "context" } : null,
+    idOf: (tab) => tab.owner ? `context:${tab.owner}` : "context",
+    fromView: (task, pane, target, destination) => !target && pane === "about"
+      ? { kind: "context", ...(destination === "analysis" && { owner: task }) } : null,
     address: () => ({ pane: "about", view: null }),
   },
 };

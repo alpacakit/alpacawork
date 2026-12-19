@@ -66,7 +66,8 @@ for (const mode of ['embedded', 'sheet'] as const) {
       const opener = screen.getByRole('button', { name: 'Open task' });
       opener.focus(); fireEvent.click(opener);
       expect(title()).not.toBeNull();
-      expect(document.querySelector('[data-reader-entries]')).not.toBeNull();
+      expect(document.querySelector('[data-reader-entries]')).toBeNull();
+      expect(document.querySelector('[data-head-title] h2')).not.toBeNull();
       expect(body()).not.toBeNull();
       await waitFor(() => expect(document.activeElement).toBe(title()));
     } finally { narrow.restore(); }

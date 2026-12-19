@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { memo, useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
@@ -37,9 +37,9 @@ import { CHECK_MARK, CHECK_TONE, CHECK_RANK, CheckCatalogButton, countChecks } f
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
-import { useDeskTabs, useVisibleTaskTab } from "./desk-tabs";
+import { deskModel, DeskTabsContext, useVisibleTaskTab } from "./desk-tabs";
 import { RightDock, type DockContent } from "./RightDock";
-import type { TabRef } from "./tab-kinds";
+import { tabOwner, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
   openInboxCheck,
@@ -451,7 +451,6 @@ function useArrivals(task: Task | undefined, widgets: Widget[], columnOpen: bool
   return { fresh, arrived };
 }
 
-const noop = () => {};
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
 /** New-arrival pill for rows with records the user has yet to see. */
@@ -721,10 +720,13 @@ function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
 
 /** The signature changes only when this kind's open items change. */
 function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklist"): ReadonlySet<string> {
-  const signature = useDeskTabs((state) => JSON.stringify(state.tasks[taskId]?.open.flatMap(({ ref }) => {
-    if (ref.kind !== kind) return [];
-    const key = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? ref.deliverableId : ref.itemId;
-    return key ? [key] : [];
+  const desk = useContext(DeskTabsContext);
+  const { store } = deskModel(desk);
+  const key = desk ?? taskId;
+  const signature = store((state) => JSON.stringify(state.tasks[key]?.open.flatMap(({ ref }) => {
+    if (ref.kind !== kind || tabOwner(key, ref) !== taskId) return [];
+    const item = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? ref.deliverableId : ref.itemId;
+    return item ? [item] : [];
   }) ?? []));
   return useMemo(() => signature === "[]" ? EMPTY_STRING_SET : new Set<string>(JSON.parse(signature)), [signature]);
 }
@@ -858,14 +860,11 @@ function FamilyWidgetCard({
     <WidgetSection card={card} label={label} count={childrenWords(card, t)} folds={phone}>
       <div data-widget-tree>
         <FamilyTree
-          form="under"
-          standing
           step={TREE_STEP}
           root={root}
           current={taskId}
           index={index}
           onPick={onPick}
-          onClose={noop}
         />
       </div>
     </WidgetSection>
@@ -937,7 +936,7 @@ function ChecklistWidgetCard({
   const { t } = useTranslation("ui");
   const [moreOpen, setMoreOpen] = useState(false);
   const [okOpen, setOkOpen] = useState(false);
-  const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history");
+  const isHistory = useOverviewTab(taskId, (ref) => ref.kind === "history" || ref.kind === "task");
   const turnMode = phone || !isHistory ? "accordion" as const : "index" as const;
   const focusedTurn = useInboxStore(({ historyMove }) => historyMove?.taskId === taskId && historyMove.target.kind === 'turn' ? historyMove.target.turnKey : null);
   const moveHistoryTo = useInboxStore((state) => state.moveHistoryTo);

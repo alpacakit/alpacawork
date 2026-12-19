@@ -421,23 +421,16 @@ analysisTaskTest("a history reference reopens its original comparison base", asy
   await expect(range).toHaveText("Version 1 → Version 3");
 });
 
-analysisTaskTest("a task tab opens its details and reads diff, patch and code in the analysis desk", async ({ page, runtime }) => {
+analysisTaskTest("a task tab opens History without a menu, and Overview opens shared item tabs with real data", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
   const desk = page.locator('[data-desk-slot="right.top"]');
-  const entries = desk.locator("[data-reader-entries]");
-  await expect(entries.locator('[data-reader-entry="task"]')).toHaveCount(0);
-  await entries.locator('[data-reader-entry="about"]').click();
-  await expect(desk.locator("[data-task-about]")).toBeVisible();
-  await entries.locator('[data-reader-entry="stats"]').click();
-  await expect(desk.locator("[data-run-stats]")).toBeVisible();
-  await entries.locator('[data-reader-entry="files"]').click();
-  await desk.locator("[data-files-disclosure]").click();
-  await expect(desk.locator('[data-file-row="receipt.diff"]')).toBeVisible();
-  await entries.locator('[data-reader-entry="task"]').click();
-  await desk.locator("[data-family-entry]").click();
-  await expect(page.locator('[data-reader-panel="family"]')).toBeVisible();
-  await page.keyboard.press("Escape");
+  const taskTab = desk.locator(`[data-desk-tab="task:${task}"]`);
+  await expect(taskTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(desk.locator("[data-reader-entries]")).toHaveCount(0);
+  const overviewButton = desk.locator("[data-reader-overview-button]");
+  await expect(overviewButton).toBeVisible();
+
   const report = desk.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
   const diff = (ext: string) => report.locator(`[data-diff-summary-item="receipt.${ext}"] [data-diff-open]`);
   if (!await diff("diff").count()) await report.locator("button[aria-expanded]").first().click();
@@ -453,6 +446,79 @@ analysisTaskTest("a task tab opens its details and reads diff, patch and code in
   await expect(page).toHaveURL(url => url.searchParams.get("face") === "analysis");
   await page.reload();
   await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
+
+  await taskTab.getByRole("tab").click();
+  await expect(taskTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await desk.locator("[data-reader-overview-button]").click();
+  const overview = desk.locator('[data-desk-tab="task-overview"]');
+  await expect(overview).toHaveCount(1);
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(overview.getByRole("tab")).toContainText(`${task} · Overview`);
+
+  await desk.locator('[data-inbox-widget="context"]').click();
+  await expect(desk.locator(`[data-desk-tab="context:${task}"]`).getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(desk.locator("[data-task-about]")).toBeVisible();
+
+  await overview.getByRole("tab").click();
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await desk.locator('[data-inbox-widget="stats"]').click();
+  await expect(desk.locator("[data-run-stats]")).toBeVisible();
+
+  await overview.getByRole("tab").click();
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await desk.locator('[data-inbox-widget="artifacts"] [data-deliverable-row]').first().click();
+  await expect(desk.locator("[data-deliverable-stage]")).toBeVisible();
+
+  await overview.getByRole("tab").click();
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await desk.locator('[data-inbox-widget="checklist"] [data-turn-check-row]').first().click();
+  await expect(desk.locator("[data-check-stage]")).toBeVisible();
+});
+
+analysisTaskTest("one shared Overview tab follows another task, Back, Forward, closing and reloading", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
+  const desk = page.locator('[data-desk-slot="right.top"]');
+  const overview = desk.locator('[data-desk-tab="task-overview"]');
+  await expect(desk.locator(`[data-desk-tab="task:${task}"]`).getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await desk.locator("[data-reader-overview-button]").click();
+  await expect(overview).toHaveCount(1);
+  await expect(overview.getByRole("tab")).toContainText(`${task} · Overview`);
+
+  await desk.locator('[data-inbox-widget="family"] [data-family-row="T112"] [data-family-go]').click();
+  await expect(page).toHaveURL(/task=T112/);
+  await expect(desk.locator('[data-desk-tab="task:T112"]').getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(desk.locator(`[data-desk-tab="task:${task}"]`)).toHaveCount(1);
+  await desk.locator("[data-reader-overview-button]").click();
+  await expect(overview).toHaveCount(1);
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(overview.getByRole("tab")).toContainText("T112 · Overview");
+  await expect(page).toHaveURL(url => url.searchParams.get("task") === "T112" && url.searchParams.get("summary") === "1");
+
+  await page.goBack();
+  await expect(desk.locator('[data-desk-tab="task:T112"]').getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(overview.getByRole("tab")).toContainText(`${task} · Overview`);
+  await page.goForward();
+  await expect(desk.locator('[data-desk-tab="task:T112"]').getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await page.goForward();
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(overview.getByRole("tab")).toContainText("T112 · Overview");
+
+  await overview.locator("[data-inbox-tab-close]").click();
+  await expect(overview).toHaveCount(0);
+  await expect(desk.locator('[data-desk-tab="task:T112"]').getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(page).not.toHaveURL(/summary=/);
+
+  await desk.locator("[data-reader-overview-button]").click();
+  await expect(overview).toHaveCount(1);
+  await expect(overview.getByRole("tab")).toContainText("T112 · Overview");
+  await page.reload();
+  await expect(overview).toHaveCount(1);
+  await expect(overview.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+  await expect(overview.getByRole("tab")).toContainText("T112 · Overview");
+  await expect(desk.locator("[data-reader-entries]")).toHaveCount(0);
 });
 
 test.describe("phone", () => {

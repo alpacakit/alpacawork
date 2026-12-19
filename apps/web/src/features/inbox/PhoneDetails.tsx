@@ -33,10 +33,9 @@ export function usePhoneReaderInline(): ReaderInline {
   }, []);
   return useMemo(() => ({
     place,
-    pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, _pane, reading) => (
+    render: (task, reading) => (
       <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),

@@ -15,13 +15,10 @@ import { useConnection } from "@/data/connection";
 import type { Task } from "@/data/types";
 import { childrenOf, type TaskIndex } from "@/domain/tasks";
 import { cn } from "@/lib/utils";
-import { ScrollEdgeBox, syncScrolled } from "@/lib/scroll-edge";
+import { ScrollEdgeBox, syncScrolled, useScrollEdgeDivider } from "@/lib/scroll-edge";
 import { useNarrow } from "@/state/view-store";
 import { branchOpen, FAMILY_INDENT_CAP, FAMILY_LEVEL_CAP, familyShape, finishedChildren, hasChildren, openOn, shownChildren, wayTo, type FamilyShape } from "./family";
-import type { PanelForm } from "./ReaderPanel";
-import { useReaderPanel } from "./reader-panel";
 import { useOrderWord } from "./StartOrder";
-import { PanelFirstRow } from "./PanelFirstRow";
 
 /**
  * How far the list has to scroll to bring the row being read into sight, 0 when it is in sight: the root's row stays
@@ -38,15 +35,12 @@ function toSight(box: HTMLElement, here: HTMLElement) {
 /**
  * The family as a tree. Each row is a branch's fold mark on the left (only where there are children), the task's
  * state icon, and its title; no counts. The task being read is boxed and said to be shown. The tree remembers, by its
- * root, what the person opened and how far they scrolled (family.ts); each time it opens, the way to the task being
- * read is open and in view, and the focus is on it. It has no head of its own: the entry that opened it already
- * says what it is, and the root's row says whose it is, so that row stays at the top with the panel's × beside it,
- * and a line under it only while rows have gone under it.
+ * root, what the person opened and how far they scrolled (family.ts); each time the task read changes, the way to it
+ * is open and the row is brought into view. Its root row stays at the top with a line under it only while rows have
+ * gone under it.
  */
-export function FamilyTree({ form, root, current, index, onPick, onClose, standing = false, step: wideStep = 16 }: {
-  form: PanelForm; root: Task; current: string; index: TaskIndex; onPick: (id: string) => void; onClose: () => void;
-  /** The tree stands on the page with the task instead of being opened by a press: the focus stays where the person has it. */
-  standing?: boolean;
+export function FamilyTree({ root, current, index, onPick, step: wideStep = 16 }: {
+  root: Task; current: string; index: TaskIndex; onPick: (id: string) => void;
   /** How far a level stands in from the one above, on a PC: less where the tree stands in a narrow column. */
   step?: number;
 }) {
@@ -58,7 +52,6 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     return remembered;
   });
   const [, redraw] = useState(0);
-  const slot = useReaderPanel((state) => (form === "under" ? state.slot : null));
   const list = useRef<HTMLDivElement>(null);
   const focusNext = useRef<string | null>(null);
   // Going back to where the list was, until it is there or the person moves it themselves (a wheel, a touch, a press, a
@@ -66,11 +59,10 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
   // go), and the remembered position is kept.
   const restoring = useRef(true);
   const takeOver = () => { restoring.current = false; };
-  // The task read changes while the panel stays open (picked here, Back, a link): the same rule as opening applies (the
+  // The task read changes while the tree stays shown (picked here, Back, a link): the same rule as opening applies (the
   // way to it opens, the way to the one before stays open), and its row is brought just into view if it is not; the list
   // does not jump to it.
-  // Moved in the page with the reader's slot, the list is back at its top with no scroll to say so.
-  useEffect(() => { syncScrolled(list.current); }, [form, root.id, current, slot]);
+  useEffect(() => { syncScrolled(list.current); }, [root.id, current]);
   const seen = useRef(current);
   if (seen.current !== current) { openOn(shape, current, index); seen.current = current; }
   useEffect(() => {
@@ -118,7 +110,6 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
         frame = requestAnimationFrame(place);
         return;
       }
-      if (!standing) box.querySelector<HTMLElement>("[data-family-here] [data-family-go]")?.focus({ preventScroll: true });
       if (typeof ResizeObserver !== "undefined" && box.firstElementChild) {
         watch = new ResizeObserver(settle);
         watch.observe(box.firstElementChild);
@@ -127,7 +118,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     };
     frame = requestAnimationFrame(place);
     return () => { cancelAnimationFrame(frame); watch?.disconnect(); };
-  }, [shape, standing]);
+  }, [shape]);
   // After "N more", the first task that appeared takes the focus: the button pressed is gone.
   useEffect(() => {
     if (!focusNext.current) return;
@@ -157,9 +148,8 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     redraw((n) => n + 1);
   };
 
-  const step = narrow && !standing ? 14 : wideStep;
-  let mark = 28;
-  if (narrow) mark = standing ? 32 : 40;
+  const step = wideStep;
+  const mark = narrow ? 32 : 28;
   const branch = (task: Task, depth: number): ReactNode => {
     const indent = Math.min(depth, FAMILY_INDENT_CAP);
     const kids = hasChildren(task.id, index), open = kids && branchOpen(shape, task.id, way);
@@ -171,8 +161,7 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     return <li key={task.id} className="relative">
       {Array.from({ length: indent }, (_, level) =>
         <span key={level} aria-hidden="true" className="pointer-events-none absolute inset-y-0 z-1 w-px bg-rule" style={{ left: level * step + mark / 2 }} />)}
-      {task.id !== root.id ? row
-        : <PanelFirstRow data-family-head closeLabel={t("family.close")} onClose={onClose} className="pr-1.5">{row}</PanelFirstRow>}
+      {task.id !== root.id ? row : <FamilyHead>{row}</FamilyHead>}
       {open && <ul>
         {shown.map((child) => branch(child, depth + 1))}
         {finished && finished.count > 0 && <FinishedOf parent={task.id} joined={finished.joined}
@@ -188,18 +177,20 @@ export function FamilyTree({ form, root, current, index, onPick, onClose, standi
     </li>;
   };
 
-  return <div data-family-panel className={cn("flex flex-col", form !== "under" && "min-h-0 flex-1")}>
-    {/* On a phone the strip around the grip is held to size the sheet, as the conversation's head is (PhoneSheet: data-card-grab):
-        tall enough for a finger, as a browser moves a press near a button onto it. */}
-    {narrow && !standing && <div data-card-grab className="h-8 flex-none touch-none" />}
+  return <div data-family-panel className={cn("flex min-h-0 flex-1 flex-col")}>
     {/* scroll-pt: a row the keyboard's focus comes to stops under the root's row, not behind it. */}
     <ScrollEdgeBox ref={list} onWheel={takeOver} onTouchMove={takeOver} onPointerDown={takeOver} onKeyDown={takeOver}
       onScrollTop={(top) => { if (!restoring.current) shape.position.scroll = top; }}
-      className={cn("isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12", form === "under" ? "max-h-54" : "min-h-0 flex-1",
-        form === "sheet" && "pb-[max(0.5rem,var(--screen-foot))]")}>
+      className="isolate scroll-pt-9 overflow-auto overscroll-contain px-1.5 pb-1.5 narrow:scroll-pt-12 max-h-54">
       <ul aria-label={t("family.tree", { title: root.title })}>{branch(root, 0)}</ul>
     </ScrollEdgeBox>
   </div>;
+}
+
+/** The root row stays at the top of the scrolling tree, ruled off from rows that pass under it. */
+function FamilyHead({ children }: { children: ReactNode }) {
+  const divider = useScrollEdgeDivider();
+  return <div data-family-head className={cn("sticky top-0 z-3 flex items-center gap-1 bg-raised pt-1.5 pr-1.5", divider)}>{children}</div>;
 }
 
 type FoldState = "none" | "open" | "closed";

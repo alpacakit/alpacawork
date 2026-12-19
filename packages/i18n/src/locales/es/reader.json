@@ -172,28 +172,16 @@
     "unreadable": "No se pudieron leer las diferencias: {{name}}"
   },
   "entries": {
-    "after": "Espera a",
-    "context": "Contexto",
-    "count_one": "{{count}}",
-    "count_many": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencias",
     "files": "Archivos",
-    "history": "Historial",
-    "stats": "Cifras",
-    "waiters": "Le siguen"
+    "history": "Historial"
   },
   "family": {
-    "close": "Cerrar el árbol de tareas",
-    "count_one": "{{count}} tarea",
-    "count_many": "{{count}} tareas",
-    "count_other": "{{count}} tareas",
     "deep_one": "{{count}} nivel más abajo",
     "deep_many": "{{count}} niveles más abajo",
     "deep_other": "{{count}} niveles más abajo",
     "entry": "Árbol de tareas",
     "fold": "Contraer las tareas de {{title}}",
-    "height": "Altura del árbol de tareas",
     "here": "Actual",
     "more_one": "Mostrar {{count}} más",
     "more_many": "Mostrar {{count}} más",
@@ -203,7 +191,6 @@
     "rowDeep_other": ", {{count}} niveles más abajo",
     "rowHere": ", actual",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Árbol de tareas",
     "tree": "Árbol de tareas de {{title}}",
     "unfold": "Expandir las tareas de {{title}}"
   },
@@ -330,7 +317,6 @@
     "stopped": "Detener"
   },
   "order": {
-    "alsoWaits": "También espera a {{ids}}",
     "history": {
       "cleared": "Se quitó el orden de inicio",
       "previous": "Antes: {{ids}}",
@@ -346,14 +332,8 @@
       "waitMore_many": "Espera a {{id}} y {{count}} más",
       "waitMore_other": "Espera a {{id}} y {{count}} más"
     },
-    "onlyThis": "Solo espera a esta tarea",
     "runEnding": "esperando a que termine su ejecución",
     "separator": ", ",
-    "startedLead": "Esta tarea empezó después de las siguientes tareas",
-    "stuck": {
-      "error": "{{id}} se detuvo con un error. La espera termina cuando se corrija y se marque como completada o detenida, y sus ejecuciones hayan terminado.",
-      "held": "{{id}} está en pausa. La espera termina cuando se le quite la pausa y se marque como completada o detenida, y sus ejecuciones hayan terminado."
-    },
     "tip": "A qué espera esta tarea",
     "waitedTip": "Qué espera a esta tarea"
   },
@@ -377,8 +357,7 @@
     "updatedAt": "Actualizada {{time}}"
   },
   "reader": {
-    "label": "Texto completo de la tarea",
-    "resize": "Ancho de los detalles (flechas izquierda y derecha)"
+    "label": "Texto completo de la tarea"
   },
   "readerHeader": {
     "back": "Atrás",

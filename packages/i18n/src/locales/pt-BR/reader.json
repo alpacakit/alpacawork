@@ -172,28 +172,16 @@
     "unreadable": "Não foi possível ler o diff: {{name}}"
   },
   "entries": {
-    "after": "Aguarda",
-    "context": "Contexto",
-    "count_one": "{{count}}",
-    "count_many": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependências",
     "files": "Arquivos",
-    "history": "Histórico",
-    "stats": "Números",
-    "waiters": "Seguida por"
+    "history": "Histórico"
   },
   "family": {
-    "close": "Fechar a árvore de tarefas",
-    "count_one": "{{count}} tarefa",
-    "count_many": "{{count}} tarefas",
-    "count_other": "{{count}} tarefas",
     "deep_one": "{{count}} nível abaixo",
     "deep_many": "{{count}} níveis abaixo",
     "deep_other": "{{count}} níveis abaixo",
     "entry": "Árvore de tarefas",
     "fold": "Recolher as tarefas abaixo de {{title}}",
-    "height": "Altura da árvore de tarefas",
     "here": "Atual",
     "more_one": "Mostrar mais {{count}}",
     "more_many": "Mostrar mais {{count}}",
@@ -203,7 +191,6 @@
     "rowDeep_other": ", {{count}} níveis abaixo",
     "rowHere": ", atual",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Árvore de tarefas",
     "tree": "Árvore de tarefas de {{title}}",
     "unfold": "Expandir as tarefas abaixo de {{title}}"
   },
@@ -330,7 +317,6 @@
     "stopped": "Parar"
   },
   "order": {
-    "alsoWaits": "Também aguarda {{ids}}",
     "history": {
       "cleared": "Ordem de início removida",
       "previous": "Antes: {{ids}}",
@@ -346,14 +332,8 @@
       "waitMore_many": "Aguarda {{id}} e mais {{count}}",
       "waitMore_other": "Aguarda {{id}} e mais {{count}}"
     },
-    "onlyThis": "Aguarda somente esta tarefa",
     "runEnding": "aguardando o fim da execução",
     "separator": ", ",
-    "startedLead": "Esta tarefa começou depois das seguintes tarefas",
-    "stuck": {
-      "error": "{{id}} parou com um erro. A espera termina quando o erro for corrigido, a tarefa for marcada como concluída ou parada e as execuções dela terminarem.",
-      "held": "{{id}} está adiada. A espera termina quando ela for retomada e marcada como concluída ou parada, e as execuções dela terminarem."
-    },
     "tip": "O que esta tarefa aguarda",
     "waitedTip": "O que aguarda esta tarefa"
   },
@@ -377,8 +357,7 @@
     "updatedAt": "Atualizada: {{time}}"
   },
   "reader": {
-    "label": "Texto completo da tarefa",
-    "resize": "Largura dos detalhes (setas para a esquerda e para a direita)"
+    "label": "Texto completo da tarefa"
   },
   "readerHeader": {
     "back": "Voltar",

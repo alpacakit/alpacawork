@@ -379,7 +379,8 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   const resourceChanged = isResourceDesk(task) &&
     JSON.stringify(resourceDeskTab(before, task)) !== JSON.stringify(resourceDeskTab(after, task));
   const changed = !sameTask || resourceChanged || before.pane !== after.pane || before.view !== after.view
-    || before.path !== after.path || before.event !== after.event || before.task !== after.task || before.analysis !== after.analysis;
+    || before.path !== after.path || before.event !== after.event || before.task !== after.task
+    || before.analysis !== after.analysis || before.summary !== after.summary;
   const ref = changed && deskAddress(after, task);
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {

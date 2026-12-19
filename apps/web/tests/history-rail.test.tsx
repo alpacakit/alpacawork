@@ -40,7 +40,7 @@ function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
 function TaskHistoryPhone() {
   useUrlBootstrap();
   const inline = usePhoneReaderInline();
-  return <><Reader mode="sheet" chrome="full" inline={inline} /><ReopenPhoneTabs /></>;
+  return <><Reader mode="sheet" inline={inline} /><ReopenPhoneTabs /></>;
 }
 
 /**

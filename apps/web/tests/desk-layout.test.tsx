@@ -2,10 +2,10 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, deskModel, moveDeskTab, resetDeskLayout, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
-import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openReaderFile } from "@/features/inbox/state";
+import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
@@ -480,4 +480,75 @@ test("selecting the same analysis while a task tab is shown brings its detail ta
   expect(tabs().open.filter(tab => tab.id === "analysis-drill")).toHaveLength(1);
   expect(tabs().open.some(tab => tab.id === "task:T1")).toBe(true);
   expect(new URL(location.href).searchParams.has("task")).toBe(false);
+});
+
+test("one shared task Overview tab updates in place and follows Back, Forward, closing and reloading", async () => {
+  sessionHistory();
+  fakeNavigation();
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "First" }), dto({ id: "T2", title: "Second" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  const move = (delta: number) => new Promise<void>(resolve => {
+    window.addEventListener("popstate", () => setTimeout(resolve, 0), { once: true });
+    history.go(delta);
+  });
+  const view = render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  const { store } = deskModel(ANALYSIS_DESK);
+  const tabs = () => store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs;
+  const overviews = () => tabs().open.filter(entry => entry.id === "task-overview");
+  const selected = () => shownAt(analysisDeskLayout.get(), tabs(), "right.top");
+  const query = () => new URL(location.href).searchParams;
+
+  act(() => { useViewStore.getState().openTask("T1", { reader: true }); });
+  act(() => { openInboxOverview("T1"); });
+  expect(overviews()).toHaveLength(1);
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(selected()?.id).toBe("task-overview");
+  expect(query().get("summary")).toBe("1");
+  expect(query().get("task")).toBe("T1");
+
+  act(() => { closeDeskTab(ANALYSIS_DESK, overviews()[0]!); });
+  expect(overviews()).toHaveLength(0);
+  expect(selected()?.id).toBe("task:T1");
+  expect(query().get("summary")).toBeNull();
+  expect(query().get("task")).toBe("T1");
+
+  act(() => { openInboxOverview("T1"); });
+  act(() => { useViewStore.getState().openTask("T2", { reader: true }); });
+  expect(selected()?.id).toBe("task:T2");
+  expect(tabs().open.some(entry => entry.id === "task:T1")).toBe(true);
+  expect(overviews()).toHaveLength(1);
+  expect(query().get("summary")).toBeNull();
+  act(() => { openInboxOverview("T2"); });
+  expect(overviews()).toHaveLength(1);
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T2" });
+  expect(selected()?.id).toBe("task-overview");
+  expect(query().get("task")).toBe("T2");
+
+  await act(() => move(-1));
+  expect(selected()?.id).toBe("task:T2");
+  expect(query().get("summary")).toBeNull();
+  await act(() => move(-1));
+  expect(selected()?.id).toBe("task-overview");
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(query().get("summary")).toBe("1");
+  await act(() => move(1));
+  await act(() => move(1));
+  expect(selected()?.id).toBe("task-overview");
+  expect(overviews()[0]!.ref).toEqual({ kind: "task-overview", owner: "T2" });
+
+  view.unmount();
+  store.setState(store.getInitialState());
+  useViewStore.setState(useViewStore.getInitialState());
+  history.replaceState(null, "", "/?face=analysis&task=T1&summary=1&agent=1");
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  const reloaded = (store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs).open.filter(item => item.id === "task-overview");
+  expect(reloaded).toHaveLength(1);
+  expect(reloaded[0]!.ref).toEqual({ kind: "task-overview", owner: "T1" });
+  expect(shownAt(analysisDeskLayout.get(), store.getState().tasks[ANALYSIS_DESK] ?? emptyTabs, "right.top")?.id).toBe("task-overview");
 });

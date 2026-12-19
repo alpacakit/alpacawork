@@ -160,25 +160,15 @@
     "unreadable": "Could not read the diff: {{name}}"
   },
   "entries": {
-    "after": "Waits for",
-    "context": "Context",
-    "count_one": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencies",
     "files": "Files",
-    "history": "History",
-    "stats": "Figures",
-    "waiters": "Followed by"
+    "history": "History"
   },
   "family": {
-    "close": "Close the task tree",
-    "count_one": "{{count}} task",
-    "count_other": "{{count}} tasks",
     "deep_one": "{{count}} level down",
     "deep_other": "{{count}} levels down",
     "entry": "Task tree",
     "fold": "Collapse tasks under {{title}}",
-    "height": "Height of the task tree",
     "here": "Current",
     "more_one": "Show {{count}} more",
     "more_other": "Show {{count}} more",
@@ -186,7 +176,6 @@
     "rowDeep_other": ", {{count}} levels down",
     "rowHere": ", current",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Task tree",
     "tree": "Task tree of {{title}}",
     "unfold": "Expand tasks under {{title}}"
   },
@@ -313,7 +302,6 @@
     "stopped": "Stop"
   },
   "order": {
-    "alsoWaits": "Also waits for {{ids}}",
     "history": {
       "cleared": "Start order cleared",
       "previous": "Previously: {{ids}}",
@@ -327,14 +315,8 @@
       "waitMore_one": "Waits for {{id}} and {{count}} more",
       "waitMore_other": "Waits for {{id}} and {{count}} more"
     },
-    "onlyThis": "Waits only for this task",
     "runEnding": "waiting for its run to end",
     "separator": ", ",
-    "startedLead": "This task started after the following tasks",
-    "stuck": {
-      "error": "{{id}} stopped with an error. The wait ends once it is fixed and marked done or stopped, and its runs have ended.",
-      "held": "{{id}} is on hold. The wait ends once the hold is removed and the task is marked done or stopped, and its runs have ended."
-    },
     "tip": "What this task waits for",
     "waitedTip": "What waits for this task"
   },
@@ -358,8 +340,7 @@
     "updatedAt": "Updated {{time}}"
   },
   "reader": {
-    "label": "Full text of the task",
-    "resize": "Details width (left and right arrow keys)"
+    "label": "Full text of the task"
   },
   "readerHeader": {
     "back": "Back",

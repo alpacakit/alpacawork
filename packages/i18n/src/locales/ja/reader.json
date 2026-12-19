@@ -148,28 +148,19 @@
     "unreadable": "差分を読み込めません: {{name}}"
   },
   "entries": {
-    "after": "待ち先",
-    "context": "コンテキスト",
-    "count_other": "{{count}}",
     "dependencies": "依存",
     "files": "ファイル",
-    "history": "履歴",
-    "stats": "統計",
-    "waiters": "後続"
+    "history": "履歴"
   },
   "family": {
-    "close": "タスクツリーを閉じる",
-    "count_other": "{{count}}件",
     "deep_other": "{{count}}段下",
     "entry": "タスクツリー",
     "fold": "{{title}} の配下を折りたたむ",
-    "height": "タスクツリーの高さ",
     "here": "表示中",
     "more_other": "ほか {{count}}件",
     "rowDeep_other": "、{{count}}段下",
     "rowHere": "、表示中",
     "rowName": "{{id}} {{title}}、{{state}}",
-    "title": "タスクツリー",
     "tree": "{{title}} のタスクツリー",
     "unfold": "{{title}} の配下を展開"
   },
@@ -296,7 +287,6 @@
     "stopped": "$t(ui:state.stopped)"
   },
   "order": {
-    "alsoWaits": "ほかに {{ids}} も待っています",
     "history": {
       "cleared": "始まる順序の指定を外しました",
       "previous": "前の指定: {{ids}}",
@@ -308,14 +298,8 @@
       "waitedMore_other": "後続 {{id}} ほか{{count}}件",
       "waitMore_other": "{{id}} ほか{{count}}件待ち"
     },
-    "onlyThis": "このタスクだけを待っています",
     "runEnding": "実行の終わり待ち",
     "separator": "・",
-    "startedLead": "このタスクは次のタスクのあとに始まりました",
-    "stuck": {
-      "error": "{{id}} はエラーで止まっています。直して完了するか中止し、実行が終わると、待ちが解けます。",
-      "held": "{{id}} は保留中です。保留が外れて完了するか中止し、実行が終わると、待ちが解けます。"
-    },
     "tip": "このタスクが待っているもの",
     "waitedTip": "このタスクを待っているもの"
   },
@@ -339,8 +323,7 @@
     "updatedAt": "更新 {{time}}"
   },
   "reader": {
-    "label": "タスクの全文",
-    "resize": "詳細の幅（左右の矢印キーで変える）"
+    "label": "タスクの全文"
   },
   "readerHeader": {
     "back": "戻る",

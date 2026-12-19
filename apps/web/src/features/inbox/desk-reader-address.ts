@@ -5,8 +5,10 @@ export function linkedReaderTab(navigation: Navigation): TabRef | null {
   const owner = readerOn(navigation);
   if (!owner) return null;
   const { pane, view, path, event } = navigation;
-  const item = tabFromView(owner, "task", view, undefined, "analysis");
-  return item ?? { kind: "task", owner, event: event ?? undefined, pane, path: path ?? undefined };
+  const item = tabFromView(owner, pane, view, path ?? undefined, "analysis");
+  return item ?? (navigation.summary
+    ? { kind: "task-overview", owner }
+    : { kind: "task", owner, event: event ?? undefined });
 }
 
 export function addressLinkedReaderTab(tab: TabRef) {
@@ -15,9 +17,14 @@ export function addressLinkedReaderTab(tab: TabRef) {
   if (!owner) return;
   const address = tabAddress(owner, tab);
   const event = tab.kind === "task" ? tab.event ?? null : null;
+  const summary = address.summary ?? false;
   if (state.reader.open && state.selected === owner && state.reader.pane === address.pane
-    && state.view === address.view && state.event === event && state.filePath?.path === address.path) return;
+    && state.view === address.view && state.event === event && state.filePath?.path === address.path
+    && state.reader.summary === summary) return;
   state.openTask(owner, { reader: true, pane: address.pane, event });
-  if (address.view) state.setView(address.view, address.pane);
-  if (address.path !== undefined) state.setFilePath(owner, address.path);
+  if (summary) state.setReaderSummary(true);
+  else {
+    if (address.view) state.setView(address.view, address.pane);
+    if (address.path !== undefined) state.setFilePath(owner, address.path);
+  }
 }

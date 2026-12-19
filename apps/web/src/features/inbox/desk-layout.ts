@@ -17,7 +17,7 @@ export type DeskLayout = {
 type LayoutRules = { itemLimit: number };
 export type DeskArrangement = DeskLayout & LayoutRules;
 const itemKinds = kindNames.filter(kind => !isFixedKind(kind) && kind !== "automation-preview" && !kind.startsWith("analysis-"));
-export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task")];
+export const taskKinds: Kind[] = ["history", "overview", ...itemKinds.filter(kind => kind !== "task" && kind !== "task-overview")];
 export const analysisKinds = kindNames.filter(kind => (!isFixedKind(kind) || kind === "analysis") && kind !== "automation-preview");
 export const resourceDeskKinds = (face: Exclude<FaceDeskKind, "analysis">): Kind[] =>
   [face, ...itemKinds, "automation-preview"];
@@ -40,7 +40,7 @@ export type TaskTabs = {
 export const emptyTabs: TaskTabs = { open: [], shown: {} };
 export type DeskStep = {
   task: string;
-  items: Pick<Entry, "ref" | "at" | "from">[];
+  items: (Pick<Entry, "ref" | "at" | "from"> & { lastUsed?: number })[];
   shown: TaskTabs["shown"];
   maximized: Slot | null;
 };
@@ -56,7 +56,7 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
     shown,
     maximized: layout.maximized,
     items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
-      .map(({ ref, at, from }) => ({ ref, at, from })),
+      .map(({ ref, at, from, lastUsed }) => ({ ref, at, from, lastUsed })),
   };
 }
 
@@ -74,7 +74,7 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
   for (const [id, item] of saved) {
     const available = !item.at.endsWith(".bottom") || layout.split[columnOf(item.at)] !== null;
     const at = available ? item.at : placeFor(layout, { open, shown: {} }, item.ref, options);
-    open.push({ ...item, id, at, lastUsed: 0 });
+    open.push({ ...item, id, at, lastUsed: item.lastUsed ?? 0 });
   }
   let tabs: TaskTabs = { open, shown: {} };
   const placements = new Map(rowsOf(layout, tabs).map(tab => [tab.id, tab.at]));

@@ -122,7 +122,10 @@ export function useTabPresentation(
 
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
-    const otherTask = "owner" in shown && shown.owner !== task && task !== "changes" ? shown.owner : undefined;
+    const ownerTask = "owner" in shown ? shown.owner : undefined;
+    const otherTask = shown.kind === "task-overview"
+      ? shown.owner
+      : ownerTask && ownerTask !== task && task !== "changes" ? ownerTask : undefined;
     let name: string;
     let icon: IconName;
     let tone = "text-muted";
@@ -163,6 +166,10 @@ export function useTabPresentation(
       case "task":
         name = shown.owner;
         icon = "history";
+        break;
+      case "task-overview":
+        name = t("inbox.side");
+        icon = "info";
         break;
       case "history":
         name = t("inbox.tabs.history");
@@ -220,7 +227,7 @@ export function useTabPresentation(
     const tip = shown.kind === "file" ? shown.path
       : shown.kind === "analysis-check" ? (shown.place.check ? `${name} · ${shown.place.check}` : name)
       : history?.text || name;
-    if (task === ANALYSIS_DESK && prefix) return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
+    if (task === ANALYSIS_DESK && prefix && shown.kind !== "task-overview") return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };
 }
