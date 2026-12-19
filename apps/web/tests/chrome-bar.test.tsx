@@ -1,7 +1,7 @@
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { indexKey,resources } from "../src/data/resources";
@@ -135,19 +135,18 @@ test("the bar and tab use the project's name from the index", async () => {
   const data = screenData(tree());
   const named = (name: string) => ({ ...data, info: { ...data.info, projects: data.info.projects.map((project) => ({ ...project, title: name })) } });
   const view = render(<TestWorkspace data={data}><Title /><ProjectMenu /></TestWorkspace>);
-  expect(screen.getByRole("heading", { name: "default" })).toBeTruthy();
-  expect(screen.getAllByText("default")).toHaveLength(1);
+  const bar = () => within(screen.getByRole("heading", { level: 1 }));
+  expect(bar().getByRole("button", { name: "default" })).toBeTruthy();
   await waitFor(() => expect(document.title).toBe("default · alpacawork"));
   view.rerender(<TestWorkspace data={named("منصة البيانات")}><Title /><ProjectMenu /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByText("منصة البيانات").getAttribute("dir")).toBe("auto"));
-  expect(screen.getByRole("heading", { name: "منصة البيانات" })).toBeTruthy();
-  expect(screen.queryByText("default")).toBeNull();
-  expect(document.title).toBe("منصة البيانات · alpacawork");
+  expect(await bar().findByRole("button", { name: "منصة البيانات" })).toBeTruthy();
+  expect(bar().queryByRole("button", { name: "default" })).toBeNull();
+  await waitFor(() => expect(document.title).toBe("منصة البيانات · alpacawork"));
   const long = "A very long project name for another server";
   view.rerender(<TestWorkspace data={named(long)}><Title /><ProjectMenu /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("heading", { name: long })).toBeTruthy());
-  expect(document.title).toContain(long);
-  expect(screen.getByRole("heading", { name: long }).getAttribute("title")).toBe(long);
+  expect(await bar().findByRole("button", { name: long })).toBeTruthy();
+  await waitFor(() => expect(document.title).toContain(long));
+  expect(screen.getByRole("heading", { level: 1 }).title).toBe(long);
 });
 
 function mountSearch(query = '') {

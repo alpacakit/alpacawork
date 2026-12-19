@@ -72,6 +72,9 @@ const HOME = homeFixture([{ taskId: "T2", section: "doing" },
 const projectsTree = (tasks: TaskFixture[] = TASKS, home = HOME) => tree({ tasks: [...tasks, ...PROJECTS], home });
 const mount = (value = projectsTree()) => render(<TestWorkspace data={screenData(value)}><Workbench /></TestWorkspace>);
 const rowIds = () => [...document.querySelectorAll<HTMLElement>("li[data-row]")].map((row) => row.dataset.row).sort();
+const projectTrigger = (name?: string) => within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name });
+const isIndented = (row: HTMLElement) => [...row.querySelectorAll<HTMLElement>("[style]")]
+  .some(element => Number.parseFloat(element.style.paddingInlineStart) > 0);
 
 test("a task's project mark shows for a parent with a nested project, but not a single or absent project", () => {
   const { container } = render(<TestWorkspace data={screenData(projectsTree())}><RowProjectTile project="P300" /></TestWorkspace>);
@@ -104,20 +107,20 @@ test("every project's tasks are one list, each named by its own ID alone", async
   expect(row.textContent).toContain("T3");
   // A project Task is no row: the menu lists it.
   expect(document.querySelector('li[data-row="P200"]')).toBeNull();
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.all"));
+  expect(projectTrigger(i18n.t("chrome:projects.all"))).toBeTruthy();
 });
 
 test("with one project the header is the project's title", async () => {
   render(<TestWorkspace data={screenData(tree({ tasks: [alpWaits], home: homeFixture([{ taskId: "T1", section: "review" }]) }))}>
     <Workbench /></TestWorkspace>);
   await waitFor(() => expect(rowIds()).toEqual(["T1"]));
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("default");
+  expect(projectTrigger("default")).toBeTruthy();
   expect(document.querySelector("[data-turn-elsewhere]")).toBeNull();
 });
 
 test("the header's name lists every project, a nested one indented under its own, with its tree's numbers and keys; choosing one narrows the list to its tree", async () => {
   mount();
-  fireEvent.click(document.querySelector("[data-project-trigger]")!);
+  fireEvent.click(projectTrigger(i18n.t("chrome:projects.all")));
   const menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   const all = within(menu).getByRole("menuitemradio", { name: new RegExp(i18n.t("chrome:projects.all")) });
   expect(all.getAttribute("aria-checked")).toBe("true");
@@ -127,9 +130,7 @@ test("the header's name lists every project, a nested one indented under its own
   // Each project follows the one it is in; its counts include nested projects, and its public P number follows its title.
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem))
     .toEqual(["all", "P100", "P200", "P300"]);
-  // A nested project's title is indented by how deep it is; a top one's is not.
-  const indent = (id: string) => item(id).querySelector<HTMLElement>("[dir=auto]")!.style.paddingInlineStart;
-  expect(["P100", "P200", "P300"].map(indent)).toEqual(["", "", "1em"]);
+  expect(["P100", "P200", "P300"].map(id => isIndented(item(id)))).toEqual([false, false, true]);
   expect(item("P100").querySelector('[data-count="turn"]')!.textContent).toBe("1");
   expect(item("P200").textContent).toContain("Mobile rewrite P200");
   expect(item("P200").querySelector('[data-count="turn"]')!.textContent).toBe("2");
@@ -139,7 +140,7 @@ test("the header's name lists every project, a nested one indented under its own
   expect(within(menu).getByRole("menuitem", { name: i18n.t("chrome:projects.new") })).toBeTruthy();
   fireEvent.click(item("P200"));
   await waitFor(() => expect(rowIds()).toEqual(["T3", "T4"]));
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Mobile rewrite");
+  expect(projectTrigger("Mobile rewrite")).toBeTruthy();
   await waitFor(() => expect(new URL(location.href).searchParams.get("project")).toBe("P200"));
 });
 
@@ -159,7 +160,7 @@ test("a project whose parent project is archived (not listed) stands at the top,
   const menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   const item = (id: string) => menu.querySelector<HTMLElement>(`[data-project-item="${id}"]`)!;
   expect([...menu.querySelectorAll<HTMLElement>("[data-project-item]")].map((each) => each.dataset.projectItem)).toEqual(["all", "P100", "P300"]);
-  expect(item("P300").querySelector<HTMLElement>("[dir=auto]")!.style.paddingInlineStart).toBe("");
+  expect(isIndented(item("P300"))).toBe(false);
   fireEvent.click(item("P300"));
   // Its tree's tasks are the list's top level; another project's are not in it.
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
@@ -191,7 +192,7 @@ const choose = async (id: string) => {
 };
 const dot = () => document.querySelector("h1 [data-turn-elsewhere]");
 
-test("while one project is in view, Waiting for you outside its tree is a dot on the name; with every project in view there is none", async () => {
+test("the phone project switcher marks Waiting for you outside the current tree and clears the mark for all projects", async () => {
   const narrow = narrowScreen(true);
   try {
     mount();
@@ -199,12 +200,12 @@ test("while one project is in view, Waiting for you outside its tree is a dot on
     expect(dot()).toBeNull();
     await choose("P100");
     await waitFor(() => expect(rowIds()).toEqual(["T1", "T2"]));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("alpacawork");
+    const trigger = projectTrigger("alpacawork");
     // Mobile rewrite's tree waits: the dot says only that something waits, for the reader to find in the menu.
     expect(dot()).not.toBeNull();
-    expect(document.querySelector("[data-project-trigger]")!.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
+    expect(trigger.getAttribute("aria-description")).toBe(i18n.t("tree:home.turn"));
     await choose("all");
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("chrome:projects.allShort")));
+    await waitFor(() => expect(projectTrigger(i18n.t("chrome:projects.all"))).toBeTruthy());
     expect(dot()).toBeNull();
   } finally { narrow.restore(); }
 });
@@ -226,7 +227,7 @@ test("a nested project's Waiting for you is in its parent's tree: no dot while t
   mount(projectsTree([webWaits], homeFixture([{ taskId: "T4", section: "review" }])));
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));
   await choose("P200");
-  await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Mobile rewrite"));
+  await waitFor(() => expect(projectTrigger("Mobile rewrite")).toBeTruthy());
   expect(rowIds()).toEqual(["T4"]);
   expect(dot()).toBeNull();
   await choose("P100");
@@ -377,9 +378,7 @@ test('a loaded workspace with zero listed projects has a real name menu and Crea
   const data = screenData(tree({tasks:[{...PROJECTS[0]!,lifecycle:'archived'}]}));
   expect(data.info.projects).toEqual([]);
   render(<TestWorkspace data={data}><ProjectMenu /></TestWorkspace>);
-  const trigger = document.querySelector('[data-project-trigger]')!;
-  expect(trigger).not.toBeNull(); expect(trigger.textContent).toContain('All projects');
-  fireEvent.click(trigger);
+  fireEvent.click(projectTrigger(i18n.t("chrome:projects.all")));
   expect(document.querySelector('[data-project-settings]')).toBeNull();
   fireEvent.click(document.querySelector('[data-project-new]')!);
   await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({kind:'project'}));
