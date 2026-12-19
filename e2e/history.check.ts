@@ -376,7 +376,12 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
   const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
-  const link = index.locator('[data-turn-index-row]').first();
+  const rows = index.locator('[data-turn-index-row]');
+  const older = index.locator('[data-turn-older-toggle]');
+  await expect(rows).toHaveCount(1);
+  await expect(older).toBeVisible();
+  await expect(older).toHaveAttribute('aria-expanded', 'false');
+  const link = rows.first();
   await expect(link).toBeVisible();
   const key = await link.getAttribute('data-turn-index-row');
   const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
@@ -402,7 +407,10 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   await expect(check).toBeInViewport();
   await keepShot(page, 'desktop-turn-checks-revealed');
 
-  const current = index.locator('[data-turn-index-row]').last();
+  await older.click();
+  await expect(older).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows).toHaveCount(2);
+  const current = rows.nth(1);
   const currentKey = await current.getAttribute('data-turn-index-row');
   expect(currentKey).not.toBe(key);
   await current.click();
@@ -424,8 +432,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   expect(Math.abs(countOffset)).toBeLessThanOrEqual(0.5);
   await keepShot(page, 'desktop-current-turn-checks-revealed');
 
-  // At the right panel's minimum width in a longer locale (pt-BR), every metadata token
-  // and the trailing "to history" link stay readable without overlapping or clipping outside the panel.
+  // At the right panel's minimum width, translated labels and trailing controls fit in both states.
   const narrowCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' });
   try {
     const narrowPage = await narrowCtx.newPage();
@@ -438,33 +445,50 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
     });
     await open(narrowPage, runtime, '?task=T111&agent=1');
     const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
-    await expect(narrowIndex).toContainText('Em andamento');
-    await expect(narrowIndex).toContainText('Ir ao histórico');
-    const layoutIssues = await narrowPage.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>('[data-inbox-right-panel]')!;
-      const panelRect = panel.getBoundingClientRect();
-      const issues: string[] = [];
-      for (const row of panel.querySelectorAll<HTMLElement>('[data-turn-index-row]')) {
-        const rowRect = row.getBoundingClientRect();
-        if (rowRect.right > panelRect.right + 1) issues.push(`row overflows panel: ${row.textContent}`);
-        const meta = row.querySelector<HTMLElement>('[data-turn-summary-meta]');
-        const metaParent = meta?.parentElement ?? row;
-        const tokens = [...(meta?.children ?? []), ...(meta && metaParent !== row ? [...metaParent.children].filter(el => el !== meta) : [])]
-          .filter((el): el is HTMLElement => el instanceof HTMLElement);
-        for (let i = 0; i < tokens.length; i++) {
-          const a = tokens[i]!.getBoundingClientRect();
-          if (a.right > panelRect.right + 1) issues.push(`token overflows panel: ${tokens[i]!.textContent}`);
-          for (let j = i + 1; j < tokens.length; j++) {
-            const b = tokens[j]!.getBoundingClientRect();
-            const overlaps = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-            if (overlaps) issues.push(`overlap: "${tokens[i]!.textContent}" vs "${tokens[j]!.textContent}"`);
+    const narrowRows = narrowIndex.locator('[data-turn-index-row]');
+    const narrowOlder = narrowIndex.locator('[data-turn-older-toggle]');
+    const expectRowsToFit = async (state: string) => {
+      await settleMotion(narrowPage, narrowIndex);
+      const layout = await narrowIndex.evaluate(index => {
+        const panel = index.closest('[data-inbox-right-panel]')!.getBoundingClientRect();
+        const issues: string[] = [];
+        const outside = (part: DOMRect, box: DOMRect) => part.left < box.left - 1 || part.right > box.right + 1;
+        for (const row of index.querySelectorAll('[data-turn-index-row], [data-turn-older-toggle]')) {
+          const rowRect = row.getBoundingClientRect();
+          if (outside(rowRect, panel)) issues.push(`row overflows panel: ${row.textContent}`);
+          const meta = row.querySelector('[data-turn-summary-meta]');
+          const band = meta && row.lastElementChild;
+          const bandText = band?.firstElementChild;
+          const tokens = [
+            ...[...row.children].filter(el => el !== meta && el !== band),
+            ...(meta?.children ?? []),
+            ...[...(bandText?.children ?? [])].flatMap(el => el.hasAttribute('data-turn-check-counts') ? [...el.children] : [el]),
+            ...(band?.lastElementChild?.children ?? []),
+          ].map(el => ({ label: el.textContent || el.querySelector('[data-icon]')?.getAttribute('data-icon'), box: el.getBoundingClientRect() }));
+          for (const [i, { label, box: a }] of tokens.entries()) {
+            if (outside(a, rowRect)) issues.push(`token overflows row: ${label}`);
+            for (const { label: other, box: b } of tokens.slice(i + 1)) {
+              if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) {
+                issues.push(`overlap: "${label}" vs "${other}"`);
+              }
+            }
           }
         }
-      }
-      return { panelWidth: Math.round(panelRect.width), issues };
-    });
-    expect(layoutIssues.panelWidth).toBe(280);
-    expect(layoutIssues.issues).toEqual([]);
+        return { panelWidth: Math.round(panel.width), issues };
+      });
+      expect(layout, state).toEqual({ panelWidth: 280, issues: [] });
+    };
+    await expect(narrowRows).toHaveCount(1);
+    await expect(narrowOlder).toBeVisible();
+    await expect(narrowOlder).toHaveAttribute('aria-expanded', 'false');
+    await expect(narrowOlder).toHaveText('Turnos anteriores (1+)');
+    await expectRowsToFit('folded');
+    await narrowOlder.click();
+    await expect(narrowOlder).toHaveAttribute('aria-expanded', 'true');
+    await expect(narrowRows).toHaveCount(2);
+    await expect(narrowRows.nth(1)).toContainText('Em andamento');
+    await expect(narrowRows.locator('[data-icon="right"]')).toHaveCount(2);
+    await expectRowsToFit('expanded');
   } finally {
     await narrowCtx.close();
   }
