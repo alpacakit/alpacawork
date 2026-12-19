@@ -24,7 +24,7 @@ import { firstRunNodes } from './first-run-entries.js';
 import type { FirstRunSkills } from '../installation/first-run-skills.js';
 import { type Presence } from './presence.js';
 import { type PushStore } from './push.js';
-import { answerOnFrame, checklist, checklistTimeline, files, history, query, requireReadFrame, runStats, turnIndex, turns, view, type ProjectedReadContext } from './task-read-entries.js';
+import { answerOnFrame, checklist, checklistTimeline, files, history, historyReads, query, requireReadFrame, runStats, turnIndex, turns, view, type ProjectedReadContext } from './task-read-entries.js';
 import { updateNode } from './update-entries.js';
 import { workspaceUrl } from './workspace-url.js';
 
@@ -417,7 +417,8 @@ const implementations = {
     if (input.view !== 'drilldown') return analysis.list(input, caller);
     if (input.source === 'turnActivity') {
       const { readScope } = authorizeRead(root, context, { name: 'task.list' }, null);
-      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, readScope));
+      return answerOnFrame(context, frame => analysis.drilldownTurns(frame, input, readScope,
+        (task, origin, at) => historyReads.historyTurnOf(frame, task, origin, at)));
     }
     return analysis.drilldown(input, caller);
   } },

@@ -1165,3 +1165,29 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
   assert.ok(subtreeStats.models.some(m => m.role === 'member'));
   assert.ok(subtreeStats.models.some(m => m.role === 'childMember' && m.tokens === null && m.runningSince.length === 1));
 });
+
+test('historyTurnOf resolves follow-up requests and relayed message origins to their History turn key', async () => {
+  const main: TaskActor = { kind: 'main', provider: 'codex', conversationId: 'space', message: 'screen-msg-2' };
+  const task = {
+    ...bundle('T2', 'P1', [report('rep-1', 5, 'R1')]),
+    placements: [place('T2', 'owner')],
+    requests: [
+      request('q1', 'T2', 'owner', 1, human, 'R1'),
+      request('q2', 'T2', 'owner', 3, human, 'R2'),
+      request('q3', 'T2', 'owner', 7, main, 'R3'),
+    ],
+    runs: [
+      run('R1', 'T2', 'owner', 'q1', 1, 5),
+      run('R2', 'T2', 'owner', 'q2', 3, 4),
+      run('R3', 'T2', 'owner', 'q3', 7, 9),
+    ],
+  };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const index = await history.turnIndex(point, 'T2');
+  assert.deepEqual(Object.keys(index.turns).sort(), ['q1', 'q3']);
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q1', at(1)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q2', at(3)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q3', at(7)), 'q3');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'screen-msg-2', at(7)), 'q3');
+});

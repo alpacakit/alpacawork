@@ -4,6 +4,7 @@ import { closeTab, defaultAnalysisLayout, defaultLayout, emptyTabs, moveTab, ope
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
+import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -625,4 +626,37 @@ test("different checklist items of the same task open separate tabs while switch
   act(() => openInboxCheck("T1", "C1", 9));
   expect(checks().map(tab => tab.id)).toEqual(["checklist:T1/C1", "checklist:T1/C2"]);
   expect(checks().find(tab => tab.id === "checklist:T1/C1")?.ref).toMatchObject({ kind: "checklist", owner: "T1", itemId: "C1", seq: 9 });
+});
+
+test("separate checklist tabs of the same task have distinct visible and accessible names", () => {
+  let described!: ReturnType<typeof useTabPresentation>;
+  function Probe() {
+    described = useTabPresentation(ANALYSIS_DESK, undefined, [], []);
+    return null;
+  }
+  render(<TestWorkspace><Probe /></TestWorkspace>);
+  const c1 = { kind: "checklist", owner: "T1", itemId: "C1", seq: 2 } as const;
+  const c2 = { kind: "checklist", owner: "T1", itemId: "C2", seq: 4 } as const;
+
+  const loading1 = described(c1);
+  const loading2 = described(c2);
+  expect(loading1.name).not.toBe(loading2.name);
+  expect(loading1.accessibleName).not.toBe(loading2.accessibleName);
+  expect(loading1.name).toContain("C1");
+  expect(loading2.name).toContain("C2");
+  expect(loading1.accessibleName).toContain("T1");
+  expect(loading1.accessibleName).toContain("C1");
+
+  const loaded1 = described(c1, {
+    task: "T1", item: "C1", text: "First check passes", verdicts: [],
+    now: { status: "ng", verdict: null }, asOf: null,
+  });
+  const loaded2 = described(c2, {
+    task: "T1", item: "C2", text: "Second check passes", verdicts: [],
+    now: { status: "ok", verdict: null }, asOf: null,
+  });
+  expect(loaded1.name).toBe("C1 · First check passes");
+  expect(loaded2.name).toBe("C2 · Second check passes");
+  expect(loaded1.accessibleName).toBe("T1 · C1 · First check passes");
+  expect(loaded2.accessibleName).toBe("T1 · C2 · Second check passes");
 });

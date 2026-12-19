@@ -850,7 +850,13 @@ export class AnalysisTurnReader {
     return read(index, scope, slices);
   }
 
-  drillActivity(frame: PublishedFrame, input: AnalysisListInput, ownProject: string | null, zone: string) {
+  drillActivity(
+    frame: PublishedFrame,
+    input: AnalysisListInput,
+    ownProject: string | null,
+    zone: string,
+    resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
+  ) {
     const { project, period, end, from, to, timeZone = zone, task } = input;
     const selection = { project, period, end, from, to, timeZone };
     return this.withIndex(frame, selection, ownProject, async (index, scope, slices) => {
@@ -877,7 +883,14 @@ export class AnalysisTurnReader {
       }
       if (input.tab === 'turns') {
         rows.sort((a, b) => b.from.localeCompare(a.from) || a.turn.localeCompare(b.turn));
-        return { tab: 'turns' as const, ...drillPage(head, input, rows, row => row.turn) };
+        const page = drillPage(head, input, rows, row => row.turn);
+        if (!resolveHistoryTurn) return { tab: 'turns' as const, ...page };
+        const resolved = [];
+        for (const row of page.rows) {
+          const historyTurn = await resolveHistoryTurn(row.task, row.turn, row.from);
+          resolved.push(historyTurn ? { ...row, historyTurn } : row);
+        }
+        return { tab: 'turns' as const, ...page, rows: resolved };
       }
       return taskDrillPage(head, input, tasks.values());
     });

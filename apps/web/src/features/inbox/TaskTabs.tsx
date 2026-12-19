@@ -216,7 +216,9 @@ export function useTabPresentation(
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
         const status = history?.asOf?.status ?? history?.now?.status ?? check?.status;
-        name = check?.text ?? t("inbox.tabs.checklistTab");
+        const itemId = shown.itemId || (otherTask ? undefined : firstCheck?.id) || history?.item;
+        const baseName = check?.text || history?.text || t("inbox.tabs.checklistTab");
+        name = itemId ? `${itemId} · ${baseName}` : baseName;
         icon = status ? CHECK_MARK[status] : "checks";
         if (status) tone = CHECK_TONE[status];
         if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
@@ -226,7 +228,7 @@ export function useTabPresentation(
     const prefix = otherTask && shown.kind !== "task" ? `${otherTask} · ` : "";
     const tip = shown.kind === "file" ? shown.path
       : shown.kind === "analysis-check" ? (shown.place.check ? `${name} · ${shown.place.check}` : name)
-      : history?.text || name;
+      : name;
     if (task === ANALYSIS_DESK && prefix && shown.kind !== "task-overview") return { name, accessibleName: prefix + name, icon, tone, mark, tip: prefix + tip };
     return { name: prefix + name, icon, tone, mark, tip: prefix + tip };
   };

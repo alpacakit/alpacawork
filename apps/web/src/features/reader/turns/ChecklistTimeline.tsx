@@ -13,11 +13,11 @@ const runAtWorkReadMs = 30_000;
  * It is read again when the checklist changes, and with `keptUpRun`, every half minute while that Run is at work, so
  * the Run's time and tokens appear soon after it ends.
  */
-export function useChecklistTimeline(taskId: string | null, item: Item | null | undefined, open: boolean, keptUpRun: string | null = null) {
+export function useChecklistTimeline(taskId: string | null, item: Item | null | undefined, keptUpRun: string | null = null) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({
     ...turnResources.checklistTimeline(root, taskId ?? "", item?.id ?? "", item?.events.at(-1)?.seq ?? 0),
-    enabled: open && !!taskId && !!item,
+    enabled: !!taskId && !!item,
     refetchInterval: query => keptUpRun && query.state.data?.runs[keptUpRun]?.endedAt === null ? runAtWorkReadMs : false,
   });
 }

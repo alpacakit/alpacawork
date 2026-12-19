@@ -367,7 +367,7 @@ analysisTaskTest("the check history links to the matching receipt and can reopen
   await page.goto(url.href);
   const top = page.locator('[data-desk-slot="right.top"]');
   const bottom = page.locator('[data-desk-slot="right.bottom"]');
-  await expect(top.getByRole("tab", { name: /Check history$/ }).locator('[data-verdict-square="ng"]')).toBeVisible();
+  await expect(top.getByRole("tab", { name: new RegExp(`${checkItem} · Verify the amount due$`) }).locator('[data-verdict-square="ng"]')).toBeVisible();
   await expect(top.getByText(body, { exact: true })).toBeVisible();
   await top.locator("[data-frame-open]").click();
   const receiptTab = top.getByRole("tab", { name: /Receipt preview$/ });

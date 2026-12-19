@@ -784,6 +784,18 @@ export class ProjectedHistory {
     return { turns, nextBefore: start > 0 ? start + 1 : null };
   }
 
+  /** Resolve an analysis turn origin (request, answer log, or message ID) to the History turn key that owns it. */
+  async historyTurnOf(frame: PublishedFrame, id: string, origin: string, at: string): Promise<string | undefined> {
+    if (!frame.records.summary(id) || isProject(frame, id)) return undefined;
+    const order = await finishRecordsAsync(this.turnSteps(frame, id));
+    const { boundaries, parts, turnOf, atTime } = order.boundaries;
+    if (boundaries.some(boundary => boundary.key === origin)) return origin;
+    for (const [event, part] of parts) {
+      if (event.id === origin || event.message === origin) return part.key;
+    }
+    return turnOf(origin, undefined, at)?.turn.key ?? atTime(at);
+  }
+
   private *windowTurns(frame: PublishedFrame, id: string, history: HistoryOrder, request: HistoryWindowRequest): RecordWork<{
     window: ReturnType<typeof historyWindow>;
     part: (event: HistoryEvent) => ReturnType<WindowTurns['parts']['get']>;
