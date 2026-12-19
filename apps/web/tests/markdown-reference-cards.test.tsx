@@ -90,8 +90,28 @@ test("a mouse can inspect a comparison, move onto the card and open that compari
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
+test("a touch opens a deliverable directly with its range, version and part, without a card", async () => {
+  const phone = narrowScreen(true);
+  try {
+    const fetcher = fetchAnswer(deliverable());
+    const { onFollow } = show("D12@1..2 [Phone](deliverable:D12@2#Phone?show=whole)", true);
+    const trigger = reference("D12@1..2");
+    expect(trigger.getAttribute("aria-haspopup")).toBeNull();
+    fireEvent.click(trigger);
+    await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T1", view: "deliverable:D12@2?mode=compare&against=1" }));
+    expect(tabFromView("T1", "task", useViewStore.getState().view, undefined, "phone")?.kind).toBe("deliverable");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onFollow).not.toHaveBeenCalled();
+    fireEvent.click(reference("Phone"));
+    await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T1", view: "deliverable:D12@2?mode=whole&part=Phone" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onFollow).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.has("project")).toBe(false);
+  } finally { phone.restore(); }
+});
+
 test.each([
-  { text: "D12", answer: deliverable(null, at), detail: "No versions yet", view: "deliverable:D12" },
   { text: "K6", answer: { check: check() }, detail: when, view: "check-catalog:P200/K6" },
   { text: "K6", answer: { check: check(null) }, detail: when, view: "check-catalog:T1/K6?scope=global" },
 ])("a touch opens $text in the current task only after Open is pressed", async ({ text, answer, detail, view }) => {
@@ -104,11 +124,10 @@ test.each([
     fireEvent.click(trigger);
     const card = await popover(text);
     expect(await within(card).findByText(detail)).toBeTruthy();
-    if (text === "D12") expect(within(card).getByText(name).classList.contains("line-through")).toBe(true);
     expect(useViewStore.getState().view).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Open" }));
     expect(useViewStore.getState()).toMatchObject({ selected: "T1", view });
-    expect(tabFromView("T1", "task", view, undefined, "phone")?.kind).toBe(text === "D12" ? "deliverable" : "check-catalog");
+    expect(tabFromView("T1", "task", view, undefined, "phone")?.kind).toBe("check-catalog");
     expect(onFollow).not.toHaveBeenCalled();
     expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.has("project")).toBe(false);
   } finally { phone.restore(); }
@@ -129,8 +148,27 @@ test("a direct press in the conversation resolves the owner once even if pressed
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("a conversation on a phone opens a deliverable directly at its owner and lowers its sheet", async () => {
+  const phone = narrowScreen(true);
+  const half = vi.fn();
+  window.addEventListener("alpacawork:coordinator-half-screen", half);
+  try {
+    fetchAnswer(deliverable());
+    const { onFollow } = show("[Phone](deliverable:D12@2#Phone?show=whole)");
+    const trigger = reference("Phone");
+    expect(trigger.getAttribute("aria-haspopup")).toBeNull();
+    fireEvent.click(trigger);
+    await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T2", view: "deliverable:D12@2?mode=whole&part=Phone" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(half).toHaveBeenCalledTimes(1);
+    expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String));
+  } finally {
+    window.removeEventListener("alpacawork:coordinator-half-screen", half);
+    phone.restore();
+  }
+});
+
 test.each([
-  { text: "D12", answer: deliverable(), target: "T2", view: "deliverable:D12", detail: "Version 2" },
   { text: "K6", answer: { check: check() }, target: local, view: "check-catalog:P200/K6", detail: when },
   { text: "K6", answer: { check: check(null) }, target: "P100", view: "check-catalog:P100/K6?scope=global", detail: "Global" },
 ])("a conversation on a phone follows the resolved owner and lowers its sheet for $view", async ({ text, answer, target, view, detail }) => {
@@ -207,10 +245,7 @@ test.each([false, true])("a connection failure offers retry even on a direct pre
     .mockImplementation(async () => Response.json(deliverable()));
   show("D12");
   fireEvent.click(reference("D12"));
-  if (!mouse) {
-    const card = await popover("D12");
-    expect((await within(card).findByRole("status")).getAttribute("data-skeleton")).toBe("title");
-  }
+  expect(screen.queryByRole("dialog")).toBeNull();
   await act(async () => pending.reject(new TypeError("Connection closed")));
   const card = await popover("D12");
   expect(within(card).queryByRole("button", { name: "Open" })).toBeNull();
