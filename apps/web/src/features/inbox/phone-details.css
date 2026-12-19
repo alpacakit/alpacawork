@@ -490,7 +490,8 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   min-height: 0;
   overflow: clip;
 }
-[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll]) {
+/* The docked sheet's footer overlays the panel so it can slide away; every tab's scroll owner reserves its room. */
+[data-phone-panel] :is([data-inbox-file-scroll], [data-viewer-scroll], [data-sheet-scroll], [data-check-catalog-scroll], [data-check-stage-scroll]) {
   padding-bottom: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-3));
 }
 [data-phone-panel-footer] {
