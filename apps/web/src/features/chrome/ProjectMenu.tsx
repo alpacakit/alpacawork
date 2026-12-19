@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
-import { resolveProjectHeaderDisplay } from "./project-header-display";
+import { projectHeaderRegion, resolveProjectHeaderDisplay } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -109,6 +109,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
     : (project !== null ? marks.get(project) : undefined);
   const kind = activeProject || project !== null ? "single" : "all";
   const short = kind === "all" ? t("projects.allShort") : activeProject?.alias;
+  const heading = useRef<HTMLHeadingElement>(null);
   const textRoom = useRef<HTMLSpanElement>(null);
   const fullLabel = useRef<HTMLSpanElement>(null);
   const shortLabel = useRef<HTMLSpanElement>(null);
@@ -118,11 +119,13 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
     initialWidth: Infinity,
     ignoreZero: true,
   });
+  const region = useWidthBucket(heading, projectHeaderRegion, { ignoreZero: true });
   const display = useWidthBucket(
     textRoom,
     width => resolveProjectHeaderDisplay(width,
       { label: name ?? "", width: fullWidth },
-      short ? { label: short, width: shortWidth } : undefined),
+      short ? { label: short, width: shortWidth } : undefined,
+      { kind, region }),
     { equal: (a, b) => a.stage === b.stage && a.label === b.label },
   );
   const showAllMark = kind === "all" && (!onOpen || display.stage === 3);
@@ -134,6 +137,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
     : undefined;
   return <>
     <h1
+      ref={heading}
       data-project-heading
       data-project-marked={kind === "single" || !onOpen || undefined}
       data-project-elsewhere={elsewhere || undefined}
@@ -184,7 +188,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         {elsewhere && (
           <i data-turn-elsewhere aria-hidden="true" className="size-(--project-dot-size) flex-none self-start mt-1.5 rounded-full bg-turn" />
         )}
-        {!onOpen && display.stage !== 3 && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
+        {!onOpen && <Icon name="down" className="size-(--project-chevron-size) flex-none text-muted" />}
       </button>
     </h1>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} className="w-110 p-1" anchorRef={trigger}>

@@ -138,6 +138,11 @@ test("with every agent stopped, the project switch, history and limit controls s
     for (const part of trigger.querySelectorAll<HTMLElement>("[data-project-tile], [data-all-projects-mark], [dir=auto], svg")) {
       if (part.getClientRects().length && !inside(rect(part), triggerBox)) problems.push(`project ${part.tagName} outside its trigger`);
     }
+    const desktop = !head.closest('[data-inbox="sheet"]');
+    if (desktop && ![...trigger.querySelectorAll<SVGElement>('svg[data-icon="down"]')].some(icon => icon.getClientRects().length)) {
+      problems.push("desktop project trigger has no disclosure mark");
+    }
+    if (!desktop && !trigger.querySelector('svg[data-icon="menu"]')) problems.push("phone project trigger is not integrated with its menu");
     const limitTrigger = head.querySelector<HTMLElement>("[data-limits-trigger]");
     if (limitTrigger) {
       const box = rect(limitTrigger);
