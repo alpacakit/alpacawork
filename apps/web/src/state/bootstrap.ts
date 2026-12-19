@@ -46,7 +46,7 @@ export function openScreenLink(href: string, whole?: boolean) {
 /** Decode the tab a link names; omission leaves the opening to choose its pane. */
 function linkedPane(value: string | null): ReaderPane | undefined {
   if (value === null) return undefined;
-  return value === "files" || value === "about" || value === "stats" || value === "overview" ? value : "task";
+  return value === "files" || value === "about" || value === "stats" ? value : "task";
 }
 
 function validPath(value: string | null, task: string | null, pane: ReaderPane, detail: TaskDetail | undefined): string | null {

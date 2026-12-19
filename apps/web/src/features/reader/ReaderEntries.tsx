@@ -25,9 +25,11 @@ const FADE = 32;
  * not fit (a phone), it scrolls sideways with every word kept, and brings the tab shown into view; an edge with more
  * beyond it fades, so what is out of sight is seen to be there.
  */
-export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane }) {
+export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane, summary = false }: { task: Task; detail: TaskDetail | undefined; pane: ReaderPane; summary?: boolean }) {
   const { t } = useTranslation("reader");
   const { t: ui } = useTranslation("ui");
+  const history = pane === "task" && !summary;
+  const overview = pane === "task" && summary;
   const row = useRef<HTMLDivElement>(null);
   const overflows = useRef(false);
   const [beyond, setBeyond] = useState({ start: false, end: false });
@@ -80,13 +82,18 @@ export const ReaderEntries = memo(function ReaderEntries({ task, detail, pane }:
   const fade = `linear-gradient(to right, ${beyond.start ? `transparent, #000 ${FADE}px` : "#000"}, ${beyond.end ? `#000 calc(100% - ${FADE}px), transparent` : "#000"})`;
   return <div ref={row} data-reader-entries onScroll={event => measure(event.currentTarget)} style={beyond.start || beyond.end ? { maskImage: fade } : undefined} className={cn(TAB_ROW, ENTRY_ROW)}>
     <TabMarker current="[aria-current=page]" />
-    <PaneEntry pane="task" shown={pane} icon="history" label={t("entries.history")} />
-    <PaneEntry pane="overview" shown={pane} icon="sidebar" label={ui("inbox.side")} />
+    <PaneEntry pane="task" current={history} icon="history" label={t("entries.history")}
+      onSelect={() => useViewStore.getState().setReaderSummary(false)} />
+    <PaneEntry pane="overview" current={overview} icon="sidebar" label={ui("inbox.side")}
+      onSelect={() => useViewStore.getState().setReaderSummary(true)} />
     {/* The page the task's premises are written on. Upright, it stands narrower in its grid than the other marks,
         so it gives that room back to keep the same space beside its word. */}
-    <PaneEntry pane="about" shown={pane} icon="file" iconClassName="-mx-0.5" label={t("entries.context")} />
-    <PaneEntry pane="files" shown={pane} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined} />
-    <PaneEntry pane="stats" shown={pane} icon="activity" label={t("entries.stats")} />
+    <PaneEntry pane="about" current={pane === "about"} icon="file" iconClassName="-mx-0.5" label={t("entries.context")}
+      onSelect={() => useViewStore.getState().setReaderPane("about")} />
+    <PaneEntry pane="files" current={pane === "files"} icon="folder" label={t("entries.files")} count={deliverableCount ? t("entries.count", { count: deliverableCount }) : undefined}
+      onSelect={() => useViewStore.getState().setReaderPane("files")} />
+    <PaneEntry pane="stats" current={pane === "stats"} icon="activity" label={t("entries.stats")}
+      onSelect={() => useViewStore.getState().setReaderPane("stats")} />
     <RelatedEntries task={task} />
   </div>;
 });
@@ -119,11 +126,13 @@ const RelatedEntry = memo(function RelatedEntry({ kind, icon, label, count }: { 
   </button>;
 });
 
-const PaneEntry = memo(function PaneEntry({ pane, shown, icon, iconClassName, label, count }: { pane: ReaderPane; shown: ReaderPane; icon: IconName; iconClassName?: string; label: string; count?: string }) {
-  const current = pane === shown, said = [label, count].filter(Boolean).join(" ");
+const PaneEntry = memo(function PaneEntry({ pane, current, icon, iconClassName, label, count, onSelect }: {
+  pane: ReaderPane | "overview"; current: boolean; icon: IconName; iconClassName?: string; label: string; count?: string; onSelect: () => void;
+}) {
+  const said = [label, count].filter(Boolean).join(" ");
   return <button type="button" data-reader-entry={pane} aria-current={current ? "page" : undefined}
     aria-label={said === label ? undefined : said}
-    onClick={() => { if (!current) useViewStore.getState().setReaderPane(pane); }}
+    onClick={() => { if (!current) onSelect(); }}
     className={cn(TAB, "group")}>
     <EntryFace icon={icon} iconClassName={iconClassName} label={label} count={count} />
   </button>;

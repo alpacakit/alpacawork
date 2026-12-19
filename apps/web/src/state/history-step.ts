@@ -100,7 +100,7 @@ const readerDepth = (search: string) => faceSurfaces(new URLSearchParams(search)
 
 function paneAt(url: URLSearchParams): ReaderPane {
   const pane = url.get("tab");
-  return pane === "files" || pane === "stats" || pane === "about" || pane === "overview" ? pane : "task";
+  return pane === "files" || pane === "stats" || pane === "about" ? pane : "task";
 }
 
 type OverReader = "panel" | "image" | "view";

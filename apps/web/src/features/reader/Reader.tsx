@@ -121,6 +121,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
   const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
   const pane = useViewStore((state) => (surfaceShown && !deskHistory ? inline?.pane ?? state.reader.pane : "task"));
+  const summary = useViewStore((state) => (surfaceShown && !deskHistory && !inline ? state.reader.summary : false));
   const filePath = useViewStore((state) => (surfaceShown && state.reader.pane === "files" ? state.filePath : null));
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
@@ -191,6 +192,7 @@ function TaskReader({ mode, chrome, inline, deskHistory }: {
           deskOwnsView={deskHistory?.showUrlViewer === false}
           inline={inline}
           pane={pane}
+          summary={summary}
           shownPath={shownPath}
           filePath={filePath}
           people={people}
@@ -229,7 +231,7 @@ type TaskDetailRead = ReturnType<typeof useTaskDetail>;
  * all reading observers, scroll listeners, and live subscriptions.
  */
 function ReaderSurface({
-  task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, shownPath, filePath, people, detailRead,
+  task, mode, tabs, showUrlViewer, deskOwnsView, inline, pane, summary, shownPath, filePath, people, detailRead,
   stageBody, swipeable, titleRef, box, readArea, content,
 }: {
   task: Task;
@@ -239,6 +241,7 @@ function ReaderSurface({
   deskOwnsView?: boolean;
   inline?: ReaderInline;
   pane: ReaderPane;
+  summary: boolean;
   shownPath: string | null;
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
@@ -332,7 +335,7 @@ function ReaderSurface({
         {/* Every pane stands under the task's title and its tabs (ReaderEntries), which scroll with it. */}
         <div data-head-title className={`relative -mx-4 -mt-2 mb-2 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
-          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} />}
+          {inline ? inline.render(task, pane, inlinePlace && reading) : tabs && <ReaderEntries task={task} detail={detail} pane={pane} summary={summary} />}
           <ReaderPanelSlot />{!inlinePlace && notes}
           <span data-reader-divider aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full" />{!inlinePlace && reading}
         </div>
@@ -340,6 +343,7 @@ function ReaderSurface({
           <ReadingColumn
             task={task}
             pane={pane}
+            summary={summary}
             shownPath={shownPath}
             filePath={filePath}
             people={people}
@@ -395,12 +399,13 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
  * subscriptions, MutationObservers, and ResizeObservers through one Owner.
  */
 function ReadingColumn({
-  task, pane, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
+  task, pane, summary, shownPath, filePath, people, detailRead, historyError, reports, offline, hidden, wide,
   opening, waitFrom, first, stageBody, detailsOverHistory, showUrlViewer, root,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
   pane: ReaderPane;
+  summary: boolean;
   shownPath: string | null;
   filePath: { taskId: string; path: string } | null;
   people: ReturnType<typeof useReaderPeople>;
@@ -459,7 +464,7 @@ function ReadingColumn({
           path={filePath?.taskId === task.id ? filePath.path : ""} />
           : pane === "about" ? <div data-widget-page="context"><ContextPage task={ready} onFollow={follow} /></div>
           : pane === "stats" ? <div data-widget-page="stats"><TurnWordsScope><TaskStats taskId={ready.id} /></TurnWordsScope></div>
-          : pane === "overview" ? <ReaderOverview task={ready} />
+          : summary ? <ReaderOverview task={ready} />
             : <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} checklistBar={detailsOverHistory} ownsUrl={showUrlViewer} /></LiveReaderPeople>}
         </>}</Loadable>}
       </ReaderBody>
@@ -467,7 +472,7 @@ function ReadingColumn({
   </ReadRetryContext>;
 }
 
-/** The same Overview cards as the side column, shown when the reader itself carries the task's tabs. */
+/** The same Overview cards as the side column, shown in History's place when the reader has its own tab row. */
 function ReaderOverview({ task }: { task: Task }) {
   const { data, read } = useTaskOverview(task);
   return <div data-reader-overview data-widget-page="overview"><TaskOverviewView data={data} read={read} /></div>;

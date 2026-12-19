@@ -23,10 +23,9 @@ export const gathering = (state: { query: string }) => !!state.query;
 /** The search row stands while asked for and always while a search is set; pressing its button closes what stands. */
 export const isSearchShown = (state: { searchOpen: boolean; query: string }) => state.searchOpen || gathering(state);
 /**
- * The reader's panes: the report column, file sheet, context page, the task's figures (Stats), or the same Overview
- * cards the side column and phone details show.
+ * The reader's report column, file sheet, context page, or the task's figures (its Stats page).
  */
-export type ReaderPane = "task" | "files" | "about" | "stats" | "overview";
+export type ReaderPane = "task" | "files" | "about" | "stats";
 
 /**
  * The pane a task opens on. Moving the open reader to another task keeps the pane shown, since every task has one of
@@ -119,9 +118,10 @@ type ViewState = {
   /** The full text: whether it is shown and which pane it shows. */
   reader: { open: boolean; pane: ReaderPane;
     /**
-     * On a phone's sheet, the task's summary chosen in History's place (its tab beside History): what the reader shows
-     * when nothing is open over it, and what closing a tab opened from it, or leaving that tab's task, comes back to.
-     * Only History chosen, or a row named, ends it (`keptSummary`).
+     * The task's Overview chosen in History's place (its tab in the reader's tab row, or beside History on a phone's
+     * sheet): what the reader shows there when it has its own tabs, and what closing a tab opened from it, or leaving
+     * that tab's task, comes back to. On a phone sheet a tab opened from it stands over this base. Only History chosen,
+     * or a row named, ends it (`keptSummary`).
      */
     summary: boolean;
     /** How this reader entry began, written with the entry itself. */
@@ -154,7 +154,7 @@ type ViewState = {
   openReader: (id: string) => void;
   closeReader: () => void;
   setReaderPane: (pane: ReaderPane) => void;
-  /** Show the summary in the History's place on a phone's sheet, or History again. */
+  /** Show the task's Overview in History's place, ending any other pane; false chooses History. */
   setReaderSummary: (summary: boolean) => void;
   setReaderWhole: (whole: boolean) => void;
   /**
@@ -419,7 +419,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
     focus();
   }, true),
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
-  setReaderSummary: intent((summary) => set((state) => ({ reader: { ...state.reader, summary: summary && state.reader.pane === "task" } })), true),
+  setReaderSummary: intent((summary) => set((state) => ({
+    ...readerPaneTransition(state, "task"),
+    reader: { ...state.reader, pane: "task", summary },
+  })), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: faceIntent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);

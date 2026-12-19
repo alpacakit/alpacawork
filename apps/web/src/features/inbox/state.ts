@@ -193,7 +193,7 @@ export function openInboxFiles(taskId: string) {
 }
 
 export function showInboxHistory() {
-  useViewStore.getState().setReaderPane("task");
+  useViewStore.getState().setReaderSummary(false);
 }
 
 export function pickInboxTarget(target: InboxNavTarget) {

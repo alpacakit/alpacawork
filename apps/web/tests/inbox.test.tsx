@@ -39,7 +39,8 @@ import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
 import { useFocusedRun } from "../src/features/automations/open";
-import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { Workbench } from "../src/features/shell/Workbench";
+import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
   useDeskPlacement(placement === "pinned");
@@ -694,13 +695,68 @@ test("a task opened over another face reaches its automation runs from Overview 
       expect(found?.textContent).toContain("Failed");
       return found!;
     });
-    expect(useViewStore.getState().reader.pane).toBe("overview");
+    expect(useViewStore.getState().reader.pane).toBe("task");
+    expect(useViewStore.getState().reader.summary).toBe(true);
     fireEvent.click(widget.querySelector("[data-inbox-scan-row]")!);
     expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
     expect(useFocusedRun.getState()).toEqual({ id: "A1", number: 7 });
   } finally {
     view.unmount();
     useFocusedRun.setState(null);
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("the Overview link generated on desktop opens the same task's Overview on a phone", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const data = screenData(tree({
+    tasks: [dto({ id: "T1", title: "Shared overview task", body: "Task context for the shared overview" })],
+    home: homeFixture([{ taskId: "T1", section: "doing" }]),
+  }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker" })]));
+  useViewStore.setState(useViewStore.getInitialState());
+  useConversation.setState(useConversation.getInitialState());
+  history.replaceState(null, "", "/?face=automations&task=T1&agent=1");
+  const desktop = narrowScreen(false);
+  const pc = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  let shared = "";
+  try {
+    const overview = await waitFor(() => {
+      const found = pc.container.querySelector<HTMLElement>("[data-inbox-face-window] [data-reader-entry='overview']");
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    fireEvent.click(overview);
+    await waitFor(() => expect(pc.container.querySelector("[data-reader-overview] [data-inbox-widget='context']")).toBeTruthy());
+    const url = new URL(location.href);
+    expect(url.searchParams.get("task")).toBe("T1");
+    expect(url.searchParams.get("summary")).toBe("1");
+    expect(url.searchParams.get("tab")).toBeNull();
+    shared = url.href;
+    pc.unmount();
+
+    history.replaceState(null, "", shared);
+    useViewStore.setState(useViewStore.getInitialState());
+    const phone = narrowScreen(true);
+    try {
+      const mobile = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+      try {
+        await waitFor(() => expect(useViewStore.getState()).toMatchObject({
+          selected: "T1",
+          reader: { open: true, pane: "task", summary: true },
+        }));
+        const details = mobile.container.querySelector<HTMLElement>("[data-phone-details]")!;
+        expect(details).toBeTruthy();
+        expect(details.querySelector("[data-phone-switch]")?.getAttribute("aria-current")).toBe("page");
+        await waitFor(() => expect(details.querySelector("[data-widget-right] [data-inbox-widget='context']")).toBeTruthy());
+      } finally { mobile.unmount(); }
+    } finally { phone.restore(); }
+  } finally {
+    desktop.restore();
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());

@@ -4,7 +4,6 @@ import { Icon } from "@/components/ui/icon";
 import { TAB, TabMarker } from "@/components/ui/tabs";
 import type { Task } from "@/data/types";
 import { CHECK_MARK } from "@/features/reader/turns/Checklist";
-import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { EntryFace } from "../reader/EntryFace";
 import type { ReaderInline } from "../reader/Reader";
@@ -13,7 +12,7 @@ import { PhoneItemPanels } from "./PhoneItemPanels";
 import { usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { cardLabel, stripButtonLabel } from "./RightPanel";
 import { TaskOverviewView, useTaskOverview } from "./TaskOverview";
-import { showInboxHistory, type InboxTab } from "./state";
+import type { InboxTab } from "./state";
 import { tabAddress } from "./tab-kinds";
 import "./phone-details.css";
 
@@ -29,10 +28,9 @@ export function usePhoneReaderInline(): ReaderInline {
   }, [open, selected, panel]);
   const detailsOpen = open && summary && !!selected;
   const place = detailsOpen ? "details" : null;
-  const onChange = useCallback((show: boolean) => navigate(() => {
-    if (useViewStore.getState().reader.pane !== "task") showInboxHistory();
+  const onChange = useCallback((show: boolean) => {
     useViewStore.getState().setReaderSummary(show);
-  }, { bound: true }), []);
+  }, []);
   return useMemo(() => ({
     place,
     pane: "task",
