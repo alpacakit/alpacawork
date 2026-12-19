@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ControlStore } from "@alpacawork/db";
 import { RunStore } from "@alpacawork/runs";
 import { expect, open, openAbout, settleMotion, test } from "./fixtures.ts";
@@ -243,6 +243,106 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       await expect(touch.locator("[data-badge-card]")).toHaveCount(0);
       expect(deliverableRequests).toBe(1);
     } finally { await touchContext.close(); }
+  });
+
+  await test.step("a card being resized takes pointer input only inside its painted frame", async () => {
+    const review = await page.context().newPage();
+    try {
+      await review.setViewportSize({ width: 1440, height: 900 });
+      const taskView = await syntheticTask(review, runtime.origin, "T999", SHORT_TITLE);
+      let releaseAnswer!: () => void;
+      let answerGate = new Promise<void>(resolve => { releaseAnswer = resolve; });
+      let taskRequests = 0;
+      await review.route(url => url.pathname === "/api/task/view" && url.searchParams.get("task") === "T999", async route => {
+        taskRequests++;
+        await answerGate;
+        await route.fulfill({ json: taskView });
+      });
+
+      // Find the moving card while its painted frame is smaller than its laid-out popup, and hold it there.
+      const movingSpot = () => review.evaluate(() => new Promise<{
+        x: number; y: number; insideX: number; insideY: number; paintedTop: number; paintedBottom: number; laidTop: number; laidBottom: number;
+      } | null>(resolve => {
+        const started = performance.now();
+        const read = () => {
+          const popup = document.querySelector<HTMLElement>("[data-badge-card]");
+          const frame = popup?.querySelector<HTMLElement>("[data-clip-frame]");
+          if (popup && frame) {
+            const laid = popup.getBoundingClientRect();
+            const layer = [...frame.children].find(child => getComputedStyle(child).clipPath.startsWith("inset("));
+            const raw = layer ? getComputedStyle(layer).clipPath : "";
+            const parts = (raw.slice(6).split(/ round |\)/)[0]?.match(/[-.0-9]+px/g) ?? []).map(Number.parseFloat);
+            if (parts.length > 0) {
+              const [top = 0, right = top, bottom = top, left = right] = parts;
+              const union = frame.getBoundingClientRect();
+              const painted = { top: union.top + top, right: union.right - right, bottom: union.bottom - bottom, left: union.left + left };
+              const y = painted.top - 12 > laid.top + 2 ? Math.round(laid.top + 3)
+                : painted.bottom + 12 < laid.bottom - 2 ? Math.round(laid.bottom - 3) : -1;
+              if (y >= 0) {
+                const x = laid.left + laid.width / 2;
+                const hit = document.elementFromPoint(x, y);
+                if (hit && popup.contains(hit)) {
+                  for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
+                  resolve({ x, y, insideX: Math.round((painted.left + painted.right) / 2), insideY: Math.round((painted.top + painted.bottom) / 2),
+                    paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, laidBottom: laid.bottom });
+                  return;
+                }
+              }
+            }
+          }
+          if (performance.now() - started > 1500) resolve(null);
+          else requestAnimationFrame(read);
+        };
+        requestAnimationFrame(read);
+      }));
+
+      const openDelayedCard = async () => {
+        await review.goto(`${runtime.origin}/?task=T111&agent=1`);
+        await openAbout(review.locator("aside[data-reader-mode]"));
+        const reference = review.locator('[data-task-reference="T999"]').first();
+        await expect(reference).toBeVisible();
+        await reference.hover();
+        const card = review.locator("[data-badge-card]");
+        await expect(card).toBeVisible();
+        await review.waitForTimeout(220);
+        await settleMotion(review, card);
+        return card;
+      };
+      const releaseAndHoldMoving = async (card: Locator) => {
+        const pending = movingSpot();
+        await review.waitForTimeout(50);
+        releaseAnswer();
+        const spot = await pending;
+        await expect(card).toContainText(SHORT_TITLE);
+        expect(spot, "the card should be caught while its painted frame moves").not.toBeNull();
+        expect(spot!.y < spot!.paintedTop || spot!.y > spot!.paintedBottom, "the chosen press should be outside the painted frame").toBe(true);
+        return spot!;
+      };
+
+      // A press outside the painted frame closes the card even while its laid-out popup is already larger.
+      let card = await openDelayedCard();
+      const outside = await releaseAndHoldMoving(card);
+      await review.mouse.move(outside.x, outside.y);
+      await review.mouse.click(outside.x, outside.y);
+      await expect(card, "a press outside the painted frame should close the card").toHaveCount(0);
+
+      // The pointer can move from the reference into the painted frame, and a press there works, while the card moves.
+      answerGate = new Promise<void>(resolve => { releaseAnswer = resolve; });
+      card = await openDelayedCard();
+      const inside = await releaseAndHoldMoving(card);
+      await review.mouse.move(inside.insideX, inside.insideY, { steps: 12 });
+      await review.waitForTimeout(260);
+      await expect(card, "the card should stay once the pointer reaches its painted frame").toBeVisible();
+      await review.mouse.click(inside.insideX, inside.insideY);
+      await expect(card, "a press inside the painted frame should keep the card usable").toBeVisible();
+      await review.evaluate(() => {
+        for (const animation of document.querySelector("[data-badge-card]")?.getAnimations({ subtree: true }) ?? []) animation.play();
+      });
+      await settleMotion(review, card);
+      await card.locator("[data-task-card-open]").click();
+      await expect(card, "the card action should work after reaching the card").toHaveCount(0);
+      expect(taskRequests).toBe(2);
+    } finally { await review.close(); }
   });
 
   await test.step("a task reference card keeps the pointer, fits the screen and stays gone after leaving", async () => {

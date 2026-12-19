@@ -11,7 +11,7 @@ export type ReferenceCardSurface<T extends HTMLElement = HTMLElement> = {
   anchor: RefObject<T | null>;
   cardRef: RefObject<HTMLDivElement | null>;
   hovering: boolean;
-  onEnter: () => void;
+  onEnter: (event: { clientX: number; clientY: number }) => void;
   onLeave: () => void;
   close: () => void;
 };
@@ -58,7 +58,7 @@ export function useReferenceCardOn<T extends HTMLElement>(
     anchor,
     trigger: { ...hover.handlers, onClick: press,
       "aria-haspopup": direct ? undefined : "dialog" as const },
-    card: mode && renderCard({ anchor, cardRef, hovering: mode === "hover", onEnter: hover.cancel, onLeave: hover.leave, close }),
+    card: mode && renderCard({ anchor, cardRef, hovering: mode === "hover", onEnter: hover.onCardEnter, onLeave: hover.leave, close }),
   };
 }
 

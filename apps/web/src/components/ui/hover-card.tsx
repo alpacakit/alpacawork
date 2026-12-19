@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
+import { framedBoxContains, framedBoxRect } from "@/lib/motion";
 import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
@@ -19,6 +20,11 @@ const REST_MS = 300;
 const LEAVE_MS = 180;
 type Point = { x: number; y: number };
 type Box = { left: number; top: number; right: number; bottom: number };
+/** The box a card draws and receives pointer input on right now, including while its frame moves. */
+const boxOf = (element: HTMLElement): Box => {
+  const { left, top, width, height } = framedBoxRect(element);
+  return { left, top, right: left + width, bottom: top + height };
+};
 /** Whether `point` is in `box`, its edge included. */
 const inBox = (box: Box, point: Point) => point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
 /** Pointer coordinates and open cards belong to the document that draws them (including a conversation's own window). */
@@ -29,9 +35,9 @@ function pointerState(at: Document): PointerState {
   if (!state) { state = { cards: [], from: null, last: null, waiting: null }; pointers.set(at, state); }
   return state;
 }
-const on = (each: HTMLElement, point: Point) => each.style.visibility !== "hidden" && inBox(each.getBoundingClientRect(), point);
+const on = (each: HTMLElement, point: Point) => each.style.visibility !== "hidden" && inBox(boxOf(each), point);
 const inside = (point: Point, cards: HTMLElement[]) => cards.some((each) => {
-  const box = each.getBoundingClientRect();
+  const box = boxOf(each);
   return each.style.visibility !== "hidden" && point.x > box.left && point.x < box.right && point.y > box.top && point.y < box.bottom;
 });
 /** Where the pointer rested on the reference, kept fixed while it travels to the card. */
@@ -46,9 +52,9 @@ export function onTheWay(point: Point, at = document): boolean {
   const { cards, from } = pointerState(at);
   const card = cards.at(-1);
   if (!card?.isConnected || !from || card.style.visibility === "hidden") return false;
-  const box = card.getBoundingClientRect();
+  const box = boxOf(card);
   // A card not yet laid out (or with nothing in it) is not somewhere to go.
-  if (!box.width || !box.height) return false;
+  if (box.right <= box.left || box.bottom <= box.top) return false;
   if (inBox(box, point)) return true;
   // Where it left is under the card now: there is no way to it to keep.
   if (inBox(box, from)) return false;
@@ -131,6 +137,10 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
       },
       onPointerLeave: leave,
     } : {},
+    onCardEnter: (event: { clientX: number; clientY: number }) => {
+      const own = card.current;
+      if (own && framedBoxContains(own, { x: event.clientX, y: event.clientY })) cancel();
+    },
     leave,
   };
 }
@@ -145,7 +155,7 @@ export function useHoverCardTarget(own: RefObject<HTMLElement | null>, enabled =
       const point = { x: event.clientX, y: event.clientY };
       state.last = point;
       if (!state.waiting) return;
-      if (state.cards.some(each => each.contains(event.target as Node))) dropWaiting(at);
+      if (inside(point, state.cards)) dropWaiting(at);
       else if (!onTheWay(point, at)) { const run = state.waiting; dropWaiting(at); run(); }
     };
     state.cards = [...state.cards, element];

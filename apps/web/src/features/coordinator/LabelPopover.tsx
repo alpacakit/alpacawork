@@ -6,7 +6,7 @@ import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { Icon } from '@/components/ui/icon';
 import { LabelFace } from './LabelFace';
 import { onReaderMove } from '@/components/ui/hover-card';
-import { cancelClipFramedBox, clipFramedBox, duration, easing, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
+import { cancelClipFramedBox, clipFramedBox, duration, easing, framedBoxContains, framedBoxRect, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
 import { unfoldTime } from '@/components/ui/fold-motion';
 
 /** The × at a label's end in the input: it takes the label out without opening its card. */
@@ -70,7 +70,13 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
   }, [at, autoFocus]);
   useEffect(() => {
     const away = (event: PointerEvent) => {
-      if (!card.current?.contains(event.target as globalThis.Node) && !anchor.current?.contains(event.target as globalThis.Node)) close();
+      const own = card.current, target = event.target as globalThis.Node | null;
+      if (!own || anchor.current?.contains(target)) return;
+      if (framedBoxContains(own, { x: event.clientX, y: event.clientY })) return;
+      // A card opened from inside this one is drawn in it, so pressing it is not a press outside this one.
+      const nested = target instanceof Element ? target.closest("[data-badge-card]") : null;
+      if (nested && nested !== own && own.contains(nested)) return;
+      close();
     };
     at.addEventListener('pointerdown', away, true);
     return () => at.removeEventListener('pointerdown', away, true);
@@ -82,16 +88,7 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       const box = element.getBoundingClientRect();
       return { left: box.left, top: box.top, width: box.width, height: box.height };
     };
-    const lerpBox = (from: BoxRect, to: BoxRect, progress: number): BoxRect => ({
-      left: from.left + (to.left - from.left) * progress, top: from.top + (to.top - from.top) * progress,
-      width: from.width + (to.width - from.width) * progress, height: from.height + (to.height - from.height) * progress,
-    });
-    const progressOf = (animation: Animation | null) => {
-      if (!animation || animation.playState === 'finished' || animation.playState === 'idle') return 1;
-      const progress = animation.effect?.getComputedTiming().progress;
-      return typeof progress === 'number' && Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
-    };
-    type Motion = { frame: Animation; body: Animation; from: BoxRect; to: BoxRect; scrollTop: number };
+    type Motion = { frame: Animation; body: Animation; scrollTop: number };
     type ContentMeasure = { natural: BoxRect; styles: CSSStyleDeclaration; scrollTop: number };
     let active: Motion | null = null;
     let drawn: BoxRect | null = null;
@@ -155,12 +152,12 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
         { transform: 'translate3d(0px, 0px, 0px)', clipPath: clip(visible(to)) },
       ], { duration: time, easing: curve });
       syncStartTimes([body], frame.startTime);
-      active = { frame, body, from, to, scrollTop };
+      active = { frame, body, scrollTop };
       const motion = active;
       void Promise.allSettled([frame.finished, body.finished]).then(() => {
         if (active !== motion) return;
         active = null;
-          setOverflow(scrollable ? 'auto' : '');
+        setOverflow(scrollable ? 'auto' : '');
         restoreScroll(scrollTop);
       });
     };
@@ -172,8 +169,8 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     const sized = () => {
       if (active) {
         const next = layout().box;
-        if (sameBox(next, active.to)) { drawn = next; return; }
-        const from = lerpBox(active.from, active.to, progressOf(active.frame));
+        if (sameBox(next, drawn!)) { drawn = next; return; }
+        const from = framedBoxRect(popup);
         stop();
         if (Math.abs(next.width - from.width) > 0.5 || sameBox(next, from)) { drawn = next; setOverflow(scrollable ? 'auto' : ''); return; }
         move(from, next, measureContent());

@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { clipFramedBox, flipTranslateY, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
+import { clipFramedBox, flipTranslateY, framedBoxContains, framedBoxRect, glideFlowAround, glideFramedBox, growBack, growOut, shapeOf, useListMotion } from "@/lib/motion";
 
 const LAYOUT_PROPS = new Set(["left", "top", "right", "bottom", "width", "height", "maxHeight", "marginBottom", "borderRadius"]);
 
@@ -243,6 +243,30 @@ describe("motion rules", () => {
       await second!.finished;
       expect(ring.querySelector("[data-clip-frame]")).toBeNull();
       expect(ring.style.boxShadow).toBe(staticShadow);
+    } finally {
+      spy.restore();
+    }
+  });
+
+  test("framedBoxRect gives pointer input the moving painted frame and the laid-out box once idle", async () => {
+    const spy = installAnimateSpy(false);
+    try {
+      const card = document.createElement("div");
+      card.style.backgroundColor = "rgb(255, 255, 255)";
+      document.body.append(card);
+      const from = { left: 20, top: 200, width: 200, height: 60 };
+      const to = { left: 20, top: 100, width: 200, height: 160 };
+      setBox(card, to);
+      const animation = clipFramedBox(card, from, to, { fromRadius: "6px", toRadius: "6px", duration: 120, easing: "ease-out" });
+      expect(animation).not.toBeNull();
+      spy.calls.at(-1)!.progress = 0.5;
+      expect(framedBoxRect(card)).toEqual({ left: 20, top: 150, width: 200, height: 110 });
+      expect(framedBoxContains(card, { x: 100, y: 140 })).toBe(false);
+      expect(framedBoxContains(card, { x: 100, y: 150 })).toBe(true);
+      expect(framedBoxContains(card, { x: 100, y: 250 })).toBe(true);
+      for (const call of spy.calls) call.finish();
+      await animation!.finished;
+      expect(framedBoxRect(card)).toEqual({ left: 20, top: 100, width: 200, height: 160 });
     } finally {
       spy.restore();
     }

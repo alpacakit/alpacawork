@@ -670,6 +670,25 @@ function visualClipShape(element: Element): { rect: DOMRect; radius: string } | 
 }
 
 /**
+ * The box `element` occupies on screen for both drawing and pointer input: its moving frame while `clipFramedBox`
+ * runs, otherwise its laid-out box. Callers that test or continue a framed box read its geometry here so what they
+ * treat as inside is always what is painted.
+ */
+export function framedBoxRect(element: Element): BoxRect {
+  const live = visualClipShape(element);
+  if (live) return { left: live.rect.left, top: live.rect.top, width: live.rect.width, height: live.rect.height };
+  const box = element.getBoundingClientRect();
+  return { left: box.left, top: box.top, width: box.width, height: box.height };
+}
+
+/** Whether `point` (viewport coordinates) is inside or on the edge of the box `element` currently draws. */
+export function framedBoxContains(element: Element, point: { x: number; y: number }): boolean {
+  const box = framedBoxRect(element);
+  return box.width > 0 && box.height > 0
+    && point.x >= box.left && point.x <= box.left + box.width && point.y >= box.top && point.y <= box.top + box.height;
+}
+
+/**
  * Hands `element`'s own fill, border and shadow to the frame `clipFramedBox` paints behind its content, and returns the
  * way to take them back. Both hand-overs are instant: a surface whose ground eases between states (`transition-colors`)
  * would otherwise fade its ground out under the frame and, once the frame is gone, fade it back in over the page.
