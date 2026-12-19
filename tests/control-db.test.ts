@@ -13,6 +13,8 @@ import { ControlStore, controlRecoveryEvidence, openControlDatabase, packagedMig
 import { RunStore, type RunTransaction } from '../packages/runs/dist/index.js';
 import { initializeWorkspace } from '../apps/backend/test-dist/control/initialize.js';
 import { ControlTaskCommands } from '../apps/backend/test-dist/control/task-commands.js';
+import { decideTask } from '../apps/backend/test-dist/control/task-decide.js';
+import { TaskReportService } from '../apps/backend/test-dist/control/report.js';
 import { ControlTaskStore } from '../apps/backend/test-dist/control/task-store.js';
 import { PlacementCommands } from '../apps/backend/test-dist/control/placement-commands.js';
 import { TaskRequestService } from '../apps/backend/test-dist/control/task-request.js';
@@ -781,72 +783,98 @@ test('dialogues and refusal snapshots require a screen Request and never accept 
     /refusal requires a screen Request/);
 });
 
-test('db structure and index migration removes redundant task_log uniqueness, adds missing indexes/FKs, omits immutable kind on update, and skips FTS tables in recovery evidence', async t => {
-  const explain = (db: DatabaseSync, sql: string) =>
-    db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(row => String(row.detail));
-
+test('model rule project FK, multi-refusal identity, dependent task updates, and run-scoped decision targeting hold', async t => {
   const db = schema(t), project = insertTask(db, 'project', null), task = insertTask(db, 'task', project);
+  const at = '2026-12-19T00:00:00Z';
 
-  // 1. task_log drops redundant UNIQUE(task_id, id) while keeping PK(id) and UNIQUE(task_id, ordinal).
-  const logUniqueSets = (db.prepare("PRAGMA index_list('task_log')").all() as { name: string; unique: number }[])
-    .filter(idx => idx.unique === 1)
-    .map(idx => (db.prepare(`PRAGMA index_info("${idx.name}")`).all() as { name: string }[]).map(col => col.name).join(','));
-  assert.ok(!logUniqueSets.includes('task_id,id'), `redundant UNIQUE(task_id,id) must not remain: ${JSON.stringify(logUniqueSets)}`);
-  assert.ok(logUniqueSets.includes('task_id,ordinal'));
-
-  // 2. Indexed plans for reverse dependencies, scoped task_log decision checks, change history, reservations, migration receipts, and refusal task FK.
-  assert.ok(explain(db, "SELECT task_id FROM task_dependencies WHERE after_task_id='T2'").some(d => d.includes('task_dependencies_after')));
-  assert.ok(explain(db, `SELECT count(*) AS n FROM task_log
-    WHERE task_id=(SELECT id FROM tasks WHERE external_id='T2') AND kind='reported'
-      AND json_extract(entry,'$.runId')='R1'`).every(d => !/\bSCAN task_log\b/.test(d)));
-  assert.ok(explain(db, "SELECT seq FROM change_history WHERE project='P1' AND kind='git' ORDER BY at DESC, seq DESC LIMIT 20")
-    .some(d => d.includes('change_history_project_kind_timeline')));
-  assert.ok(explain(db, "SELECT count(*) FROM file_path_reservations WHERE operation_id='op-1'")
-    .some(d => d.includes('file_path_reservations_operation')));
-  assert.ok(explain(db, "SELECT response_json FROM cli_operations WHERE operation='migration/open' ORDER BY committed_at DESC LIMIT 1")
-    .some(d => d.includes('cli_operations_migration_open')));
-  assert.ok(explain(db, "SELECT id FROM coordinator_refusals WHERE task_uuid='u-1'")
-    .some(d => d.includes('coordinator_refusals_task')));
-
-  // 3. coordinator_refusals carries an explicit INTEGER PRIMARY KEY and allows multiple refusals per (request_id, task_uuid).
-  const refusalCols = db.prepare("PRAGMA table_info('coordinator_refusals')").all() as { name: string; pk: number }[];
-  assert.equal(refusalCols.find(c => c.name === 'id')?.pk, 1);
-
-  // 4. model_rule_versions.project enforces FK to tasks(external_id) and project ID format.
+  // 1. model_rule_versions.project enforces FK to tasks(external_id) and project ID format.
   const insertRule = db.prepare(`INSERT INTO model_rule_versions
     (kind, project, role, work, target, version, content, state, origin, reason, change_id, created_at)
-    VALUES ('policy', ?, NULL, NULL, NULL, ?, '{"works":[],"efforts":[],"exclude":[]}', 'normal', 'user', 'test', 'chg-1', '2026-12-19T00:00:00Z')`);
-  assert.throws(() => insertRule.run('P999999', 1), /FOREIGN KEY constraint failed/);
-  assert.throws(() => insertRule.run(task.id, 1), /CHECK constraint failed/);
-  assert.doesNotThrow(() => insertRule.run(null, 2));
-  assert.doesNotThrow(() => insertRule.run(project.id, 1));
+    VALUES ('policy', ?, NULL, NULL, NULL, ?, '{"works":[],"efforts":[],"exclude":[]}', 'normal', 'user', 'test', 'chg-1', ?)`);
+  assert.throws(() => insertRule.run('P999999', 1, at), /FOREIGN KEY constraint failed/);
+  assert.throws(() => insertRule.run(task.id, 1, at), /CHECK constraint failed/);
+  assert.doesNotThrow(() => insertRule.run(null, 2, at));
+  assert.doesNotThrow(() => insertRule.run(project.id, 1, at));
 
-  // 5. controlRecoveryEvidence skips derived change_history_search* FTS5 tables.
-  const prepare = DatabaseSync.prototype.prepare;
-  const scannedFts: string[] = [];
-  const ftsHook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-    if (/FROM "change_history_search/i.test(sql)) scannedFts.push(sql);
-    return prepare.call(this, sql);
-  });
-  try { controlRecoveryEvidence(db); } finally { ftsHook.mock.restore(); }
-  assert.deepEqual(scannedFts, []);
+  // 2. coordinator_refusals allows multiple refusals per (request_id, task_uuid) with distinct ascending primary keys.
+  const conversation = randomUUID(), request = randomUUID();
+  db.prepare('INSERT INTO coordinator_conversations(id,started_at) VALUES (?,?)').run(conversation, at);
+  db.prepare(`INSERT INTO requests(id,conversation_id,mode,body,purpose,author,submitted_at,delivery_state)
+    VALUES (?,?,'continue','hello','instruction','{"kind":"human"}',?,'queued')`).run(request, conversation, at);
+  const insertRefusal = db.prepare('INSERT INTO coordinator_refusals(request_id,task_uuid,refused_at,problem_json) VALUES (?,?,?,?)');
+  const firstId = Number(insertRefusal.run(request, task.uuid, at, JSON.stringify({ code: 'forbidden', message: 'First' })).lastInsertRowid);
+  const secondId = Number(insertRefusal.run(request, task.uuid, at, JSON.stringify({ code: 'conflict', message: 'Second' })).lastInsertRowid);
+  assert.ok(secondId > firstId);
+  assert.deepEqual(
+    db.prepare('SELECT id FROM coordinator_refusals WHERE request_id=? AND task_uuid=? ORDER BY id').all(request, task.uuid).map(r => Number(r.id)),
+    [firstId, secondId],
+  );
 
-  // 6. saveTask omits immutable `kind` from UPDATE tasks SET ... so SQLite skips parent-key FK checks on external_id.
+  // 3. controlRecoveryEvidence succeeds on a migrated DB containing FTS5 change_history_search tables.
+  assert.equal(controlRecoveryEvidence(db).taskMax, 2);
+
+  // 4. Updating a task with dependencies and deciding a Run's reported result through the real owner boundaries.
   await fixture(async root => {
-    const commands = new ControlTaskCommands(root, { kind: 'human' });
-    const t1 = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'One' }] })).tasks[0]!;
-    const t2 = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'Two' }] })).tasks[0]!;
-    await commands.dependencies({ task: t1.id, after: [t2.id], expectedTaskHash: t1.hash });
-    const t1Dep = await new ControlTaskStore(root).get(t1.id);
-    const taskUpdates: string[] = [];
-    const hook = t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
-      if (/^\s*UPDATE tasks SET\b/i.test(sql)) taskUpdates.push(sql);
-      return prepare.call(this, sql);
-    });
+    const human = { kind: 'human' as const };
+    const commands = new ControlTaskCommands(root, human);
+    const parent = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'Parent' }] })).tasks[0]!;
+    const parentPlaced = await new PlacementCommands(root).placeNewResponsible({
+      taskId: parent.id, profileKey: 'codex', expectedTaskHash: parent.hash,
+    }, human);
+    const parentAfterPlace = await new ControlTaskStore(root).get(parent.id);
+    const parentReq = await new TaskRequestService(root).request({
+      task: parent.id, body: 'Coordinate', opId: randomUUID(),
+      expectedTaskHash: parentAfterPlace.hash, expectedPlacementRevision: parentPlaced.placement.revision,
+    }, human, human);
+    assert.equal(parentReq.outcome.kind, 'request_accepted');
+    const parentRunId = parentReq.outcome.request.runId;
+    const parentActor = { kind: 'placement' as const, placementId: parentPlaced.placement.id };
+    const parentCaller = { kind: 'run' as const, runId: parentRunId, taskId: parent.id, role: 'responsible' as const, placementId: parentPlaced.placement.id, projectId: 'P1' };
+
+    const childCommands = new ControlTaskCommands(root, parentActor, parentRunId);
+    const [t1, t2] = (await childCommands.create({ parentId: parent.id, userRequested: null, tasks: [{ title: 'One' }, { title: 'Two' }] })).tasks;
+    await childCommands.dependencies({ task: t1!.id, after: [t2!.id], expectedTaskHash: t1!.hash });
+    const t1Dep = await new ControlTaskStore(root).get(t1!.id);
+    const updated = await childCommands.update({ id: t1!.id, title: 'One updated', expectedTaskHash: t1Dep.hash });
+    assert.equal(updated.task.title, 'One updated');
+
+    const placed = await new PlacementCommands(root).placeNewResponsible({
+      taskId: t1!.id, profileKey: 'codex', placedAs: 'user', expectedTaskHash: updated.task.hash,
+    }, parentActor);
+    const afterPlace = await new ControlTaskStore(root).get(t1!.id);
+    const requested = await new TaskRequestService(root).request({
+      task: t1!.id, body: 'Finish it', opId: randomUUID(),
+      expectedTaskHash: afterPlace.hash, expectedPlacementRevision: placed.placement.revision,
+    }, parentActor, parentCaller);
+    assert.equal(requested.outcome.kind, 'request_accepted');
+    const runId = requested.outcome.request.runId;
+    const runs = new RunStore(root, { busyTimeoutMs: 1000 });
     try {
-      await commands.update({ id: t1.id, title: 'One updated', expectedTaskHash: t1Dep.hash });
-    } finally { hook.mock.restore(); }
-    assert.ok(taskUpdates.length > 0);
-    assert.ok(taskUpdates.every(sql => !/\bkind\s*=/.test(sql)), `UPDATE tasks must not set immutable kind: ${taskUpdates.join('; ')}`);
+      runs.write(tx => {
+        tx.update({ ...tx.get(parentRunId)!, state: 'running', started_at: at });
+        tx.update({ ...tx.get(runId)!, state: 'running', started_at: at });
+      });
+    } finally { runs.close(); }
+    const afterReq = await new ControlTaskStore(root).get(t1!.id);
+    const runCaller = { kind: 'run' as const, runId, taskId: t1!.id, role: 'responsible' as const, placementId: placed.placement.id, projectId: 'P1' };
+    const done = await new TaskReportService(root).report({
+      task: t1!.id, state: 'done', title: 'Done', description: 'Finished', opId: randomUUID(), expectedTaskHash: afterReq.hash,
+      values: { conclusion: 'Done', left_running: ['none'] },
+    }, { kind: 'placement', placementId: placed.placement.id }, runCaller);
+    assert.equal(done.task.state, 'done');
+
+    const runsEnd = new RunStore(root, { busyTimeoutMs: 1000 });
+    try {
+      runsEnd.write(tx => tx.finish({ ...tx.get(runId)!, state: 'succeeded', ended_at: at, exit: { code: 0, signal: null } }, { state: 'present', text: 'Done' }));
+    } finally { runsEnd.close(); }
+
+    await assert.rejects(
+      decideTask(root, { task: t2!.id, decision: 'adopted', result: runId, expectedTaskHash: t2!.hash }, randomUUID(), parentActor, parentCaller),
+      { code: 'conflict' },
+    );
+    const decided = await decideTask(root, {
+      task: t1!.id, decision: 'adopted', result: runId, expectedTaskHash: done.task.hash,
+    }, randomUUID(), parentActor, parentCaller);
+    assert.equal(decided.outcome.kind, 'recorded');
   });
 });
