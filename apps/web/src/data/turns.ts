@@ -77,8 +77,7 @@ export const turnResources = {
     queryFn: ({ client, queryKey, signal }) => readResource(client, queryKey, async (): Promise<z.infer<typeof heldChecklistSchema>> =>
       ({ of: last ?? '', checklist: await api.request(`task/checklist?${new URLSearchParams({ task })}`, taskChecklistViewSchema, signal) })),
     enabled: last !== undefined,
-    // Opening another view of this same read must not retry a failure that it can already display.
-    ...HELD, retry: false, retryOnMount: false,
+    ...HELD, retry: false,
   }),
   /** On-demand recorded timeline around one opened checklist item; refetches when reopened or when checklist updates. */
   checklistTimeline: (root: string, task: string, item: string, seq: number) => queryOptions({

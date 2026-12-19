@@ -29,10 +29,10 @@ export const ChecklistOf = createContext<TaskChecklistView | null | undefined>(u
  * The Task's checklist as History reads it, kept up to `last` (the checklist's last event History says); not read
  * before History says it has one. Its line over History and the records that tell what a request checked share it.
  */
-export function useChecklistRead(taskId: string, last: string | undefined) {
+export function useChecklistRead(taskId: string, last: string | undefined, { retryOnMount = true } = {}) {
   const root = useWorkspaceInfo(info => info.root);
   const ready = last !== undefined;
-  const read = useQuery(turnResources.checklist(root, taskId, last));
+  const read = useQuery({ ...turnResources.checklist(root, taskId, last), retryOnMount });
   useKeptUp(read, read.data?.of, last, ready);
   return read;
 }

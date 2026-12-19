@@ -86,7 +86,8 @@ export function TaskChecklist({ taskId, projectId, last, emptyReady = false, sho
   children?: ReactNode | ((drawerOpen: boolean) => ReactNode);
   turns?: readonly TurnBoundary[]; hasOlderTurns?: boolean; onLoadOlder?: () => void; loadingOlder?: boolean;
 }) {
-  const read = useChecklistRead(taskId, last);
+  // The reader already started this read. Mounting its checklist displays the same result, including a failure.
+  const read = useChecklistRead(taskId, last, { retryOnMount: false });
   const list = last === undefined
     ? (emptyReady ? EMPTY_CHECKLIST : undefined)
     : read.data?.checklist ?? (read.isError ? undefined : null);
