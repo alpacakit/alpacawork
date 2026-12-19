@@ -1,12 +1,12 @@
 {
   "rebuild": {
-    "action": "Reconstruir el análisis",
-    "connection": "No se pudo confirmar que el análisis se haya reconstruido. Vuelve a intentarlo cuando se restablezca la conexión.",
-    "done": "Análisis reconstruido.",
-    "failed": "No se pudo reconstruir el análisis.",
-    "permission": "No tienes permiso para reconstruir el análisis.",
+    "action": "Reconstruir todo el período",
+    "connection": "No se pudo confirmar si la reconstrucción terminó. Vuelve a intentarlo cuando se restablezca la conexión.",
+    "done": "Análisis de todo el período reconstruido.",
+    "failed": "No se pudo reconstruir el análisis de todo el período.",
+    "permission": "No tienes permiso para reconstruir el análisis de todo el período.",
     "retry": "Reintentar",
-    "running": "Reconstruyendo el análisis…"
+    "running": "Reconstruyendo el análisis de todo el período…"
   },
   "aspect": {
     "behavior": "Comportamiento erróneo",
