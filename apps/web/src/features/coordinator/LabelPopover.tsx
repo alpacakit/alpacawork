@@ -6,7 +6,7 @@ import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { Icon } from '@/components/ui/icon';
 import { LabelFace } from './LabelFace';
 import { onReaderMove } from '@/components/ui/hover-card';
-import { cancelClipFramedBox, clipFramedBox, duration, easing, framedBoxContains, framedBoxRect, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
+import { cancelClipFramedBox, clipFramedBox, duration, easing, framedBoxRect, reducedMotion, syncStartTimes, type BoxRect } from '@/lib/motion';
 import { unfoldTime } from '@/components/ui/fold-motion';
 
 /** The × at a label's end in the input: it takes the label out without opening its card. */
@@ -70,12 +70,11 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
   }, [at, autoFocus]);
   useEffect(() => {
     const away = (event: PointerEvent) => {
-      const own = card.current, target = event.target as globalThis.Node | null;
-      if (!own || anchor.current?.contains(target)) return;
-      if (framedBoxContains(own, { x: event.clientX, y: event.clientY })) return;
-      // A card opened from inside this one is drawn in it, so pressing it is not a press outside this one.
-      const nested = target instanceof Element ? target.closest("[data-badge-card]") : null;
-      if (nested && nested !== own && own.contains(nested)) return;
+      const own = card.current, target = event.target;
+      if (!own || !target) return;
+      // The moving frame only lets input through inside what it paints, so DOM containment is the visible boundary.
+      // A card opened from inside this one is drawn in it, and containment also holds for another window's nodes.
+      if (own.contains(target as globalThis.Node) || anchor.current?.contains(target as globalThis.Node)) return;
       close();
     };
     at.addEventListener('pointerdown', away, true);
@@ -95,6 +94,12 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
     let scrollable = false;
     const setOverflow = (value: '' | 'auto') => { if (popup.style.overflowY !== value) popup.style.overflowY = value; };
     const restoreScroll = (scrollTop: number) => { if (scrollTop > 0) popup.scrollTop = scrollTop; };
+    const holdPointer = (moving: boolean) => {
+      const host = moving ? 'none' : '';
+      if (popup.style.pointerEvents !== host) popup.style.pointerEvents = host;
+      const body = moving ? 'auto' : '';
+      if (content.style.pointerEvents !== body) content.style.pointerEvents = body;
+    };
     const stop = () => {
       if (!active) return;
       const current = active;
@@ -103,6 +108,7 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       current.body.cancel();
       setOverflow(scrollable ? 'auto' : '');
       restoreScroll(current.scrollTop);
+      holdPointer(false);
     };
     const sameBox = (a: BoxRect, b: BoxRect) => Math.abs(a.left - b.left) < 0.5 && Math.abs(a.top - b.top) < 0.5
       && Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
@@ -143,10 +149,11 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
       const dx = from.left - to.left, dy = from.top - to.top;
       const radius = styles.borderRadius;
       const time = unfoldTime(distance, duration('unfold'), duration('slow')), curve = easing('unfold');
-      const frame = clipFramedBox(popup, from, to, { fromRadius: radius, toRadius: radius, duration: time, easing: curve, hostRect: to });
+      const frame = clipFramedBox(popup, from, to, { fromRadius: radius, toRadius: radius, duration: time, easing: curve, hostRect: to, hitFrame: true });
       if (!frame) { setOverflow(scrollable ? 'auto' : ''); return; }
       // The card's own scroll container is lifted while the painted frame moves; cards that never scroll keep no inline overflow.
       setOverflow('');
+      holdPointer(true);
       const body = content.animate([
         { transform: `translate3d(${dx}px, ${dy}px, 0px)`, clipPath: clip(visible(from)) },
         { transform: 'translate3d(0px, 0px, 0px)', clipPath: clip(visible(to)) },
@@ -159,6 +166,7 @@ export function LabelCard({ anchor, name, header, children, actions, close, card
         active = null;
         setOverflow(scrollable ? 'auto' : '');
         restoreScroll(scrollTop);
+        holdPointer(false);
       });
     };
     const place = () => {

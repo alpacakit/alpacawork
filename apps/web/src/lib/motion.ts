@@ -670,22 +670,14 @@ function visualClipShape(element: Element): { rect: DOMRect; radius: string } | 
 }
 
 /**
- * The box `element` occupies on screen for both drawing and pointer input: its moving frame while `clipFramedBox`
- * runs, otherwise its laid-out box. Callers that test or continue a framed box read its geometry here so what they
- * treat as inside is always what is painted.
+ * The box `element` occupies on screen while `clipFramedBox` runs, otherwise its laid-out box. Callers that continue a
+ * framed box or map the corridor to it read its geometry here so it always follows the painted frame.
  */
 export function framedBoxRect(element: Element): BoxRect {
   const live = visualClipShape(element);
   if (live) return { left: live.rect.left, top: live.rect.top, width: live.rect.width, height: live.rect.height };
   const box = element.getBoundingClientRect();
   return { left: box.left, top: box.top, width: box.width, height: box.height };
-}
-
-/** Whether `point` (viewport coordinates) is inside or on the edge of the box `element` currently draws. */
-export function framedBoxContains(element: Element, point: { x: number; y: number }): boolean {
-  const box = framedBoxRect(element);
-  return box.width > 0 && box.height > 0
-    && point.x >= box.left && point.x <= box.left + box.width && point.y >= box.top && point.y <= box.top + box.height;
 }
 
 /**
@@ -749,6 +741,12 @@ export function clipFramedBox(
     startTime?: CSSNumberish | null;
     /** The element's laid-out box, when the caller just measured it, so placing the frame needs no extra layout read. */
     hostRect?: BoxRect;
+    /**
+     * Adds a transparent layer clipped to the moving outer frame that receives pointer input, so the browser delivers
+     * input only on what the frame paints. A caller whose laid-out box differs from the frame also takes its own box
+     * out of pointer input while the frame runs; children opt back in.
+     */
+    hitFrame?: boolean;
   },
 ): Animation | null {
   if (!canAnimate(element) || reducedMotion()) return null;
@@ -885,6 +883,17 @@ export function clipFramedBox(
   if (!primary) {
     restorePaint();
     return null;
+  }
+  if (options.hitFrame) {
+    const hit = doc.createElement("div");
+    hit.setAttribute("aria-hidden", "true");
+    hit.dataset.clipHit = "";
+    Object.assign(hit.style, { position: "absolute", inset: "0", background: "transparent", pointerEvents: "auto" });
+    frame.appendChild(hit);
+    animations.push(hit.animate(
+      [{ clipPath: cutOut(effectiveFrom, union, fromRadiusStr) }, { clipPath: cutOut(to, union, toRadiusStr) }],
+      timing,
+    ));
   }
 
   syncStartTimes(animations, options.startTime ?? undefined);

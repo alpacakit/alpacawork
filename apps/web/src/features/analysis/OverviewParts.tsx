@@ -35,7 +35,7 @@ export function InfoCard({ name, children }: { name: string; children: ReactNode
       className="grid size-7 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ink">
       <span aria-hidden="true" className="text-base">ⓘ</span>
     </PopoverTrigger>
-    <PopoverContent ref={card} onPointerEnter={hover.onCardEnter} onPointerLeave={narrow ? undefined : hover.leave}
+    <PopoverContent ref={card} onPointerEnter={hover.cancel} onPointerLeave={narrow ? undefined : hover.leave}
       onOpenAutoFocus={event => { if (!narrow) event.preventDefault(); }}
       onCloseAutoFocus={event => { if (!narrow) event.preventDefault(); }}>
       <div className="flex items-start justify-between gap-3">

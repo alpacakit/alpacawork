@@ -39,7 +39,8 @@ test.use({
       try { control.write(db => db.prepare("UPDATE runs SET result = ? WHERE id = 3").run(REPORT)); } finally { control.close(); }
       writeFileSync(join(taskFolder(root, "T111"), "chart.png"), Buffer.from(CHART, "base64"));
       patchTask(root, "T113", { values: { notes: "See deliverable D7123@4." } });
-      patchTask(root, "T111", { values: { notes: "Related tasks: T114, T999 and T998." } });
+      patchTask(root, "T111", { values: { notes: "Related tasks: T114, T999 and T998.\n\n" + Array.from({ length: 12 },
+        () => "Following notes keep the task reference near the top reachable while the screen scrolls.").join("\n\n") } });
     });
   },
 });
@@ -289,13 +290,10 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
                 : painted.bottom + 12 < laid.bottom - 2 ? Math.round(laid.bottom - 3) : -1;
               if (y >= 0) {
                 const x = laid.left + laid.width / 2;
-                const hit = document.elementFromPoint(x, y);
-                if (hit && popup.contains(hit)) {
-                  for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
-                  resolve({ x, y, insideX: Math.round((painted.left + painted.right) / 2), insideY: Math.round((painted.top + painted.bottom) / 2),
-                    paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, laidBottom: laid.bottom });
-                  return;
-                }
+                for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
+                resolve({ x, y, insideX: Math.round((painted.left + painted.right) / 2), insideY: Math.round((painted.top + painted.bottom) / 2),
+                  paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, laidBottom: laid.bottom });
+                return;
               }
             }
           }
@@ -349,7 +347,77 @@ test("late content moves rows and cards smoothly and keeps the user's place", as
       await settleMotion(review, card);
       await card.locator("[data-task-card-open]").click();
       await expect(card, "the card action should work after reaching the card").toHaveCount(0);
-      expect(taskRequests).toBe(2);
+
+      // At the top of the screen a growing card moves from above the reference to below it. A press on its visible
+      // frame while it crosses must stay with the card, not reach the reference drawn behind it.
+      gates.T999 = gate();
+      await review.goto(`${runtime.origin}/?task=T111&agent=1`);
+      await openAbout(review.locator("aside[data-reader-mode]"));
+      const topReference = review.locator('[data-task-reference="T999"]').first();
+      await expect(topReference).toBeVisible();
+      await topReference.evaluate(element => {
+        const area = element.closest("[data-reader-content]")!;
+        area.scrollTop += element.getBoundingClientRect().top - 110;
+      });
+      await review.waitForTimeout(100);
+      await topReference.hover();
+      const topCard = review.locator("[data-badge-card]");
+      await expect(topCard).toBeVisible();
+      await review.waitForTimeout(220);
+      await settleMotion(review, topCard);
+      const shortBox = (await topCard.boundingBox())!;
+      const referenceBox = (await topReference.boundingBox())!;
+      expect(shortBox.y + shortBox.height, "the short card before the answer should open above the reference near the top")
+        .toBeLessThan(referenceBox.y);
+      const crossingSpot = review.evaluate(() => new Promise<{
+        x: number; y: number; paintedTop: number; paintedBottom: number; laidTop: number; referenceTop: number; referenceBottom: number;
+      } | null>(resolve => {
+        const started = performance.now();
+        (window as Window & { __topSpotSampler?: boolean }).__topSpotSampler = true;
+        const read = () => {
+          const popup = document.querySelector<HTMLElement>("[data-badge-card]");
+          const frame = popup?.querySelector<HTMLElement>("[data-clip-frame]");
+          const reference = document.querySelector<HTMLElement>('[data-task-reference="T999"]');
+          if (popup && frame && reference) {
+            const laid = popup.getBoundingClientRect(), ref = reference.getBoundingClientRect();
+            const layer = [...frame.children].find(child => getComputedStyle(child).clipPath.startsWith("inset("));
+            const raw = layer ? getComputedStyle(layer).clipPath : "";
+            const parts = (raw.slice(6).split(/ round |\)/)[0]?.match(/[-.0-9]+px/g) ?? []).map(Number.parseFloat);
+            if (parts.length > 0) {
+              const [top = 0, right = top, bottom = top, left = right] = parts;
+              const union = frame.getBoundingClientRect();
+              const painted = { top: union.top + top, right: union.right - right, bottom: union.bottom - bottom, left: union.left + left };
+              const overlapX = Math.min(painted.right, ref.right) - Math.max(painted.left, ref.left);
+              const overlapY = Math.min(painted.bottom, ref.bottom) - Math.max(painted.top, ref.top);
+              const x = Math.round(Math.max(painted.left, ref.left) + 3);
+              const y = Math.round((Math.max(painted.top, ref.top) + Math.min(painted.bottom, ref.bottom)) / 2);
+              if (overlapX > 12 && overlapY > 12 && x < Math.min(painted.left + 12, ref.right) && y < laid.top - 2) {
+                for (const animation of popup.getAnimations({ subtree: true })) animation.pause();
+                resolve({ x, y, paintedTop: painted.top, paintedBottom: painted.bottom, laidTop: laid.top, referenceTop: ref.top, referenceBottom: ref.bottom });
+                return;
+              }
+            }
+          }
+          if (performance.now() - started > 3000) resolve(null);
+          else requestAnimationFrame(read);
+        };
+        requestAnimationFrame(read);
+      }));
+      await review.waitForFunction(() => (window as Window & { __topSpotSampler?: boolean }).__topSpotSampler === true);
+      gates.T999.release();
+      const crossing = await crossingSpot;
+      await expect(topCard).toContainText(SHORT_TITLE);
+      expect(crossing, "the card should be caught crossing the reference on its way from above it to below it").not.toBeNull();
+      await review.mouse.click(crossing!.x, crossing!.y);
+      await expect(topCard, "a press inside the visible moving frame should stay with the card").toBeVisible();
+      await expect(review, "a press inside the moving card should not navigate to the reference behind it").toHaveURL(/[?&]task=T111(?:&|$)/);
+      await expect(review.locator("[data-reader-task-id]")).toHaveText("T111");
+      await review.evaluate(() => {
+        for (const animation of document.querySelector("[data-badge-card]")?.getAnimations({ subtree: true }) ?? []) animation.play();
+      });
+      await settleMotion(review, topCard);
+      await expect(topCard).toContainText(SHORT_TITLE);
+      expect(taskRequests).toBe(3);
     } finally { await review.close(); }
   });
 

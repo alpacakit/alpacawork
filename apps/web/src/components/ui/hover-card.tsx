@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
-import { framedBoxContains, framedBoxRect } from "@/lib/motion";
+import { framedBoxRect } from "@/lib/motion";
 import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
@@ -137,10 +137,6 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
       },
       onPointerLeave: leave,
     } : {},
-    onCardEnter: (event: { clientX: number; clientY: number }) => {
-      const own = card.current;
-      if (own && framedBoxContains(own, { x: event.clientX, y: event.clientY })) cancel();
-    },
     leave,
   };
 }
@@ -155,7 +151,7 @@ export function useHoverCardTarget(own: RefObject<HTMLElement | null>, enabled =
       const point = { x: event.clientX, y: event.clientY };
       state.last = point;
       if (!state.waiting) return;
-      if (inside(point, state.cards)) dropWaiting(at);
+      if (state.cards.some(each => each.contains(event.target as Node))) dropWaiting(at);
       else if (!onTheWay(point, at)) { const run = state.waiting; dropWaiting(at); run(); }
     };
     state.cards = [...state.cards, element];
