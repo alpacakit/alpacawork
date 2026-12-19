@@ -199,7 +199,7 @@ export function CheckStage({
     matchedNgSubject.version !== activeSubject.version;
 
   const subjectTarget = activeSubject
-    ? resolveCheckSubjectTarget(activeSubject, activeEntry, matchedNgSubject, canComparePairedNg, pairedComparison)
+    ? resolveCheckSubjectTarget(activeSubject, activeEntry, matchedNgSubject, canComparePairedNg)
     : null;
 
   const checkOverlay = activeSubject && activeEntry
@@ -208,7 +208,6 @@ export function CheckStage({
         itemId: target.item ?? "",
         activeSubject,
         activeEntry,
-        matchedNgSubject,
         canComparePairedNg,
         pairedComparison,
         activeTextEvidence,
@@ -517,7 +516,6 @@ function resolveCheckSubjectTarget(
   activeEntry: { verdict: CheckVerdict; round: number } | null,
   matchedNgSubject: CheckSubject | null,
   canComparePairedNg: boolean,
-  pairedComparison: PairedCheckComparison | null,
 ): DeliverableViewerTarget {
   if (canComparePairedNg && matchedNgSubject) {
     return {
@@ -544,7 +542,6 @@ function buildCheckSubjectOverlay({
   itemId,
   activeSubject,
   activeEntry,
-  matchedNgSubject,
   canComparePairedNg,
   pairedComparison,
   activeTextEvidence,
@@ -554,7 +551,6 @@ function buildCheckSubjectOverlay({
   itemId: string;
   activeSubject: CheckSubject;
   activeEntry: { verdict: CheckVerdict; round: number };
-  matchedNgSubject: CheckSubject | null;
   canComparePairedNg: boolean;
   pairedComparison: PairedCheckComparison | null;
   activeTextEvidence: ReturnType<typeof findTextEvidence>;
@@ -592,13 +588,6 @@ function buildCheckSubjectOverlay({
         ? ngAreasForLabel
         : undefined,
     textHighlight: activeTextEvidence,
-    onOpenDeliverable: options =>
-      openDeliverableFromCheck(taskId, activeSubject.deliverable, itemId, {
-        version: activeSubject.version,
-        ...options,
-        ...(canComparePairedNg && matchedNgSubject
-          ? { mode: "compare", against: matchedNgSubject.version }
-          : {}),
-      }),
+    onOpenDeliverable: options => openDeliverableFromCheck(taskId, activeSubject.deliverable, itemId, options),
   };
 }

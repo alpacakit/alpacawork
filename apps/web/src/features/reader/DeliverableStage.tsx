@@ -11,13 +11,13 @@ import { originalUrl } from "@/data/task-file-url";
 import { baseName } from "@/domain/task-files";
 import { decodeText } from "@/domain/text-bytes";
 import { formatLogTime } from "@/domain/time";
-import type { DeliverableMode, DeliverableViewerTarget } from "@/domain/viewer-target";
+import type { DeliverableMode, DeliverableViewerTarget, DeliverableView } from "@/domain/viewer-target";
 import { useWidthBucket } from "@/lib/element-width";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
-import { activateDeskTab, useVisibleTaskTab } from "../inbox/desk-tabs";
 import { DeliverableTabLink } from "./DeliverableTabLink";
+import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { openInboxCheck, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
@@ -68,7 +68,7 @@ export type CheckSubjectOverlay = {
   /** Verdict-scoped text evidence highlight; when defined, overrides deliverable-wide active NG highlight. */
   textHighlight?: TextHighlight | null;
   /** Opens this subject deliverable in its own full center tab. */
-  onOpenDeliverable?: (options?: OpenItemOptions) => void;
+  onOpenDeliverable?: (options: DeliverableView & OpenItemOptions) => void;
 };
 
 type StagePresentation = "pane" | "panel" | "embedded";
@@ -210,9 +210,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     taskId,
   } = frame;
 
-  const { entry: shown, desk } = useVisibleTaskTab(presentation === "embedded" && current ? taskId : undefined,
-    ref => ref.kind === "deliverable" && ref.deliverableId === id
-      && (ref.version ?? data?.latest) === current?.number ? true : undefined);
+  const opened = { version: current?.number, mode: modeOverride, against: againstOverride, part: label };
+  const openShownTab = useDeliverableDeskView(id, frame, opened,
+    presentation === "embedded" ? "reference" : presentation === "pane" ? "tab" : null);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
@@ -286,9 +286,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
     [activePartText, activePartUrl, activeFilePart],
   );
 
-  if (desk && shown && current) {
+  if (openShownTab && current) {
     return <DeliverableTabLink id={id} title={frame.name || id} detail={t("deliverable.version", { n: current.number })}
-      onOpen={() => activateDeskTab(desk, shown)} />;
+      onOpen={openShownTab} />;
   }
 
   if (read.isPending && !data) {
@@ -447,8 +447,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
             <HeadTakes takes={takes} words={false} />
             {checkOverlay?.onOpenDeliverable && (
               <DeliverableOpenActions name={data.deliverable.name}
-                onOpenInTab={() => checkOverlay.onOpenDeliverable?.()}
-                onOpenMaximized={() => checkOverlay.onOpenDeliverable?.({ maximize: true })} />
+                onOpenInTab={() => checkOverlay.onOpenDeliverable?.(opened)}
+                onOpenMaximized={() => checkOverlay.onOpenDeliverable?.({ ...opened, maximize: true })} />
             )}
           </div>
         </header>

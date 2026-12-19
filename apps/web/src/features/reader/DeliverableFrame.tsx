@@ -1,4 +1,3 @@
-import { activateDeskTab, useVisibleTaskTab } from "../inbox/desk-tabs";
 import { baseName } from "@/domain/task-files";
 import { useContext, useEffect, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,6 +20,7 @@ import {
   type DeliverableSlideKey,
 } from "./deliverable-view";
 import { DeliverableTabLink } from "./DeliverableTabLink";
+import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import { DeliverableOpenActions } from "./DeliverableOpenActions";
 import { DeliverableChangeStack, DeliverablePartCompare, DeliverablePartView } from "./DeliverablePartView";
@@ -138,8 +138,15 @@ export function DeliverableFrame(props: Props) {
     taskId,
   } = frame;
 
-  const { entry: shown, desk } = useVisibleTaskTab(props.inHistory ? taskId : undefined,
-    ref => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
+  const against = againstOverride ?? props.against;
+  const opened = {
+    version: current?.number,
+    mode: modeOverride ?? props.show ?? (against ? "compare" : undefined),
+    against,
+    part: props.part,
+  } as const;
+  const openShownTab = useDeliverableDeskView(id, frame, opened,
+    props.inHistory && props.size === "inline" ? "reference" : null);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
     task: taskId,
     base: isComparing ? base : undefined,
@@ -147,7 +154,7 @@ export function DeliverableFrame(props: Props) {
   });
 
   const caption = props.caption?.trim();
-  if (desk && shown && props.size === "inline") {
+  if (openShownTab) {
     const title = lead ?? (name || caption || id);
     const singleFile = (props.part || wholeParts.length === 1) ? part?.path : null;
     const fileName = singleFile ? baseName(singleFile) : undefined;
@@ -157,7 +164,7 @@ export function DeliverableFrame(props: Props) {
         ? name
         : current ? t("deliverable.version", { n: current.number }) : undefined;
     return <DeliverableTabLink id={id} title={title} detail={detail} file={singleFile} className={props.className}
-      onOpen={() => activateDeskTab(desk, shown)} />;
+      onOpen={openShownTab} />;
   }
   if (!data) {
     return (
@@ -176,12 +183,6 @@ export function DeliverableFrame(props: Props) {
     );
   }
 
-  const opened = {
-    version: current?.number,
-    mode: modeOverride ?? props.show ?? (againstOverride ?? props.against ? "compare" : undefined),
-    against: againstOverride ?? props.against,
-    part: props.part,
-  };
   const compareBaseOptions = resolveCompareBaseOptions(current);
   const reasons = [...previous.ngVerdicts, ...review.ngVerdicts];
   const heading = lead ?? name;
