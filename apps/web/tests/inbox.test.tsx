@@ -37,7 +37,7 @@ import { latestFirst } from "@/features/tree/waiting";
 import { HomeTaskList } from "@/features/inbox/HomeTaskList";
 import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
-import { automation, listOf, run as automationRun, seedAutomations } from "./automation-fixture";
+import { automation, listOf, run as automationRun, seedAutomations, version } from "./automation-fixture";
 import { dto, historyFixture, homeFixture, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 function TestInboxDesk({ placement = "strip" }: { placement?: "strip" | "pinned" }) {
@@ -661,6 +661,32 @@ test("analysis windows follow the face stage canFitDock rule without covering th
   } finally {
     rectSpy.mockRestore();
     wide.unmount();
+    useViewStore.setState(useViewStore.getInitialState());
+    useInboxStore.setState(useInboxStore.getInitialState());
+    useConversation.setState(useConversation.getInitialState());
+    queryClient.clear();
+  }
+});
+
+test("a task opened over another face shows no automation-run strip above History", async () => {
+  startI18n();
+  await i18n.changeLanguage("en");
+  const base = version();
+  const taskEvent = { ...base, facts: { ...base.facts, when: { event: "task.message" as const, where: {}, textKey: "trigger.message", filter: null } } };
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
+  queryClient.setQueryData(["automation-task-runs", data.info.root, "T1", data.info.automationsVersion],
+    [automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" })]);
+  useViewStore.setState({ navigationReady: true });
+  pickInboxTarget("automations");
+  const view = renderDesktop(data);
+  try {
+    act(() => useViewStore.getState().openTask("T1", { reader: true }));
+    await waitFor(() => expect(view.container.querySelector("[data-inbox-face-window] [data-report-feed]")).toBeTruthy());
+    expect(view.container.querySelector("[data-task-automation-runs]")).toBeNull();
+    expect(view.container.querySelector("[data-task-automation-run]")).toBeNull();
+  } finally {
+    view.unmount();
     useViewStore.setState(useViewStore.getInitialState());
     useInboxStore.setState(useInboxStore.getInitialState());
     useConversation.setState(useConversation.getInitialState());

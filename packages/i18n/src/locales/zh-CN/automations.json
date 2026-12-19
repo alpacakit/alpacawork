@@ -536,10 +536,6 @@
     "otherCount_other": "{{count}} 个待处理",
     "openList": "打开列表"
   },
-  "taskRuns": {
-    "label": "此任务触发的自动化",
-    "more_other": "显示其余 {{count}} 条自动化记录"
-  },
   "filter": {
     "all": "全部",
     "stage": {
