@@ -205,10 +205,16 @@
   @apply shadow-none;
 }
 
-/* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles. */
+/* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles.
+   The margin is set as soon as the rail opens (including when unpinning) and held until the closing body is fully
+   away, with the same delay, so the headings stay readable throughout the slide without animating layout per frame. */
 @media (hover: hover) {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] ~ main#main [data-inbox-left] {
+    transition: padding-inline-start 0s linear calc(var(--inbox-rail-rest-out) + var(--inbox-dur-panel-out));
+  }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) ~ main#main [data-inbox-left] {
     padding-inline-start: calc(var(--inbox-list-frame-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
+    transition-delay: 0ms;
   }
 }
 

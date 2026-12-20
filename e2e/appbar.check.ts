@@ -256,7 +256,9 @@ test("with every agent stopped, the project switch, history and limit controls s
 });
 
 test("an open project rail leaves the project name and waiting heading clear at wide and narrow desktop widths", async ({ page, runtime }) => {
+  type CloseFrame = { x: number; right: number; nameLeft: number; headingLeft: number; padding: number };
   const bodyX = () => page.locator("[data-inbox-rail-body]").evaluate(element => element.getBoundingClientRect().x);
+  const leftPadding = () => page.locator("[data-inbox-left]").evaluate(element => parseFloat(getComputedStyle(element).paddingInlineStart));
   const textLeft = (locator: import("@playwright/test").Locator) => locator.evaluate(element => {
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -272,36 +274,89 @@ test("an open project rail leaves the project name and waiting heading clear at 
     expect(headingLeft, `${label}: waiting heading`).toBeGreaterThanOrEqual(rail.x + rail.width - 0.5);
     await expect(page.locator('[data-rail-project="P1"]')).toBeVisible();
   };
+  const watchClose = async (label: string, trigger: () => Promise<void>, closedPadding: number) => {
+    await page.evaluate(() => {
+      const store: { active: boolean; frames: CloseFrame[] } = { active: true, frames: [] };
+      (window as Window & { __railCloseWatch?: typeof store }).__railCloseWatch = store;
+      const linesLeft = (element: Element | null) => {
+        if (!element) return NaN;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lefts = Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0).map(rect => rect.left);
+        return lefts.length ? Math.min(...lefts) : NaN;
+      };
+      const tick = () => {
+        if (!store.active) return;
+        const body = document.querySelector("[data-inbox-rail-body]");
+        const left = document.querySelector("[data-inbox-left]");
+        if (body && left) {
+          const box = body.getBoundingClientRect();
+          store.frames.push({
+            x: box.x,
+            right: box.right,
+            nameLeft: linesLeft(document.querySelector("[data-project-trigger] span[dir=auto]")),
+            headingLeft: linesLeft(document.querySelector("[data-inbox-task-list] [data-section] h2")),
+            padding: parseFloat(getComputedStyle(left).paddingInlineStart),
+          });
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await trigger();
+    await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
+    await page.waitForTimeout(120);
+    const frames = await page.evaluate(() => {
+      const store = (window as Window & { __railCloseWatch?: { active: boolean; frames: CloseFrame[] } }).__railCloseWatch;
+      if (!store) return [];
+      store.active = false;
+      return store.frames;
+    });
+    const covering = frames.filter(frame => frame.right > 0.01);
+    expect(covering.length, `${label}: frames while the rail covers the list`).toBeGreaterThan(0);
+    expect(covering.some(frame => frame.x > -55.5 && frame.x < -0.5), `${label}: frames while the rail moves out`).toBe(true);
+    for (const frame of covering) {
+      expect(frame.nameLeft, `${label}: project name at rail x=${frame.x.toFixed(1)}`).toBeGreaterThanOrEqual(frame.right - 0.5);
+      expect(frame.headingLeft, `${label}: waiting heading at rail x=${frame.x.toFixed(1)}`).toBeGreaterThanOrEqual(frame.right - 0.5);
+    }
+    const settled = frames.at(-1);
+    expect(settled, `${label}: settled frame`).toBeDefined();
+    expect(settled!.x, `${label}: closed rail`).toBeLessThanOrEqual(-55.5);
+    expect(settled!.padding, `${label}: restored left margin`).toBeCloseTo(closedPadding, 0);
+  };
   const pin = page.locator("[data-inbox-rail-pin]");
   for (const width of [1440, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     await open(page, runtime);
     await page.mouse.move(700, 450);
     await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    const closedPadding = await leftPadding();
     await expect(page.locator("[data-inbox-rail-handle]")).toBeVisible();
     await page.mouse.move(5, 300);
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
     await expectClear(`${width}px hover`);
+    await watchClose(`${width}px hover close`, () => page.mouse.move(700, 450), closedPadding);
 
-    await page.mouse.move(700, 450);
-    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
     await page.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur(); });
     await page.keyboard.press("Tab");
     await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
     await expectClear(`${width}px keyboard`);
+    await watchClose(`${width}px keyboard close`, () => page.evaluate(() => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) active.blur();
+    }), closedPadding);
 
-    await page.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur(); });
-    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
     await page.mouse.move(5, 300);
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
     await pin.click();
     await page.mouse.move(700, 450);
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
     await expectClear(`${width}px pinned`);
-    await pin.click();
-    await page.mouse.move(700, 450);
-    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    await watchClose(`${width}px pinned close`, async () => {
+      await pin.click();
+      await page.mouse.move(700, 450);
+    }, closedPadding);
   }
 });
 
