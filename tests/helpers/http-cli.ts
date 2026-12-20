@@ -49,9 +49,9 @@ export async function isolatedServe(root: string, t?: TestContext, extra: NodeJS
   return { ...info, child, stop };
 }
 
-export function cliSync(url: string, args: string[], env: NodeJS.ProcessEnv = {}) {
+export function cliSync(url: string, args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string) {
   const result = spawnSync(process.execPath, [cli, '--server', new URL(url).origin, ...args], {
-    env: cleanCliEnv(env), encoding: 'utf8', timeout: 15_000,
+    cwd, env: cleanCliEnv(env), encoding: 'utf8', timeout: 15_000,
   });
   assert.ifError(result.error);
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };

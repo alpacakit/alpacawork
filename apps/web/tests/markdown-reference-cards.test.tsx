@@ -3,6 +3,9 @@ import { startI18n } from "@alpacawork/i18n";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { queryClient } from "@/data/query-client";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
+import { defaultLayout, emptyTabs, shownAt } from "@/features/inbox/desk-layout";
+import { deskLayout } from "@/features/inbox/desk-preferences";
+import { useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { followTask } from "@/features/coordinator/follow-task";
 import { tabFromView, tabId } from "@/features/inbox/tab-kinds";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
@@ -190,8 +193,75 @@ test("a direct press in the conversation resolves the owner once even if pressed
   expect(fetcher).toHaveBeenCalledTimes(1);
   wait.resolve(Response.json(deliverable()));
   await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T2", view: "deliverable:D12@2?mode=whole&part=Phone" }));
-  expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String));
+  expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String), { fromSlot: null });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a delayed report link opens beside the slot it was pressed in after focus moves", async () => {
+  pointerCanHover();
+  const wait = pendingResponse();
+  const fetcher = vi.spyOn(globalThis, "fetch").mockReturnValue(wait.promise);
+  const data = screenData(tree({ tasks: [dto(), dto({ id: "T2", parentId: local }), project({ id: local })] }));
+  history.replaceState(null, "", "/?task=T1");
+  deskLayout.set(defaultLayout());
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+
+  function Desk() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", true);
+    return <>
+      <div data-desk-slot="center.top"><MarkdownBody text="D12@2" task={data.tasks[0]!} onFollow={followTask} /></div>
+      <div data-desk-slot="right.top"><button type="button">Other pane</button></div>
+    </>;
+  }
+  try {
+    render(<TestWorkspace data={data}><Desk /></TestWorkspace>);
+    const trigger = reference("D12@2");
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    act(() => screen.getByRole("button", { name: "Other pane" }).focus());
+    wait.resolve(Response.json(deliverable()));
+
+    const selected = (at: "center.top" | "right.top") =>
+      shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1 ?? emptyTabs, at)?.id;
+    await waitFor(() => expect(selected("right.top")).toBe("deliverable:D12"));
+    expect(selected("center.top")).toBe("history");
+  } finally {
+    cleanup();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
+  }
+});
+
+test("Open in the overview link preview uses the link's pane", async () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  history.replaceState(null, "", "/?task=T1");
+  deskLayout.set(defaultLayout());
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+
+  function Desk() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", true);
+    const href = new URL("/?task=T1&view=deliverable:D12@2", location.origin);
+    return <div data-desk-slot="right.top"><MarkdownBody text={`[Open the design](${href})`} task={data.tasks[0]!} onFollow={followTask} /></div>;
+  }
+
+  try {
+    render(<TestWorkspace data={data}><Desk /></TestWorkspace>);
+    fireEvent.click(reference("Open the design"));
+    const card = await popover("T1");
+    const open = await within(card).findByRole("button", { name: "Open" });
+    fireEvent.pointerDown(open);
+    fireEvent.click(open);
+
+    const selected = (at: "center.top" | "right.top") =>
+      shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1 ?? emptyTabs, at)?.id;
+    await waitFor(() => expect(selected("center.top")).toBe("deliverable:D12"));
+    expect(selected("right.top")).toBe("overview");
+  } finally {
+    cleanup();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
+  }
 });
 
 test("a conversation on a phone opens a deliverable directly at its owner and lowers its sheet", async () => {
@@ -207,7 +277,7 @@ test("a conversation on a phone opens a deliverable directly at its owner and lo
     await waitFor(() => expect(useViewStore.getState()).toMatchObject({ selected: "T2", view: "deliverable:D12@2?mode=whole&part=Phone" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(half).toHaveBeenCalledTimes(1);
-    expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String));
+    expect(onFollow).toHaveBeenCalledExactlyOnceWith("T2", expect.any(String), { fromSlot: null });
   } finally {
     window.removeEventListener("alpacawork:coordinator-half-screen", half);
     phone.restore();
@@ -230,7 +300,7 @@ test.each([
     expect(useViewStore.getState().selected).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Open" }));
     expect(half).toHaveBeenCalledTimes(1);
-    expect(onFollow).toHaveBeenCalledExactlyOnceWith(target, expect.any(String));
+    expect(onFollow).toHaveBeenCalledExactlyOnceWith(target, expect.any(String), { fromSlot: null });
     expect(useViewStore.getState()).toMatchObject({ selected: target, view });
   } finally {
     window.removeEventListener("alpacawork:coordinator-half-screen", half);

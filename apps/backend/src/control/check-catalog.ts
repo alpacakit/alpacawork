@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkPromoteInput } from '@alpacawork/contract';
+import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkGetResultSchema, type checkPromoteInput } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { serverText } from '@alpacawork/i18n/server';
@@ -91,10 +91,11 @@ export function getReferencedCheck(db: DatabaseSync, caller: Caller, id: string)
 }
 
 function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: CatalogCheck) {
+  type HistoryEntry = NonNullable<z.output<typeof checkGetResultSchema>['history']>[number];
   // A change lists the wording it replaced, so that a person can have it put back.
   let previous: Definition | undefined;
   const history = db.prepare(`SELECT seq,kind,at,definition FROM check_catalog_events WHERE entry=?
-      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed','restored','deleted') ORDER BY seq`).all(check.id).flatMap(row => {
+      AND kind IN ('added','changed','promoted','followed','overridden','unfollowed','restored','deleted') ORDER BY seq`).all(check.id).flatMap<HistoryEntry>(row => {
     const detail = JSON.parse(String(row.definition)), revision = Number(row.seq), at = String(row.at);
     if (row.kind === 'restored' || row.kind === 'deleted') {
       previous = detail?.definition;
@@ -104,11 +105,13 @@ function checkReadResult(db: DatabaseSync, check: CatalogCheck, effective?: Cata
     if (row.kind === 'added' || row.kind === 'changed') {
       const replaced = previous;
       previous = detail;
-      return row.kind === 'changed' && replaced ? [{ kind: 'changed' as const, revision, at, previous: {
+      return row.kind === 'changed' && replaced ? [{ kind: 'changed', revision, at, previous: {
         path: replaced.path, text: replaced.text, when: replaced.when, pass: replaced.pass, how: replaced.how,
         ...(replaced.command !== undefined && { command: replaced.command }) } }] : [];
     }
-    return [{ kind: row.kind, revision, at, global: detail.global ?? check.id,
+    const { kind } = row;
+    if (kind !== 'promoted' && kind !== 'followed' && kind !== 'overridden' && kind !== 'unfollowed') return [];
+    return [{ kind, revision, at, global: detail.global ?? check.id,
       ...(detail.original && { original: detail.original }), ...(detail.promoted && { promoted: detail.promoted }) }];
   });
   return { check, ...(history.length && { history }),

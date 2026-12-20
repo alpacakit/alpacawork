@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath } from "@alpacawork/contract";
+import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
@@ -13,18 +12,19 @@ import { decodeText } from "@/domain/text-bytes";
 import { formatLogTime } from "@/domain/time";
 import { deliverableAddress, type DeliverableMode, type DeliverableViewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { useWidthBucket } from "@/lib/element-width";
-import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
 import { openInboxCheck, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useDeliverableBytes, useDeliverableFrameState, useDeliverableReviews } from "./deliverable-data";
+import { useDeliverableBytes, useDeliverableFrameState, useDeliverableRead, useDeliverableReviews } from "./deliverable-data";
 import {
   classifyDeliverablePart,
+  compareSlideSide,
   fitsDeliverableSplit,
   isDeliverableTextPart,
+  isDeliverableMediaPart,
   isTextComparableKind,
   rendersAsLineRows,
   resolveCompareBaseOptions,
@@ -32,20 +32,20 @@ import {
   supportsSourceToggle,
   toSliderImages,
   type DeliverableSlideKey,
-  type PartStripOption,
 } from "./deliverable-view";
+import { DeliverableItemList } from "./DeliverableItemList";
 import { DeliverableModeToggle } from "./DeliverableModeToggle";
 import { DeliverableOpenActions } from "./DeliverableOpenActions";
 import {
   DeliverableChangeStack,
   DeliverablePartCompare,
   DeliverablePartView,
-  PartMark,
   type TextHighlight,
 } from "./DeliverablePartView";
 import { DeliverableRestartAction } from "./DeliverableRestartAction";
 import { diffLooks, readDiff, readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { useImageViewer } from "./ImageSlider";
+import { DeliverableGitInfo } from "./DeliverableGitInfo";
 import { ProductionMeta } from "./ProductionMeta";
 import { TurnTag } from "./turns/TurnTag";
 import { COLUMN, looksWide, STAGE_HISTORY_SPLIT } from "./reading-column";
@@ -83,6 +83,8 @@ type StageSurfacePolicy = {
   useReadingColumn: boolean;
   toggleVariant: "inbox" | "stage";
 };
+
+const ITEMS_SIDEBAR_MIN_WIDTH = 768;
 
 /** Single authoritative policy table declaring what each DeliverableStage surface owns. */
 const STAGE_SURFACE_POLICY: Record<StagePresentation, StageSurfacePolicy> = {
@@ -154,7 +156,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const [compareWhole, setCompareWhole] = useState<boolean | undefined>(checkOverlay?.initialCompareWhole);
   const journal = policy.allowHistory && !!view.history;
   const [historyFilter, setHistoryFilter] = useState<HistoryFilter>("all");
-  const [metadata, setMetadata] = useState(false);
+  const metadata = policy.allowMetadata && !!view.info;
   const [showSource, setShowSource] = useState(false);
   const [splitDiff, setSplitDiff] = useState(false);
 
@@ -198,8 +200,10 @@ export function DeliverableStage(props: DeliverableStageProps) {
     pair,
     taskId,
   } = frame;
+  const earlier = isComparing && pair?.earlier && isDeliverableMediaPart(pair.earlier.part) ? pair.earlier : null;
+  const earlierFrame = useDeliverableRead(deliverableFrame, { id, version: String(earlier?.version ?? "") }, !!earlier, { task: taskId });
 
-  const opened = { version: current?.number, mode: modeOverride, against: againstOverride, part: label };
+  const opened = { version: current?.number, mode: modeOverride, against: againstOverride, part: label, info: view.info };
   const openShownTab = useDeliverableDeskView(id, frame, opened,
     presentation === "embedded" ? "reference" : presentation === "pane" ? "tab" : null);
   const { review, previous } = useDeliverableReviews(id, current?.number, {
@@ -347,9 +351,27 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   const openStageSlide = (slideKey: DeliverableSlideKey, from: HTMLElement | null) => {
     if (!current) return;
-    const active = stageSlides.findIndex(slide => slide.key === slideKey);
+    const clickedSide = isComparing ? compareSlideSide(slideKey) : null;
+    const slides = clickedSide
+      ? resolveDeliverableMediaSlides({
+          id,
+          version: current.number,
+          base,
+          title: data.deliverable.name,
+          view: frame,
+          scope: "stage",
+          compareWhole: compareWhole ?? preferWholeCompare,
+          formatVersion: n => t("deliverable.version", { n }),
+          currentNgAnnotations: toAnnotationsFor,
+          previousNgAnnotations: fromAnnotationsFor,
+          compareSide: clickedSide,
+          clickedSlideKey: slideKey,
+          earlierParts: earlierFrame.data?.parts,
+        })
+      : stageSlides;
+    const active = slides.findIndex(slide => slide.key === slideKey);
     if (active < 0) return;
-    openViewer(from, toSliderImages(stageSlides, index => `${id}@${current.number}:${index}`), active);
+    openViewer(from, toSliderImages(slides, index => `${id}@${current.number}:${index}`), active);
   };
 
   // Paired NG/OK mirror annotations only align when comparing against the exact NG verdict base version.
@@ -372,6 +394,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       noFileChanges={noFileChanges}
       wholeParts={wholeParts}
       selected={selected}
+      presentation={presentation}
       showPartStrip={showPartStrip}
       onPickPart={part => changeView({ part })}
       onOpenWholePart={part => changeView({ part, mode: "whole" })}
@@ -481,20 +504,18 @@ export function DeliverableStage(props: DeliverableStageProps) {
   ) : null;
 
   const infoButton = current ? (
-    <button
+    <Button
+      variant="quiet"
       type="button"
-      data-inbox-icon-button=""
       data-stage-toggle=""
       data-production-toggle=""
-      aria-pressed={metadata}
       aria-expanded={metadata}
-      aria-label={t("deliverable.production")}
-      title={t("deliverable.production")}
-      onClick={() => setMetadata(prev => !prev)}
-      className="inline-flex size-(--inbox-ctrl-sm-h) shrink-0 cursor-pointer items-center justify-center rounded-(--inbox-r-sm) text-muted transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover hover:text-ink"
+      onClick={() => changeView({ info: !metadata })}
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs"
     >
       <Icon name="info" className="size-4" />
-    </button>
+      <span className="cap-box">{t("deliverable.info")}</span>
+    </Button>
   ) : null;
 
   const selectHistoryVersion = (version: number) => changeView({
@@ -704,6 +725,7 @@ function DeliverableStageContent({
   noFileChanges,
   wholeParts,
   selected,
+  presentation,
   showPartStrip,
   onPickPart,
   onOpenWholePart,
@@ -751,6 +773,7 @@ function DeliverableStageContent({
   noFileChanges: FrameState["noFileChanges"];
   wholeParts: FrameState["wholeParts"];
   selected: FrameState["selected"];
+  presentation: StagePresentation;
   showPartStrip: boolean;
   onPickPart: (label: string) => void;
   onOpenWholePart: (label: string) => void;
@@ -786,16 +809,35 @@ function DeliverableStageContent({
   fromNote?: string | null;
 }) {
   const { t } = useTranslation("reader");
+  const narrow = useNarrow();
+  const bodyFrame = useRef<HTMLDivElement>(null);
+  const wideItems = useWidthBucket(bodyFrame, width => width >= ITEMS_SIDEBAR_MIN_WIDTH, {
+    initialWidth: presentation === "panel" || narrow ? 390 : 1024,
+    ignoreZero: true,
+  });
+  const showWideItems = showPartStrip && wideItems;
   return (
-    <>
-      {showPartStrip && (
-        <PartStrip options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+    <div ref={bodyFrame} data-deliverable-items-layout={showPartStrip ? (wideItems ? "wide" : "compact") : undefined} className="min-w-0">
+      {metadata && current && (
+        <div className="mb-(--inbox-sp-3)">
+          <DeliverableGitInfo
+            id={id}
+            task={typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : ""}
+            version={current.number}
+            parts={data.parts}
+            base={isComparing ? base ?? undefined : undefined}
+          />
+          <ProductionMeta run={run} source={current.source} />
+        </div>
       )}
-      <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn(!wide && useReadingColumn && COLUMN.body)}>
-        {metadata && current && (
-          <ProductionMeta run={run} source={current.source} className="mb-(--inbox-sp-3)" />
+      {showPartStrip && !wideItems && (
+        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+      )}
+      <div className={cn("min-w-0", showWideItems && "grid grid-cols-[minmax(11.5rem,13.5rem)_minmax(0,1fr)] items-start gap-(--inbox-sp-4)")}>
+        {showWideItems && (
+          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
         )}
-
+        <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (
           <p
             data-deliverable-change-note=""
@@ -897,132 +939,7 @@ function DeliverableStageContent({
         ) : !current ? (
           <Message tone="empty" size="line" title={data.deliverable.note || t("deliverable.noVersion")} />
         ) : null}
-      </div>
-    </>
-  );
-}
-
-/** Brings a chosen, focused, or disclosed part into the row, clear of the edge fades when the control fits. */
-function revealPart(strip: HTMLElement | null, item: Element | null | undefined) {
-  if (!strip || !item) return;
-  const fade = parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
-  const room = Math.max(0, strip.clientWidth - item.getBoundingClientRect().width);
-  bringIntoRow(strip, item, Math.min(fade, room / 2));
-}
-
-function focusedControl(strip: HTMLElement) {
-  const active = strip.ownerDocument.activeElement;
-  return active instanceof HTMLElement && strip.contains(active) ? active.closest<HTMLElement>("button") : null;
-}
-
-/**
- * The parts of the version in one row that scrolls sideways, so the part shown below stays on screen however many
- * parts there are. A part chosen out of view (opened from an embed) is brought into view; one pressed in view stays put.
- */
-function PartStrip({
-  options,
-  unchangedOptions,
-  selected,
-  onPick,
-}: {
-  options: readonly PartStripOption[];
-  unchangedOptions: readonly PartStripOption[];
-  selected?: string;
-  onPick: (label: string) => void;
-}) {
-  const { t } = useTranslation("reader");
-  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
-  const [foldOpen, setFoldOpen] = useState(false);
-  const more = useScrollMore(strip);
-  const selectedUnchanged = !!selected && unchangedOptions.some(option => option.label === selected);
-  useEffect(() => {
-    if (!strip) return;
-    revealPart(strip, focusedControl(strip) ?? strip.querySelector('[data-stage-toggle][aria-pressed="true"]'));
-  }, [strip, selected]);
-  useEffect(() => {
-    if (!strip) return;
-    const focused = focusedControl(strip);
-    if (focused) revealPart(strip, focused);
-    else if (selectedUnchanged) revealPart(strip, strip.querySelector('[data-stage-toggle][aria-pressed="true"]'));
-  }, [strip, foldOpen, selectedUnchanged]);
-  useEffect(() => {
-    if (selectedUnchanged) setFoldOpen(true);
-  }, [selectedUnchanged]);
-  const revealFocused = (event: FocusEvent<HTMLDivElement>) => {
-    // Pointer focus occurs before the click. Keep the control under the pointer until activation.
-    if (document.documentElement.dataset.input !== "keyboard") return;
-    const row = event.currentTarget;
-    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("button") : null;
-    if (target && row.contains(target)) revealPart(row, target);
-  };
-  const moveByArrow = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
-      : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
-    if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const row = event.currentTarget;
-    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>("[data-stage-toggle]") : null;
-    if (!target || !row.contains(target)) return;
-    event.preventDefault();
-    const choices = [...row.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
-    const next = choices[choices.indexOf(target) + step];
-    if (!next) return;
-    next.focus({ preventScroll: true });
-    next.click();
-  };
-  return (
-    <div
-      ref={setStrip}
-      data-stage-parts=""
-      data-more={more}
-      onFocus={revealFocused}
-      onKeyDown={moveByArrow}
-      className="mb-(--inbox-sp-3) overflow-x-auto scroll-more-x [scrollbar-width:none]"
-    >
-      <div className="flex w-max gap-1.5">
-        {options.map(option => (
-          <Button
-            key={option.label}
-            variant="quiet"
-            data-stage-toggle=""
-            aria-pressed={option.label === selected}
-            onClick={() => onPick(option.label)}
-            className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap"
-          >
-            {option.mark && <PartMark mark={option.mark} />}
-            <span className="min-w-0 cap-truncate">{option.label}</span>
-          </Button>
-        ))}
-        {unchangedOptions.length > 0 && (
-          <>
-            <Button
-              variant="quiet"
-              data-part-fold=""
-              aria-expanded={foldOpen}
-              aria-pressed={selectedUnchanged}
-              onClick={() => setFoldOpen(open => !open)}
-              className={cn(
-                "min-h-(--inbox-ctrl-h) shrink-0 gap-1 border border-line px-2.5 whitespace-nowrap text-soft",
-                selectedUnchanged && "bg-(--inbox-selected) text-ink",
-              )}
-            >
-              <span className="min-w-0 cap-truncate tabular-nums">{t("deliverable.countUnchanged", { count: unchangedOptions.length })}</span>
-              <DisclosureChevron open={foldOpen} />
-            </Button>
-            {foldOpen && unchangedOptions.map(option => (
-              <Button
-                key={option.label}
-                variant="quiet"
-                data-stage-toggle=""
-                aria-pressed={option.label === selected}
-                onClick={() => onPick(option.label)}
-                className="min-h-(--inbox-ctrl-h) shrink-0 gap-1.5 px-2.5 whitespace-nowrap text-soft"
-              >
-                {option.mark && <PartMark mark={option.mark} />}
-                <span className="min-w-0 cap-truncate">{option.label}</span>
-              </Button>
-            ))}
-          </>
-        )}
+        </div>
       </div>
     </div>
   );
