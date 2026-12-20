@@ -5,7 +5,7 @@ import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { analysisRightPin, faceRightPin, rightPin } from "./preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisLayerTabs } from "./analysis-desk-address";
@@ -41,6 +41,10 @@ function syncTick(items: readonly { lastUsed?: number }[]) {
 
 const slotOf = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined : undefined;
+
+/** The slot at the source of an opening, before any asynchronous lookup or navigation. */
+export const deskSourceSlot = (target?: EventTarget | null): Slot | null =>
+  (target === undefined ? focusedSlot : slotOf(target)) ?? null;
 
 function focusSlot(at: Slot | undefined) {
   if (!at) return;
@@ -87,13 +91,13 @@ function selectDeskTab(task: string, tab: Entry) {
   applyLayout(task, { layout: opened.layout, tasks: state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs } });
 }
 
-export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boolean; sameTask?: boolean } = {}) {
+export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boolean; from?: Slot | null } = {}) {
   const { store, preferences, canOpenRight } = deskModel(task);
   const state = store.getState();
   const layout = preferences.get();
   const current = state.tasks[task] ?? emptyTabs;
   const opened = openTab(layout, current, ref, {
-    from: options.sameTask ? focusedSlot : undefined,
+    from: options.from ?? undefined,
     rightVisible: canOpenRight || state.rightVisible,
     now: ++tick,
     maximize: options.maximize,
@@ -369,7 +373,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
 }
 
 /** Settle a new opening synchronously, so its entry captures the desktop selection that it displays. */
-export function changeDesk(before: Navigation, after: Navigation, linked: boolean) {
+export function changeDesk(before: Navigation, after: Navigation, linked: boolean, fromSlot?: Slot | null) {
   const task = deskTask(after);
   if (!task) {
     clearDeskMaximize(after);
@@ -390,7 +394,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   const ref = changed && deskAddress(after, task);
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
-    const options = { from: sameTask && !canOpenRight ? focusedSlot : undefined, rightVisible: canOpenRight || rightVisible };
+    const options = { from: sameTask && !canOpenRight ? fromSlot ?? undefined : undefined, rightVisible: canOpenRight || rightVisible };
     const id = tabId(ref);
     const selected = showingTab(layout, tabs, true, tab => tabId(tab) === id);
     const desired = tabAddress(task, ref);
@@ -398,8 +402,8 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const differs = canOpenRight ? !selected || JSON.stringify(ref) !== JSON.stringify(selected.ref)
       : !shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path;
     if (differs) {
-      at = placeFor(layout, tabs, ref, options);
       const opened = openTab(layout, tabs, ref, { ...options, now: ++tick });
+      at = opened.at;
       layout = opened.layout;
       tabs = opened.tabs;
     }

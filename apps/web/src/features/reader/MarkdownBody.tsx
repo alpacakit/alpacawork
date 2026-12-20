@@ -26,7 +26,7 @@ import { ExpandableTaskVideo, mediaUnavailable, TaskAudio, VideoPoster } from ".
 import { BARE_PATH, type LocalTarget } from "@/domain/local-path";
 import { VOID_TAGS, addressTarget, codeTarget, nodeReading, pathTarget, writtenTarget, type Reading, type ReferenceScope } from "@/domain/file-references";
 import { bareUrls, webTarget, type FoundUrl } from "@/domain/web-link";
-import { openScreenLink } from "@/state/bootstrap";
+import { openScreenLink, type FollowLink } from "@/state/bootstrap";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
 import { useSurfaceDocument } from "@/lib/surface";
@@ -192,7 +192,7 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
 export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files, inHistory }: {
-  text: string; task: MarkdownTask | null; onFollow: (id: string, href?: string) => void;
+  text: string; task: MarkdownTask | null; onFollow: FollowLink;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
   underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; inHistory?: boolean; files?: MarkdownFile[];
 }) {
@@ -447,7 +447,7 @@ function TaskMarkdownMedia({ owner, path, knownFile, known, ...props }: {
  */
 const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody, inHistory }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
-  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: (id: string, href?: string) => void; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
+  content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: FollowLink; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
   /** These words close the body: a frame they end with keeps no space after it. */
   endsBody?: boolean;
   inHistory?: boolean;
@@ -633,7 +633,7 @@ function ScreenLink({ href, label, screen }: { href: string; label: ReactNode; s
 
 /** Subscribes only to the presence of one task address referenced by a same-origin URL. */
 function WebTaskLink({ address, href, label, screen, onFollow }: {
-  address: string; href: string; label: ReactNode; screen: boolean; onFollow: (id: string, href?: string) => void;
+  address: string; href: string; label: ReactNode; screen: boolean; onFollow: FollowLink;
 }) {
   const exists = useTaskExists(address);
   if (exists) return <TaskReference id={address} label={label ?? address} onFollow={screen ? id => onFollow(id, href) : onFollow} />;

@@ -1,5 +1,4 @@
-import type { ReaderPane } from "@/state/view-store";
-import { fixedKinds, isFixedKind, kindNames, kinds, tabFromView, tabId, type Column, type FaceDeskKind, type FixedKind, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { fixedKinds, isFixedKind, kindNames, kinds, tabId, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -159,17 +158,9 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
 }
 
 type DeskDestination = { from?: Slot; rightVisible: boolean };
-type PhoneAddress = { task: string | null; pane: ReaderPane; view: string | null; path?: string };
 
-/** The only destination rule for open intents, including items named by the URL. */
-export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot;
-export function placeFor(device: "phone", address: PhoneAddress): InboxTab | null;
-export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination] | ["phone", PhoneAddress]): Slot | InboxTab | null {
-  if (args[0] === "phone") {
-    const { task, pane, view, path } = args[1];
-    return tabFromView(task ?? undefined, pane, view, path, "phone");
-  }
-  const [layout, task, ref, options] = args;
+/** The desktop destination rule for open intents, including items named by the URL. */
+export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
   if (kinds[ref.kind].fixed) return home;
@@ -212,7 +203,7 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 
 export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, options: {
   from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
-}): { layout: DeskArrangement; tabs: TaskTabs } {
+}): { layout: DeskArrangement; tabs: TaskTabs; at: Slot } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
@@ -228,7 +219,7 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const nextLayout = options.maximize
     ? (layout.maximized === at ? layout : { ...layout, maximized: at })
     : settleMaximize(layout, tabs, at);
-  return { layout: nextLayout, tabs };
+  return { layout: nextLayout, tabs, at };
 }
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {

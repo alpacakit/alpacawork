@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Slot } from "@/features/inbox/tab-kinds";
 
 /**
  * The browser's history has one writer and one order: every change of what the URL shows is an intent given
@@ -66,7 +67,9 @@ export function useHistoryReach() {
 
 export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
-  change: (run: () => void, write?: Write) => void;
+  change: (run: () => void, write?: Write, fromSlot?: Slot | null) => void;
+  /** The workspace slot an intent starts from, captured before the intent can be queued. */
+  sourceSlot?: () => Slot | null;
   /** Shows the browser's URL, with the source when the person moved Back or Forward. */
   show: (source?: "history") => void;
   /**
@@ -89,7 +92,7 @@ export const showScreen = () => screen?.show();
 
 /** How an intent is recorded: a new step, an update, or a close that can return to the previous step. */
 export type Write = "step" | "over" | "close";
-type Intent = { run: () => void; on?: string | null; write?: Write };
+type Intent = { run: () => void; on?: string | null; write?: Write; fromSlot?: Slot | null };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void };
 /** The page's own move under way, one at a time, and the intents given meanwhile. */
 let move: Move | null = null;
@@ -107,18 +110,18 @@ const shownTask = () => screen ? screen.shown() : new URLSearchParams(location.s
 export const readerNow = () => ({ from: shownTask() });
 
 /** Gives an intent: now, or once the page's own move under way is there. */
-export function navigate(run: () => void, { bound = false, from, write }: { bound?: boolean; from?: string | null; write?: Write } = {}) {
+export function navigate(run: () => void, { bound = false, from, write, fromSlot }: { bound?: boolean; from?: string | null; write?: Write; fromSlot?: Slot | null } = {}) {
   if (depth) { run(); return; }
   const on = from !== undefined ? from : bound ? shownTask() : undefined;
-  const intent: Intent = { run, ...on !== undefined ? { on } : {}, ...write ? { write } : {} };
+  const intent: Intent = { run, on, write, fromSlot: fromSlot === undefined ? screen?.sourceSlot?.() : fromSlot };
   if (move) waiting.push(intent);
   else apply(intent);
 }
 
-function apply({ run, on, write }: Intent) {
+function apply({ run, on, write, fromSlot }: Intent) {
   if (on !== undefined && shownTask() !== on) return;
   depth++;
-  try { if (screen) screen.change(run, write); else run(); } finally { depth--; }
+  try { if (screen) screen.change(run, write, fromSlot); else run(); } finally { depth--; }
 }
 
 function drain() {

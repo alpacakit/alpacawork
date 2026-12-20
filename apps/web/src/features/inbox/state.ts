@@ -11,9 +11,9 @@ import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { faceDesk } from "./resource-desk-address";
-import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
+import { deskSourceSlot, openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
 import { updatePhoneTab } from "./phone-tabs";
-import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -75,7 +75,7 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-export type OpenItemOptions = { maximize?: boolean };
+export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null };
 
 function openItem(
   taskId: string | null | undefined,
@@ -92,6 +92,7 @@ function openItem(
   const { view } = address;
   const pane = paneOverride ?? address.pane;
   const maximize = !!options?.maximize && !narrow;
+  const fromSlot = options?.fromSlot === undefined ? deskSourceSlot() : options.fromSlot;
   const current = useViewStore.getState();
   const face = faceOf(current);
   if (!narrow && face !== "use") {
@@ -134,11 +135,11 @@ function openItem(
       if (deskTab) {
         openDeskTab(deskTask, deskTab, {
           maximize: true,
-          sameTask: currentOpen && faceOf(current) === "use",
+          from: currentOpen && faceOf(current) === "use" ? fromSlot : undefined,
         });
       }
     }
-  }, { bound: !openingTask });
+  }, { bound: !openingTask, fromSlot });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -147,19 +148,13 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
   const reader = useViewStore.getState();
-  if (!isNarrow() && faceOf(reader) !== "use") {
-    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, "analysis");
-    if (tab?.kind === "file") {
-      openItem(taskId, tab);
-      return;
-    }
-  }
-  if (!isNarrow() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
-    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
+  const onTaskFace = faceOf(reader) === "use";
+  if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {
+    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, onTaskFace ? "desk" : "analysis");
     if (tab?.kind === "file") {
       const source = sourcePane ?? reader.reader.pane;
       // The Files list stays in its own desk tab. Other panes remain part of the address for Back.
-      openItem(taskId, tab, null, source === "files" ? "task" : source);
+      openItem(taskId, tab, null, onTaskFace && source !== "files" ? source : undefined);
       return;
     }
   }
@@ -227,9 +222,9 @@ export function openInboxOverview(taskId: string) {
   }, { bound: true });
 }
 
-export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
+export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}, options?: OpenItemOptions) {
   const task = storedReaderTask(useViewStore.getState()) ?? owner;
-  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
+  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }), null, undefined, options);
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {

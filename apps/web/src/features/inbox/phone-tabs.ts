@@ -6,8 +6,7 @@ import type { DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { placeFor } from "./desk-layout";
-import { tabAddress, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
@@ -48,7 +47,7 @@ export function usePhonePanel() {
   const pane = useViewStore(state => state.reader.pane);
   const view = useViewStore(state => state.view);
   const path = useViewStore(state => state.filePath?.taskId === state.selected ? state.filePath?.path : undefined);
-  return useMemo(() => placeFor("phone", { task, pane, view, path }), [task, pane, view, path]);
+  return useMemo(() => tabFromView(task ?? undefined, pane, view, path, "phone"), [task, pane, view, path]);
 }
 
 export function usePhoneTabReading(task: string, id: string | undefined) {
