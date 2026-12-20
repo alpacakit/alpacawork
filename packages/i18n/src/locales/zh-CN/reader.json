@@ -148,28 +148,19 @@
     "unreadable": "无法读取差异：{{name}}"
   },
   "entries": {
-    "after": "等待",
-    "context": "上下文",
-    "count_other": "{{count}}",
     "dependencies": "依赖",
     "files": "文件",
-    "history": "历史",
-    "stats": "统计",
-    "waiters": "后续"
+    "history": "历史"
   },
   "family": {
-    "close": "关闭任务树",
-    "count_other": "{{count}} 个任务",
     "deep_other": "向下 {{count}} 层",
     "entry": "任务树",
     "fold": "收起 {{title}} 下的任务",
-    "height": "任务树的高度",
     "here": "当前",
     "more_other": "再显示 {{count}} 个",
     "rowDeep_other": "，向下 {{count}} 层",
     "rowHere": "，当前",
     "rowName": "{{id}} {{title}}，{{state}}",
-    "title": "任务树",
     "tree": "{{title}} 的任务树",
     "unfold": "展开 {{title}} 下的任务"
   },
@@ -296,7 +287,6 @@
     "stopped": "停止"
   },
   "order": {
-    "alsoWaits": "还在等待 {{ids}}",
     "history": {
       "cleared": "已清除开始顺序",
       "previous": "此前：{{ids}}",
@@ -308,14 +298,8 @@
       "waitedMore_other": "后续：{{id}} +{{count}}",
       "waitMore_other": "等待 {{id}} 及另外 {{count}} 个"
     },
-    "onlyThis": "只等待此任务",
     "runEnding": "等待其运行结束",
     "separator": "、",
-    "startedLead": "此任务在以下任务之后开始",
-    "stuck": {
-      "error": "{{id}} 因出错而停止。等它修复并标记为已完成或已停止，且其运行结束后，等待才会结束。",
-      "held": "{{id}} 已搁置。等它取消搁置并标记为已完成或已停止，且其运行结束后，等待才会结束。"
-    },
     "tip": "此任务在等待的任务",
     "waitedTip": "在等待此任务的任务"
   },
@@ -339,8 +323,7 @@
     "updatedAt": "更新于 {{time}}"
   },
   "reader": {
-    "label": "任务全文",
-    "resize": "详情宽度（左右方向键）"
+    "label": "任务全文"
   },
   "readerHeader": {
     "back": "返回",
@@ -538,20 +521,7 @@
       "unresumable": "（上一个对话无法继续）"
     },
     "checklist": {
-      "afterThis": "此请求之后",
-      "clean": "无未提交的更改",
-      "commit": "提交 {{commit}}",
-      "dirty": "有未提交的更改",
-      "dirtyUnknown": "是否有未提交的更改未知",
-      "event": {
-        "added": "添加到检查清单",
-        "excluded": "设为不适用",
-        "reopened": "改回未检查"
-      },
-      "excluded": "不适用 {{n}}",
-      "exit": "退出码 {{code}}",
       "follows": "沿用全局检查 {{check}}",
-      "heading": "检查清单",
       "how": {
         "review": "其他 AI 审查",
         "self": "执行 AI 自检",
@@ -561,11 +531,7 @@
       "skillsLabel": "AI 读取的技能",
       "made": "本任务专用的检查",
       "ng": "未通过 {{n}}",
-      "noCommit": "提交未知",
-      "nth": "第 {{n}} 次检查：{{what}}",
-      "ok": "通过 {{ok}}/{{total}}",
       "pass": "通过条件",
-      "passedBefore": "本次请求之前已通过（{{n}} 项）",
       "reasonLabel": "不适用原因",
       "source": {
         "catalog": "已登记的检查 {{check}}",
@@ -583,46 +549,15 @@
         "unchecked": "未检查"
       },
       "timeline": {
-        "bodyUnknown": "未记录正文",
-        "heading": "检查经过",
-        "newestFirst": "最新优先",
         "nthResult": "第{{n}}次 {{what}}",
-        "oldestFirst": "最早优先",
-        "relation": {
-          "answer": "回答",
-          "member_request": "请求",
-          "parent_request": "父任务指示",
-          "run_request": "指示"
-        },
-        "runStart": "开始执行",
-        "show": "显示",
-        "source": "来源",
-        "sourceUnknown": "无法确认来源",
-        "unread": "无法加载补充经过记录（检查结果仍正常显示）",
-        "unreadBody": "无法加载全文",
-        "countResults_other": "结果 {{count}}",
-        "countSaid_other": "往来 {{count}}",
-        "countRuns_other": "执行 {{count}}",
-        "gapBefore": "第{{n}}次之前的经过",
-        "gapBeforeEvent": "“{{what}}”之前的经过",
-        "gapAfter": "之后的经过",
-        "gapAll": "目前的经过"
+        "unread": "无法加载补充经过记录（检查结果仍正常显示）"
       },
-      "times": "{{what}} {{n}} 次",
       "title": "本次请求的检查",
-      "tries": "检查结果",
       "turn": {
-        "none": "所有检查在本次请求之前均已通过",
         "ok": "通过 {{n}}"
       },
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
-      "via": {
-        "api": "AI 报告（API）",
-        "migration": "沿用之前的完成条件",
-        "result": "AI 报告",
-        "test": "运行了测试"
-      },
       "turnView": {
         "targetSection": "↻ 解决・重新确认 ({{n}})",
         "addedSection": "+ 新增 ({{n}})",

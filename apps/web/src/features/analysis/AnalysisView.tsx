@@ -48,7 +48,7 @@ function AnalysisBody({ place, mode }: Props) {
   const showSpan = (next: Span) => useViewStore.getState().showAnalysis({ span: next, list: null, card: null });
   const open = useCallback<OpenMetric>(selection => {
     const state = useViewStore.getState();
-    if (state.analysis) state.showAnalysis({ ...state.analysis, drill: normalizeDrill(selection), card: null });
+    if (state.analysis) state.showAnalysis({ span: state.analysis.span, list: null, card: null, drill: normalizeDrill(selection) });
   }, []);
   const openList = useCallback<OpenList>(list => {
     const state = useViewStore.getState();

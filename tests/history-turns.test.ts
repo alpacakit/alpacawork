@@ -1165,3 +1165,72 @@ test('historyRunStats matches canonical sumUsage across live, needs_review, unkn
   assert.ok(subtreeStats.models.some(m => m.role === 'member'));
   assert.ok(subtreeStats.models.some(m => m.role === 'childMember' && m.tokens === null && m.runningSince.length === 1));
 });
+
+test('historyTurnOf resolves follow-up requests and relayed message origins to their History turn key', async () => {
+  const main: TaskActor = { kind: 'main', provider: 'codex', conversationId: 'space', message: 'screen-msg-2' };
+  const task = {
+    ...bundle('T2', 'P1', [report('rep-1', 5, 'R1')]),
+    placements: [place('T2', 'owner')],
+    requests: [
+      request('q1', 'T2', 'owner', 1, human, 'R1'),
+      request('q2', 'T2', 'owner', 3, human, 'R2'),
+      request('q3', 'T2', 'owner', 7, main, 'R3'),
+    ],
+    runs: [
+      run('R1', 'T2', 'owner', 'q1', 1, 5),
+      run('R2', 'T2', 'owner', 'q2', 3, 4),
+      run('R3', 'T2', 'owner', 'q3', 7, 9),
+    ],
+  };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+  const index = await history.turnIndex(point, 'T2');
+  assert.deepEqual(Object.keys(index.turns).sort(), ['q1', 'q3']);
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q1', at(1)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q2', at(3)), 'q1');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'q3', at(7)), 'q3');
+  assert.equal(await history.historyTurnOf(point, 'T2', 'screen-msg-2', at(7)), 'q3');
+});
+
+test('turnIndex expands a page to reach an older requested turn key while preserving contiguous pagination', async () => {
+  const logs = [];
+  const requests = [];
+  const runs = [];
+  for (let i = 1; i <= 45; i++) {
+    const start = i * 10;
+    requests.push(request(`q${i}`, 'T3', 'owner', start, human, `R${i}`));
+    runs.push(run(`R${i}`, 'T3', 'owner', `q${i}`, start, start + 5));
+    logs.push(report(`rep-${i}`, start + 5, `R${i}`));
+  }
+  const task = { ...bundle('T3', 'P1', logs), placements: [place('T3', 'owner')], requests, runs };
+  const point = frame(new FakeRecords([bundle('P1'), task]));
+  const history = new ProjectedHistory();
+
+  // Default page returns the latest 20 turns (q45..q26).
+  const first = await history.turnIndex(point, 'T3');
+  assert.equal(Object.keys(first.turns).length, 20);
+  assert.equal(first.nextBefore, 26);
+  assert.ok(!Object.hasOwn(first.turns, 'q2'));
+
+  // Requesting include=q2 on the initial read returns q45..q2 in one response with nextBefore=2.
+  const direct = await history.turnIndex(point, 'T3', undefined, 'q2');
+  assert.equal(Object.keys(direct.turns).length, 44);
+  assert.equal(direct.nextBefore, 2);
+  assert.ok(Object.hasOwn(direct.turns, 'q2'));
+  assert.ok(!Object.hasOwn(direct.turns, 'q1'));
+
+  // Continuing from before=26 with include=q2 expands past the 20-turn window to q25..q2, and the next page returns q1 without gaps.
+  const resumed = await history.turnIndex(point, 'T3', 26, 'q2');
+  assert.equal(Object.keys(resumed.turns).length, 24);
+  assert.equal(Object.keys(resumed.turns)[0], 'q25');
+  assert.equal(Object.keys(resumed.turns).at(-1), 'q2');
+  assert.equal(resumed.nextBefore, 2);
+  const tail = await history.turnIndex(point, 'T3', 2, 'q2');
+  assert.deepEqual(Object.keys(tail.turns), ['q1']);
+  assert.equal(tail.nextBefore, null);
+
+  // An unknown include key falls back to the normal 20-turn window.
+  const unknown = await history.turnIndex(point, 'T3', undefined, 'missing');
+  assert.equal(Object.keys(unknown.turns).length, 20);
+  assert.equal(unknown.nextBefore, 26);
+});

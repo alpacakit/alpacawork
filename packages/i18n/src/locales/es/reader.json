@@ -172,28 +172,16 @@
     "unreadable": "No se pudieron leer las diferencias: {{name}}"
   },
   "entries": {
-    "after": "Espera a",
-    "context": "Contexto",
-    "count_one": "{{count}}",
-    "count_many": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencias",
     "files": "Archivos",
-    "history": "Historial",
-    "stats": "Cifras",
-    "waiters": "Le siguen"
+    "history": "Historial"
   },
   "family": {
-    "close": "Cerrar el árbol de tareas",
-    "count_one": "{{count}} tarea",
-    "count_many": "{{count}} tareas",
-    "count_other": "{{count}} tareas",
     "deep_one": "{{count}} nivel más abajo",
     "deep_many": "{{count}} niveles más abajo",
     "deep_other": "{{count}} niveles más abajo",
     "entry": "Árbol de tareas",
     "fold": "Contraer las tareas de {{title}}",
-    "height": "Altura del árbol de tareas",
     "here": "Actual",
     "more_one": "Mostrar {{count}} más",
     "more_many": "Mostrar {{count}} más",
@@ -203,7 +191,6 @@
     "rowDeep_other": ", {{count}} niveles más abajo",
     "rowHere": ", actual",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Árbol de tareas",
     "tree": "Árbol de tareas de {{title}}",
     "unfold": "Expandir las tareas de {{title}}"
   },
@@ -330,7 +317,6 @@
     "stopped": "Detener"
   },
   "order": {
-    "alsoWaits": "También espera a {{ids}}",
     "history": {
       "cleared": "Se quitó el orden de inicio",
       "previous": "Antes: {{ids}}",
@@ -346,14 +332,8 @@
       "waitMore_many": "Espera a {{id}} y {{count}} más",
       "waitMore_other": "Espera a {{id}} y {{count}} más"
     },
-    "onlyThis": "Solo espera a esta tarea",
     "runEnding": "esperando a que termine su ejecución",
     "separator": ", ",
-    "startedLead": "Esta tarea empezó después de las siguientes tareas",
-    "stuck": {
-      "error": "{{id}} se detuvo con un error. La espera termina cuando se corrija y se marque como completada o detenida, y sus ejecuciones hayan terminado.",
-      "held": "{{id}} está en pausa. La espera termina cuando se le quite la pausa y se marque como completada o detenida, y sus ejecuciones hayan terminado."
-    },
     "tip": "A qué espera esta tarea",
     "waitedTip": "Qué espera a esta tarea"
   },
@@ -377,8 +357,7 @@
     "updatedAt": "Actualizada {{time}}"
   },
   "reader": {
-    "label": "Texto completo de la tarea",
-    "resize": "Ancho de los detalles (flechas izquierda y derecha)"
+    "label": "Texto completo de la tarea"
   },
   "readerHeader": {
     "back": "Atrás",
@@ -581,20 +560,7 @@
       "unresumable": " (la anterior no podía seguir)"
     },
     "checklist": {
-      "afterThis": "Después de esta solicitud",
-      "clean": "sin cambios sin confirmar",
-      "commit": "commit {{commit}}",
-      "dirty": "cambios sin confirmar",
-      "dirtyUnknown": "cambios sin confirmar: desconocido",
-      "event": {
-        "added": "Añadida a la lista",
-        "excluded": "Excluida",
-        "reopened": "Reabierta"
-      },
-      "excluded": "Excluidas {{n}}",
-      "exit": "código de salida {{code}}",
       "follows": "Sigue la comprobación global {{check}}",
-      "heading": "Lista de comprobaciones",
       "how": {
         "review": "Revisión por otra IA",
         "self": "Autoverificación de la IA asignada",
@@ -604,11 +570,7 @@
       "skillsLabel": "Skills leídas por la IA",
       "made": "Solo para esta tarea",
       "ng": "Fallidas {{n}}",
-      "noCommit": "commit desconocido",
-      "nth": "Resultado {{n}}: {{what}}",
-      "ok": "Aprobadas {{ok}}/{{total}}",
       "pass": "Criterio de aprobación",
-      "passedBefore": "Aprobadas antes de esta solicitud ({{n}})",
       "reasonLabel": "Motivo de exclusión",
       "source": {
         "catalog": "Comprobación registrada {{check}}",
@@ -626,52 +588,15 @@
         "unchecked": "Sin comprobar"
       },
       "timeline": {
-        "bodyUnknown": "Texto sin registrar",
-        "heading": "Historial de comprobación",
-        "newestFirst": "Más reciente primero",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Más antiguo primero",
-        "relation": {
-          "answer": "Respuesta",
-          "member_request": "Solicitud",
-          "parent_request": "Solicitud del padre",
-          "run_request": "Instrucción"
-        },
-        "runStart": "Inicio de ejecución",
-        "show": "Mostrar",
-        "source": "Origen",
-        "sourceUnknown": "Fuente no disponible",
-        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)",
-        "unreadBody": "No se pudo cargar el texto completo",
-        "countResults_one": "{{count}} resultado",
-        "countResults_many": "{{count}} resultados",
-        "countResults_other": "{{count}} resultados",
-        "countSaid_one": "{{count}} mensaje",
-        "countSaid_many": "{{count}} mensajes",
-        "countSaid_other": "{{count}} mensajes",
-        "countRuns_one": "{{count}} ejecución",
-        "countRuns_many": "{{count}} ejecuciones",
-        "countRuns_other": "{{count}} ejecuciones",
-        "gapBefore": "Hasta el #{{n}}",
-        "gapBeforeEvent": "Hasta «{{what}}»",
-        "gapAfter": "Desde entonces",
-        "gapAll": "Hasta ahora"
+        "unread": "No se pudieron cargar los registros adicionales (los resultados siguen visibles)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Comprobaciones de esta solicitud",
-      "tries": "Resultados",
       "turn": {
-        "none": "Todas las comprobaciones ya estaban aprobadas antes de esta solicitud",
         "ok": "Aprobadas {{n}}"
       },
       "unchecked": "Sin comprobar {{n}}",
       "unread": "No se pudo cargar la lista de comprobaciones",
-      "via": {
-        "api": "Informado por la IA (API)",
-        "migration": "Traída de las condiciones de finalización",
-        "result": "Informado por la IA",
-        "test": "Ejecutó la prueba"
-      },
       "turnView": {
         "targetSection": "↻ Resolver / revisar ({{n}})",
         "addedSection": "+ Añadidas ({{n}})",

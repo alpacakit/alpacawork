@@ -900,7 +900,7 @@ const drillHead = { head: analysisHeadSchema, source: analysisDrillSource,
   /** The selected dimension row on axis-filtered drill-downs, even when the filters leave no rows. */
   dimension: dimensionIdentity.optional(), ...viewPage };
 const drillLaunch = drillRun.omit({ cause: true, followUp: true });
-const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, title: z.string(),
+const drillTurn = z.strictObject({ task: taskIdSchema, turn: turnKeySchema, historyTurn: turnKeySchema.optional(), title: z.string(),
   from: turnInstant, launches: count, tokens: count.nullable(), runMs: count });
 
 export const analysisDrilldownViewSchema = z.discriminatedUnion('tab', [

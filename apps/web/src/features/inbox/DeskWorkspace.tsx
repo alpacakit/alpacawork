@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { TaskId } from "@/components/ui/task-id";
 import { TabMarker } from "@/components/ui/tabs";
-import { useOwnElement } from "@/features/reader/reader-panel-place";
 import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
@@ -19,6 +18,21 @@ import { inboxTip } from "./ui/tooltip";
 import type { RightPlacement } from "./column-width";
 
 export const deskColumnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
+
+/** An element of its own, marked `mark`, kept from `active` to its end so what it holds is moved rather than drawn anew. */
+function useOwnElement(active: boolean, mark: string, attach?: (element: HTMLElement) => void) {
+  const [place, setPlace] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const element = document.createElement("div");
+    element.setAttribute(mark, "");
+    attach?.(element);
+    setPlace(element);
+    return () => { element.remove(); setPlace(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one element from its opening to its closing
+  }, [active]);
+  return active ? place : null;
+}
 
 export function DeskTaskId({ id }: { id: string }) {
   return <TaskId id={id} data-desk-task-id="" className="flex-none cap-box text-xs font-medium tabular-nums text-muted" />;

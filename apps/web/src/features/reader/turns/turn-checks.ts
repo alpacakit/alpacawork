@@ -1,4 +1,4 @@
-import { createContext, use, useMemo } from "react";
+import { createContext, use, useEffect, useMemo } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import type { TaskHistoryDTO } from "@alpacawork/contract/control";
@@ -38,19 +38,25 @@ export function useChecklistRead(taskId: string, last: string | undefined, { ret
 }
 
 /** All turn lists page through the same catalog, independently of the displayed History window. */
-export function useTaskTurnIndex(taskId: string, enabled = true) {
+export function useTaskTurnIndex(taskId: string, enabled = true, includeTurn?: string) {
   const root = useWorkspaceInfo(info => info.root);
   const version = useHeldHistoryMarks(root, taskId).history;
   const active = enabled && !!taskId && version !== undefined;
-  const query = useInfiniteQuery({ ...turnResources.index(root, taskId, version ?? ""), enabled: active });
+  const query = useInfiniteQuery({ ...turnResources.index(root, taskId, version ?? "", includeTurn), enabled: active });
   useKeptUp(query, query.data?.pages[0]?.of, version, active);
+  const hasIncluded = !includeTurn || (query.data?.pages.some(page => Object.hasOwn(page.turns, includeTurn)) ?? false);
+  const checkedIncluded = !includeTurn || (query.data?.pages.some(page => page.included === includeTurn) ?? false);
+  useEffect(() => {
+    if (!active || !query.data || hasIncluded || checkedIncluded || !query.hasNextPage || query.isFetching || query.isFetchNextPageError) return;
+    void query.fetchNextPage();
+  }, [active, query.data, hasIncluded, checkedIncluded, query.hasNextPage, query.isFetching, query.isFetchNextPageError, query.fetchNextPage]);
   return query;
 }
 
 export function useTaskTurnChecks(taskId: string, focusedTurn?: string) {
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
-  const index = useTaskTurnIndex(taskId);
+  const index = useTaskTurnIndex(taskId, true, focusedTurn);
   const focused = focusedTurn ? collectTurnHeads(history.data?.pages).get(focusedTurn) : undefined;
   const turns = useMemo(() => {
     const pages = index.data?.pages ?? [];
@@ -366,20 +372,6 @@ export function tries(item: Item): Try[] {
     else if (event.kind === "ok" || event.kind === "ng") found.push({ event, n: found.length + 1, round });
   }
   return found;
-}
-
-/** One result sent to an item, and how many times in a row: "NG ×2". */
-export type Run = { kind: Sent["kind"]; n: number };
-/** The results an item had by `at` (inclusive; all, without it), oldest first, each run of one result as one: NG, NG, OK is NG ×2 then OK. */
-export function resultRuns(item: Item, at?: string): Run[] {
-  const until = asOf(at), runs: Run[] = [];
-  for (const { event } of tries(item)) {
-    if (Date.parse(event.at) > until) break;
-    const last = runs.at(-1);
-    if (last?.kind === event.kind) last.n++;
-    else runs.push({ kind: event.kind, n: 1 });
-  }
-  return runs;
 }
 
 /** The event in effect on an item at `at` (inclusive; now, without it): its last one then that counted. */

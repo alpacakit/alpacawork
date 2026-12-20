@@ -164,7 +164,7 @@ function DrillRows({ page }: { page: DrilldownView }) {
     </li>)}</>;
     case "turns": return <>{page.rows.map(row => <li key={row.turn} className="py-1.5">
       <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal text-start"
-        onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.turn))}>
+        onClick={() => openAnalysisItem(row.task, () => openInboxTurns(row.task, row.historyTurn ?? row.turn))}>
         <span className="shrink-0 font-mono text-xs text-muted">{row.task}</span><span className="min-w-0 break-words">{row.title}</span>
       </Button>
       <p className="text-xs text-muted">{instant(row.from, zone)} · {details({ ...row, count: row.launches })}</p>

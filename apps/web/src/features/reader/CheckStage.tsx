@@ -105,7 +105,7 @@ export function CheckStage({
   const showLatest = () => openInboxCheck(target.task, target.item);
   // A verdict's confirmed skills and confirming Run belong to the point on screen, never to the last read left as a placeholder.
   const activeRunId = activeEntry?.verdict.run_id ?? null;
-  const timelineRead = useChecklistTimeline(target.task, checklistItem, true, activeRunId);
+  const timelineRead = useChecklistTimeline(target.task, checklistItem, activeRunId);
   const skillNamesBySeq = useMemo(
     () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
     [checklistItem, timelineRead.data],

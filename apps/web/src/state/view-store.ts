@@ -326,7 +326,7 @@ function toFace(state: ViewState, face: Face): Partial<ViewState> {
   const moved = automationsMoved(state.automations, face.automations)
     || !sameAnalysis(state.analysis, face.analysis)
     || changeHistoryMoved(state.changes, face.changes);
-  const leavesReader = moved && state.reader.open;
+  const leavesReader = (moved || !!face.analysis) && state.reader.open;
   if (leavesReader) finishReaderClose();
   return { ...face, ...moved && state.automation ? { automation: null } : {},
     ...leavesReader ? { ...readerWithoutSelection(state), ...NO_SURFACE, event: null } : {} };
@@ -342,7 +342,7 @@ export const keptSummary = (summary: boolean | undefined, move: { event: string 
   !!summary && !move.event && !move.history;
 /** One transition for switching the reader pane while clearing transient surfaces above it. */
 const readerPaneTransition = (state: Pick<ViewState, "reader">, pane: ReaderPane) =>
-  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane }, filePath: null });
+  ({ ...NO_SURFACE, event: null, reader: { ...state.reader, pane, summary: false }, filePath: null });
 
 export const useViewStore = create<ViewState>((set, get) => ({
   project: null,
@@ -358,7 +358,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   view: null,
   setView: intent((view, pane) => set((state) => pane && state.reader.pane !== pane
     ? { ...readerPaneTransition(state, pane), view }
-    : { view }), true),
+    : { view, ...(view !== null ? { reader: { ...state.reader, summary: false } } : {}) }), true),
   event: null,
   setEvent: intent((event) => set({ event }), true),
   reader: { open: false, pane: "task", summary: false, entry: "navigation", returnTo: null },
@@ -388,7 +388,11 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      const pane = openingPane({ task: id, pane: requestedPane, event }, { task: storedReaderAddress(state), pane: state.reader.pane });
+      // On a desktop face desk an opening without a named pane always starts at History, never carrying the previous
+      // task's pane or summary; an explicit pane (an item tab) and a phone or task screen keep their own rules.
+      const faceDesk = !isNarrow() && !leaveFace && faceOf(state) !== "use";
+      const pane = openingPane({ task: id, pane: requestedPane, event },
+        faceDesk ? undefined : { task: storedReaderAddress(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis || state.changes));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
@@ -396,7 +400,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: id, ...reader ? { automation: null } : {},
         ...NO_SURFACE, event: nextEvent,
         filePath: here ? state.filePath : null,
-        reader: reader ? { ...state.reader, open: true, pane, summary: keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
+        reader: reader ? { ...state.reader, open: true, pane, summary: faceDesk ? false : keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
@@ -424,10 +428,10 @@ export const useViewStore = create<ViewState>((set, get) => ({
     focus();
   }, true),
   setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
-  setReaderSummary: intent((summary) => set((state) => ({
-    ...readerPaneTransition(state, "task"),
-    reader: { ...state.reader, pane: "task", summary },
-  })), true),
+  setReaderSummary: intent((summary) => set((state) => {
+    const next = readerPaneTransition(state, "task");
+    return { ...next, reader: { ...next.reader, pane: "task", summary } };
+  }), true),
   setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
   openTaskFile: faceIntent((taskId, path) => {
     const opening = fileOpeningInReader(taskId, path);

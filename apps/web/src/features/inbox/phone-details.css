@@ -83,27 +83,12 @@
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  min-height: var(--inbox-bar-h);
   margin-inline-start: auto;
-  padding-inline: var(--inbox-sp-2);
-  margin-inline-end: calc(-1 * var(--inbox-sp-2));
-  border-radius: var(--inbox-r-sm);
   color: var(--inbox-ink-2);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-medium);
   white-space: nowrap;
-}
-
-@media (hover: hover) {
-  [data-phone-details] [data-phone-summary]:hover {
-    background: var(--inbox-hover);
-    color: var(--inbox-ink);
-  }
-}
-
-[data-phone-details] [data-phone-summary]:active {
-  background: var(--inbox-press);
 }
 
 /* One line of whole figures: one that does not fit wraps, with its separator, to a second line that is cut off. */
