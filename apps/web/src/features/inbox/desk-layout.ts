@@ -1,3 +1,4 @@
+import type { ViewerPosition } from "@/state/history-step";
 import { fixedKinds, isFixedKind, kindNames, kinds, tabId, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
@@ -35,6 +36,7 @@ export type Entry = {
   ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number;
   /** The layout to restore after closing a linked tab opened maximized. */
   maximizedFrom?: Slot | null;
+  reading?: ViewerPosition;
 };
 export type TaskTabs = {
   open: Entry[];
@@ -215,7 +217,7 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const openedMaximized = options.maximize && opener && opener.id !== id;
   const from = openedMaximized ? opener.id : existing?.from ?? (opener?.id !== id ? opener?.id : undefined);
   const maximizedFrom = openedMaximized ? layout.maximized : existing?.maximizedFrom;
-  const entry: Entry = { ref, id, at, from, lastUsed: options.now, maximizedFrom };
+  const entry: Entry = { ...existing, ref, id, at, from, lastUsed: options.now, maximizedFrom };
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;

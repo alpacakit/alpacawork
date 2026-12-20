@@ -8,6 +8,7 @@ import type { AiStackPrefix } from '@alpacawork/contract';
 import { writeFixtureModelRoots } from '../tests/helpers/model-rules-fixture.ts';
 import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
+import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { TaskTransition } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { seedTask } from './fixture/tasks.ts';
@@ -50,6 +51,30 @@ export function seedReviewRun(root:string,task:string,placementId:string,hash:st
 /** Puts a project away as archiving would, whatever runs its Tasks hold: a scene that starts from no project of the sample's. */
 export function archiveFixtureProject(root:string,id:string):void{if(!remoteFixture(root,{kind:'archiveProject',id}).handled)throw Error('Archiving requires a served fixture')}
 export function holdFixtureControl(root:string):()=>Promise<void>{const id=randomUUID();const remote=remoteFixture(root,{kind:'hold',id});if(!remote.handled)throw Error('DB contention requires a served fixture');return async()=>{remoteFixture(root,{kind:'release',id})}}
+/** Seed a check whose verdict names a specific version, through the served workspace's writer. */
+export function seedCheckedDeliverable(root: string, task: string, deliverable: string, version: number): void {
+  if (remoteFixture(root, { kind: 'checkedDeliverable', task, deliverable, version }).handled) return;
+  const control = new ControlStore(root);
+  try {
+    control.write(db => {
+      const row = db.prepare('SELECT id FROM tasks WHERE external_id=?').get(task);
+      const subject = db.prepare('SELECT id FROM deliverable_versions WHERE deliverable_id=? AND number=?')
+        .get(Number(deliverable.slice(1)), version);
+      if (!row || typeof subject?.id !== 'number')
+        throw Error('The check requires an existing task and deliverable version');
+      const event = { item: 1, at: '2026-10-01T12:00:00.000Z', run: null, because: null };
+      appendChecklistEvent(db, String(row.id), { ...event, kind: 'added',
+        detail: { text: 'Inspect the deliverable', pass: 'The deliverable can be read', how: 'self', path: null,
+          source: { kind: 'none' } } });
+      const seq = appendChecklistEvent(db, String(row.id), { ...event, kind: 'ok',
+        detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ok',
+          note: 'The deliverable could be read' } });
+      db.prepare("INSERT INTO verdict_versions(event_seq,version_id,role) VALUES(?,?,'subject')").run(seq, subject.id);
+    });
+  } finally {
+    control.close();
+  }
+}
 export async function fixtureWriter(root:string,changed:()=>void){
  if(!/^alpacawork-e2e-/.test(root.split('/').at(-1)!))throw Error('Fixture writer requires an isolated E2E workspace');
  writers.add(root);const token=randomUUID(),sockets=new Set<import('node:net').Socket>();
@@ -58,6 +83,7 @@ export async function fixtureWriter(root:string,changed:()=>void){
   else if(op.kind==='patchTask')value=patchTask(root,op.id,op.patch);
   else if(op.kind==='config')writeFixtureConfig(root,op.text,op.roots);
   else if(op.kind==='filesChanged')value=undefined;
+  else if(op.kind==='checkedDeliverable')seedCheckedDeliverable(root,op.task,op.deliverable,op.version);
   else if(op.kind==='reviewRun')value=seedReviewRun(root,op.task,op.placementId,op.hash);
   else if(op.kind==='failReviewWrite'){const control=new ControlStore(root,{busyTimeoutMs:1000});try{control.write(db=>db.exec("CREATE TRIGGER simulated_review_write_fault BEFORE INSERT ON task_log WHEN json_extract(NEW.entry,'$.kind') = 'review_approved' BEGIN SELECT RAISE(ABORT, 'simulated-review-write-fault'); END"))}finally{control.close()}}
   else if(op.kind==='archiveProject'){const control=new ControlStore(root,{busyTimeoutMs:1000});try{control.write(db=>db.prepare("UPDATE tasks SET lifecycle='archived',revision=revision+1 WHERE external_id=? AND kind='project'").run(op.id))}finally{control.close()}}

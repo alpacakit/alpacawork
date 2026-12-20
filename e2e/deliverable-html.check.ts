@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { cliSync } from "../tests/helpers/http-cli.ts";
+import { seedCheckedDeliverable } from "./fixture-writes.ts";
 import { seedReview } from "./fixture/task-state.ts";
 import { expect, open, test } from "./fixtures.ts";
 
@@ -18,6 +19,8 @@ const viewportPage = `<!doctype html>
 </style>
 <main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>`;
 const resizablePage = `<!doctype html>
+<button onclick="document.querySelector('aside').hidden = !document.querySelector('aside').hidden">Toggle floating panel</button>
+<aside style="position:absolute;top:940px;height:70px">Floating panel</aside>
 <button onclick="document.querySelector('article').hidden = !document.querySelector('article').hidden">Toggle details</button>
 <article hidden style="height:900px"><p>Details</p></article>`;
 
@@ -37,14 +40,15 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
       writeFileSync(a, viewportPage);
       writeFileSync(b, resizablePage);
       const add = (args: string[]) => {
-        const result = cliSync(runtime.origin, ["deliverable", "add", ...args]);
+        const result = cliSync(runtime.origin, args);
         expect(result.code, result.stderr || result.stdout).toBe(0);
         return JSON.parse(result.stdout).id as string;
       };
-      id = add(["--task", "T112", "--new", name, "--file", `${a}=${first}`, "--file", `${b}=${second}`]);
+      id = add(["deliverable", "add", "--task", "T112", "--new", name, "--file", `${a}=${first}`, "--file", `${b}=${second}`]);
       writeFileSync(b, resizablePage.replace("Details", "New details"));
-      add(["--id", id, "--file", `${b}=${second}`]);
+      add(["deliverable", "add", "--id", id, "--file", `${b}=${second}`]);
       seedReview(runtime.root, "T112", { title: report, description: `[Open preview](deliverable:${id}@1#${first}?show=whole)` });
+      seedCheckedDeliverable(runtime.root, "T112", id, 1);
     } finally { rmSync(files, { recursive: true, force: true }); }
 
     await page.addInitScript(() => {
@@ -87,6 +91,16 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await expect(preview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
     const toggle = document.getByRole("button", { name: "Toggle details" });
     const height = () => preview.evaluate(frame => frame.getBoundingClientRect().height);
+    const floating = document.getByRole("button", { name: "Toggle floating panel" });
+    await expect.poll(height).toBe(1010);
+    const fitsFloating = () => document.locator("aside").evaluate(panel =>
+      panel.getBoundingClientRect().bottom <= panel.ownerDocument.documentElement.clientHeight);
+    await expect.poll(fitsFloating).toBe(true);
+    await floating.click();
+    await expect.poll(height).toBeLessThan(200);
+    await floating.click();
+    await expect.poll(height).toBe(1010);
+    await floating.click();
     await expect.poll(height).toBeLessThan(200);
     await toggle.click();
     await expect.poll(height).toBeGreaterThan(900);
@@ -109,5 +123,18 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     await htmlTab.locator("[data-inbox-tab-close]").click();
     await expect(preview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
     await expect(page.locator('[data-inbox-tab="deliverable-html"]')).toHaveCount(0);
+
+    await open(page, runtime, "?agent=1&task=T112&view=checklist:T112/C1");
+    const embedded = page.locator(`[data-deliverable-stage="${id}"][data-deliverable-embedded]:visible`);
+    await expect(embedded.locator("iframe")).toBeVisible();
+    const embeddedPicker = embedded.locator("[data-open-item-sheet]:visible");
+    if (await embeddedPicker.count()) await embeddedPicker.click();
+    await page.locator(`[data-deliverable-item="${second}"]:visible`).click();
+    const embeddedPreview = embedded.locator("iframe[data-html-frame]");
+    await expect(embeddedPreview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
+    await embedded.getByRole("button", { name: "HTMLを別タブで最大化" }).click();
+    await expect(fill).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
+    await htmlTab.locator("[data-inbox-tab-close]").click();
+    await expect(embeddedPreview).toHaveAttribute("src", `${deliverablePartPath(id, 1, second)}?frame=1`);
   });
 });

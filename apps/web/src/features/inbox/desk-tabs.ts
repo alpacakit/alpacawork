@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate, type DeskIntent } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
+import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
@@ -31,6 +32,23 @@ const isFaceDesk = (key: string | null) => key === ANALYSIS_DESK || isResourceDe
 export const deskModel = (key: string | null) =>
   isResourceDesk(key) ? resourceDesks[key] : key === ANALYSIS_DESK ? analysisDesk : taskDesk;
 export const DeskTabsContext = createContext<string | null>(null);
+
+/** Reading state follows a live tab across slots and survives temporary unmounting. */
+export function useDeskTabReading(desk: string | null, id: string) {
+  return useMemo(() => {
+    if (!desk) return null;
+    const { store } = deskModel(desk);
+    return {
+      read: () => store.getState().tasks[desk]?.open.find(tab => tab.id === id)?.reading,
+      note: (change: Partial<ViewerPosition>) => store.setState(state => {
+        const tabs = state.tasks[desk];
+        if (!tabs?.open.some(tab => tab.id === id)) return state;
+        const open = tabs.open.map(tab => tab.id === id ? { ...tab, reading: { ...tab.reading, ...change } } : tab);
+        return { tasks: { ...state.tasks, [desk]: { ...tabs, open } } };
+      }),
+    };
+  }, [desk, id]);
+}
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
