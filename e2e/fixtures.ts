@@ -177,7 +177,7 @@ export async function openAbout(reader: Locator) {
   const about = page.locator("[data-task-about]:visible").first();
   if (!await about.count()) {
     // The way in is chosen from what the screen shows, so wait until it shows one.
-    await expect(reader.locator('[data-phone-switch], [data-reader-entry="about"]').or(page.locator("[data-inbox-right]")).first()).toBeAttached();
+    await expect(reader.locator('[data-phone-switch], [data-reader-overview-button]').or(page.locator("[data-inbox-right]")).first()).toBeAttached();
     if (await reader.locator("[data-phone-switch]").count()) {
       const details = reader.locator("[data-phone-switch]");
       if (await details.getAttribute("aria-current") !== "page") await details.click();
@@ -187,7 +187,8 @@ export async function openAbout(reader: Locator) {
       if (!await widget.isVisible()) await page.locator("[data-inbox-right]").hover();
       await widget.click();
     } else {
-      await reader.locator('[data-reader-entry="about"]').click();
+      await reader.locator("[data-reader-overview-button]").click();
+      await page.locator('[data-desk-body] [data-inbox-widget="context"]').click();
     }
   }
   await expect(about).toBeVisible();

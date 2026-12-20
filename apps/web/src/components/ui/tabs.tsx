@@ -6,7 +6,7 @@ import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 /**
- * The one look of a row of tabs, here and under a task's title (ReaderEntries): quiet words, the tab shown in ink and
+ * The one look of a row of tabs, here and in a desk tab bar: quiet words, the tab shown in ink and
  * bold on a grey rounded ground. That ground is one mark for the row (TabMarker) which slides from the tab left to the
  * tab chosen, so the eye follows the choice; a pointer over a tab only inks it, so it is never taken for the one shown.
  * The row never wraps: where it does not fit it scrolls sideways.

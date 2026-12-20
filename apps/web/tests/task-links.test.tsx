@@ -323,27 +323,6 @@ test("a report's file link opens the file in the viewer over the report as a ste
   expect(content().scrollTop).toBe(240);
 });
 
-test("Context and the files stand as entries under the title, each a step Back comes back from", async () => {
-  history.replaceState(null, "", "/?task=T1");
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  // The head keeps neither: no tab for Context or the files.
-  expect(document.querySelector("header")?.textContent).not.toMatch(/Context|file/i);
-  fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="about"]')!); await flush();
-  expect(param("tab")).toBe("about");
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  await pressBack(); await flush();
-  expect(param("tab")).toBeNull();
-  fireEvent.click(document.querySelector<HTMLElement>('[data-reader-entry="files"]')!); await flush();
-  expect(param("tab")).toBe("files");
-  fireEvent.click(screen.getByRole("button", { name: /Task files/ }));
-  fireEvent.click(screen.getByRole("button", { name: /notes\.md/ })); await flush();
-  expect(param("view")).toBe("T1/notes.md");
-  await browserBack(); await flush();
-  expect([param("tab"), param("path"), param("view")]).toEqual(["files", null, null]);
-  await pressBack(); await flush();
-  expect(param("tab")).toBeNull();
-});
-
 test("a link to another state of the screen pressed in the reader is a step its Back comes back from", async () => {
   history.replaceState(null, "", "/?task=T1");
   render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
@@ -356,20 +335,21 @@ test("a link to another state of the screen pressed in the reader is a step its 
 test("Back and Forward land where each place was last read, not where it was first left", async () => {
   history.replaceState(null, "", "/?task=T1");
   vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-  render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+  render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
   readTo(240);
-  fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
+  act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
   readTo(300);
   await pressBack(); await flush();
+  expect(param("task")).toBe("T1");
   expect(content().scrollTop).toBe(240);
   // Read on, and stop: the step keeps the new place.
   readTo(50);
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.forward(); await done; }); await flush();
-  expect(param("path")).toBe("docs/");
+  expect(param("task")).toBe("T2");
   expect(content().scrollTop).toBe(300);
   await act(async () => { const done = new Promise<void>((resolve) => addEventListener("popstate", () => resolve(), { once: true })); history.back(); await done; }); await flush();
-  expect(param("path")).toBeNull();
+  expect(param("task")).toBe("T1");
   expect(content().scrollTop).toBe(50);
 });
 
@@ -462,13 +442,12 @@ test("coming back while the text is still coming, the scrolls the reader makes i
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={withFiles("docs/steps.md")}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
-    fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
-    readTo(300);
+    act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
     // Back on the reports before their text is there: nothing to scroll yet.
     clamp.state.room = 0;
-    await pressBack(); await flush();
+    await browserBack(); await flush();
     expect(content().scrollTop).toBe(0);
     // The reader's own scroll (to the top, on the way back) is no reading: past the keeping's wait, the step still says 500.
     fireEvent.scroll(content());
@@ -513,35 +492,16 @@ test("a place noted on one browser entry is not kept on another the browser goes
   expect(history.state.readerPosition.scroll).toBe(320);
 });
 
-test("in Context, a reference to the task itself opens its reports as a step, and a file opened there closes Back to Context", async () => {
-  history.replaceState(null, "", "/?task=T1&tab=about");
-  const self = screenData(tree({ tasks: [dto({ ...source, values: { goal: "This checks T1 itself", notes: "Steps are [Instructions](docs/steps.md)" },
-    files: [file("docs/steps.md")] }), target],
-    placements: [{ ...placement, id: "P1", taskId: "T1", agentId: "A1" }, placement], history: histories }));
-  render(<TestWorkspace data={self}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
-  expect([param("tab"), param("view")]).toEqual(["about", "T1/docs/steps.md"]);
-  await browserBack(); await flush();
-  expect([param("tab"), param("view")]).toEqual(["about", null]);
-  expect(document.querySelector("[data-task-about]")).not.toBeNull();
-  // The task named in its own Context is the task's own place, its reports; Back comes back to Context.
-  openReference(content().querySelector<HTMLElement>('[data-task-about] [data-task-reference="T1"]')!); await flush();
-  expect(param("tab")).toBeNull();
-  await pressBack(); await flush();
-  expect(param("tab")).toBe("about");
-});
-
 test("left again while still being put back, a place keeps where it was read and the reference followed from it", async () => {
   const clamp = clampReaderScroll();
   try {
     history.replaceState(null, "", "/?task=T1");
     vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
-    render(<TestWorkspace data={withFiles()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
+    render(<TestWorkspace data={data()}><Bootstrap /><Reader mode="embedded" /></TestWorkspace>); await flush();
     readTo(500);
-    fireEvent.click(screen.getByRole("link", { name: "Instructions" })); await flush();
+    act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();
     clamp.state.room = 0;
-    await pressBack(); await flush();
+    await browserBack(); await flush();
     expect(content().scrollTop).toBe(0);
     // Another task opened from the list before the reports' text came, then Back.
     act(() => useViewStore.getState().openTask("T2", { reader: true })); await flush();

@@ -1,7 +1,7 @@
 import { codecs, defineEntry, defineEntryEndpoint, defineParameter, optional, required } from '@alpacakit/channels';
 import { bindHttpEntry } from '@alpacakit/channels/http';
 import { z } from 'zod';
-import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput } from '@alpacawork/contract';
+import { taskChecklistTimelineInput, taskIdSchema, taskRunStatsInput, taskTurnsInput, turnKeySchema } from '@alpacawork/contract';
 import { taskViewInput } from '@alpacawork/contract/inputs';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { withReadSession } from '@alpacawork/db';
@@ -149,14 +149,19 @@ const turnsEntry = defineEntry({ name: 'turns', parameters: [
 const historyJob = z.string().min(1).max(512);
 const turnIndexEntry = defineEntry({ name: 'turn-index', parameters: [query('task', 'Task ID'),
   defineParameter({ name: 'before', description: 'Turns before this number', requirement: optional(), codec: codecs.string() }),
+  defineParameter({ name: 'include', description: 'Ensure the page reaches this History turn key', requirement: optional(), codec: codecs.string() }),
 ], project: ({ values }) => values });
-const turnIndexInput = z.strictObject({ task: taskIdSchema, before: z.coerce.number().int().positive().optional() });
+const turnIndexInput = z.strictObject({
+  task: taskIdSchema,
+  before: z.coerce.number().int().positive().optional(),
+  include: turnKeySchema.optional(),
+});
 export const turnIndex = withAct(defineEntryEndpoint(turnIndexEntry, {
   handler: (input: ReturnType<typeof turnIndexEntry.project>, context: Context) => {
-    const { task, before } = parseInput(turnIndexInput, input);
+    const { task, before, include } = parseInput(turnIndexInput, input);
     return answerOnFrame(context, frame => {
       requireListedTask(frame, task);
-      return historyReads.turnIndex(frame, task, before);
+      return historyReads.turnIndex(frame, task, before, include);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

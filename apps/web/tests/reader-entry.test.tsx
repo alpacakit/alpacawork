@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { startI18n, i18n } from "@alpacawork/i18n";
 import { Reader } from "../src/features/reader/Reader";
+import { DeskReaderTab } from "../src/features/inbox/DeskReaderTab";
 import { useDraftStore } from "../src/features/forms/draft-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
@@ -46,12 +47,13 @@ test("History and Context with shipped fields open without fetching definitions 
     vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => String(url).includes("/api/commands/field/list")
       ? readFields() : fetchElsewhere(url, init));
     act(() => useViewStore.getState().openTask("T1", { reader: true, pane: "task" }));
-    render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
+    const view = render(<TestWorkspace data={{ ...data, seed: () => {} }}><Reader mode="embedded" /></TestWorkspace>);
 
     await waitFor(() => expect(document.querySelector("[data-report-feed]")).toBeTruthy());
     expect(readFields).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "コンテキスト" }));
-    expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy();
+    view.unmount();
+    render(<TestWorkspace data={{ ...data, seed: () => {} }}><DeskReaderTab tab={{ kind: "context", owner: "T1" }} /></TestWorkspace>);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "本文" })).toBeTruthy());
     expect(screen.getByText("Sample notes")).toBeTruthy();
     expect(readFields).not.toHaveBeenCalled();
   } finally { await i18n.changeLanguage("en"); }

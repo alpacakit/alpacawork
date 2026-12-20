@@ -15,10 +15,10 @@ export type SideDeliverable = {
   label: string;
 };
 
-/** Collects the currently opened task and its detail/deliverables without subscribing to related-task indexes. */
-export function useOpenTaskCore() {
+/** Collects one task's detail/deliverables without subscribing to related-task indexes. */
+export function useOpenTaskCore(taskId?: string | null) {
   const selected = useViewStore(storedReaderTask);
-  const task = useReaderTask(selected);
+  const task = useReaderTask(taskId === undefined ? selected : taskId);
   const { detail } = useTaskDetail(task, false);
   const shelves = useFileShelves(detail);
   const deliverables = useMemo(() => deliverablesOf(shelves), [shelves]);
@@ -27,9 +27,9 @@ export function useOpenTaskCore() {
   return { task, detail, shelves, deliverables, deliverableEntities };
 }
 
-/** Collects everything the right column displays for the currently opened task. */
-export function useSideTaskData() {
-  const core = useOpenTaskCore();
+/** Collects everything the right column displays for a task. */
+export function useSideTaskData(taskId?: string | null) {
+  const core = useOpenTaskCore(taskId);
   const { task } = core;
   const index = useReaderIndex(task);
   const lists = useMemo(() => (task ? relatedListsOf(task, index) : null), [task, index]);

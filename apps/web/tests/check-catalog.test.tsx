@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const folder = (under: string) => ({ projects: [], splitSuggested: false,
@@ -28,41 +28,34 @@ vi.mock("@/data/queries", async original => ({
 }));
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { tabFromView } from "@/features/inbox/tab-kinds";
-import { TaskChecklist } from "@/features/reader/turns/Checklist";
+import { CheckCatalogButton, CheckSourceMeta } from "@/features/reader/turns/Checklist";
 import { useViewStore } from "@/state/view-store";
 import { FeedWords, Today } from "@/features/reader/feed-context";
 
-afterEach(() => { cleanup(); useViewStore.setState({ view: null }); });
+afterEach(() => { cleanup(); useViewStore.setState(useViewStore.getInitialState()); });
 const words = ((key: string) => key) as never;
 
-test("the task's checklist opens the list of checks from its heading, and at a check from an item taken from it", async () => {
-  const summary = { unchecked: 1, ok: 0, ng: 0, excluded: 0 };
+test("the checklist heading opens the list of checks, and a catalog check opens it at that check", async () => {
   const item = { id: "C1", text: "Nothing runs off a phone's width", pass: "No sideways scroll", how: "self" as const, path: "Screens/Phone",
     version: 1, generation: 1, status: "unchecked" as const, ngs: 0, events: [],
     source: { kind: "catalog" as const, check: "K7", project: "P1", revision: 1, catalogRevision: 3 } };
   const client = new QueryClient();
-  client.setQueryData(["history-checklist", "root", "T9"], { of: "1:", checklist: { summary, senders: {}, groups: [{ path: "Screens/Phone", summary, items: [item] }] } });
-  useViewStore.setState({ view: "checklist:T9" });
   const { container } = render(<QueryClientProvider client={client}><FeedWords.Provider value={{ reader: words, ui: words, people: words, locale: "en" }}>
-    <Today.Provider value={0}><TaskChecklist taskId="T9" projectId="P1" last="1:" /></Today.Provider></FeedWords.Provider></QueryClientProvider>);
-  const catalogButton = await waitFor(() => {
-    const found = container.querySelector<HTMLButtonElement>("[data-check-catalog-open]");
-    expect(found).not.toBeNull();
-    return found!;
-  });
+    <Today.Provider value={0}>
+      <CheckCatalogButton taskId="T9" />
+      <dl><CheckSourceMeta item={item} scope={{ task: "T9", project: "P1" }} t={words} /></dl>
+    </Today.Provider></FeedWords.Provider></QueryClientProvider>);
+  const catalogButton = container.querySelector<HTMLButtonElement>("[data-check-catalog-open]")!;
+  expect(catalogButton).not.toBeNull();
   expect(catalogButton.getAttribute("aria-label")).toBe("checkCatalog.open");
-  catalogButton.click();
+  fireEvent.click(catalogButton);
   expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({ kind: "check-catalog" });
-  useViewStore.setState({ view: "checklist:T9" });
-  await waitFor(() => expect(container.querySelector("li li button")).not.toBeNull());
-  (container.querySelector("li li button") as HTMLButtonElement).click();
-  const link = await waitFor(() => {
-    const found = container.querySelector<HTMLButtonElement>("[data-check-source-btn]");
-    expect(found).not.toBeNull();
-    return found!;
-  });
+
+  useViewStore.setState(useViewStore.getInitialState());
+  const link = container.querySelector<HTMLButtonElement>("[data-check-source-btn]")!;
+  expect(link).not.toBeNull();
   expect(link.textContent).toBe("K7");
-  link.click();
+  fireEvent.click(link);
   expect(tabFromView("T9", "task", useViewStore.getState().view)).toMatchObject({
     kind: "check-catalog", check: "K7", path: "Screens/Phone", scope: "project",
   });

@@ -15,7 +15,7 @@ import { useCardReads } from "./data";
 import { listTitle } from "./lists";
 import { AnalysisReadVisibility } from "./live";
 import { PointerTip } from "./parts";
-import { analysisSurfaces, type AnalysisPlace } from "./place";
+import { analysisSurfaces, analysisValues, type AnalysisPlace } from "./place";
 
 const closeLayers = () => closeAnalysisLayer(0);
 
@@ -38,6 +38,8 @@ export function AnalysisLayerPane({ place, project }: { place: AnalysisPlace; pr
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const content = useLazyModule(layersModule);
   const kind = layerOf(place);
+  const placeKey = JSON.stringify(analysisValues(place));
+  useLayoutEffect(() => { if (root) root.scrollTop = 0; }, [root, placeKey]);
   return <div ref={setRoot} data-analysis-layer={kind}
     className={cn("min-h-0 flex-1 overflow-auto px-5 pt-4", kind === "card" && "[scrollbar-gutter:stable]")}>
     <PointerTip root={root} />

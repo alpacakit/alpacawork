@@ -100,7 +100,7 @@ function openItem(
     if (!owner) return;
     navigate(() => {
       const reader = useViewStore.getState();
-      if (!reader.reader.open || reader.selected !== owner) reader.openTask(owner, { reader: true, pane });
+      if (!reader.reader.open || reader.selected !== owner || reader.reader.summary) reader.openTask(owner, { reader: true, pane });
       if (view) reader.setView(view, pane);
       else reader.setReaderPane(pane);
       const ref = tabFromView(owner, pane, view, address.path, "analysis");
@@ -207,6 +207,18 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
     useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: false });
   }, { from: taskId, write: "over" });
+}
+
+/** Open a task's one shared Overview tab, or bring it forward on a desktop face desk. */
+export function openInboxOverview(taskId: string) {
+  const state = useViewStore.getState();
+  const key = !isNarrow() && faceOf(state) !== "use" ? faceDesk(faceOf(state), null) : null;
+  navigate(() => {
+    const current = useViewStore.getState();
+    current.openTask(taskId, { reader: true, pane: "task", event: null });
+    current.setReaderSummary(true);
+    if (key) reopenDeskTab(key, "task-overview");
+  }, { bound: true });
 }
 
 export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {

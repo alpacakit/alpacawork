@@ -271,10 +271,10 @@ checklistTest('the checklist opens from task details and returns focus when clos
   const center = page.locator('[data-inbox-center-pane]');
   const before = await center.boundingBox();
   await check.click();
-  await expect(center.getByRole('tab', { name: 'Check the saved file', selected: true })).toBeVisible();
+  await expect(center.getByRole('tab', { name: 'C1 · Check the saved file', selected: true })).toBeVisible();
   await expect(center.locator('[data-check-stage="T111/C1"]')).toContainText('Check the saved file');
   expect(await center.boundingBox()).toEqual(before);
-  await center.getByRole('button', { name: 'Close Check the saved file', exact: true }).click();
+  await center.getByRole('button', { name: 'Close C1 · Check the saved file', exact: true }).click();
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeVisible();
   await expect(check).toBeFocused();
   await expect.poll(() => history.evaluate(element => element.scrollTop)).toBe(400);
@@ -725,18 +725,22 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(page.locator('[data-inbox-tab="checklist"][data-active]')).toBeVisible();
   await expect(page.locator('[data-check-stage="T111/C1"]')).toBeVisible();
 
-  // The check catalog is opened from the History checklist bar in a window beside another face.
+  // The check catalog is opened from Overview in a window beside another face.
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   const sideWindow = page.locator('aside[data-reader-mode="embedded"]');
-  await sideWindow.locator('[data-checklist-toggle]').click();
-  const drawer = sideWindow.locator('[data-checklist-drawer]');
-  await drawer.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await settleMotion(page, drawer);
-  const catalogButton = drawer.locator('[data-check-source-btn]');
-  await catalogButton.click();
-  const catalog = sideWindow.locator('[data-viewer="check-catalog"]');
-  await expect(catalog.getByRole('heading', { name: 'List of checks' })).toBeVisible();
+  const desk = page.locator('[data-desk-slot="right.top"]');
+  const overview = desk.locator('[data-desk-tab="task-overview"]');
+  const catalog = desk.locator('[data-check-catalog]');
+  await expect(sideWindow.locator('[data-checklist-toggle]')).toHaveCount(0);
+  await sideWindow.locator('[data-reader-overview-button]').click();
+  await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await desk.locator('[data-inbox-widget="checklist"]').getByRole('button', { name: /The long comment keeps its place/ }).click();
+  await expect(desk.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-check-stage="T111/C13"]')).toBeVisible();
+  await page.locator('[data-check-source-btn]').click();
+  await expect(desk.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(catalog).toBeVisible();
   const catalogCheck = catalog.locator('[data-check="K2"]');
   await expect(catalogCheck.locator('[data-check-detail]')).toBeVisible();
   await expectWrapped(catalogCheck);
@@ -751,17 +755,19 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await page.keyboard.press('Escape');
-  await expect(catalog).toBeHidden();
+  await expect(catalog).toHaveCount(0);
 
-  // Open the gear from a known checklist view to exercise closing with the button separately.
-  await open(page, runtime, '?face=analysis&task=T111&agent=1&view=checklist:T111');
-  const checklist = sideWindow.locator('[data-checklist-toggle]');
-  await expect(checklist).toHaveAttribute('aria-expanded', 'true');
-  await drawer.locator('[data-check-catalog-open]').click();
+  // Open the catalog from the Overview checklist gear and close its tab separately.
+  await open(page, runtime, '?face=analysis&task=T111&agent=1');
+  await sideWindow.locator('[data-reader-overview-button]').click();
+  await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await desk.locator('[data-inbox-widget="checklist"] [data-check-catalog-open]').click();
+  await expect(desk.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
-  await catalog.locator('[data-viewer-close]').click();
-  await expect(catalog).toBeHidden();
-  await expect(checklist).toHaveAttribute('aria-expanded', 'false');
+  await desk.locator('[data-desk-tab^="check-catalog"] [data-inbox-tab-close]').click();
+  await expect(catalog).toHaveCount(0);
+  await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await desk.locator('[data-desk-tab="task:T111"] [role="tab"]').click();
   await expect(sideWindow.locator('[data-report-key="log:T111:checklist-viewer-file"]')).toBeVisible();
 });
 

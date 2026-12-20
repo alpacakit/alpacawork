@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskChecklistView, TurnHead } from "@alpacawork/contract";
-import { buildTurnCheckIndex, resultRuns, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
+import { buildTurnCheckIndex, selectInitialEntries, standingAt, tries, turnBoundaries, turnChecks } from "@/features/reader/turns/turn-checks";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
 const pin = { version: 1, generation: 1 };
@@ -215,13 +215,6 @@ test("what set an item's state then is its last counted event by then, not a lat
   expect(standingAt(sentBack, to)).toBe(sentBack.events[1]);
   expect(standingAt(sentBack)).toBe(sentBack.events[3]);
   expect(standingAt(sentBack, at(-120))).toBeNull();
-});
-
-test("an item's results come as runs of one result, up to a time, without those that did not count", () => {
-  const retried = item("retried", [added(at(-60)), sent("ng", at(5)), sent("ng", at(10)),
-    sent("ok", at(20), "earlier"), reopened(at(25)), sent("ok", at(40)), sent("ng", at(90))]);
-  expect(resultRuns(retried, to)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }]);
-  expect(resultRuns(retried)).toEqual([{ kind: "ng", n: 2 }, { kind: "ok", n: 1 }, { kind: "ng", n: 1 }]);
 });
 
 test("an item's results are numbered as they came, in the round of checking each came in, without those that did not count", () => {

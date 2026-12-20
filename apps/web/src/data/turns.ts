@@ -36,14 +36,15 @@ function flush(task: string) {
 const HELD = { staleTime: 'static' } as const;
 
 export const turnResources = {
-  index: (root: string, task: string, version: string) => infiniteQueryOptions({
+  index: (root: string, task: string, version: string, include?: string) => infiniteQueryOptions({
     queryKey: ['history-turn-index', root, task] as const,
     initialPageParam: null as number | null,
     queryFn: async ({ pageParam, signal }) => {
       const params = new URLSearchParams({ task });
       if (pageParam !== null) params.set('before', String(pageParam));
+      if (include) params.set('include', include);
       const page = await api.request(`task/turn-index?${params}`, taskTurnIndexSchema, signal);
-      return { ...page, of: version };
+      return { ...page, of: version, ...(include ? { included: include } : {}) };
     },
     getNextPageParam: page => page.nextBefore,
     ...HELD, retry: false,

@@ -40,7 +40,7 @@ function TaskHistoryDesk({ pinned }: { pinned: boolean }) {
 function TaskHistoryPhone() {
   useUrlBootstrap();
   const inline = usePhoneReaderInline();
-  return <><Reader mode="sheet" chrome="full" inline={inline} /><ReopenPhoneTabs /></>;
+  return <><Reader mode="sheet" inline={inline} /><ReopenPhoneTabs /></>;
 }
 
 /**
@@ -476,36 +476,6 @@ test("a question is taken up by its answer only when the answer is the foot of t
     { key: "D2", day: "2026-09-24T06", question: "Q2" }, { key: "D1", day: "2026-09-24T05", question: "Q1" }]);
   // With another answer right above, it says who answered it.
   expect(crossed.ended("Q1")).toMatch(/answered/);
-});
-
-test("the checklist drawer lists turns and opens a check's results inline from a turn row", async () => {
-  const summary = { unchecked: 0, ok: 1, ng: 0, excluded: 0 };
-  const item = { id: "C1", text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" }, version: 1, generation: 1,
-    status: "ok", ngs: 0, events: [
-      { seq: 1, item: 1, at: "2026-09-24T03:00:00Z", run: null, because: null, uncounted: null, kind: "added",
-        detail: { text: "Empty searches", pass: "Show nothing", how: "self", path: null, source: { kind: "none" } } },
-      { seq: 2, item: 1, at: "2026-09-24T05:05:00Z", run: null, because: null, uncounted: null, kind: "ok",
-        detail: { version: 1, generation: 1, receivedVersion: 1, receivedGeneration: 1, how: "self", via: "ok" } }] };
-  await twoTurns({ checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
-  const toggle = document.querySelector<HTMLButtonElement>("[data-checklist-toggle]")!;
-  const feedList = document.querySelector<HTMLOListElement>("[data-report-feed] > ol")!;
-  expect(feedList.hidden).toBe(false);
-  fireEvent.click(toggle);
-  const index = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-turn-check-index="accordion"]'); expect(found).not.toBeNull(); return found!; });
-  expect(index.closest("[data-checklist-drawer]")).not.toBeNull();
-  expect(feedList.hidden).toBe(true);
-  expect(feedList.className).toContain("hidden");
-  const turnToggle = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-accordion-toggle="D1"]'); expect(found).not.toBeNull(); return found!; });
-  expect(turnToggle.getAttribute("aria-expanded")).toBe("true");
-  expect(turnToggle.textContent).toContain("Empty searches show nothing");
-  const checkRow = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-turn-check-row="C1"]'); expect(found).not.toBeNull(); return found!; });
-  fireEvent.click(checkRow);
-  const inline = await waitFor(() => { const found = document.querySelector<HTMLButtonElement>('[data-check-item="C1"][aria-expanded="true"]'); expect(found).not.toBeNull(); return found!; });
-  expect(inline.closest("[data-checklist-drawer]")).not.toBeNull();
-  expect(inline.parentElement!.textContent).toContain("Empty searches");
-  fireEvent.click(toggle);
-  await waitFor(() => expect(feedList.hidden).toBe(false));
-  expect(feedList.className).toContain("flex");
 });
 
 test("checks added after a waiting question or report still appear in that turn's History strip", async () => {

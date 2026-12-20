@@ -33,7 +33,7 @@ export function watchScrollEdge(source: HTMLElement, target: HTMLElement = sourc
 
 /**
  * Scroll container that owns the `data-scrolled` edge mark via `scroll-hub` and provides the scope required by
- * `useScrollEdgeDivider()` (such as `PanelFirstRow`).
+ * `useScrollEdgeDivider()` (such as the tree's root row in `FamilyTree`).
  */
 export function ScrollEdgeBox({
   ref,

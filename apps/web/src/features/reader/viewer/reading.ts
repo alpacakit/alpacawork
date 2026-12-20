@@ -22,13 +22,7 @@ export function useViewerReading() {
     if (scope) scope.note(change);
     else if (id) noteViewerPosition(id, change);
   }, [scope, id]);
-  const noteChecks = (item: string, open: boolean, seq: number | null) => {
-    if (!scope && !id) return;
-    const checks = { ...read()?.checks };
-    if (open) checks[item] = seq; else delete checks[item];
-    note({ checks });
-  };
-  return { initial, note, noteChecks };
+  return { initial, note };
 }
 
 /** Restore a viewer's own scrollport as its content arrives, yielding to the first reading move. */

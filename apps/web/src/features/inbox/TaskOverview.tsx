@@ -10,7 +10,7 @@ const neverArrived: Arrived = () => false;
 
 /** The task and the facts its Overview cards need, read through the same Owner as the side column and phone details. */
 export function useTaskOverview(task: Task) {
-  const side = useSideTaskData();
+  const side = useSideTaskData(task.id);
   const data: OpenTaskData = { ...side, task };
   const read = useWidgets(data);
   return { data, read };
