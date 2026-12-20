@@ -556,6 +556,7 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
   previousNgAnnotations?: (partLabel: string) => readonly MediaAnnotation[];
 }): DeliverableMediaSlide[] {
   const slides: DeliverableMediaSlide[] = [];
+  const stageComparison = scope === "stage" && compareSide;
   const altFor = (ver: number, sublabel?: string) =>
     sublabel ? `${title} · ${sublabel} · ${formatVersion(ver)}` : `${title} · ${formatVersion(ver)}`;
   const pushPart = (
@@ -567,11 +568,12 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
     target: DeliverableMediaSlide[] = slides,
   ) => {
     if (!part || !isDeliverableMediaPart(part)) return;
+    const caption = stageComparison ? part.source_label ?? part.label : sublabel;
     target.push({
       key,
       path: part.path ?? part.label,
       src: deliverablePartPath(id, ver, part.label),
-      alt: altFor(ver, sublabel),
+      alt: altFor(ver, caption),
       ...(annotations && annotations.length > 0 ? { annotations } : {}),
     });
   };
@@ -623,7 +625,7 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
         );
       }
     }
-    if (scope === "stage" && compareSide) {
+    if (stageComparison) {
       const clicked = clickedSlideKey ? compareSlides.find(slide => slide.key === clickedSlideKey) : undefined;
       const earlierVersion = compareSide === "from" && !usingFocus && look.leftEarlier ? look.left?.version : undefined;
       const sideVersion = earlierVersion ?? (compareSide === "from" ? base : version);
@@ -644,7 +646,6 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
           : null;
       const clickedAt = clickedPartLabel ? sideParts.findIndex(part => part.label === clickedPartLabel) : -1;
       if (clickedSlideKey && (!clicked || clickedAt < 0)) return clicked ? [clicked] : compareSlides;
-      const multiple = sideParts.length > 1;
       sideParts.forEach((part, index) => {
         if (clicked && index === clickedAt) {
           lineup.push(clicked);
@@ -654,7 +655,7 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
           `compare:${compareSide}:${part.label}`,
           sideVersion,
           part,
-          multiple ? part.label : undefined,
+          undefined,
           compareSide === "to"
             ? view.annotationsFor(part, currentNgAnnotations)
             : earlierVersion ? undefined : view.annotationsFor(part, previousNgAnnotations, { includeChangeMarks: false }),

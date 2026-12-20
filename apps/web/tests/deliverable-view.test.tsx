@@ -513,6 +513,7 @@ describe("resolveDeliverableMediaSlides", () => {
       { key: "compare:from:clip", path: "clip-v1.mp4", src: "/api/deliverables/D12/versions/1/parts/clip" },
     ]);
     expect(fromSlides[1]!.annotations?.map(annotation => annotation.id)).toEqual(["crop-focus:header"]);
+    expect(fromSlides[1]!.alt).toBe("Screen · phone · Version 1");
     expect(fromSlides[2]!.alt).toBe("Screen · clip · Version 1");
 
     const toSlides = resolveDeliverableMediaSlides({ ...stageParams, compareSide: "to", clickedSlideKey: "focus:header:to" });
@@ -520,6 +521,7 @@ describe("resolveDeliverableMediaSlides", () => {
       { key: "focus:header:to", path: "header.png", src: "/api/deliverables/D12/versions/2/parts/header" },
       { key: "compare:to:clip", path: "clip.mp4", src: "/api/deliverables/D12/versions/2/parts/clip" },
     ]);
+    expect(toSlides[0]!.alt).toBe("Screen · phone · Version 2");
     expect(toSlides[1]!.annotations ?? []).toEqual([]);
 
     const frameSlides = resolveDeliverableMediaSlides({ ...stageParams, scope: "frame", view });

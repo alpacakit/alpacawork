@@ -132,11 +132,20 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
       await expect(versionImage(last)).toBeVisible();
 
+      const slider = page.locator('[data-image-slider-modal]');
+      const caption = slider.locator('[data-image-slider-caption]');
+      await versionImage(last).click();
+      await expect(caption).toContainText(last);
+      await page.screenshot({ path: testInfo.outputPath('compare-media.png') });
+      await slider.getByRole('button', { name: '前へ', exact: true }).click();
+      await expect(caption).toContainText('23・サンプル23');
+      await slider.getByRole('button', { name: '次へ', exact: true }).click();
+      await expect(caption).toContainText(last);
+      await slider.locator('[data-image-slider-close]').click();
+
       await stage.getByRole('button', { name: '全体', exact: true }).click();
       await choose('01・植物の一覧');
       await versionImage('01・植物の一覧').click();
-      const slider = page.locator('[data-image-slider-modal]');
-      const caption = slider.locator('[data-image-slider-caption]');
       await expect(caption).toContainText('01・植物の一覧');
       await slider.getByRole('button', { name: '次へ', exact: true }).click();
       await expect(caption).toContainText('02・操作録画');
