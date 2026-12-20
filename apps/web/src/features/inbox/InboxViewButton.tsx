@@ -66,6 +66,8 @@ export const InboxWaitingButton = memo(function InboxWaitingButton() {
   const { t } = useTranslation(["ui", "chrome", "tree"]);
   const inbox = useViewStore(state => faceOf(state) === "use" && state.list === "inbox");
   const unread = useUnreadWaitingInView();
-  const label = `${t("inbox.view.inbox")} · ${t("tree:home.unreadCount", { count: unread })}`;
+  const label = unread > 0
+    ? `${t("inbox.view.inbox")} · ${t("tree:home.unreadCount", { count: unread })}`
+    : t("inbox.view.inbox");
   return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={unread} />;
 });

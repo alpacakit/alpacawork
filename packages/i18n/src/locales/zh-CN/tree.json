@@ -60,7 +60,7 @@
     "todo": "未开始",
     "turn": "待验收",
     "turnNone": "没有待验收的任务",
-    "unreadCount": "未读 {{count}}"
+    "unreadCount_other": "未读待验收 {{count}}"
   },
   "row": {
     "review": "验收"

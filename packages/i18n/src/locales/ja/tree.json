@@ -60,7 +60,7 @@
     "todo": "未着手",
     "turn": "確認待ち",
     "turnNone": "確認待ちのタスクはありません",
-    "unreadCount": "未読 {{count}}"
+    "unreadCount_other": "未読の確認待ち {{count}}件"
   },
   "row": {
     "review": "レビュー"

@@ -60,7 +60,8 @@
     "todo": "Not started",
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
-    "unreadCount": "Unread {{count}}"
+    "unreadCount_one": "{{count}} unread to review",
+    "unreadCount_other": "{{count}} unread to review"
   },
   "row": {
     "review": "Review"

@@ -53,12 +53,12 @@ export function CountMarks({ counts, className }: { counts: ProjectCounts; class
 /** Unread waiting Tasks and Working runs in the project chooser: purple unread, blue running; none when zero. */
 function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCounts; unread: number; className?: string }) {
   const { t } = useTranslation("tree");
-  return <span className={cn("flex flex-none items-center gap-2.5 tabular-nums", className)}>
-    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex items-center gap-1 text-changed">
-      <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-changed" />
-      <span className="cap-box">{t("home.unreadCount", { count: unread })}</span>
+  return <span className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums", className)}>
+    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex min-w-0 items-start gap-1 text-changed">
+      <i aria-hidden="true" className="mt-[0.4375rem] size-1.5 flex-none rounded-full bg-changed" />
+      <span className="min-w-0 whitespace-normal wrap-anywhere cap-box">{t("home.unreadCount", { count: unread })}</span>
     </span>}
-    {counts.running > 0 && <span data-count="running" title={`${t("home.running")} ${counts.running}`} className="flex items-center gap-1 text-working">
+    {counts.running > 0 && <span data-count="running" title={`${t("home.running")} ${counts.running}`} className="flex flex-none items-center gap-1 text-working">
       <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{counts.running}</span>
     </span>}
   </span>;
@@ -232,15 +232,17 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const row = (value: string | null, label: ReactNode, count: ProjectCounts, unreadCount: number, shortcut: number, depth = 0, mark?: string) =>
     <Button key={value ?? ""} variant="ghost" role="menuitemradio" aria-checked={project === value} data-project-item={value ?? "all"}
       onClick={() => choose(value)}
-      className={cn("min-h-9 w-full justify-start gap-2.5 px-2.5 font-normal", project === value && "bg-hover font-semibold")}>
+      className={cn("min-h-9 w-full flex-wrap justify-start gap-2.5 px-2.5 font-normal whitespace-normal", project === value && "bg-hover font-semibold")}>
       <span className="flex w-3.5 flex-none justify-center">{project === value && <Icon name="check" className="size-3.5" />}</span>
       {/* A project is always marked here: the menu shows projects themselves. */}
-      <span className="flex min-w-0 flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${Math.min(depth, 3)}em` } : undefined}>
+      <span className="flex min-w-[10rem] flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${Math.min(depth, 3)}em` } : undefined}>
         {mark && marks.get(mark) && <ProjectTile name={marks.get(mark)!.name} color={marks.get(mark)!.color} size={20} />}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
       </span>
-      <ProjectChoiceMarks counts={count} unread={unreadCount} className="text-sm" />
-      {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
+      <span className="ms-auto flex max-w-full flex-none flex-wrap items-center justify-end gap-x-2.5 gap-y-1">
+        <ProjectChoiceMarks counts={count} unread={unreadCount} className="text-sm" />
+        {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
+      </span>
     </Button>;
   const action = (mark: string, icon: "plus" | "settings", label: React.ReactNode, open: () => void, name?: string) =>
     <Button variant="ghost" role="menuitem" aria-label={name} {...{ [`data-${mark}`]: "" }} {...preloadOnIntent(projectDialogSurface)} onClick={() => {

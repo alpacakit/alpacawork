@@ -132,7 +132,7 @@
   "projects": {
     "all": "所有项目",
     "allShort": "所有项目",
-    "elsewhereUnread": "其他项目有未读任务",
+    "elsewhereUnread": "其他项目有未读的待验收任务",
     "menu": "项目",
     "new": "新建项目",
     "settings": "{{name}} 的设置…",

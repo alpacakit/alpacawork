@@ -104,7 +104,9 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await page.locator("[data-project-trigger]").click();
   const menu = page.getByRole("menu", { name: "Projects" });
   await expect(menu.locator('[data-project-item="all"]')).toHaveAttribute("aria-checked", "true");
-  await expect(menu.locator(`[data-project-item="${mob.project}"] [data-count="unread"]`)).toHaveText("Unread 2");
+  const projectUnread = menu.locator(`[data-project-item="${mob.project}"] [data-count="unread"]`);
+  await expect(projectUnread).toHaveText("2 unread to review");
+  await expect(projectUnread).toHaveAttribute("title", "2 unread to review");
   await expect(menu.locator(`[data-project-item="${SAMPLE_PROJECT.id}"]`)).toContainText(SAMPLE_PROJECT.title);
   await expect(menu.getByRole("menuitem", { name: "New project" })).toBeVisible();
   await menu.locator(`[data-project-item="${mob.project}"]`).click();
@@ -118,11 +120,14 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("h1 [data-turn-elsewhere]")).toHaveCount(0);
   await expect(page.locator("[data-project-trigger]")).not.toHaveAttribute("aria-description");
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
-  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has unread tasks");
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has unread tasks awaiting review");
   await page.locator("[data-inbox-rail]").hover();
-  const sampleRowCount = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-count]`);
+  const sampleRow = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"]`);
+  const sampleRowCount = sampleRow.locator("[data-inbox-rail-count]");
   await expect(sampleRowCount).toBeVisible();
   await expect(sampleRowCount).toHaveText("3");
+  await expect(sampleRow).toHaveAttribute("aria-description", "3 unread to review");
+  await expect(sampleRow).toHaveAttribute("data-inbox-tip", new RegExp(`${SAMPLE_PROJECT.id}\\) · 3 unread to review$`));
   await expect.poll(() => countDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-count]`)).toBe(true);
   await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-count]`)).toHaveText("2");
   await expect(page.locator('[data-section="review"] h2')).toContainText("2");

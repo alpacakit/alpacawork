@@ -60,7 +60,9 @@
     "todo": "Sin iniciar",
     "turn": "Por revisar",
     "turnNone": "No hay tareas por revisar",
-    "unreadCount": "Sin leer {{count}}"
+    "unreadCount_one": "{{count}} sin leer por revisar",
+    "unreadCount_many": "{{count}} sin leer por revisar",
+    "unreadCount_other": "{{count}} sin leer por revisar"
   },
   "row": {
     "review": "Revisar"
