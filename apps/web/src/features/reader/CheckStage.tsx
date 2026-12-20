@@ -31,11 +31,10 @@ import { VerdictSquare } from "./VerdictSquare";
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
 /** The checklist read that owns the opened check: its resolved item, wait, or failure to read the checklist. */
-export type CheckStageChecklist = {
-  item?: ChecklistItem;
-  pending?: boolean;
-  failure?: { error: unknown; retry: () => void };
-};
+export type CheckStageChecklist =
+  | { state: "ready"; item?: ChecklistItem }
+  | { state: "pending" }
+  | { state: "failed"; error: unknown; retry: () => void };
 
 const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
 
@@ -48,13 +47,13 @@ const isImagePath = (path: string | null | undefined) => !!path && isImage(path)
  */
 export function CheckStage({
   target,
-  checklist = {},
+  checklist,
   projectId,
   presentation = "pane",
   showTitle = presentation !== "panel",
 }: {
   target: ChecklistViewerTarget & { item: string };
-  checklist?: CheckStageChecklist;
+  checklist: CheckStageChecklist;
   projectId?: string;
   presentation?: "pane" | "panel";
   showTitle?: boolean;
@@ -72,9 +71,7 @@ export function CheckStage({
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
 
-  const checklistItem = checklist.item ?? null;
-  const checklistPending = !!checklist.pending;
-  const checklistFailure = checklist.failure;
+  const checklistItem = checklist.state === "ready" ? checklist.item : undefined;
 
   // The server sends only the results the checklist counted, so a verdict's place is its number as every list of checks shows it.
   const reversedVerdicts = useMemo(
@@ -92,19 +89,19 @@ export function CheckStage({
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
   // The header and history rail keep the last read while another point loads; the detail body shows only once the
   // addressed point's verdict and the checklist the detail is drawn from are both ready.
-  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData && !checklistPending && !checklistFailure;
+  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData && checklist.state === "ready";
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
   // A verdict's confirmed skills and confirming Run belong to the point on screen, never to the last read left as a placeholder.
-  const activeRunId = activeEntry?.verdict.run_id ?? null;
+  const activeRunId = detailReady ? activeEntry?.verdict.run_id ?? null : null;
   const timelineRead = useChecklistTimeline(target.task, checklistItem, activeRunId);
   const skillNamesBySeq = useMemo(
     () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
     [checklistItem, timelineRead.data],
   );
   const activeSkills = detailReady && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
-  const activeRun = detailReady && !timelineRead.isError && activeRunId
+  const activeRun = !timelineRead.isError && activeRunId
     ? timelineRead.data?.runs[activeRunId] ?? null
     : null;
 
@@ -158,26 +155,16 @@ export function CheckStage({
     return ids.size > 1;
   }, [verdicts]);
 
-  if (historyRead.error && !historyRead.data) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
-        <ReadFailure error={historyRead.error} retry={() => historyRead.refetch()} size="region" />
-      </div>
-    );
-  }
+  const failure = historyRead.error && !historyRead.data
+    ? { error: historyRead.error, retry: () => historyRead.refetch(), what: undefined }
+    : checklist.state === "failed"
+      ? { ...checklist, what: t("turns.checklist.unread") }
+      : null;
 
-  if (checklistFailure) {
+  if (failure) {
     return (
       <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
-        <ReadFailure error={checklistFailure.error} what={t("turns.checklist.unread")} retry={checklistFailure.retry} size="region" />
-      </div>
-    );
-  }
-
-  if ((historyRead.isPending && !historyRead.data) || checklistPending) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
-        <RegionSkeleton shape="text" />
+        <ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" />
       </div>
     );
   }
@@ -219,7 +206,7 @@ export function CheckStage({
   const inPanel = presentation === "panel";
   const useDesktopSplit = !narrow && !inPanel;
   const wide = !!activeSubject;
-  const showHeader = showTitle || hasHistory;
+  const showHeader = !!historyRead.data && (showTitle || hasHistory);
   const displayStatus = shownStatus ?? status;
 
   return (

@@ -207,7 +207,7 @@ describe("deliverable media slider", () => {
     stageView.unmount();
 
     const checkCalls = mockDeliverableTransport();
-    const checkView = render(<TestWorkspace><CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} /></TestWorkspace>);
+    const checkView = render(<TestWorkspace><CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(checkCalls.some(c => c.url.includes("deliverable/get") && c.url.includes("item=C1"))).toBe(true));
     await act(async () => checkCalls.find(c => c.url.includes("item=C1"))!.answer({
       task: "T1",
@@ -490,7 +490,7 @@ describe("deliverable media slider", () => {
     const calls = mockDeliverableTransport();
     const { container } = render(
       <TestWorkspace>
-        <CheckStage target={{ kind: "checklist", task: "T1", item: "C2" }} />
+        <CheckStage target={{ kind: "checklist", task: "T1", item: "C2" }} checklist={{ state: "ready" }} />
       </TestWorkspace>,
     );
 
@@ -616,12 +616,12 @@ describe("opened check points", () => {
   test("moving to another point of the same check shows no earlier verdict as the new one while it is read", async () => {
     const calls = mockDeliverableTransport();
     const target = (seq?: number) => ({ kind: "checklist" as const, task: "T1", item: "C3", seq });
-    const view = render(<TestWorkspace><CheckStage target={target()} /></TestWorkspace>);
+    const view = render(<TestWorkspace><CheckStage target={target()} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(calls.some(c => c.url.includes("item=C3"))).toBe(true));
     await act(async () => calls.find(c => c.url.includes("item=C3"))!.answer(history(null)));
     await waitFor(() => expect(screen.getByText("Later OK note")).toBeTruthy());
 
-    view.rerender(<TestWorkspace><CheckStage target={target(1)} /></TestWorkspace>);
+    view.rerender(<TestWorkspace><CheckStage target={target(1)} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(calls.some(c => c.url.includes("item=C3") && c.url.includes("at=1"))).toBe(true));
     expect(screen.queryByText("Later OK note")).toBeNull();
     await act(async () => calls.find(c => c.url.includes("at=1"))!.answer(history({ status: "ng", verdict: 1 })));

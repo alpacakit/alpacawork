@@ -240,7 +240,8 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
-  const first = useCheckTabRead(check?.itemId ? "" : owner).item;
+  const checklist = useCheckTabRead(check?.itemId ? "" : owner);
+  const first = checklist.state === "ready" ? checklist.item : undefined;
   const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
   const presentation = describe(ref, history.data);
   // The open body fetches the frame; the tab only follows its cached title.
@@ -480,14 +481,18 @@ function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
   const history = useTaskHistory(root, taskId);
   const last = history.data?.pages[0]?.checklist;
   const read = useChecklistRead(taskId, last);
-  const checklist = last === undefined ? undefined : read.data?.checklist;
+  const checklist = read.data?.checklist;
   const ordered = useMemo(() => checklist ? orderedCheckItems(checklist) : [], [checklist]);
   const item = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
   // A held checklist stands while it is read again; only a first read without data waits or fails.
-  const loaded = history.data !== undefined && (last === undefined || read.data !== undefined);
-  const error = loaded ? undefined : history.data === undefined ? history.error : last === undefined ? undefined : read.error;
-  const failure = error ? { error, retry: history.data === undefined ? () => history.refetch() : () => read.refetch({ cancelRefetch: false }) } : undefined;
-  return { item, pending: !loaded && !failure, failure };
+  if (read.data !== undefined || (history.data !== undefined && last === undefined)) {
+    return { state: "ready", item };
+  }
+  const waitingOn = history.data === undefined ? history : read;
+  if (waitingOn.isError) {
+    return { state: "failed", error: waitingOn.error, retry: () => waitingOn.refetch({ cancelRefetch: false }) };
+  }
+  return { state: "pending" };
 }
 
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
@@ -496,7 +501,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
   const checklist = useCheckTabRead(taskId, itemId);
-  const resolvedId = itemId || checklist.item?.id;
+  const resolvedId = itemId || (checklist.state === "ready" ? checklist.item?.id : undefined);
 
   if (resolvedId) {
     return (
@@ -511,15 +516,15 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
     );
   }
 
-  if (checklist.failure) {
+  if (checklist.state === "failed") {
     return (
       <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
-        <ReadFailure error={checklist.failure.error} what={t("reader:turns.checklist.unread")} retry={checklist.failure.retry} size="region" />
+        <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
       </div>
     );
   }
 
-  if (checklist.pending) {
+  if (checklist.state === "pending") {
     return (
       <div className="p-(--inbox-sp-6)">
         <RegionSkeleton shape="checklist" />
