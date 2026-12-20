@@ -2,7 +2,7 @@ import { listTitle } from "@/features/analysis/lists";
 import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
-import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
+import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
@@ -12,7 +12,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { changeDeskDeliverableView, DeskTabsContext } from "./desk-tabs";
+import { changeDeskDeliverableView, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
 import { changePhoneDeliverableView } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -38,6 +38,7 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
+import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
 import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
@@ -191,6 +192,10 @@ export function useTabPresentation(
         icon = entity?.thumbnail ? "image" : "file";
         break;
       }
+      case "deliverable-html":
+        name = `${shown.part} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
       case "deliverable-diff": {
         const heading = t(shown.gitKind === "pr" ? "reader:deliverable.gitPr" : "reader:deliverable.gitCommit");
         name = `${heading} · ${t("reader:deliverable.version", { n: shown.version })}`;
@@ -382,6 +387,10 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     );
   }
 
+  if (activeTab.kind === "deliverable-html") {
+    return <DeliverableHtml key={tabId(activeTab)} target={activeTab} />;
+  }
+
   if (activeTab.kind === "deliverable-diff") {
     return (
       <ViewerEntryId key={tabId(activeTab)} value={fileEntry}>
@@ -431,8 +440,18 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   const owner = tabOwner(task, activeTab);
-  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
+  return <OpenTaskChecklistTab key={tabId(activeTab)} desk={desk} tabId={tabId(activeTab)}
+    taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
 });
+
+function OpenTaskChecklistTab({ desk, tabId, ...props }: Parameters<typeof OpenTaskChecklistBody>[0] & {
+  desk: string | null;
+  tabId: string;
+}) {
+  const reading = useDeskTabReading(desk, tabId);
+  const body = <OpenTaskChecklistBody {...props} />;
+  return reading ? <ViewerReadingScope value={reading}>{body}</ViewerReadingScope> : body;
+}
 
 function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
   const { t } = useTranslation("reader");

@@ -34,6 +34,7 @@
     "nextItem": "次の項目",
     "open": "開く",
     "openInTab": "タブで開く",
+    "openHtmlTab": "HTMLを別タブで最大化",
     "openMaximized": "最大化して開く",
     "shownInTab": "タブで表示中",
     "latest": "最新: 版 {{n}}",

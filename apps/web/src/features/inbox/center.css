@@ -98,11 +98,6 @@
   background: var(--inbox-fill);
   font-weight: var(--inbox-fw-medium);
 }
-[data-inbox] :is([data-inbox-file-scroll], [data-deliverable-stage], [data-check-stage]) [data-html-frame] {
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: var(--inbox-r-md);
-  background: transparent;
-}
 /* Deliverable & check stage controls and history rail rows: quiet at rest, --inbox-tint when active/selected. */
 [data-inbox] :is([data-deliverable-stage], [data-check-stage], [data-deliverable-frame]) [data-stage-toggle] {
   border: 0;

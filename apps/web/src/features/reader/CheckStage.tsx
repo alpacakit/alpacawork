@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,10 @@ import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
-import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
+import type { ChecklistViewerTarget, DeliverableViewerTarget, DeliverableView } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { cn } from "@/lib/utils";
+import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
@@ -26,6 +27,7 @@ import { CHECK_MARK, CHECK_TONE, CheckSourceMeta } from "./turns/Checklist";
 import { resultSkillNames } from "./turns/checklist-timeline-rows";
 import { ResultSkills } from "./turns/ResultSkills";
 import { TurnWordsScope } from "./turns/task-facts";
+import { useViewerReading } from "./viewer/reading";
 import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
@@ -69,7 +71,12 @@ export function CheckStage({
   const verdicts = historyRead.data?.verdicts ?? [];
   const now = historyRead.data?.now ?? null;
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
-  const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
+  const { initial, note } = useViewerReading();
+  const [subjectPosition, setSubjectPosition] = useState(initial?.checkSubject);
+  const selectSubject = (position: CheckSubjectPosition) => {
+    setSubjectPosition(position);
+    note({ checkSubject: position });
+  };
 
   const checklistItem = checklist.state === "ready" ? checklist.item : undefined;
 
@@ -104,10 +111,6 @@ export function CheckStage({
   const activeRun = !timelineRead.isError && activeRunId
     ? timelineRead.data?.runs[activeRunId] ?? null
     : null;
-
-  useEffect(() => {
-    setSelectedSubjectIdx(0);
-  }, [activeEntry?.verdict.seq]);
 
   const pairedComparison = useMemo(() => {
     if (!activeEntry) return null;
@@ -170,7 +173,8 @@ export function CheckStage({
   }
 
   const activeSubjects = activeEntry?.verdict.subjects ?? [];
-  const safeSubjectIdx = Math.min(selectedSubjectIdx, Math.max(0, activeSubjects.length - 1));
+  const subjectPositionForVerdict = subjectPosition?.verdict === activeEntry?.verdict.seq ? subjectPosition : undefined;
+  const safeSubjectIdx = Math.min(subjectPositionForVerdict?.index ?? 0, Math.max(0, activeSubjects.length - 1));
   const activeSubject = activeSubjects[safeSubjectIdx] ?? null;
 
   // Match the preceding NG verdict's subject by deliverable ID so multi-subject NG->OK comparisons pair accurately.
@@ -429,7 +433,7 @@ export function CheckStage({
                             data-stage-toggle=""
                             data-check-subject={subj.deliverable}
                             aria-pressed={idx === safeSubjectIdx}
-                            onClick={() => setSelectedSubjectIdx(idx)}
+                            onClick={() => selectSubject({ verdict: activeEntry.verdict.seq, index: idx })}
                             className="min-h-(--inbox-ctrl-h) max-w-full gap-1.5 px-2.5 text-xs narrow:min-h-10"
                           >
                             <span className="min-w-0 truncate font-medium">{subj.name}</span>
@@ -446,8 +450,13 @@ export function CheckStage({
                       <DeliverableStage
                         key={`${subjectTarget.id}@${subjectTarget.version ?? ""}:${activeEntry.verdict.seq}`}
                         presentation="embedded"
-                        target={subjectTarget}
+                        target={{ ...subjectTarget, ...subjectPositionForVerdict?.view }}
                         checkOverlay={checkOverlay}
+                        onViewChange={(changes: DeliverableView) => selectSubject({
+                          verdict: activeEntry.verdict.seq,
+                          index: safeSubjectIdx,
+                          view: { ...subjectPositionForVerdict?.view, ...changes },
+                        })}
                       />
                     )}
                   </>

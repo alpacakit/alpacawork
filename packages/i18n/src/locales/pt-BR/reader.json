@@ -36,6 +36,7 @@
     "nextItem": "Próximo item",
     "open": "Abrir",
     "openInTab": "Abrir em aba",
+    "openHtmlTab": "Abrir HTML em uma aba maximizada",
     "openMaximized": "Abrir maximizado",
     "shownInTab": "Aberto na aba",
     "latest": "Mais recente: versão {{n}}",
