@@ -34,16 +34,21 @@ export function Toaster({ name }: { name?: string }) {
   const toasts = useToasts(useShallow(state => shownOf(state, at)));
   const host = useRef<HTMLElement>(null);
   const visible = toasts.length > 0;
-  useLayoutEffect(() => {
+  // Fixed CSS uses the layout viewport. Track the visible viewport's origin and width only on its own events (and once
+  // after mount), never while a toast is being inserted into the page: reading viewport geometry then would lay out
+  // the freshly committed toast and next card in the middle of the operation that showed the toast.
+  useEffect(() => {
     const win = at.defaultView, view = win?.visualViewport, element = host.current;
-    if (!visible || !win || !view || !element) return;
-    // Fixed CSS uses the layout viewport. At normal scale, keep the visible viewport's origin and width, which a
-    // phone's keyboard can pan. Pinch-zoomed, the page is the browser's (lib/pinch-zoom.ts): the toasts stay in the
-    // layout viewport and are magnified with the rest of the page, rather than squeezed into the few CSS pixels the
-    // zoomed view spans, where their words broke a line every few characters. No page, header, column or
-    // overlay contributes geometry.
+    if (!win || !view || !element) return;
+    // Pinch-zoomed, the page is the browser's (lib/pinch-zoom.ts): the toasts stay in the layout viewport and are
+    // magnified with the rest of the page, rather than squeezed into the few CSS pixels the zoomed view spans, where
+    // their words broke a line every few characters. No page, header, column or overlay contributes geometry.
+    let last: string | null | undefined;
     const place = () => {
       const geometry = pinchZoomed(win) ? null : { top: view.offsetTop, left: view.offsetLeft, width: view.width };
+      const key = geometry ? `${geometry.top}:${geometry.left}:${geometry.width}` : null;
+      if (key === last) return;
+      last = key;
       for (const side of ["top", "left", "width"] as const) {
         if (geometry) element.style.setProperty(`--toast-view-${side}`, `${geometry[side]}px`);
         else element.style.removeProperty(`--toast-view-${side}`);
@@ -52,7 +57,7 @@ export function Toaster({ name }: { name?: string }) {
     place();
     view.addEventListener("resize", place); view.addEventListener("scroll", place);
     return () => { view.removeEventListener("resize", place); view.removeEventListener("scroll", place); };
-  }, [at, visible]);
+  }, [at]);
   // Held while the pointer is over a card or the focus is in the list: either keeps it, and only both gone lets it go. A
   // focused toast that goes (closed, replaced) fires no blur, so the focus is read again after every change; the list
   // gone, the pointer is off it too (a card gone under the pointer leaves it over the list, and its next move says so).
@@ -75,10 +80,13 @@ export function Toaster({ name }: { name?: string }) {
   }, [at, toasts, pointed, focused]);
   useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
   // A new toast comes first, at the top: when the list scrolls, it is brought into view, unless the person is on it.
+  // Whether it is scrolled is followed from its own scroll events, so inserting a toast never has to read its layout.
   const newest = toasts.at(-1)?.id;
+  const scrolled = useRef(false);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element && !pointed && !focused) element.scrollTop = 0;
+    if (!element) { scrolled.current = false; return; }
+    if (scrolled.current && !pointed && !focused) { scrolled.current = false; element.scrollTop = 0; }
   }, [newest]);
   // Where the focus came from: closing the toast it is on gives it back there (an input, a button), not to the page.
   const came = useRef<HTMLElement | null>(null);
@@ -99,6 +107,7 @@ export function Toaster({ name }: { name?: string }) {
   // scrolls rather than covering the screen.
   return <section ref={host} data-toaster aria-label={t("toast.label")} aria-live="off">
     {!!toasts.length && <ol ref={list}
+      onScroll={event => { scrolled.current = event.currentTarget.scrollTop > 0; }}
       onFocus={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) came.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
         setFocused(true);
