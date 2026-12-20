@@ -60,6 +60,7 @@ export const e2eAreas = {
     "start-order",
     "awaited",
     "automation-destination",
+    "automation-edit-approval",
     "behavior",
     "detail-step",
     "focus-refresh",
