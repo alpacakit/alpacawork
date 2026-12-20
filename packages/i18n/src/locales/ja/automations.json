@@ -19,29 +19,38 @@
     "disable": "無効にする"
   },
   "approval": {
-    "auto": "自動判定",
+    "auto": "自動反映",
     "description": {
-      "auto": "編集版は AI レビューで承認できる結果が返ったとき、自動で反映します。初回の有効化・停止からの再開・権限の追加は人に確認します。",
-      "manual": "編集版は人の承認で有効にします。"
+      "auto": "稼働中の編集版を自動で反映します。初回の有効化・停止からの再開・権限や送信先の追加は人の承認が必要です。",
+      "manual": "この自動化の編集版は人の承認で有効にします。"
     },
-    "manual": "手動承認",
+    "globalDescription": {
+      "auto": "稼働中の自動化の編集版を自動で反映します。初回の有効化・停止からの再開・権限や送信先の追加は人の承認が必要です。プロジェクトや自動化ごとに上書きできます。",
+      "manual": "編集版は人の承認で有効にします。プロジェクトや自動化ごとに上書きできます。"
+    },
+    "inherit": "継承",
+    "inheritedFromGlobal": "グローバル設定を引き継ぎます（現在：{{value}}）。",
+    "inheritedFromProject": "「{{project}}」の設定を引き継ぎます（現在：{{value}}）。",
+    "manual": "承認が必要",
+    "projectDescription": {
+      "auto": "このプロジェクトで稼働中の自動化の編集版を自動で反映します。初回の有効化・停止からの再開・権限や送信先の追加は人の承認が必要です。自動化ごとに上書きできます。",
+      "manual": "このプロジェクトの自動化の編集版は人の承認で有効にします。自動化ごとに上書きできます。"
+    },
+    "readFailed": "編集版の反映設定を読み込めませんでした",
     "save": "保存",
+    "settingLabel": "自動化の編集版の反映",
     "status": {
       "applied": {
+        "auto": "最新の版は設定により自動反映済みです。",
         "person": "最新の版は人の承認で反映済みです。",
-        "review": "最新の版は AI レビューの結果で自動反映済みです。",
         "system": "最新の版はシステムで反映済みです。"
       },
       "awaiting": {
         "manual": "編集版は人の承認待ちです。",
         "not_running": "初回の有効化と停止からの再開には、人の承認が必要です。",
         "permission_change": "利用できる権限や送信先が追加されるため、人の承認が必要です。",
-        "review_fix": "AI レビューで確認が必要な結果が返りました。人の確認が必要です。",
-        "review_unavailable": "AI レビューで判定できませんでした。人の確認が必要です。",
-        "unapplied": "この編集版は自動で反映されませんでした。人の承認が必要です。"
-      },
-      "reviewing": "編集版を AI レビュー中です。",
-      "reviewingAuto": "編集版を AI レビュー中です。承認できる結果が返ると自動で反映します。"
+        "unapplied": "この編集版は自動反映されていません。人の承認が必要です。"
+      }
     },
     "title": "編集版の反映"
   },
@@ -57,7 +66,6 @@
     "stopping": "停止中"
   },
   "band": {
-    "acknowledgeOn": "指摘を確認して有効にする",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeNewTitle": "新しい版を有効にする前に",
@@ -78,7 +86,6 @@
     "intentNothing": "タスク作成や外部送信などの操作はありません",
     "madeByAsk": "依頼内容：「{{words}}」",
     "readRuns": "履歴を表示",
-    "review": "AI レビュー",
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
     "turnOn": "有効にする",
@@ -305,16 +312,6 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
-  "review": {
-    "close": "閉じる",
-    "must": "要修正：{{text}}",
-    "note": "指摘：{{text}}",
-    "ok": "指摘なし",
-    "open": "詳細を表示",
-    "running": "AI レビュー中…",
-    "unavailable": "レビューできませんでした（AI を起動できませんでした）",
-    "noRequiredFixes": "必須の修正はありません"
-  },
   "runs": {
     "title": "実行履歴",
     "arrived": "受信内容",
@@ -370,7 +367,6 @@
       "program_start_failed": "プログラムを開始できませんでした",
       "program_timeout": "時間上限に達したため停止しました",
       "program_unavailable": "この環境ではプログラムを実行できませんでした",
-      "review_unavailable": "AI レビューを実行できませんでした",
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
       "signal_expired": "待機中に 7 日を経過したため失効しました",

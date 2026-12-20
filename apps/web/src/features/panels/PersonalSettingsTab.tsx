@@ -14,8 +14,11 @@ import { PushSection } from './PushSection';
 import { TelemetrySection } from '@/features/telemetry/Telemetry';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
+import { Seg } from '@/components/ui/tabs';
 import { ReadFailure } from "@/components/ui/loadable";
 import { useReadState, useWriteDisabled } from '@/data/queries';
+import { useAutomationApproval, useSetAutomationApproval } from '@/features/automations/approval-data';
+import { problemText } from '@/features/forms/problem-text';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { useDialogStore } from '@/state/dialog-store';
@@ -151,6 +154,33 @@ function HowItWorksRow() {
   </SettingRow>;
 }
 
+/** Global default for whether edits to running automations need approval; saves immediately on change. */
+function AutomationEditApprovalRow() {
+  const { t } = useTranslation(['panels', 'automations']);
+  const approval = useAutomationApproval(null);
+  const save = useSetAutomationApproval(null);
+  const writeDisabled = useWriteDisabled();
+  if (approval.isError) {
+    return <div data-global-automation-approval="error" className="border-t border-line py-2">
+      <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
+    </div>;
+  }
+  const current = approval.data?.editApproval.effective ?? 'manual';
+  const locked = writeDisabled || approval.isPending || save.isPending;
+  const label = t('automations:approval.settingLabel');
+  return <SettingRow id="setting-automation-edit-approval" label={label}
+    hint={approval.isPending ? t('panels:settings.personal.loading') : t(`automations:approval.globalDescription.${current}`)}
+    status={save.isPending ? t('panels:settings.personal.saving') : undefined}
+    error={save.isError ? problemText(save.error) : undefined}
+    className="narrow:grid-cols-1 narrow:gap-y-2">
+    <div data-global-automation-approval={current} className="justify-self-end narrow:justify-self-start">
+      <Seg size="sm" label={label} value={current} disabled={locked ? ['manual', 'auto'] : undefined}
+        items={[['manual', t('automations:approval.manual')], ['auto', t('automations:approval.auto')]]}
+        onChange={next => { save.reset(); save.mutate(next); }} />
+    </div>
+  </SettingRow>;
+}
+
 /** Whether this person's values are still being read: their rows stand as placeholders meanwhile. */
 const usePersonalLoading = () => usePersonalSettings(state => state.status === 'idle' || state.status === 'loading');
 
@@ -209,6 +239,7 @@ export function GeneralSettingsTab({ definitions = personalSettings, children }:
         : shown(definitions).filter(item => item.group === 'display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
       <GuideRow />
       <HowItWorksRow />
+      <AutomationEditApprovalRow />
       <TelemetrySection />
       {children}
     </div>

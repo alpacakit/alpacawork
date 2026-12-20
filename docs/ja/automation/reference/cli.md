@@ -18,12 +18,12 @@
 | `automation new` | `--name <name>`・`--dir <path>` | `--under <projectId>`・`--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--dir` が必須、`--under` 省略時は全プロジェクト向け、`--source-request` は画面のコーディネーター専用） |
 | `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>` | `--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する（`--dir` が必須、`--source-request` は画面のコーディネーター専用） |
 | `automation pull` | `--automation <id>`・`--dir <path>` | `--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を書き出す（書き出すパスが既存ファイルと重なると `conflict`） |
-| `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・AI レビュー状態・`hash` を取得する |
+| `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・編集版の反映設定・`hash` を取得する |
 | `automation list` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ automations, counts, today, cursor? }` | 自動化の一覧を取得する（`cursor` はプロジェクト未指定のときのみ付く） |
 | `automation versions` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
-| `automation review` | `--automation <id>`・`--version <digest>` | なし | 人・コーディネーター | `{ review }` | 指定した版の AI レビューを実行する |
-| `automation enable` | `--automation <id>`・`--expected-hash <hash>` | `--acknowledge-review` | 人 | `{ automation }` | 保存済みの最新版を有効にする |
-| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <manual\|auto>` | なし | 人 | `{ automation }` | 編集版の反映方法を選ぶ（既定は `manual` で人が有効にする。`auto` は稼働中の最新版を AI レビューの承認で自動反映し、初回・停止からの再開・権限や送信先の追加は人の承認に残す） |
+| `automation enable` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 保存済みの最新版を有効にする |
+| `automation approval get` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ project, editApproval }` | グローバルまたはプロジェクトの編集版反映設定と継承元の設定を取得する |
+| `automation approval set` | `--approval <inherit\|manual\|auto>`（グローバルは `manual\|auto`） | `--under <projectId>`・（`--automation <id>`・`--expected-hash <hash>`） | 人 | `{ project, editApproval }` または `{ automation }` | 編集版の反映設定をグローバル・プロジェクト・自動化個別のいずれかで変更する（下位が `inherit` のときは上位の設定を引き継ぐ。既定は `manual`。`auto` は稼働中の編集版を自動で反映し、初回・停止からの再開・権限や送信先の追加は人の承認に残す） |
 | `automation disable` | `--automation <id>` | なし | 人・コーディネーター | `{ automation }` | 自動化を無効にする |
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | なし | 人・コーディネーター | `{ automation }` | 表示名を変更する |
 | `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | なし | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する |

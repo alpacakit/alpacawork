@@ -4,8 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationEvents,
-  automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
-  type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus,
+  automationProgramDocsSchema, automationSavedPreviewSchema,
+  type AutomationApprovalPolicy, type AutomationApprovalSettingInput, type AutomationApprovalSource, type AutomationBundle,
+  type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus, type AutomationInheritedApproval,
   type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
 import type { Issue } from '@alpacawork/core/issues';
@@ -39,7 +40,7 @@ export type BundleAutomation = {
   hash: string;
   latest: string;
   live: string | null;
-  editApproval: AutomationEditApproval;
+  editApproval: AutomationEditApproval | null;
   enabled: boolean;
   deleted: boolean;
   builtin: string | null;
@@ -94,7 +95,7 @@ export function prepareAutomationVersion(root: string, input: AutomationBundle, 
 
 export type PreparedAutomationVersion = ReturnType<typeof prepareAutomationVersion>;
 export type RunnableAutomationVersion = Pick<PreparedAutomationVersion, 'digest' | 'config' | 'files'>;
-type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer; review: AutomationVersion['review'] };
+type SavedVersion = PreparedAutomationVersion & { savedAt: string; savedBy: BundleReviewer };
 
 function decodeAutomation(row: Row): BundleAutomation {
   const id = String(row.external_id), revision = Number(row.revision);
@@ -102,7 +103,7 @@ function decodeAutomation(row: Row): BundleAutomation {
     uuid: String(row.id), id, projectUuid: row.project_task_id as string | null, project: row.project as string | null, name: String(row.name), revision,
     hash: createHash('sha256').update(JSON.stringify([row.id, revision])).digest('hex'),
     latest: String(row.latest_digest), live: row.live_digest as string | null,
-    editApproval: (row.edit_approval ?? 'manual') as AutomationEditApproval, enabled: Boolean(row.enabled),
+    editApproval: (row.edit_approval ?? null) as AutomationEditApproval | null, enabled: Boolean(row.enabled),
     deleted: Boolean(row.deleted), builtin: row.builtin as string | null, activationRevision: row.activation_revision as number | null, disabledReason: row.disabled_reason as string | null,
     activationEpoch: row.activation_epoch as number | null,
     nextAt: row.next_at as string | null, eventAfter: row.event_after as number | null,
@@ -159,13 +160,12 @@ export function editableBundleAutomation(db: DatabaseSync, id: string, hash: str
 }
 
 function insertVersion(db: DatabaseSync, uuid: string, bundle: PreparedAutomationVersion, now: string, actor: BundleReviewer): boolean {
-  const review: AutomationVersion['review'] = { state: actor.kind === 'system' ? 'ok' : 'running', findings: [], summary: actor.kind === 'system' ? bundle.docs.run.summary : '', reasonKind: null, model: null, at: now, acknowledged: null };
   db.prepare('INSERT INTO automation_bundles(digest,contract_version,files) VALUES (?,?,?) ON CONFLICT(digest) DO NOTHING')
     .run(bundle.digest, bundle.contractVersion, JSON.stringify(bundle.files));
-  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch,review)
-    VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
+  return !!db.prepare(`INSERT INTO automation_versions(automation_id,digest,saved_at,saved_by,config,docs,parts,ai_uses,direct_fetch)
+    VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(automation_id,digest) DO NOTHING`)
     .run(uuid, bundle.digest, now, JSON.stringify(actor), JSON.stringify(bundle.config),
-      JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch, JSON.stringify(review)).changes;
+      JSON.stringify(bundle.docs), JSON.stringify(bundle.parts), JSON.stringify(bundle.aiUses), +bundle.directFetch).changes;
 }
 
 export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): SavedVersion {
@@ -177,21 +177,19 @@ export function bundleVersion(db: DatabaseSync, uuid: string, digest: string): S
     config: JSON.parse(String(row.config)) as AutomationConfig & { timezone: string },
     docs: automationProgramDocsSchema.parse(JSON.parse(String(row.docs))), parts: JSON.parse(String(row.parts)),
     aiUses: JSON.parse(String(row.ai_uses)) as RecordedAiUses,
-    directFetch: Boolean(row.direct_fetch),
-    review: automationReviewResultSchema.parse(JSON.parse(String(row.review))) };
+    directFetch: Boolean(row.direct_fetch) };
 }
 
 export function bundleTrialSettings(db: DatabaseSync, uuid: string, digest: string) {
   const row = db.prepare(`SELECT config -> '$.on' AS event,config ->> '$.timezone' AS timezone,
-    config ->> '$.limits.perDay' AS per_day,parts,direct_fetch,
-    EXISTS(SELECT 1 FROM json_each(v.review,'$.findings') f WHERE json_extract(f.value,'$.outsideEffect') IS NOT NULL) AS review_effect
+    config ->> '$.limits.perDay' AS per_day,parts,direct_fetch
     FROM automation_versions v WHERE automation_id=? AND digest=?`).get(uuid, digest);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Automation version does not exist');
   const config = {
     on: JSON.parse(String(row.event)) as AutomationConfig['on'],
     timezone: String(row.timezone), limits: { perDay: Number(row.per_day) },
   };
-  const directEffects = row.review_effect === 1 || bundleOutsideEffects({
+  const directEffects = bundleOutsideEffects({
     parts: JSON.parse(String(row.parts)), directFetch: Boolean(row.direct_fetch),
   }).length > 0;
   return { config, directEffects };
@@ -268,11 +266,6 @@ export function saveBundleAutomation(db: DatabaseSync, automation: BundleAutomat
   return { automation: saved.automation, inserted };
 }
 
-export function updateBundleReview(db: DatabaseSync, automation: BundleAutomation, digest: string, review: AutomationVersion['review']) {
-  db.prepare('UPDATE automation_versions SET review=? WHERE automation_id=? AND digest=?').run(JSON.stringify(review), automation.uuid, digest);
-  touch(db, { kind: 'automation', id: automation.id });
-}
-
 const effectParts: Readonly<Record<string, AutomationVersion['outsideEffects'][number]['kind']>> = {
   fs: 'file', http: 'network', https: 'network', http2: 'network', net: 'network', tls: 'network',
   dgram: 'network', dns: 'network', child_process: 'process', cluster: 'process', worker_threads: 'process',
@@ -287,12 +280,6 @@ export function bundleOutsideEffects(version: Pick<PreparedAutomationVersion, 'p
   }
   if (version.directFetch) effects.push({ kind: 'network', text: 'fetch' });
   return effects;
-}
-
-export function matchesBundleOutsidePart(
-  part: AutomationVersion['outsideEffects'][number], finding: AutomationVersion['review']['findings'][number],
-): boolean {
-  return part.kind === finding.outsideEffect && part.text === finding.outsidePart;
 }
 
 /** The first save owns provenance even when the same content is restored or saved again. */
@@ -341,17 +328,58 @@ export function bundleVersionSummaries(db: DatabaseSync, uuid: string) {
   }));
 }
 
-function isReviewPending(review: { state: string; acknowledged?: unknown }): boolean {
-  return review.state === 'running' || (review.state !== 'ok' && !review.acknowledged);
+/** The global edit approval policy; defaults to manual when no row is stored. */
+export function resolveGlobalEditApproval(db: DatabaseSync): AutomationApprovalPolicy {
+  const row = db.prepare("SELECT edit_approval FROM automation_approval_settings WHERE scope='global'").get();
+  const setting = (row?.edit_approval ?? 'manual') as AutomationEditApproval;
+  return { setting, effective: setting, source: { kind: 'global' }, inherited: null };
 }
 
-/**
- * An AI review that explicitly approved a saved version: normal completion with findings that require no fix,
- * by a real reviewer model. System-saved versions also store state "ok" with no model; those are not approvals.
- */
-export function bundleReviewApproves(review: AutomationVersion['review']): boolean {
-  return review.state === 'ok' && review.reasonKind === null && review.model !== null
-    && review.acknowledged === null && !review.findings.some(finding => finding.level === 'must');
+/** Resolves a project's edit approval policy by walking its project ancestor chain and global fallback. */
+export function resolveProjectEditApprovalByUuid(db: DatabaseSync, projectUuid: string): AutomationApprovalPolicy {
+  const globalPolicy = resolveGlobalEditApproval(db);
+  const rows = db.prepare(`WITH RECURSIVE chain(id, external_id, parent_id, depth) AS (
+      SELECT id, external_id, parent_id, 0 FROM tasks WHERE id=? AND kind='project'
+      UNION ALL
+      SELECT p.id, p.external_id, p.parent_id, c.depth + 1
+      FROM tasks p JOIN chain c ON p.id=c.parent_id
+      WHERE p.kind='project' AND c.depth < 32
+    )
+    SELECT c.id, c.external_id, c.depth, s.edit_approval
+    FROM chain c LEFT JOIN automation_approval_settings s ON s.scope=c.id
+    ORDER BY c.depth ASC`).all(projectUuid);
+  const self = rows[0];
+  const setting = (self?.edit_approval ?? null) as AutomationEditApproval | null;
+  const ancestor = rows.slice(1).find(row => row.edit_approval !== null);
+  const inherited: AutomationInheritedApproval = ancestor
+    ? { value: ancestor.edit_approval as AutomationEditApproval, source: { kind: 'project', project: String(ancestor.external_id) } }
+    : { value: globalPolicy.effective, source: { kind: 'global' } };
+  const effective = setting ?? inherited.value;
+  const source: AutomationApprovalSource = setting !== null && self
+    ? { kind: 'project', project: String(self.external_id) }
+    : inherited.source;
+  return { setting, effective, source, inherited };
+}
+
+export function resolveProjectEditApproval(db: DatabaseSync, project: string): AutomationApprovalPolicy {
+  return resolveProjectEditApprovalByUuid(db, bundleProject(db, project));
+}
+
+/** Resolves an individual automation's edit approval policy from its override, project chain, and global setting. */
+export function resolveAutomationEditApproval(
+  db: DatabaseSync,
+  automation: Pick<BundleAutomation, 'projectUuid' | 'editApproval'>,
+): AutomationApprovalPolicy {
+  const inherited: AutomationInheritedApproval = automation.projectUuid === null
+    ? { value: resolveGlobalEditApproval(db).effective, source: { kind: 'global' } }
+    : (() => {
+      const parent = resolveProjectEditApprovalByUuid(db, automation.projectUuid);
+      return { value: parent.effective, source: parent.source.kind === 'project' ? parent.source : { kind: 'global' as const } };
+    })();
+  const setting = automation.editApproval;
+  const effective = setting ?? inherited.value;
+  const source: AutomationApprovalSource = setting !== null ? { kind: 'automation' } : inherited.source;
+  return { setting, effective, source, inherited };
 }
 
 export type BundleAccess = { coordinator: boolean; destinations: readonly string[] };
@@ -370,21 +398,21 @@ export function bundleAddsAccess(live: BundleAccess | null, latest: BundleAccess
   return automationAddsAccess(live, latest);
 }
 
-/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, missing destinations, or added access). */
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, missing destinations, or added access). */
 export function bundleNeedsBeforeEnable(options: {
   latestEverEnabled: boolean;
-  review: { state: string; acknowledged?: unknown };
   missingDestinations: readonly string[];
   addsAccess: boolean;
 }): boolean {
-  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0 || options.addsAccess;
+  return !options.latestEverEnabled || options.missingDestinations.length > 0 || options.addsAccess;
 }
 
 /** The one projection of how the latest edit version stands for the screen. */
 export function bundleEditApplication(
   db: DatabaseSync,
-  automation: Pick<BundleAutomation, 'uuid' | 'latest' | 'live' | 'editApproval'>,
-  latest: Pick<AutomationVersion, 'review' | 'facts'>,
+  automation: Pick<BundleAutomation, 'uuid' | 'latest' | 'live'>,
+  editApproval: AutomationApprovalPolicy,
+  latest: Pick<AutomationVersion, 'facts'>,
   live: Pick<AutomationVersion, 'facts'> | null,
   lastEnabledDigest: string | null,
 ): AutomationEditStatus {
@@ -396,13 +424,10 @@ export function bundleEditApplication(
     if (typeof change?.acknowledgement === 'string') {
       try { acknowledgement = JSON.parse(change.acknowledgement) as { source?: unknown }; } catch { acknowledgement = null; }
     }
-    const by = acknowledgement?.source === 'review' ? 'review' : change?.actor === 'system' ? 'system' : 'person';
+    const by = acknowledgement?.source === 'auto' ? 'auto' : change?.actor === 'system' ? 'system' : 'person';
     return { state: 'applied', by };
   }
-  if (latest.review.state === 'running') return { state: 'reviewing' };
-  if (automation.editApproval === 'manual') return { state: 'awaiting', reason: 'manual' };
-  if (!bundleReviewApproves(latest.review))
-    return { state: 'awaiting', reason: latest.review.state === 'fix' ? 'review_fix' : 'review_unavailable' };
+  if (editApproval.effective === 'manual') return { state: 'awaiting', reason: 'manual' };
   if (automation.live === null) return { state: 'awaiting', reason: 'not_running' };
   if (bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)))
     return { state: 'awaiting', reason: 'permission_change' };
@@ -412,12 +437,11 @@ export function bundleEditApplication(
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
   const versions = new Map<string, Map<string, {
     savedAt: string;
-    review: AutomationVersion['review'];
     destinations: string[];
     coordinator: boolean;
     view: AutomationListEntry['latest'];
   }>>();
-  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.condition.summary') AS condition_summary,
+  const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,json_extract(v.docs,'$.condition.summary') AS condition_summary,
     json_type(v.docs,'$.condition')='object' AS has_condition,
     json_array_length(v.ai_uses,'$.default')>0 AS has_default_ai
     FROM json_each(?) i JOIN automations a ON a.id=i.value JOIN automation_versions v
@@ -429,7 +453,6 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     const byDigest = versions.get(uuid) ?? new Map();
     byDigest.set(String(row.digest), {
       savedAt: String(row.saved_at),
-      review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
       destinations,
       coordinator: Boolean(config.uses?.coordinator),
       view: {
@@ -483,7 +506,6 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
     ? { outside: [], missingDestinations: [...(config.uses?.destinations ?? [])] }
     : bundleDestinationReadiness(db, root, project, config.uses?.destinations ?? []);
   const effects = bundleOutsideEffects(saved);
-  const findings = saved.review.findings;
   const defaultUses = saved.aiUses.default;
   const aiFacts: AutomationVersion['facts']['ai'] = [];
   for (const [name, row] of choices) {
@@ -515,7 +537,6 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   return {
     digest, contractVersion: saved.contractVersion, savedAt: saved.savedAt, savedBy: saved.savedBy,
     files: saved.files.map(({ path, source }) => ({ path, bytes: Buffer.byteLength(source) })), docs: saved.docs, parts: saved.parts,
-    // Every effect the program has is said, a review's finding on it too: the screen puts them together.
     outsideEffects: effects,
     sourceRequest: includeSource ? versionSourceRequest(db, automation.uuid, digest) : null,
     facts: {
@@ -525,10 +546,10 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
         aiCallsPerDay: config.limits.aiCallsPerDay ?? 20, tasksPerRun: config.limits.tasksPerRun ?? 0, timezone: config.timezone },
       ai: aiFacts,
       outside,
-      directNetwork: findings.some(finding => finding.outsideEffect === 'network') || effects.some(effect => effect.kind === 'network'),
+      directNetwork: effects.some(effect => effect.kind === 'network'),
       coordinator: Boolean(config.uses?.coordinator),
     },
-    missingDestinations, review: saved.review, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
+    missingDestinations, preview: latestPreview ? automationSavedPreviewSchema.parse(JSON.parse(String(latestPreview.summary))) : null,
   };
 }
 
@@ -567,8 +588,43 @@ function stoppedBundleSettings(disabledReason: string | null) {
   return { live: null, activationRevision: null, activationEpoch: null, nextAt: null, eventAfter: null, disabledReason };
 }
 
-/** The setting changes first; turning automation off or swapping versions keeps its existing lifecycle paths. */
-export function setBundleEditApproval(db: DatabaseSync, automation: BundleAutomation, approval: AutomationEditApproval,
+/** Writes the global or project-scoped edit approval setting and records a change key when changed. */
+export function setBundleScopeEditApproval(
+  db: DatabaseSync,
+  project: string | null,
+  approval: AutomationApprovalSettingInput,
+  at: string,
+): AutomationApprovalPolicy {
+  if (project === null) {
+    if (approval === 'inherit')
+      throw new Problem(PROBLEM_CODE.invalidInput, 'Global edit approval must be manual or auto');
+    const current = db.prepare("SELECT edit_approval FROM automation_approval_settings WHERE scope='global'").get();
+    if (current?.edit_approval !== approval) {
+      db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
+        VALUES ('global',NULL,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
+        .run(approval, at);
+      touch(db, { kind: 'automation_approval', id: 'global' });
+    }
+    return resolveGlobalEditApproval(db);
+  }
+  const projectUuid = bundleProject(db, project);
+  if (approval === 'inherit') {
+    const deleted = db.prepare('DELETE FROM automation_approval_settings WHERE scope=?').run(projectUuid).changes;
+    if (deleted > 0) touch(db, { kind: 'automation_approval', id: projectUuid });
+  } else {
+    const current = db.prepare('SELECT edit_approval FROM automation_approval_settings WHERE scope=?').get(projectUuid);
+    if (current?.edit_approval !== approval) {
+      db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
+        VALUES (?,?,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
+        .run(projectUuid, projectUuid, approval, at);
+      touch(db, { kind: 'automation_approval', id: projectUuid });
+    }
+  }
+  return resolveProjectEditApprovalByUuid(db, projectUuid);
+}
+
+/** Sets or clears an individual automation's edit approval override without switching the live version. */
+export function setBundleEditApproval(db: DatabaseSync, automation: BundleAutomation, approval: AutomationEditApproval | null,
   actor: BundleReviewer, at: string): BundleAutomation {
   if (automation.editApproval === approval) return automation;
   return writeBundleSettings(db, automation, { ...automation, editApproval: approval },
@@ -598,7 +654,7 @@ function bundleEnableRefusal(db: DatabaseSync, root: string, automation: BundleA
 }
 
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
-  { kind: 'enabled'; acknowledge: boolean; approvedBy?: 'review' } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
+  { kind: 'enabled'; approvedBy?: 'auto' } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values: BundleSettings = { ...automation };
   let acknowledgement: unknown;
@@ -610,15 +666,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       const live = automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live);
       if (live && actor.kind !== 'human' && bundleAddsAccess(configAccess(live.config), configAccess(version.config)))
         throw new Problem(PROBLEM_CODE.forbidden, 'A person must enable a version that adds permissions or destinations');
-      const reviewPending = isReviewPending(version.review);
-      if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
-        throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
-          undefined, { reason: { kind: 'automation_review_unacknowledged' } });
-      if (reviewPending) {
-        acknowledgement = { by: actor, at, reviewAt: version.review.at };
-        updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
-      } else if (command.approvedBy === 'review') {
-        acknowledgement = { by: actor, at, reviewAt: version.review.at, source: 'review' };
+      if (command.approvedBy === 'auto') {
+        acknowledgement = { by: actor, at, source: 'auto' };
       }
       if (automation.latest === automation.live) return automation;
       values.live = automation.latest;
@@ -652,23 +701,18 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
 }
 
 /**
- * The one automatic application path an AI review can reach: re-reads the automation inside the caller's write,
- * and replaces a running version only with the latest saved edit when automatic mode is still selected, the edit state
- * has not changed since review started, the review itself approved that version, and the edit adds no access.
- * Lifecycle checks the remaining enable conditions.
+ * The one synchronous automatic application path on edit save: applies the newly saved edit to a currently
+ * running automation only when the resolved approval policy is auto, the edit adds no access, and all enable
+ * preconditions hold. Otherwise leaves the running version active for a person to confirm.
  */
-export function bundleApplyApprovedEdit(db: DatabaseSync, root: string, automationId: string, digest: string,
-  startedRevision: number, now: Date): boolean {
-  const automation = readBundleAutomation(db, automationId);
-  if (automation.deleted || automation.editApproval !== 'auto' || automation.live === null) return false;
-  if (automation.revision !== startedRevision || automation.latest !== digest || automation.live === digest) return false;
-  const version = bundleVersion(db, automation.uuid, digest);
-  if (!bundleReviewApproves(version.review)) return false;
+export function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
+  if (automation.deleted || automation.live === null || automation.live === automation.latest) return automation;
+  if (resolveAutomationEditApproval(db, automation).effective !== 'auto') return automation;
   const live = bundleVersion(db, automation.uuid, automation.live);
-  if (bundleAddsAccess(configAccess(live.config), configAccess(version.config))) return false;
-  if (bundleEnableRefusal(db, root, automation, version, now)) return false;
-  bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false, approvedBy: 'review' }, { kind: 'system' }, now);
-  return true;
+  const latest = bundleVersion(db, automation.uuid, automation.latest);
+  if (bundleAddsAccess(configAccess(live.config), configAccess(latest.config))) return automation;
+  if (bundleEnableRefusal(db, root, automation, latest, now)) return automation;
+  return bundleLifecycle(db, root, automation, { kind: 'enabled', approvedBy: 'auto' }, { kind: 'system' }, now);
 }
 
 /**

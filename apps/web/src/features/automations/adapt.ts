@@ -61,7 +61,7 @@ function toFacts(facts: AutomationVersion["facts"]): Version["facts"] {
 export function toVersion(version: AutomationVersion): Version {
   return { digest: version.digest, contractVersion: version.contractVersion, savedAt: version.savedAt, savedBy: savedBy(version.savedBy, version.sourceRequest),
     files: version.files, facts: toFacts(version.facts),
-    docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })), review: version.review as Version["review"],
+    docs: version.docs, parts: version.parts, missingDestinations: version.missingDestinations, direct: version.outsideEffects.map(effect => ({ kind: effect.kind, text: effect.text })),
     preview: version.preview ? { intents: version.preview.intents.map(toIntent) } : null };
 }
 
@@ -168,7 +168,7 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
 
 /** Use the returned detail immediately when a person changes the automation in its window. */
 export function listRowFromAutomation(automation: Automation): ListedAutomation {
-  const { latest, live, lastEnabledDigest: _, editStatus: _status, lastRun, week, day, ...item } = automation;
+  const { latest, live, lastEnabledDigest: _, editApproval: _approval, editStatus: _status, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
     hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,

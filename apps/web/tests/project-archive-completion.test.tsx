@@ -31,6 +31,7 @@ async function fixture(initial: string | null = first.id, bare = false) {
     if (String(url).includes('/api/task/view')) return answer(viewsOf(source).find(view => String(url).includes(view.task.id)));
     if (String(url).includes('/api/commands/field/list')) return answer(fieldList());
     if (String(url).includes('/api/commands/field/get')) return answer({ task: PROJECT_TASK, from: null, fields: [...DEFAULT_SCHEMA], version: 'v'.repeat(64), schema: {} });
+    if (String(url).includes('/api/commands/automation/approval/get')) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: 'manual', source: { kind: 'global' }, inherited: { value: 'manual', source: { kind: 'global' } } } });
     return refusal(404);
   });
   useDialogStore.getState().openProject(initial);

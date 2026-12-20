@@ -14,7 +14,7 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
   bundleLifecycle, bundleVersionSummaries, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  saveBundleAutomation, updateBundleReview,
+  saveBundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
@@ -267,9 +267,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0));
   const id = created.automation.id;
   store.write(db => {
-    const automation = readBundleAutomation(db, id);
-    updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at: t1, acknowledged: null });
-    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled', acknowledge: true }, human, new Date('2026-12-19T04:00:00.000Z'));
+    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled' }, human, new Date('2026-12-19T04:00:00.000Z'));
   });
   // Enabling is visible and cannot be restored as a live switch.
   const enabledEntry = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
@@ -414,8 +412,9 @@ export async function run() { return { summary: 'ok' }; }
   const store = new ControlStore(root);
   t.after(() => store.close());
   const migrated = store.read(snapshot);
-  assert.equal((migrated.settings[0] as Record<string, unknown>).edit_approval, 'manual');
+  assert.equal((migrated.settings[0] as Record<string, unknown>).edit_approval, null);
   for (const row of migrated.settings) delete (row as Record<string, unknown>).edit_approval;
+  for (const row of original.versions) delete (row as Record<string, unknown>).review;
   assert.deepEqual(migrated, original);
   assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
 

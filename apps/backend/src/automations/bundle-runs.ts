@@ -11,7 +11,7 @@ import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWr
 import { operationErrorCode } from './bundle-ipc.js';
 import {
   automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication, bundleLifecycle, bundleMissingDestinations,
-  bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation,
+  bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, resolveAutomationEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
@@ -705,7 +705,7 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
-    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, editApproval: a.editApproval,
+    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash,
     enabled: a.enabled, disabledReason,
     awaitingEnable, everEnabled: Boolean(row.ever_enabled), nextAt: a.enabled ? a.nextAt : null,
     hook: { exists: Boolean(row.hook_exists) }, pendingSignal: json<AutomationProgramView['pendingSignal']>(row.waiting, null), attention,
@@ -742,13 +742,13 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const failedRun = rows.find(row => row.number === failedNumber);
   const failure = details.get(runKey(a.uuid, failedNumber));
   const lastEnabledDigest = typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null;
+  const editApproval = resolveAutomationEditApproval(db, a);
   return {
-    ...base, latest, live,
+    ...base, editApproval, latest, live,
     lastEnabledDigest,
-    editStatus: bundleEditApplication(db, a, latest, live, lastEnabledDigest),
+    editStatus: bundleEditApplication(db, a, editApproval, latest, live, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
-      review: latest.review,
       missingDestinations: latest.missingDestinations,
       addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
@@ -783,7 +783,6 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
     return { ...bundleBaseView(a, state, latest.savedAt, read), latest: latest.view, live,
       needsBeforeEnable: bundleNeedsBeforeEnable({
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
-        review: latest.review,
         missingDestinations,
         addsAccess: bundleAddsAccess(liveEntry
           ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }

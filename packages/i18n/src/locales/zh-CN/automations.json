@@ -19,31 +19,40 @@
     "disable": "关闭"
   },
   "approval": {
-    "auto": "自动审查",
+    "auto": "自动应用",
     "description": {
-      "auto": "编辑版本在 AI 审查通过后自动生效。首次开启、停止后重新开启以及新增权限仍需由人确认。",
-      "manual": "编辑版本在开启前由人批准。"
+      "auto": "运行中的编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。",
+      "manual": "此自动化的编辑版本需经人工批准后才会启用。"
     },
-    "manual": "手动批准",
+    "globalDescription": {
+      "auto": "运行中的自动化编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。各项目和单个自动化可覆盖此设置。",
+      "manual": "每个编辑版本需经人工批准后才会启用。各项目和单个自动化可覆盖此设置。"
+    },
+    "inherit": "继承",
+    "inheritedFromGlobal": "继承全局设置（当前：{{value}}）。",
+    "inheritedFromProject": "继承“{{project}}”的设置（当前：{{value}}）。",
+    "manual": "需要审批",
+    "projectDescription": {
+      "auto": "此项目中运行中的自动化编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。单个自动化可覆盖此设置。",
+      "manual": "此项目中每个编辑版本需经人工批准后才会启用。单个自动化可覆盖此设置。"
+    },
+    "readFailed": "无法加载编辑版本的审批设置",
     "save": "保存",
+    "settingLabel": "自动化编辑版本的应用方式",
     "status": {
       "applied": {
-        "person": "最新版本已由人批准后生效。",
-        "review": "最新版本已在 AI 审查后自动生效。",
-        "system": "最新版本已由系统生效。"
+        "auto": "最新版本已按设置自动应用。",
+        "person": "最新版本已由人工批准并应用。",
+        "system": "最新版本已由系统应用。"
       },
       "awaiting": {
-        "manual": "编辑版本正在等待人的批准。",
-        "not_running": "首次开启和停止后重新开启需由人批准。",
-        "permission_change": "此次编辑新增了权限或发送目标，需由人批准。",
-        "review_fix": "AI 审查返回了需要确认的结果，需由人确认。",
-        "review_unavailable": "AI 审查无法判定，需由人确认编辑版本。",
-        "unapplied": "此编辑版本未自动生效，需由人批准。"
-      },
-      "reviewing": "AI 正在审查编辑版本。",
-      "reviewingAuto": "AI 正在审查编辑版本。审查通过后将自动生效。"
+        "manual": "编辑版本正在等待人工批准。",
+        "not_running": "首次启用和停用后重新启用需要人工批准。",
+        "permission_change": "此次编辑新增了权限或发送目标，需要人工批准。",
+        "unapplied": "此编辑版本尚未自动应用，需要人工批准。"
+      }
     },
-    "title": "编辑版本的生效方式"
+    "title": "编辑版本的应用方式"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
@@ -57,7 +66,6 @@
     "stopping": "正在停止"
   },
   "band": {
-    "acknowledgeOn": "确认意见后开启",
     "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeNewTitle": "开启新版本之前",
@@ -78,7 +86,6 @@
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "委托内容：“{{words}}”",
     "readRuns": "查看历史",
-    "review": "AI 审查",
     "switchVersion": "切换到新版本",
     "tried": "试运行结果",
     "turnOn": "开启",
@@ -305,16 +312,6 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
-  "review": {
-    "close": "收起",
-    "must": "需修改：{{text}}",
-    "note": "意见：{{text}}",
-    "ok": "无意见",
-    "open": "查看详情",
-    "running": "AI 审查中…",
-    "unavailable": "无法审查（AI 未能运行）",
-    "noRequiredFixes": "无需修改"
-  },
   "runs": {
     "title": "运行历史",
     "arrived": "接收数据",
@@ -370,7 +367,6 @@
       "program_start_failed": "未能启动程序",
       "program_timeout": "达到时间上限后停止",
       "program_unavailable": "当前环境无法运行该程序",
-      "review_unavailable": "未能完成 AI 审查",
       "run_cancelled": "因被关闭、修改或停止而中止",
       "schedule_expired": "已过预定时间",
       "signal_expired": "等待超过 7 天已失效",

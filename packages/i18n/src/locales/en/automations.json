@@ -21,29 +21,38 @@
     "disable": "Turn off"
   },
   "approval": {
-    "auto": "Automatic review",
+    "auto": "Apply automatically",
     "description": {
-      "auto": "An edited version is applied automatically when its AI review approves it. First-time activation, resuming after it was turned off, and added permissions still need a person.",
-      "manual": "A person approves each edited version before it is turned on."
+      "auto": "Edited versions are applied automatically while running. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval.",
+      "manual": "A person approves each edited version of this automation before it is turned on."
     },
-    "manual": "Manual approval",
+    "globalDescription": {
+      "auto": "Edited versions of running automations are applied automatically. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval. Projects and individual automations can override this.",
+      "manual": "A person approves each edited version before it is turned on. Projects and individual automations can override this."
+    },
+    "inherit": "Inherit",
+    "inheritedFromGlobal": "Inherits the global setting (currently: {{value}}).",
+    "inheritedFromProject": "Inherits the setting from “{{project}}” (currently: {{value}}).",
+    "manual": "Approval required",
+    "projectDescription": {
+      "auto": "Edited versions of running automations in this project are applied automatically. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval. Individual automations can override this.",
+      "manual": "A person approves each edited version in this project before it is turned on. Individual automations can override this."
+    },
+    "readFailed": "Could not load the edit approval setting",
     "save": "Save",
+    "settingLabel": "Applying automation edits",
     "status": {
       "applied": {
+        "auto": "The latest version was applied automatically.",
         "person": "The latest version was applied with a person's approval.",
-        "review": "The latest version was applied automatically after AI review.",
         "system": "The latest version was applied by the system."
       },
       "awaiting": {
         "manual": "The edited version is waiting for a person's approval.",
-        "not_running": "First-time activation and resuming after it was turned off need a person's approval.",
+        "not_running": "First-time activation and resuming after turning off need a person's approval.",
         "permission_change": "The edit adds permissions or destinations, so a person must approve it.",
-        "review_fix": "AI review returned a result that needs attention. A person must confirm it.",
-        "review_unavailable": "AI review could not decide. A person must confirm the edit.",
         "unapplied": "This edited version was not applied automatically. A person must approve it."
-      },
-      "reviewing": "AI is reviewing the edited version.",
-      "reviewingAuto": "AI is reviewing the edited version. It will be applied automatically if the review approves it."
+      }
     },
     "title": "Applying edits"
   },
@@ -59,7 +68,6 @@
     "stopping": "Stopping"
   },
   "band": {
-    "acknowledgeOn": "Review findings and turn on",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeNewTitle": "Before turning on the new version",
@@ -80,7 +88,6 @@
     "intentNothing": "No tasks created or external sends",
     "madeByAsk": "Request: “{{words}}”",
     "readRuns": "View history",
-    "review": "AI review",
     "switchVersion": "Switch to the new version",
     "tried": "Trial result",
     "turnOn": "Turn on",
@@ -316,16 +323,6 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "An enabled AI is required to extract rules from instructions."
   },
-  "review": {
-    "close": "Close",
-    "must": "Fix: {{text}}",
-    "note": "Note: {{text}}",
-    "ok": "No findings",
-    "open": "Details",
-    "running": "AI reviewing…",
-    "unavailable": "Could not review (AI could not run)",
-    "noRequiredFixes": "No fixes are required"
-  },
   "runs": {
     "title": "Run history",
     "arrived": "Data",
@@ -383,7 +380,6 @@
       "program_start_failed": "Could not start the program",
       "program_timeout": "Stopped at its time limit",
       "program_unavailable": "This machine could not run the program",
-      "review_unavailable": "Could not complete AI review",
       "run_cancelled": "Stopped because it was turned off, modified, or cancelled",
       "schedule_expired": "The scheduled time had passed",
       "signal_expired": "Expired after waiting 7 days",

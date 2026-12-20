@@ -38,7 +38,7 @@ export function installBuiltins(root: string, now = new Date()) {
         } else automation = current;
         if (current && !current.enabled) return;
         try {
-          bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false }, system, now);
+          bundleLifecycle(db, root, automation, { kind: 'enabled' }, system, now);
         } catch (error) {
           if (!(error instanceof Problem && error.reason?.kind === 'automation_builtin_ai_unavailable')) throw error;
           bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'ai_unavailable' }, system, now);

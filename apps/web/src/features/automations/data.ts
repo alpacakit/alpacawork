@@ -1,6 +1,6 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
@@ -151,9 +151,8 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
 }
 
 /**
- * What a person does to an automation from this screen. Turning on takes the latest version (and, when its AI's look
- * found something, says the person read it: `acknowledge`); dropping a new version puts back the one running.
- * Making its receiving URL and making it anew answer the automation, never the URL.
+ * What a person does to an automation from this screen. Turning on takes the latest version; dropping a new version puts
+ * back the one running. Making its receiving URL and making it anew answer the automation, never the URL.
  */
 export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
 const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
@@ -168,10 +167,25 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean; approval?: Automation["editApproval"] }) => {
+  }, mutationFn: async ({ act, automation, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput }) => {
+    if (act === "approval") {
+      const answer = await api.request(
+        commandRoute("automation/approval/set"),
+        automationApprovalSetResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: automation.hash, approval },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      if (!answer.automation) return null;
+      const saved = toAutomation(answer.automation);
+      client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
+        automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
+      client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
+      return saved;
+    }
     const body = act === "disable" ? { automation: automation.id }
-      : act === "approval" ? { automation: automation.id, expectedHash: automation.hash, approval }
-      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {} };
+      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {} };
     const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.
     if (act === "delete") {

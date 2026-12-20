@@ -209,3 +209,30 @@ for (const language of ['ja', 'en'] as const) test(`required-read observer appli
     await waitFor(() => expect(i18n.language).toBe(language));
   } finally { stop(); await i18n.changeLanguage('en'); }
 });
+
+test('global automation edit approval loads from the server and saves immediately when toggled', async () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
+  let effective: 'manual' | 'auto' = 'manual';
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).includes('/api/commands/automation/approval/get')) {
+      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null } });
+    }
+    if (String(url).includes('/api/commands/automation/approval/set')) {
+      const sent = JSON.parse(String(init?.body)) as { approval: 'manual' | 'auto' };
+      effective = sent.approval;
+      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null }, automation: null });
+    }
+    return problemResponse('unavailable');
+  });
+  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
+  const control = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-global-automation-approval="manual"]');
+    expect(el).not.toBeNull();
+    expect(el!.querySelector<HTMLButtonElement>('[data-seg="auto"]')?.disabled).toBe(false);
+    return el!;
+  });
+  fireEvent.click(control.querySelector('[data-seg="auto"]')!);
+  await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
+  const setCall = fetcher.mock.calls.find(([url]) => String(url).includes('/api/commands/automation/approval/set'));
+  expect(JSON.parse(String(setCall?.[1]?.body))).toEqual({ approval: 'auto' });
+});

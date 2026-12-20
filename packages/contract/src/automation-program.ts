@@ -1129,13 +1129,6 @@ export const automationProgramDocSchema = z.strictObject({
 export const automationProgramDocsSchema = z.strictObject({ run: automationProgramDocSchema, condition: automationProgramDocSchema.nullable() });
 export const automationOutsideEffectKindSchema = z.enum(['file', 'network', 'process', 'other']);
 export const automationAiUseSchema = z.enum(['agent.run', 'condition.agent.run', 'run.agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
-export const automationReviewResultSchema = z.strictObject({
-  state: z.enum(['ok', 'fix', 'unavailable', 'running']),
-  findings: z.array(z.strictObject({ level: z.enum(['must', 'note']), file: z.string(), line: positive, title: line, text: z.string(),
-    outsideEffect: automationOutsideEffectKindSchema.optional(), outsidePart: text(128).optional() })),
-  summary: z.string(), reasonKind: z.literal('review_unavailable').nullable(), model: z.string().nullable(), at: date,
-  acknowledged: z.strictObject({ by: z.unknown(), at: date }).nullable(),
-});
 export const automationProgramLimitsSchema = z.strictObject({
   perDay: positive.describe('Maximum live runs per day in the automation timezone.'),
   cooldownMinutes: count.describe('Minimum minutes between live runs.'),
@@ -1237,7 +1230,6 @@ export const automationVersionSchema = z.strictObject({
     text: z.string().describe('Source request text.'),
   }).nullable().describe('Request that supplied the version, or null if none.'),
   missingDestinations: z.array(name).describe('Declared destination names that are not configured yet.'),
-  review: automationReviewResultSchema.describe('AI review state and findings for this version.'),
   preview: automationSavedPreviewSchema.nullable().describe('Latest saved preview intent summary, or null if none.'),
 }).describe('One saved automation version.');
 export const automationVersionsResultSchema = z.strictObject({ versions: z.array(
@@ -1368,17 +1360,38 @@ export const automationStatsSchema = z.strictObject({
 });
 export const automationEditApprovalSchema = z.enum(['manual', 'auto']);
 export type AutomationEditApproval = z.infer<typeof automationEditApprovalSchema>;
+export const automationApprovalSettingInputSchema = z.enum(['manual', 'auto', 'inherit']);
+export type AutomationApprovalSettingInput = z.infer<typeof automationApprovalSettingInputSchema>;
+export const automationApprovalInheritedSourceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('global') }),
+  z.strictObject({ kind: z.literal('project'), project: project }),
+]).describe('Ancestor scope that supplies an inherited edit approval mode.');
+export const automationApprovalSourceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('global') }),
+  z.strictObject({ kind: z.literal('project'), project: project }),
+  z.strictObject({ kind: z.literal('automation') }),
+]).describe('Scope that determines the effective edit approval mode.');
+export type AutomationApprovalSource = z.infer<typeof automationApprovalSourceSchema>;
+export const automationInheritedApprovalSchema = z.strictObject({
+  value: automationEditApprovalSchema.describe('Edit approval mode inherited when this scope does not override it.'),
+  source: automationApprovalInheritedSourceSchema,
+}).describe('Edit approval mode inherited from ancestor scopes.');
+export type AutomationInheritedApproval = z.infer<typeof automationInheritedApprovalSchema>;
+export const automationApprovalPolicySchema = z.strictObject({
+  setting: automationEditApprovalSchema.nullable().describe('Explicit setting at this scope, or null when inheriting from an ancestor scope.'),
+  effective: automationEditApprovalSchema.describe('Effective edit approval mode at this scope: manual (a person enables saved edits) or auto (saved edits apply automatically while running unless permissions or destinations are added).'),
+  source: automationApprovalSourceSchema,
+  inherited: automationInheritedApprovalSchema.nullable().describe('Inherited edit approval mode from ancestor scopes, or null for the global scope.'),
+}).describe('Resolved edit approval setting and inheritance details.');
+export type AutomationApprovalPolicy = z.infer<typeof automationApprovalPolicySchema>;
 export const automationEditStatusSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('applied'),
-    by: z.enum(['review', 'person', 'system']).describe('What enabled the latest version: an approved AI review, a person, or the system.'),
-  }),
-  z.strictObject({
-    state: z.literal('reviewing').describe('The latest edit version is waiting for its AI review.'),
+    by: z.enum(['auto', 'person', 'system']).describe('What enabled the latest version: automatic application on save, a person, or the system.'),
   }),
   z.strictObject({
     state: z.literal('awaiting'),
-    reason: z.enum(['manual', 'review_fix', 'review_unavailable', 'permission_change', 'not_running', 'unapplied'])
+    reason: z.enum(['manual', 'permission_change', 'not_running', 'unapplied'])
       .describe('Why the latest edit version needs a person instead of automatic application.'),
   }),
 ]).describe('How the latest edit version stands relative to the live version.');
@@ -1389,7 +1402,7 @@ export const automationProgramViewSchema = z.strictObject({
   project: taskIdSchema.nullable().describe('Project ID that owns this automation, or null for a project-less automation.'),
   name: name.describe('Display name of the automation.'),
   hash: digestSchema.describe('Current automation record hash; pass it as expectedHash to automation write operations.'),
-  editApproval: automationEditApprovalSchema.describe('How edits are applied: manual (a person enables each saved edit) or auto (an approved latest edit is applied automatically while running).'),
+  editApproval: automationApprovalPolicySchema,
   editStatus: automationEditStatusSchema.describe('How the latest edit version is being applied.'),
   enabled: z.boolean().describe('Whether the automation has an enabled live version.'),
   disabledReason: z.string().nullable().describe('Reason the automation was automatically disabled, or null if none.'),
@@ -1435,8 +1448,18 @@ const listedVersion = z.strictObject({
   hasDestinations: z.boolean().describe('Whether this version declares any HTTP destination.'),
   hasCondition: z.boolean().describe('Whether this version exports a condition().'),
 }).describe('Summary of a saved automation version.');
+export const automationApprovalResultSchema = z.strictObject({
+  project: project.nullable().describe('Project ID when reading a project setting, or null for the global setting.'),
+  editApproval: automationApprovalPolicySchema,
+}).describe('Result returned by automation/approval/get.');
+export type AutomationApprovalResult = z.infer<typeof automationApprovalResultSchema>;
+export const automationApprovalSetResultSchema = z.strictObject({
+  project: project.nullable().describe('Project ID when setting a project override, or null for the global setting or a project-less automation.'),
+  editApproval: automationApprovalPolicySchema,
+  automation: automationProgramViewSchema.nullable().describe('Updated automation when setting an individual automation, or null for global or project settings.'),
+}).describe('Result returned by automation/approval/set.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
-  builtin: true, id: true, project: true, name: true, hash: true, editApproval: true, enabled: true, disabledReason: true,
+  builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
   awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
   latest: listedVersion.describe('Summary of the latest saved version.'),
@@ -1498,9 +1521,27 @@ export const automationProgramInputs = {
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest }),
   pull: selection.extend({ version: digestSchema.optional() }),
-  review: versionReference,
-  enable: expected.extend({ acknowledgeReview: z.boolean().optional() }),
-  approval: expected.extend({ approval: automationEditApprovalSchema }),
+  enable: expected,
+  approvalGet: z.strictObject({ under: project.optional() }),
+  approvalSet: z.strictObject({
+    automation: automationIdSchema.optional(),
+    under: project.optional(),
+    expectedHash: digestSchema.optional(),
+    approval: automationApprovalSettingInputSchema,
+  }).superRefine((value, ctx) => {
+    if (value.automation !== undefined && value.under !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['under'], message: 'Choose either an automation or a project, not both' });
+    }
+    if (value.automation !== undefined && value.expectedHash === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['expectedHash'], message: 'expectedHash is required when changing an automation setting' });
+    }
+    if (value.automation === undefined && value.expectedHash !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['expectedHash'], message: 'expectedHash applies only when changing an automation setting' });
+    }
+    if (value.automation === undefined && value.under === undefined && value.approval === 'inherit') {
+      ctx.addIssue({ code: 'custom', path: ['approval'], message: 'Choose manual or auto for the global setting' });
+    }
+  }),
   rename: expected.extend({ name }),
   restore: expected.extend({ version: digestSchema }),
   version: expected,

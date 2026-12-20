@@ -15,12 +15,14 @@ import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { Seg } from "@/components/ui/tabs";
 import { DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
+import { inheritedApprovalText } from "@/features/automations/approval-data";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
@@ -39,8 +41,9 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
+  const { t: automationsT } = useTranslation("automations");
   const { keepIdleActions } = useSettingsFrame();
-  const { form, base, task, query, tasksSchema, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project);
+  const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project, { includeApproval: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, isSubmitSuccessful, errors } = useFormState({ control: form.control });
@@ -54,14 +57,19 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
-  // The draft waits for both reads: either failing is said with a retry, never left as the skeleton.
-  const failed = base === null ? [query, tasksSchema].filter((read) => read.isError) : [];
+  // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
+  const failed = base === null ? [query, tasksSchema, approvalQuery].filter((read) => read.isError) : [];
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
   if (base === null || !task) return <RegionSkeleton shape="text" />;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
+  const editApproval = draft.editApproval ?? "inherit";
+  const approvalHint = editApproval === "inherit"
+    ? inheritedApprovalText(automationsT, approvalQuery.data?.editApproval.inherited ?? null, projects)
+    : automationsT(`approval.projectDescription.${editApproval}`);
+  const approvalLabel = automationsT("approval.settingLabel");
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
@@ -80,6 +88,14 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         <span id="project-parent-shown" className="text-muted">{parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
       </SettingRow>
       <ProjectLocationRow project={project} projects={projects} />
+      <SettingRow id="project-automation-approval" label={approvalLabel} hint={approvalHint}
+        className="narrow:grid-cols-1 narrow:gap-y-2">
+        <div data-project-automation-approval={editApproval} className="justify-self-end narrow:justify-self-start">
+          <Seg size="sm" label={approvalLabel} value={editApproval}
+            onChange={(next) => form.setValue("editApproval", next, { shouldDirty: true })}
+            items={[["inherit", automationsT("approval.inherit")], ["manual", automationsT("approval.manual")], ["auto", automationsT("approval.auto")]]} />
+        </div>
+      </SettingRow>
       <div className="mt-8" />
       <ProjectPolicySection project={project} projects={projects} />
       <SettingSection id="project-fields" title={t("settings.tabs.fields")} note={t("project.fieldsNote")} spaced>

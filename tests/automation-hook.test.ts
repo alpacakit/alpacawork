@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
-import { bundleLifecycle, bundleHookChange, createBundleAutomation, prepareAutomationVersion, updateBundleReview } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleLifecycle, bundleHookChange, createBundleAutomation, prepareAutomationVersion } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { publishRestoreIdentity } from '@alpacawork/backend/test-dist/release/journal.js';
@@ -33,7 +33,6 @@ function draftAt(root: string, project: string, name: string) {
   try { return store.write(db => {
     const at = new Date().toISOString();
     const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(root, files), human, at);
-    updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null });
     return automation;
   }); }
   finally { store.close(); }
@@ -93,9 +92,9 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     const legacy = await send(new URL(`/hooks/${draft.id}/${token}`, server.url), '{}');
     assert.equal(legacy.status, 404);
     assert.equal(await legacy.text(), missingBody);
-    const enabled = (await edit('enable', { ...version(created), acknowledgeReview: true })).automation;
+    const enabled = (await edit('enable', version(created))).automation;
     const otherHook = (await edit('hook/new', version(other))).automation;
-    await edit('enable', { ...version(otherHook), acknowledgeReview: true });
+    await edit('enable', version(otherHook));
     const otherUrl = await reveal(other.id);
     assert.notEqual(otherUrl.href, url.href);
     const wrongKey = await send(new URL(`/hooks/${randomBytes(32).toString('base64url')}`, server.url), '{}');

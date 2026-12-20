@@ -6,6 +6,7 @@ import { retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis, type WriteBasis } from "@/data/connection";
 import { useTask, useTaskView, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { saveSchema, useTaskSchema } from "@/data/fields";
+import { saveAutomationApproval, useAutomationApproval } from "@/features/automations/approval-data";
 import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
@@ -25,7 +26,8 @@ type Base = { hash: string; draft: ProjectDraft };
  * read), then the project's own fields (field use, so a field just added takes its value), then the Task once
  * (title, colour, its own values that changed). Each says its own failure, so one may be saved while another is not.
  */
-export function useProjectSave(project: Project) {
+export function useProjectSave(project: Project, options?: { includeApproval?: boolean }) {
+  const includeApproval = options?.includeApproval ?? false;
   const { t } = useTranslation("panels");
   const client = useQueryClient();
   const root = useWorkspaceInfo((info) => info.root);
@@ -34,6 +36,7 @@ export function useProjectSave(project: Project) {
   const { detail, query } = useTaskView(task);
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
+  const approvalQuery = useAutomationApproval(project.id, includeApproval);
   const [base, setBase] = useState<Base | null>(null);
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
   const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), body => ({ path: 'task/update', response: 'task', body }));
@@ -75,7 +78,12 @@ export function useProjectSave(project: Project) {
           if (writing === undefined) { keep(saved, valid); return false; }
           const task = await writing;
           if (!answer.sameDraft()) return;
-          saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields } };
+          saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, editApproval: saved.draft.editApproval } };
+        }
+        if (includeApproval && sent.editApproval !== was.editApproval) {
+          await saveAutomationApproval(client, root, { under: project.id, approval: sent.editApproval }, crypto.randomUUID());
+          if (!answer.sameDraft()) return;
+          saved = { ...saved, draft: { ...saved.draft, editApproval: sent.editApproval } };
         }
       } catch (error) {
         if (!answer.sameDraft()) return;
@@ -108,13 +116,15 @@ export function useProjectSave(project: Project) {
   }, []);
   useEffect(() => {
     const schema = tasksSchema.data;
-    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching) return;
+    const approvalReady = !includeApproval || Boolean(approvalQuery.data && !approvalQuery.isFetching);
+    if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !approvalReady) return;
     const start: ProjectDraft = { title: detail.title, color: detail.settings.color, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
+      editApproval: includeApproval ? (approvalQuery.data?.editApproval.setting ?? "inherit") : "inherit",
       ...draftValues(detail.values.values) };
     form.reset(start);
     setBase({ hash: detail.hash, draft: start });
-  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, project.cwd, form]);
+  }, [base, read, query.isFetching, detail, tasksSchema.data, tasksSchema.isFetching, includeApproval, approvalQuery.data, approvalQuery.isFetching, project.cwd, form]);
 
   /**
    * Load the latest. A save whose answer was lost is sent again first, as the same operation, and what it answers is
@@ -131,11 +141,11 @@ export function useProjectSave(project: Project) {
     if (checked === "retained" || !answer.sameOpening()) return;
     writes.clear(form);
     if (checked === "complete") { keep(next, typed); return; }
-    // The draft starts again from both reads: the Task and the fields its Tasks use (a refused schema write moved them).
-    await Promise.all([query.refetch(), tasksSchema.refetch()]);
+    // The draft starts again from all reads: the Task, the fields its Tasks use, and (when shown) automation approval.
+    await Promise.all([query.refetch(), tasksSchema.refetch(), ...(includeApproval ? [approvalQuery.refetch()] : [])]);
     if (!answer.sameOpening()) return;
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
+  return { form, base, task, query, tasksSchema, approvalQuery, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
 }

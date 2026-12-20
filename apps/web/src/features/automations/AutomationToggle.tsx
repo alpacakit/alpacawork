@@ -10,8 +10,6 @@ import { useAutomationAct } from "./data";
 import { openAutomationForEnable } from "./open";
 import type { Automation, Version } from "./shape";
 
-/** Whether a version's AI review found something the person has not acknowledged yet. */
-export const reviewToRead = (version: Version) => version.review.state !== "ok" && !version.review.acknowledged;
 /** A destination it sends to that is not configured yet: it cannot be turned on until entered. */
 export const missingDestination = (version: Version) =>
   (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
@@ -20,15 +18,14 @@ const addsAccess = (version: Version, live?: Version | null) => automationAddsAc
   live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
   { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
 );
-/** Whether turning a version on waits for the before-on band: an unread review, a missing destination, or added access. */
+/** Whether turning a version on waits for the before-on band: a missing destination or added access. */
 export const needsBefore = (version: Version, live?: Version | null) =>
-  reviewToRead(version) || missingDestination(version) || addsAccess(version, live);
+  missingDestination(version) || addsAccess(version, live);
 
-/** Server refusals from `automation/enable` that mean the person must complete setup or acknowledge review in the before-on band. */
+/** Server refusals from `automation/enable` that mean the person must complete setup in the before-on band. */
 function needsSetupBeforeEnable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return error.reason?.kind === "automation_destination_missing"
-    || error.reason?.kind === "automation_review_unacknowledged";
+  return error.reason?.kind === "automation_destination_missing";
 }
 
 type ToggleableAutomation = Pick<Automation, "id" | "name" | "hash" | "enabled" | "everEnabled" | "disabledReason" | "needsBeforeEnable">;
@@ -40,7 +37,7 @@ export const canToggleInRow = (automation: Pick<Automation, "enabled" | "everEna
 /**
  * Single owner of on/off toggling across the automation list (`row`) and detail meta row (`detail`).
  * Never-enabled drafts omit the row switch so first-time activation always goes through the before-on band;
- * whether enabling the latest version needs setup, review acknowledgement, or first-time confirmation of a newer version
+ * whether enabling the latest version needs setup or first-time confirmation of a newer version
  * comes from the server's `needsBeforeEnable` flag (with typed error fallback if state changed concurrently).
  */
 export function AutomationToggle({ automation, variant, onNeedSetup }: {

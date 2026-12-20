@@ -216,7 +216,6 @@ export async function automationServerFixture(
     const enabled = automationProgramViewResultSchema.parse(await postAuto('enable', {
       automation: created.automation.id,
       expectedHash: created.automation.hash,
-      acknowledgeReview: true,
     }));
     assert.equal(enabled.automation.enabled, true);
     return created.automation.id;
@@ -307,7 +306,7 @@ export async function automationOperatorFixture(
       const db = store.connection;
       const now = new Date();
       const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString()).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, now);
+      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled' }, { kind: 'system' }, now);
     }));
   };
 

@@ -9,7 +9,6 @@ import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
 import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
-import { BundleReviews } from '../automations/bundle-review.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -416,7 +415,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined,
     stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
+    verifyAutomationHttp: options.verifyAutomationHttp };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -425,7 +424,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
     automationEngine?.close();
-    await context.bundleReviews?.close();
     await context.bundleRuntime?.close();
   });
   /** One read of the control database, on its own connection. */
@@ -944,15 +942,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return { state: 'committed', status: Number(row.status), body };
         }
         if (!file) {
-          const pending = db.prepare(`SELECT p.external_id AS project FROM automation_save_requests r
-            JOIN automations a ON a.id=r.automation_id JOIN tasks p ON p.id=a.project_task_id WHERE r.op_id=?`).get(opId);
-          if (pending) {
-            const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== pending.project)
-              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
-            return { state: 'committed_pending_delivery',
-              message: 'Retry the original write with the same input, operation ID and restore ID.' };
-          }
           const restored=restoreIdentity(root);
           if(!restored)return {state:'not_found'};
           const prior=priorRecoveryOperation(root,opId);
@@ -1467,7 +1456,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await updates?.close();
       clearInterval(timer);
       automationEngine?.close();
-      await context.bundleReviews?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();

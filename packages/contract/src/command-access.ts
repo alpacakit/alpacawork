@@ -80,9 +80,9 @@ type UpdateField = 'title' | 'values' | 'cwd' | 'color' | 'userRequested' | 'ana
 /** What the caller asks to do, with what decides who may do it. */
 export type Action =
   | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
-      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination.list' |
+      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
-      'automation.new' | 'automation.enable' | 'automation.approval.set' |
+      'automation.new' | 'automation.enable' | 'automation.approval.get' | 'automation.approval.set' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
@@ -163,7 +163,6 @@ export const ACTIONS = {
   'automation.versions': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.destination.list': { grants: [['run','same_project'], ['automation_ai', 'same_project'], ['user']], whileHeld: true },
   'automation.save': { grants: [['user']] },
-  'automation.review': { grants: [['user']] },
   'automation.rename': { grants: [['user']] },
   'automation.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
@@ -174,7 +173,8 @@ export const ACTIONS = {
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
-  /** Who decides whether an edit needs a person or may follow an approved AI review: only a person, never the edit's author or the coordinator. */
+  'automation.approval.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
+  /** Who decides whether saved edits need a person or apply automatically at any scope: only a person, never an edit's author or the coordinator. */
   'automation.approval.set': { grants: [['human']] },
   'automation.disable': { grants: [['user']] },
   'automation.restore': { grants: [['user']] },

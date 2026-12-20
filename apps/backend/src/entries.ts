@@ -84,7 +84,6 @@ export interface Context {
   afterCommit?: (effect: () => void) => void;
   bundleRuntime?: import('./automations/bundle-runtime.js').BundleRuntime;
   hookOrigin?: string;
-  bundleReviews?: import('./automations/bundle-review.js').BundleReviews;
   bundleDestination?: { url: URL; signingKey: string; header: { name: string; value: string } | null };
   verifyAutomationHttp?: VerifyHttpDestination;
   root?: string;

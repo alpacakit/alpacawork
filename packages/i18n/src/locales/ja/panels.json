@@ -275,7 +275,6 @@
   "host": {
     "automationPreview": "自動化のプレビュー",
     "automationPreviewOf": "{{id}}（プレビュー）",
-    "automationReviewOf": "{{id}}（AI レビュー）",
     "calm": "余裕あり",
     "cpu": "CPU",
     "disk": "ディスクの空き",

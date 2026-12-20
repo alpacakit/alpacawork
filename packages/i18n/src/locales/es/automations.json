@@ -23,29 +23,38 @@
     "disable": "Desactivar"
   },
   "approval": {
-    "auto": "Revisión automática",
+    "auto": "Aplicar automáticamente",
     "description": {
-      "auto": "La versión editada se aplica automáticamente cuando la revisión de IA la aprueba. La primera activación, la reanudación tras desactivarla y los permisos añadidos siguen necesitando a una persona.",
-      "manual": "Una persona aprueba cada versión editada antes de activarla."
+      "auto": "Las versiones editadas se aplican automáticamente mientras está en ejecución. La primera activación, la reanudación tras desactivar y los nuevos permisos o destinos siguen requiriendo aprobación humana.",
+      "manual": "Una persona debe aprobar cada versión editada de esta automatización antes de activarla."
     },
-    "manual": "Aprobación manual",
+    "globalDescription": {
+      "auto": "Las versiones editadas de automatizaciones en ejecución se aplican automáticamente. La primera activación, la reanudación tras desactivar y los nuevos permisos o destinos siguen requiriendo aprobación humana. Los proyectos y cada automatización pueden sobrescribir esta opción.",
+      "manual": "Una persona debe aprobar cada versión editada antes de activarla. Los proyectos y cada automatización pueden sobrescribir esta opción."
+    },
+    "inherit": "Heredar",
+    "inheritedFromGlobal": "Hereda la configuración global (actualmente: {{value}}).",
+    "inheritedFromProject": "Hereda la configuración de «{{project}}» (actualmente: {{value}}).",
+    "manual": "Requiere aprobación",
+    "projectDescription": {
+      "auto": "Las versiones editadas de automatizaciones en ejecución en este proyecto se aplican automáticamente. La primera activación, la reanudación tras desactivar y los nuevos permisos o destinos siguen requiriendo aprobación humana. Cada automatización puede sobrescribir esta opción.",
+      "manual": "Una persona debe aprobar cada versión editada en este proyecto antes de activarla. Cada automatización puede sobrescribir esta opción."
+    },
+    "readFailed": "No se pudo cargar la configuración de aprobación de ediciones",
     "save": "Guardar",
+    "settingLabel": "Aplicación de ediciones de automatizaciones",
     "status": {
       "applied": {
+        "auto": "La última versión se aplicó automáticamente.",
         "person": "La última versión se aplicó con la aprobación de una persona.",
-        "review": "La última versión se aplicó automáticamente tras la revisión de IA.",
         "system": "La última versión la aplicó el sistema."
       },
       "awaiting": {
-        "manual": "La versión editada espera la aprobación de una persona.",
-        "not_running": "La primera activación y la reanudación tras desactivarla necesitan la aprobación de una persona.",
-        "permission_change": "La edición añade permisos o destinos, así que una persona debe aprobarla.",
-        "review_fix": "La revisión de IA devolvió un resultado que requiere atención. Una persona debe confirmarlo.",
-        "review_unavailable": "La revisión de IA no pudo decidir. Una persona debe confirmar la edición.",
+        "manual": "La versión editada está esperando la aprobación de una persona.",
+        "not_running": "La primera activación y la reanudación tras desactivar requieren la aprobación de una persona.",
+        "permission_change": "La edición añade permisos o destinos, por lo que una persona debe aprobarla.",
         "unapplied": "Esta versión editada no se aplicó automáticamente. Una persona debe aprobarla."
-      },
-      "reviewing": "La IA está revisando la versión editada.",
-      "reviewingAuto": "La IA está revisando la versión editada. Se aplicará automáticamente si la revisión la aprueba."
+      }
     },
     "title": "Aplicación de ediciones"
   },
@@ -61,7 +70,6 @@
     "stopping": "Deteniéndose"
   },
   "band": {
-    "acknowledgeOn": "Revisar observaciones y activar",
     "aiUnavailable": "No se pudo usar {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeNewTitle": "Antes de activar la versión nueva",
@@ -82,7 +90,6 @@
     "intentNothing": "No crea tareas ni realiza envíos externos",
     "madeByAsk": "Solicitud: «{{words}}»",
     "readRuns": "Ver historial",
-    "review": "Revisión de IA",
     "switchVersion": "Cambiar a la versión nueva",
     "tried": "Resultado de prueba",
     "turnOn": "Activar",
@@ -327,16 +334,6 @@
     "withDetail": "{{reason}} {{detail}}",
     "builtinAiUnavailable": "Se necesita una IA activada para extraer reglas de las instrucciones."
   },
-  "review": {
-    "close": "Cerrar",
-    "must": "Corregir: {{text}}",
-    "note": "Nota: {{text}}",
-    "ok": "Sin observaciones",
-    "open": "Ver detalles",
-    "running": "Revisión de IA en curso…",
-    "unavailable": "No se pudo revisar (la IA no pudo ejecutarse)",
-    "noRequiredFixes": "No hay correcciones obligatorias"
-  },
   "runs": {
     "title": "Historial de ejecuciones",
     "arrived": "Datos",
@@ -396,7 +393,6 @@
       "program_start_failed": "No se pudo iniciar el programa",
       "program_timeout": "Se detuvo al alcanzar el límite de tiempo",
       "program_unavailable": "Este equipo no pudo ejecutar el programa",
-      "review_unavailable": "No se pudo completar la revisión de IA",
       "run_cancelled": "Se detuvo por desactivación, cambio o cancelación",
       "schedule_expired": "Ya había pasado la hora prevista",
       "signal_expired": "Caducó tras esperar 7 días",
