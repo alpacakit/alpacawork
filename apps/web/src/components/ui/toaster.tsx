@@ -79,11 +79,18 @@ export function Toaster({ name }: { name?: string }) {
     if (focused && !list.current?.contains(at.activeElement)) setFocused(false);
   }, [at, toasts, pointed, focused]);
   useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
-  // A new toast comes first, at the top: when the list scrolls, it is brought into view, unless the person is on it.
+  // A new toast comes first, at the top: an already shown list that is scrolled is brought back into view, unless the
+  // person is on it. A freshly shown list is already at the top; writing its scroll position then would lay it out in
+  // the middle of the update that showed the notice.
   const newest = toasts.at(-1)?.id;
+  const resetFor = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const element = list.current;
-    if (element && !pointed && !focused) element.scrollTop = 0;
+    if (!element) { resetFor.current = undefined; return; }
+    if (resetFor.current === newest) return;
+    const first = resetFor.current === undefined;
+    resetFor.current = newest;
+    if (!first && !pointed && !focused) element.scrollTop = 0;
   }, [newest]);
   // Where the focus came from: closing the toast it is on gives it back there (an input, a button), not to the page.
   const came = useRef<HTMLElement | null>(null);
