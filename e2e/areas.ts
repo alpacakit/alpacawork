@@ -91,6 +91,7 @@ export const e2eAreas = {
   ],
   "files": [
     "deliverable-review",
+    "deliverable-html",
     "delimited-files",
     "diff-view",
     "file-image-slider",

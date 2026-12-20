@@ -1,3 +1,4 @@
+import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
@@ -26,7 +27,8 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
  */
 type Opened = { key: string | null; here: boolean };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean };
+export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
+export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };
