@@ -8,7 +8,7 @@ import { taskActorSchema } from '@alpacawork/raw/task-log-schema';
 import type { z } from 'zod';
 import { RequestService } from './requests.js';
 import { TaskRepository } from './task-store.js';
-import { checkStop, currentResumeStop, resumeEligibility, resumeProblem, resumeScope } from './resume-stop.js';
+import { checkStop, currentResumeStop, resumeEligibility, resumeProblem, resumeReasonOf, resumeScope, stopHead } from './resume-stop.js';
 import { withControlWrite } from './task-transition.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -29,9 +29,10 @@ const pendingFor = (db: DatabaseSync, task: string) =>
 const skipReservation = (db: DatabaseSync, id: string, reason: ResumeReason) =>
   db.prepare("UPDATE resume_reservations SET state='skipped',reason=? WHERE id=? AND state='pending'").run(reason, id);
 
+/** A pending reservation still stands while its stop is current and its Task kept the scope it was saved with. */
 function pendingReason(root: string, db: DatabaseSync, tx: Pick<RunTransaction, 'conversationHead'>,
   stop: ReturnType<typeof currentResumeStop>, row: Row): ResumeReason | null {
-  return checkStop(db, tx, stop, targetOf(row)) ??
+  return checkStop(db, stopHead(tx, stop), stop, targetOf(row)) ??
     (row.scope === resumeScope(root, db, String(row.task_id)) ? null : 'scope_changed');
 }
 
@@ -41,7 +42,7 @@ export function resumeStatus(root: string, db: DatabaseSync, taskId: string) {
     return store.readDecisions(tx => {
       const task = new TaskRepository(root, db).get(taskId);
       const stop = currentResumeStop(task, tx);
-      const eligibility = stop ? checkStop(db, tx, stop, stop.target) ?? resumeEligibility(root, db, stop) : 'stop_changed';
+      const eligibility = stop ? checkStop(db, stopHead(tx, stop), stop, stop.target) ?? resumeEligibility(root, db, stop) : 'stop_changed';
       const row = db.prepare(reservationRows + " WHERE s.task_id=? ORDER BY (s.state='pending') DESC,s.rowid DESC LIMIT 1").get(taskId);
       const reason = row?.state === 'pending' ? pendingReason(root, db, tx, stop, row)
         : row?.state === 'accepted' && row.input_state !== 'taken' && row.run_state === 'cancelled' ? 'scope_changed' : null;
@@ -61,7 +62,7 @@ export function scheduleResume(root: string, input: z.output<typeof resumeSchedu
   requireScheduler(actor);
   return withControlWrite(root, ({ runs }, db) => {
     const task = new TaskRepository(root, db).get(input.task), stop = currentResumeStop(task, runs);
-    const changed = checkStop(db, runs, stop, input.resumeFrom);
+    const changed = checkStop(db, stopHead(runs, stop), stop, input.resumeFrom);
     if (changed) throw resumeProblem(changed);
     const eligible = resumeEligibility(root, db, stop!);
     if (typeof eligible === 'string') throw resumeProblem(eligible);
@@ -77,7 +78,7 @@ export function scheduleResume(root: string, input: z.output<typeof resumeSchedu
     if (!Number.isFinite(at) || at <= now && input.time.kind === 'custom') throw resumeProblem('invalid_time');
     db.prepare(`INSERT INTO resume_reservations(id,task_id,failure_log_id,source_run_no,placement_revision,scope,author,time_kind,due_at,state)
       VALUES(?,?,?,?,?,?,?,?,?,'pending')`).run(id, task.id, input.resumeFrom.failureLogId, Number(input.resumeFrom.runId.slice(1)),
-        input.resumeFrom.placementRevision, resumeScope(root, db, task.id), JSON.stringify(actor), input.time.kind, new Date(at).toISOString());
+        input.resumeFrom.placementRevision, eligible.scope, JSON.stringify(actor), input.time.kind, new Date(at).toISOString());
     return reservationOf(selectReservation(db, id)!);
   });
 }
@@ -95,33 +96,34 @@ export function cancelResume(root: string, task: string, id: string, actor: Task
   });
 }
 
-export const RESUMES_DUE = "SELECT id FROM resume_reservations WHERE state='pending' AND due_at<=? ORDER BY due_at,id LIMIT ?";
+const RESUME_DUE = "SELECT id FROM resume_reservations WHERE state='pending' AND due_at<=? ORDER BY due_at,id LIMIT 1";
 export function hasDueResume(store: RunStore, now: number): boolean {
-  return !!store.connection.prepare(RESUMES_DUE).get(new Date(now).toISOString(), 1);
+  return !!store.connection.prepare(RESUME_DUE).get(new Date(now).toISOString());
 }
 
-/** The due query is only a hint. A canonical Request serves as the receipt, atomically with consuming the reservation. */
-export function acceptDueResumes(store: RunStore, now: number): void {
-  const at = new Date(now).toISOString();
-  const due = store.connection.prepare(RESUMES_DUE).all(at, 8);
-  for (const { id } of due) store.write(runs => {
+/**
+ * Admits one due reservation per settle pass, so the shared writer waits for at most one admission; the timer settles
+ * again while another is due. The due query is only a hint. The Request admission decides, and its canonical Request
+ * serves as the receipt, atomically with consuming the reservation.
+ */
+export function acceptDueResume(store: RunStore, now: number): void {
+  const at = new Date(now).toISOString(), due = store.connection.prepare(RESUME_DUE).get(at);
+  if (due) store.write(() => {
     const db = store.connection;
-    const row = db.prepare("SELECT * FROM resume_reservations WHERE id=? AND state='pending' AND due_at<=?").get(id!, at);
+    const row = db.prepare("SELECT * FROM resume_reservations WHERE id=? AND state='pending' AND due_at<=?").get(due.id!, at);
     if (!row) return;
-    const task = new TaskRepository(store.root, db).get(String(row.task_id)), stop = currentResumeStop(task, runs);
-    const reason = pendingReason(store.root, db, runs, stop, row);
-    if (reason) { skipReservation(db, String(id), reason); return; }
-    const actor = taskActorSchema.parse(JSON.parse(String(row.author))), target = targetOf(row);
+    const id = String(row.id), task = new TaskRepository(store.root, db).get(String(row.task_id)), target = targetOf(row);
     try {
       const receipt = new RequestService(store.root).requestIn({
         taskId: task.id, body: 'Continue the work interrupted by the usage limit.',
         requestId: randomUUID(), expectedTaskHash: task.hash, expectedPlacementRevision: target.placementRevision,
         expectedHeadRunId: target.runId, resumeFrom: target,
-      }, { purpose: 'instruction', actor, reservation: String(id) }, db);
-      db.prepare("UPDATE resume_reservations SET state='accepted',accepted_request=? WHERE id=?").run(receipt.requestId, id!);
+      }, { purpose: 'instruction', actor: taskActorSchema.parse(JSON.parse(String(row.author))), reservation: id }, db);
+      db.prepare("UPDATE resume_reservations SET state='accepted',accepted_request=? WHERE id=?").run(receipt.requestId, id);
     } catch (error) {
-      if (!(error instanceof Problem) || !expectedAdmissionRefusal.has(error.code)) throw error;
-      skipReservation(db, String(id), 'request_refused');
+      const reason = error instanceof Problem ? resumeReasonOf(error) ?? (expectedAdmissionRefusal.has(error.code) ? 'request_refused' : null) : null;
+      if (!reason) throw error;
+      skipReservation(db, id, reason);
     }
   });
 }

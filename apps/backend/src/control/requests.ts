@@ -41,7 +41,7 @@ import { initialPlacementValues } from './placement-launch-values.js';
 import { fixedRequestAiPlan, requestAiPlan } from './request-ai.js';
 import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
-import { checkStop, currentResumeStop, resumeEligibility, resumeProblem, resumeScope } from './resume-stop.js';
+import { checkStop, currentResumeStop, reservationRefusal, resumeEligibility, resumeProblem } from './resume-stop.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
 export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
@@ -227,16 +227,11 @@ export class RequestService {
           if (!placement.active || placement.taskId !== task.id)
             reject(PROBLEM_CODE.conflict, 'Target is not a current placement of the Task', { kind: 'target_not_current_placement_task' }, task.hash, placement.revision, null);
           const reservation = context.purpose === 'instruction' ? context.reservation : undefined;
+          if (target && (!placement.responsible || input.mode === 'new' || input.compact || context.purpose !== 'instruction' || context.answersQuestion))
+            throw resumeProblem('stop_changed');
           const stop = target ? currentResumeStop(task, tx) : null;
-          if (target) {
-            const changed = checkStop(db, tx, stop, target);
-            if (changed) throw resumeProblem(changed);
-            if (!placement.responsible || input.mode === 'new' || input.compact || context.purpose !== 'instruction' || context.answersQuestion)
-              throw resumeProblem('stop_changed');
-          }
-          const eligible = stop && resumeEligibility(this.root, db, stop);
-          if (reservation && (!eligible || typeof eligible === 'string')) throw resumeProblem(eligible || 'stop_changed');
-          const fixed = eligible && typeof eligible !== 'string' ? eligible.source : undefined;
+          const eligible = stop ? resumeEligibility(this.root, db, stop) : null;
+          const fixed = eligible && typeof eligible !== 'string' ? eligible : undefined;
           if (context.purpose === 'return_continuation') {
             if (!placement.responsible)
               reject(PROBLEM_CODE.handoffPending, 'Return destination changed', { kind: 'return_destination_changed' }, task.hash, placement.revision, null);
@@ -258,6 +253,9 @@ export class RequestService {
           if (resolvesUnknown) lifecycle.resendUnconfirmed(task.id, placement.id);
           const runs = tx.conversationRuns(placement.id);
           const head = tx.conversationHead(placement.id);
+          // Every resume admission is decided here, against the head this Request continues; a reservation maps the refusal.
+          const refused = target && (checkStop(db, head, stop, target) ?? (reservation ? reservationRefusal(db, reservation, eligible) : null));
+          if (refused) throw resumeProblem(refused);
           const refuse: (code: ProblemCode, message: string, reason: ProblemReason) => never = (code, message, reason) =>
             reject(code, message, reason, task.hash, placement.revision, head?.id ?? null);
           if (task.hash !== input.expectedTaskHash || placement.revision !== input.expectedPlacementRevision)
@@ -269,7 +267,7 @@ export class RequestService {
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const given = givesLaunchValues({ ...input, placedAs: reasons?.placedAs });
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
-          const plan = fixed ? fixedRequestAiPlan(settings.config, fixed, runs) : requestAiPlan(db, settings.config, placement, input, project, head, runs, {
+          const plan = fixed ? fixedRequestAiPlan(settings.config, fixed.source, runs) : requestAiPlan(db, settings.config, placement, input, project, head, runs, {
             userNamed: placed?.code === 'user' || author.kind === 'human',
             automation: author.kind === 'automation',
             initial: initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode),
@@ -341,9 +339,8 @@ export class RequestService {
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
           const launch = preparedResume ?? plannedStart ?? snapshotLaunch(mode);
           if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
-          const scope = fixed ? resumeScope(this.root, db, task.id) : null;
-          if (fixed && (!scope || mode !== 'continue' || head?.id !== fixed.id || launch.launch.adapter !== fixed.launch.adapter ||
-            !isDeepStrictEqual(launch.launch.values, fixed.launch.values) || !isDeepStrictEqual(launch.launch.env, fixed.launch.env)))
+          if (fixed && (mode !== 'continue' || head?.id !== fixed.source.id || launch.launch.adapter !== fixed.source.launch.adapter ||
+            !isDeepStrictEqual(launch.launch.values, fixed.source.launch.values) || !isDeepStrictEqual(launch.launch.env, fixed.source.launch.env)))
             throw resumeProblem('scope_changed');
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);
@@ -368,7 +365,7 @@ export class RequestService {
           const openObligations = placement.responsible ? lifecycle.openObligations(task.id) : undefined;
           tx.insertRequest(request);
           if (target) db.prepare('INSERT INTO resume_acceptances(failure_log_id,request_id,source_run_no,scope) VALUES(?,?,?,?)')
-            .run(target.failureLogId, request.id, runNumber(target.runId), scope);
+            .run(target.failureLogId, request.id, runNumber(target.runId), fixed?.scope ?? null);
           db.prepare(`UPDATE resume_reservations SET state='skipped', reason=?
             WHERE task_id=? AND state='pending' AND id IS NOT ?`)
             .run(target ? 'already_accepted' : 'scope_changed', task.id, reservation ?? null);

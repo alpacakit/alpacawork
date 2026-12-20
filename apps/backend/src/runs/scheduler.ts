@@ -29,7 +29,7 @@ import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
 import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
 import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
-import { acceptDueResumes } from '../control/resume-reservations.js';
+import { acceptDueResume } from '../control/resume-reservations.js';
 import { initialResumeInput, skipAcceptedResume } from '../control/resume-stop.js';
 
 /**
@@ -430,7 +430,7 @@ export async function settle(store: RunStore, write?: Write, canLaunch?: () => b
   importLocalStops(store);
   const imported = new RunEventImporter(store).pass();
   const recovered = await recoverExecution(store, reviews);
-  if (canLaunch?.() !== false && releaseAdmission(store.root) === 'accepting') acceptDueResumes(store, Date.now());
+  if (canLaunch?.() !== false && releaseAdmission(store.root) === 'accepting') acceptDueResume(store, Date.now());
   planInputs(store);
   publishCommands(store);
   const result = canLaunch?.() === false ? summary()

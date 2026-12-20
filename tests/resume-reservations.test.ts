@@ -13,7 +13,7 @@ import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-impor
 import { executionFolder, names } from '@alpacawork/backend/test-dist/runs/execution-files.js';
 import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { acceptDueResumes, resumeStatus, scheduleResume } from '@alpacawork/backend/test-dist/control/resume-reservations.js';
+import { acceptDueResume, resumeStatus, scheduleResume } from '@alpacawork/backend/test-dist/control/resume-reservations.js';
 import { commandFetch } from './helpers/command-fetch.ts';
 import { isLive, processRows } from './helpers/process-groups.ts';
 import { now, receipts, setup, until } from './runs-runtime.fixture.ts';
@@ -39,7 +39,7 @@ async function stopped(t: TestContext, beforeResult: unknown[] = []) {
   const schedule = () => scheduleResume(h.root, input, randomUUID(), human);
   const arrive = () => {
     const restarted = new RunStore(h.root, { busyTimeoutMs: 1000 });
-    try { acceptDueResumes(restarted, Date.parse(at)); } finally { restarted.close(); }
+    try { acceptDueResume(restarted, Date.parse(at)); } finally { restarted.close(); }
   };
   const hold = () => new TaskReportService(h.root).report({ task: h.taskId, state: 'held', title: 'Pause work',
     opId: randomUUID(), expectedTaskHash: task().hash }, human, human);
@@ -102,6 +102,19 @@ test('manual continuation consumes the same stop and invalidates its reservation
   await h.tick(); await h.waitState(h.store.get(manual.runId)!, 'succeeded');
   assert.equal(h.status().reservation?.reason, 'already_accepted');
   assert.deepEqual(h.counts(), { requests: 2, runs: 2, launches: 2, inputs: 2 });
+});
+
+test('a reservation lapses when its Task was held and resumed after it was saved', { timeout: 30_000 }, async t => {
+  const h = await stopped(t);
+  h.schedule();
+  await h.hold();
+  await new TaskReportService(h.root).report({ task: h.taskId, state: 'error', title: 'Resume work',
+    opId: randomUUID(), expectedTaskHash: new TaskRepository(h.root, h.store.connection).get(h.taskId).hash }, human, human);
+  assert.deepEqual(h.status().eligibility, { eligible: true, releaseAt: '2100-01-01T00:00:00.000Z' });
+  h.arrive();
+  assert.deepEqual({ ...h.store.connection.prepare('SELECT state,reason FROM resume_reservations WHERE task_id=?').get(h.taskId) },
+    { state: 'skipped', reason: 'scope_changed' });
+  assert.deepEqual(h.counts(), { requests: 1, runs: 1, launches: 1, inputs: 1 });
 });
 
 test('a failed turn with streamed text keeps its answer and cannot be reserved', { timeout: 30_000 }, async t => {

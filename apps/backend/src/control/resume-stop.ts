@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
-import { resumeEvidenceSchema, type ResumeIdentity, type ResumeReason, type ResumeTarget } from '@alpacawork/contract';
+import { resumeEvidenceSchema, resumeReasonSchema, type ResumeIdentity, type ResumeReason, type ResumeTarget } from '@alpacawork/contract';
 import { isTaskRun, runNumber, type RunRecord } from '@alpacawork/contract/run';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -11,11 +11,16 @@ import { TaskRepository } from './task-store.js';
 import { runtimeAdapter } from '../agents/registry.js';
 
 type Stop = { target: ResumeTarget; source: RunRecord };
-type EligibleStop = Stop & { identity: ResumeIdentity; releaseAt: string | null };
+type EligibleStop = Stop & { identity: ResumeIdentity; releaseAt: string | null; scope: string };
 
 export function resumeProblem(reason: ResumeReason): Problem {
   const code = reason === 'invalid_time' ? PROBLEM_CODE.invalidInput : PROBLEM_CODE.conflict;
   return new Problem(code, 'Cannot resume this stopped conversation', { resumeReason: reason, preserveDraft: true });
+}
+
+export function resumeReasonOf(problem: Problem): ResumeReason | null {
+  const detail = problem.detail as { resumeReason?: unknown } | undefined;
+  return resumeReasonSchema.safeParse(detail?.resumeReason).data ?? null;
 }
 
 export function currentResumeStop(task: ControlTask, tx: Pick<RunTransaction, 'responsiblePlacement' | 'runtimeGet' | 'getRequest'>): Stop | null {
@@ -46,10 +51,14 @@ export function resumeScope(root: string, db: DatabaseSync, task: string): strin
   return JSON.stringify(ancestry.map(each => [each.id, latest.get(each.id)?.id ?? null]));
 }
 
-export function checkStop(db: DatabaseSync, tx: Pick<RunTransaction, 'conversationHead'>, stop: Stop | null, target: ResumeTarget): ResumeReason | null {
+export function stopHead(tx: Pick<RunTransaction, 'conversationHead'>, stop: Stop | null): RunRecord | null {
+  return stop && tx.conversationHead(stop.source.placementId);
+}
+
+/** `head` is the conversation head of the stop's placement, read in the caller's transaction. */
+export function checkStop(db: DatabaseSync, head: Pick<RunRecord, 'id'> | null, stop: Stop | null, target: ResumeTarget): ResumeReason | null {
   if (db.prepare('SELECT 1 FROM resume_acceptances WHERE failure_log_id=?').get(target.failureLogId)) return 'already_accepted';
-  if (!stop || !isDeepStrictEqual(stop.target, target) ||
-    tx.conversationHead(stop.source.placementId)?.id !== stop.source.id ||
+  if (!stop || !isDeepStrictEqual(stop.target, target) || head?.id !== stop.source.id ||
     latestRequest(db, stop.source.task) !== stop.source.requestId) return 'stop_changed';
   return null;
 }
@@ -70,9 +79,18 @@ export function resumeEligibility(root: string, db: DatabaseSync, stop: Stop): E
     db.prepare(`SELECT 1 FROM runs WHERE task_id=? AND state IN (${UNFINISHED_SQL}) LIMIT 1`).get(stop.source.task) ||
     db.prepare(`SELECT 1 FROM requests WHERE task_id=? AND delivery_state=? LIMIT 1`)
       .get(stop.source.task, DELIVERY_STATE.recorded_unconfirmed)) return 'inputs_unresolved';
-  if (resumeScope(root, db, stop.source.task) === null) return 'scope_changed';
+  const scope = resumeScope(root, db, stop.source.task);
+  if (scope === null) return 'scope_changed';
   const releaseAt = evidence.limit.resetsAt;
-  return { ...stop, identity, releaseAt: releaseAt ? new Date(releaseAt).toISOString() : null };
+  return { ...stop, identity, releaseAt: releaseAt ? new Date(releaseAt).toISOString() : null, scope };
+}
+
+/** A reservation admits only an eligible stop whose Task kept the scope the reservation was saved with. */
+export function reservationRefusal(db: DatabaseSync, reservation: string, eligible: EligibleStop | ResumeReason | null): ResumeReason | null {
+  if (!eligible) return 'stop_changed';
+  if (typeof eligible === 'string') return eligible;
+  const saved = db.prepare('SELECT scope FROM resume_reservations WHERE id=?').get(reservation)?.scope;
+  return saved === eligible.scope ? null : 'scope_changed';
 }
 
 export function strictResume(db: DatabaseSync, requestId: string): ResumeIdentity | null {
