@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { owner } from './deliverable-reads.js';
-export { listDeliverables, readDeliverable, listDeliverableVersions, compareDeliverableVersions } from './deliverable-reads.js';
+export { listDeliverables, readDeliverable, readDeliverableGitDiff, listDeliverableVersions, compareDeliverableVersions } from './deliverable-reads.js';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runNumber } from '@alpacawork/contract/run';
 import { touch, type ControlStore } from '@alpacawork/db';

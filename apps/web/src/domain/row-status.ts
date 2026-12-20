@@ -33,7 +33,7 @@ export function representedWork(task: Pick<RowTask, "homeRow" | "rowFacts">): "r
 /** How many Runs a Working row says are running on it and under it; any other row, or none running, says nothing. */
 export const runningRunsSaid = (task: Pick<RowTask, "homeRow" | "rowFacts">) => rowSection(task) === "doing" ? task.rowFacts.runningRuns : 0;
 
-/** A review row says no Run status, work time, state time or end words: its icon says the review. */
+/** A review row says no Run status word, state time or expected report; only its work time stands there when there is one. */
 export const saysRuns = (task: RowSource) => rowSection(task) !== "review";
 
 /** An awaited row does not repeat that it is idle. */

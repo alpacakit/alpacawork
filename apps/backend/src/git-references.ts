@@ -8,7 +8,7 @@ const invalidGitName = /^(?:\.|\.\.)$/;
  * The canonical GitHub repository path (`owner/repo`) of a trusted GitHub remote URL, or null for any other
  * remote. Only the URL text is read: no command runs and no network is touched.
  */
-function githubRepository(repo: string | null | undefined): string | null {
+export function githubRepository(repo: string | null | undefined): string | null {
   if (!repo) return null;
   const text = repo.trim();
   const fromPath = (path: string) => {

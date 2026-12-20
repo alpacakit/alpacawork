@@ -1,5 +1,5 @@
-import { captureDesk, changeDesk, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
-import { placeFor } from "@/features/inbox/desk-layout";
+import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
@@ -20,7 +20,7 @@ import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollow
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
@@ -34,7 +34,7 @@ let showAt: ((url: URL, whole?: boolean) => void) | null = null;
 export const lookUpAgain = () => navigate(showScreen);
 
 /** A link to another state of this screen (`/?q=…`) opens in it as one history step, without loading the page again. */
-export function openScreenLink(href: string, whole?: boolean) {
+export function openScreenLink(href: string, { whole, fromSlot }: LinkOpening = {}) {
   // Where it goes is fixed when it is pressed, whatever is shown when it applies. The screen shows it, and the one
   // decision of a step (`change`) writes it, as any other move: inside the reader it keeps what Back comes back to.
   const url = new URL(href, location.href);
@@ -47,7 +47,7 @@ export function openScreenLink(href: string, whole?: boolean) {
     for (const [key, value] of face) url.searchParams.set(key, value);
   }
   if (visit.searchParams.has("agent")) url.searchParams.set("agent", visit.searchParams.get("agent")!);
-  navigate(() => showAt?.(url, whole), { write: "step" });
+  navigate(() => showAt?.(url, whole), { write: "step", fromSlot });
 }
 
 /** Decode the tab a link names; omission leaves the opening to choose its pane. */
@@ -98,14 +98,14 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "automation" || target.kind === "check-catalog";
 }
 
 /** The phone panel accepts any resource it can place. */
 function validView(value: string | null, task: string | null, pane: ReaderPane): string | null {
   const target = value && value.length <= 4096 ? viewerTarget(value) : null;
   if (!target) return null;
-  if (isNarrow()) return placeFor("phone", { task, pane, view: value }) ? value : null;
+  if (isNarrow()) return tabFromView(task ?? undefined, pane, value, undefined, "phone") ? value : null;
   if (target.kind === "file") return value;
   return pane === "task" && usesTaskPane(target, task) ? value : null;
 }
@@ -124,11 +124,14 @@ function linkedReaderPlace(url: URL) {
   };
 }
 
+export type LinkOpening = { whole?: boolean; fromSlot?: Slot | null };
+export type FollowLink = (id: string, href?: string, options?: LinkOpening) => void;
+
 /** Follow a task reference in the reader layout chosen by its opener. A named place uses the screen URL. */
-export function openTaskLink(id: string, href?: string, whole?: boolean) {
-  if (href && Object.values(linkedReaderPlace(new URL(href))).some(value => value != null)) openScreenLink(href, whole);
-  else useViewStore.getState().openTask(id, { reader: true, whole });
-}
+export const openTaskLink: FollowLink = (id, href, options) => {
+  if (href && Object.values(linkedReaderPlace(new URL(href))).some(value => value != null)) openScreenLink(href, options);
+  else useViewStore.getState().openTask(id, { reader: true, whole: options?.whole });
+};
 
 /**
  * Whether a task a URL names that the index does not hold may still be found: the address is a Task ID (`T14`; an
@@ -352,7 +355,7 @@ export function useUrlBootstrap() {
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
      * (`isStep`).
      */
-    const change = (run: () => void, write?: Write) => {
+    const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
       const beforeScreen = screenNavigation();
@@ -375,7 +378,7 @@ export function useUrlBootstrap() {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
-      changeDesk(beforeScreen, after, base !== null);
+      changeDesk(beforeScreen, after, base !== null, deskIntent);
       const desk = captureDesk(after);
       // A task still waited for is written back as the URL names it (`writeNavigation`).
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);
@@ -422,7 +425,7 @@ export function useUrlBootstrap() {
     };
     showAt = showLink;
     // What the reader shows: its task, or the address it waits for (a bound intent given meanwhile acts on that).
-    const detach = attachScreen({ change, show, shown: () => storedReaderAddress(useViewStore.getState()) });
+    const detach = attachScreen({ change, show, sourceSlot: deskSourceSlot, shown: () => storedReaderAddress(useViewStore.getState()) });
     // A place noted on the step left and not yet kept is that step's, not the one shown now's, even where both show the
     // same place. The page's own steps keep it first (`stepBack`, `change`).
     const offPersonMove = onPersonMove(noteReaderPlace);

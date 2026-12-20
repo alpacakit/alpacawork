@@ -1,6 +1,7 @@
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
-import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
+import { slots, type DeskStep } from "@/features/inbox/desk-layout";
+import { tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { readOpenAutomation } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
@@ -114,7 +115,7 @@ type ReaderAddress = Pick<Navigation, "task" | "pane" | "path" | "view" | "image
 /** The resource panel is one phone surface, even as its tab or folder changes. Image zoom can sit above it. */
 function overReader({ task, pane, view, image, path }: ReaderAddress): [OverReader, string][] {
   const pictures: [OverReader, string][] = image ? [["image", image]] : [];
-  if (task && isNarrow() && placeFor("phone", { task, pane, view, path: path ?? undefined })) {
+  if (task && isNarrow() && tabFromView(task, pane, view, path ?? undefined, "phone")) {
     return [["panel", task], ...pictures];
   }
   return view ? [...pictures, ["view", view]] : pictures;

@@ -733,7 +733,17 @@ describe("ChangeHistoryFace screen behavior", () => {
       const latestButton = await screen.findByRole("button", { name: "Latest: Version 2" });
       fireEvent.click(latestButton);
       await waitFor(() => expect(screen.queryByRole("button", { name: "Latest: Version 2" })).toBeNull());
-      fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+      const itemTrigger = document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-deliverable-items="compact"] [data-open-item-sheet]')!;
+      expect(itemTrigger.textContent).toContain("diff");
+      fireEvent.click(itemTrigger);
+      const notes = await waitFor(() => {
+        const row = document.querySelector<HTMLButtonElement>('[data-deliverable-item="Notes"]');
+        expect(row).not.toBeNull();
+        return row!;
+      });
+      fireEvent.click(notes);
+      await waitFor(() => expect(document.querySelector('[data-deliverable-item="Notes"]')).toBeNull());
+      expect(itemTrigger.textContent).toContain("Notes");
 
       // Collapse sheet -> timeline search draft and expanded row remain intact, and the reopen pill appears.
       fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
@@ -746,7 +756,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       await waitFor(() => {
         const sheet = document.querySelector('[data-viewer-dock-sheet][data-open]');
         expect(sheet?.querySelector("[data-version-meta]")?.textContent).toContain("Version 2");
-        expect(sheet?.querySelector('[data-stage-toggle][aria-pressed="true"]')?.textContent).toBe("Notes");
+        expect(sheet?.querySelector('[data-deliverable-items="compact"] [data-open-item-sheet]')?.textContent).toContain("Notes");
       });
       fireEvent.click(screen.getByRole("button", { name: "Back to changes" }));
 

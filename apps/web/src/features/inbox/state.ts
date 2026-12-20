@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
@@ -10,10 +10,9 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { faceDesk } from "./resource-desk-address";
-import { openDeskTab, reopenDeskTab, showDeskHistoryFrom } from "./desk-tabs";
+import { showDeskHistoryFrom } from "./desk-tabs";
 import { updatePhoneTab } from "./phone-tabs";
-import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -75,7 +74,7 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
 }));
 
-export type OpenItemOptions = { maximize?: boolean };
+export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null };
 
 function openItem(
   taskId: string | null | undefined,
@@ -91,11 +90,10 @@ function openItem(
   const address = tabAddress(taskId ?? "", tab);
   const { view } = address;
   const pane = paneOverride ?? address.pane;
-  const maximize = !!options?.maximize && !narrow;
+  const opening = { maximize: !!options?.maximize };
+  const fromSlot = options?.fromSlot;
   const current = useViewStore.getState();
-  const face = faceOf(current);
-  if (!narrow && face !== "use") {
-    const key = faceDesk(face, null)!;
+  if (!narrow && faceOf(current) !== "use") {
     const owner = ("owner" in tab && tab.owner) || taskId || storedReaderTask(current);
     if (!owner) return;
     navigate(() => {
@@ -103,42 +101,23 @@ function openItem(
       if (!reader.reader.open || reader.selected !== owner || reader.reader.summary) reader.openTask(owner, { reader: true, pane });
       if (view) reader.setView(view, pane);
       else reader.setReaderPane(pane);
-      const ref = tabFromView(owner, pane, view, address.path, "analysis");
-      if (ref && maximize) openDeskTab(key, ref, { maximize: true });
-      else if (ref) reopenDeskTab(key, ref.id);
-    }, { bound: true });
+    }, { bound: true, fromSlot, opening });
     return;
   }
-  const target = (view: ReturnType<typeof useViewStore.getState>) => {
-    const open = view.reader.open && !!view.selected;
-    const task = open ? view.selected : taskId;
-    // The desk needs its task open first when no task is open, or when ⤢ comes from another face.
-    return { task, open, openFirst: !narrow && (!open || (maximize && faceOf(view) !== "use")) && !!task };
+  const taskToOpen = (reader: ReturnType<typeof useViewStore.getState>) => {
+    if (narrow) return null;
+    const shown = reader.reader.open ? reader.selected : null;
+    if (opening.maximize && faceOf(reader) !== "use") return shown ?? taskId;
+    return shown ? null : taskId;
   };
-  const openingTask = target(useViewStore.getState()).openFirst;
+  const openingTask = taskToOpen(current);
   navigate(() => {
-    const current = useViewStore.getState();
-    const { task: deskTask, open: currentOpen, openFirst } = target(current);
-    if (openFirst && deskTask) {
-      current.openTask(deskTask, { reader: true, pane, leaveFace: true });
-      if (view) current.setView(view, pane);
-    } else {
-      if (deskTask && !narrow && !maximize && current.reader.pane === pane && current.view === view) {
-        reopenDeskTab(deskTask, tab.id);
-      }
-      if (view) current.setView(view, pane);
-      else current.setReaderPane(pane);
-    }
-    if (maximize && deskTask) {
-      const deskTab = tabFromView(deskTask, pane, view);
-      if (deskTab) {
-        openDeskTab(deskTask, deskTab, {
-          maximize: true,
-          sameTask: currentOpen && faceOf(current) === "use",
-        });
-      }
-    }
-  }, { bound: !openingTask });
+    const reader = useViewStore.getState();
+    const task = taskToOpen(reader);
+    if (task) reader.openTask(task, { reader: true, pane, leaveFace: true });
+    if (view) reader.setView(view, pane);
+    else reader.setReaderPane(pane);
+  }, { bound: !openingTask, fromSlot, opening });
 }
 
 export function openInboxFile(taskId: string, path: string) {
@@ -147,19 +126,13 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, sourcePane?: ReaderPane) {
   const reader = useViewStore.getState();
-  if (!isNarrow() && faceOf(reader) !== "use") {
-    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, "analysis");
-    if (tab?.kind === "file") {
-      openItem(taskId, tab);
-      return;
-    }
-  }
-  if (!isNarrow() && reader.reader.open && reader.selected === taskId && faceOf(reader) === "use") {
-    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view);
+  const onTaskFace = faceOf(reader) === "use";
+  if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {
+    const tab = tabFromView(taskId, "task", fileOpening(taskId, path).view, undefined, onTaskFace ? "desk" : "analysis");
     if (tab?.kind === "file") {
       const source = sourcePane ?? reader.reader.pane;
       // The Files list stays in its own desk tab. Other panes remain part of the address for Back.
-      openItem(taskId, tab, null, source === "files" ? "task" : source);
+      openItem(taskId, tab, null, onTaskFace && source !== "files" ? source : undefined);
       return;
     }
   }
@@ -168,6 +141,12 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
 
 export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView & OpenItemOptions) {
   openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
+}
+
+export function openInboxDeliverableDiff(taskId: string | null | undefined, diff: DeliverableDiffView) {
+  const task = taskId || useViewStore.getState().selected;
+  const source = task ? useInboxStore.getState().sourceCheckByTask[task] : null;
+  openItem(task, itemTab({ kind: "deliverable-diff", ...diff }), source?.deliverableId === diff.deliverableId ? source : null);
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView & OpenItemOptions) {
@@ -211,19 +190,16 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
 
 /** Open a task's one shared Overview tab, or bring it forward on a desktop face desk. */
 export function openInboxOverview(taskId: string) {
-  const state = useViewStore.getState();
-  const key = !isNarrow() && faceOf(state) !== "use" ? faceDesk(faceOf(state), null) : null;
   navigate(() => {
     const current = useViewStore.getState();
     current.openTask(taskId, { reader: true, pane: "task", event: null });
     current.setReaderSummary(true);
-    if (key) reopenDeskTab(key, "task-overview");
-  }, { bound: true });
+  }, { bound: true, opening: { maximize: false } });
 }
 
-export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}) {
+export function openInboxCheckCatalog(owner: string, view: CheckCatalogView = {}, options?: OpenItemOptions) {
   const task = storedReaderTask(useViewStore.getState()) ?? owner;
-  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }));
+  openItem(task, itemTab({ kind: "check-catalog", ...view, ...(owner !== task && { owner }) }), null, undefined, options);
 }
 
 export function openInboxPage(taskId: string, page: InboxPage) {
