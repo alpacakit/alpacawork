@@ -29,14 +29,17 @@ test.describe('pc', () => {
     await open(page, runtime, '?task=T1142');
     const column = page.locator('[data-desk-right]');
     const surface = column.locator('[data-inbox-right-panel]');
-    const pin = surface.locator('[data-inbox-right-pin]');
-    await pin.click();
+    const panelPin = surface.locator('[data-inbox-right-pin]');
+    await panelPin.click();
     await page.mouse.move(720, 80);
     const strip = (await column.locator('[data-inbox-right-strip]').boundingBox())!;
     await page.mouse.move(strip.x + strip.width / 2, strip.y + 24, { steps: 8 });
     await expect(widget(page)).toBeVisible();
     await settleMotion(page, surface, true);
-    const header = (await pin.boundingBox())!;
+    // The temporary panel and its strip share one pin: the strip keeps it while the panel peeks.
+    await expect(column.locator('[data-inbox-right-pin]')).toHaveCount(1);
+    await expect(panelPin).toHaveCount(0);
+    const header = (await surface.locator('[data-desk-tab-actions]').boundingBox())!;
     const content = (await surface.locator('[data-widget-right]').boundingBox())!;
     const x = header.x + header.width / 2;
     await page.mouse.move(x, header.y + header.height / 2, { steps: 8 });
@@ -44,6 +47,15 @@ test.describe('pc', () => {
     // Observe the result after an erroneous leave would have closed the panel.
     await page.waitForTimeout(350);
     await expect(column).toHaveAttribute('data-inbox-right', 'peek', { timeout: 500 });
+    // The strip's pin fixes the panel; the pinned panel's pin releases it back to the strip.
+    const stripPin = column.locator('[data-inbox-right-strip] [data-inbox-right-pin]');
+    await stripPin.click();
+    await expect(column).toHaveAttribute('data-inbox-right', 'pinned');
+    await expect(panelPin).toHaveAttribute('aria-pressed', 'true');
+    await panelPin.click();
+    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    await expect(column.locator('[data-inbox-right-pin]')).toHaveCount(1);
+    await expect(stripPin).toHaveAttribute('aria-pressed', 'false');
   });
 
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
