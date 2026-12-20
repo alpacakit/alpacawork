@@ -65,6 +65,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   const { t } = useTranslation(["ui", "reader"]);
   const selected = activeTab ? tabs.findIndex((item) => item.id === activeTab.id) : -1;
   const panelRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [hiddenTabs, setHiddenTabs] = useState({ start: 0, end: 0 });
@@ -72,21 +73,27 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   const tabDomId = (index: number) => `${id}-tab-${index}`;
 
   useInboxTabEscape(!!activeTab, onDismiss);
+  // One scroll decision retracts the panel's header and tab rail together; its inner scrollport drives both.
   useLayoutEffect(() => {
     const panel = panelRef.current;
+    const header = headerRef.current;
     const footer = footerRef.current;
-    const sheet = footer?.closest<HTMLElement>("[data-viewer-dock-sheet]");
-    if (!activeTab || !panel || !footer || !sheet) return;
-    let footerHeight = footer.offsetHeight;
+    const sheet = header?.closest<HTMLElement>("[data-viewer-dock-sheet]");
+    if (!activeTab || !panel || !header || !footer || !sheet) return;
+    let headerHeight = header.offsetHeight;
     const writeHidden = (hidden: boolean) => {
       const next = hidden ? "hidden" : "shown";
-      if (sheet.dataset.panelFooterAway === next) return;
-      sheet.dataset.panelFooterAway = next;
+      if (sheet.dataset.panelChromeAway === next) return;
+      sheet.dataset.panelChromeAway = next;
+      header.inert = hidden;
       footer.inert = hidden;
     };
     writeHidden(false);
-    const stopHeight = watchLayerHeight(footer, measured => {
-      footerHeight = measured;
+    const stopHeaderHeight = watchLayerHeight(header, measured => {
+      headerHeight = measured;
+      sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
+    });
+    const stopFooterHeight = watchLayerHeight(footer, measured => {
       sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
     });
     const tracking = watchScrollAway({
@@ -94,17 +101,20 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
       accepts: element => panel.contains(element)
         && element.matches("[data-sheet-scroll]")
         && !panel.contains(element.parentElement?.closest("[data-sheet-scroll]") ?? null),
-      height: () => footerHeight,
+      height: () => headerHeight,
       bottomRoom: () => SCROLL_AWAY_END_ROOM,
-      hidden: () => sheet.dataset.panelFooterAway === "hidden",
+      hidden: () => sheet.dataset.panelChromeAway === "hidden",
       setHidden: writeHidden,
-      controls: () => footer,
+      controls: () => [header, footer],
     });
     return () => {
       tracking.stop();
-      stopHeight();
+      stopHeaderHeight();
+      stopFooterHeight();
       writeHidden(false);
-      delete sheet.dataset.panelFooterAway;
+      delete sheet.dataset.panelChromeAway;
+      sheet.style.removeProperty("--phone-panel-header-h");
+      sheet.style.removeProperty("--phone-panel-footer-h");
     };
   }, [activeTab?.id]);
   useLayoutEffect(() => {
@@ -180,7 +190,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
       {activeTab ? (
         <>
-          <header data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
+          <header ref={headerRef} data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
             <div data-viewer-dock-pill aria-hidden="true"><span /></div>
             <div data-viewer-dock-head>
               {renderTitle(`${id}-title`, activeTab)}

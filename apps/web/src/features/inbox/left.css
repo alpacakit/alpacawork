@@ -205,6 +205,13 @@
   @apply shadow-none;
 }
 
+/* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles. */
+@media (hover: hover) {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) ~ main#main [data-inbox-left] {
+    padding-inline-start: calc(var(--inbox-list-frame-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
+  }
+}
+
 /* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
 @property --inbox-chat-tallest { syntax: "*"; inherits: false; }
 @property --inbox-chat-first { syntax: "*"; inherits: false; }

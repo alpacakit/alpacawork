@@ -1,7 +1,7 @@
 import type { AgentLimits } from "@alpacawork/contract/agent-limits";
 import type { Page } from "@playwright/test";
 import { SAMPLE_NOW } from "./fixture/sample.ts";
-import { test, expect, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
+import { test, expect, open, openDiagnostics, settleMotion, touch } from "./fixtures.ts";
 
 /** Actual layout faults in a shared header row: controls overlap, fall outside it, or cut off their icons/marks. */
 const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => target.locator(selector).evaluate(head => {
@@ -252,6 +252,56 @@ test("with every agent stopped, the project switch, history and limit controls s
     await expect(phoneDialog).toHaveCount(0);
   } finally {
     await phoneContext.close();
+  }
+});
+
+test("an open project rail leaves the project name and waiting heading clear at wide and narrow desktop widths", async ({ page, runtime }) => {
+  const bodyX = () => page.locator("[data-inbox-rail-body]").evaluate(element => element.getBoundingClientRect().x);
+  const textLeft = (locator: import("@playwright/test").Locator) => locator.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const left = Math.min(...Array.from(range.getClientRects()).filter(rect => rect.width > 0 && rect.height > 0).map(rect => rect.left));
+    return Number.isFinite(left) ? left : NaN;
+  });
+  const expectClear = async (label: string) => {
+    const rail = (await page.locator("[data-inbox-rail-body]").boundingBox())!;
+    const name = page.locator("[data-project-trigger] span[dir=auto]");
+    const heading = page.locator("[data-inbox-task-list] [data-section] h2").first();
+    const [nameLeft, headingLeft] = await Promise.all([textLeft(name), textLeft(heading)]);
+    expect(nameLeft, `${label}: project name`).toBeGreaterThanOrEqual(rail.x + rail.width - 0.5);
+    expect(headingLeft, `${label}: waiting heading`).toBeGreaterThanOrEqual(rail.x + rail.width - 0.5);
+    await expect(page.locator('[data-rail-project="P1"]')).toBeVisible();
+  };
+  const pin = page.locator("[data-inbox-rail-pin]");
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, runtime);
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    await expect(page.locator("[data-inbox-rail-handle]")).toBeVisible();
+    await page.mouse.move(5, 300);
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expectClear(`${width}px hover`);
+
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    await page.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur(); });
+    await page.keyboard.press("Tab");
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expectClear(`${width}px keyboard`);
+
+    await page.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur(); });
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    await page.mouse.move(5, 300);
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await pin.click();
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expectClear(`${width}px pinned`);
+    await pin.click();
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
   }
 });
 

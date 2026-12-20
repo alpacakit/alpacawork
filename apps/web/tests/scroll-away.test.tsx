@@ -143,6 +143,26 @@ test('open controls and keyboard focus keep the layer visible; opening an inline
   f.scroll(700); expect(f.hidden()).toBe(false);
 });
 
+test('open controls in any of several control regions keep the layer visible', async () => {
+  const first = document.createElement('div'), second = document.createElement('div'), area = document.createElement('div');
+  document.body.append(first, second, area);
+  Object.defineProperties(area, { scrollHeight: { value: 2000 }, clientHeight: { value: 800 } });
+  let hidden = false;
+  const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
+    hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => [first, second] });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
+  scroll(300); scroll(330); expect(hidden).toBe(true);
+  second.innerHTML = '<button aria-expanded="true">menu</button>';
+  await Promise.resolve();
+  expect(hidden).toBe(false);
+  second.firstElementChild!.setAttribute('aria-expanded', 'false');
+  scroll(360); scroll(390); expect(hidden).toBe(true);
+  second.append(document.createElement('form'));
+  await Promise.resolve();
+  expect(hidden).toBe(false);
+});
+
 test('cleanup detaches the listener', () => {
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);

@@ -35,6 +35,8 @@ function layoutHeight(box: HTMLElement) {
   return sides.reduce((sum, side) => sum + Number.parseFloat(style[side]), height);
 }
 
+type ControlRegion = ParentNode | readonly ParentNode[];
+
 /** The bar and reader header share visibility policy; reading-scroll alone owns direction, thresholds and baselines. */
 export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, setHidden, controls, isProtected }: {
   source: ScrollSource;
@@ -43,11 +45,15 @@ export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, s
   bottomRoom?: () => number;
   hidden: () => boolean;
   setHidden: (hidden: boolean) => void;
-  controls: () => ParentNode | null;
+  controls: () => ControlRegion | null;
   isProtected?: () => boolean;
 }) {
+  const regions = (): ParentNode[] => {
+    const value = controls();
+    return !value ? [] : Array.isArray(value) ? [...value] : [value as ParentNode];
+  };
   const protectedControl = () =>
-    Boolean(isProtected?.() || controls()?.querySelector('[aria-expanded="true"], :focus-visible, form'));
+    Boolean(isProtected?.() || regions().some(region => region.querySelector('[aria-expanded="true"], :focus-visible, form')));
   const tracking = followReading({
     source,
     accepts,
@@ -74,9 +80,9 @@ export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, s
   });
   const reveal = () => { tracking.reset(); if (hidden()) setHidden(false); };
   const keepVisible = () => { if (protectedControl()) reveal(); };
-  const guard = controls();
+  const guards = regions();
   const opened = new MutationObserver(keepVisible);
-  if (guard) {
+  for (const guard of guards) {
     opened.observe(guard, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-expanded"] });
     guard.addEventListener("focusin", keepVisible);
   }
@@ -86,7 +92,8 @@ export function watchScrollAway({ source, accepts, height, bottomRoom, hidden, s
     reveal,
     reset: (list: HTMLElement) => { tracking.reset(list); if (hidden()) setHidden(false); },
     stop: () => {
-      tracking.stop(); opened.disconnect(); guard?.removeEventListener("focusin", keepVisible);
+      tracking.stop(); opened.disconnect();
+      for (const guard of guards) guard.removeEventListener("focusin", keepVisible);
     },
   };
 }
