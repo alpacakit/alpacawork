@@ -1385,8 +1385,13 @@ export class AnalysisReader {
   usageDimensions(input: AnalysisUsageInput, caller: Caller) {
     return this.scoped(input, caller, 'scope', (view, slices) => view.dimensions(input, slices), this.detailSlices());
   }
-  drilldownTurns(frame: PublishedFrame, input: AnalysisListInput, readScope: string | null) {
-    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone);
+  drilldownTurns(
+    frame: PublishedFrame,
+    input: AnalysisListInput,
+    readScope: string | null,
+    resolveHistoryTurn?: (task: string, origin: string, at: string) => Promise<string | undefined>,
+  ) {
+    return this.turnReader.drillActivity(frame, input, readScope, this.timeZone, resolveHistoryTurn);
   }
 
   drilldown(input: AnalysisListInput, caller: Caller) {

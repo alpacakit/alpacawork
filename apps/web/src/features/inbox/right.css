@@ -328,9 +328,6 @@
   padding: 0;
   background: var(--inbox-here);
 }
-[data-inbox] [data-widget-tree] [data-family-head] > [data-slot="button"] {
-  display: none;
-}
 [data-inbox] [data-widget-tree] [data-family-row] {
   margin-block: 0;
   border-radius: var(--inbox-r-row);

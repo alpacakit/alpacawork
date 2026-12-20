@@ -33,10 +33,9 @@ export function usePhoneReaderInline(): ReaderInline {
   }, []);
   return useMemo(() => ({
     place,
-    pane: "task",
     handlesUrlView: !!(selected && panel && tabAddress(selected, panel).view),
     foldFlow: detailsOpen ? foldFlow : undefined,
-    render: (task, _pane, reading) => (
+    render: (task, reading) => (
       <PhoneDetails task={task} open={detailsOpen && task.id === selected} reading={reading}
         foldFlow={foldFlow} panel={task.id === selected ? panel : null} onChange={onChange} />
     ),
@@ -124,11 +123,9 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
           <EntryFace icon="sidebar" label={t("inbox.side")} />
         </button>
         {history && summaryItems.length > 0 ? (
-          <button
-            type="button"
+          <span
             data-phone-summary
-            aria-label={`${t("inbox.side")} · ${summaryText}`}
-            onClick={() => onChange(true)}
+            aria-label={summaryText}
           >
             <span data-phone-figures aria-hidden="true">
               {summaryItems.map((entry, idx) => (
@@ -138,7 +135,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading }:
                 </span>
               ))}
             </span>
-          </button>
+          </span>
         ) : null}
       </div>
       {reading}

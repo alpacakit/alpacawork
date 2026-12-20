@@ -5,7 +5,7 @@ import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, placeFor, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { analysisRightPin, faceRightPin, rightPin } from "./preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisLayerTabs } from "./analysis-desk-address";
@@ -34,6 +34,10 @@ export const DeskTabsContext = createContext<string | null>(null);
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
+
+function syncTick(items: readonly { lastUsed?: number }[]) {
+  tick = Math.max(tick, maxLastUsed(items));
+}
 
 const slotOf = (target: EventTarget | null) =>
   target instanceof Element ? target.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined : undefined;
@@ -352,7 +356,9 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
   const nextLayout = layout.maximized === desiredMax ? layout : { ...layout, maximized: desiredMax };
   const layers = !hasStep && navigation.analysis ? analysisLayerTabs(navigation.analysis) : [];
   const options = { rightVisible: canOpenRight || rightVisible };
-  const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, options);
+  syncTick(saved.items);
+  const restored = deskFromStep(nextLayout, tasks[task] ?? emptyTabs, saved, layers.length ? null : ref, { ...options, now: tick });
+  syncTick(restored.open);
   const tabs = layers.length
     ? [...layers, ...(ref && linkedReaderTab(navigation) ? [ref] : [])]
       .reduce((current, layer) => openTab(nextLayout, current, layer, { ...options, now: ++tick }).tabs, restored)
@@ -379,7 +385,8 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   const resourceChanged = isResourceDesk(task) &&
     JSON.stringify(resourceDeskTab(before, task)) !== JSON.stringify(resourceDeskTab(after, task));
   const changed = !sameTask || resourceChanged || before.pane !== after.pane || before.view !== after.view
-    || before.path !== after.path || before.event !== after.event || before.task !== after.task || before.analysis !== after.analysis;
+    || before.path !== after.path || before.event !== after.event || before.task !== after.task
+    || before.analysis !== after.analysis || before.summary !== after.summary;
   const ref = changed && deskAddress(after, task);
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {

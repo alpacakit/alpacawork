@@ -68,7 +68,6 @@ import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion"
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
-import { checklistAddress } from "@/domain/viewer-target";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
@@ -95,7 +94,7 @@ import { useTurnWords } from "./turns/turn-words";
 import { tokenText } from "@/domain/tokens";
 import { CARD_HOVER, CARD_PRESS, CARD_ROW, LiveFlow, LiveOutcome, MoreRow, partAim, personKey, CardEnd, WorkingSection, useLiveTurn, type LiveTurn } from "./turns/LiveWork";
 import { HasWorkingRows, TaskPeople, WorkingView } from "./working-context";
-import { collectTurnHeads, turnBoundaries, turnHeadSpan, useTaskTurnIndex, useTurnChecks } from "./turns/turn-checks";
+import { collectTurnHeads, turnHeadSpan, useTaskTurnIndex, useTurnChecks } from "./turns/turn-checks";
 import { TaskChecklist } from "./turns/Checklist";
 import { useFeedWordSet } from "./turns/task-facts";
 import { HistoryTurnTrigger } from "./turns/HistoryTurnTrigger";
@@ -288,7 +287,7 @@ function useDeliverableGalleryRefresh(
  * `waitFrom`: when the wait for this feed began (the task or pane opened), so its placeholders keep that wait's time.
  * `first`: nothing of it was held then, so what is drawn takes a placeholder's place.
  */
-type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean; checklistBar?: boolean; ownsUrl?: boolean };
+type FeedProps = { task: TaskDetail; people: PeopleIndex; onFollow: (id: string) => void; waitFrom?: number; first?: boolean; ownsUrl?: boolean };
 /**
  * A long feed follows an update in a render a key can interrupt (https://react.dev/reference/react/useDeferredValue);
  * while it follows, a render of the feed alone draws no row again (RecordRow). Reached by props and not by a store, so the update can be deferred.
@@ -300,7 +299,7 @@ export const ReportFeed = memo(function ReportFeed(props: FeedProps) {
   const { task, people } = deferred.reveal === reveal && deferred.props.task.id === props.task.id ? deferred.props : props;
   const [mounted] = useState(() => performance.now());
   return <Feed {...props} task={task} people={people} waitFrom={props.waitFrom ?? mounted} />;
-}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.checklistBar === b.checklistBar && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
+}, (a, b) => a.task === b.task && a.onFollow === b.onFollow && a.ownsUrl === b.ownsUrl && sameForFeed(a.people, b.people, a.task.id)
   && samePeopleAgentNames(a.people, b.people));
 const Feed = memo(function Feed(props: FeedProps) {
   const reveal = useSurfaceReveal();
@@ -335,17 +334,13 @@ type FeedBodyProps = FeedProps & {
   pages: HistoryWindow[] | undefined;
   offline: boolean;
 };
-const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, checklistBar = true, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
+const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, first, ownsUrl = true, history, historyRead, historyQuery, heldPages, pages, offline }: FeedBodyProps) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const queryClient = useQueryClient();
   const words = useFeedWordSet();
   const historyMove = useInboxStore(({ historyMove }) => historyMove?.taskId === task.id ? historyMove : null);
   const turnJump = historyMove?.target.kind === 'turn' ? historyMove.target : null;
-  const checklistOpen = useViewStore(state => state.view === checklistAddress(task.id));
-  const turnIndex = useTaskTurnIndex(task.kind === "task" ? task.id : "", checklistBar && checklistOpen);
-  const boundaries = useMemo(() => turnBoundaries(task.id, turnIndex.data?.pages ?? []), [task.id, turnIndex.data]);
-  const loadOlderTurns = useCallback(() => void turnIndex.fetchNextPage(), [turnIndex.fetchNextPage]);
   const requestedMove = useRef(0);
   const narrow = useNarrow();
   const phonePanel = usePhonePanel();
@@ -741,10 +736,12 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const feedList = useRef<HTMLOListElement>(null);
   // Resolve turns to their report positions before asking the same window that serves ordinary History reads.
   // Hidden desk History and phone Overview suspend the effect through PreservedSurface.
-  const jumpHead = turnJump && (heldPages?.[0]?.turns?.[turnJump.turnKey]
+  const heldJumpHead = turnJump && (heldPages?.[0]?.turns?.[turnJump.turnKey]
     ?? heads.get(turnJump.turnKey)
-    ?? turnIndex.data?.pages.find(page => Object.hasOwn(page.turns, turnJump.turnKey))?.turns[turnJump.turnKey]
     ?? (liveTurn?.key === turnJump.turnKey ? liveTurn.head : null));
+  const turnIndex = useTaskTurnIndex(task.kind === "task" ? task.id : "", !!turnJump && !heldJumpHead, turnJump?.turnKey);
+  const jumpHead = heldJumpHead ?? (turnJump
+    ? turnIndex.data?.pages.find(page => Object.hasOwn(page.turns, turnJump.turnKey))?.turns[turnJump.turnKey] : undefined);
   useEffect(() => {
     if (!historyMove || panelCoversHistory || !heldPages || turnJump && !jumpHead) return;
     const { nonce } = historyMove, seen = seenMove.current;
@@ -829,13 +826,12 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
   const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight="" data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
-      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} projectId={task.projectId} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)} showBar={checklistBar} turns={boundaries} hasOlderTurns={turnIndex.hasNextPage} onLoadOlder={loadOlderTurns} loadingOlder={turnIndex.isFetchingNextPage}>
-      {drawerOpen => <>
+      <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={heldPages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
-      <ol ref={feedList} hidden={drawerOpen} className={`m-0 ml-2 ${drawerOpen ? "hidden" : "flex"} list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]`}>
+      <ol ref={feedList} className="m-0 ml-2 flex list-none flex-col border-l border-rule p-0 pt-4 empty:pt-0 [--gutter:--spacing(4)] [--rail:-1px] [--ground-room:--spacing(2.5)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && <WorkingRow task={task} liveTurn={liveTurn} liveWorkingTurn={liveWorkingTurn} named={unplacedNamed} rowTask={rowTask} onFollow={onFollow} />}
@@ -846,9 +842,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
         namedWork={namedWork} askedNow={askedNow} askedLive={askedLive} liveCard={liveCard} liveWorkingTurn={liveWorkingTurn}
         gallery={gallery} onFollow={onFollow} onToggle={toggle} onSlip={toggleSlip} />}
 </ol>
-      {historyEmpty && !drawerOpen && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
+      {historyEmpty && <EmptyHistoryNote task={task} owned={!!crewOf(task.id, people).responsible} />}
 </FeedHoldKeys.Provider></FeedChosenContext.Provider></DeliverableOverrideStoreContext.Provider></FeedTask.Provider></FeedAgentNames>
-      </>}
       </TaskChecklist></Today.Provider></FeedWords.Provider>
     <PendingRegion pending={history.isPending || history.isFetchingNextPage || readingOlder}
       shape={history.isPending && !everyTurn.length ? "reports" : "reportLines"}
@@ -2152,8 +2147,8 @@ function ChildWorkLine({ item, onFollow }: { item: ChildWork; onFollow: (id: str
 }
 
 /**
- * Context, the reader's page of the task itself: its context as its launches carry it, with a copy of that
- * same text. The entry under the title opens it (`ReaderEntries`); it has no time.
+ * Context, the task's own page: its context as its launches carry it, with a copy of that
+ * same text. The Context tab opens it; it has no time.
  */
 export function ContextPage({ task, onFollow }: { task: ContextTask; onFollow: (id: string) => void }) {
   return <div className="text-ink"><TaskAbout task={task} onFollow={onFollow} />

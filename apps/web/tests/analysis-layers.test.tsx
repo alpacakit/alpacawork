@@ -19,12 +19,13 @@ import {
   useOperationsLayer, useProcessLayer, useReworkLayer, useTasksView, useUnitList,
 } from "../src/features/analysis/data";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
+import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
 import { analysisCodecsModule } from "../src/features/analysis/codecs-lazy";
 import { AnalysisReadVisibility } from "../src/features/analysis/live";
 import { RebuildAnalysisButton } from "../src/features/analysis/RebuildAnalysisButton";
 import {
-  analysisSurfaces, analysisValues, belowLayer, readAnalysis, type DrilldownSelection, type Span,
+  analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
 import { indexOf, screenData, tree } from "./fixtures";
 
@@ -545,6 +546,27 @@ test("a hidden tab does not refresh; becoming visible refreshes stale visible la
   await act(async () => { await recoverReads(client); });
   expect(countOf("/analysis/tasks", "core")).toBe(before.core + 1);
   expect(countOf("/analysis/tasks", "rework")).toBe(before.rework + 1);
+});
+
+test("a reused analysis layer scrolls to the top when its place changes and keeps scroll otherwise", async () => {
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+  stubAnalysisFetch();
+  const data = screenData();
+  const client = makeClient();
+  const store = createWorkspaceStore(data);
+  const span = { period: "7d" } as const;
+  const place = (day: string) => ({ span, list: null, card: null,
+    drill: normalizeDrill({ source: "checkNg", tab: "tasks", days: { from: day, to: day } }) });
+  const surface = (current: ReturnType<typeof place>) =>
+    <Surface client={client} store={store} data={data}><AnalysisLayerPane place={current} project={null} /></Surface>;
+  const view = render(surface(place("2026-12-12")));
+  const pane = view.container.querySelector<HTMLElement>('[data-analysis-layer="drill"]')!;
+  pane.scrollTop = 80;
+  view.rerender(surface(place("2026-12-13")));
+  expect(pane.scrollTop).toBe(0);
+  pane.scrollTop = 40;
+  view.rerender(surface(place("2026-12-13")));
+  expect(pane.scrollTop).toBe(40);
 });
 
 test("a visible layer that failed recovers on the next revision", async () => {

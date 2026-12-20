@@ -25,7 +25,7 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
  */
 type Opened = { key: string | null; here: boolean };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checks?: Record<string, number | null> };
+export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };

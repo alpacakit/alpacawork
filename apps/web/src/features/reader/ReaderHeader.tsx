@@ -18,14 +18,16 @@ import { useSheetControl } from "./TaskSheet";
 import { cn } from "@/lib/utils";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { taskInDraft } from "@/features/coordinator/editor/draft";
+import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
+import { openInboxOverview } from "@/features/inbox/state";
 
 /**
  * The reader's head: one head for whatever the reader shows, which gives it nothing of its own.
  * Row 1, left to right: the path down to this task in IDs,
  * its id and its insert mark (InsertButton), the pager of the gathered, and at the top-right corner the frame's own buttons, Expand and ×
- * (`FrameButtons`). The head writes no title: the reports keep theirs in the text. Context (About) and the files are
- * not kept in the head: their entries stand under the title beside the Task tree (`ReaderEntries`), and a report's
- * links open its files. No footer row: Esc and × close the reader.
+ * (`FrameButtons`). The head writes no title: the reports keep theirs in the text. A report's links open its files.
+ * In a shared tab row a quiet Overview button opens the task's one shared overview tab unless that tab is already
+ * visible beside it. No footer row: Esc and × close the reader.
  *
  * What the path says depends on what fits, by one rule, at any width, text size or ID's length, so moving between
  * tasks never changes the head's height. The nav is one line tall and lays out in reverse, from the right of what it holds:
@@ -35,6 +37,8 @@ import { taskInDraft } from "@/features/coordinator/editor/draft";
 export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFollow, inDeskTab = false }: {
   ref?: Ref<HTMLElement>; task: Task; mode: ReaderMode; onFollow: (id: string) => void; inDeskTab?: boolean }) {
   const { t } = useTranslation("reader");
+  const { t: ui } = useTranslation("ui");
+  const overviewShown = useVisibleTaskTab(task.id, ref => ref.kind === "task-overview" ? true : undefined).value;
   const index = useTaskIndex();
   const sheet = useSheetControl();
   const path = useRef<HTMLElement>(null);
@@ -68,6 +72,13 @@ export const ReaderHeader = memo(function ReaderHeader({ ref, task, mode, onFoll
           <span data-reader-actions className={`flex flex-none items-center ${HEAD_ROW}`}><ListPager id={task.id} /></span>
           <FrameButtons />
         </>}
+        {inDeskTab && !overviewShown && (
+          <Button type="button" variant="quiet" data-reader-overview-button onClick={() => openInboxOverview(task.id)}
+            className={`flex-none gap-1 text-xs ${HEAD_ROW}`}>
+            <Icon name="info" className="size-3.5" />
+            {ui("inbox.side")}
+          </Button>
+        )}
       </div>
     </header>
   );

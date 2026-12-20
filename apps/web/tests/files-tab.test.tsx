@@ -4,7 +4,6 @@ import { startI18n, i18n } from "@alpacawork/i18n";
 import type { TaskDetail } from "../src/data/types";
 import { ImageSlider, type SliderImage } from "../src/features/reader/ImageSlider";
 import { FilesTab } from "../src/features/reader/files/FilesTab";
-import { ReaderEntries } from "../src/features/reader/ReaderEntries";
 import { TestWorkspace, dto, screenData, tree, valuesView } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -15,13 +14,11 @@ const sheet = (names: string[], path = "") => {
   const data = screenData(tree({ tasks: [dto()] }));
   const files = names.map(file);
   const task = { ...data.tasks[0]!, values: valuesView({}), body: "", logs: [], files, deliverableCount: 0, requestHeads: [], extractRows: {}, reply: undefined } as TaskDetail;
-  render(<TestWorkspace data={data}><ReaderEntries task={data.tasks[0]!} detail={task} pane="task" /><FilesTab task={task} path={path} /></TestWorkspace>);
+  render(<TestWorkspace data={data}><FilesTab task={task} path={path} /></TestWorkspace>);
 };
-const tab = () => document.querySelector<HTMLElement>('[data-reader-entry="files"]');
 
 test("task folder files count towards the folder chip; only work/ files are listed apart", () => {
   sheet(["shots/demo.webm", "work/log.txt", "report.md", "memo.txt"]);
-  expect(tab()!.getAttribute("aria-label")).toBeNull();
   expect(document.querySelector('[data-files-chip=""]')?.textContent).toMatch(/^Task files\s*3$/);
   expect(document.querySelector("[data-files-disclosure]")).toBeNull();
   // Every file outside work/ is shown in task files; work/ files stay under Work files.
@@ -34,16 +31,13 @@ test("task folder files count towards the folder chip; only work/ files are list
   expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
 });
 
-test("work files alone open straight onto them without an empty screen; no file keeps the tab, numberless, saying so", () => {
+test("work files alone open straight onto them without an empty screen; no file says so", () => {
   sheet(["work/log.txt"]);
-  expect(tab()!.getAttribute("aria-label")).toBeNull();
   expect(document.querySelector('[data-files-chip=""]')).toBeNull();
   expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-pressed")).toBe("true");
   expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
   cleanup();
-  // Every task has the same tabs, so the row does not change as its reads arrive.
   sheet([]);
-  expect(tab()!.getAttribute("aria-label")).toBeNull();
   expect(screen.getByText(i18n.t("reader:files.empty"))).toBeTruthy();
 });
 

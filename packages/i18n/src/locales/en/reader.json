@@ -160,25 +160,15 @@
     "unreadable": "Could not read the diff: {{name}}"
   },
   "entries": {
-    "after": "Waits for",
-    "context": "Context",
-    "count_one": "{{count}}",
-    "count_other": "{{count}}",
     "dependencies": "Dependencies",
     "files": "Files",
-    "history": "History",
-    "stats": "Figures",
-    "waiters": "Followed by"
+    "history": "History"
   },
   "family": {
-    "close": "Close the task tree",
-    "count_one": "{{count}} task",
-    "count_other": "{{count}} tasks",
     "deep_one": "{{count}} level down",
     "deep_other": "{{count}} levels down",
     "entry": "Task tree",
     "fold": "Collapse tasks under {{title}}",
-    "height": "Height of the task tree",
     "here": "Current",
     "more_one": "Show {{count}} more",
     "more_other": "Show {{count}} more",
@@ -186,7 +176,6 @@
     "rowDeep_other": ", {{count}} levels down",
     "rowHere": ", current",
     "rowName": "{{id}} {{title}}, {{state}}",
-    "title": "Task tree",
     "tree": "Task tree of {{title}}",
     "unfold": "Expand tasks under {{title}}"
   },
@@ -313,7 +302,6 @@
     "stopped": "Stop"
   },
   "order": {
-    "alsoWaits": "Also waits for {{ids}}",
     "history": {
       "cleared": "Start order cleared",
       "previous": "Previously: {{ids}}",
@@ -327,14 +315,8 @@
       "waitMore_one": "Waits for {{id}} and {{count}} more",
       "waitMore_other": "Waits for {{id}} and {{count}} more"
     },
-    "onlyThis": "Waits only for this task",
     "runEnding": "waiting for its run to end",
     "separator": ", ",
-    "startedLead": "This task started after the following tasks",
-    "stuck": {
-      "error": "{{id}} stopped with an error. The wait ends once it is fixed and marked done or stopped, and its runs have ended.",
-      "held": "{{id}} is on hold. The wait ends once the hold is removed and the task is marked done or stopped, and its runs have ended."
-    },
     "tip": "What this task waits for",
     "waitedTip": "What waits for this task"
   },
@@ -358,8 +340,7 @@
     "updatedAt": "Updated {{time}}"
   },
   "reader": {
-    "label": "Full text of the task",
-    "resize": "Details width (left and right arrow keys)"
+    "label": "Full text of the task"
   },
   "readerHeader": {
     "back": "Back",
@@ -559,20 +540,7 @@
       "unresumable": " (could not continue the previous one)"
     },
     "checklist": {
-      "afterThis": "After this request",
-      "clean": "no uncommitted changes",
-      "commit": "commit {{commit}}",
-      "dirty": "uncommitted changes",
-      "dirtyUnknown": "uncommitted changes unknown",
-      "event": {
-        "added": "Added to the checklist",
-        "excluded": "Excluded",
-        "reopened": "Reopened"
-      },
-      "excluded": "Excluded {{n}}",
-      "exit": "exit code {{code}}",
       "follows": "Follows global {{check}}",
-      "heading": "Checklist",
       "how": {
         "review": "Review by another AI",
         "self": "Self-check by working AI",
@@ -582,11 +550,7 @@
       "skillsLabel": "Skills read by AI",
       "made": "Only for this task",
       "ng": "Failed {{n}}",
-      "noCommit": "commit unknown",
-      "nth": "Result {{n}}: {{what}}",
-      "ok": "Passed {{ok}}/{{total}}",
       "pass": "Pass criteria",
-      "passedBefore": "Passed before this request ({{n}})",
       "reasonLabel": "Exclusion reason",
       "source": {
         "catalog": "Registered check {{check}}",
@@ -604,49 +568,15 @@
         "unchecked": "Not checked yet"
       },
       "timeline": {
-        "bodyUnknown": "Text not recorded",
-        "heading": "Inspection timeline",
-        "newestFirst": "Newest first",
         "nthResult": "#{{n}} {{what}}",
-        "oldestFirst": "Oldest first",
-        "relation": {
-          "answer": "Answer",
-          "member_request": "Request",
-          "parent_request": "Parent request",
-          "run_request": "Instruction"
-        },
-        "runStart": "Run started",
-        "show": "Show",
-        "source": "Source",
-        "sourceUnknown": "Source unavailable",
-        "unread": "Could not load extra timeline records (check results are still shown)",
-        "unreadBody": "Could not load the full text",
-        "countResults_one": "{{count}} result",
-        "countResults_other": "{{count}} results",
-        "countSaid_one": "{{count}} message",
-        "countSaid_other": "{{count}} messages",
-        "countRuns_one": "{{count}} run",
-        "countRuns_other": "{{count}} runs",
-        "gapBefore": "Leading to #{{n}}",
-        "gapBeforeEvent": "Leading to “{{what}}”",
-        "gapAfter": "Since then",
-        "gapAll": "So far"
+        "unread": "Could not load extra timeline records (check results are still shown)"
       },
-      "times": "{{what}} ×{{n}}",
       "title": "Checks for this request",
-      "tries": "Results",
       "turn": {
-        "none": "All checks passed before this request",
         "ok": "Passed {{n}}"
       },
       "unchecked": "Not checked yet {{n}}",
       "unread": "Could not load the checklist",
-      "via": {
-        "api": "Reported by the AI (API)",
-        "migration": "Carried over from done conditions",
-        "result": "Reported by the AI",
-        "test": "Ran the test"
-      },
       "turnView": {
         "targetSection": "↻ Resolve / recheck ({{n}})",
         "addedSection": "+ Added ({{n}})",

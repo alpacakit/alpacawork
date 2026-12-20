@@ -148,28 +148,19 @@
     "unreadable": "差分を読み込めません: {{name}}"
   },
   "entries": {
-    "after": "待ち先",
-    "context": "コンテキスト",
-    "count_other": "{{count}}",
     "dependencies": "依存",
     "files": "ファイル",
-    "history": "履歴",
-    "stats": "統計",
-    "waiters": "後続"
+    "history": "履歴"
   },
   "family": {
-    "close": "タスクツリーを閉じる",
-    "count_other": "{{count}}件",
     "deep_other": "{{count}}段下",
     "entry": "タスクツリー",
     "fold": "{{title}} の配下を折りたたむ",
-    "height": "タスクツリーの高さ",
     "here": "表示中",
     "more_other": "ほか {{count}}件",
     "rowDeep_other": "、{{count}}段下",
     "rowHere": "、表示中",
     "rowName": "{{id}} {{title}}、{{state}}",
-    "title": "タスクツリー",
     "tree": "{{title}} のタスクツリー",
     "unfold": "{{title}} の配下を展開"
   },
@@ -296,7 +287,6 @@
     "stopped": "$t(ui:state.stopped)"
   },
   "order": {
-    "alsoWaits": "ほかに {{ids}} も待っています",
     "history": {
       "cleared": "始まる順序の指定を外しました",
       "previous": "前の指定: {{ids}}",
@@ -308,14 +298,8 @@
       "waitedMore_other": "後続 {{id}} ほか{{count}}件",
       "waitMore_other": "{{id}} ほか{{count}}件待ち"
     },
-    "onlyThis": "このタスクだけを待っています",
     "runEnding": "実行の終わり待ち",
     "separator": "・",
-    "startedLead": "このタスクは次のタスクのあとに始まりました",
-    "stuck": {
-      "error": "{{id}} はエラーで止まっています。直して完了するか中止し、実行が終わると、待ちが解けます。",
-      "held": "{{id}} は保留中です。保留が外れて完了するか中止し、実行が終わると、待ちが解けます。"
-    },
     "tip": "このタスクが待っているもの",
     "waitedTip": "このタスクを待っているもの"
   },
@@ -339,8 +323,7 @@
     "updatedAt": "更新 {{time}}"
   },
   "reader": {
-    "label": "タスクの全文",
-    "resize": "詳細の幅（左右の矢印キーで変える）"
+    "label": "タスクの全文"
   },
   "readerHeader": {
     "back": "戻る",
@@ -538,20 +521,7 @@
       "unresumable": "（前の会話を続けられなかったため）"
     },
     "checklist": {
-      "afterThis": "この依頼の後",
-      "clean": "未コミットの変更なし",
-      "commit": "コミット {{commit}}",
-      "dirty": "未コミットの変更あり",
-      "dirtyUnknown": "未コミットの変更は不明",
-      "event": {
-        "added": "チェックリストに追加",
-        "excluded": "対象外に変更",
-        "reopened": "未確認に変更"
-      },
-      "excluded": "対象外 {{n}}",
-      "exit": "終了コード {{code}}",
       "follows": "グローバル {{check}} を引き継ぎ",
-      "heading": "チェックリスト",
       "how": {
         "review": "別 AI によるレビュー",
         "self": "作業した AI の自己確認",
@@ -561,11 +531,7 @@
       "skillsLabel": "AI が読んだスキル",
       "made": "このタスク専用のチェック",
       "ng": "NG {{n}}",
-      "noCommit": "コミット不明",
-      "nth": "{{n}}回目の点検で {{what}}",
-      "ok": "OK {{ok}}/{{total}}",
       "pass": "合格条件",
-      "passedBefore": "この依頼の前から OK（{{n}} 件）",
       "reasonLabel": "対象外の理由",
       "source": {
         "catalog": "登録済みチェック {{check}}",
@@ -583,46 +549,15 @@
         "unchecked": "未確認"
       },
       "timeline": {
-        "bodyUnknown": "本文の記録なし",
-        "heading": "点検の経緯",
-        "newestFirst": "新しい順",
         "nthResult": "{{n}}回目 {{what}}",
-        "oldestFirst": "古い順",
-        "relation": {
-          "answer": "回答",
-          "member_request": "依頼",
-          "parent_request": "親タスクの指示",
-          "run_request": "指示"
-        },
-        "runStart": "実行開始",
-        "show": "表示する",
-        "source": "参照元",
-        "sourceUnknown": "参照元を確認できません",
-        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）",
-        "unreadBody": "全文を読み込めませんでした",
-        "countResults_other": "結果 {{count}}",
-        "countSaid_other": "やり取り {{count}}",
-        "countRuns_other": "実行 {{count}}",
-        "gapBefore": "{{n}}回目までの経緯",
-        "gapBeforeEvent": "「{{what}}」までの経緯",
-        "gapAfter": "その後の経緯",
-        "gapAll": "これまでの経緯"
+        "unread": "経緯の補足記録を読み込めませんでした（点検結果はそのまま表示しています）"
       },
-      "times": "{{what}} {{n}}回",
       "title": "この依頼のチェック",
-      "tries": "点検の結果",
       "turn": {
-        "none": "チェックはすべてこの依頼の前から OK",
         "ok": "OK {{n}}"
       },
       "unchecked": "未確認 {{n}}",
       "unread": "チェックリストを読み込めませんでした",
-      "via": {
-        "api": "AI の報告（API）",
-        "migration": "以前の完了条件から引き継ぎ",
-        "result": "AI の報告",
-        "test": "テスト実行"
-      },
       "turnView": {
         "targetSection": "↻ 解消・再確認 ({{n}})",
         "addedSection": "+ 新規追加 ({{n}})",

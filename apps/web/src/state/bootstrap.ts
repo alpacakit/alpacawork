@@ -14,7 +14,7 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -201,9 +201,10 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const shown = task ?? taskAddress;
   const target = linkedReaderPlace(url);
   const addressedView = target.view ? viewerTarget(target.view) : null;
+  const faceDesk = !isNarrow() && faceOf({ automations, analysis, changes }) !== "use";
   const pane = shown ? openingPane({ task: shown, ...target,
     pane: target.pane ?? (usesTaskPane(addressedView, shown) ? "task" : undefined),
-  }, from && { task: readerOn(from), pane: from.pane }) : "task";
+  }, !faceDesk && from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
@@ -216,7 +217,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const opened = (opening && openFile(task, opening.image, opening.view)) || image;
   const path = validPath(pane === "files" ? filesPlace(folder, opened, detail) : folder, shown, pane, detail);
   const summary = !!shown && (urlValue("summary", url) === "1"
-    || keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view }));
+    || (!faceDesk && keptSummary(from?.summary, { event: target.event, history: target.pane === "task" && !view })));
   return { project, task, taskAddress, pane, path, summary,
     list: urlValue(TASK_LIST_KEY, url) === "other" ? "other" : "inbox",
     image: shown ? validImage(image, pane, path, detail) : null,
