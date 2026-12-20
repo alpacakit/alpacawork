@@ -21,11 +21,12 @@ export type DeliverableGitPart = {
 };
 
 const REPORT_DIFF_MAGIC = Buffer.from('# alpacawork-diff 1\n');
+const REPORT_DIFF_HEAD_BYTES = 64 * 1024;
 const blobDigest = /^[a-f0-9]{64}$/;
 
-/** Read a prepared small file part as UTF-8 only when it starts with the report-diff magic. */
-function preparedReportDiffText(root: string, blob: { digest: string; bytes: number }): string | null {
-  if (!blobDigest.test(blob.digest) || !Number.isSafeInteger(blob.bytes) || blob.bytes < 0 || blob.bytes > DIFF_LIMITS.inputBytes)
+function readPreparedReportDiff(root: string, blob: { digest: string; bytes: number },
+  read: (fd: number, size: number) => string | null): string | null {
+  if (!blobDigest.test(blob.digest) || !Number.isSafeInteger(blob.bytes) || blob.bytes < REPORT_DIFF_MAGIC.length || blob.bytes > DIFF_LIMITS.inputBytes)
     return null;
   const path = join(blobDirectory(root), blob.digest.slice(0, 2), blob.digest);
   let fd: number;
@@ -39,31 +40,93 @@ function preparedReportDiffText(root: string, blob: { digest: string; bytes: num
     if (!stat.isFile() || stat.size !== blob.bytes) return null;
     const prefix = Buffer.alloc(REPORT_DIFF_MAGIC.length);
     if (readSync(fd, prefix, 0, prefix.length, 0) !== prefix.length || !prefix.equals(REPORT_DIFF_MAGIC)) return null;
-    const bytes = Buffer.alloc(blob.bytes);
-    let offset = 0;
-    while (offset < bytes.length) {
-      const count = readSync(fd, bytes, offset, bytes.length - offset, offset);
-      if (!count) return null;
-      offset += count;
-    }
-    if (digestBytes(bytes) !== blob.digest) return null;
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { return null; }
+    return read(fd, blob.bytes);
   } finally { closeSync(fd); }
 }
 
-/** A report diff attached as a whole file part names its pull request in the existing header format. */
-function filePartPullRequest(root: string, part: DeliverableGitPart,
-  cache: Map<string, string | null>): ReturnType<typeof githubPullRequestReference> {
+function readPrefix(fd: number, length: number): Buffer | null {
+  const bytes = Buffer.alloc(length);
+  let offset = 0;
+  while (offset < bytes.length) {
+    const count = readSync(fd, bytes, offset, bytes.length - offset, offset);
+    if (!count) return null;
+    offset += count;
+  }
+  return bytes;
+}
+
+function decodeReportDiff(bytes: Buffer): string | null {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return null; }
+}
+
+function preparedReportDiffText(root: string, blob: { digest: string; bytes: number }): string | null {
+  return readPreparedReportDiff(root, blob, (fd, size) => {
+    const bytes = readPrefix(fd, size);
+    return bytes && digestBytes(bytes) === blob.digest ? decodeReportDiff(bytes) : null;
+  });
+}
+
+/** The source is the first record of a prepared diff, before file names and patch text. */
+function preparedReportDiffSource(root: string, blob: { digest: string; bytes: number }): string | null {
+  return readPreparedReportDiff(root, blob, (fd, size) => {
+    const bytes = readPrefix(fd, Math.min(size, REPORT_DIFF_HEAD_BYTES));
+    if (!bytes) return null;
+    const end = bytes.indexOf(0x0a, REPORT_DIFF_MAGIC.length);
+    if (end < 0 && bytes.length !== size) return null;
+    return decodeReportDiff(bytes.subarray(0, end < 0 ? bytes.length : end));
+  });
+}
+
+export type FilePartReportDiff = {
+  reference: NonNullable<ReturnType<typeof githubPullRequestReference>>;
+  text: string;
+};
+export type FilePartReportDiffCache = Map<string, FilePartReportDiff | null>;
+export type FilePartPullRequestCache = Map<string, FilePartReportDiff['reference'] | null>;
+
+/** A report diff attached as a whole file part, read and verified in full only when its text is needed. */
+export function filePartReportDiff(root: string, part: DeliverableGitPart, cache: FilePartReportDiffCache): FilePartReportDiff | null {
   if (part.role !== 'whole' || !part.blob) return null;
   const digest = part.blob.digest;
-  let url = cache.get(digest);
-  if (url === undefined) {
+  let found = cache.get(digest);
+  if (found === undefined) {
     const text = preparedReportDiffText(root, part.blob);
-    url = text === null ? null : parseReportDiff(reportDiffHead(text))?.source.url ?? null;
-    cache.set(digest, url);
+    const url = text === null ? null : parseReportDiff(reportDiffHead(text))?.source.url ?? null;
+    const reference = url === null ? null : githubPullRequestReference(url);
+    found = text === null || reference === null ? null : { reference, text };
+    cache.set(digest, found);
   }
-  return url === null ? null : githubPullRequestReference(url);
+  return found;
+}
+
+/** A report diff attached as a whole file part names its pull request from its header alone. */
+export function filePartPullRequest(root: string, part: DeliverableGitPart,
+  cache: FilePartPullRequestCache): FilePartReportDiff['reference'] | null {
+  if (part.role !== 'whole' || !part.blob) return null;
+  const digest = part.blob.digest;
+  let reference = cache.get(digest);
+  if (reference === undefined) {
+    const header = preparedReportDiffSource(root, part.blob);
+    const url = header === null ? null : parseReportDiff(header)?.source.url ?? null;
+    reference = url === null ? null : githubPullRequestReference(url);
+    cache.set(digest, reference);
+  }
+  return reference;
+}
+
+/** The file-part fields a database row carries, shaped for the prepared report-diff reader. */
+export function filePartFromRow(row: Record<string, unknown>): DeliverableGitPart {
+  const bytes = row.bytes === null || row.bytes === undefined ? Number.NaN : Number(row.bytes);
+  const blob = typeof row.blob === 'string' && Number.isSafeInteger(bytes) && bytes >= 0
+    ? { digest: row.blob, bytes } : undefined;
+  return {
+    kind: String(row.kind ?? ''), label: String(row.label ?? ''),
+    ...(typeof row.role === 'string' ? { role: row.role } : {}),
+    ...(typeof row.ref === 'string' ? { ref: row.ref } : {}),
+    ...(typeof row.repo === 'string' ? { repo: row.repo } : {}),
+    ...(blob ? { blob } : {}),
+  };
 }
 
 /** The stable actor text shared by change-history writers. */
@@ -109,7 +172,7 @@ export function recordDeliverableGitHistory(db: DatabaseSync, input: Deliverable
   const deliverable = `D${input.deliverableId}`;
   const at = Date.parse(input.at);
   if (!Number.isFinite(at)) throw new Error(`Invalid deliverable save time: ${input.at}`);
-  const files = new Map<string, string | null>();
+  const files: FilePartPullRequestCache = new Map();
   for (const part of selected) {
     let git: HistoryGit, title: string;
     if (part.kind === 'commit') {

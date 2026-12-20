@@ -20,7 +20,7 @@ import { TaskIcon } from "@/components/ui/state-label";
 import { useTaskLook } from "@/components/ui/tone";
 import { capitalized, dayClock } from "@/domain/day-clock";
 import { finishWords } from "@/domain/finish-words";
-import { representedWork, runningRunsSaid, saysRuns, saysStatus, shortLength, workLength } from "@/domain/row-status";
+import { representedWork, rowSection, runningRunsSaid, saysRuns, saysStatus, shortLength, workLength } from "@/domain/row-status";
 import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
 import { finishFactsFor } from "@/features/people/labels";
@@ -51,7 +51,8 @@ const length = (ms: number, t: T) => {
  * colour, as the stopwatch at the row's start whose time it is, so it reads apart from the expected report beside it;
  * any other usual time is quiet. A word that says the task
  * is not simply at work or waiting (queued, unknown state, not running or disconnected) is in ink, so the
- * rows to look at stand out without a colour of their own. Out of reach (`useOfflineShown`, not a subscription
+ * rows to look at stand out without a colour of their own. Awaiting review says only the work time, when there is any,
+ * never a state time. Out of reach (`useOfflineShown`, not a subscription
  * still opening), a running task's time stands still at what was last received, in grey: it neither counts minutes it
  * cannot see nor says so on every row (the bar's one mark does).
  */
@@ -62,7 +63,7 @@ export function StatusTime({ task }: { task: Task }) {
   const visible = status && saysStatus(task, status.kind) ? status : null;
   const elapsed = useClockValue(now => !working && visible?.kind === "since" ? length(now - visible.at, t) : null);
   const order = useOrderWord(task);
-  if (!saysRuns(task)) return null;
+  if (!saysRuns(task)) return <WorkTime task={task} />;
   // A task that waits for others to finish says which, in place of "Queued" (or of nothing, before it is asked to
   // work); a Run running, here or below it, an unclear state or a stop's time keep their place. Its press lists them by title.
   if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
@@ -90,22 +91,27 @@ function RunningRuns({ task, stacked }: { task: Task; stacked: boolean }) {
 }
 
 /**
- * A running row's time, how long agents have worked on the task and the tasks under it, every Run of a responsible
- * or a worker counted whole (two at once count twice: it is what the work cost). Its press says the same total and the task's
- * own part. The walk under the task follows the data (domain/usage taskWorkTime), and the clock only adds the running Runs'
- * time to it, so a tick never walks the tree. Before any Run has started there is no time yet, and the row says it runs.
+ * A running or Awaiting review row's time, how long agents have worked on the task and the tasks under it, every Run of
+ * a responsible or a worker counted whole (two at once count twice: it is what the work cost). Its press says the same
+ * total and the task's own part. The walk under the task follows the data (domain/usage taskWorkTime), and the clock
+ * only adds the running Runs' time to it, so a tick never walks the tree. Before any Run has started there is no time
+ * yet, and a working row says it runs; an Awaiting review row with no time says nothing.
  */
 function WorkTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
+  const review = rowSection(task) === "review";
   const index = useTaskIndexFor(task.id);
   const people = usePeopleStatusFor(task.id);
   const times = useMemo(() => taskWorkTime(task.id, index, people.runsByTask), [task.id, index, people]);
   const still = useOfflineShown();
   const receivedAt = useConnection(state => still ? state.lastReceivedAt ?? null : null);
   const hasTime = times.subtree.doneMs !== 0 || times.subtree.runningSince.length > 0;
-  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : now);
+  // Only a live Run adds the clock's time; with none it returns a constant, so ticks do not redraw a settled time.
+  const ticking = times.subtree.runningSince.length > 0;
+  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : ticking ? now : 0);
   const data = { "data-row-status": "running" } as const;
   if (now === null) {
+    if (review) return null;
     const empty = representedWork(task) ?? "running";
     const shown = t(`status.${empty}`);
     return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={empty === "queued" && !still ? "text-ink" : "text-muted"} />;

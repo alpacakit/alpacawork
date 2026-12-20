@@ -20,7 +20,7 @@ export type ReferenceCardSurface<T extends HTMLElement = HTMLElement> = {
 export function useReferenceCardOn<T extends HTMLElement>(
   resolve: (anchor: T, previewed: boolean) => Follow | Promise<Follow | undefined>,
   renderCard: (surface: ReferenceCardSurface<T>) => ReactNode,
-  { opens = false }: { opens?: boolean } = {},
+  { opens = false, canPreview }: { opens?: boolean; canPreview?: (anchor: T) => boolean } = {},
 ) {
   const anchor = useRef<T>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -29,7 +29,7 @@ export function useReferenceCardOn<T extends HTMLElement>(
   const [mode, setMode] = useState<"hover" | "press" | null>(null);
   const close = () => { opening.current = null; setMode(null); };
   const hover = useHoverCardInteraction<T>({
-    enabled: canHover && mode !== "press", shown: mode === "hover", card: cardRef,
+    enabled: canHover && mode !== "press", shown: mode === "hover", card: cardRef, canOpen: canPreview,
     open: () => { if (!opening.current) setMode("hover"); },
     close: () => { if (!opening.current) close(); },
   });

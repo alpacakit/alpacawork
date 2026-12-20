@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { startI18n } from "@alpacawork/i18n";
@@ -6,12 +6,12 @@ import { queryClient } from "@/data/query-client";
 import { deliverableMediumId } from "@/domain/markdown";
 import { viewerTarget } from "@/domain/viewer-target";
 import { CheckStage } from "@/features/reader/CheckStage";
+import { DeliverableItemList } from "@/features/reader/DeliverableItemList";
 import { DeliverableMediaGallery } from "@/features/reader/DeliverableMediaGallery";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { ReportFeed } from "@/features/reader/ReportFeed";
-import { followInput } from "@/state/input-mode";
 import { useViewStore } from "@/state/view-store";
-import { TestWorkspace, dto, historyFixture, screenData, tree } from "./fixtures";
+import { TestWorkspace, dto, historyFixture, narrowScreen, screenData, tree } from "./fixtures";
 
 vi.mock("../src/features/reader/diff/diff-runtime", () => ({
   highlightDiff: async () => [],
@@ -207,7 +207,7 @@ describe("deliverable media slider", () => {
     stageView.unmount();
 
     const checkCalls = mockDeliverableTransport();
-    const checkView = render(<TestWorkspace><CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={null} /></TestWorkspace>);
+    const checkView = render(<TestWorkspace><CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(checkCalls.some(c => c.url.includes("deliverable/get") && c.url.includes("item=C1"))).toBe(true));
     await act(async () => checkCalls.find(c => c.url.includes("item=C1"))!.answer({
       task: "T1",
@@ -272,84 +272,208 @@ describe("deliverable media slider", () => {
       return btn!;
     });
     fireEvent.click(ngButton);
-    await screen.findByText("1 of 2");
+    await waitFor(() => expect(document.querySelector("[data-image-slider-modal]")).not.toBeNull());
+    expect(document.querySelector("[data-image-slider-current] img")?.getAttribute("src")).toBe("/api/deliverables/D1/versions/1/parts/phone");
   });
 
-  test("DeliverableStage reveals keyboard focus and keeps partially visible parts clickable", async () => {
-    const root = document.documentElement;
-    const previousInput = root.getAttribute("data-input");
-    const stopInput = followInput(document);
-    onTestFinished(() => {
-      stopInput();
-      if (previousInput === null) root.removeAttribute("data-input");
-      else root.setAttribute("data-input", previousInput);
-    });
+  test("DeliverableStage opens comparison images with the clicked side's version media and keeps annotations", async () => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
     const calls = mockDeliverableTransport();
-    const part = (label: string) => ({
-      label, role: "whole" as const, kind: "url" as const, path: null, ref: `https://example.org/${label}`,
+    const frame = {
+      latest: 2,
+      deliverable: { id: "D1", name: "Gallery", note: "", task_id: "T1" },
+      version: { turn: null, number: 2, based_on: 1, change: "Updated media", source: "agent", created_at: "2026-10-10T12:00:00Z" },
+      parts: [
+        { label: "phone", role: "whole", kind: "file", path: "phone.png", ref: null },
+        { label: "clip", role: "whole", kind: "file", path: "clip.mp4", ref: null },
+        { label: "header", role: "change", kind: "file", path: "header.png", ref: null, source_label: "phone", area_x: 10, area_y: 20, area_w: 100, area_h: 40 },
+      ],
+      preceding: 1, following: null, verdicts: [], addresses: [], run: null,
+    };
+    const comparison = {
+      id: "D1", from: 1, to: 2, summary: { changed: 1, added: 0, removed: 0, unchanged: 1 },
+      parts: [
+        {
+          label: "phone", status: "changed",
+          from: { label: "phone", role: "whole", kind: "file", path: "phone-v1.png", ref: null },
+          to: { label: "phone", role: "whole", kind: "file", path: "phone.png", ref: null },
+          diff: null,
+        },
+        {
+          label: "clip", status: "unchanged",
+          from: { label: "clip", role: "whole", kind: "file", path: "clip-v1.mp4", ref: null },
+          to: { label: "clip", role: "whole", kind: "file", path: "clip.mp4", ref: null },
+          diff: null,
+        },
+      ],
+    };
+    const view = render(
+      <TestWorkspace>
+        <DeliverableStage target={{ kind: "deliverable", id: "D1", version: 2, mode: "compare", against: 1 }} />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1") && !c.url.includes("from="))!.answer(frame));
+    await waitFor(() => expect(calls.some(c => c.url.includes("from=1") && c.url.includes("to=2"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("from=1") && c.url.includes("to=2"))!.answer(comparison));
+
+    const triggers = await waitFor(() => {
+      const buttons = [...view.container.querySelectorAll<HTMLButtonElement>('[data-focus-compare] [data-deliverable-image-trigger]')];
+      expect(buttons).toHaveLength(2);
+      return buttons;
     });
+
+    const currentSrc = () => document.querySelector("[data-image-slider-current] [data-image-slider-large]")?.getAttribute("src");
+    fireEvent.click(triggers[0]!);
+    await screen.findByText("1 of 2");
+    expect(document.querySelector("[data-image-slider-current] img")?.getAttribute("src")).toBe("/api/deliverables/D1/versions/1/parts/phone");
+    const fromImage = document.querySelector<HTMLImageElement>("[data-image-slider-current] img")!;
+    Object.defineProperty(fromImage, "naturalWidth", { value: 400, configurable: true });
+    Object.defineProperty(fromImage, "naturalHeight", { value: 300, configurable: true });
+    fireEvent.load(fromImage);
+    await waitFor(() => expect(document.querySelector('[data-image-slider-current] [data-annotation="change"]')).not.toBeNull());
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
+    await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/1/parts/clip"));
+    expect(screen.getByText("2 of 2")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(document.querySelector("[data-image-slider-modal]")).toBeNull());
+
+    fireEvent.click(triggers[1]!);
+    await screen.findByText("1 of 2");
+    expect(currentSrc()).toBe("/api/deliverables/D1/versions/2/parts/header");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "ArrowRight" });
+    await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/2/parts/clip"));
+  });
+
+  test("DeliverableItemList keeps unchanged options searchable and marked", () => {
+    const onPick = vi.fn();
+    const { container } = render(
+      <DeliverableItemList
+        layout="sidebar"
+        options={[{ label: "changed", mark: "changed" }]}
+        unchangedOptions={[{ label: "same", mark: null }, { label: "returned", mark: "same" }]}
+        selected="same"
+        onPick={onPick}
+      />,
+    );
+    const rows = () => [...container.querySelectorAll<HTMLButtonElement>("[data-deliverable-item]")];
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]!.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    expect(rows()[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(rows()[1]!.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" }).querySelector('[aria-hidden="true"]')).not.toBeNull();
+
+    fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "RETURNED" } });
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(rows()[0]!);
+    expect(onPick).toHaveBeenCalledWith("returned");
+
+    fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "missing" } });
+    expect(container.querySelector("[data-deliverable-item-empty]")).not.toBeNull();
+  });
+
+  test("wide DeliverableStage searches the item list, selects the last item, and moves with arrow keys", async () => {
+    const calls = mockDeliverableTransport();
+    const labels = [...Array.from({ length: 23 }, (_, index) => `item-${String(index + 1).padStart(2, "0")}`), "last-item"];
     const { container } = render(
       <TestWorkspace>
         <DeliverableStage target={{ kind: "deliverable", id: "D1" }} />
       </TestWorkspace>,
     );
     await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
-    await act(async () => calls.find(c => c.url.includes("deliverable/get"))!.answer({
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))!.answer({
       latest: 1,
       deliverable: { id: "D1", name: "Parts", note: "" },
       version: { turn: null, number: 1, based_on: null, change: null, source: "agent", created_at: "2026-10-10T12:00:00Z" },
-      parts: [part("first"), part("second"), part("third")],
+      parts: labels.map(label => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` })),
       preceding: null, following: null, verdicts: [], addresses: [], run: null,
     }));
 
-    const strip = await waitFor(() => {
-      const el = container.querySelector<HTMLElement>("[data-stage-parts]");
-      expect(el?.querySelectorAll("[data-stage-toggle]").length).toBe(3);
+    const list = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>('[data-deliverable-items="sidebar"] [data-deliverable-item-scroll]');
+      expect(el?.querySelectorAll("[data-deliverable-item]").length).toBe(24);
       return el!;
     });
-    const buttons = () => [...strip.querySelectorAll<HTMLButtonElement>("[data-stage-toggle]")];
-    const selected = () => strip.querySelector<HTMLButtonElement>('[data-stage-toggle][aria-pressed="true"]')?.textContent;
-    strip.getBoundingClientRect = () => new DOMRect(0, 0, 200, 40);
-    buttons().forEach((button, index) => {
-      button.getBoundingClientRect = () => new DOMRect(index * 90 - strip.scrollLeft, 0, 80, 36);
+    const rows = () => [...list.querySelectorAll<HTMLButtonElement>("[data-deliverable-item]")];
+    const selected = () => list.querySelector<HTMLButtonElement>('[data-deliverable-item][aria-pressed="true"]')?.dataset.deliverableItem;
+
+    rows()[0]!.focus();
+    expect(fireEvent.keyDown(rows()[0]!, { key: "ArrowRight" })).toBe(false);
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(selected()).toBe("item-02");
+    expect(container.querySelector('a[href="https://example.org/item-02"]')).not.toBeNull();
+    expect(fireEvent.keyDown(rows()[1]!, { key: "ArrowDown" })).toBe(false);
+    expect(selected()).toBe("item-03");
+    expect(fireEvent.keyDown(rows()[2]!, { key: "ArrowLeft" })).toBe(false);
+    expect(selected()).toBe("item-02");
+
+    const search = container.querySelector<HTMLInputElement>("[data-deliverable-item-search]")!;
+    fireEvent.change(search, { target: { value: "LAST" } });
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(rows()[0]!);
+    expect(selected()).toBe("last-item");
+    expect(container.querySelector('a[href="https://example.org/last-item"]')).not.toBeNull();
+  });
+
+  test("narrow DeliverableStage opens the searchable item list from the current item and steps with previous/next", async () => {
+    const narrow = narrowScreen(true);
+    onTestFinished(() => narrow.restore());
+    const calls = mockDeliverableTransport();
+    const labels = [...Array.from({ length: 23 }, (_, index) => `item-${String(index + 1).padStart(2, "0")}`), "last-item"];
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableStage presentation="panel" target={{ kind: "deliverable", id: "D1" }} />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(calls.some(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))).toBe(true));
+    await act(async () => calls.find(c => c.url.includes("deliverable/get") && c.url.includes("id=D1"))!.answer({
+      latest: 1,
+      deliverable: { id: "D1", name: "Parts", note: "" },
+      version: { turn: null, number: 1, based_on: null, change: null, source: "agent", created_at: "2026-10-10T12:00:00Z" },
+      parts: labels.map(label => ({ label, role: "whole", kind: "url", path: null, ref: `https://example.org/${label}` })),
+      preceding: null, following: null, verdicts: [], addresses: [], run: null,
+    }));
+
+    const bar = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>('[data-deliverable-items="compact"]');
+      expect(el).not.toBeNull();
+      return el!;
     });
+    const trigger = bar.querySelector<HTMLButtonElement>("[data-open-item-sheet]")!;
+    const prev = bar.querySelector<HTMLButtonElement>("[data-deliverable-item-prev]")!;
+    const next = bar.querySelector<HTMLButtonElement>("[data-deliverable-item-next]")!;
+    expect(trigger.textContent).toContain("item-01");
+    expect(trigger.textContent).toContain("24");
+    expect(prev.disabled).toBe(true);
+    fireEvent.click(next);
+    expect(trigger.textContent).toContain("item-02");
+    expect(prev.disabled).toBe(false);
+    fireEvent.click(prev);
+    expect(trigger.textContent).toContain("item-01");
 
-    buttons()[0]!.focus();
-    expect(fireEvent.keyDown(buttons()[0]!, { key: "ArrowRight" })).toBe(false);
-    expect(document.activeElement).toBe(buttons()[1]);
-    expect(selected()).toBe("second");
-    expect(container.querySelector('a[href="https://example.org/second"]')).not.toBeNull();
-    expect(fireEvent.keyDown(buttons()[1]!, { key: "ArrowDown" })).toBe(false);
-    expect(document.activeElement).toBe(buttons()[2]);
-    expect(selected()).toBe("third");
-    expect(strip.scrollLeft).toBeGreaterThan(0);
+    fireEvent.click(trigger);
+    const search = await waitFor(() => {
+      const input = document.querySelector<HTMLInputElement>("[data-deliverable-item-search]");
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: "last" } });
+    const only = document.querySelector<HTMLButtonElement>("[data-deliverable-item]")!;
+    expect(only.dataset.deliverableItem).toBe("last-item");
+    fireEvent.click(only);
+    await waitFor(() => expect(document.querySelector("[data-deliverable-item-search]")).toBeNull());
+    expect(trigger.textContent).toContain("last-item");
+    expect(trigger.textContent).toContain("24");
+    expect(container.querySelector('a[href="https://example.org/last-item"]')).not.toBeNull();
 
-    // Moving focus back onto the already-selected first part still reveals it.
-    fireEvent.click(buttons()[0]!);
-    expect(selected()).toBe("first");
-    strip.scrollLeft = 120;
-    buttons()[1]!.focus();
-    expect(fireEvent.keyDown(buttons()[1]!, { key: "ArrowLeft" })).toBe(false);
-    expect(document.activeElement).toBe(buttons()[0]);
-    expect(selected()).toBe("first");
-    expect(strip.scrollLeft).toBe(0);
-    expect(buttons()[0]!.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
-
-    const third = buttons()[2]!;
-    strip.scrollLeft = 36;
-    // The browser focuses the edge button on press, before the pointer is released.
-    fireEvent.pointerDown(third, { pointerType: "mouse", clientX: 176 });
-    third.focus();
-    expect(strip.scrollLeft).toBe(36);
-    fireEvent.click(third);
-    expect(selected()).toBe("third");
-
-    const second = buttons()[1]!;
-    second.focus();
-    strip.scrollLeft = 36;
-    fireEvent.keyDown(second, { key: "Tab" });
-    third.focus();
-    expect(strip.scrollLeft).toBeGreaterThan(36);
+    fireEvent.click(trigger);
+    const selected = await waitFor(() => {
+      const row = document.querySelector<HTMLButtonElement>('[data-deliverable-item="last-item"]');
+      expect(row).not.toBeNull();
+      return row!;
+    });
+    expect(selected.getAttribute("aria-pressed")).toBe("true");
   });
 
   test("DeliverableMediaGallery previews on desktop mouse hover, pins on click/tap/step without sliding, and opens slider from main media only", () => {
@@ -490,7 +614,7 @@ describe("deliverable media slider", () => {
     const calls = mockDeliverableTransport();
     const { container } = render(
       <TestWorkspace>
-        <CheckStage target={{ kind: "checklist", task: "T1", item: "C2" }} checklistItem={null} />
+        <CheckStage target={{ kind: "checklist", task: "T1", item: "C2" }} checklist={{ state: "ready" }} />
       </TestWorkspace>,
     );
 
@@ -616,12 +740,12 @@ describe("opened check points", () => {
   test("moving to another point of the same check shows no earlier verdict as the new one while it is read", async () => {
     const calls = mockDeliverableTransport();
     const target = (seq?: number) => ({ kind: "checklist" as const, task: "T1", item: "C3", seq });
-    const view = render(<TestWorkspace><CheckStage target={target()} checklistItem={null} /></TestWorkspace>);
+    const view = render(<TestWorkspace><CheckStage target={target()} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(calls.some(c => c.url.includes("item=C3"))).toBe(true));
     await act(async () => calls.find(c => c.url.includes("item=C3"))!.answer(history(null)));
     await waitFor(() => expect(screen.getByText("Later OK note")).toBeTruthy());
 
-    view.rerender(<TestWorkspace><CheckStage target={target(1)} checklistItem={null} /></TestWorkspace>);
+    view.rerender(<TestWorkspace><CheckStage target={target(1)} checklist={{ state: "ready" }} /></TestWorkspace>);
     await waitFor(() => expect(calls.some(c => c.url.includes("item=C3") && c.url.includes("at=1"))).toBe(true));
     expect(screen.queryByText("Later OK note")).toBeNull();
     await act(async () => calls.find(c => c.url.includes("at=1"))!.answer(history({ status: "ng", verdict: 1 })));

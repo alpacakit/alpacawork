@@ -2,7 +2,7 @@ import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
-import { commandUpload, deliverableFileResponse } from './deliverable-transport.js';
+import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { installBuiltins } from '../automations/builtin/install.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { BundleEngine } from '../automations/bundle-engine.js';
@@ -880,6 +880,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   api.get('/api/deliverables/:id/versions/:version/parts/:label', c => {
     const { id, version, label } = c.req.param();
     return deliverableFileResponse(root, callerOf(c.req.raw), c.req.raw, id, version, label);
+  });
+  api.get('/api/deliverables/:id/versions/:version/git-diff/:label', async c => {
+    const { id, version, label } = c.req.param();
+    return c.json(await deliverableGitDiff(root, callerOf(c.req.raw), id, version, label), 200);
   });
   installTaskFileRoutes(api, root, fileOptions);
   installAttachmentFileRoutes(api, root, fileOptions);

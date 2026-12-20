@@ -15,8 +15,11 @@ import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersion
 import { readDeliverableFile } from './deliverable-blobs.js';
 import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
 import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
+import { commitDiffInRegisteredRepositories } from './deliverable-git-diff.js';
+import { filePartFromRow, filePartPullRequest, filePartReportDiff, type FilePartPullRequestCache, type FilePartReportDiffCache } from './deliverable-git-history.js';
 import { isThumbnailPart, taskDeliverableSummaries, type DeliverableFilter } from './deliverable-summaries.js';
 import { partsOf, type Part } from './deliverable-versions.js';
+import { githubPullRequestReference } from '../git-references.js';
 
 export function owner(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT t.external_id FROM deliverables d JOIN tasks t ON t.id=d.task_id WHERE d.id=?').get(id);
@@ -161,8 +164,18 @@ export function deliverableRunMetadata(db: DatabaseSync, runId: number): RunWork
     startedAt: run.started_at, endedAt: run.ended_at, tokens: countedRunTokens(run), conversation };
 }
 
+/** A whole file part that holds a prepared report diff names the pull request observed from its header. */
+function withObservedPullRequests(root: string, parts: readonly Record<string, unknown>[]) {
+  const cache: FilePartPullRequestCache = new Map();
+  return parts.map(part => {
+    if (part.kind !== 'file' || part.role !== 'whole' || typeof part.blob !== 'string') return part;
+    const reference = filePartPullRequest(root, filePartFromRow(part), cache);
+    return reference ? { ...part, observedPr: { ref: reference.ref, url: reference.url } } : part;
+  });
+}
+
 export function readDeliverable(store: ControlStore, caller: Caller, id: number, number?: number) {
-  return store.read(db => {
+  const frame = store.read(db => {
     checkRead(db, caller, id);
     const deliverable = db.prepare(`SELECT d.id,t.external_id AS task_id,d.name,d.note,e.item AS for_item,
       d.created_at,d.created_run,d.dropped_at,d.drop_reason FROM deliverables d JOIN tasks t ON t.id=d.task_id
@@ -183,7 +196,7 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       'SELECT number FROM deliverable_versions WHERE id=?').get(version.based_on!)!.number;
     const rawParts = partsOf(db, key);
     const bound = partBoundVersions(db, id, rawParts);
-    const parts: Record<string, SQLOutputValue>[] = rawParts.map(part => ({ ...part, bound_version: bound.get(String(part.label)) ?? n }));
+    const parts: Record<string, unknown>[] = rawParts.map(part => ({ ...part, bound_version: bound.get(String(part.label)) ?? n }));
     return { deliverable, latest, version: { number: n, based_on: base, created_at: version.created_at,
       source: version.source, change: version.change, run_id: version.run_id }, parts, preceding: neighbor('preceding'), following: neighbor('following'),
       verdicts: verdicts(db, [key]).get(key) ?? [], addresses: db.prepare(`SELECT ${eventFields} FROM version_addresses a
@@ -191,6 +204,44 @@ export function readDeliverable(store: ControlStore, caller: Caller, id: number,
       checkCount,
       run: version.run_id === null ? null : deliverableRunMetadata(db, Number(version.run_id)) };
   });
+  return { ...frame, parts: withObservedPullRequests(store.root, frame.parts) };
+}
+
+/**
+ * The Git diff a stored commit or pull-request part names. The part is resolved and authorized like readDeliverable;
+ * a PR reference reuses a saved report-diff file of the same PR in that version, and a commit is resolved to its fixed
+ * OID in the Task's registered Git checkouts. Reading blobs and Git runs happen after the database read is released.
+ */
+export async function readDeliverableGitDiff(store: ControlStore, caller: Caller, id: number, number: number,
+  label: string): Promise<string | null> {
+  const target = store.read(db => {
+    checkRead(db, caller, id);
+    const version = versionOf(db, id, positive(number))!;
+    const rows = partsOf(db, Number(version.id));
+    const part = rows.find(row => String(row.label) === label);
+    if (!part) throw new Problem(PROBLEM_CODE.notFound, 'Part does not exist');
+    if (part.kind === 'pr') {
+      const reference = githubPullRequestReference(String(part.ref ?? ''));
+      return reference === null ? { kind: 'none' as const }
+        : { kind: 'pr' as const, reference, files: rows.filter(row => row.kind === 'file' && row.role === 'whole').map(filePartFromRow) };
+    }
+    if (part.kind === 'commit') {
+      return { kind: 'commit' as const, task: owner(db, id), ref: String(part.ref ?? ''),
+        repo: part.repo === null ? null : String(part.repo) };
+    }
+    return { kind: 'none' as const };
+  });
+  if (target.kind === 'pr') {
+    const cache: FilePartReportDiffCache = new Map();
+    for (const candidate of target.files) {
+      const found = filePartReportDiff(store.root, candidate, cache);
+      if (found && found.reference.ref === target.reference.ref) return found.text;
+    }
+    return null;
+  }
+  if (target.kind === 'commit')
+    return commitDiffInRegisteredRepositories(store.root, target.task, target.ref, target.repo);
+  return null;
 }
 
 type VersionPage = { before?: number; limit?: number; only?: 'marked' | 'verdict'; selected?: number };
