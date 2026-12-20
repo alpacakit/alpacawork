@@ -40,11 +40,6 @@ async function says(page: Page, scene: Times, over: boolean) {
   await expect(row(page, scene.working).locator('[data-row-note]')).toHaveCount(0);
   await expect(page.locator('[data-inbox-task-list]')).not.toContainText(/No output|出力なし/);
   await expect(working.locator('[data-row-report]')).toHaveAttribute('data-row-report', over ? 'over' : 'estimate');
-
-  await page.locator('[data-inbox-open-other]').click();
-  const idle = section(page, 'awaited').locator(`[data-row="${scene.idle}"]`);
-  await expect(idle).toBeVisible();
-  await expect(idle.locator('[data-row-report]')).toHaveCount(0);
 }
 
 for (const width of [1440]) times(`at ${width}px an Awaiting review row says no expected report and no run state; a task at work keeps both`, async ({ page, runtime, scene }) => {
@@ -56,4 +51,9 @@ for (const width of [1440]) times(`at ${width}px an Awaiting review row says no 
   await page.clock.setFixedTime(Date.now() + 2 * 3_600_000);
   await page.reload();
   await says(page, scene, true);
+
+  await page.locator('[data-inbox-open-other]').click();
+  const idle = section(page, 'awaited').locator(`[data-row="${scene.idle}"]`);
+  await expect(idle).toBeVisible();
+  await expect(idle.locator('[data-row-report]')).toHaveCount(0);
 });
