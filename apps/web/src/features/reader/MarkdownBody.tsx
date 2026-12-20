@@ -458,9 +458,9 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
   const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
   const view = useSurfaceDocument().defaultView ?? window;
-  const reference = (written: string, label?: ReactNode) => {
+  const reference = (written: string, label?: ReactNode, labelText?: string) => {
     const target = parseEntityReference(written);
-    return target ? <EntityReference reference={target} task={task?.id ?? null} origin={origin} label={label} onFollow={onFollow} />
+    return target ? <EntityReference reference={target} task={task?.id ?? null} origin={origin} label={label} labelText={labelText} onFollow={onFollow} />
       : label === undefined ? written : label;
   };
   // An address of another origin opens in a new tab, shown as written (folding as the body folds). One of this origin
@@ -517,7 +517,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   // Words outside code read their character references (&amp;, &middot;) as GitHub does.
   const references = (value: string) => split(value, entityReferences, written => reference(written), decodeEntities);
   /** Where a written link leads, a Markdown one or an HTML one alike; `label` empty shows the address's own name. */
-  const linkTo = (href: string, label: ReactNode, mediaId?: string): ReactNode => {
+  const linkTo = (href: string, label: ReactNode, mediaId?: string, labelText?: string): ReactNode => {
     const published = files?.find(file => file.path === href);
     if (published?.removed) return <Removed name={typeof label === "string" && label ? label : published.name} path={href} />;
     if (published) return published.href ? <a href={published.href} target="_blank" rel="noreferrer noopener"
@@ -537,7 +537,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     // Only HTTP(S) and mail addresses open outside.
     if (/^https?:\/\//i.test(href)) return web(href, label || null);
     if (/^mailto:/i.test(href)) return <a href={href}>{label || href.slice(7)}</a>;
-    return reference(href, label);
+    return reference(href, label, labelText);
   };
   /** An HTML image's address, found as Markdown's image is: a Task's or a published file. A web image is not fetched
    * (no request leaves the screen for what a text names), so its words show instead. */
@@ -568,7 +568,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
         : <MarkdownMedia file={target} alt={node.label} inline={mediaBlockSpace === undefined} space={mediaBlockSpace}
           variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     }
-    return linkTo(href, label, mediaId);
+    return linkTo(href, label, mediaId, label === null ? undefined : decodeEntities(nodeWords(node.children)));
   };
   const code = (inner: string) => {
     const target = codeTarget(inner, scope);
@@ -605,7 +605,9 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       }
       const { attrs, tag } = node;
       const children = inner(tag);
-      if (tag === "a") return <Fragment key={key}>{address ? linkTo(address, children.length ? <>{children}</> : null) : children}</Fragment>;
+      if (tag === "a") return <Fragment key={key}>{address
+        ? linkTo(address, children.length ? <>{children}</> : null, undefined, children.length ? decodeEntities(nodeWords(node.children)) : undefined)
+        : children}</Fragment>;
       if (tag === "img") return <HtmlImage key={key} src={attrs.src ? imageSrc(attrs.src) : null} alt={attrs.alt ?? ""} width={attrs.width} height={attrs.height} align={attrs.align} title={attrs.title} />;
       if (tag === "picture") return <Fragment key={key}>{children}</Fragment>;
       const at = open.indexOf(node);
