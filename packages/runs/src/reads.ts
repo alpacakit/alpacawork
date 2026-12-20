@@ -82,6 +82,8 @@ export interface StoredRequest {
   headRunId: RunId | null; aboutRunId: RunId | null; mode: RequestMode; body: string; purpose: RequestPurpose;
   reason?: RequestActionReason;
   author: TaskActor; submittedAt: string; deliveryState: DeliveryState; runId: RunId | null;
+  /** A reservation to continue a stopped turn made this Request when it fell due (resume_reservations.accepted_request). */
+  reserved?: true;
 }
 /** A stored Request without its body, the longest text of a Request: every fact the Request rules decide from. */
 export type StoredRequestFacts = Omit<StoredRequest, 'body'>;
@@ -155,7 +157,8 @@ export const TAKEN_REQUEST_INPUTS_SQL = `SELECT DISTINCT i.instruction_run_no FR
   WHERE active.id=? AND i.initial=0 AND i.state='taken'`;
 /** Immutable Request columns that can be shared by readers. */
 const REQUEST_IMMUTABLE_COLUMNS = `q.id, q.task_id, q.placement_id, q.placement_revision, q.task_hash,
-  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason`;
+  q.wait_cycle_id, q.answers_question, q.head_run_id, q.about_run_id, q.mode, q.purpose, q.author, q.submitted_at, q.reason,
+  EXISTS(SELECT 1 FROM resume_reservations s WHERE s.accepted_request=q.id) AS reserved`;
 /** What every read selects: the body, the longest text, which no long-lived reader keeps, and what may change. */
 const REQUEST_CURRENT_COLUMNS = `CAST(q.rowid AS TEXT) AS request_row, q.body, q.delivery_state,
   (${currentRequestRun('q.id')}) AS run_number`;
@@ -182,6 +185,7 @@ function immutableRequest(row: Record<string, unknown>): ImmutableRequest {
     aboutRunId: runIdOf(row.about_run_id),
     mode: requestModeSchema.parse(row.mode), purpose: requestPurposeSchema.parse(row.purpose),
     ...(row.reason == null ? {} : { reason: storedRequestReason(row.id, String(row.reason)) }),
+    ...(row.reserved ? { reserved: true as const } : {}),
     author: storedAuthor(String(row.author), String(row.author)), submittedAt: String(row.submitted_at) };
 }
 function invalidRequest(row: Record<string, unknown>, cause: unknown): Error {

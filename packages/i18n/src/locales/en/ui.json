@@ -362,17 +362,25 @@
   "resume": {
     "accepted": "Continued with the same AI at {{when}} as reserved.",
     "atCustom": "Reserve this time",
-    "atRelease": "Reserve the reset at {{when}}",
+    "beforeRelease": "This is before the limit resets.",
     "cancel": "Cancel reservation",
+    "confirmGo": "Continue",
+    "confirmNow": "Cancels the reservation and continues now.",
+    "confirmNowEarly": "Cancels the reservation and continues now, before the limit resets.",
     "custom": "Time to continue",
     "later": "Continue later",
     "openRun": "Open the Run",
     "pending": "Continues with the same AI at {{when}}.",
+    "pick": "Starts the next turn of the same conversation once, at the time you choose.",
+    "pickUnknown": "Starts the next turn of the same conversation once, at the time you choose. Check the AI's usage page for when it resets.",
     "refused": "Could not reserve ({{reason}}).",
+    "reservedRequest": "Continue with the same AI, as reserved",
+    "rowPending": "Continues {{when}}",
     "skipped": "The reserved continuation was skipped ({{reason}}).",
+    "skippedAt": "The reserved continuation was skipped at {{when}} ({{reason}}).",
     "stopped": "{{reason}}.",
     "stoppedUntil": "{{reason}} ({{reset}}).",
-    "unavailable": "This stop cannot be continued later ({{reason}}).",
+    "unavailable": "This stop cannot be continued later ({{reason}}). Once the limit resets, press Continue with the same AI.",
     "reason": {
       "already_accepted": "its continuation was already accepted",
       "already_scheduled": "a reservation already exists",
@@ -386,7 +394,18 @@
       "scope_changed": "the Task was held, stopped or otherwise changed",
       "start_unconfirmed": "the AI's start could not be confirmed",
       "stop_changed": "other work started after the stop",
-      "unsafe_end": "a reply or action was partly done before the stop"
+      "unsafe_end": "it stopped partway through a reply or action"
+    },
+    "skippedBy": {
+      "archived": "The Task was archived at {{when}}, so the reserved continuation was skipped.",
+      "continued": "At {{when}} the reservation was cancelled and the same AI continued.",
+      "deleted": "The Task was deleted at {{when}}, so the reserved continuation was skipped.",
+      "held": "The Task was put on hold at {{when}}, so the reserved continuation was skipped.",
+      "moved": "The Task was moved at {{when}}, so the reserved continuation was skipped.",
+      "request": "Another request came first at {{when}}, so the reserved continuation was skipped.",
+      "restored": "The Task was restored at {{when}}, so the reserved continuation was skipped.",
+      "stopped": "The Task was stopped at {{when}}, so the reserved continuation was skipped.",
+      "unheld": "The Task was taken off hold at {{when}}, so the reserved continuation was skipped."
     }
   },
   "role": {

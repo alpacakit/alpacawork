@@ -342,6 +342,8 @@ export const controlRequestSchema = z.object({
   recipientRole: runRoleSchema.nullable(),
   mode: requestModeSchema, body: z.string().min(1),
   submittedAt: z.iso.datetime({ offset: true }), deliveryState: deliveryStateSchema,
+  /** A reservation to continue a stopped turn made this Request when it fell due; its body is not a person's words. */
+  reserved: z.literal(true).optional(),
 }).strict();
 /** Status of each Task's latest final owner Run; fetch its text by Run ID when opened. */
 export const controlReplySchema = z.object({

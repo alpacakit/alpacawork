@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { resumeReservationSchema, resumeStatusSchema, resumeTargetSchema, type ResumeReason, type resumeScheduleInput } from '@alpacawork/contract';
+import { resumeReservationSchema, resumeStatusSchema, resumeTargetSchema, type ResumeReason, type ResumeSkipEvent, type resumeScheduleInput } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore, type RunTransaction } from '@alpacawork/runs';
 import { speaksForUser, type TaskActor } from '@alpacawork/raw';
@@ -15,10 +15,45 @@ type Row = Record<string, SQLOutputValue>;
 const targetOf = (row: Row) => resumeTargetSchema.parse({
   failureLogId: row.failure_log_id, runId: `R${row.source_run_no}`, placementRevision: row.placement_revision,
 });
-const reservationOf = (row: Row) => resumeReservationSchema.parse({
+type SkipCause = { skippedBy: ResumeSkipEvent | null; skippedAt: string | null };
+const reservationOf = (row: Row, skip: SkipCause = { skippedBy: null, skippedAt: null }) => resumeReservationSchema.parse({
   id: row.id, target: targetOf(row), at: row.due_at, kind: row.time_kind, state: row.state, reason: row.reason,
-  requestId: row.accepted_request, runId: row.accepted_run == null ? null : `R${row.accepted_run}`,
+  requestId: row.accepted_request, runId: row.accepted_run == null ? null : `R${row.accepted_run}`, ...skip,
 });
+
+const SCOPE_EVENTS: Record<string, ResumeSkipEvent> = {
+  hold: 'held', unhold: 'unheld', stop: 'stopped', moved: 'moved', archived: 'archived', restored: 'restored', deleted: 'deleted',
+};
+/**
+ * What made a reservation stand down, read from the records it was checked against: the Request that continued its
+ * stop, the Request that came after the stopped one, or the first scope change after the scope the reservation saved.
+ * A reservation refused when it fell due stood down then. Other reasons say no event.
+ */
+function skipCause(db: DatabaseSync, row: Row, reason: ResumeReason): SkipCause {
+  const none = { skippedBy: null, skippedAt: null };
+  if (reason === 'already_accepted') {
+    const other = db.prepare(`SELECT q.submitted_at FROM resume_acceptances c JOIN requests q ON q.id=c.request_id
+      WHERE c.failure_log_id=? AND c.request_id IS NOT ?`).get(row.failure_log_id!, row.accepted_request ?? null);
+    return other ? { skippedBy: 'continued', skippedAt: String(other.submitted_at) } : none;
+  }
+  if (reason === 'stop_changed') {
+    const next = db.prepare(`SELECT submitted_at FROM requests WHERE task_id=? AND rowid>(SELECT q.rowid FROM runs r
+      JOIN requests q ON q.id=r.request_id WHERE r.id=?) ORDER BY rowid LIMIT 1`).get(row.task_id!, row.source_run_no!);
+    return next ? { skippedBy: 'request', skippedAt: String(next.submitted_at) } : none;
+  }
+  if (reason === 'scope_changed') {
+    const after = db.prepare(`SELECT kind,json_extract(entry,'$.stage.action') AS action,json_extract(entry,'$.at') AS at
+      FROM task_log WHERE task_id=(SELECT id FROM tasks WHERE external_id=?)
+      AND ordinal>COALESCE((SELECT ordinal FROM task_log WHERE id=?),-1)
+      AND (kind IN ('moved','archived','restored','deleted') OR json_extract(entry,'$.stage.action') IN ('hold','unhold','stop'))
+      ORDER BY ordinal LIMIT 1`);
+    const first = (JSON.parse(String(row.scope)) as [string, string | null][])
+      .map(([task, seen]) => after.get(task, seen)).filter(entry => !!entry)
+      .sort((a, b) => Date.parse(String(a.at)) - Date.parse(String(b.at)))[0];
+    return first ? { skippedBy: SCOPE_EVENTS[String(first.action ?? first.kind)] ?? null, skippedAt: String(first.at) } : none;
+  }
+  return reason === 'request_refused' || reason === 'start_unconfirmed' ? { skippedBy: null, skippedAt: String(row.due_at) } : none;
+}
 
 const reservationRows = `SELECT s.*,r.id AS accepted_run,r.state AS run_state,i.state AS input_state FROM resume_reservations s
   LEFT JOIN runs r ON r.request_id=s.accepted_request AND r.attempt=0
@@ -46,7 +81,8 @@ export function resumeStatus(root: string, db: DatabaseSync, taskId: string) {
       const row = db.prepare(reservationRows + " WHERE s.task_id=? ORDER BY (s.state='pending') DESC,s.rowid DESC LIMIT 1").get(taskId);
       const reason = row?.state === 'pending' ? pendingReason(root, db, tx, stop, row)
         : row?.state === 'accepted' && row.input_state !== 'taken' && row.run_state === 'cancelled' ? 'scope_changed' : null;
-      const reservation = row ? reservationOf(reason ? { ...row, state: 'skipped', reason } : row) : null;
+      const shown = row && (reason ? { ...row, state: 'skipped', reason } : row);
+      const reservation = shown ? reservationOf(shown, shown.state === 'skipped' ? skipCause(db, shown, shown.reason as ResumeReason) : undefined) : null;
       return resumeStatusSchema.parse({ target: stop?.target ?? null, reservation,
         eligibility: typeof eligibility === 'string' ? { eligible: false, reason: eligibility }
           : { eligible: true, releaseAt: eligibility.releaseAt } });

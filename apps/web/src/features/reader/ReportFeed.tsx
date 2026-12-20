@@ -427,7 +427,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       const said = reportEvent(event, taskId => taskId === id ? turn : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
-      const report = words ? { ...said, ...words } : said;
+      // A Request a reservation made is said by that fact, in the reader's language, not by the body it carried.
+      const reserved = event.reserved ? { text: t("ui:resume.reservedRequest"), description: t("ui:resume.reservedRequest") } : null;
+      const report = words ? { ...said, ...words } : reserved ? { ...said, ...reserved } : said;
       // A failed Run that still waits for a decision on it can be closed from its row.
       return report.key === finish ? { ...report, finish: true }
         : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;

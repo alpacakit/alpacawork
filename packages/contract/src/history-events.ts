@@ -93,6 +93,8 @@ export const historyEventSchema = z.object({
   cause: runErrorCauseSchema.optional(),
   /** The stopped Run's recipient is the agent that took over its request. */
   carriedOn: z.literal(true).optional(),
+  /** On a Request row, that a reservation made it when it fell due: its words are said by the screen, not its body. */
+  reserved: z.literal(true).optional(),
   /** Independent Task annotation, never part of the body delivered to the agent. */
   note: z.object({ title: z.string().min(1), description: z.string().nullable() }).strict().optional(),
   /** Its turn and the role of this event, attached when building a History window. */
@@ -100,6 +102,7 @@ export const historyEventSchema = z.object({
 }).strict().refine(event => (event.open !== undefined) === (event.kind === 'question' || event.kind === 'review'),
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
+  event.reserved === undefined || event.kind === 'request', { path: ['reserved'], message: 'Only a Request row is reserved' }).refine(event =>
   event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event => event.picks === undefined || event.kind === 'answer',
   { path: ['picks'], message: 'Only an answer names choices' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient != null,

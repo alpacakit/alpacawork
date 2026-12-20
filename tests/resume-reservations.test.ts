@@ -88,6 +88,7 @@ test('HTTP reservation survives a receiver restart and admits the stopped conver
     const run = h.store.get(accepted.runId!)!;
     assert.deepEqual(run.session, h.source.session);
     assert.equal(run.resumes, h.source.id);
+    assert.equal(h.store.getRequest(accepted.requestId!)?.reserved, true, 'History tells a reserved Request from one typed by hand');
     await h.waitState(run, 'succeeded');
   } finally { await restarted.close(); t.mock.timers.reset(); }
   h.arrive();
@@ -100,7 +101,10 @@ test('manual continuation consumes the same stop and invalidates its reservation
   const manual = await h.manual();
   h.arrive();
   await h.tick(); await h.waitState(h.store.get(manual.runId)!, 'succeeded');
-  assert.equal(h.status().reservation?.reason, 'already_accepted');
+  const reservation = h.status().reservation;
+  assert.equal(reservation?.reason, 'already_accepted');
+  assert.deepEqual([reservation?.skippedBy, reservation?.skippedAt], ['continued', h.store.getRequest(manual.requestId)?.submittedAt]);
+  assert.equal(h.store.getRequest(manual.requestId)?.reserved, undefined);
   assert.deepEqual(h.counts(), { requests: 2, runs: 2, launches: 2, inputs: 2 });
 });
 
@@ -114,6 +118,7 @@ test('a reservation lapses when its Task was held and resumed after it was saved
   h.arrive();
   assert.deepEqual({ ...h.store.connection.prepare('SELECT state,reason FROM resume_reservations WHERE task_id=?').get(h.taskId) },
     { state: 'skipped', reason: 'scope_changed' });
+  assert.equal(h.status().reservation?.skippedBy, 'held', 'the skip names the hold, not only a changed scope');
   assert.deepEqual(h.counts(), { requests: 1, runs: 1, launches: 1, inputs: 1 });
 });
 

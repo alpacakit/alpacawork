@@ -21,7 +21,7 @@ import { parseRow, parseRuntimeRow, storeReads, transactionReads, type RunSnapsh
 
 export type CreateRunFields = Pick<RunRecord, 'task' | 'agent' | 'role' | 'resumes' | 'continues' | 'session' | 'caller' | 'cwd' | 'launch'> &
   Pick<RunRecord, 'placementId' | 'requestId' | 'attempt' | 'firstRunId' | 'newConversation'>;
-export type NewRequest = Omit<StoredRequest, 'runId' | 'aboutRunId'> & {
+export type NewRequest = Omit<StoredRequest, 'runId' | 'aboutRunId' | 'reserved'> & {
   aboutRunId?: RunId | null;
   aiStack?: readonly AiRow[];
   aiExplicit?: boolean;

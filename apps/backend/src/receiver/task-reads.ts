@@ -200,7 +200,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
     events.push({ ...event(request.id, 'request', request.submittedAt, requestHeading(request.body).words, request.body, null,
       request.author),
       author: authorOf(request.author, accepted?.caller?.run),
-      ...(record?.answers ? { answers: record.answers } : {}),
+      ...(record?.answers ? { answers: record.answers } : {}), ...(request.reserved ? { reserved: true } : {}),
       ...(recipient && role ? { recipient: { role, profileKey: profileOf(recipient, receiving), ...choices(receiving) } } : {}), ...(record?.title ? { note: { title: record.title, description: record.description } } : {}) });
   }
   /** A Run's row is written by its Task's responsible or member, by what it ran with. */

@@ -45,6 +45,12 @@ export const resumeReasonSchema = z.enum([
   'scope_changed', 'request_refused', 'start_unconfirmed',
 ]);
 export type ResumeReason = z.infer<typeof resumeReasonSchema>;
+/**
+ * What the records say made a reservation stand down: the stop continued by another Request, another Request coming
+ * first, or a change of the Task's scope (by its log entry's action).
+ */
+export const resumeSkipEventSchema = z.enum(['continued', 'request', 'held', 'unheld', 'stopped', 'moved', 'archived', 'restored', 'deleted']);
+export type ResumeSkipEvent = z.infer<typeof resumeSkipEventSchema>;
 export const resumeReservationSchema = z.strictObject({
   id: z.uuid(),
   target: resumeTargetSchema,
@@ -54,6 +60,9 @@ export const resumeReservationSchema = z.strictObject({
   reason: resumeReasonSchema.nullable(),
   requestId: z.uuid().nullable(),
   runId: runIdSchema.nullable(),
+  /** On a skipped reservation, what made it stand down and when, as far as the records say; null otherwise. */
+  skippedBy: resumeSkipEventSchema.nullable(),
+  skippedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export const resumeStatusSchema = z.strictObject({
   target: resumeTargetSchema.nullable(),

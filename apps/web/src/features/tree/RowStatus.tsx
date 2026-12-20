@@ -25,7 +25,8 @@ import { subtreeTokens, taskWorkTime, workTimeMs } from "@/domain/usage";
 import { workTimeWords } from "@/domain/work-time-words";
 import { finishFactsFor } from "@/features/people/labels";
 import { turnReasonKey, turnSentence } from "@/features/reader/TurnReason";
-import { causeSentence, runCauseKey, type ErrorCause } from "@/domain/run-labels";
+import { causeSentence, isUsageLimit, runCauseKey, type ErrorCause } from "@/domain/run-labels";
+import { minuteAhead, useResumeStatus } from "@/features/reader/ResumeLater";
 import { formatNoticeTime } from "@/domain/time";
 import { resetDisplayMinute } from "@/domain/limits";
 import { useClockValue, useNow } from "@/state/clock";
@@ -381,7 +382,8 @@ function KindWord({ task }: { task: Task }) {
   const { t: ut } = useTranslation("ui");
   const kind = task.rowFacts.kind;
   if (!kind) return null;
-  if (kind.kind === "stopped" && kind.errorCause) return <CauseWord cause={kind.errorCause} />;
+  if (kind.kind === "stopped" && kind.errorCause) return isUsageLimit(kind.errorCause.cause)
+    ? <LimitCauseWord task={task} cause={kind.errorCause} /> : <CauseWord cause={kind.errorCause} />;
   const [word, long] = (() => {
     switch (kind.kind) {
       case "question": return [ut("turn.question")];
@@ -391,6 +393,17 @@ function KindWord({ task }: { task: Task }) {
     }
   })();
   return <span data-row-kind={kind.kind} title={long} className="min-w-0 shrink-[0.0001] truncate">{word}</span>;
+}
+
+/** A stop on a usage limit with a continuation reserved says when work goes on, in place of the limit and its reset. */
+function LimitCauseWord({ task, cause }: { task: Task; cause: ErrorCause }) {
+  const { t, i18n } = useTranslation("ui");
+  const status = useResumeStatus(task).data;
+  const reservation = status?.reservation;
+  if (reservation?.state !== "pending" || reservation.target.failureLogId !== status?.target?.failureLogId) return <CauseWord cause={cause} />;
+  const when = formatNoticeTime(minuteAhead(reservation.at).toISOString(), i18n.language, new Date());
+  return <span data-row-kind="stopped" data-row-cause={cause.cause} data-row-reserved className="min-w-0 shrink-[0.0001] truncate">
+    {t("resume.rowPending", { when })}</span>;
 }
 
 /** A stopped run's recognized cause (a usage limit, a busy model) by its name; hover says it in full, with when a limit lifts. */
