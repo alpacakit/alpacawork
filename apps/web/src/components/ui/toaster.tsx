@@ -80,13 +80,10 @@ export function Toaster({ name }: { name?: string }) {
   }, [at, toasts, pointed, focused]);
   useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
   // A new toast comes first, at the top: when the list scrolls, it is brought into view, unless the person is on it.
-  // Whether it is scrolled is followed from its own scroll events, so inserting a toast never has to read its layout.
   const newest = toasts.at(-1)?.id;
-  const scrolled = useRef(false);
   useLayoutEffect(() => {
     const element = list.current;
-    if (!element) { scrolled.current = false; return; }
-    if (scrolled.current && !pointed && !focused) { scrolled.current = false; element.scrollTop = 0; }
+    if (element && !pointed && !focused) element.scrollTop = 0;
   }, [newest]);
   // Where the focus came from: closing the toast it is on gives it back there (an input, a button), not to the page.
   const came = useRef<HTMLElement | null>(null);
@@ -107,7 +104,6 @@ export function Toaster({ name }: { name?: string }) {
   // scrolls rather than covering the screen.
   return <section ref={host} data-toaster aria-label={t("toast.label")} aria-live="off">
     {!!toasts.length && <ol ref={list}
-      onScroll={event => { scrolled.current = event.currentTarget.scrollTop > 0; }}
       onFocus={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) came.current = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
         setFocused(true);

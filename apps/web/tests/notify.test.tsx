@@ -445,6 +445,20 @@ test("a dialog opened while the toasts are pointed at still sends what stays to 
   expect(shown()).toEqual([]);
 });
 
+test("a new toast returns the list to the top when the person is off it, even before a scroll event arrives", () => {
+  render(<Toaster />);
+  act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });
+  const list = document.querySelector<HTMLElement>("[data-toaster] ol")!;
+  list.scrollTop = 120;
+  act(() => { notify.error("u2 の結果を確認できません", { id: "u2", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(0);
+  // While the pointer is on the list, its place is kept.
+  fireEvent.pointerOver(list);
+  list.scrollTop = 120;
+  act(() => { notify.error("u3 の結果を確認できません", { id: "u3", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(120);
+});
+
 test("what comes while a toast is pointed at waits to come in until it is let go, so the one under the pointer stays put", () => {
   render(<Toaster />);
   act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });
