@@ -90,6 +90,7 @@ export const e2eAreas = {
     "work-details-head",
   ],
   "files": [
+    "deliverable-review",
     "delimited-files",
     "diff-view",
     "file-image-slider",

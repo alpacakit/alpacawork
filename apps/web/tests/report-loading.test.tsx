@@ -353,7 +353,7 @@ test("a pinned version refreshes its work summary until the producing Run ends",
     );
     await waitFor(() => expect(reads()).toHaveLength(1));
     await act(async () => reads()[0]!.answer(data));
-    fireEvent.click(await view.findByRole("button", { name: /creation info/i }));
+    fireEvent.click(await view.findByRole("button", { name: "Information" }));
     const info = view.container.querySelector("[data-production-meta]")!;
     expect(info.querySelector("[data-agent-effort]")?.textContent).toBe("(medium)");
     expect(info.textContent).toContain("Handed over to a new conversation");

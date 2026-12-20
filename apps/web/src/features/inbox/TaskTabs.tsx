@@ -38,6 +38,8 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage } from "@/features/reader/CheckStage";
+import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
+import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
@@ -189,6 +191,12 @@ export function useTabPresentation(
         icon = entity?.thumbnail ? "image" : "file";
         break;
       }
+      case "deliverable-diff": {
+        const heading = t(shown.gitKind === "pr" ? "reader:deliverable.gitPr" : "reader:deliverable.gitCommit");
+        name = `${heading} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
+      }
       case "automation":
         name = automationNames.get(shown.automationId) ?? shown.automationId;
         icon = "reload";
@@ -235,6 +243,7 @@ export function useTabPresentation(
 }
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
+  const { t } = useTranslation("reader");
   const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
   const automation = useAutomation(id).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
@@ -244,9 +253,17 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
   const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
   const presentation = describe(ref, history.data);
   // The open body fetches the frame; the tab only follows its cached title.
-  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable"
+  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable" || ref.kind === "deliverable-diff"
     ? { id: ref.deliverableId, ...(ref.version === undefined ? {} : { version: String(ref.version) }) }
     : {}, false);
+  if (ref.kind === "deliverable-diff") {
+    const reference = gitReference(deliverable.data?.parts.find(part => part.label === ref.part));
+    if (reference?.kind !== ref.gitKind) return presentation;
+    const heading = t(ref.gitKind === "pr" ? "deliverable.gitPr" : "deliverable.gitCommit");
+    const name = `${heading} ${reference.ref} · ${t("deliverable.version", { n: ref.version })}`;
+    const tip = deliverable.data ? `${deliverable.data.deliverable.name} — ${name}` : name;
+    return { ...presentation, name, tip };
+  }
   const name = automation?.name ?? task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
@@ -361,6 +378,14 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
         presentation={inPanel ? "panel" : "pane"}
         onViewChange={changeView}
       />
+    );
+  }
+
+  if (activeTab.kind === "deliverable-diff") {
+    return (
+      <ViewerEntryId key={tabId(activeTab)} value={fileEntry}>
+        <DeliverableGitDiff target={activeTab} onFollow={openTaskLink} inPanel={!!inPanel} />
+      </ViewerEntryId>
     );
   }
 

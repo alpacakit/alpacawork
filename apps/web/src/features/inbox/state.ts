@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
@@ -168,6 +168,12 @@ export function openReaderFile(taskId: string, path: string, sourcePane?: Reader
 
 export function openInboxDeliverable(taskId: string | null | undefined, deliverableId: string, options?: DeliverableView & OpenItemOptions) {
   openItem(taskId || useViewStore.getState().selected, deliverableTab(deliverableId, options), null, undefined, options);
+}
+
+export function openInboxDeliverableDiff(taskId: string | null | undefined, diff: DeliverableDiffView) {
+  const task = taskId || useViewStore.getState().selected;
+  const source = task ? useInboxStore.getState().sourceCheckByTask[task] : null;
+  openItem(task, itemTab({ kind: "deliverable-diff", ...diff }), source?.deliverableId === diff.deliverableId ? source : null);
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView & OpenItemOptions) {

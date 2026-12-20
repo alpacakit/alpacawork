@@ -98,7 +98,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "automation" || target.kind === "check-catalog";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "automation" || target.kind === "check-catalog";
 }
 
 /** The phone panel accepts any resource it can place. */

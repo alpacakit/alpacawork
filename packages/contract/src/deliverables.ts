@@ -54,6 +54,10 @@ export const exportManifest = z.object({ id: versionRef, files: z.array(z.object
 export const deliverablePartPath = (id: string, version: number, label: string) =>
   '/api/deliverables/' + id + '/versions/' + version + '/parts/' + encodeURIComponent(label);
 
+export const deliverableGitDiffPath = (id: string, version: number, label: string) =>
+  'deliverables/' + id + '/versions/' + version + '/git-diff/' + encodeURIComponent(label);
+export const deliverableGitDiff = z.object({ diff: z.string().nullable() });
+
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   primary_path: z.string().nullable().optional(),
   verdict_summary: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }).optional(),
@@ -71,7 +75,9 @@ const history = z.object({ number: positive, thumbnail: label.nullable(), create
   run_id: z.string().nullable(), change: z.string().nullable(), turn: deliverableVersionTurn.nullable(),
   verdict_counts: z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() }) });
 export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole', 'change']), kind: z.enum(['file', 'url', 'pr', 'commit']),
+  ordinal: z.number().int().nonnegative().optional(),
   path: z.string().nullable(), ref: z.string().nullable(), repo: z.string().nullable().optional(), bound_version: positive.optional(),
+  observedPr: z.object({ ref: z.string(), url: z.string() }).optional(),
   source_label: z.string().nullable().optional(),
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
