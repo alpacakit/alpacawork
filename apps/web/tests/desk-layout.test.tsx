@@ -6,7 +6,7 @@ import { activateDeskTab, closeDeskTab, deskModel, moveDeskTab, resetDeskLayout,
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
-import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxOverview, openReaderFile } from "@/features/inbox/state";
+import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
@@ -29,14 +29,23 @@ afterEach(() => {
 });
 
 test("a file link brings its tab forward even while the address still names that file", () => {
+  const address = "T1/notes.md";
+  const url = new URL("/?task=T1", location.origin);
+  url.searchParams.set("view", address);
+  history.replaceState(null, "", url);
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
   const layout = defaultLayout();
   const opened = openTab(layout, emptyTabs, file, { from: "center.top", rightVisible: true, now: 1 }).tabs;
   const overview = openTab(layout, opened, { kind: "overview" }, { rightVisible: true, now: 2 }).tabs;
   useDeskTabs.setState({ tasks: { T1: overview }, rightVisible: true });
-  const address = "T1/notes.md";
-  useViewStore.setState((state) => ({ selected: "T1", view: address, reader: { ...state.reader, open: true, pane: "task" } }));
 
-  openReaderFile("T1", file.path);
+  act(() => openReaderFile("T1", file.path));
 
   expect(shownAt(layout, useDeskTabs.getState().tasks.T1!, "right.top")?.id).toBe("file:notes.md");
   expect(useViewStore.getState().view).toBe(address);
@@ -351,6 +360,52 @@ test("the analysis keeps drill-down, check history and deliverable tabs together
   expect(location.search).toContain("drill=checkNg");
   expect(location.search).not.toContain("task=");
   expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
+});
+
+test("analysis opens a Git diff beside the comparison it came from", () => {
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return <button type="button" data-desk-slot="right.top">PR diff</button>;
+  }
+  const mounted = render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openInboxDeliverable("T1", "D1", { version: 2, against: 1 }));
+  const opener = mounted.getByRole("button", { name: "PR diff" });
+  act(() => {
+    opener.focus();
+    openInboxDeliverableDiff("T1", { deliverableId: "D1", version: 2, part: "PR", gitKind: "pr" });
+  });
+
+  const tabs = deskModel(ANALYSIS_DESK).store.getState().tasks[ANALYSIS_DESK]!;
+  expect(shownAt(analysisDeskLayout.get(), tabs, "center.top")?.ref.kind).toBe("deliverable-diff");
+  expect(shownAt(analysisDeskLayout.get(), tabs, "right.top")?.ref).toMatchObject(
+    { kind: "deliverable", version: 2, against: 1 },
+  );
+});
+
+test("reopening a covered analysis deliverable shows the requested version immediately", () => {
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, true);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openInboxDeliverable("T1", "D1", { version: 1 }));
+  act(() => openInboxCheck("T1", "C1"));
+  const { store } = deskModel(ANALYSIS_DESK);
+  const shownVersions: (number | undefined)[] = [];
+  const stop = store.subscribe(state => {
+    const ref = shownAt(analysisDeskLayout.get(), state.tasks[ANALYSIS_DESK]!, "right.top")?.ref;
+    if (ref?.kind === "deliverable") shownVersions.push(ref.version);
+  });
+  try {
+    act(() => openInboxDeliverable("T1", "D1", { version: 2 }));
+    expect(shownVersions).toEqual([2]);
+  } finally { stop(); }
 });
 
 test("analysis detail tabs update in place, keep task and deliverable tabs, and follow Back and Forward", async () => {

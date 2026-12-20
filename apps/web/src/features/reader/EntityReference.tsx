@@ -35,9 +35,9 @@ export function EntityReference({ reference, label, ...place }: Place & { refere
   return <TaskReference id={reference.id} label={label ?? reference.id} onFollow={place.onFollow} />;
 }
 
-export function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: (id: string) => void }) {
+export function TaskReference({ id, label, onFollow }: { id: string; label: ReactNode; onFollow: FollowLink }) {
   const { anchor, trigger, card } = useTaskCardOn<HTMLButtonElement>(id, from => {
-    if (from) followReference(from, id, () => onFollow(id));
+    if (from) followReference(from, id, () => onFollow(id), deskSourceSlot(from));
     else onFollow(id);
   });
   return <><Button ref={anchor} variant="ref" data-task-reference={id} {...trigger}>{label}</Button>{card}</>;

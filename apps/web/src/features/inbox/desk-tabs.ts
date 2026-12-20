@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useSyncExterna
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
-import { navigate } from "@/lib/history";
+import { navigate, type DeskIntent } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
@@ -131,17 +131,6 @@ function revealHiddenTab(task: string, id: string) {
   if (entry?.at?.startsWith("right.") && !visibleSlots(layout, tabs, false).includes(entry.at)) {
     store.setState({ peekRequest: {} });
   }
-}
-
-export function reopenDeskTab(task: string, id: string) {
-  const { store, preferences } = deskModel(task);
-  const state = store.getState();
-  const tabs = state.tasks[task];
-  if (!tabs || showingTab(preferences.get(), tabs, state.rightVisible || state.rightPeek, (ref) => tabId(ref) === id)) return;
-  const entry = tabs.open.find((tab) => tab.id === id);
-  if (!entry?.at) return;
-  selectDeskTab(task, { ...entry, at: entry.at });
-  revealHiddenTab(task, id);
 }
 
 /** Change the view in its own slot, keeping the current browser step and the selection of other slots. */
@@ -373,7 +362,7 @@ export function showDesk(navigation: Navigation, step?: DeskStep) {
 }
 
 /** Settle a new opening synchronously, so its entry captures the desktop selection that it displays. */
-export function changeDesk(before: Navigation, after: Navigation, linked: boolean, fromSlot?: Slot | null) {
+export function changeDesk(before: Navigation, after: Navigation, linked: boolean, { fromSlot, opening }: DeskIntent = {}) {
   const task = deskTask(after);
   if (!task) {
     clearDeskMaximize(after);
@@ -391,18 +380,20 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   const changed = !sameTask || resourceChanged || before.pane !== after.pane || before.view !== after.view
     || before.path !== after.path || before.event !== after.event || before.task !== after.task
     || before.analysis !== after.analysis || before.summary !== after.summary;
-  const ref = changed && deskAddress(after, task);
+  const ref = (changed || opening) && deskAddress(after, task);
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
-    const options = { from: sameTask && !canOpenRight ? fromSlot ?? undefined : undefined, rightVisible: canOpenRight || rightVisible };
+    // Linked reader tabs use their source on every desk. A face's own layers use their layout homes.
+    const source = sameTask && (!isFaceDesk(task) || readerOn(after)) ? fromSlot ?? undefined : undefined;
+    const options = { from: source, rightVisible: canOpenRight || rightVisible };
     const id = tabId(ref);
     const selected = showingTab(layout, tabs, true, tab => tabId(tab) === id);
     const desired = tabAddress(task, ref);
     const shown = selected && tabAddress(task, selected.ref);
     const differs = canOpenRight ? !selected || JSON.stringify(ref) !== JSON.stringify(selected.ref)
       : !shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path;
-    if (differs) {
-      const opened = openTab(layout, tabs, ref, { ...options, now: ++tick });
+    if (differs || opening?.maximize) {
+      const opened = openTab(layout, tabs, ref, { ...options, now: ++tick, maximize: opening?.maximize });
       at = opened.at;
       layout = opened.layout;
       tabs = opened.tabs;
@@ -412,7 +403,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const next = { ...tasks, [task]: tabs };
     applyLayout(task, { layout: trimSplits(layout, next), tasks: next }, at);
   }
-  if (ref && changed) revealHiddenTab(task, tabId(ref));
+  if (ref) revealHiddenTab(task, tabId(ref));
 }
 
 export function useDeskPeekVisibility(task: string | null, peek: boolean) {

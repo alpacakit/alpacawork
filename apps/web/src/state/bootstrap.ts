@@ -20,7 +20,7 @@ import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollow
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, previousStepAt, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
@@ -355,7 +355,7 @@ export function useUrlBootstrap() {
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
      * (`isStep`).
      */
-    const change = (run: () => void, write?: Write, fromSlot?: Slot | null) => {
+    const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
       const beforeScreen = screenNavigation();
@@ -378,7 +378,7 @@ export function useUrlBootstrap() {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
-      changeDesk(beforeScreen, after, base !== null, fromSlot);
+      changeDesk(beforeScreen, after, base !== null, deskIntent);
       const desk = captureDesk(after);
       // A task still waited for is written back as the URL names it (`writeNavigation`).
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);

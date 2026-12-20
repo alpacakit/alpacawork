@@ -187,6 +187,37 @@ test("a delayed report link opens beside the slot it was pressed in after focus 
   }
 });
 
+test("Open in the overview link preview uses the link's pane", async () => {
+  const data = screenData(tree({ tasks: [dto()] }));
+  history.replaceState(null, "", "/?task=T1");
+  deskLayout.set(defaultLayout());
+  useDeskTabs.setState(useDeskTabs.getInitialState());
+
+  function Desk() {
+    useUrlBootstrap();
+    useDeskPlacement("T1", true);
+    const href = new URL("/?task=T1&view=deliverable:D12@2", location.origin);
+    return <div data-desk-slot="right.top"><MarkdownBody text={`[Open the design](${href})`} task={data.tasks[0]!} onFollow={followTask} /></div>;
+  }
+
+  try {
+    render(<TestWorkspace data={data}><Desk /></TestWorkspace>);
+    fireEvent.click(reference("Open the design"));
+    const card = await popover("T1");
+    const open = await within(card).findByRole("button", { name: "Open" });
+    fireEvent.pointerDown(open);
+    fireEvent.click(open);
+
+    const selected = (at: "center.top" | "right.top") =>
+      shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1 ?? emptyTabs, at)?.id;
+    await waitFor(() => expect(selected("center.top")).toBe("deliverable:D12"));
+    expect(selected("right.top")).toBe("overview");
+  } finally {
+    cleanup();
+    useDeskTabs.setState(useDeskTabs.getInitialState());
+  }
+});
+
 test("a conversation on a phone opens a deliverable directly at its owner and lowers its sheet", async () => {
   const phone = narrowScreen(true);
   const half = vi.fn();
