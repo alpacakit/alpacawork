@@ -1249,20 +1249,14 @@ function differingCustomProperties(element: HTMLElement, host: HTMLElement) {
 }
 /** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
 const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
-/** Collect rendered container elements top-down, skipping hidden subtrees and non-scrollable leaves. */
+/** Collect drawn container elements top-down, visiting every subtree (a display: contents box is not itself drawn, yet its children are). */
 function drawnContainers(root: HTMLElement) {
   const containers: HTMLElement[] = [];
   const visit = (parent: Element) => {
     for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
       if (!(child instanceof HTMLElement)) continue;
       const canScrollLeaf = child.tagName === "TEXTAREA" || child.tagName === "PRE";
-      if (child.childElementCount === 0 && !canScrollLeaf) continue;
-      if (!drawnNow(child)) {
-        // A display: contents wrapper has no CSS box of its own, yet its children remain rendered.
-        if (child.childElementCount > 0 && getComputedStyle(child).display === "contents") visit(child);
-        continue;
-      }
-      containers.push(child);
+      if ((child.childElementCount > 0 || canScrollLeaf) && drawnNow(child)) containers.push(child);
       if (child.childElementCount > 0) visit(child);
     }
   };

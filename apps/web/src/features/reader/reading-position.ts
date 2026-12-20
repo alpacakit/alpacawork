@@ -694,6 +694,9 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       keepScrollRange(0);
     };
     heldIn.set(area, () => {
+      // No row is held while nothing is anchored, pressed or waiting to be scrolled: skip reading the column's scroll
+      // position (which would lay out the freshly committed feed) on the way to that conclusion.
+      if (!pressed && !anchors.length && !hasPendingScroll(area, area)) return null;
       flushScroll(area);
       const anchor = holding();
       if (!anchor) return null;

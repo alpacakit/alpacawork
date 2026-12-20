@@ -45,6 +45,10 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   holding?.leave(false);
   if (document.visibilityState === 'hidden') return null;
   const style = getComputedStyle(card);
+  const parsedOpacity = Number.parseFloat(style.opacity);
+  const cardOpacity = Number.isNaN(parsedOpacity) ? 1 : parsedOpacity;
+  // The viewport is read before the copy is placed: reading it afterwards would lay the newly placed copy out.
+  const viewWidth = innerWidth, viewHeight = innerHeight;
   const transform = style.transform || "none";
   const width = card.offsetWidth, height = card.offsetHeight;
   // The phone's sheet is a positioned ancestor. Convert the transformed card to viewport coordinates before
@@ -59,6 +63,16 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   const [tx = 0, ty = 0] = style.translate === "none" ? [] : style.translate.split(" ").map(Number.parseFloat);
   const box = { left: rect.left - Math.min(...corners.map(p => p.x + ox!)) - tx,
     top: rect.top - Math.min(...corners.map(p => p.y + oy!)) - ty, width, height };
+  // The timing tokens are read before anything is placed on the page: reading the page's style after that would lay out
+  // the copy it was just given, in the middle of starting the departure.
+  const reduced = reducedMotion();
+  const land = duration("stamp"), cross = duration("fling"), read = duration("read"), fast = duration("fast"), base = duration("base"), slow = duration("slow");
+  const outCurve = easing("out"), stampCurve = easing("stamp"), flingCurve = easing("fling");
+  // A card still coming in (opened a moment ago) goes on coming in as its copy: from as it was seen to whole and in
+  // place, in the time the card had left, so its stamp is read on the whole card and it leaves from there. Read before
+  // anything is placed on the page, so reading it does not lay out the copy.
+  const coming = Math.max(0, ...(card.getAnimations?.() ?? []).map(each => Number(each.effect?.getComputedTiming().endTime ?? 0) - Number(each.currentTime ?? 0))
+    .filter(Number.isFinite));
   // Copied as it is seen, what was still moving in it (its column coming into place) held where it was.
   const { copy: ghost, place, remove: removeCopy } = stillCopy(card);
   unnameReader(ghost);
@@ -76,12 +90,8 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
   ghost.append(mark);
   place();
   flights++;
-  // A card still coming in (opened a moment ago) goes on coming in as its copy: from as it was seen to whole and in
-  // place, in the time the card had left, so its stamp is read on the whole card and it leaves from there.
-  const coming = Math.max(0, ...(card.getAnimations?.() ?? []).map(each => Number(each.effect?.getComputedTiming().endTime ?? 0) - Number(each.currentTime ?? 0))
-    .filter(Number.isFinite));
   const arrival = coming > 0 ? ghost.animate([{ opacity: ghost.style.opacity || 1, translate: ghost.style.translate || "none" }, { opacity: 1, translate: "none" }],
-    { duration: coming, easing: easing("out"), fill: "forwards" }) : null;
+    { duration: coming, easing: outCurve, fill: "forwards" }) : null;
   if (arrival) void arrival.finished.catch(() => {}); // Freezing the arrival cancels its owned animation.
   /** As much of the copy as shows now: what it leaves from, its arrival ended where it is. */
   const shown = () => {
@@ -91,18 +101,18 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
       ghost.style.opacity = drawn.opacity;
       ghost.style.translate = drawn.translate;
       arrival.cancel();
+      const opacity = Number.parseFloat(drawn.opacity);
+      return Number.isNaN(opacity) ? 1 : opacity;
     }
-    const opacity = Number.parseFloat(getComputedStyle(ghost).opacity);
-    return Number.isNaN(opacity) ? 1 : opacity;
+    // A finished arrival ends whole; otherwise the copy has the opacity its card had, already read when copied.
+    return arrival ? 1 : cardOpacity;
   };
   // Departure starts at local submission; this hold only makes a button's stamp readable.
-  const reduced = reducedMotion();
   const tilt = "translateX(-50%) rotate(-10deg)";
-  const land = duration("stamp"), cross = duration("fling");
   mark.style.transform = tilt;
   const landing = mark.animate(reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: `${tilt} scale(1.6)` }, { opacity: 1, transform: `${tilt} scale(1)` }],
-    { duration: land, easing: easing(reduced ? "out" : "stamp"), fill: "both" });
-  const hold = previewed ? 0 : land + duration("read"), called = performance.now();
+    { duration: land, easing: reduced ? outCurve : stampCurve, fill: "both" });
+  const hold = previewed ? 0 : land + read, called = performance.now();
   // Counted on the landing's own time line: a stamp that starts landing late (the next card being drawn first) is
   // still held for the whole read once it has landed; before it starts, all of the hold is still to come. (Something
   // with no time line, such as a test's stand-in, is counted from now.)
@@ -163,9 +173,9 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
     x: (px! - ox!) * cos - (py! - oy!) * sin, y: (px! - ox!) * sin + (py! - oy!) * cos }));
   const minX = Math.min(...endCorners.map(p => p.x + ox!)), maxX = Math.max(...endCorners.map(p => p.x + ox!));
   const minY = Math.min(...endCorners.map(p => p.y + oy!));
-  const awayX = x > 0 ? Math.max(x * box.width, innerWidth - box.left - minX + 8)
+  const awayX = x > 0 ? Math.max(x * box.width, viewWidth - box.left - minX + 8)
     : x < 0 ? Math.min(x * box.width, -box.left - maxX - 8) : 0;
-  const awayY = x === 0 ? Math.max(y * box.height, innerHeight - box.top - minY + 8) : y * box.height;
+  const awayY = x === 0 ? Math.max(y * box.height, viewHeight - box.top - minY + 8) : y * box.height;
   const handle: Flight = {
     untilLeaving: () => gone ? 0 : Math.max(0, left()),
     leave(forward: boolean) {
@@ -173,19 +183,19 @@ export function flyAway(answer: Answer, stamp: string, letGo?: number): Flight |
       const from = shown();
       // Let go by a finger, it starts at the finger's speed (the fling curve starts at its mean speed), within fast/2..base.
       const way = Math.abs(awayX - (matrix?.m41 ?? 0));
-      const time = letGo && awayX ? Math.min(duration("base"), Math.max(duration("fast") / 2, way / Math.abs(letGo))) : cross;
+      const time = letGo && awayX ? Math.min(base, Math.max(fast / 2, way / Math.abs(letGo))) : cross;
       end(ghost.animate(reduced ? [{ opacity: from }, { opacity: 0 }]
         : [{ transform, opacity: from }, { opacity: from, offset: 0.5 }, { transform: `translate(${awayX}px, ${awayY}px) rotate(${turn}deg)`, opacity: 0 }],
-        { duration: reduced ? cross : time, easing: easing(reduced ? "out" : "fling"), fill: "forwards" }));
+        { duration: reduced ? cross : time, easing: reduced ? outCurve : flingCurve, fill: "forwards" }));
       if (forward && !reduced && card.isConnected) card.animate([{ transform: "translateY(10px) scale(.965)", opacity: 0.85 }, { transform: "none", opacity: 1 }],
-        { duration: time, easing: easing("out"), fill: "backwards" });
+        { duration: time, easing: outCurve, fill: "backwards" });
     },
 
   };
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('pagehide', remove);
   // Decoration has a bounded lifetime even if its animation is cancelled, paused or never acquires a timeline.
-  const recovery = cross + duration('slow');
+  const recovery = cross + slow;
   const guard = () => {
     clearTimeout(deadline);
     deadline = setTimeout(remove, coming + Math.max(0, left()) + recovery);
