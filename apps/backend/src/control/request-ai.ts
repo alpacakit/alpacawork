@@ -33,3 +33,15 @@ export function requestAiPlan(db: DatabaseSync, config: AgentsSettings, placemen
     },
   };
 }
+
+/** The stopped invocation is the sole candidate for a verified continuation. */
+export function fixedRequestAiPlan(config: AgentsSettings, source: RunRecord, runs: readonly RunRecord[]) {
+  const row = { agent: source.agent, values: source.launch.values };
+  return {
+    agent: row.agent, rows: [row], record: undefined,
+    snapshot() {
+      return launchSnapshot(config, row.agent, 'resume', source.launch.path, row.values,
+        { ...source.launch, applied: appliedConversationValues(source, runs) });
+    },
+  };
+}

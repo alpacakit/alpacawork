@@ -11,10 +11,11 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, requestModelPickSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning } from '@alpacawork/contract';
+import { aiStackPrefixSchema, requestModelPickSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning, type ResumeTarget } from '@alpacawork/contract';
+import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
-import type { ReadRunRecord, RunRecord } from '@alpacawork/contract/run';
+import { runNumber, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { RunStore, admittedDelivery, automaticLimitReached, checkRunLimits, isUnfinished,
   type NewRequest, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
 import { ControlStore } from '@alpacawork/db';
@@ -37,9 +38,10 @@ import type { AskedLog } from '@alpacawork/raw/questions';
 import { recordResultDecision, sourceDecision, type AnswerDecisionOptions, type DecisionOptions } from './result-decisions.js';
 import { givesLaunchValues, placementReason, type PlacementOptions } from './action-reasons.js';
 import { initialPlacementValues } from './placement-launch-values.js';
-import { requestAiPlan } from './request-ai.js';
+import { fixedRequestAiPlan, requestAiPlan } from './request-ai.js';
 import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
+import { checkStop, currentResumeStop, resumeEligibility, resumeProblem, resumeScope } from './resume-stop.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
 export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
@@ -59,7 +61,7 @@ export type RequestContext = {
 } & (
   | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: {
       id: string; title: string; state: 'answered' | 'withdrawn'; asked: AskedLog; decision: AnswerDecisionOptions };
-    reasons?: DecisionOptions & PlacementOptions }
+    reasons?: DecisionOptions & PlacementOptions; reservation?: string }
   | { purpose: 'return_continuation'; returnIds: readonly string[] });
 function reject(code: ProblemCode, message: string, reason: ProblemReason,
   taskHash: string | null, revision: number | null, headId: string | null): never {
@@ -74,6 +76,15 @@ function sameRequest(saved: StoredRequest, input: RequestInput): boolean {
     saved.placementRevision === input.expectedPlacementRevision && saved.taskHash === input.expectedTaskHash &&
     (input.expectedHeadRunId === undefined || saved.headRunId === input.expectedHeadRunId) &&
     (input.mode === undefined || saved.mode === input.mode) && matchesSavedText(saved.body, input.body);
+}
+
+function requestResumeTarget(db: DatabaseSync, input: RequestInput, actor: TaskActor): ResumeTarget | undefined {
+  const row = actor.kind === 'main' && actor.message ? db.prepare(`SELECT json_extract(record,'$.message.intent') AS intent
+    FROM runs WHERE request_id=? AND attempt=0`).get(actor.message) : undefined;
+  const intent = typeof row?.intent === 'string' ? coordinatorIntentSchema.safeParse(JSON.parse(row.intent)).data : undefined;
+  const captured = intent?.task === input.taskId && intent.action === 'retry' ? intent.resumeFrom : undefined;
+  if (captured && input.resumeFrom && !isDeepStrictEqual(captured, input.resumeFrom)) throw resumeProblem('stop_changed');
+  return captured ?? input.resumeFrom;
 }
 type AdmissionReceipt = RequestReceipt & { ignoredDecision?: true; warnings?: ChecklistWarning[] };
 function receipt(saved: StoredRequest, run: RunRecord, context: RequestContext, db: DatabaseSync,
@@ -183,12 +194,16 @@ export class RequestService {
         const runSnapshot = store.snapshot(project, snapshot.tasks.map(task => task.id)), allRuns = runSnapshot.records;
         if (!allRuns) throw runSnapshot.runError;
         const requestsById = new Map(runSnapshot.requests.map(request => [request.id, request]));
+        const target = requestResumeTarget(db, input, author);
         const saved = store.write(tx => {
           const callerRun = context.purpose === 'return_continuation' || context.actorRunId === undefined
             ? null : tx.get(context.actorRunId);
           if (fromPlacement && !callerRun) throw noCallerRun();
           const previous = tx.getRequest(input.requestId);
           if (previous) {
+            const accepted = db.prepare('SELECT failure_log_id,source_run_no FROM resume_acceptances WHERE request_id=?').get(previous.id);
+            if (target ? accepted?.failure_log_id !== target.failureLogId || accepted?.source_run_no !== runNumber(target.runId) : accepted)
+              throw resumeProblem('stop_changed');
             const existingRun = replayedRun(previous, input, context, author, cwd, task?.hash ?? null, db, tx);
             context.onReplay?.(db);
             reviewWarnings = checklistReviewWarnings(db, input.taskId, requestReviewItems(db, previous.id));
@@ -211,6 +226,17 @@ export class RequestService {
           if (!placement) reject(PROBLEM_CODE.responsibleMissing, 'Task needs a responsible placement', { kind: 'task_needs_responsible_placement' }, task.hash, null, null);
           if (!placement.active || placement.taskId !== task.id)
             reject(PROBLEM_CODE.conflict, 'Target is not a current placement of the Task', { kind: 'target_not_current_placement_task' }, task.hash, placement.revision, null);
+          const reservation = context.purpose === 'instruction' ? context.reservation : undefined;
+          const stop = target ? currentResumeStop(task, tx) : null;
+          if (target) {
+            const changed = checkStop(db, tx, stop, target);
+            if (changed) throw resumeProblem(changed);
+            if (!placement.responsible || input.mode === 'new' || input.compact || context.purpose !== 'instruction' || context.answersQuestion)
+              throw resumeProblem('stop_changed');
+          }
+          const eligible = stop && resumeEligibility(this.root, db, stop);
+          if (reservation && (!eligible || typeof eligible === 'string')) throw resumeProblem(eligible || 'stop_changed');
+          const fixed = eligible && typeof eligible !== 'string' ? eligible.source : undefined;
           if (context.purpose === 'return_continuation') {
             if (!placement.responsible)
               reject(PROBLEM_CODE.handoffPending, 'Return destination changed', { kind: 'return_destination_changed' }, task.hash, placement.revision, null);
@@ -224,7 +250,7 @@ export class RequestService {
           }
           // Read receipt facts before a person's retry resolves unknown inputs in this transaction.
           const rotation = placement.responsible ? rotationForRequest({ store: store!, runs: tx }, task.id, placement.id) : null;
-          const resolvesUnknown = context.purpose !== 'return_continuation' && placement.responsible && speaksForUser(context.actor);
+          const resolvesUnknown = !fixed && context.purpose !== 'return_continuation' && placement.responsible && speaksForUser(context.actor);
           assertRotationResolved(rotation, resolvesUnknown, input.mode);
           const lifecycle = new ReturnLifecycle(db, tx, snapshot.tasks, project, undefined, this.root);
           // On the user's behalf, what the responsible may not have taken goes again, ending the queued Runs it rode in,
@@ -243,7 +269,7 @@ export class RequestService {
           const reasons = context.purpose === 'instruction' && !context.answersQuestion ? context.reasons ?? {} : undefined;
           const given = givesLaunchValues({ ...input, placedAs: reasons?.placedAs });
           const placed = reasons && placementReason(reasons, author, { given, asked: given });
-          const plan = requestAiPlan(db, settings.config, placement, input, project, head, runs, {
+          const plan = fixed ? fixedRequestAiPlan(settings.config, fixed, runs) : requestAiPlan(db, settings.config, placement, input, project, head, runs, {
             userNamed: placed?.code === 'user' || author.kind === 'human',
             automation: author.kind === 'automation',
             initial: initialPlacementValues(task.meta.log, placement.id, tx.runsOfTask(task.id), input.mode),
@@ -254,7 +280,7 @@ export class RequestService {
           const previousCwd = head && input.mode !== 'new' ? head.cwd : undefined;
           const directoryResume = previousCwd === undefined ? 'available' : canResumeInDirectory(this.root, previousCwd);
           const facts: Parameters<typeof conversationForRequest>[0] = { rotation, handoff, resolvesUnknown,
-            agent: plan.agent, explicit: input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
+            agent: plan.agent, explicit: fixed || input.compact ? 'continue' : input.mode, head, direct: !fromPlacement,
             resume: directoryResume === 'gone' ? 'directory_gone' : directoryResume === 'unusable' ? 'directory_unusable'
               : setting && setting.enabled !== false ? 'available' : 'profile_unavailable' };
           const preferred = conversationForRequest(facts);
@@ -274,7 +300,7 @@ export class RequestService {
           if (input.compact && runs.some(isUnfinished))
             refuse(PROBLEM_CODE.handoffPending, 'Cannot compact the conversation while a Run is unfinished',
               { kind: 'cannot_compact_while_run_unfinished' });
-          const compaction = input.compact ?? (mode === 'continue' ? handoff?.compact : null) ?? null;
+          const compaction = fixed ? null : input.compact ?? (mode === 'continue' ? handoff?.compact : null) ?? null;
           if (unsentNew && input.mode === 'continue')
             refuse(PROBLEM_CODE.notResumable, 'An unsent new conversation cannot resume', { kind: 'conversation_session_unavailable' });
           if (mode === 'continue' && cwd !== undefined && cwd !== head?.cwd)
@@ -315,6 +341,10 @@ export class RequestService {
             { kind: 'parent_has_reached_total_child_run_limit_completed_children_still_count_toward_limit' });
           const launch = preparedResume ?? plannedStart ?? snapshotLaunch(mode);
           if (launch.ok === false) refuse(launch.code === 'not_resumable' ? PROBLEM_CODE.notResumable : PROBLEM_CODE.responsibleMissing, 'Responsible profile cannot launch this request', { kind: 'responsible_profile_cannot_launch_request' });
+          const scope = fixed ? resumeScope(this.root, db, task.id) : null;
+          if (fixed && (!scope || mode !== 'continue' || head?.id !== fixed.id || launch.launch.adapter !== fixed.launch.adapter ||
+            !isDeepStrictEqual(launch.launch.values, fixed.launch.values) || !isDeepStrictEqual(launch.launch.env, fixed.launch.env)))
+            throw resumeProblem('scope_changed');
           const session = mode === 'continue' ? head!.session : assignedSession(launch.launch, profile);
           const deliveryState = admittedDelivery(mode === 'continue', session, runs);
           // A placement's Request waits in its sender's wait cycle: the calling Run's Task.
@@ -337,6 +367,11 @@ export class RequestService {
           // Project inherited work before inserting this admission: its Request has no Run/caller witness yet.
           const openObligations = placement.responsible ? lifecycle.openObligations(task.id) : undefined;
           tx.insertRequest(request);
+          if (target) db.prepare('INSERT INTO resume_acceptances(failure_log_id,request_id,source_run_no,scope) VALUES(?,?,?,?)')
+            .run(target.failureLogId, request.id, runNumber(target.runId), scope);
+          db.prepare(`UPDATE resume_reservations SET state='skipped', reason=?
+            WHERE task_id=? AND state='pending' AND id IS NOT ?`)
+            .run(target ? 'already_accepted' : 'scope_changed', task.id, reservation ?? null);
           if (input.review !== undefined) {
             if (placement.responsible || !callerRun || callerRun.role !== 'owner' || callerRun.task !== task.id)
               throw new Problem(PROBLEM_CODE.forbidden, 'The task owner assigns review items to a member');

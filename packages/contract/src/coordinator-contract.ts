@@ -1,3 +1,4 @@
+import { resumeTargetSchema } from './resume-reservation.js';
 /**
  * Browser-safe: the screen's coordinator conversation as serve shows it, and a message the screen sends to it. Serve
  * builds the one, the screen parses it; the screen builds the other, serve parses it.
@@ -27,7 +28,7 @@ export const recordedOperationSchema = z.record(z.string(), jsonRecord);
 export const coordinatorIntentSchema = z.object({
   task: taskIdSchema,
   action: z.enum(['sendback', 'continue', 'retry', 'switch']),
-  result: logIdSchema.optional(), question: logIdSchema.optional(),
+  result: logIdSchema.optional(), question: logIdSchema.optional(), resumeFrom: resumeTargetSchema.optional(),
   expectedTaskHash: digestSchema.optional(), expectedPlacementRevision: z.number().int().positive().optional(),
 }).strict();
 export type CoordinatorIntent = z.infer<typeof coordinatorIntentSchema>;

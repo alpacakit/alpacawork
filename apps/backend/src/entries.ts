@@ -1,3 +1,4 @@
+import { cancelResume, resumeStatus, scheduleResume } from './control/resume-reservations.js';
 import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
@@ -780,6 +781,20 @@ export const taskCommands = {
     new TaskReportService(root).report({ ...input, opId: operationId(context) }, requireActor(context), requireCaller(context)),
     limit: DOCUMENT_REQUEST_LIMIT,
     replayFromRun: true,
+  },
+  'task/resume-status': {
+    run: (root, input, context) => {
+      authorizeRead(root, context, { name: 'task.read' }, input.task);
+      return readControl(root, db => resumeStatus(root, db, input.task));
+    },
+  },
+  'task/resume-schedule': {
+    act: input => taskAct('task.request', input, { worker: false }),
+    run: (root, input, context) => scheduleResume(root, input, operationId(context), requireActor(context)),
+  },
+  'task/resume-cancel': {
+    act: input => taskAct('task.request', input, { worker: false }),
+    run: (root, input, context) => cancelResume(root, input.task, input.reservationId, requireActor(context)),
   },
   'task/request': {
     act: (input, { root, db }) => taskAct('task.request', input, {

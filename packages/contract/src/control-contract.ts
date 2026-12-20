@@ -1,3 +1,4 @@
+import { resumeTargetSchema } from './resume-reservation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
@@ -745,7 +746,7 @@ export const requestInputSchema = z.object({
   cwd: z.string().min(1).optional(),
   requestId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
-  targetPlacementId: z.string().min(1).optional(),
+  targetPlacementId: z.string().min(1).optional(), resumeFrom: resumeTargetSchema.optional(),
   review: z.array(checklistIdSchema).min(1).max(50).optional(),
   selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape,
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */

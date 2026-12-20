@@ -1,3 +1,4 @@
+import { resumeCancelInput, resumeReservationSchema, resumeScheduleInput, resumeStatusInput, resumeStatusSchema } from './resume-reservation.js';
 import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
   modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
 import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
@@ -700,6 +701,13 @@ const definitions = {
     { output: z.union([taskValuesAtSchema, taskValuesChangeSchema]), help: help(
       'values is null before the Task existed (reason not-created) and before earlier values began to be kept (reason not-recorded); recordedSince says from when they are known.',
       'Who changed the values and when is in the log (body_updated and reports with values: task get --task <ID> --log <count>).') }),
+  'task/resume-status': command('read', 'Check a stopped conversation and its resume reservation', resumeStatusInput,
+    [taskId], { cli: false, mcp: false, output: resumeStatusSchema }),
+  'task/resume-schedule': command('write', 'Reserve one continuation of a stopped conversation', resumeScheduleInput,
+    [taskId, json('resumeFrom', 'Identity of the stopped conversation'), json('time', 'Release time or an explicit timestamp')],
+    { cli: false, mcp: false, output: resumeReservationSchema }),
+  'task/resume-cancel': command('write', 'Cancel a pending resume reservation', resumeCancelInput,
+    [taskId, text('reservationId', 'Resume reservation ID')], { cli: false, mcp: false, output: resumeReservationSchema }),
   'task/request': command('write', 'Ask a Task’s responsible or a member to work', taskRequestInput, [
     taskId,
     file('instruction', MAX_INSTRUCTION_BYTES, 'The instruction'),
@@ -714,6 +722,7 @@ const definitions = {
     json('aiStack', 'AI rows for this request, ahead of the placement and server rows, as JSON: [{"agent":"claude","values":{"model":"opus"}},"stop"]'),
     ...pickOptions, quote, sourceRequest, expectedTaskHash, placementRevision,
     text('expectedHeadRun', 'The target placement\'s conversation head: agents[].headRunId in task get'),
+    json('resumeFrom', 'Exact failed conversation: failureLogId, runId and placementRevision'),
     ...decisionOptions(REQUEST_DECISIONS), ...placementOptions,
   ], { rules: taskRequestRules, output: taskRequestResultSchema, help: help(
     TAKEN_GUIDE, ...takenMeanings, ...placementMeanings, 'For a review, use adopted when you take its advice; use fix when the review itself needs fixing.',

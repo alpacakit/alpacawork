@@ -1,3 +1,4 @@
+import { resumeTargetSchema } from './resume-reservation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
@@ -211,7 +212,7 @@ export const taskReportInput = taskReportShape.superRefine((value, context) => {
 });
 export { ANSWER_DECISIONS };
 export const ANSWER_DECISION_GUIDE = 'Use later when you are still deciding. For fix, redo or dropped, also give --cause.';
-export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema,
+export const taskRequestShape = z.object({ task: taskIdSchema, instruction: instructionSchema, resumeFrom: resumeTargetSchema.optional(),
   agent: nonempty.optional(), review: z.array(checklistIdSchema).min(1).max(50).optional(), newConversation: z.boolean().optional(), compact: z.boolean().optional(),
   compactFocus: compactFocusSchema.optional(),
   cwd: nonempty.optional(), selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape, ...writeRecordShape,
