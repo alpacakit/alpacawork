@@ -100,13 +100,14 @@ export function onReaderMove(run: () => void) {
   return useViewStore.subscribe((state, before) => { if (storedReaderTask(state) !== storedReaderTask(before)) run(); });
 }
 /** The shared hover lifecycle for task references and ancestor previews. */
-export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown, card, open, close }: {
+export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown, card, canOpen, open, close }: {
   enabled: boolean; shown: boolean; card: RefObject<HTMLElement | null>;
+  canOpen?: (anchor: T) => boolean;
   open: (anchor: T) => void; close: () => void;
 }) {
   const at = useSurfaceDocument();
-  const latest = useRef({ open, close, shown });
-  latest.current = { open, close, shown };
+  const latest = useRef({ canOpen, open, close, shown });
+  latest.current = { canOpen, open, close, shown };
   const pending = useRef<() => void>(() => {});
   const cancel = () => { pending.current(); pending.current = () => {}; };
   const later = (run: () => void, ms: number) => { cancel(); const timer = setTimeout(run, ms); pending.current = () => clearTimeout(timer); };
@@ -127,11 +128,17 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
     cancel,
     handlers: enabled ? {
       onPointerEnter: (event: PointerEvent<T>) => {
-        if (event.pointerType !== 'mouse') return;
+        const target = event.currentTarget;
+        if (event.pointerType !== 'mouse' || canOpen?.(target) === false) return;
         cancel();
         if (latest.current.shown) return;
-        const target = event.currentTarget, point = { x: event.clientX, y: event.clientY };
-        const show = () => { cancel(); pointerOn(point, at); latest.current.open(target); };
+        const point = { x: event.clientX, y: event.clientY };
+        const show = () => {
+          cancel();
+          if (latest.current.canOpen?.(target) === false) return;
+          pointerOn(point, at);
+          latest.current.open(target);
+        };
         if (!waitOnTheWay(point, show, at)) later(show, REST_MS);
       },
       onPointerLeave: leave,

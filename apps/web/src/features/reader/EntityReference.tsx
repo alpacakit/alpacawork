@@ -26,13 +26,8 @@ type Place = {
   onFollow: (id: string, href?: string) => void;
 };
 
-export function EntityReference({ reference, label, labelText, ...place }: Place & {
-  reference: Reference; label?: ReactNode; labelText?: string;
-}) {
-  if (reference.kind === "deliverable") {
-    const hoverPreview = isDeliverableReferenceText((labelText ?? reference.text).trim());
-    return <DeliverableReference reference={reference} place={place} label={label} hoverPreview={hoverPreview} />;
-  }
+export function EntityReference({ reference, label, ...place }: Place & { reference: Reference; label?: ReactNode }) {
+  if (reference.kind === "deliverable") return <DeliverableReference reference={reference} place={place} label={label} />;
   if (reference.kind === "check") return <CheckReference id={reference.id} place={place} label={label} />;
   return <TaskReference id={reference.id} label={label ?? reference.id} onFollow={place.onFollow} />;
 }
@@ -51,15 +46,16 @@ function followView(place: Place, owner: string, view: string) {
   return () => place.onFollow(owner, href.href);
 }
 
-function DeliverableReference({ reference, place, label, hoverPreview }: {
-  reference: Extract<Reference, { kind: "deliverable" }>; place: Place; label?: ReactNode; hoverPreview: boolean;
+function DeliverableReference({ reference, place, label }: {
+  reference: Extract<Reference, { kind: "deliverable" }>; place: Place; label?: ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
   const { id, text, version, against, part, show: mode } = reference;
   const view = { version, against, part, mode };
   const params: Record<string, string> = version === undefined ? { id } : { id, version: String(version) };
-  return <ReadReference opens hoverPreview={hoverPreview} kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+  return <ReadReference opens kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+    canPreview={anchor => isDeliverableReferenceText(anchor.innerText.trim())}
     destination={({ deliverable }) => {
       if (place.task) return () => openInboxDeliverable(place.task, id, view);
       const owner = deliverable.task_id;
@@ -119,8 +115,8 @@ type ReadReferenceProps<T, Key extends QueryKey> = {
   summary: (data: T | undefined) => { header: ReactNode; body: ReactNode };
 };
 
-function ReadReference<T, Key extends QueryKey>({ label, opens = false, hoverPreview, ...props }: ReadReferenceProps<T, Key> & {
-  label?: ReactNode; opens?: boolean; hoverPreview?: boolean;
+function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPreview, ...props }: ReadReferenceProps<T, Key> & {
+  label?: ReactNode; opens?: boolean; canPreview?: (anchor: HTMLButtonElement) => boolean;
 }) {
   const { kind, name, options, destination } = props;
   const client = useQueryClient();
@@ -131,7 +127,7 @@ function ReadReference<T, Key extends QueryKey>({ label, opens = false, hoverPre
       if (follow) return follow;
     }
     return client.fetchQuery(options).then(destination, () => undefined);
-  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, hoverPreview });
+  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
   return <><Button ref={anchor} variant="ref" {...{ [`data-${kind}-reference`]: name }} {...trigger}>{label ?? name}</Button>{card}</>;
 }
 

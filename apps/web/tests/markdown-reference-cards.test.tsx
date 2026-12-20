@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { queryClient } from "@/data/query-client";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { followTask } from "@/features/coordinator/follow-task";
@@ -37,7 +37,15 @@ function pendingResponse() {
 }
 function Bootstrap() { useUrlBootstrap(); return null; }
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  // These fixtures render the label's text inline. jsdom has no layout-based innerText.
+  Object.defineProperty(HTMLButtonElement.prototype, "innerText", {
+    configurable: true,
+    get(this: HTMLButtonElement) { return this.textContent; },
+  });
+  return startI18n();
+});
+afterAll(() => { Reflect.deleteProperty(HTMLButtonElement.prototype, "innerText"); });
 afterEach(() => {
   cleanup();
   queryClient.removeQueries({ queryKey: ["deliverables"] });
@@ -94,8 +102,8 @@ test("only a deliverable number used as the whole link label previews its destin
   pointerCanHover();
   const fetcher = fetchAnswer(deliverable());
   show('[Compare changes](deliverable:D12@1..2)\n\n' +
-    '<a href="D12@1..2">D12@1..2 comparison</a>\n\n' +
-    '<a href="D12@1..2"><strong>&#68;13@1..3</strong></a>');
+    '<a href="D12@1..2">D12@1..2 <img alt="comparison"></a>\n\n' +
+    '<a href="D12@1..2"><strong><img alt="D13@1..3"></strong></a>');
   vi.useFakeTimers();
   try {
     for (const label of ["Compare changes", "D12@1..2 comparison"]) {
