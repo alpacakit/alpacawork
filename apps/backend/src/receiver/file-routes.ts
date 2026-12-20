@@ -144,7 +144,11 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
 }
 
 export function htmlFrameResponse(text: string): Response {
-  return new Response(new TextEncoder().encode(FRAME_SCRIPT + text), { headers: {
+  // Keep the document's parsing mode while installing the bridge before any author script.
+  const doctype = /^(?:\uFEFF)?(?:[\t\n\f\r ]|<!--(?:[^-]|-(?!->))*-->)*<!doctype\s+[^>]*>/i.exec(text);
+  const insertAt = doctype?.[0].length ?? 0;
+  const html = text.slice(0, insertAt) + FRAME_SCRIPT + text.slice(insertAt);
+  return new Response(new TextEncoder().encode(html), { headers: {
     'Content-Type': 'text/html; charset=utf-8', ...BYTE_HEADERS,
     'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
       "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -153,8 +157,52 @@ export function htmlFrameResponse(text: string): Response {
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
   `value:{getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)},clear:()=>m.clear()}});}` +
-  `const size=()=>parent.postMessage({alpacaworkFrame:1,height:document.documentElement.scrollHeight},"*");` +
-  `addEventListener("load",size);addEventListener("DOMContentLoaded",()=>new ResizeObserver(size).observe(document.body));})();</script>`;
+  `let viewportWidth,viewportHeight,contentChanged=true;
+  const measure=()=>{
+    const body=document.body;
+    if(!body)return;
+    const heightEcho=!contentChanged&&viewportWidth===innerWidth&&viewportHeight!==innerHeight;
+    viewportWidth=innerWidth;
+    viewportHeight=innerHeight;
+    contentChanged=false;
+    // A height we just assigned is a viewport change, not a new content measurement.
+    if(heightEcho)return;
+    const root=document.documentElement;
+    const bodyBox=body.getBoundingClientRect();
+    const bodyStyle=getComputedStyle(body);
+    let height=bodyBox.bottom+scrollY+(parseFloat(bodyStyle.marginBottom)||0);
+    // Out-of-flow elements can extend the root's scrolling area without enlarging the body.
+    // At the viewport floor, measure root-positioned elements directly to keep that extent.
+    if(root.scrollHeight>innerHeight){
+      height=Math.max(height,root.scrollHeight);
+    }else if(height<innerHeight){
+      if(document.compatMode==="CSS1Compat"&&bodyStyle.overflowY==="visible"){
+        height=Math.max(height,bodyBox.top+scrollY+body.scrollHeight);
+      }
+      for(const element of body.querySelectorAll("*")){
+        if((element.offsetParent===body||element.offsetParent===root)&&getComputedStyle(element).position==="absolute"){
+          height=Math.max(height,element.getBoundingClientRect().bottom+scrollY);
+        }
+      }
+    }
+    parent.postMessage({alpacaworkFrame:1,height:Math.ceil(height)},"*");
+  };
+  let queued=false;
+  const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
+  const changed=()=>{contentChanged=true;schedule();};
+  addEventListener("resize",schedule);
+  // Interactive CSS can move content without mutating the DOM or resizing the body.
+  for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){
+    addEventListener(event,changed,true);
+  }
+  addEventListener("DOMContentLoaded",()=>{
+    const body=document.body;
+    if(!body)return;
+    new ResizeObserver(schedule).observe(body,{box:"border-box"});
+    new MutationObserver(changed).observe(document.documentElement,{attributes:true,childList:true,characterData:true,subtree:true});
+    schedule();
+  });
+})();</script>`;
 
 /** Install in place of the old attachment routes so every mutation has a client operation ID. */
 export function installAttachmentFileRoutes(api: Hono, root: string, options: FileRouteOptions) {

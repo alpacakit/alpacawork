@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import { useNarrow } from "@/state/view-store";
 import { DeliverableTabLink } from "./DeliverableTabLink";
 import { useDeliverableDeskView } from "./deliverable-desk-view";
-import { openInboxCheck, type OpenItemOptions } from "../inbox/state";
+import { deskSourceSlot } from "../inbox/desk-tabs";
+import { openInboxCheck, openInboxDeliverableHtml, type OpenItemOptions } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import { useDeliverableBytes, useDeliverableFrameState, useDeliverableRead, useDeliverableReviews } from "./deliverable-data";
 import {
@@ -124,7 +125,7 @@ type DeliverableStageProps = {
   target: DeliverableViewerTarget;
   onFollow?: (taskId: string) => void;
 } & (
-  | { presentation: "embedded"; checkOverlay?: CheckSubjectOverlay; onViewChange?: undefined }
+  | { presentation: "embedded"; checkOverlay?: CheckSubjectOverlay; onViewChange?: (changes: DeliverableView) => void }
   | { presentation?: "pane" | "panel"; checkOverlay?: undefined; onViewChange?: (changes: DeliverableView) => void }
 );
 
@@ -321,6 +322,16 @@ export function DeliverableStage(props: DeliverableStageProps) {
     />
   ) : null;
 
+  const openHtml = activeFileKind === "html" && activePartVersion && activeFilePart && (
+    <Button variant="quiet" size="icon" type="button"
+      aria-label={t("deliverable.openHtmlTab")} title={t("deliverable.openHtmlTab")}
+      onClick={event => openInboxDeliverableHtml(taskId, {
+        deliverableId: id, version: activePartVersion, part: activeFilePart.label,
+      }, deskSourceSlot(event.currentTarget))}>
+      <Icon name="maximize" className="size-4" />
+    </Button>
+  );
+
   const diffLayoutToggle = canToggleSplit ? (
     <DiffLayoutToggle
       split={splitDiff}
@@ -450,6 +461,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
           <div className="ms-auto flex flex-wrap items-center gap-(--inbox-sp-1)">
             {sourceToggle}
             {diffLayoutToggle}
+            {openHtml}
             <HeadTakes takes={takes} words={false} />
             {checkOverlay?.onOpenDeliverable && (
               <DeliverableOpenActions name={data.deliverable.name}
@@ -524,12 +536,13 @@ export function DeliverableStage(props: DeliverableStageProps) {
 
   const useDesktopSplit = !narrow && !inPanel;
   const showSecondaryBar = !!current && (availableModes.length >= 2 || hasMultipleVersions || isPast || !!current.turn);
-  const hasViewToggles = !!(sourceToggle || diffLayoutToggle);
+  const hasViewToggles = !!(sourceToggle || diffLayoutToggle || openHtml);
   const hasActionTools = !!(takes.text !== null || takes.save || infoButton);
   const toolControls = (
     <>
       {sourceToggle}
       {diffLayoutToggle}
+      {openHtml}
       {hasViewToggles && hasActionTools && (
         <span aria-hidden="true" data-tool-divider="" className="mx-1.5 h-4 w-px shrink-0 bg-line" />
       )}

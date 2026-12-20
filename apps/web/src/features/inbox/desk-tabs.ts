@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { viewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { navigate, type DeskIntent } from "@/lib/history";
 import { reducedMotion } from "@/lib/motion";
+import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
 import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, toggleMaximize, trimSplits, visibleSlots, type DeskStep, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
@@ -31,6 +32,23 @@ const isFaceDesk = (key: string | null) => key === ANALYSIS_DESK || isResourceDe
 export const deskModel = (key: string | null) =>
   isResourceDesk(key) ? resourceDesks[key] : key === ANALYSIS_DESK ? analysisDesk : taskDesk;
 export const DeskTabsContext = createContext<string | null>(null);
+
+/** Reading state follows a live tab across slots and survives temporary unmounting. */
+export function useDeskTabReading(desk: string | null, id: string) {
+  return useMemo(() => {
+    if (!desk) return null;
+    const { store } = deskModel(desk);
+    return {
+      read: () => store.getState().tasks[desk]?.open.find(tab => tab.id === id)?.reading,
+      note: (change: Partial<ViewerPosition>) => store.setState(state => {
+        const tabs = state.tasks[desk];
+        if (!tabs?.open.some(tab => tab.id === id)) return state;
+        const open = tabs.open.map(tab => tab.id === id ? { ...tab, reading: { ...tab.reading, ...change } } : tab);
+        return { tasks: { ...state.tasks, [desk]: { ...tabs, open } } };
+      }),
+    };
+  }, [desk, id]);
+}
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
@@ -156,11 +174,12 @@ export function closeDeskTab(task: string, tab: Entry) {
     const { store, preferences } = deskModel(task);
     const layout = preferences.get();
     const { tasks } = store.getState();
-    const change = closeTab(layout, tasks, task, tab.id);
+    const addressed = urlTabId(task) === tab.id;
+    const change = closeTab(layout, tasks, task, tab.id, addressed);
     applyLayout(task, change);
-    if (urlTabId(task) === tab.id) addressTab(task, shownAt(change.layout, change.tasks[task]!, tab.at));
-    focusSlot(tab.at);
-  }, { bound: true, write: tab.ref.kind === "task" ? "close" : "over" });
+    if (addressed) addressTab(task, change.opener ?? shownAt(change.layout, change.tasks[task]!, tab.at));
+    focusSlot(change.opener?.at ?? tab.at);
+  }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
 function urlTabId(task: string) {
@@ -375,12 +394,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (previous && !isFaceDesk(previous) && !sameTask && !isFaceDesk(task)) tabs = switchTask(layout, tasks[previous] ?? emptyTabs, tabs);
-  const resourceChanged = isResourceDesk(task) &&
-    JSON.stringify(resourceDeskTab(before, task)) !== JSON.stringify(resourceDeskTab(after, task));
-  const changed = !sameTask || resourceChanged || before.pane !== after.pane || before.view !== after.view
-    || before.path !== after.path || before.event !== after.event || before.task !== after.task
-    || before.analysis !== after.analysis || before.summary !== after.summary;
-  const ref = (changed || opening) && deskAddress(after, task);
+  const destination = deskAddress(after, task);
+  // Navigation can update one pane's reading position while the address still names a tab in another pane.
+  const ref = !sameTask || linked || opening || JSON.stringify(destination) !== JSON.stringify(deskAddress(before, task))
+    ? destination : null;
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Linked reader tabs use their source on every desk. A face's own layers use their layout homes.

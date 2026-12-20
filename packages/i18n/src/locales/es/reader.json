@@ -35,6 +35,7 @@
     "nextItem": "Elemento siguiente",
     "open": "Abrir",
     "openInTab": "Abrir en pestaña",
+    "openHtmlTab": "Abrir HTML en una pestaña maximizada",
     "openMaximized": "Abrir maximizado",
     "shownInTab": "Abierto en pestaña",
     "latest": "Última versión: {{n}}",
