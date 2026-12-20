@@ -120,7 +120,7 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
         placeholder={t("deliverable.itemSearch")}
         aria-label={t("deliverable.itemSearch")}
         onChange={event => setQuery(event.target.value)}
-        className="h-(--inbox-ctrl-h) min-h-(--inbox-ctrl-h) pe-8 ps-8 py-0 text-xs narrow:min-h-11 narrow:text-base"
+        className="h-(--inbox-ctrl-h) min-h-(--inbox-ctrl-h) pe-8 ps-8 py-0 text-xs narrow:min-h-11 narrow:text-base [&::-webkit-search-cancel-button]:appearance-none"
       />
       {query && (
         <button

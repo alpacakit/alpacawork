@@ -10,7 +10,7 @@ import { cliSync } from '../tests/helpers/http-cli.ts';
 import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { seedReview } from './fixture/task-state.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
-import { expect, open, test } from './fixtures.ts';
+import { expect, open, settleMotion, test } from './fixtures.ts';
 import type { Runtime } from './server.ts';
 
 const image = fileURLToPath(new URL('./fixture/wide-report.png', import.meta.url));
@@ -98,7 +98,10 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
         const search = page.locator('[data-deliverable-item-search]:visible');
         if (!await search.isVisible()) await picker.locator('[data-open-item-sheet]').click();
         await search.fill(label);
-        if (label === last) await page.screenshot({ path: testInfo.outputPath('item-search.png') });
+        if (label === last) {
+          await settleMotion(page, phone ? page.locator('[data-slot="sheet"]:visible') : picker);
+          await page.screenshot({ path: testInfo.outputPath('item-search.png') });
+        }
         await page.locator(`[data-deliverable-item="${label}"]:visible`).click();
       };
       await choose(last);
