@@ -106,7 +106,9 @@ function WorkTime({ task }: { task: Task }) {
   const still = useOfflineShown();
   const receivedAt = useConnection(state => still ? state.lastReceivedAt ?? null : null);
   const hasTime = times.subtree.doneMs !== 0 || times.subtree.runningSince.length > 0;
-  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : now);
+  // Only a live Run adds the clock's time; with none it returns a constant, so ticks do not redraw a settled time.
+  const ticking = times.subtree.runningSince.length > 0;
+  const now = useClockValue(now => !hasTime ? null : still ? receivedAt : ticking ? now : 0);
   const data = { "data-row-status": "running" } as const;
   if (now === null) {
     if (review) return null;

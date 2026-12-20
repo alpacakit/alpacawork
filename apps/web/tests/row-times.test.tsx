@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { act,fireEvent,render } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n } from "@alpacawork/i18n";
@@ -217,6 +218,26 @@ test.each([false, true])("an Awaiting review row shows only its work time with t
     act(() => { vi.advanceTimersByTime(5 * minute); });
     expect(time("T4")?.textContent).toBe("13分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
+});
+
+test("an Awaiting review row with only finished Runs does not redraw on shared clock ticks", () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date(now));
+  const data = served(tree({
+    tasks: [taskFixture({ id: "T1", state: "waiting", userRequested: true,
+      log: [created(now - 30 * minute, true), report("Lr", now - 10 * minute, "waiting")],
+      ball: userBall("review", "Lr", iso(now - 10 * minute), { aboutRunId: "R1" }) })],
+    home: homeFixture([{ taskId: "T1", section: "review" }]),
+    usage: { T1: { usage: { runs: 1, runMs: 25 * minute, tokens: null, tokensUnknown: 1 }, usageBelow: null } },
+  }));
+  let commits = 0;
+  render(<Profiler id="review-row" onRender={() => { commits++; }}>
+    <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>
+  </Profiler>);
+  expect(row("T1").querySelector("[data-row-status]")?.textContent).toBe("25m");
+  const rendered = commits;
+  act(() => { vi.advanceTimersByTime(2 * minute); });
+  expect(commits).toBe(rendered);
 });
 
 test.each([false,true])('a Working parent whose own Run does not run uses descendant work time and estimate, phone=%s', async narrow => {
