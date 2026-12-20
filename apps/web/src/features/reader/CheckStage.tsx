@@ -97,9 +97,9 @@ export function CheckStage({
   const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
   const shownStatus = pointStanding?.status ?? now?.status;
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
-  // While another point of this check is read, the last read still fills the header and history; its point is not
-  // what the address names, so the body waits for the new read.
-  const switching = historyRead.isPlaceholderData;
+  // The header and history rail keep the last read while another point loads; the detail body only shows the
+  // response for the addressed point, never that placeholder data.
+  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData;
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
@@ -110,8 +110,8 @@ export function CheckStage({
     () => checklistItem ? resultSkillNames(checklistItem, timelineRead.data) : new Map<number, string[]>(),
     [checklistItem, timelineRead.data],
   );
-  const activeSkills = !switching && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
-  const activeRun = !switching && !timelineRead.isError && activeRunId
+  const activeSkills = detailReady && activeEntry ? skillNamesBySeq.get(activeEntry.verdict.seq) ?? [] : [];
+  const activeRun = detailReady && !timelineRead.isError && activeRunId
     ? timelineRead.data?.runs[activeRunId] ?? null
     : null;
 
@@ -342,157 +342,161 @@ export function CheckStage({
 
         <div className={cn("@container/check-detail min-w-0 px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)", useDesktopSplit && "h-full overflow-y-auto")}>
           <div data-reading-column={wide ? "wide" : ""} className={cn("flex min-w-0 flex-col gap-(--inbox-sp-4)", !wide && COLUMN.body)}>
-            {!switching && isPastVerdict && (
-              <div
-                data-past-verdict-banner=""
-                className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
-              >
-                <span className="font-medium text-ink">
-                  {activeEntry
-                    ? t("deliverable.viewingPastVerdict", {
-                        n: activeEntry.round,
-                        what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                      })
-                    : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
-                </span>
-                <Button
-                  variant="ref"
-                  className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
-                  onClick={showLatest}
-                >
-                  {latestEntry
-                    ? t("deliverable.latestVerdict", {
-                        n: latestEntry.round,
-                        what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                      })
-                    : t(`turns.checklist.status.${status}`)}
-                </Button>
-              </div>
-            )}
-
-            {switching ? (
+            {!detailReady ? (
               <RegionSkeleton shape="text" />
-            ) : activeEntry ? (
+            ) : (
               <>
-                {/* Active verdict header */}
-                <div data-check-verdict-row="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
-                      <VerdictSquare kind={activeEntry.verdict.kind} />
-                      <span className={CHECK_TONE[activeEntry.verdict.kind]}>
-                        {t("turns.checklist.timeline.nthResult", {
-                          n: activeEntry.round,
-                          what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                        })}
-                      </span>
+                {isPastVerdict && (
+                  <div
+                    data-past-verdict-banner=""
+                    className="flex flex-wrap items-center justify-between gap-(--inbox-sp-2) rounded-(--inbox-r-md) border border-lit-line bg-(--inbox-fill) px-(--inbox-sp-3) py-(--inbox-sp-2) text-xs"
+                  >
+                    <span className="font-medium text-ink">
+                      {activeEntry
+                        ? t("deliverable.viewingPastVerdict", {
+                            n: activeEntry.round,
+                            what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                          })
+                        : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
                     </span>
-                    <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
-                      {formatLogTime(activeEntry.verdict.at, i18n.language)}
-                    </time>
-                    {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                      <Tag
+                    <Button
+                      variant="ref"
+                      className="min-h-(--inbox-ctrl-h) px-1.5 text-xs narrow:min-h-11"
+                      onClick={showLatest}
+                    >
+                      {latestEntry
+                        ? t("deliverable.latestVerdict", {
+                            n: latestEntry.round,
+                            what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                          })
+                        : t(`turns.checklist.status.${status}`)}
+                    </Button>
+                  </div>
+                )}
+
+                {activeEntry ? (
+                  <>
+                    {/* Active verdict header */}
+                    <div data-check-verdict-row="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+                          <VerdictSquare kind={activeEntry.verdict.kind} />
+                          <span className={CHECK_TONE[activeEntry.verdict.kind]}>
+                            {t("turns.checklist.timeline.nthResult", {
+                              n: activeEntry.round,
+                              what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                            })}
+                          </span>
+                        </span>
+                        <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                          {formatLogTime(activeEntry.verdict.at, i18n.language)}
+                        </time>
+                        {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
+                          <Tag
+                            className={cn(
+                              "whitespace-nowrap",
+                              pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
+                            )}
+                          >
+                            {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
+                          </Tag>
+                        )}
+                      </div>
+                      {activeSubjects.length === 1 && activeSubject && (
+                        <span className="min-w-0 truncate text-xs text-muted">
+                          {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Reason callout */}
+                    {activeEntry.verdict.note && (
+                      <div
+                        data-verdict-note={activeEntry.verdict.kind}
                         className={cn(
-                          "whitespace-nowrap",
-                          pairedComparison.addressed && "border-verdict-ok-line bg-verdict-ok-wash text-done",
+                          "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
+                          activeEntry.verdict.kind === "ng"
+                            ? "border-(--sent-back) bg-verdict-ng-wash"
+                            : "border-done bg-verdict-ok-wash",
                         )}
                       >
-                        {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
-                      </Tag>
+                        <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                      </div>
                     )}
-                  </div>
-                  {activeSubjects.length === 1 && activeSubject && (
-                    <span className="min-w-0 truncate text-xs text-muted">
-                      {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
-                    </span>
-                  )}
-                </div>
 
-                {/* Reason callout */}
-                {activeEntry.verdict.note && (
-                  <div
-                    data-verdict-note={activeEntry.verdict.kind}
-                    className={cn(
-                      "rounded-r-(--inbox-r-md) border-l-2 px-(--inbox-sp-3) py-(--inbox-sp-2) text-sm text-ink",
-                      activeEntry.verdict.kind === "ng"
-                        ? "border-(--sent-back) bg-verdict-ng-wash"
-                        : "border-done bg-verdict-ok-wash",
-                    )}
-                  >
-                    <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
-                  </div>
-                )}
-
-                {/* N:M subject switcher when a check verdict inspected multiple deliverables */}
-                {activeSubjects.length > 1 && (
-                  <div
-                    role="group"
-                    aria-label={t("deliverable.subjects")}
-                    data-check-subjects=""
-                    className="flex flex-wrap items-center gap-1.5"
-                  >
-                    {activeSubjects.map((subj, idx) => (
-                      <Button
-                        key={`${subj.deliverable}@${subj.version}`}
-                        type="button"
-                        variant="quiet"
-                        data-stage-toggle=""
-                        data-check-subject={subj.deliverable}
-                        aria-pressed={idx === safeSubjectIdx}
-                        onClick={() => setSelectedSubjectIdx(idx)}
-                        className="min-h-(--inbox-ctrl-h) max-w-full gap-1.5 px-2.5 text-xs narrow:min-h-10"
+                    {/* N:M subject switcher when a check verdict inspected multiple deliverables */}
+                    {activeSubjects.length > 1 && (
+                      <div
+                        role="group"
+                        aria-label={t("deliverable.subjects")}
+                        data-check-subjects=""
+                        className="flex flex-wrap items-center gap-1.5"
                       >
-                        <span className="min-w-0 truncate font-medium">{subj.name}</span>
-                        <span className="shrink-0 tabular-nums text-muted">
-                          {t("deliverable.version", { n: subj.version })}
-                        </span>
-                      </Button>
-                    ))}
+                        {activeSubjects.map((subj, idx) => (
+                          <Button
+                            key={`${subj.deliverable}@${subj.version}`}
+                            type="button"
+                            variant="quiet"
+                            data-stage-toggle=""
+                            data-check-subject={subj.deliverable}
+                            aria-pressed={idx === safeSubjectIdx}
+                            onClick={() => setSelectedSubjectIdx(idx)}
+                            className="min-h-(--inbox-ctrl-h) max-w-full gap-1.5 px-2.5 text-xs narrow:min-h-10"
+                          >
+                            <span className="min-w-0 truncate font-medium">{subj.name}</span>
+                            <span className="shrink-0 tabular-nums text-muted">
+                              {t("deliverable.version", { n: subj.version })}
+                            </span>
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Unified deliverable inspection surface (shared Owner with DeliverableStage) */}
+                    {subjectTarget && (
+                      <DeliverableStage
+                        key={`${subjectTarget.id}@${subjectTarget.version ?? ""}:${activeEntry.verdict.seq}`}
+                        presentation="embedded"
+                        target={subjectTarget}
+                        checkOverlay={checkOverlay}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <div data-check-status-row={displayStatus} className="flex items-center gap-1.5 text-sm font-semibold">
+                    {displayStatus === "ok" || displayStatus === "ng" ? (
+                      <VerdictSquare kind={displayStatus} />
+                    ) : (
+                      <Icon name={CHECK_MARK[displayStatus]} aria-hidden="true" className={cn("size-4 shrink-0", CHECK_TONE[displayStatus])} />
+                    )}
+                    <span className={CHECK_TONE[displayStatus]}>{t(`turns.checklist.status.${displayStatus}`)}</span>
                   </div>
                 )}
 
-                {/* Unified deliverable inspection surface (shared Owner with DeliverableStage) */}
-                {subjectTarget && (
-                  <DeliverableStage
-                    key={`${subjectTarget.id}@${subjectTarget.version ?? ""}:${activeEntry.verdict.seq}`}
-                    presentation="embedded"
-                    target={subjectTarget}
-                    checkOverlay={checkOverlay}
-                  />
+                {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
+                {checklistItem && (
+                  <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
+                    <SummaryGrid className={cn("my-2", RUN_WORK_COLUMNS)}>
+                      <dt>{t("turns.checklist.pass")}</dt>
+                      <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
+                      {checklistItem.reason && (
+                        <>
+                          <dt>{t("turns.checklist.reasonLabel")}</dt>
+                          <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.reason}</dd>
+                        </>
+                      )}
+                      <dt>{t("turns.checklist.howLabel")}</dt>
+                      <dd><CheckVerification check={checklistItem} t={t} /></dd>
+                      <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
+                      {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} /></TurnWordsScope>}
+                    </SummaryGrid>
+                    {!!activeEntry && !!activeRunId && timelineRead.isError && (
+                      <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
+                    )}
+                    <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
+                  </div>
                 )}
               </>
-            ) : (
-              <div data-check-status-row={displayStatus} className="flex items-center gap-1.5 text-sm font-semibold">
-                {displayStatus === "ok" || displayStatus === "ng" ? (
-                  <VerdictSquare kind={displayStatus} />
-                ) : (
-                  <Icon name={CHECK_MARK[displayStatus]} aria-hidden="true" className={cn("size-4 shrink-0", CHECK_TONE[displayStatus])} />
-                )}
-                <span className={CHECK_TONE[displayStatus]}>{t(`turns.checklist.status.${displayStatus}`)}</span>
-              </div>
-            )}
-
-            {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}
-            {checklistItem && (
-              <div data-check-details className="border-t border-line pt-(--inbox-sp-2)">
-                <SummaryGrid className={cn("my-2", RUN_WORK_COLUMNS)}>
-                  <dt>{t("turns.checklist.pass")}</dt>
-                  <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.pass}</dd>
-                  {checklistItem.reason && (
-                    <>
-                      <dt>{t("turns.checklist.reasonLabel")}</dt>
-                      <dd className="whitespace-pre-wrap wrap-anywhere text-ink">{checklistItem.reason}</dd>
-                    </>
-                  )}
-                  <dt>{t("turns.checklist.howLabel")}</dt>
-                  <dd><CheckVerification check={checklistItem} t={t} /></dd>
-                  <CheckSourceMeta item={checklistItem} scope={projectId ? { task: target.task, project: projectId } : null} t={t} />
-                  {activeRun && <TurnWordsScope><RunWorkMetaRows run={activeRun} /></TurnWordsScope>}
-                </SummaryGrid>
-                {!switching && !!activeEntry && !!activeRunId && timelineRead.isError && (
-                  <ReadFailure className="mb-2" error={timelineRead.error} what={t("turns.checklist.timeline.unread")} retry={() => timelineRead.refetch()} />
-                )}
-                <TurnWordsScope><ResultSkills names={activeSkills} className="mb-2" /></TurnWordsScope>
-              </div>
             )}
           </div>
         </div>
