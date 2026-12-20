@@ -9,7 +9,7 @@ import { referenceCheckOptions } from "@/data/checks";
 import { retryUnlessMissing } from "@/data/client";
 import { readerTask, taskIndex, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
-import type { EntityReference as Reference } from "@/domain/entity-references";
+import { isDeliverableReferenceText, type EntityReference as Reference } from "@/domain/entity-references";
 import { projectWithin } from "@/domain/tasks";
 import { checkCatalogAddress, deliverableAddress, type CheckCatalogView } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,7 @@ function DeliverableReference({ reference, place, label }: {
   const view = { version, against, part, mode };
   const params: Record<string, string> = version === undefined ? { id } : { id, version: String(version) };
   return <ReadReference opens kind="deliverable" name={text} label={label} options={deliverableReadOptions(root, deliverableFrame, params)}
+    canPreview={anchor => isDeliverableReferenceText(anchor.innerText.trim())}
     destination={({ deliverable }) => {
       if (place.task) return () => openInboxDeliverable(place.task, id, view);
       const owner = deliverable.task_id;
@@ -114,7 +115,9 @@ type ReadReferenceProps<T, Key extends QueryKey> = {
   summary: (data: T | undefined) => { header: ReactNode; body: ReactNode };
 };
 
-function ReadReference<T, Key extends QueryKey>({ label, opens = false, ...props }: ReadReferenceProps<T, Key> & { label?: ReactNode; opens?: boolean }) {
+function ReadReference<T, Key extends QueryKey>({ label, opens = false, canPreview, ...props }: ReadReferenceProps<T, Key> & {
+  label?: ReactNode; opens?: boolean; canPreview?: (anchor: HTMLButtonElement) => boolean;
+}) {
   const { kind, name, options, destination } = props;
   const client = useQueryClient();
   const { anchor, trigger, card } = useReferenceCardOn<HTMLButtonElement>((_, previewed) => {
@@ -124,7 +127,7 @@ function ReadReference<T, Key extends QueryKey>({ label, opens = false, ...props
       if (follow) return follow;
     }
     return client.fetchQuery(options).then(destination, () => undefined);
-  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens });
+  }, surface => <ReadReferenceCard {...props} surface={surface} />, { opens, canPreview });
   return <><Button ref={anchor} variant="ref" {...{ [`data-${kind}-reference`]: name }} {...trigger}>{label ?? name}</Button>{card}</>;
 }
 

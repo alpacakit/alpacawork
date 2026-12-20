@@ -11,12 +11,14 @@ const ENTITY = '(?:' + [TASK_ID_PATTERN, DELIVERABLE, CHECK].join('|') + ')';
 const checkId = new RegExp('^' + CHECK + '$');
 const deliverableId = new RegExp('^' + DELIVERABLE + '$');
 
+export const isDeliverableReferenceText = (text: string) => deliverableId.test(text);
+
 /** An explicit destination may also name a deliverable part or display mode. */
 export function parseEntityReference(written: string): EntityReference | null {
   if (parseTaskId(written)) return { kind: "task", id: written };
   if (checkId.test(written)) return { kind: "check", id: written };
   const scheme = "deliverable:";
-  const href = deliverableId.test(written) ? scheme + written : written;
+  const href = isDeliverableReferenceText(written) ? scheme + written : written;
   const ref = deliverableReference(href);
   return ref ? { kind: "deliverable", text: href.slice(scheme.length).split(/[?#]/, 1)[0]!, ...ref } : null;
 }
