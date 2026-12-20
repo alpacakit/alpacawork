@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { queryClient } from "@/data/query-client";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { defaultLayout, emptyTabs, shownAt } from "@/features/inbox/desk-layout";
@@ -40,7 +40,15 @@ function pendingResponse() {
 }
 function Bootstrap() { useUrlBootstrap(); return null; }
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  // These fixtures render the label's text inline. jsdom has no layout-based innerText.
+  Object.defineProperty(HTMLButtonElement.prototype, "innerText", {
+    configurable: true,
+    get(this: HTMLButtonElement) { return this.textContent; },
+  });
+  return startI18n();
+});
+afterAll(() => { Reflect.deleteProperty(HTMLButtonElement.prototype, "innerText"); });
 afterEach(() => {
   cleanup();
   queryClient.removeQueries({ queryKey: ["deliverables"] });
@@ -91,6 +99,44 @@ test("a mouse can inspect a comparison, move onto the card and open that compari
   expect(useViewStore.getState()).toMatchObject({ selected: "T1", view: "deliverable:D12@2?mode=compare&against=1" });
   expect(onFollow).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+test("only a deliverable number used as the whole link label previews its destination", async () => {
+  pointerCanHover();
+  const fetcher = fetchAnswer(deliverable());
+  show('[Compare changes](deliverable:D12@1..2)\n\n' +
+    '<a href="D12@1..2">D12@1..2 <img alt="comparison"></a>\n\n' +
+    '<a href="D12@1..2"><strong><img alt="D13@1..3"></strong></a>');
+  vi.useFakeTimers();
+  try {
+    for (const label of ["Compare changes", "D12@1..2 comparison"]) {
+      fireEvent.pointerEnter(reference(label), { pointerType: "mouse" });
+      await act(() => vi.runOnlyPendingTimersAsync());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(fetcher).not.toHaveBeenCalled();
+    }
+  } finally { vi.useRealTimers(); }
+  fireEvent.pointerEnter(reference("D13@1..3"), { pointerType: "mouse" });
+  expect(await within(await popover("D12@1..2")).findByText(name)).toBeTruthy();
+  expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.get("id")).toBe("D12");
+  expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.get("version")).toBe("2");
+});
+
+test("an open deliverable preview closes when an image visibly adds text to the link", async () => {
+  pointerCanHover();
+  fetchAnswer(deliverable());
+  const data = screenData(tree({ tasks: [dto({
+    files: [{ name: "badge.png", size: 8, revision: "r1", at }],
+  })] }));
+  show('<a href="D12">D12 <img src="badge.png" alt="comparison"></a>', true, data);
+  const trigger = reference("D12 comparison");
+  const badge = within(trigger).getByRole("img", { name: "comparison" });
+  fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+  const card = await popover("D12");
+  expect(await within(card).findByText(name)).toBeTruthy();
+  fireEvent.error(badge);
+  expect(within(trigger).getByText("comparison")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 test("a touch opens a deliverable directly with its range, version and part, without a card", async () => {
