@@ -78,6 +78,11 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
     try {
       const id = seed(runtime, repo);
       await open(page, runtime, '?agent=1&task=T112');
+      if (phone) {
+        const growReader = page.locator('[data-reader-grow]:visible');
+        await growReader.click();
+        await expect(growReader).toHaveAttribute('aria-pressed', 'true');
+      }
       const entry = page.getByText(name, { exact: true }).first();
       if (!await entry.isVisible()) await page.getByRole('button', { name: new RegExp(report) }).click();
       await entry.click();
@@ -97,6 +102,11 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const choose = async (label: string) => {
         const search = page.locator('[data-deliverable-item-search]:visible');
         if (!await search.isVisible()) await picker.locator('[data-open-item-sheet]').click();
+        if (phone) {
+          await settleMotion(page, page.locator('[data-slot="sheet"]:visible'));
+          await search.tap();
+          await expect(search).toBeFocused();
+        }
         await search.fill(label);
         if (label === last) {
           await settleMotion(page, phone ? page.locator('[data-slot="sheet"]:visible') : picker);

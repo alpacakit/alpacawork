@@ -22,7 +22,7 @@ export const SHEET_HEADING = "mb-2 text-base font-semibold [overflow-wrap:anywhe
  *
  * It takes its content's height, up to most of the screen.
  */
-export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeFocus, children }: {
+export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeFocus, onInteractOutside, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The sheet's name for a reader, when `heading` draws no words of its own. */
@@ -32,6 +32,7 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
   returnTo: React.RefObject<readonly Element[]>;
   /** Takes the opening focus itself (returning true), as a sheet that opens on a chosen row does. */
   takeFocus?: (event: Event) => boolean;
+  onInteractOutside?: React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"];
   children: React.ReactNode;
 }) {
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);
@@ -41,7 +42,8 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
       {open && <DialogPrimitive.Portal>
         <SurfaceScrim slot="sheet-overlay" className="bg-dim" />
-        <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}>{children}</SheetContent>
+        <SheetContent onOpenChange={onOpenChange} label={label} heading={heading} returnTo={returnTo} takeFocus={takeFocus}
+          onInteractOutside={onInteractOutside}>{children}</SheetContent>
       </DialogPrimitive.Portal>}
     </DialogPrimitive.Root>
   );
@@ -50,12 +52,13 @@ export function ModalSheet({ open, onOpenChange, label, heading, returnTo, takeF
 const preventAutoFocus = (event: Event) => { event.preventDefault(); };
 
 /** The sheet's surface behavior and the shared frame's height and motion. The caller's parts stand inside its frame. */
-function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, children }: {
+function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, onInteractOutside, children }: {
   onOpenChange: (open: boolean) => void;
   label: string;
   heading?: React.ReactNode;
   returnTo: React.RefObject<readonly Element[]>;
   takeFocus?: (event: Event) => boolean;
+  onInteractOutside?: React.ComponentProps<typeof DialogPrimitive.Content>["onInteractOutside"];
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -72,6 +75,7 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, child
       }}
     >
       <DialogPrimitive.Content asChild aria-describedby={undefined} aria-modal="true"
+        onInteractOutside={onInteractOutside}
         onFocusOutside={keepFocusInSurface}
         onOpenAutoFocus={preventAutoFocus}
         onCloseAutoFocus={preventAutoFocus}>

@@ -507,12 +507,11 @@ export function DeliverableStage(props: DeliverableStageProps) {
     <Button
       variant="quiet"
       type="button"
-      data-inbox-icon-button=""
       data-stage-toggle=""
       data-production-toggle=""
       aria-expanded={metadata}
       onClick={() => changeView({ info: !metadata })}
-      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 px-2 text-xs"
+      className="h-(--inbox-ctrl-sm-h) min-h-(--inbox-ctrl-sm-h) shrink-0 gap-1.5 whitespace-nowrap px-2 text-xs"
     >
       <Icon name="info" className="size-4" />
       <span className="cap-box">{t("deliverable.info")}</span>
@@ -819,6 +818,18 @@ function DeliverableStageContent({
   const showWideItems = showPartStrip && wideItems;
   return (
     <div ref={bodyFrame} data-deliverable-items-layout={showPartStrip ? (wideItems ? "wide" : "compact") : undefined} className="min-w-0">
+      {metadata && current && (
+        <div className="mb-(--inbox-sp-3)">
+          <DeliverableGitInfo
+            id={id}
+            task={typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : ""}
+            version={current.number}
+            parts={data.parts}
+            base={isComparing ? base ?? undefined : undefined}
+          />
+          <ProductionMeta run={run} source={current.source} />
+        </div>
+      )}
       {showPartStrip && !wideItems && (
         <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
       )}
@@ -827,19 +838,6 @@ function DeliverableStageContent({
           <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
         )}
         <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
-        {metadata && current && (
-          <div className="mb-(--inbox-sp-3)">
-            <DeliverableGitInfo
-              id={id}
-              task={typeof data.deliverable.task_id === "string" ? data.deliverable.task_id : ""}
-              version={current.number}
-              parts={data.parts}
-              base={isComparing ? base ?? undefined : undefined}
-            />
-            <ProductionMeta run={run} source={current.source} />
-          </div>
-        )}
-
         {showChangeNote && current?.change && (
           <p
             data-deliverable-change-note=""
