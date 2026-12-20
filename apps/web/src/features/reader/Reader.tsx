@@ -50,6 +50,7 @@ import { useReaderRestoration } from "./reading-restoration";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskReadingLine } from "./TaskReadingLine";
 import { TurnReason } from "./TurnReason";
+import { ResumedNote } from "./ResumeLater";
 import { EmptyDeck, ReaderOperationStatus, useDeckEmptied, useMoveOn, useReaderReads } from "./NextQuestion";
 import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type ReaderCard, type Shelf } from "./next-question";
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
@@ -286,7 +287,8 @@ function ReaderSurface({
   const header = <ReaderHeader ref={headerRef} task={task} mode={mode} onFollow={follow} inDeskTab={inDeskTab} />;
   // Why the user's turn came, answered here: Continue and Retry go to the coordinator; Stop reports directly.
   const turn = titleTurn(task);
-  const notes = turn && <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>;
+  const notes = turn ? <p className="my-type-close text-sm text-turn"><TurnReason turn={turn} task={task} cause={failureCause(task, people)} /></p>
+    : <ResumedNote task={task} />;
   // An inline view puts the task's reading line under its tab row, which ends the head while that view is shown.
   const reading = <TaskReadingLine key={task.id} taskId={task.id} pane="task" />;
 
