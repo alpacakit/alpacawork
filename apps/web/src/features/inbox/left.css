@@ -518,10 +518,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-task-list] li[data-row] [data-row-end] {
   color: var(--inbox-ink-2);
 }
-[data-inbox-task-list] [data-row-end] :is([data-row-progress], [data-row-status]) {
+[data-inbox-task-list] [data-row-end] :is([data-row-progress], [data-row-status]:not(.text-working)) {
   color: var(--inbox-ink-3);
 }
-[data-inbox-task-list] li[data-row][data-picked] [data-row-end] :is([data-row-progress], [data-row-status], time) {
+[data-inbox-task-list] li[data-row][data-picked] [data-row-end] :is([data-row-progress], [data-row-status]:not(.text-working), time) {
   color: var(--inbox-ink-2);
 }
 /* The row end's parts give way by RowStatus's weights. Where the reason or the awaited badge is the only part that can

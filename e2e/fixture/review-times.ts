@@ -35,7 +35,8 @@ export async function reviewTimes() {
   const person = { kind: 'human' } as const;
   const current = (id: string) => new ControlTaskStore(root).get(id);
   const start = async (id: string) => {
-    store.write(tx => tx.update({ ...tx.get(id)!, state: 'running', started_at: new Date().toISOString(), pids: { manager: 1, agent: 2 } }));
+    // A Run starts a minute before it is recorded, so even one ended at once has a minute of recorded work.
+    store.write(tx => tx.update({ ...tx.get(id)!, state: 'running', started_at: new Date(Date.now() - 60_000).toISOString(), pids: { manager: 1, agent: 2 } }));
     await reconcileLinks(root, project);
   };
   // A Run goes while its manager lock is held, until `close`.
