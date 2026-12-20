@@ -4,6 +4,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { WidgetDisclosure } from "@/features/inbox/WidgetDisclosure";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
@@ -830,10 +831,9 @@ export function TurnCheckIndexList({
     taskId,
     keys: initialOpenKeys(visible, mode),
     ready: visible.length > 0,
-    olderOpen: false,
   }));
   if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0, olderOpen: false });
+    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0 });
   } else if (!openState.ready && visible.length > 0) {
     setOpenState({ ...openState, keys: initialOpenKeys(visible, mode), ready: true });
   }
@@ -849,11 +849,6 @@ export function TurnCheckIndexList({
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
-  const { olderOpen } = openState;
-  const toggleOlder = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpenState(current => ({ ...current, olderOpen: !current.olderOpen }));
-  };
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
     <ul data-turn-index-list className="@container/turns m-0 list-none p-0">
       {rows.map(row => (
@@ -894,28 +889,16 @@ export function TurnCheckIndexList({
     <div data-turn-check-index={mode} data-turn-check-task={taskId}>
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
-        <>
-          <div className="turn-index-footer py-1">
-            <button
-              type="button"
-              data-turn-older-toggle
-              aria-expanded={olderOpen}
-              onClick={toggleOlder}
-              className={`${TURN_INDEX_ACTION} justify-between text-left`}
-            >
-              <span>
-                {hasOlderTurns
-                  ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
-                  : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
-              </span>
-              <DisclosureChevron open={olderOpen} />
-            </button>
-          </div>
-          <DisclosureBody key={taskId} open={olderOpen}>
-            {renderRows(rest)}
-            {footer}
-          </DisclosureBody>
-        </>
+        <WidgetDisclosure
+          key={taskId}
+          data-turn-older-toggle
+          label={hasOlderTurns
+            ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
+            : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
+        >
+          {renderRows(rest)}
+          {footer}
+        </WidgetDisclosure>
       ) : footer}
     </div>
   );

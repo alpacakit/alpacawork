@@ -39,6 +39,7 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import type { RightPlacement } from "./column-width";
 import { deskModel, DeskTabsContext, useVisibleTaskTab } from "./desk-tabs";
 import { RightDock, type DockContent } from "./RightDock";
+import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
 import { tabOwner, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
@@ -1051,7 +1052,6 @@ function ArtifactsWidgetCard({
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [otherFilesOpen, setOtherFilesOpen] = useState(false);
   const openPaths = useOpenTabKeys(taskId, "file");
   const openDeliverables = useOpenTabKeys(taskId, "deliverable");
 
@@ -1137,22 +1137,14 @@ function ArtifactsWidgetCard({
       )}
       {hasDeliverableEntities && artifactFiles && otherFilesCount > 0 && (
         // Another kind of thing than the rows above, not more of them: it stands a step apart, its name over what it opens.
-        <div className="mt-(--inbox-sp-2) flex flex-col">
-          <MoreLine
-            label={`${t("reader:files.otherFiles")} (${otherFilesCount})`}
-            open={otherFilesOpen}
-            fresh={false}
-            onClick={() => setOtherFilesOpen((prev) => !prev)}
+        <WidgetDisclosure label={`${t("reader:files.otherFiles")} (${otherFilesCount})`}>
+          <ArtifactsScanList
+            {...artifactFiles}
+            openPaths={openPaths}
+            arrived={arrivedForFile}
+            onOpenFile={onOpenFile}
           />
-          <DisclosureBody open={otherFilesOpen} release>
-            <ArtifactsScanList
-              {...artifactFiles}
-              openPaths={openPaths}
-              arrived={arrivedForFile}
-              onOpenFile={onOpenFile}
-            />
-          </DisclosureBody>
-        </div>
+        </WidgetDisclosure>
       )}
     </WidgetSection>
   );
@@ -1763,23 +1755,6 @@ function Grouped({
         </li>
       ))}
     </>
-  );
-}
-
-/** "n more" / "OK n": expands the rest of the card in place, and folds it again. */
-function MoreLine({ label, open, fresh, onClick }: { label: string; open: boolean; fresh: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      data-widget-more
-      aria-expanded={open}
-      onClick={onClick}
-      className="flex flex-none cursor-pointer items-center gap-(--inbox-sp-1) text-left"
-    >
-      {fresh && <span data-inbox-new-dot aria-hidden="true" />}
-      <span className="min-w-0 flex-1 truncate tabular-nums">{label}</span>
-      <DisclosureChevron open={open} />
-    </button>
   );
 }
 
