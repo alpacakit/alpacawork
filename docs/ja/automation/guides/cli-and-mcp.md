@@ -106,5 +106,5 @@ MCP サーバーが公開するツールは次の 2 つです。
 
 - `automation hook get`・`automation hook rotate`・`automation hook delete`
 - `automation run now`
-- `automation try`・`automation enable`
+- `automation try`・`automation enable`・`automation approval set`
 - `automation destination set`（人の直接指定・`--source-request` とも外部 MCP 不可）
