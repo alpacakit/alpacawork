@@ -530,7 +530,7 @@ body {
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
-[data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel][data-state="peek"]) [data-inbox-right-strip] {
+[data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }

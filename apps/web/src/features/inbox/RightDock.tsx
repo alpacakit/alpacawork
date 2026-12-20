@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ColumnEdge, type RightPlacement } from "./column-width";
 import { deskModel, useDeskPeekVisibility } from "./desk-tabs";
@@ -28,7 +28,34 @@ export function RightDock({ placement, desk, widgets, body }: {
     if (request && store.getState().peekRequest === request) store.setState({ peekRequest: undefined });
   }, [request, store]);
   const { mode, pinned, peek, instant } = interaction;
-  useDeskPeekVisibility(key, !!desk?.visible && peek);
+  const panelRef = useRef<HTMLElement>(null);
+  const [retainPreview, setRetainPreview] = useState(false);
+  const exiting = mode === "closed" && !instant && retainPreview;
+  const deskPeek = !!desk?.visible && peek;
+  useLayoutEffect(() => {
+    if (deskPeek) {
+      setRetainPreview(true);
+      return;
+    }
+    if (!exiting) {
+      setRetainPreview(false);
+      return;
+    }
+    // Keep this surface mounted through its CSS transition so a returning pointer
+    // can reverse it without remounting the tab or losing its scroll position.
+    let active = true;
+    const frame = requestAnimationFrame(() => {
+      const moves = panelRef.current?.getAnimations?.() ?? [];
+      void Promise.allSettled(moves.map(move => move.finished)).then(() => {
+        if (active) setRetainPreview(false);
+      });
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [deskPeek, exiting]);
+  useDeskPeekVisibility(key, deskPeek);
   const label = t("inbox.side");
   const togglePin = useRef(interaction.togglePin);
   togglePin.current = interaction.togglePin;
@@ -46,9 +73,12 @@ export function RightDock({ placement, desk, widgets, body }: {
           {widgets?.(interaction)}
         </section>
       )}
-      <aside id="inbox-right-panel" data-inbox-right-panel data-state={mode}
-        data-instant={instant || undefined} aria-label={label} inert={mode === "closed"}>
-        {desk ? desk.render(pinned ? pinButton : undefined, pinned || peek) : <>
+      <aside id="inbox-right-panel" ref={panelRef} data-inbox-right-panel data-state={mode}
+        data-exiting={exiting || undefined} data-instant={instant || undefined}
+        aria-label={label} aria-hidden={exiting || undefined} inert={mode === "closed" && !exiting}>
+        {desk ? <div className="contents" inert={exiting}>
+          {desk.render(pinned ? pinButton : undefined, pinned || peek || exiting)}
+        </div> : <>
           <header data-inbox-right-head>
             <h2 data-inbox-right-title>{label}</h2>
             {pinButton}
