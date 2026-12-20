@@ -65,7 +65,9 @@
   [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting] {
     --inbox-dur-panel-out: 200ms;
     --inbox-ease-in: cubic-bezier(0.4, 0, 0.2, 1);
-    /* Only the visible surface can catch a returning pointer. Its contents are inert. */
+  }
+  [data-inbox] [data-desk-right] [data-inbox-right-panel][data-exiting="pointer-leave"] {
+    /* The painted surface can catch a returning pointer. Its contents stay inert. */
     pointer-events: auto;
   }
 }
