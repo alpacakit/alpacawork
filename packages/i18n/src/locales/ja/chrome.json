@@ -132,7 +132,7 @@
   "projects": {
     "all": "すべてのプロジェクト",
     "allShort": "全プロジェクト",
-    "elsewhereTurn": "別のプロジェクトに確認待ちがあります",
+    "elsewhereUnread": "別のプロジェクトに未読があります",
     "menu": "プロジェクト",
     "new": "プロジェクトを作成",
     "settings": "{{name}} の設定…",

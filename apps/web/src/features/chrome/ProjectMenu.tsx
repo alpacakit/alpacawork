@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { isComposingKey } from "@/components/ui/composing";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
+import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
 import { useProjectMarks } from "@/data/project-marks";
 import { ProjectTile } from "@/components/ui/project-tile";
 import type { WorkspaceInfo } from "@/data/types";
@@ -20,7 +21,6 @@ import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { moveMenuFocus } from "./menu-move";
 import { projectHeaderRegion, resolveProjectHeaderDisplay } from "./project-header-display";
-import { useTurnElsewhere } from "./turn-elsewhere";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -50,6 +50,20 @@ export function CountMarks({ counts, className }: { counts: ProjectCounts; class
   </span>;
 }
 
+/** Unread waiting Tasks and Working runs in the project chooser: purple unread, blue running; none when zero. */
+function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCounts; unread: number; className?: string }) {
+  const { t } = useTranslation("tree");
+  return <span className={cn("flex flex-none items-center gap-2.5 tabular-nums", className)}>
+    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex items-center gap-1 text-changed">
+      <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-changed" />
+      <span className="cap-box">{t("home.unreadCount", { count: unread })}</span>
+    </span>}
+    {counts.running > 0 && <span data-count="running" title={`${t("home.running")} ${counts.running}`} className="flex items-center gap-1 text-working">
+      <i aria-hidden="true" className="size-2 rounded-xs bg-working" /><span className="cap-box">{counts.running}</span>
+    </span>}
+  </span>;
+}
+
 /** ⌘ on a Mac, Ctrl elsewhere: the shortcut the menu names. */
 const commandKey = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
@@ -74,8 +88,8 @@ export function useProjectShortcuts() {
  * The header's name is the list's project filter: pressed, it lists every project Task, one nested in another
  * indented under it, each with the numbers that ask for the reader and its ⌘ key, and Create project at the end.
  * The list keeps its form; it shows only the chosen project's tasks, its nested projects' included. It is the only way
- * to choose, a phone's too: while one project is in view, an orange dot on the phone's menu icon says one outside it
- * has Your turn; on a desktop the rail's project rows carry that mark. Its last rows open the project dialog: Create
+ * to choose, a phone's too: while one project is in view, a small purple dot on the phone's menu icon says one outside
+ * it has unread waiting Tasks; on a desktop the rail's project rows carry that mark. Its last rows open the project dialog: Create
  * project, and the settings of the project in view (while every project is, Project settings, which asks which). In a
  * folded bar the name opens the bar's menu instead (`onOpen`, BarMenu), which holds these same rows (ProjectChoices); it
  * then has no ▾.
@@ -96,8 +110,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
   const project = useViewStore((state) => state.project);
   const [open, setOpen] = useState(false);
   usePreloadWhenOpen(open, PROJECT_MENU_SURFACES);
-  // The phone's menu icon carries the dot; the menu assigns counts to their projects.
-  const elsewhere = useTurnElsewhere();
+  // The phone's menu icon carries the dot; the menu assigns unread counts to their projects.
+  const elsewhere = useUnreadWaitingElsewhere();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const marks = useProjectMarks();
@@ -157,7 +171,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-label={name ?? undefined}
-        aria-description={onOpen && elsewhere ? t("projects.elsewhereTurn") : undefined}
+        aria-description={onOpen && elsewhere ? t("projects.elsewhereUnread") : undefined}
         onClick={() => onOpen ? onOpen() : setOpen((value) => !value)}
         className="flex min-w-0 items-center text-left hover:bg-hover aria-expanded:bg-hover"
         {...inboxTip(desktopTip)}
@@ -168,7 +182,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
             <UpdateMark />
             {elsewhere && (
               <i data-turn-elsewhere aria-hidden="true"
-                className="absolute -bottom-1 -start-1 size-(--project-dot-size) rounded-full bg-turn ring-2 ring-bg" />
+                className="absolute -bottom-1 -start-1 size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
             )}
           </span>
         )}
@@ -200,8 +214,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
 }
 
 /**
- * The project menu's rows: every project, the numbers that ask for the reader, and Create project and the settings at
- * the end. The header's menu and any other place that chooses the project show these same rows.
+ * The project menu's rows: every project, its unread waiting and running numbers, and Create project and the settings
+ * at the end. The header's menu and any other place that chooses the project show these same rows.
  */
 export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focusBack?: React.RefObject<HTMLElement | null> }) {
   const { t } = useTranslation("chrome");
@@ -209,12 +223,13 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const projects = useProjects();
   const project = useViewStore((state) => state.project);
   const all = useAllProjectCounts();
+  const unread = useUnreadWaiting();
   const key = commandKey();
   const choose = (next: string | null) => { onDone(); countUse('project.filter'); useViewStore.getState().setProject(next); };
   // Settings of every project, or of one: its row's words, what it opens and its name all follow this.
   const allProjects = project === null && projects.length > 1;
   const marks = useProjectMarks();
-  const row = (value: string | null, label: ReactNode, count: ProjectCounts, shortcut: number, depth = 0, mark?: string) =>
+  const row = (value: string | null, label: ReactNode, count: ProjectCounts, unreadCount: number, shortcut: number, depth = 0, mark?: string) =>
     <Button key={value ?? ""} variant="ghost" role="menuitemradio" aria-checked={project === value} data-project-item={value ?? "all"}
       onClick={() => choose(value)}
       className={cn("min-h-9 w-full justify-start gap-2.5 px-2.5 font-normal", project === value && "bg-hover font-semibold")}>
@@ -224,7 +239,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
         {mark && marks.get(mark) && <ProjectTile name={marks.get(mark)!.name} color={marks.get(mark)!.color} size={20} />}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">{label}</span>
       </span>
-      <CountMarks counts={count} className="text-sm" />
+      <ProjectChoiceMarks counts={count} unread={unreadCount} className="text-sm" />
       {projects.length > 1 && shortcut <= 9 && <kbd className="w-8 flex-none text-right font-sans text-xs text-soft narrow:hidden">{key}{shortcut}</kbd>}
     </Button>;
   const action = (mark: string, icon: "plus" | "settings", label: React.ReactNode, open: () => void, name?: string) =>
@@ -237,11 +252,11 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
     </Button>;
   return <>
     {projects.length > 1 && <div role="group" className="border-b border-line pb-1">
-      {row(null, <span className="min-w-0 whitespace-normal wrap-anywhere">{t("projects.all")}</span>, all, 0)}
+      {row(null, <span className="min-w-0 whitespace-normal wrap-anywhere">{t("projects.all")}</span>, all, unread.all, 0)}
     </div>}
     <div role="group" className={cn(projects.length > 1 && "pt-1")}>
       {/* The only project is every project: choosing it shows them all. */}
-      {projects.map(({ id, title, counts, depth }, at) => row(projects.length > 1 ? id : null, <><span dir="auto" className="min-w-0 whitespace-normal wrap-anywhere">{title}</span><span data-project-id className="flex-none text-xs text-soft">{" "}{id}</span></>, counts, at + 1, depth, id))}
+      {projects.map(({ id, title, counts, depth }, at) => row(projects.length > 1 ? id : null, <><span dir="auto" className="min-w-0 whitespace-normal wrap-anywhere">{title}</span><span data-project-id className="flex-none text-xs text-soft">{" "}{id}</span></>, counts, unread.projects.get(id) ?? 0, at + 1, depth, id))}
     </div>
     <div role="group" className="mt-1 border-t border-line pt-1">
       {/* A dialog gives the focus back to what had it: the header's name, not this row that goes with the menu. A

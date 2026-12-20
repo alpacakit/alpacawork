@@ -31,7 +31,8 @@ html[data-inbox-page] {
   --inbox-ink-3: oklch(47% 0.012 262);
   --inbox-ink-fill: oklch(24% 0.012 262);      /* tooltip only */
   --inbox-on-ink-fill: oklch(99.8% 0.001 260);
-  --inbox-on-status: oklch(99.8% 0.001 260);   /* digits on the count badge (its ground is the app's --turn) */
+  --inbox-on-status: oklch(99.8% 0.001 260);   /* digits on count badges (their grounds are --turn and --changed) */
+  --inbox-unread-badge: var(--changed);        /* unread waiting count on the inbox tray */
 
   /* Tint ("where I am") and neutral state washes. */
   --inbox-tint: oklch(91.5% 0.040 258);

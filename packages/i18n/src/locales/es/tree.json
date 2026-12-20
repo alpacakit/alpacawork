@@ -59,7 +59,8 @@
     "running": "En curso",
     "todo": "Sin iniciar",
     "turn": "Por revisar",
-    "turnNone": "No hay tareas por revisar"
+    "turnNone": "No hay tareas por revisar",
+    "unreadCount": "Sin leer {{count}}"
   },
   "row": {
     "review": "Revisar"

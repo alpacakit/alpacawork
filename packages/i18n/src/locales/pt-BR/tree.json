@@ -59,7 +59,8 @@
     "running": "Em andamento",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
-    "turnNone": "Nenhuma tarefa aguardando revisão"
+    "turnNone": "Nenhuma tarefa aguardando revisão",
+    "unreadCount": "Não lidos {{count}}"
   },
   "row": {
     "review": "Revisar"

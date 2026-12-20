@@ -59,7 +59,8 @@
     "running": "In progress",
     "todo": "Not started",
     "turn": "Awaiting review",
-    "turnNone": "No tasks awaiting review"
+    "turnNone": "No tasks awaiting review",
+    "unreadCount": "Unread {{count}}"
   },
   "row": {
     "review": "Review"

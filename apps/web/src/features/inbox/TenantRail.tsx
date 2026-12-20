@@ -9,8 +9,8 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { usePresenceActivity } from "@/data/presence";
 import { useProjectMarks } from "@/data/project-marks";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
+import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
-import { useTurnElsewhere } from "@/features/chrome/turn-elsewhere";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
@@ -48,15 +48,16 @@ export const TenantRail = memo(function TenantRail() {
   };
 
   const multi = projects.length > 1;
-  /** Another project has something waiting on the person: the edge says so while the rail is away. */
-  const waitingElsewhere = useTurnElsewhere();
+  /** Another project has unread waiting Tasks: the edge says so while the rail is away. */
+  const waitingElsewhere = useUnreadWaitingElsewhere();
+  const unread = useUnreadWaiting();
 
   return (
     <nav
       data-inbox-rail
       data-inbox-rail-waiting={waitingElsewhere || undefined}
       aria-label={t("inbox.railLabel")}
-      aria-description={waitingElsewhere ? tc("projects.elsewhereTurn") : undefined}
+      aria-description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined}
       className="select-none"
     >
       <RailHandle />
@@ -67,7 +68,7 @@ export const TenantRail = memo(function TenantRail() {
           <RailTileButton
             active={currentProject === null}
             label={t("inbox.allProjects")}
-            turnCount={allCounts.turn}
+            unreadCount={unread.all}
             runningCount={allCounts.running}
             onClick={() => selectProject(null)}
             data-rail-project="all"
@@ -86,7 +87,7 @@ export const TenantRail = memo(function TenantRail() {
               key={proj.id}
               active={active}
               label={`${proj.title} (${proj.id})`}
-              turnCount={proj.counts.turn}
+              unreadCount={unread.projects.get(proj.id) ?? 0}
               runningCount={proj.counts.running}
               onClick={() => selectProject(multi ? proj.id : null)}
               data-rail-project={proj.id}
@@ -125,8 +126,8 @@ export const TenantRail = memo(function TenantRail() {
   );
 });
 
-/** The pull tab at the window's start edge: its chevron says the rail opens from here, and its vertical bar turns
- * orange while another project waits on the person. */
+/** The pull tab at the window's start edge: its chevron says the rail opens from here, and its bar becomes a small
+ * purple dot while another project has unread waiting Tasks. */
 function RailHandle() {
   return (
     <span data-inbox-rail-handle aria-hidden="true">
@@ -192,7 +193,7 @@ function RailPin() {
 function RailTileButton({
   active,
   label,
-  turnCount,
+  unreadCount,
   runningCount,
   onClick,
   children,
@@ -200,12 +201,13 @@ function RailTileButton({
 }: {
   active: boolean;
   label: string;
-  turnCount: number;
+  unreadCount: number;
   runningCount: number;
   onClick: () => void;
   children: React.ReactNode;
 } & Record<`data-${string}`, string>) {
   const { t } = useTranslation("tree");
+  const tip = unreadCount > 0 ? `${label} · ${t("home.unreadCount", { count: unreadCount })}` : label;
   return (
     <div className="relative flex w-full items-center justify-center">
       {active && (
@@ -219,21 +221,21 @@ function RailTileButton({
         type="button"
         {...rest}
         aria-label={label}
-        aria-description={turnCount > 0 ? t("home.turn") : runningCount > 0 ? t("home.running") : undefined}
+        aria-description={unreadCount > 0 ? t("home.unreadCount", { count: unreadCount }) : runningCount > 0 ? t("home.running") : undefined}
         aria-pressed={active}
         onClick={onClick}
         className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
-        {...inboxTip(label, "right")}
+        {...inboxTip(tip, "right")}
       >
         {children}
-        {!active && turnCount > 0 && (
+        {!active && unreadCount > 0 && (
           <span
             aria-hidden="true"
             data-inbox-rail-dot
-            className="rounded-full bg-turn"
+            className="rounded-full bg-changed"
           />
         )}
-        {!active && turnCount === 0 && runningCount > 0 && (
+        {!active && unreadCount === 0 && runningCount > 0 && (
           <span
             aria-hidden="true"
             data-inbox-rail-dot

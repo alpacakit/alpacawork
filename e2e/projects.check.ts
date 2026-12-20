@@ -32,6 +32,18 @@ async function post(page: Page, runtime: Runtime, path: string, data: object): P
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
 }
+/** Wait for the page's first read baseline before adding news it should count as unread. */
+async function baselineReady(page: Page, runtime: Runtime) {
+  await expect.poll(async () =>
+    (await (await page.request.get(`${runtime.origin}/api/person/notices`)).json()).revision).not.toBeNull();
+}
+/** A Task in `parent` that asks for the person's review after their saved read baseline. */
+async function addWaitingTask(page: Page, runtime: Runtime, parent: string, title: string) {
+  const { task } = await post(page, runtime, "commands/task/new", { parent, title });
+  await placeResponsible(page.request, runtime.origin, task);
+  seedReview(runtime.root, task.id, { title: "Look", description: "Please look." });
+  return task.id;
+}
 /** The marker dot is drawn whole: each edge of it is hit where it is, nothing around it clipping it off. */
 const dotDrawnWhole = (page: Page, selector: string) => page.locator(selector).evaluate((dot) => {
   const { left, right, top, bottom } = dot.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2;
@@ -69,8 +81,10 @@ const turnCount = (page: Page) => page.locator('[data-section="review"] h2').inn
 test("a second project's tasks join the list under their own IDs; the header's menu narrows it and the URL keeps it", async ({ page, runtime, browser }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
+  await baselineReady(page, runtime);
   const before = await turnCount(page);
   const mob = await addProject(page, runtime);
+  await addWaitingTask(page, runtime, SAMPLE_PROJECT.id, "Sample fresh wait");
   await expect(row(page, mob.tasks[0]!)).toBeVisible();
   await expect(page.locator("h1")).toHaveText("All projects");
   // One numbering: a row shows its task's own ID, whichever project holds it.
@@ -81,7 +95,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await page.locator("[data-project-trigger]").click();
   const menu = page.getByRole("menu", { name: "Projects" });
   await expect(menu.locator('[data-project-item="all"]')).toHaveAttribute("aria-checked", "true");
-  await expect(menu.locator(`[data-project-item="${mob.project}"] [data-count="turn"]`)).toHaveText("2");
+  await expect(menu.locator(`[data-project-item="${mob.project}"] [data-count="unread"]`)).toHaveText("Unread 2");
   await expect(menu.locator(`[data-project-item="${SAMPLE_PROJECT.id}"]`)).toContainText(SAMPLE_PROJECT.title);
   await expect(menu.getByRole("menuitem", { name: "New project" })).toBeVisible();
   await menu.locator(`[data-project-item="${mob.project}"]`).click();
@@ -94,7 +108,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("h1 [data-turn-elsewhere]")).toHaveCount(0);
   await expect(page.locator("[data-project-trigger]")).not.toHaveAttribute("aria-description");
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
-  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has tasks that need your attention");
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has unread tasks");
   await page.locator("[data-inbox-rail]").hover();
   const sampleRowDot = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`);
   await expect(sampleRowDot).toBeVisible();
@@ -203,12 +217,14 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await expect(handle.locator('svg[data-icon="right"]')).toBeVisible();
   await expect(page.locator("[data-inbox-rail]")).not.toHaveAttribute("data-inbox-rail-waiting");
   const neutralBar = await bar();
+  await baselineReady(page, runtime);
+  await addWaitingTask(page, runtime, SAMPLE_PROJECT.id, "Sample fresh wait");
 
   await visit(mob.project);
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
   await page.mouse.move(700, 450);
   await expect.poll(bodyX).toBeLessThanOrEqual(0);
-  expect(await bar()).toMatchObject({ width: "4px", height: "24px" });
+  expect(await bar()).toMatchObject({ width: "6px", height: "6px" });
   expect((await bar()).color).not.toBe(neutralBar.color);
   expect((await bar()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-dot]').evaluate(element => getComputedStyle(element).backgroundColor));
 

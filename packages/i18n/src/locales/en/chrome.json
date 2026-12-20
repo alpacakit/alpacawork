@@ -140,7 +140,7 @@
   "projects": {
     "all": "All projects",
     "allShort": "All projects",
-    "elsewhereTurn": "Another project has tasks that need your attention",
+    "elsewhereUnread": "Another project has unread tasks",
     "menu": "Projects",
     "new": "New project",
     "settings": "{{name}} settings…",

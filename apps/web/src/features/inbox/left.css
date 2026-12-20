@@ -36,7 +36,7 @@
     z-index: var(--layer-project-rail);
   }
   /* What says the rail opens from here: a pull tab at the window's edge, on the header row's line, with a chevron
-     pointing into the sheet and a vertical bar that turns to "your turn" when another project waits. */
+     pointing into the sheet and a small purple dot when another project has unread waiting Tasks. */
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] {
     display: flex;
     position: absolute;
@@ -81,10 +81,13 @@
     color: var(--inbox-ink);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
-    background: var(--turn);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle] {
-    color: var(--turn);
+    inset-block-start: var(--inbox-sp-0);
+    inset-inline-start: calc((var(--inbox-gutter) - var(--inbox-dot)) / 2);
+    width: var(--inbox-dot);
+    height: var(--inbox-dot);
+    border-radius: var(--inbox-r-full);
+    background: var(--changed);
+    translate: none;
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
     position: absolute;
@@ -410,6 +413,9 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-on-status);
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
+}
+[data-face="inbox"] [data-inbox-view-count] {
+  background: var(--inbox-unread-badge);
 }
 /* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
 [data-inbox-view-count][data-badge-capped] {
