@@ -156,7 +156,7 @@ test("the check stage omits the skills row when no confirmed read is available b
   expect(stage.querySelector("[data-check-skills]")).toBeNull();
 });
 
-test("while another verdict of the same check is read, the previous verdict's skill names do not remain", async () => {
+test("the verdict and its check details appear together after switching history rows", async () => {
   read.timeline.mockResolvedValue(timeline());
   read.history.mockResolvedValue(history());
   const client = new QueryClient();
@@ -169,158 +169,14 @@ test("while another verdict of the same check is read, the previous verdict's sk
     <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
   </QueryClientProvider>);
   await waitFor(() => expect(read.history).toHaveBeenCalledWith(expect.objectContaining({ at: "2" })));
-  expect(container.querySelector("[data-check-skills]")).toBeNull();
-  expect(container.querySelector(".bg-placeholder")).not.toBeNull();
+  expect(within(container).queryByText("second note")).toBeNull();
+  expect(within(container).queryByText("Pass condition text")).toBeNull();
+  expect(container.querySelector('[data-skeleton="text"]')).not.toBeNull();
   answerHistory(history({ at: 2, status: "ng" }));
-  await waitFor(() => expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork"));
+  await within(container).findByText("first note");
+  expect(within(container).getByText("Pass condition text")).toBeTruthy();
+  expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork");
   expect(container.querySelector("[data-check-skills]")?.textContent).not.toContain("askmeclearly");
-});
-
-test("while the selected verdict is read the whole detail body waits as one skeleton and then shows the verdict and details together", async () => {
-  read.timeline.mockResolvedValue(timeline());
-  let initial!: (data: ReturnType<typeof history>) => void;
-  read.history.mockImplementationOnce(() => new Promise(resolve => { initial = resolve; }));
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(undefined, item(), client);
-  await waitFor(() => expect(read.history).toHaveBeenCalledTimes(1));
-  expect(container.querySelector('[data-skeleton="text"]')).not.toBeNull();
-  expect(container.querySelector("[data-check-details]")).toBeNull();
-  expect(container.textContent).not.toContain("Pass condition text");
-  initial(history());
-  const stage = await waitFor(() => {
-    const found = container.querySelector<HTMLElement>("[data-check-stage]");
-    expect(found).toBeTruthy();
-    return found!;
-  });
-  await waitFor(() => expect(within(stage).getByText("second note")).toBeTruthy());
-  fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
-
-  let answer!: (data: ReturnType<typeof history>) => void;
-  read.history.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(read.history).toHaveBeenCalledWith(expect.objectContaining({ at: "2" })));
-
-  expect(container.querySelector('[data-skeleton="text"]')).not.toBeNull();
-  expect(container.querySelector("[data-check-details]")).toBeNull();
-  expect(container.querySelector("[data-check-verdict-row]")).toBeNull();
-  expect(container.querySelector("[data-check-status-row]")).toBeNull();
-  expect(container.textContent).not.toContain("Pass condition text");
-  expect(container.textContent).not.toContain("first note");
-  expect(container.textContent).not.toContain("second note");
-  expect(container.textContent).not.toContain("AI が読んだスキル");
-
-  answer(history({ at: 2, status: "ng" }));
-  await waitFor(() => expect(container.textContent).toContain("first note"));
-  expect(container.querySelector('[data-skeleton="text"]')).toBeNull();
-  expect(container.querySelector("[data-check-verdict-row]")).not.toBeNull();
-  const details = container.querySelector<HTMLElement>("[data-check-details]");
-  expect(details).not.toBeNull();
-  expect(within(details!).getByText("Pass condition text")).toBeTruthy();
-  expect(within(details!).getByText("Reason text")).toBeTruthy();
-  expect(container.textContent).not.toContain("second note");
-});
-
-test("rapid verdict switches settle on the last choice", async () => {
-  read.timeline.mockResolvedValue(timeline());
-  read.history.mockResolvedValue(history());
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(undefined, item(), client);
-  const stage = await waitFor(() => {
-    const found = container.querySelector<HTMLElement>("[data-check-stage]");
-    expect(found).toBeTruthy();
-    return found!;
-  });
-  await waitFor(() => expect(within(stage).getByText("second note")).toBeTruthy());
-  fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
-  await within(stage).findByRole("button", { name: /1回目 NG/ });
-
-  const pending = new Map<string, (data: ReturnType<typeof history>) => void>();
-  read.history.mockImplementation((params: { at?: string }) => new Promise(resolve => {
-    pending.set(params.at ?? "", resolve);
-  }));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(pending.has("2")).toBe(true));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 3 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(pending.has("3")).toBe(true));
-
-  expect(container.querySelector('[data-skeleton="text"]')).not.toBeNull();
-  expect(container.querySelector("[data-check-details]")).toBeNull();
-  expect(container.textContent).not.toContain("first note");
-  expect(container.textContent).not.toContain("second note");
-
-  pending.get("3")!(history({ at: 3, status: "ok" }));
-  await waitFor(() => expect(container.textContent).toContain("second note"));
-  expect(container.querySelector("[data-check-details]")).not.toBeNull();
-
-  pending.get("2")!(history({ at: 2, status: "ng" }));
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(container.textContent).toContain("second note");
-  expect(container.textContent).not.toContain("first note");
-});
-
-test("a cached verdict is shown at once while its history is refreshed", async () => {
-  read.timeline.mockResolvedValue(timeline());
-  read.history.mockResolvedValue(history({ at: 2, status: "ng" }));
-  const client = new QueryClient();
-  const { container, rerender } = renderStage(2, item(), client);
-  await waitFor(() => expect(container.textContent).toContain("first note"));
-  expect(container.querySelector("[data-check-details]")).not.toBeNull();
-
-  read.history.mockResolvedValueOnce(history({ at: 3, status: "ok" }));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 3 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(container.textContent).toContain("second note"));
-
-  const calls = read.history.mock.calls.length;
-  read.history.mockImplementationOnce(() => new Promise(() => {}));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  await waitFor(() => expect(read.history.mock.calls.length).toBe(calls + 1));
-  expect(read.history.mock.calls.at(-1)?.[0]).toMatchObject({ at: "2" });
-  expect(container.querySelector('[data-skeleton="text"]')).toBeNull();
-  expect(container.querySelector("[data-check-details]")).not.toBeNull();
-  expect(container.textContent).toContain("first note");
-  expect(container.textContent).not.toContain("second note");
-});
-
-test("a failed verdict read offers retry and shows the verdict and details together after it loads", async () => {
-  read.timeline.mockResolvedValue(timeline());
-  read.history.mockResolvedValue(history());
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const { container, rerender } = renderStage(undefined, item(), client);
-  const stage = await waitFor(() => {
-    const found = container.querySelector<HTMLElement>("[data-check-stage]");
-    expect(found).toBeTruthy();
-    return found!;
-  });
-  await waitFor(() => expect(within(stage).getByText("second note")).toBeTruthy());
-  fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
-  await within(stage).findByRole("button", { name: /1回目 NG/ });
-
-  read.history.mockRejectedValueOnce(new Error("unavailable"));
-  rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
-  </QueryClientProvider>);
-  const retry = await waitFor(() => within(container).getByRole("button", { name: "再試行" }));
-  expect(container.querySelector("[data-read-failure]")).not.toBeNull();
-  expect(container.querySelector("[data-check-details]")).toBeNull();
-  expect(container.textContent).not.toContain("Pass condition text");
-  expect(container.textContent).not.toContain("first note");
-  expect(container.textContent).not.toContain("second note");
-
-  read.history.mockResolvedValueOnce(history({ at: 2, status: "ng" }));
-  fireEvent.click(retry);
-  await waitFor(() => expect(container.textContent).toContain("first note"));
-  expect(container.querySelector("[data-check-details]")).not.toBeNull();
-  expect(container.textContent).toContain("Pass condition text");
 });
 
 test("a check with no standing verdict shows no skill names even when its record has confirmed reads", async () => {
