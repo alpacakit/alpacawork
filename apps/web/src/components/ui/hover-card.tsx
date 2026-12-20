@@ -108,6 +108,7 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
   const at = useSurfaceDocument();
   const latest = useRef({ canOpen, open, close, shown });
   latest.current = { canOpen, open, close, shown };
+  const openedFrom = useRef<T | null>(null);
   const pending = useRef<() => void>(() => {});
   const cancel = () => { pending.current(); pending.current = () => {}; };
   const later = (run: () => void, ms: number) => { cancel(); const timer = setTimeout(run, ms); pending.current = () => clearTimeout(timer); };
@@ -118,6 +119,18 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
   };
   useEffect(() => { const stop = onReaderMove(shut); return () => { stop(); cancel(); }; }, []);
   useEffect(() => { if (!enabled) cancel(); }, [enabled]);
+  // A trigger's visible label can change while its preview is open.
+  useLayoutEffect(() => {
+    const target = openedFrom.current;
+    if (!shown || !target || !latest.current.canOpen) return;
+    const validate = () => {
+      if (latest.current.canOpen?.(target) === false) shut();
+    };
+    const observer = new MutationObserver(validate);
+    observer.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
+    validate();
+    return () => observer.disconnect();
+  }, [shown, at]);
   useEffect(() => {
     if (!shown) return;
     const moved = (event: Event) => { if (!card.current?.contains(event.target as Node)) shut(); };
@@ -136,6 +149,7 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
         const show = () => {
           cancel();
           if (latest.current.canOpen?.(target) === false) return;
+          openedFrom.current = target;
           pointerOn(point, at);
           latest.current.open(target);
         };

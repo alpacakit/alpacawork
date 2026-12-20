@@ -119,6 +119,23 @@ test("only a deliverable number used as the whole link label previews its destin
   expect(urlOf(fetcher.mock.calls[0]![0]).searchParams.get("version")).toBe("2");
 });
 
+test("an open deliverable preview closes when an image visibly adds text to the link", async () => {
+  pointerCanHover();
+  fetchAnswer(deliverable());
+  const data = screenData(tree({ tasks: [dto({
+    files: [{ name: "badge.png", size: 8, revision: "r1", at }],
+  })] }));
+  show('<a href="D12">D12 <img src="badge.png" alt="comparison"></a>', true, data);
+  const trigger = reference("D12 comparison");
+  const badge = within(trigger).getByRole("img", { name: "comparison" });
+  fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+  const card = await popover("D12");
+  expect(await within(card).findByText(name)).toBeTruthy();
+  fireEvent.error(badge);
+  expect(within(trigger).getByText("comparison")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 test("a touch opens a deliverable directly with its range, version and part, without a card", async () => {
   const phone = narrowScreen(true);
   try {
