@@ -58,6 +58,70 @@ test.describe('pc', () => {
     await expect(stripPin).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('keeps the Overview and its neighboring controls reachable while it closes', async ({ page, runtime }) => {
+    await open(page, runtime, '?task=T1142');
+    const column = page.locator('[data-desk-right]');
+    const surface = column.locator('[data-inbox-right-panel]');
+    const strip = column.locator('[data-inbox-right-strip]');
+    const family = surface.locator('[data-inbox-widget="family"]');
+    await surface.locator('[data-inbox-right-pin]').click();
+    await page.mouse.move(720, 80);
+    await strip.hover();
+    await expect(family).toBeVisible();
+    await settleMotion(page, surface, true);
+
+    const overview = await surface.locator('[data-widget-right]').elementHandle();
+    const box = (await surface.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + 80];
+    // Hold the exit partway through so even a slow worker acts while it is visible.
+    const holdExit = () => surface.evaluate(el => {
+      const closing = new MutationObserver(() => {
+        if (el.dataset.state !== 'closed') return;
+        closing.disconnect();
+        for (const motion of el.getAnimations()) {
+          motion.pause();
+          motion.currentTime = Number(motion.effect?.getComputedTiming().endTime ?? 0) / 2;
+        }
+      });
+      closing.observe(el, { attributes: true, attributeFilter: ['data-state'] });
+    });
+    const leave = async () => {
+      await holdExit();
+      await page.mouse.move(box.x - 20, y);
+      await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    };
+    await page.mouse.move(x, y);
+    await leave();
+    expect(await family.isVisible()).toBe(true);
+
+    await page.mouse.move(x, y);
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+    await expect(family).toBeVisible();
+    expect(await overview.evaluate(el => !!el.closest('[data-inbox-right-panel]'))).toBe(true);
+
+    const treeButton = strip.getByRole('button', { name: /^Task tree/ });
+    const tree = (await treeButton.boundingBox())!;
+    await settleMotion(page, surface, true);
+    await leave();
+    await page.mouse.click(tree.x + 2, tree.y + tree.height / 2);
+    await expect(treeButton).toBeFocused();
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+
+    const overviewButton = strip.getByRole('button', { name: 'Overview', exact: true });
+    await page.keyboard.press('Escape');
+    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    await overviewButton.press('Enter');
+    await expect(column).toHaveAttribute('data-inbox-right', 'peek');
+    await settleMotion(page, surface, true);
+    await holdExit();
+    await page.keyboard.press('Escape');
+    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    await page.mouse.click(x, y);
+    await expect(column).toHaveAttribute('data-inbox-right', 'closed');
+    expect(await page.evaluate(({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest('[data-inbox-right-panel]') === null, { x, y })).toBe(true);
+  });
+
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {
     await open(page, runtime, '?task=T1142');
     await shown(page, 'T1142');
