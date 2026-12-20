@@ -286,42 +286,46 @@ test("the closed desktop rail handle opens the rail from click or keyboard, stay
   mount();
   await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
   const handle = document.querySelector<HTMLButtonElement>("[data-inbox-rail-handle]")!;
-  const panel = document.querySelector<HTMLElement>("[data-inbox-rail-body]")!;
+  const rail = document.querySelector<HTMLElement>("[data-inbox-rail]")!;
   const trigger = document.querySelector<HTMLElement>("[data-project-trigger]")!;
   expect(handle.tagName).toBe("BUTTON");
   expect(handle.getAttribute("aria-label")).toBe(i18n.t("chrome:projects.menu"));
   expect(handle.getAttribute("aria-expanded")).toBe("false");
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
 
   // Focusing the handle alone does not latch it; activating it opens the panel at its first control.
   fireEvent.focus(handle);
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
   fireEvent.click(handle);
   expect(handle.getAttribute("aria-expanded")).toBe("true");
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(true);
+  expect(rail.getAttribute("data-inbox-rail-open")).toBe("direct");
   const all = document.querySelector<HTMLElement>('[data-rail-project="all"]')!;
   expect(document.activeElement).toBe(all);
   // Moving focus within the panel keeps it open; Escape closes it and returns focus to the handle.
   const p100 = document.querySelector<HTMLElement>('[data-rail-project="P100"]')!;
   p100.focus();
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(true);
+  expect(handle.getAttribute("aria-expanded")).toBe("true");
   fireEvent.keyDown(p100, { key: "Escape" });
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
+  expect(handle.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(handle);
 
-  // Pinning closes the handle's latch; unpinning leaves the rail in its hover mode.
+  // Pinning clears the handle's latch; unpinning leaves the rail in its hover mode.
   fireEvent.click(handle);
   const pin = document.querySelector<HTMLButtonElement>("[data-inbox-rail-pin]")!;
   fireEvent.click(pin);
-  await waitFor(() => expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false));
-  expect(pin.getAttribute("aria-pressed")).toBe("true");
+  await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("true"));
+  expect(handle.getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(pin);
   await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("false"));
+  (document.activeElement as HTMLElement | null)?.blur();
+  await waitFor(() => expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false));
 
   // Choosing the current project returns focus to the list's project trigger.
   fireEvent.click(handle);
   fireEvent.click(all);
-  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(rail.hasAttribute("data-inbox-rail-open")).toBe(false);
+  expect(handle.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(trigger);
   expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]);
 });

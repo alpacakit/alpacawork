@@ -31,9 +31,10 @@ import { inboxTip } from "./ui/tooltip";
  * - Bottom: the pin, then settings & notification status trigger opening a unified popover anchored to the rail.
  *
  * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
- * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it, while the
- * handle has opened it and while its menu is open, and the list and the conversation keep its width. Showing and hiding
- * is left.css's; nothing renders.
+ * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in its body, while the
+ * handle has opened it and while its menu is open, and the list and the conversation keep its width. This component is
+ * the one place that decides whether the rail is out: CSS only draws the `data-inbox-rail-open` it writes, and the
+ * handle's expanded state, Escape and focus return read the same value.
  */
 export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
@@ -44,29 +45,43 @@ export const TenantRail = memo(function TenantRail() {
   const marks = useProjectMarks();
   const allCounts = useAllProjectCounts();
   const pinned = useDeviceValue(railPin);
-  const [open, setOpen] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focusInBody, setFocusInBody] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  const open = pinned || held || hovered || focusInBody || menuOpen;
+  // Pointer hover rests before the rail opens; the handle, keyboard, menu and pin act at once.
+  const direct = pinned || held || focusInBody || menuOpen;
+
   useEffect(() => {
-    if (pinned) setOpen(false);
+    if (pinned) setHeld(false);
   }, [pinned]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || pinned) return;
     const onAway = (event: PointerEvent) => {
-      if (navRef.current?.contains(event.target as Node)) return;
+      const target = event.target;
+      if (!(target instanceof Node) || navRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-inbox-popover], [data-how-it-works-card], [data-slot="popover-content"]')) return;
       const active = document.activeElement;
       if (active instanceof HTMLElement && navRef.current?.contains(active)) active.blur();
-      setOpen(false);
+      setHeld(false);
+      setHovered(false);
+      setFocusInBody(false);
     };
     document.addEventListener("pointerdown", onAway, true);
     return () => document.removeEventListener("pointerdown", onAway, true);
-  }, [open]);
+  }, [open, pinned]);
 
   const closeToHandle = () => {
-    setOpen(false);
+    setHeld(false);
+    setHovered(false);
+    setFocusInBody(false);
+    setMenuOpen(false);
     handleRef.current?.focus({ preventScroll: true });
   };
 
@@ -75,14 +90,15 @@ export const TenantRail = memo(function TenantRail() {
       closeToHandle();
       return;
     }
-    setOpen(true);
+    setHeld(true);
     bodyRef.current?.querySelector<HTMLElement>("[data-inbox-rail-projects] button")?.focus({ preventScroll: true });
   };
 
   const selectProject = (id: string | null) => {
     countUse("project.filter");
     useViewStore.getState().setProject(id);
-    setOpen(false);
+    setHeld(false);
+    setFocusInBody(false);
     document.querySelector<HTMLElement>("[data-inbox-left-head] [data-project-trigger]")?.focus({ preventScroll: true });
   };
 
@@ -95,24 +111,38 @@ export const TenantRail = memo(function TenantRail() {
     <nav
       ref={navRef}
       data-inbox-rail
+      data-inbox-rail-open={open ? (direct ? "direct" : "hover") : undefined}
       data-inbox-rail-waiting={waitingElsewhere || undefined}
       aria-label={t("inbox.railLabel")}
       aria-description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined}
       className="select-none"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !navRef.current?.contains(document.activeElement)) return;
+        if (event.key !== "Escape" || pinned || !open || !navRef.current?.contains(document.activeElement)) return;
         event.preventDefault();
         event.stopPropagation();
         closeToHandle();
       }}
+      onFocus={(event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || !bodyRef.current?.contains(target)) return;
+        if (isFocusVisible(target)) setFocusInBody(true);
+      }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+        const next = event.relatedTarget as Node | null;
+        if (next && event.currentTarget.contains(next)) {
+          if (next instanceof Element && handleRef.current?.contains(next)) setFocusInBody(false);
+          return;
+        }
+        setHeld(false);
+        setFocusInBody(false);
       }}
     >
       <RailHandle buttonRef={handleRef} open={open} onToggle={toggleFromHandle}
         label={tc("projects.menu")}
         description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined} />
-      <div ref={bodyRef} id="inbox-rail-panel" data-inbox-rail-body data-inbox-rail-hold={open || undefined}
+      <div ref={bodyRef} id="inbox-rail-panel" data-inbox-rail-body
         className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
       <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
@@ -171,7 +201,7 @@ export const TenantRail = memo(function TenantRail() {
       {/* Bottom: Settings + Notification presence anchor */}
       <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
         <RailPin />
-        <RailSettingsControl />
+        <RailSettingsControl onHoldChange={setMenuOpen} />
       </div>
       </div>
     </nav>
@@ -203,6 +233,15 @@ function RailHandle({ buttonRef, open, onToggle, label, description }: {
       <Icon name="right" />
     </button>
   );
+}
+
+/** Whether a focus entered by the keyboard shows its focus ring, without depending on jsdom implementing the selector. */
+function isFocusVisible(target: Element) {
+  try {
+    return target.matches(":focus-visible");
+  } catch {
+    return document.documentElement.dataset.input === "keyboard";
+  }
 }
 
 /** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */
@@ -327,12 +366,17 @@ function RailTileButton({
  * Shows the live notification presence badge on the rail icon itself and opens a clean
  * single-level popover with notification on/off controls, How it works, project settings, and All settings.
  */
-export function RailSettingsControl() {
+export function RailSettingsControl({ onHoldChange }: { onHoldChange?: (held: boolean) => void } = {}) {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const [open, setOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    onHoldChange?.(open || howOpen);
+  }, [open, howOpen, onHoldChange]);
+  useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   const present = usePresenceActivity();
   const { presence, until, short, title, busy, pauses, mute, resume, here, away } =
@@ -361,7 +405,6 @@ export function RailSettingsControl() {
             data-inbox-settings
             aria-current={settingsShown ? "page" : undefined}
             data-guide-part="settings"
-            data-inbox-rail-hold={open || howOpen || undefined}
             aria-label={`${gear} (${title})`}
             aria-expanded={open}
             className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"

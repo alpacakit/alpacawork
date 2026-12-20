@@ -363,6 +363,68 @@ test("an open project rail leaves the project name and waiting heading clear at 
   }
 });
 
+test("Escape closes the hovered project rail, returns focus to its handle, and keeps pinned and settings views coherent", async ({ page, runtime }) => {
+  const bodyX = () => page.locator("[data-inbox-rail-body]").evaluate(element => element.getBoundingClientRect().x);
+  const handle = page.locator("[data-inbox-rail-handle]");
+  const pin = page.locator("[data-inbox-rail-pin]");
+  const settings = page.locator("[data-inbox-settings]");
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, runtime);
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+
+    // Clicking the handle leaves the pointer on it; Escape must close the panel and return focus without moving the pointer.
+    await handle.click();
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail-body]"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
+    await expect(handle).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await page.keyboard.press("Escape");
+    await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
+
+    // Hover reports the same open state, and Escape in pinned mode leaves the rail and focus in place.
+    await page.mouse.move(700, 450);
+    await page.mouse.move(5, 300);
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(pin).toHaveAttribute("aria-pressed", "true");
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expect(pin).toBeFocused();
+    await pin.click();
+    await expect(pin).toHaveAttribute("aria-pressed", "false");
+    await page.mouse.move(700, 450);
+    await expect.poll(bodyX).toBeLessThanOrEqual(-40);
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+
+    // Escape closes only the settings popover first; the next Escape closes the rail from its settings trigger.
+    await page.mouse.move(5, 300);
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await settings.click();
+    const popup = page.getByRole("dialog");
+    await expect(popup).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+    await expect(settings).toBeFocused();
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
+    await expect(handle).toBeFocused();
+  }
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {
