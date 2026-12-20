@@ -149,7 +149,8 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 /** One automation in full (`automation get`). */
 export function toAutomation(view: AutomationProgramView): Automation {
   const lastRun = view.lastRun;
-  return { id: view.id, project: view.project, name: view.name, builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
+  return { id: view.id, project: view.project, name: view.name, editApproval: view.editApproval, editStatus: view.editStatus,
+    builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabledDigest: view.lastEnabledDigest, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, hook: view.hook, pendingSignal: view.pendingSignal,
     lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), day: view.day, week: toWeek(view.week), stats: view.stats };
@@ -167,7 +168,7 @@ function fromListItem({ latest, live, nextAt, attention, ...item }: ListItem): L
 
 /** Use the returned detail immediately when a person changes the automation in its window. */
 export function listRowFromAutomation(automation: Automation): ListedAutomation {
-  const { latest, live, lastEnabledDigest: _, lastRun, week, day, ...item } = automation;
+  const { latest, live, lastEnabledDigest: _, editStatus: _status, lastRun, week, day, ...item } = automation;
   const version = (saved: Version): ListedVersion => ({
     when: saved.facts.when, timezone: saved.facts.limits.timezone,
     hasTasks: saved.facts.limits.tasksPerRun > 0, hasAi: saved.facts.ai.length > 0,

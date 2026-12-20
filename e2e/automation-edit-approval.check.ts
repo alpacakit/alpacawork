@@ -33,14 +33,29 @@ async function createEnabledAutomation(page: Page, runtime: { origin: string }) 
 }
 
 test("automation detail with a synthetic edit approval fixture", async ({ page, runtime }) => {
-  const id = await createEnabledAutomation(page, runtime);
   for (const [label, width, height] of [["pc", 1440, 900], ["phone", 390, 844]] as const) {
+    const id = await createEnabledAutomation(page, runtime);
     await page.setViewportSize({ width, height });
     await page.goto(`${runtime.origin}/?face=automations&automation=${id}&agent=1`);
     const window = page.locator(`[data-automation-window="${id}"]`);
     await expect(window).toBeVisible();
     await expect(page.locator("[data-automation-about]")).toBeVisible();
-    await page.locator("[data-automation-limits]").scrollIntoViewIfNeeded();
-    await shoot(page, `${label}-before`);
+    const approval = window.locator("[data-automation-approval]");
+    await expect(approval).toBeVisible();
+    await expect(approval).toHaveAttribute("data-edit-approval", "manual");
+    await expect(page.locator("[data-automation-edit-status-text]"))
+      .toHaveText("The latest version was applied with a person's approval.");
+    await approval.scrollIntoViewIfNeeded();
+    await shoot(page, `${label}-after-manual`);
+    await approval.locator('[data-seg="auto"]').click();
+    await approval.locator("[data-automation-approval-save]").click();
+    await expect(approval).toHaveAttribute("data-edit-approval", "auto");
+    await expect(approval.locator("[data-automation-approval-save]")).toBeDisabled();
+    await shoot(page, `${label}-after-auto`);
+    await page.reload();
+    await expect(window).toBeVisible();
+    await expect(window.locator("[data-automation-approval]")).toHaveAttribute("data-edit-approval", "auto");
+    await expect(page.locator("[data-automation-edit-status-text]"))
+      .toHaveText("The latest version was applied with a person's approval.");
   }
 });

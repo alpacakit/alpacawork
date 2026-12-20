@@ -20,6 +20,33 @@
   "actions": {
     "disable": "Turn off"
   },
+  "approval": {
+    "auto": "Automatic review",
+    "description": {
+      "auto": "An edited version is applied automatically when its AI review approves it. First-time activation, resuming after it was turned off, and added permissions still need a person.",
+      "manual": "A person approves each edited version before it is turned on."
+    },
+    "manual": "Manual approval",
+    "save": "Save",
+    "status": {
+      "applied": {
+        "person": "The latest version was applied with a person's approval.",
+        "review": "The latest version was applied automatically after AI review.",
+        "system": "The latest version was applied by the system."
+      },
+      "awaiting": {
+        "manual": "The edited version is waiting for a person's approval.",
+        "not_running": "First-time activation and resuming after it was turned off need a person's approval.",
+        "permission_change": "The edit adds coordinator access, so a person must approve it.",
+        "review_fix": "AI review returned a result that needs attention. A person must confirm it.",
+        "review_unavailable": "AI review could not decide. A person must confirm the edit.",
+        "unapplied": "This edited version was not applied automatically. A person must approve it."
+      },
+      "reviewing": "AI is reviewing the edited version.",
+      "reviewingAuto": "AI is reviewing the edited version. It will be applied automatically if the review approves it."
+    },
+    "title": "Applying edits"
+  },
   "ai": {
     "agent": "Agent run: {{ai}}",
     "coordinator": "Coordinator run: {{ai}}",

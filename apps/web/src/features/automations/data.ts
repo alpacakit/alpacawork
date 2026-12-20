@@ -155,8 +155,8 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
  * found something, says the person read it: `acknowledge`); dropping a new version puts back the one running.
  * Making its receiving URL and making it anew answer the automation, never the URL.
  */
-export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate";
-const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate" };
+export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
+const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
 
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
@@ -168,8 +168,9 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean }) => {
+  }, mutationFn: async ({ act, automation, acknowledge, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean; approval?: Automation["editApproval"] }) => {
     const body = act === "disable" ? { automation: automation.id }
+      : act === "approval" ? { automation: automation.id, expectedHash: automation.hash, approval }
       : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {} };
     const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.

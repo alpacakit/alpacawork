@@ -155,6 +155,8 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
     return () => cancelAnimationFrame(frame);
   }, [focusDestination, pane]);
   const beforeOn = (reading === automation.latest.digest && (needsBefore(automation.latest, automation.live) || automation.needsBeforeEnable)) || !automation.everEnabled && !automation.enabled && !automation.disabledReason;
+  const bandShowsReview = beforeOn && automation.latest.review.state !== "running"
+    && (!missingDestination(automation.latest) || automation.latest.review.findings.some(finding => finding.level === "must"));
   const attention = automationAttention(automation);
   return <>
     <div data-head-title className={`relative -mx-4 mb-3 border-b border-rule pb-1 narrow:-mx-3 narrow:px-3 ${COLUMN.title}`}>
@@ -171,7 +173,8 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
-        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} onDeleted={onDeleted} />
+        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
+          reviewAbove={bandShowsReview} onDeleted={onDeleted} />
       </>}
     </div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
@@ -391,7 +394,9 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </BandFrame></div>;
 }
 
-function AboutPane({ automation, destinationsAbove, onDeleted }: { automation: Automation; destinationsAbove: boolean; onDeleted?: () => void }) {
+function AboutPane({ automation, destinationsAbove, reviewAbove, onDeleted }: {
+  automation: Automation; destinationsAbove: boolean; reviewAbove: boolean; onDeleted?: () => void;
+}) {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
@@ -459,6 +464,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: { automation: A
         </Fact>)}
       </SummaryGrid>
     </section>
+    <EditApprovalSection automation={automation} reviewAbove={reviewAbove} />
     <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
     <div className="mt-4 border-t border-rule pt-3">
@@ -496,6 +502,42 @@ function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
       </dd>
     </div>
   </dl>;
+}
+
+function EditApprovalSection({ automation, reviewAbove }: { automation: Automation; reviewAbove: boolean }) {
+  const { t } = useTranslation("automations");
+  const [draft, setDraft] = useState<Automation["editApproval"]>(automation.editApproval);
+  useEffect(() => { setDraft(automation.editApproval); }, [automation.editApproval, automation.id]);
+  const act = useAutomationAct();
+  const writeDisabled = useWriteDisabled();
+  const status = automation.editStatus;
+  const statusText = status.state === "applied"
+    ? t(`approval.status.applied.${status.by}`)
+    : status.state === "reviewing"
+      ? t(automation.editApproval === "auto" ? "approval.status.reviewingAuto" : "approval.status.reviewing")
+      : t(`approval.status.awaiting.${status.reason}`);
+  return <section data-automation-approval data-edit-approval={automation.editApproval}
+    data-edit-status={status.state} data-edit-reason={status.state === "awaiting" ? status.reason : undefined}
+    data-edit-by={status.state === "applied" ? status.by : undefined}
+    className="mt-4 border-t border-rule pt-3">
+    <h3 className="m-0 mb-1.5 text-xs font-semibold text-muted">{t("approval.title")}</h3>
+    <p className="m-0 mb-2 text-sm text-muted">{t(`approval.description.${draft}`)}</p>
+    <div className="flex flex-wrap items-center gap-2">
+      <Seg label={t("approval.title")} value={draft} onChange={setDraft}
+        items={[["manual", t("approval.manual")], ["auto", t("approval.auto")]]} />
+      <Button type="button" data-automation-approval-save disabled={writeDisabled || act.isPending || draft === automation.editApproval}
+        className="narrow:min-h-11 narrow:px-4" onClick={() => act.mutate({ act: "approval", automation, approval: draft })}>
+        {t("approval.save")}
+      </Button>
+    </div>
+    <div className="mt-2 text-sm">
+      <p role="status" data-automation-edit-status-text className="m-0">{statusText}</p>
+      {!reviewAbove && <div data-automation-edit-review className="mt-1">
+        <span className="text-xs font-semibold text-muted">{t("band.review")}</span>
+        <div className="mt-0.5"><ReviewSummary review={automation.latest.review} /></div>
+      </div>}
+    </div>
+  </section>;
 }
 
 function MadeTasksSection({ automationId }: { automationId: string }) {

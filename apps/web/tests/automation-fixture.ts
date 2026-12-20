@@ -25,7 +25,8 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
   const latest = extra.latest ?? version();
   const live = extra.live === undefined ? latest : extra.live;
   return {
-    id: "A2", project: "P1", name: "Morning", builtin: null, enabled: true, disabledReason: null, hash: "h".repeat(64),
+    id: "A2", project: "P1", name: "Morning", builtin: null, editApproval: "manual", editStatus: { state: "applied", by: "person" },
+    enabled: true, disabledReason: null, hash: "h".repeat(64),
     latest, live, lastEnabledDigest: live?.digest ?? null, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, hook: { exists: false }, pendingSignal: null, lastRun: null, next: [],
     attention: [], day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
   };

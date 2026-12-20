@@ -764,6 +764,60 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
   }
 });
 
+test("edit approval selects and saves its mode, and shows the latest edit's review status", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: "manual", editStatus: { state: "awaiting", reason: "manual" } });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  opened("A30");
+  windowOn(data, "A30");
+  const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
+  expect(section().getAttribute("data-edit-approval")).toBe("manual");
+  expect(section().getAttribute("data-edit-status")).toBe("awaiting");
+  expect(section().querySelector('[data-seg="manual"]')?.getAttribute("aria-current")).toBe("true");
+  expect(text("[data-automation-edit-status-text]")).toBe("The edited version is waiting for a person's approval.");
+  expect(section().querySelector("[data-automation-edit-review]")).not.toBeNull();
+  const save = section().querySelector<HTMLButtonElement>("[data-automation-approval-save]")!;
+  expect(save.disabled).toBe(true);
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  fireEvent.click(section().querySelector('[data-seg="auto"]')!);
+  expect(save.disabled).toBe(false);
+  expect(section().querySelector('[data-seg="auto"]')?.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(save);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
+    .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto" }));
+});
+
+test("edit approval status tells automatic review application apart from cases needing a person", () => {
+  const cases: Array<[string, "manual" | "auto", { state: "applied"; by: "review" | "person" | "system" } |
+    { state: "reviewing" } | { state: "awaiting"; reason: "manual" | "review_fix" | "review_unavailable" | "permission_change" | "not_running" | "unapplied" }, string]> = [
+    ["applied-review", "auto", { state: "applied", by: "review" }, "The latest version was applied automatically after AI review."],
+    ["applied-person", "manual", { state: "applied", by: "person" }, "The latest version was applied with a person's approval."],
+    ["reviewing-auto", "auto", { state: "reviewing" }, "AI is reviewing the edited version. It will be applied automatically if the review approves it."],
+    ["permission", "auto", { state: "awaiting", reason: "permission_change" }, "The edit adds coordinator access, so a person must approve it."],
+    ["review-fix", "auto", { state: "awaiting", reason: "review_fix" }, "AI review returned a result that needs attention. A person must confirm it."],
+    ["review-unavailable", "auto", { state: "awaiting", reason: "review_unavailable" }, "AI review could not decide. A person must confirm the edit."],
+    ["not-running", "auto", { state: "awaiting", reason: "not_running" }, "First-time activation and resuming after it was turned off need a person's approval."],
+    ["unapplied", "auto", { state: "awaiting", reason: "unapplied" }, "This edited version was not applied automatically. A person must approve it."],
+  ];
+  const data = screenData();
+  for (const [id, editApproval, editStatus, expected] of cases) {
+    const latest = version({ digest: "sha256:" + "2".repeat(64) });
+    const live = version({ digest: "sha256:" + "1".repeat(64) });
+    seedOne(data, automation({ id, name: id, enabled: true, live, latest, editApproval, editStatus }));
+    opened(id);
+    const view = windowOn(data, id);
+    expect(text("[data-automation-edit-status-text]")).toBe(expected);
+    view.unmount();
+  }
+});
+
 test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {
   const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
   const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });

@@ -22,6 +22,33 @@
   "actions": {
     "disable": "Desligar"
   },
+  "approval": {
+    "auto": "Revisão automática",
+    "description": {
+      "auto": "A versão editada é aplicada automaticamente quando a revisão de IA a aprova. A primeira ativação, a retomada após desligá-la e as permissões adicionadas ainda precisam de uma pessoa.",
+      "manual": "Uma pessoa aprova cada versão editada antes de ligá-la."
+    },
+    "manual": "Aprovação manual",
+    "save": "Salvar",
+    "status": {
+      "applied": {
+        "person": "A versão mais recente foi aplicada com a aprovação de uma pessoa.",
+        "review": "A versão mais recente foi aplicada automaticamente após a revisão de IA.",
+        "system": "A versão mais recente foi aplicada pelo sistema."
+      },
+      "awaiting": {
+        "manual": "A versão editada aguarda a aprovação de uma pessoa.",
+        "not_running": "A primeira ativação e a retomada após desligá-la precisam da aprovação de uma pessoa.",
+        "permission_change": "A edição adiciona acesso ao coordenador, por isso uma pessoa deve aprová-la.",
+        "review_fix": "A revisão de IA retornou um resultado que precisa de atenção. Uma pessoa deve confirmá-lo.",
+        "review_unavailable": "A revisão de IA não conseguiu decidir. Uma pessoa deve confirmar a edição.",
+        "unapplied": "Esta versão editada não foi aplicada automaticamente. Uma pessoa deve aprová-la."
+      },
+      "reviewing": "A IA está revisando a versão editada.",
+      "reviewingAuto": "A IA está revisando a versão editada. Ela será aplicada automaticamente se a revisão a aprovar."
+    },
+    "title": "Aplicação de edições"
+  },
   "ai": {
     "agent": "Execução de agente: {{ai}}",
     "coordinator": "Execução do coordenador: {{ai}}",

@@ -18,6 +18,33 @@
   "actions": {
     "disable": "关闭"
   },
+  "approval": {
+    "auto": "自动审查",
+    "description": {
+      "auto": "编辑版本在 AI 审查通过后自动生效。首次开启、停止后重新开启以及新增权限仍需由人确认。",
+      "manual": "编辑版本在开启前由人批准。"
+    },
+    "manual": "手动批准",
+    "save": "保存",
+    "status": {
+      "applied": {
+        "person": "最新版本已由人批准后生效。",
+        "review": "最新版本已在 AI 审查后自动生效。",
+        "system": "最新版本已由系统生效。"
+      },
+      "awaiting": {
+        "manual": "编辑版本正在等待人的批准。",
+        "not_running": "首次开启和停止后重新开启需由人批准。",
+        "permission_change": "此次编辑新增了协调员访问权限，需由人批准。",
+        "review_fix": "AI 审查返回了需要确认的结果，需由人确认。",
+        "review_unavailable": "AI 审查无法判定，需由人确认编辑版本。",
+        "unapplied": "此编辑版本未自动生效，需由人批准。"
+      },
+      "reviewing": "AI 正在审查编辑版本。",
+      "reviewingAuto": "AI 正在审查编辑版本。审查通过后将自动生效。"
+    },
+    "title": "编辑版本的生效方式"
+  },
   "ai": {
     "agent": "智能体运行：{{ai}}",
     "coordinator": "协调员运行：{{ai}}",

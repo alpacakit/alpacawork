@@ -140,8 +140,20 @@ export type AutomationStats = z.infer<typeof statsSchema>;
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
+export const editStatusSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("applied"), by: z.enum(["review", "person", "system"]) }),
+  z.object({ state: z.literal("reviewing") }),
+  z.object({ state: z.literal("awaiting"), reason: z.enum(["manual", "review_fix", "review_unavailable", "permission_change", "not_running", "unapplied"]) }),
+]);
+export type EditStatus = z.infer<typeof editStatusSchema>;
+
 export const automationSchema = z.object({
-  id: z.string(), project: z.string().nullable(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
+  id: z.string(), project: z.string().nullable(), name: z.string(),
+  /** How edits are applied: manual approval or automatic review of a running automation. */
+  editApproval: z.enum(["manual", "auto"]),
+  /** How the latest saved version stands relative to the live version. */
+  editStatus: editStatusSchema,
+  enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
   builtin: z.string().nullable(),
