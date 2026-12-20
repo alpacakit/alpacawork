@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
-import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverableView } from "@/domain/viewer-target";
+import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
@@ -11,7 +11,7 @@ import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { showDeskHistoryFrom } from "./desk-tabs";
-import { updatePhoneTab } from "./phone-tabs";
+import { setPhoneTabOpener, updatePhoneTab } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -115,6 +115,13 @@ function openItem(
     const reader = useViewStore.getState();
     const task = taskToOpen(reader);
     if (task) reader.openTask(task, { reader: true, pane, leaveFace: true });
+    if (narrow && opening.maximize) {
+      const host = storedReaderTask(reader);
+      if (host && tabFromView(host, reader.reader.pane, reader.view, reader.filePath?.path, "phone")) {
+        setPhoneTabOpener(host, tab.id);
+      }
+      expandMobileSheetIfNarrow();
+    }
     if (view) reader.setView(view, pane);
     else reader.setReaderPane(pane);
   }, { bound: !openingTask, fromSlot, opening });
@@ -147,6 +154,13 @@ export function openInboxDeliverableDiff(taskId: string | null | undefined, diff
   const task = taskId || useViewStore.getState().selected;
   const source = task ? useInboxStore.getState().sourceCheckByTask[task] : null;
   openItem(task, itemTab({ kind: "deliverable-diff", ...diff }), source?.deliverableId === diff.deliverableId ? source : null);
+}
+
+export function openInboxDeliverableHtml(taskId: string | null | undefined, part: DeliverablePartAddress, fromSlot: Slot | null) {
+  const task = taskId || useViewStore.getState().selected;
+  const source = task ? useInboxStore.getState().sourceCheckByTask[task] : null;
+  openItem(task, itemTab({ kind: "deliverable-html", ...part }), source?.deliverableId === part.deliverableId ? source : null,
+    undefined, { maximize: true, fromSlot });
 }
 
 export function openDeliverableFromCheck(taskId: string, deliverableId: string, itemId: string, options?: DeliverableView & OpenItemOptions) {

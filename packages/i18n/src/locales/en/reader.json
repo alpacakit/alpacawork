@@ -35,6 +35,7 @@
     "nextItem": "Next item",
     "open": "Open",
     "openInTab": "Open in a tab",
+    "openHtmlTab": "Open HTML in a maximized tab",
     "openMaximized": "Open maximized",
     "shownInTab": "Open in tab",
     "latest": "Latest: Version {{n}}",

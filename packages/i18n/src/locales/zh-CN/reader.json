@@ -34,6 +34,7 @@
     "nextItem": "下一项",
     "open": "打开",
     "openInTab": "在标签页中打开",
+    "openHtmlTab": "在最大化标签页中打开 HTML",
     "openMaximized": "最大化打开",
     "shownInTab": "已在标签页打开",
     "latest": "最新：第 {{n}} 版",

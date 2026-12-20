@@ -156,11 +156,12 @@ export function closeDeskTab(task: string, tab: Entry) {
     const { store, preferences } = deskModel(task);
     const layout = preferences.get();
     const { tasks } = store.getState();
-    const change = closeTab(layout, tasks, task, tab.id);
+    const addressed = urlTabId(task) === tab.id;
+    const change = closeTab(layout, tasks, task, tab.id, addressed);
     applyLayout(task, change);
-    if (urlTabId(task) === tab.id) addressTab(task, shownAt(change.layout, change.tasks[task]!, tab.at));
-    focusSlot(tab.at);
-  }, { bound: true, write: tab.ref.kind === "task" ? "close" : "over" });
+    if (addressed) addressTab(task, change.opener ?? shownAt(change.layout, change.tasks[task]!, tab.at));
+    focusSlot(change.opener?.at ?? tab.at);
+  }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
 function urlTabId(task: string) {

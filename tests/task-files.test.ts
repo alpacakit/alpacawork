@@ -424,7 +424,7 @@ test('files placed in a Task folder appear without a report, including nested an
 test('an HTML page is only a page in a sandboxed frame: as a file it stays text, as a frame it runs with no origin', async t => {
   const { root, task, folder, start } = await fixture(t);
   mkdirSync(join(folder, 'review'));
-  writeFileSync(join(folder, 'review', 'index.html'), '<p>page</p>');
+  writeFileSync(join(folder, 'review', 'index.html'), '<!-- preview -->\n<!doctype html><p>page</p>');
   const server = await start();
   const file = fileUrl(server.url, task.id, 'review/index.html');
   const plain = await fetch(file);
@@ -439,7 +439,7 @@ test('an HTML page is only a page in a sandboxed frame: as a file it stays text,
   assert.match(policy, /form-action 'none'/);
   const text = await framed.text();
   assert.ok(text.endsWith('<p>page</p>'));
-  assert.match(text, /^<script>.*alpacaworkFrame.*height.*<\/script>/s);
+  assert.match(text, /^<!-- preview -->\n<!doctype html><script>.*alpacaworkFrame.*height.*<\/script>/s);
   const screen = await fetch(new URL('/', server.url));
   assert.match(screen.headers.get('content-security-policy') ?? '', /frame-src 'self'/);
 });

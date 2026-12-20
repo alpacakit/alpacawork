@@ -31,7 +31,11 @@ export const defaultLayout = () => layoutFor(taskKinds, 3);
 export const defaultAnalysisLayout = () => layoutFor(analysisKinds, 4);
 export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor(resourceDeskKinds(face), 4);
 
-export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
+export type Entry = {
+  ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number;
+  /** The layout to restore after closing a linked tab opened maximized. */
+  maximizedFrom?: Slot | null;
+};
 export type TaskTabs = {
   open: Entry[];
   shown: Partial<Record<Slot, string>>;
@@ -39,7 +43,7 @@ export type TaskTabs = {
 export const emptyTabs: TaskTabs = { open: [], shown: {} };
 export type DeskStep = {
   task: string;
-  items: (Pick<Entry, "ref" | "at" | "from"> & { lastUsed?: number })[];
+  items: (Pick<Entry, "ref" | "at" | "from" | "maximizedFrom"> & { lastUsed?: number })[];
   shown: TaskTabs["shown"];
   maximized: Slot | null;
 };
@@ -55,7 +59,7 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
     shown,
     maximized: layout.maximized,
     items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
-      .map(({ ref, at, from, lastUsed }) => ({ ref, at, from, lastUsed })),
+      .map(({ ref, at, from, maximizedFrom, lastUsed }) => ({ ref, at, from, maximizedFrom, lastUsed })),
   };
 }
 
@@ -81,7 +85,7 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
     const item = saved.get(tab.id);
     if (!item) return [];
     saved.delete(tab.id);
-    return [{ ...tab, ref: item.ref, from: item.from, lastUsed: item.lastUsed === undefined ? finiteLastUsed(tab.lastUsed) : finiteLastUsed(item.lastUsed) }];
+    return [{ ...tab, ref: item.ref, from: item.from, maximizedFrom: item.maximizedFrom, lastUsed: item.lastUsed === undefined ? finiteLastUsed(tab.lastUsed) : finiteLastUsed(item.lastUsed) }];
   });
   for (const [id, item] of saved) {
     const available = !item.at.endsWith(".bottom") || layout.split[columnOf(item.at)] !== null;
@@ -207,8 +211,11 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
-  const from = existing?.from ?? (options.from ? shownAt(layout, task, options.from)?.id : undefined);
-  const entry: Entry = { ref, id, at, from, lastUsed: options.now };
+  const opener = options.from ? shownAt(layout, task, options.from) : undefined;
+  const openedMaximized = options.maximize && opener && opener.id !== id;
+  const from = openedMaximized ? opener.id : existing?.from ?? (opener?.id !== id ? opener?.id : undefined);
+  const maximizedFrom = openedMaximized ? layout.maximized : existing?.maximizedFrom;
+  const entry: Entry = { ref, id, at, from, lastUsed: options.now, maximizedFrom };
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
@@ -237,12 +244,26 @@ function changeTask(layout: DeskArrangement, tasks: DeskChange["tasks"], task: s
   return settleChange(layout, { ...tasks, [task]: tabs }, task);
 }
 
-export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, id: string): DeskChange {
+export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, id: string, returnToOpener = false):
+  DeskChange & { opener?: Entry } {
   const tabs = tasks[task] ?? emptyTabs;
   const tab = tabs.open.find((entry) => entry.id === id);
   if (!tab || kinds[tab.ref.kind].fixed) return { layout, tasks };
-  const next = tab.at && shownAt(layout, tabs, tab.at)?.id === id ? restoreSelection(layout, tabs, tab.at, id) : tabs;
-  return changeTask(layout, tasks, task, { ...next, open: tabs.open.filter((entry) => entry !== tab) });
+  const next = shownAt(layout, tabs, tab.at)?.id === id ? restoreSelection(layout, tabs, tab.at, id) : tabs;
+  const remaining = { ...next, open: tabs.open.filter(entry => entry !== tab) };
+  if (returnToOpener && tab.maximizedFrom !== undefined) {
+    const opener = slots.flatMap(at => tabsAt(layout, remaining, at)).find(entry => entry.id === tab.from);
+    if (opener) {
+      const maximized = layout.maximized === tab.at ? (tab.maximizedFrom ? opener.at : null) : layout.maximized;
+      return {
+        ...changeTask({ ...layout, maximized }, tasks, task, {
+          ...remaining, shown: { ...remaining.shown, [opener.at]: opener.id },
+        }),
+        opener,
+      };
+    }
+  }
+  return changeTask(layout, tasks, task, remaining);
 }
 
 /** Carry task-wide faces across; return from an item to its origin if that origin is still in the slot. */

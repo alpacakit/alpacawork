@@ -144,7 +144,11 @@ export function installTaskFileRoutes(api: Hono, root: string, options: FileRout
 }
 
 export function htmlFrameResponse(text: string): Response {
-  return new Response(new TextEncoder().encode(FRAME_SCRIPT + text), { headers: {
+  // Keep the document's parsing mode while installing the bridge before any author script.
+  const doctype = /^(?:\uFEFF)?(?:[\t\n\f\r ]|<!--[\s\S]*?-->)*<!doctype\s+[^>]*>/i.exec(text);
+  const insertAt = doctype?.[0].length ?? 0;
+  const html = text.slice(0, insertAt) + FRAME_SCRIPT + text.slice(insertAt);
+  return new Response(new TextEncoder().encode(html), { headers: {
     'Content-Type': 'text/html; charset=utf-8', ...BYTE_HEADERS,
     'Content-Security-Policy': "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
       "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
@@ -153,8 +157,14 @@ export function htmlFrameResponse(text: string): Response {
 
 const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();Object.defineProperty(window,"localStorage",{configurable:true,` +
   `value:{getItem:(k)=>m.has(k)?m.get(k):null,setItem:(k,v)=>{m.set(k,String(v))},removeItem:(k)=>{m.delete(k)},clear:()=>m.clear()}});}` +
-  `const size=()=>parent.postMessage({alpacaworkFrame:1,height:document.documentElement.scrollHeight},"*");` +
-  `addEventListener("load",size);addEventListener("DOMContentLoaded",()=>new ResizeObserver(size).observe(document.body));})();</script>`;
+  `const size=()=>{const body=document.body;if(!body)return;` +
+  // The root's scrollHeight has a viewport floor. Use the body's extent when only that floor remains.
+  `const bottom=body.getBoundingClientRect().bottom+scrollY+(parseFloat(getComputedStyle(body).marginBottom)||0);` +
+  `const overflow=document.documentElement.scrollHeight;` +
+  `const height=Math.ceil(Math.max(bottom,overflow>innerHeight?overflow:0));` +
+  `parent.postMessage({alpacaworkFrame:1,height},"*");};` +
+  `addEventListener("load",size);addEventListener("resize",size);` +
+  `addEventListener("DOMContentLoaded",()=>{new ResizeObserver(size).observe(document.body,{box:"border-box"});size();});})();</script>`;
 
 /** Install in place of the old attachment routes so every mutation has a client operation ID. */
 export function installAttachmentFileRoutes(api: Hono, root: string, options: FileRouteOptions) {

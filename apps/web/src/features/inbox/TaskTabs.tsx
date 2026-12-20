@@ -38,6 +38,7 @@ import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
+import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
 import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
@@ -191,6 +192,10 @@ export function useTabPresentation(
         icon = entity?.thumbnail ? "image" : "file";
         break;
       }
+      case "deliverable-html":
+        name = `${shown.part} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
       case "deliverable-diff": {
         const heading = t(shown.gitKind === "pr" ? "reader:deliverable.gitPr" : "reader:deliverable.gitCommit");
         name = `${heading} · ${t("reader:deliverable.version", { n: shown.version })}`;
@@ -380,6 +385,10 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
         onViewChange={changeView}
       />
     );
+  }
+
+  if (activeTab.kind === "deliverable-html") {
+    return <DeliverableHtml key={tabId(activeTab)} target={activeTab} />;
   }
 
   if (activeTab.kind === "deliverable-diff") {
