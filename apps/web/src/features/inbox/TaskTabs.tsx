@@ -37,7 +37,7 @@ import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Ch
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
-import { CheckStage } from "@/features/reader/CheckStage";
+import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
@@ -240,7 +240,7 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
-  const first = useCheckTabRead(check?.itemId ? "" : owner).resolved;
+  const first = useCheckTabRead(check?.itemId ? "" : owner).item;
   const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
   const presentation = describe(ref, history.data);
   // The open body fetches the frame; the tab only follows its cached title.
@@ -475,30 +475,35 @@ function ContextTab({ task }: { task: ContextTask }) {
   );
 }
 
-function useCheckTabRead(taskId: string, itemId?: string) {
+function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
-  const read = useChecklistRead(taskId, history.data?.pages[0]?.checklist);
-  const checklist = read.data?.checklist;
+  const last = history.data?.pages[0]?.checklist;
+  const read = useChecklistRead(taskId, last);
+  const checklist = last === undefined ? undefined : read.data?.checklist;
   const ordered = useMemo(() => checklist ? orderedCheckItems(checklist) : [], [checklist]);
-  const resolved = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
-  return { resolved, pending: read.isPending && !checklist };
+  const item = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
+  // A held checklist stands while it is read again; only a first read without data waits or fails.
+  const loaded = history.data !== undefined && (last === undefined || read.data !== undefined);
+  const error = loaded ? undefined : history.data === undefined ? history.error : last === undefined ? undefined : read.error;
+  const failure = error ? { error, retry: history.data === undefined ? () => history.refetch() : () => read.refetch({ cancelRefetch: false }) } : undefined;
+  return { item, pending: !loaded && !failure, failure };
 }
 
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const { resolved, pending } = useCheckTabRead(taskId, itemId);
-  const resolvedId = itemId || resolved?.id;
+  const checklist = useCheckTabRead(taskId, itemId);
+  const resolvedId = itemId || checklist.item?.id;
 
   if (resolvedId) {
     return (
       <CheckStage
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
-        checklistItem={resolved ?? null}
+        checklist={checklist}
         projectId={projectId}
         presentation={inPanel ? "panel" : "pane"}
         showTitle={showTitle}
@@ -506,7 +511,15 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
     );
   }
 
-  if (pending) {
+  if (checklist.failure) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
+        <ReadFailure error={checklist.failure.error} what={t("reader:turns.checklist.unread")} retry={checklist.failure.retry} size="region" />
+      </div>
+    );
+  }
+
+  if (checklist.pending) {
     return (
       <div className="p-(--inbox-sp-6)">
         <RegionSkeleton shape="checklist" />

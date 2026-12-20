@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { startI18n } from "@alpacawork/i18n";
 import type { TaskChecklistTimeline, TaskChecklistView } from "@alpacawork/contract";
@@ -85,7 +85,7 @@ const renderStage = (
   const view = render(<QueryClientProvider client={client}>
     <CheckStage
       target={{ kind: "checklist", task: "T1", item: "C1", ...(targetSeq === undefined ? {} : { seq: targetSeq }) }}
-      checklistItem={targetItem}
+      checklist={{ item: targetItem }}
       presentation={presentation}
     />
   </QueryClientProvider>);
@@ -113,7 +113,7 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
   fireEvent.click(older);
   read.history.mockResolvedValueOnce(history({ at: 2, status: "ng" }));
   rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklist={{ item: item() }} />
   </QueryClientProvider>);
   await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
   const switchedDetails = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;
@@ -166,7 +166,7 @@ test("the verdict and its check details appear together after switching history 
   let answerHistory!: (data: ReturnType<typeof history>) => void;
   read.history.mockImplementationOnce(() => new Promise(resolve => { answerHistory = resolve; }));
   rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklist={{ item: item() }} />
   </QueryClientProvider>);
   await waitFor(() => expect(read.history).toHaveBeenCalledWith(expect.objectContaining({ at: "2" })));
   expect(within(container).queryByText("second note")).toBeNull();
@@ -177,6 +177,44 @@ test("the verdict and its check details appear together after switching history 
   expect(within(container).getByText("Pass condition text")).toBeTruthy();
   expect(container.querySelector("[data-check-skills]")?.textContent).toContain("alpacawork");
   expect(container.querySelector("[data-check-skills]")?.textContent).not.toContain("askmeclearly");
+});
+
+test("the check stage waits for the checklist before showing the verdict and its details", async () => {
+  read.timeline.mockResolvedValue(timeline());
+  let answerHistory!: (data: ReturnType<typeof history>) => void;
+  read.history.mockImplementationOnce(() => new Promise(resolve => { answerHistory = resolve; }));
+  const client = new QueryClient();
+  const target = { kind: "checklist" as const, task: "T1", item: "C1" };
+  const view = render(<QueryClientProvider client={client}>
+    <CheckStage target={target} checklist={{ pending: true }} />
+  </QueryClientProvider>);
+  await waitFor(() => expect(answerHistory).toBeTypeOf("function"));
+  await act(async () => { answerHistory(history()); });
+  expect(view.container.querySelector('[data-skeleton="text"]')).not.toBeNull();
+  expect(view.container.querySelector("[data-check-stage]")).toBeNull();
+  expect(view.container.textContent).not.toContain("second note");
+  expect(view.container.textContent).not.toContain("Pass condition text");
+
+  const retry = vi.fn();
+  view.rerender(<QueryClientProvider client={client}>
+    <CheckStage target={target} checklist={{ failure: { error: new Error("unavailable"), retry } }} />
+  </QueryClientProvider>);
+  fireEvent.click(await view.findByRole("button", { name: "再試行" }));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(view.container.querySelector("[data-check-stage]")).toBeNull();
+  expect(view.container.textContent).not.toContain("second note");
+
+  view.rerender(<QueryClientProvider client={client}>
+    <CheckStage target={target} checklist={{ item: item() }} />
+  </QueryClientProvider>);
+  const stage = await waitFor(() => {
+    const found = view.container.querySelector<HTMLElement>("[data-check-stage]");
+    expect(found).toBeTruthy();
+    return found!;
+  });
+  await within(stage).findByText("second note");
+  expect(within(stage).getByText("Pass condition text")).toBeTruthy();
+  expect(within(stage).getByText("合格条件")).toBeTruthy();
 });
 
 test("a check with no standing verdict shows no skill names even when its record has confirmed reads", async () => {
@@ -201,7 +239,7 @@ test("a catalog check whose task project is not known yet is not shown as an anc
   read.history.mockResolvedValue(history());
   const catalogItem = { ...item(), source: { kind: "catalog" as const, check: "K7", project: "P1", revision: 1, catalogRevision: 1 } };
   const { container } = render(<QueryClientProvider client={new QueryClient()}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklistItem={catalogItem} />
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1" }} checklist={{ item: catalogItem }} />
   </QueryClientProvider>);
   const stage = await waitFor(() => { const found = container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });
   await waitFor(() => expect(stage.textContent).toContain("Pass condition text"));
@@ -244,7 +282,7 @@ test("the check stage changes the work summary above the skills with the selecte
   fireEvent.click(older);
   read.history.mockResolvedValueOnce(history({ at: 2, status: "ng", runIds: { ng: "R2", ok: "R1" } }));
   rerender(<QueryClientProvider client={client}>
-    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklistItem={item()} />
+    <CheckStage target={{ kind: "checklist", task: "T1", item: "C1", seq: 2 }} checklist={{ item: item() }} />
   </QueryClientProvider>);
   await waitFor(() => expect(within(stage).getByText("first note")).toBeTruthy());
   const switchedDetails = within(stage).getByText("合格条件").closest("[data-check-details]") as HTMLElement;

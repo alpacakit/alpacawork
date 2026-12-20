@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { checkItemHistory, deliverablePartPath, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -8,8 +7,6 @@ import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
-import { useWorkspaceInfo } from "@/data/queries";
-import { turnResources } from "@/data/turns";
 import { isImage } from "@/domain/task-files";
 import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
@@ -33,6 +30,13 @@ import { VerdictSquare } from "./VerdictSquare";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
+/** The checklist read that owns the opened check: its resolved item, wait, or failure to read the checklist. */
+export type CheckStageChecklist = {
+  item?: ChecklistItem;
+  pending?: boolean;
+  failure?: { error: unknown; retry: () => void };
+};
+
 const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
 
 /**
@@ -44,44 +48,33 @@ const isImagePath = (path: string | null | undefined) => !!path && isImage(path)
  */
 export function CheckStage({
   target,
-  checklistItem: propChecklistItem,
+  checklist = {},
   projectId,
   presentation = "pane",
   showTitle = presentation !== "panel",
 }: {
   target: ChecklistViewerTarget & { item: string };
-  checklistItem?: ChecklistItem | null;
+  checklist?: CheckStageChecklist;
   projectId?: string;
   presentation?: "pane" | "panel";
   showTitle?: boolean;
 }) {
   const { t, i18n } = useTranslation("reader");
-  const root = useWorkspaceInfo(info => info.root);
   const narrow = useNarrow();
 
   // The address alone says which point of the check is shown (`seq`: just after that event, as a past row or a chosen
   // verdict names it). The stage is mounted per check, so moving between points of one check keeps its history pane as
   // the reader left it and the last read on screen until the next arrives.
   const historyRead = useCheckItemHistory(target.task, target.item, target.seq, true);
-  const checklistRead = useQuery({
-    ...turnResources.checklist(root, target.task, ""),
-    enabled: propChecklistItem === undefined && !!root && !!target.task,
-  });
 
   const verdicts = historyRead.data?.verdicts ?? [];
   const now = historyRead.data?.now ?? null;
   const [historyOpen, setHistoryOpen] = useState<boolean>(!!target.seq);
   const [selectedSubjectIdx, setSelectedSubjectIdx] = useState<number>(0);
 
-  const checklistItem = useMemo(() => {
-    if (propChecklistItem !== undefined) return propChecklistItem;
-    const groups = checklistRead.data?.checklist?.groups ?? [];
-    for (const g of groups) {
-      const found = g.items.find(it => it.id === target.item);
-      if (found) return found;
-    }
-    return null;
-  }, [propChecklistItem, checklistRead.data, target.item]);
+  const checklistItem = checklist.item ?? null;
+  const checklistPending = !!checklist.pending;
+  const checklistFailure = checklist.failure;
 
   // The server sends only the results the checklist counted, so a verdict's place is its number as every list of checks shows it.
   const reversedVerdicts = useMemo(
@@ -97,9 +90,9 @@ export function CheckStage({
   const activeEntry = pointStanding ? entryOf(pointStanding.verdict) : latestEntry;
   const shownStatus = pointStanding?.status ?? now?.status;
   const isPastVerdict = activeEntry !== latestEntry || shownStatus !== now?.status;
-  // The header and history rail keep the last read while another point loads; the detail body only shows the
-  // response for the addressed point, never that placeholder data.
-  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData;
+  // The header and history rail keep the last read while another point loads; the detail body shows only once the
+  // addressed point's verdict and the checklist the detail is drawn from are both ready.
+  const detailReady = historyRead.data !== undefined && !historyRead.isPlaceholderData && !checklistPending && !checklistFailure;
   // Points, the present included, are opened as any list opens a check, so the tab and the address name what is shown
   // and the same row reopens it.
   const showLatest = () => openInboxCheck(target.task, target.item);
@@ -165,18 +158,26 @@ export function CheckStage({
     return ids.size > 1;
   }, [verdicts]);
 
-  if (historyRead.isPending && !historyRead.data) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
-        <RegionSkeleton shape="text" />
-      </div>
-    );
-  }
-
   if (historyRead.error && !historyRead.data) {
     return (
       <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
         <ReadFailure error={historyRead.error} retry={() => historyRead.refetch()} size="region" />
+      </div>
+    );
+  }
+
+  if (checklistFailure) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <ReadFailure error={checklistFailure.error} what={t("turns.checklist.unread")} retry={checklistFailure.retry} size="region" />
+      </div>
+    );
+  }
+
+  if ((historyRead.isPending && !historyRead.data) || checklistPending) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-lit p-(--inbox-sp-4)">
+        <RegionSkeleton shape="text" />
       </div>
     );
   }
