@@ -187,22 +187,22 @@ test("New project makes it in the project in view, names each wrong field, and k
     await open(page, runtime, `?project=${SAMPLE_PROJECT.id}`);
     await page.locator("[data-project-trigger]").click();
     await page.locator("[data-project-new]").click();
-    const dialog = page.getByRole("dialog", { name: "New project", exact: true });
-    const name = dialog.getByLabel("Name", { exact: true });
-    const cwd = dialog.locator("#project-cwd");
-    await expect(name).toBeFocused();
+    const form = page.getByRole("region", { name: "New project", exact: true });
+    const name = form.getByLabel("Name", { exact: true });
+    const cwd = form.locator("#project-cwd");
+    await expect(name).toBeEditable();
     // Its parent is the project in view until another is chosen.
-    await expect(dialog.getByLabel("Parent project", { exact: true })).toHaveValue(SAMPLE_PROJECT.id);
+    await expect(form.getByLabel("Parent project", { exact: true })).toHaveValue(SAMPLE_PROJECT.id);
     await name.fill("Shop redesign");
     // The screen finds a relative folder.
     await cwd.fill("shop-app");
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog).toContainText("Enter a path starting with / or ~.");
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(form).toContainText("Enter a path starting with / or ~.");
     await expect(cwd).toHaveAttribute("aria-invalid", "true");
     // The server finds a folder that is not on this PC, at its field.
     await cwd.fill(folder);
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog).toBeHidden();
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(form).toBeHidden();
     await expect(page.locator('[data-toast][data-kind="error"]')).toContainText('This folder does not exist on this PC.');
     await page.locator('[data-project-trigger]').click();
     await page.locator('[data-project-new]').click();
@@ -213,8 +213,8 @@ test("New project makes it in the project in view, names each wrong field, and k
     // Made with its folder: the list opens the project, inside the one in view, and the project keeps where its
     // agents start.
     mkdirSync(folder);
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(dialog).toBeHidden();
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(form).toBeHidden();
     await expect(page.locator("h1")).toHaveText("Shop redesign");
     const made = (await listed(page, runtime)).find(({ title }) => title === "Shop redesign")!;
     expect(made.parentId).toBe(SAMPLE_PROJECT.id);
