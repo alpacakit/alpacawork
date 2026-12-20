@@ -19,8 +19,16 @@ const viewportPage = `<!doctype html>
 </style>
 <main><h1>Settings</h1><section><p style="min-height:800px">Options</p><button onclick="this.textContent = 'Option selected'">Last option</button></section></main>`;
 const resizablePage = `<!doctype html>
+<style>
+  .menu > aside { display: none; position: absolute; top: 1100px; height: 60px; }
+  .menu:focus-within > aside { display: block; }
+</style>
 <button onclick="document.querySelector('aside').hidden = !document.querySelector('aside').hidden">Toggle floating panel</button>
 <aside style="position:absolute;top:940px;height:70px">Floating panel</aside>
+<div class="menu" style="display:inline-block">
+  <button onclick="this.focus()">Focus menu</button>
+  <aside><button onclick="this.textContent='Menu option selected'">Last menu option</button></aside>
+</div>
 <button onclick="document.querySelector('article').hidden = !document.querySelector('article').hidden">Toggle details</button>
 <article hidden style="height:900px"><p>Details</p></article>`;
 
@@ -93,9 +101,16 @@ for (const phone of [false, true]) test.describe(phone ? "phone" : "desktop", ()
     const height = () => preview.evaluate(frame => frame.getBoundingClientRect().height);
     const floating = document.getByRole("button", { name: "Toggle floating panel" });
     await expect.poll(height).toBe(1010);
-    const fitsFloating = () => document.locator("aside").evaluate(panel =>
+    const fitsFloating = () => document.locator("aside").first().evaluate(panel =>
       panel.getBoundingClientRect().bottom <= panel.ownerDocument.documentElement.clientHeight);
     await expect.poll(fitsFloating).toBe(true);
+    const menu = document.getByRole("button", { name: "Focus menu" });
+    await menu.focus();
+    await expect.poll(height).toBe(1160);
+    await document.getByRole("button", { name: "Last menu option" }).click();
+    await expect(document.getByRole("button", { name: "Menu option selected" })).toBeVisible();
+    await floating.focus();
+    await expect.poll(height).toBe(1010);
     await floating.click();
     await expect.poll(height).toBeLessThan(200);
     await floating.click();

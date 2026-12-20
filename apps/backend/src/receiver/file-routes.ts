@@ -190,10 +190,11 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
   const changed=()=>{contentChanged=true;schedule();};
-  addEventListener("load",changed,true);
   addEventListener("resize",schedule);
-  addEventListener("change",changed);
-  addEventListener("transitionend",changed);
+  // Interactive CSS can move content without mutating the DOM or resizing the body.
+  for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){
+    addEventListener(event,changed,true);
+  }
   addEventListener("DOMContentLoaded",()=>{
     const body=document.body;
     if(!body)return;
