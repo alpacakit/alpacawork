@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { act,fireEvent,render } from "@testing-library/react";
 import { expect,test,vi } from "vitest";
 import { i18n } from "@alpacawork/i18n";
@@ -13,7 +14,7 @@ setupRows();
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
 const clock = (at: number) => new Date(at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-test.each([false, true])("only a running Run's minutes use the working colour, on a phone: %s", (narrow) => {
+test.each([false, true])("a running Run's minutes use the working colour, and an Awaiting review row without work time says nothing, on a phone: %s", (narrow) => {
   const phone = narrowScreen(narrow);
   try {
     const data = fixture();
@@ -23,7 +24,7 @@ test.each([false, true])("only a running Run's minutes use the working colour, o
     expect(running.textContent).toBe("20m");
     expect(running.classList.contains("text-working")).toBe(true);
     expect(running.classList.contains("text-muted")).toBe(false);
-    expect(waiting).toBeNull(); // The home projection puts this row in review.
+    expect(waiting).toBeNull(); // A review row with no recorded work time says nothing.
     // A subscription still opening (a reload, a pull to refresh) keeps counting: nothing failed yet.
     const before = useConnection.getState();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -152,6 +153,91 @@ test("a running row says how long agents worked on it and under it, and its pres
     expect(document.querySelector('[data-time-tip] [data-work-time="subtree"]')?.textContent).toBe("配下を含む5時間03分");
     expect(document.querySelector('[data-time-tip] [data-work-time="own"]')?.textContent).toBe("このタスクのみ3時間33分");
   } finally { phone.restore(); await i18n.changeLanguage("en"); }
+});
+
+test.each([false, true])("an Awaiting review row shows only its work time with the child count and breakdown, and none without time, phone=%s", async narrow => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date(now));
+  await i18n.changeLanguage("ja");
+  const phone = narrowScreen(narrow);
+  try {
+    const title = "とても長いタスク名でも右端の所要時間は隠れずに見えることを確かめるための題名";
+    const tasks = [
+      taskFixture({ id: "T1", title, state: "waiting", userRequested: true,
+        log: [created(now - 90 * minute, true), report("Lq", now - 40 * minute, "waiting")],
+        ball: userBall("review", "Lq", iso(now - 40 * minute), { aboutRunId: "R1" }) }),
+      taskFixture({ id: "T2", title: "Question asked", state: "doing", userRequested: true,
+        log: [created(now - 90 * minute, true), report("Lp", now - 25 * minute, "doing")],
+        ball: userBall("question", "Lp", iso(now - 5 * minute), { questionId: "Lp" }) }),
+      taskFixture({ id: "T3", title: "No recorded work", state: "waiting", userRequested: true,
+        log: [created(now - 90 * minute, true), report("Ln", now - 20 * minute, "waiting")],
+        ball: userBall("review", "Ln", iso(now - 20 * minute), { aboutRunId: "R3" }) }),
+      taskFixture({ id: "T4", title: "Still running", state: "waiting", userRequested: true,
+        log: [created(now - 90 * minute, true), report("Lr", now - 30 * minute, "waiting")],
+        ball: userBall("review", "Lr", iso(now - 30 * minute), { aboutRunId: "R4" }) }),
+    ];
+    const data = served(tree({
+      tasks,
+      home: homeFixture([
+        { taskId: "T1", section: "review", summary: { done: 7, total: 7 } },
+        { taskId: "T2", section: "review" },
+        { taskId: "T3", section: "review" },
+        { taskId: "T4", section: "review" },
+      ]),
+      runs: [run("R4", { taskId: "T4", state: "running", startedAt: iso(now - 8 * minute), endedAt: null })],
+      usage: {
+        T1: { usage: { runs: 1, runMs: 25 * minute, tokens: null, tokensUnknown: 1 },
+          usageBelow: { runs: 2, runMs: 40 * minute, tokens: null, tokensUnknown: 2 } },
+        T2: { usage: { runs: 1, runMs: 12 * minute, tokens: null, tokensUnknown: 1 }, usageBelow: null },
+      },
+    }));
+    render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier={narrow ? "stacked" : "wide"} /></TestWorkspace>);
+    const time = (id: string) => row(id).querySelector<HTMLElement>("[data-row-status]");
+    const reviewed = time("T1")!;
+    // 25 + 40 minutes of work, not the 40 minutes since the review was asked for.
+    expect(reviewed.textContent).toBe("1時間");
+    expect(reviewed.classList.contains("text-working")).toBe(true);
+    expect(row("T1").querySelector("[data-row-progress]")?.textContent).toContain("7/7");
+    expect(row("T1").querySelector("[data-read]")?.textContent).toContain(title);
+    fireEvent.click(reviewed);
+    const tip = document.querySelector("[data-time-tip]")!;
+    expect(tip.querySelector("p")?.textContent).toBe("エージェント総稼働時間");
+    expect(tip.querySelector('[data-work-time="subtree"]')?.textContent).toBe("配下を含む1時間05分");
+    expect(tip.querySelector('[data-work-time="own"]')?.textContent).toBe("このタスクのみ25分");
+    expect(useViewStore.getState().selected).toBeNull();
+    fireEvent.keyDown(tip, { key: "Escape" });
+    // A question waiting for its answer shows its work time the same way.
+    const asked = time("T2")!;
+    expect(asked.textContent).toBe("12分");
+    expect(asked.classList.contains("text-working")).toBe(true);
+    expect(asked.getAttribute("aria-label")).toContain("エージェント総稼働時間");
+    // No recorded work time: the row says nothing, not the state's elapsed time.
+    expect(time("T3")).toBeNull();
+    // A review row whose Run still goes follows the clock.
+    expect(time("T4")?.textContent).toBe("8分");
+    act(() => { vi.advanceTimersByTime(5 * minute); });
+    expect(time("T4")?.textContent).toBe("13分");
+  } finally { phone.restore(); await i18n.changeLanguage("en"); }
+});
+
+test("an Awaiting review row with only finished Runs does not redraw on shared clock ticks", () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date(now));
+  const data = served(tree({
+    tasks: [taskFixture({ id: "T1", state: "waiting", userRequested: true,
+      log: [created(now - 30 * minute, true), report("Lr", now - 10 * minute, "waiting")],
+      ball: userBall("review", "Lr", iso(now - 10 * minute), { aboutRunId: "R1" }) })],
+    home: homeFixture([{ taskId: "T1", section: "review" }]),
+    usage: { T1: { usage: { runs: 1, runMs: 25 * minute, tokens: null, tokensUnknown: 1 }, usageBelow: null } },
+  }));
+  let commits = 0;
+  render(<Profiler id="review-row" onRender={() => { commits++; }}>
+    <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>
+  </Profiler>);
+  expect(row("T1").querySelector("[data-row-status]")?.textContent).toBe("25m");
+  const rendered = commits;
+  act(() => { vi.advanceTimersByTime(2 * minute); });
+  expect(commits).toBe(rendered);
 });
 
 test.each([false,true])('a Working parent whose own Run does not run uses descendant work time and estimate, phone=%s', async narrow => {
