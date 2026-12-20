@@ -39,12 +39,18 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     if (!held) {
       for (const port of scrolls) port.dataset.sheetScrollHeld = '';
     }
+    const makeRoom = (height: number) => {
+      if (scrolls.length) el.style.setProperty('--sheet-scroll-room', `${Math.max(0, height - standing)}px`);
+    };
+    const requested = most();
     el.dataset.sheetHeld = '';
-    el.style.height = `${most()}px`;
+    el.style.height = `${requested}px`;
+    // Reserve enough scroll range before the measurement can lay out the taller frame.
+    makeRoom(requested);
     // The frame can be shorter than the requested height when CSS reserves room for surrounding chrome.
     const size = el.getBoundingClientRect().height;
     held = { size, standing, scrolls };
-    if (scrolls.length) el.style.setProperty('--sheet-scroll-room', `${Math.max(0, size - standing)}px`);
+    if (size !== requested) makeRoom(size);
     follow(height);
     return size;
   };
