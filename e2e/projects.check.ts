@@ -239,7 +239,7 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await visit();
   await page.mouse.move(700, 450);
   await expect(handle).toBeVisible();
-  await expect(handle).toHaveAttribute("aria-hidden", "true");
+  await expect(handle).toHaveAttribute("aria-expanded", "false");
   const handleBox = (await handle.boundingBox())!;
   expect(handleBox).toMatchObject({ x: 0, width: 16, height: 36 });
   const sheetX = await page.locator("#main").evaluate(element => element.getBoundingClientRect().x);
@@ -272,7 +272,10 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await page.mouse.move(700, 450);
   await expect.poll(bodyX).toBeLessThanOrEqual(0);
   await page.keyboard.press("Tab");
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+  await expect(handle).toBeFocused();
+  await expect.poll(bodyX).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Enter");
+  await expect(handle).toHaveAttribute("aria-expanded", "true");
   await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
   for (let step = 0; step < 20 && await page.evaluate(() => document.activeElement?.getAttribute("data-rail-project") !== "P1"); step++) {
     await page.keyboard.press("Tab");
@@ -281,4 +284,5 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await expect(waitingCount).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
+  await expect(page.locator("[data-inbox-left-head] [data-project-trigger]")).toBeFocused();
 });

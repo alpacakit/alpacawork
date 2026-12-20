@@ -279,6 +279,50 @@ test("all projects shows no elsewhere mark on the desktop rail while each unread
   expect(document.querySelector("[data-inbox-rail]")?.getAttribute("aria-description")).toBeNull();
 });
 
+test("the closed desktop rail handle opens the rail from click or keyboard, stays open through focus, and returns to the list", async () => {
+  mount();
+  await waitFor(() => expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]));
+  const handle = document.querySelector<HTMLButtonElement>("[data-inbox-rail-handle]")!;
+  const panel = document.querySelector<HTMLElement>("[data-inbox-rail-body]")!;
+  const trigger = document.querySelector<HTMLElement>("[data-project-trigger]")!;
+  expect(handle.tagName).toBe("BUTTON");
+  expect(handle.getAttribute("aria-label")).toBe(i18n.t("chrome:projects.menu"));
+  expect(handle.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+
+  // Focusing the handle alone does not latch it; activating it opens the panel at its first control.
+  fireEvent.focus(handle);
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  fireEvent.click(handle);
+  expect(handle.getAttribute("aria-expanded")).toBe("true");
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(true);
+  const all = document.querySelector<HTMLElement>('[data-rail-project="all"]')!;
+  expect(document.activeElement).toBe(all);
+  // Moving focus within the panel keeps it open; Escape closes it and returns focus to the handle.
+  const p100 = document.querySelector<HTMLElement>('[data-rail-project="P100"]')!;
+  p100.focus();
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(true);
+  fireEvent.keyDown(p100, { key: "Escape" });
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(document.activeElement).toBe(handle);
+
+  // Pinning closes the handle's latch; unpinning leaves the rail in its hover mode.
+  fireEvent.click(handle);
+  const pin = document.querySelector<HTMLButtonElement>("[data-inbox-rail-pin]")!;
+  fireEvent.click(pin);
+  await waitFor(() => expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false));
+  expect(pin.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(pin);
+  await waitFor(() => expect(pin.getAttribute("aria-pressed")).toBe("false"));
+
+  // Choosing the current project returns focus to the list's project trigger.
+  fireEvent.click(handle);
+  fireEvent.click(all);
+  expect(panel.hasAttribute("data-inbox-rail-hold")).toBe(false);
+  expect(document.activeElement).toBe(trigger);
+  expect(rowIds()).toEqual(["T1", "T2", "T3", "T4"]);
+});
+
 test("a nested project's unread waiting is in its parent's tree: no rail mark while the parent is in view", async () => {
   mount(projectsTree([webWaits], homeFixture([{ taskId: "T4", section: "review" }])));
   await waitFor(() => expect(rowIds()).toEqual(["T4"]));

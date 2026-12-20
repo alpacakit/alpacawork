@@ -1,6 +1,6 @@
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Bar } from "@/components/ui/skeleton";
@@ -31,8 +31,9 @@ import { inboxTip } from "./ui/tooltip";
  * - Bottom: the pin, then settings & notification status trigger opening a unified popover anchored to the rail.
  *
  * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
- * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it and while its
- * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
+ * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it, while the
+ * handle has opened it and while its menu is open, and the list and the conversation keep its width. Showing and hiding
+ * is left.css's; nothing renders.
  */
 export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
@@ -42,10 +43,47 @@ export const TenantRail = memo(function TenantRail() {
   const creating = useSettingsFaceKind() === "create";
   const marks = useProjectMarks();
   const allCounts = useAllProjectCounts();
+  const pinned = useDeviceValue(railPin);
+  const [open, setOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (pinned) setOpen(false);
+  }, [pinned]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onAway = (event: PointerEvent) => {
+      if (navRef.current?.contains(event.target as Node)) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && navRef.current?.contains(active)) active.blur();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onAway, true);
+    return () => document.removeEventListener("pointerdown", onAway, true);
+  }, [open]);
+
+  const closeToHandle = () => {
+    setOpen(false);
+    handleRef.current?.focus({ preventScroll: true });
+  };
+
+  const toggleFromHandle = () => {
+    if (open) {
+      closeToHandle();
+      return;
+    }
+    setOpen(true);
+    bodyRef.current?.querySelector<HTMLElement>("[data-inbox-rail-projects] button")?.focus({ preventScroll: true });
+  };
 
   const selectProject = (id: string | null) => {
     countUse("project.filter");
     useViewStore.getState().setProject(id);
+    setOpen(false);
+    document.querySelector<HTMLElement>("[data-inbox-left-head] [data-project-trigger]")?.focus({ preventScroll: true });
   };
 
   const multi = projects.length > 1;
@@ -55,14 +93,27 @@ export const TenantRail = memo(function TenantRail() {
 
   return (
     <nav
+      ref={navRef}
       data-inbox-rail
       data-inbox-rail-waiting={waitingElsewhere || undefined}
       aria-label={t("inbox.railLabel")}
       aria-description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined}
       className="select-none"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !navRef.current?.contains(document.activeElement)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeToHandle();
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
     >
-      <RailHandle />
-      <div data-inbox-rail-body className="flex h-full flex-col items-center">
+      <RailHandle buttonRef={handleRef} open={open} onToggle={toggleFromHandle}
+        label={tc("projects.menu")}
+        description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined} />
+      <div ref={bodyRef} id="inbox-rail-panel" data-inbox-rail-body data-inbox-rail-hold={open || undefined}
+        className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
       <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
         {multi && (
@@ -128,12 +179,29 @@ export const TenantRail = memo(function TenantRail() {
 });
 
 /** The pull tab at the window's start edge: its chevron says the rail opens from here, and a small purple dot stands
- * directly above it on the same axis while another project has unread waiting Tasks. */
-function RailHandle() {
+ * directly above it on the same axis while another project has unread waiting Tasks. It is the rail's button too:
+ * pressing it opens the rail at its first project; left while open it gives way to the rail body. */
+function RailHandle({ buttonRef, open, onToggle, label, description }: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  onToggle: () => void;
+  label: string;
+  description?: string;
+}) {
   return (
-    <span data-inbox-rail-handle aria-hidden="true">
+    <button
+      ref={buttonRef}
+      type="button"
+      data-inbox-rail-handle
+      aria-label={label}
+      aria-description={description}
+      aria-expanded={open}
+      aria-controls="inbox-rail-panel"
+      tabIndex={open ? -1 : 0}
+      onClick={onToggle}
+    >
       <Icon name="right" />
-    </span>
+    </button>
   );
 }
 
@@ -146,7 +214,9 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
       data-inbox-rail-skeleton
       className="animate-placeholder select-none"
     >
-      <RailHandle />
+      <span data-inbox-rail-handle aria-hidden="true">
+        <Icon name="right" />
+      </span>
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
         <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
           {[0, 1, 2].map((index) => (

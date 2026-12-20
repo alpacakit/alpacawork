@@ -339,7 +339,10 @@ test("an open project rail leaves the project name and waiting heading clear at 
 
     await page.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur(); });
     await page.keyboard.press("Tab");
-    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+    await expect(page.locator("[data-inbox-rail-handle]")).toBeFocused();
+    await expect.poll(bodyX).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail-body]"))).toBe(true);
     await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
     await expectClear(`${width}px keyboard`);
     await watchClose(`${width}px keyboard close`, () => page.evaluate(() => {
