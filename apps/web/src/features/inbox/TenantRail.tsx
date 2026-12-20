@@ -127,8 +127,8 @@ export const TenantRail = memo(function TenantRail() {
   );
 });
 
-/** The pull tab at the window's start edge: its chevron says the rail opens from here, and its bar becomes a small
- * purple dot while another project has unread waiting Tasks. */
+/** The pull tab at the window's start edge: its chevron says the rail opens from here, and a small purple dot stands
+ * directly above it on the same axis while another project has unread waiting Tasks. */
 function RailHandle() {
   return (
     <span data-inbox-rail-handle aria-hidden="true">

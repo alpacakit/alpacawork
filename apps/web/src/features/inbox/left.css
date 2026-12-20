@@ -36,59 +36,51 @@
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] {
     z-index: var(--layer-project-rail);
   }
-  /* What says the rail opens from here: a pull tab at the window's edge, on the header row's line, with a chevron
-     pointing into the sheet and a small purple dot when another project has unread waiting Tasks. */
+  /* What says the rail opens from here: a thin pull tab at the window's edge, clear of the sheet by a small gap, on the
+     header row's line. Its raised face and small shadow lift it off the ground in either shade; its chevron points
+     into the sheet, and a small purple dot waits directly above it on the same axis when another project has unread
+     waiting Tasks. */
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] {
     display: flex;
     position: absolute;
-    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-rail-tab-h)) / 2);
     inset-inline-start: 0;
     z-index: 0;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: var(--inbox-gutter);
-    height: var(--inbox-ctrl-h);
+    gap: 3px;
+    width: var(--inbox-rail-tab-w);
+    height: var(--inbox-rail-tab-h);
     border-block: var(--inbox-hair) solid var(--inbox-line-strong);
     border-inline-end: var(--inbox-hair) solid var(--inbox-line-strong);
     border-start-end-radius: var(--inbox-r-sm);
     border-end-end-radius: var(--inbox-r-sm);
-    background: var(--inbox-ground);
+    background: var(--inbox-raised);
     color: var(--inbox-ink-2);
+    cursor: pointer;
+    @apply shadow-float;
     transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle]::before {
     content: "";
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: 0;
-    width: var(--inbox-sp-1);
-    height: var(--inbox-sp-6);
-    border-start-end-radius: var(--inbox-r-full);
-    border-end-end-radius: var(--inbox-r-full);
-    background: var(--inbox-line-strong);
-    translate: 0 -50%;
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] svg {
-    position: absolute;
-    inset-block-start: 50%;
-    inset-inline-start: var(--inbox-sp-0);
-    width: var(--inbox-sp-3);
-    height: var(--inbox-sp-3);
-    margin: 0;
-    translate: 0 -50%;
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) [data-inbox-rail-handle] {
-    background: var(--inbox-raised);
-    color: var(--inbox-ink);
-  }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
-    inset-block-start: var(--inbox-sp-0);
-    inset-inline-start: calc((var(--inbox-gutter) - var(--inbox-dot)) / 2);
+    display: none;
     width: var(--inbox-dot);
     height: var(--inbox-dot);
     border-radius: var(--inbox-r-full);
     background: var(--changed);
-    translate: none;
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] svg {
+    width: var(--inbox-sp-3);
+    height: var(--inbox-sp-3);
+    margin: 0;
+    flex: none;
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) [data-inbox-rail-handle] {
+    color: var(--inbox-ink);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
+    display: block;
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
     position: absolute;
@@ -350,6 +342,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-project-pad: 6px;
   --inbox-header-gap: var(--inbox-sp-2);
   --project-gap: 4px;
+  --project-menu-sep: 6px;
   --project-chevron-size: 0.875rem;
   --project-menu-size: 18px;
   gap: var(--inbox-header-gap);
@@ -369,7 +362,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
 }
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(var(--project-menu-size) + var(--project-gap) + 24px + var(--inbox-project-pad));
+  min-inline-size: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
 }
 [data-inbox-left-stage] [data-inbox-header-actions] {
   display: flex;
@@ -398,7 +391,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --project-mark-room: calc(20px + var(--project-gap));
 }
 [data-inbox="sheet"] [data-project-heading] {
-  --project-disclosure-room: calc(var(--project-menu-size) + var(--project-gap));
+  --project-disclosure-room: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap));
 }
 /* The text probe has the same room as the labelled trigger, even when the visible trigger is only a mark. */
 [data-project-text-room] {
@@ -426,6 +419,18 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox-left-head] [data-project-trigger]:hover {
   background: var(--inbox-hover);
+}
+/* The phone menu's unread dot sits on the menu icon's upper shoulder, opposite the inbox count's corner; when the
+   update mark shares that shoulder, the dot steps down to the lower one so both stay whole and apart. */
+[data-inbox-left-head] [data-project-trigger] [data-turn-elsewhere] {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -2px;
+  z-index: 1;
+}
+[data-inbox-left-head] [data-project-trigger] [data-update-mark] ~ [data-turn-elsewhere] {
+  inset-block-start: auto;
+  inset-block-end: -1px;
 }
 [data-inbox-views] {
   background: transparent;

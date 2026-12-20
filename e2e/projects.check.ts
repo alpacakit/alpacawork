@@ -136,24 +136,40 @@ test("a second project's tasks join the list under their own IDs; the header's m
 
   const phone = await browser.newPage({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
   try {
+    let updateAvailable = true;
     await phone.route("**/api/update/status", (route) => route.fulfill({ json: {
       kind: "managed", automatic: false, checkOverdue: false, completion: null,
-      phase: { kind: "available", candidateId: "c1", version: "999.0.0", runs: 0, requiresNoRuns: false },
+      phase: updateAvailable
+        ? { kind: "available", candidateId: "c1", version: "999.0.0", runs: 0, requiresNoRuns: false }
+        : { kind: "current" },
     } }));
-    for (const width of [320, 390]) {
-      await phone.setViewportSize({ width, height: 640 });
-      await phone.goto(`${runtime.origin}/?project=${mob.project}`);
-      const trigger = phone.locator("h1 [data-project-trigger]");
-      const updateMark = trigger.locator("[data-update-mark]");
-      const waitingMark = trigger.locator("[data-turn-elsewhere]");
-      await expect(updateMark).toBeVisible();
-      await expect(waitingMark).toBeVisible();
-      const [update, waiting, tile] = await Promise.all([
-        updateMark.boundingBox(), waitingMark.boundingBox(), trigger.locator("[data-project-tile]").boundingBox()]);
-      expect(update!.y + update!.height, `${width}px: update mark above waiting mark`).toBeLessThan(waiting!.y);
-      // The waiting mark belongs to the menu at the outer corner, clear of the project's own tile.
-      expect(tile!.x - (waiting!.x + waiting!.width), `${width}px: waiting mark away from project tile`).toBeGreaterThanOrEqual(8);
-      await expect.poll(() => dotDrawnWhole(phone, "h1 [data-turn-elsewhere]")).toBe(true);
+    for (const updateShown of [true, false]) {
+      updateAvailable = updateShown;
+      for (const width of [320, 390]) {
+        await phone.setViewportSize({ width, height: 640 });
+        await phone.goto(`${runtime.origin}/?project=${mob.project}`);
+        const trigger = phone.locator("h1 [data-project-trigger]");
+        const updateMark = trigger.locator("[data-update-mark]");
+        const waitingMark = trigger.locator("[data-turn-elsewhere]");
+        const menuBox = await trigger.locator('svg[data-icon="menu"]').boundingBox();
+        await expect(waitingMark).toBeVisible();
+        const [waiting, tile] = await Promise.all([waitingMark.boundingBox(), trigger.locator("[data-project-tile]").boundingBox()]);
+        if (updateShown) {
+          await expect(updateMark).toBeVisible();
+          const update = (await updateMark.boundingBox())!;
+          expect(update.y + update.height, `${width}px: update mark above waiting mark`).toBeLessThan(waiting!.y);
+          // With both marks, the waiting dot takes the menu's lower shoulder, below the update mark.
+          expect(waiting!.y + waiting!.height, `${width}px: waiting mark on lower shoulder`).toBeGreaterThan(menuBox!.y + menuBox!.height);
+        } else {
+          await expect(updateMark).toHaveCount(0);
+          // Alone, the waiting dot sits on the menu icon's upper shoulder.
+          expect(waiting!.y, `${width}px: waiting mark above menu centre`).toBeLessThan(menuBox!.y + menuBox!.height / 2);
+          expect(waiting!.x + waiting!.width, `${width}px: waiting mark toward menu end`).toBeGreaterThan(menuBox!.x + menuBox!.width / 2);
+        }
+        // The waiting mark belongs to the menu, clear of the project's own tile.
+        expect(tile!.x - (waiting!.x + waiting!.width), `${width}px: waiting mark away from project tile`).toBeGreaterThanOrEqual(8);
+        await expect.poll(() => dotDrawnWhole(phone, "h1 [data-turn-elsewhere]")).toBe(true);
+      }
     }
   } finally { await phone.close(); }
 });
@@ -214,9 +230,9 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
     await expect(page.locator("[data-inbox-rail]:not([data-inbox-rail-skeleton])")).toBeVisible();
   };
   const handle = page.locator("[data-inbox-rail-handle]");
-  const bar = () => handle.evaluate(element => {
+  const dot = () => handle.evaluate(element => {
     const pseudo = getComputedStyle(element, "::before");
-    return { width: pseudo.width, height: pseudo.height, color: pseudo.backgroundColor };
+    return { display: pseudo.display, width: pseudo.width, height: pseudo.height, color: pseudo.backgroundColor };
   });
   const bodyX = () => page.locator("[data-inbox-rail-body]").evaluate(element => element.getBoundingClientRect().x);
 
@@ -224,10 +240,15 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await page.mouse.move(700, 450);
   await expect(handle).toBeVisible();
   await expect(handle).toHaveAttribute("aria-hidden", "true");
-  expect(await handle.boundingBox()).toMatchObject({ x: 0, width: 12, height: 32 });
+  const handleBox = (await handle.boundingBox())!;
+  expect(handleBox).toMatchObject({ x: 0, width: 16, height: 36 });
+  const sheetX = await page.locator("#main").evaluate(element => element.getBoundingClientRect().x);
+  expect(sheetX - (handleBox.x + handleBox.width), "pull tab sits 2px clear of the sheet").toBeCloseTo(2, 1);
+  expect(await handle.evaluate(element => getComputedStyle(element).backgroundColor))
+    .not.toBe(await page.locator("[data-inbox]").first().evaluate(element => getComputedStyle(element).backgroundColor));
   await expect(handle.locator('svg[data-icon="right"]')).toBeVisible();
   await expect(page.locator("[data-inbox-rail]")).not.toHaveAttribute("data-inbox-rail-waiting");
-  const neutralBar = await bar();
+  expect(await dot()).toMatchObject({ display: "none" });
   await baselineReady(page, runtime);
   await addWaitingTask(page, runtime, SAMPLE_PROJECT.id, "Sample fresh wait");
 
@@ -235,9 +256,8 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
   await page.mouse.move(700, 450);
   await expect.poll(bodyX).toBeLessThanOrEqual(0);
-  expect(await bar()).toMatchObject({ width: "6px", height: "6px" });
-  expect((await bar()).color).not.toBe(neutralBar.color);
-  expect((await bar()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-count]').evaluate(element => getComputedStyle(element).backgroundColor));
+  expect(await dot()).toMatchObject({ display: "block", width: "6px", height: "6px" });
+  expect((await dot()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-count]').evaluate(element => getComputedStyle(element).backgroundColor));
 
   await page.mouse.move(5, 300);
   await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);

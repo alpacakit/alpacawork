@@ -177,12 +177,12 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef }: {
         {...inboxTip(desktopTip)}
       >
         {onOpen && (
-          <span className="relative inline-flex flex-none items-center justify-center text-muted">
+          <span className="relative me-(--project-menu-sep) inline-flex flex-none items-center justify-center text-muted">
             <Icon name="menu" className="size-(--project-menu-size)" />
             <UpdateMark />
             {elsewhere && (
               <i data-turn-elsewhere aria-hidden="true"
-                className="absolute -bottom-1 -start-1 size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
+                className="size-(--project-dot-size) rounded-full bg-changed ring-2 ring-bg" />
             )}
           </span>
         )}

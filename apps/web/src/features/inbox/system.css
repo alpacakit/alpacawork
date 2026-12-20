@@ -91,7 +91,10 @@ html[data-inbox-page] {
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
   --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet and → the next tile */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
-  --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the frame gap while it stays out of the way (below) */
+  --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the closed pull tab and its gap while it stays out of the way (below) */
+  --inbox-rail-tab-w: 16px;     /* the closed rail's pull tab at the window's edge */
+  --inbox-rail-tab-h: 36px;
+  --inbox-rail-tab-gap: 2px;    /* between the pull tab and the sheet */
   --inbox-rail-rest-in: 120ms;  /* the pointer rests this long on the window's edge before the rail comes out */
   --inbox-rail-rest-out: 300ms; /* and the rail stays this long after the pointer leaves it */
   --inbox-composer-inset: calc(var(--inbox-sp-2) + var(--inbox-hair)); /* composer edge → its tool row; the rail's last button stands on that row */
@@ -164,12 +167,11 @@ html[data-theme="dark"][data-inbox-page] {
   --inbox-accent-line: oklch(74% 0.12 262 / 0.34);
 }
 
-/* The rail out of the way (TenantRail.tsx): the columns get its width, and the frame gap stands on both sides of the
-   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
-   stays beside the list. */
+/* The rail out of the way (TenantRail.tsx): the columns keep only the closed pull tab's width and its gap from the
+   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail stays beside the list. */
 @media (hover: hover) {
   html[data-inbox-page][data-page-inbox-rail-hover] {
-    --inbox-rail-flow: var(--inbox-gutter);
+    --inbox-rail-flow: calc(var(--inbox-rail-tab-w) + var(--inbox-rail-tab-gap));
   }
 }
 
