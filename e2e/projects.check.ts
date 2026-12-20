@@ -50,6 +50,15 @@ const dotDrawnWhole = (page: Page, selector: string) => page.locator(selector).e
   return [[x, top + 0.5], [x, bottom - 0.5], [left + 0.5, y], [right - 0.5, y]]
     .every(([px, py]) => document.elementFromPoint(px!, py!) === dot);
 });
+/** The count badge is drawn whole: its middle and shoulders hit the badge itself, nothing clipping it off. */
+const countDrawnWhole = (page: Page, selector: string) => page.locator(selector).evaluate((badge) => {
+  const { left, right, top, bottom } = badge.getBoundingClientRect(), x = (left + right) / 2, y = (top + bottom) / 2;
+  return [[x, y], [left + (right - left) / 4, y], [left + (right - left) * 3 / 4, y]]
+    .every(([px, py]) => {
+      const hit = document.elementFromPoint(px!, py!);
+      return hit === badge || badge.contains(hit);
+    });
+});
 /**
  * A project (at the top, or in `parent`) with two tasks that wait for the person: a review, and a question its
  * responsible asks at work (its text is the body's decide section, which the sample's extracts, inherited by a project
@@ -101,6 +110,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await menu.locator(`[data-project-item="${mob.project}"]`).click();
 
   await expect(page.locator("h1")).toHaveText("Mobile rewrite");
+  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-count]`)).toHaveText("2");
   await expect(page.locator("li[data-row]")).toHaveCount(2);
   for (const id of mob.tasks) await expect(row(page, id)).toBeVisible();
   // The header's name carries no dot: the sample project's waits sit on its rail row when the rail opens, and on the
@@ -110,10 +120,11 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-waiting", "true");
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has unread tasks");
   await page.locator("[data-inbox-rail]").hover();
-  const sampleRowDot = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`);
-  await expect(sampleRowDot).toBeVisible();
-  await expect.poll(() => dotDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot]`)).toBe(true);
-  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-dot]`)).toHaveCount(0);
+  const sampleRowCount = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-count]`);
+  await expect(sampleRowCount).toBeVisible();
+  await expect(sampleRowCount).toHaveText("3");
+  await expect.poll(() => countDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-count]`)).toBe(true);
+  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-count]`)).toHaveText("2");
   await expect(page.locator('[data-section="review"] h2')).toContainText("2");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(mob.project);
   await page.reload();
@@ -226,14 +237,15 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await expect.poll(bodyX).toBeLessThanOrEqual(0);
   expect(await bar()).toMatchObject({ width: "6px", height: "6px" });
   expect((await bar()).color).not.toBe(neutralBar.color);
-  expect((await bar()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-dot]').evaluate(element => getComputedStyle(element).backgroundColor));
+  expect((await bar()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-count]').evaluate(element => getComputedStyle(element).backgroundColor));
 
   await page.mouse.move(5, 300);
   await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
-  const waitingDot = page.locator('[data-rail-project="P1"] [data-inbox-rail-dot]');
-  await expect(waitingDot).toBeVisible();
-  await expect.poll(() => dotDrawnWhole(page, '[data-rail-project="P1"] [data-inbox-rail-dot]')).toBe(true);
-  await page.locator('[data-rail-project="P1"]').click();
+  const waitingCount = page.locator('[data-rail-project="P1"] [data-inbox-rail-count]');
+  await expect(waitingCount).toBeVisible();
+  await expect(waitingCount).toHaveText("3");
+  await expect.poll(() => countDrawnWhole(page, '[data-rail-project="P1"] [data-inbox-rail-count]')).toBe(true);
+  await waitingCount.click();
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
 
   await visit(mob.project);
@@ -246,7 +258,7 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
     await page.keyboard.press("Tab");
   }
   await expect(page.locator('[data-rail-project="P1"]')).toBeFocused();
-  await expect(waitingDot).toBeVisible();
+  await expect(waitingCount).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
 });

@@ -21,6 +21,7 @@ import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
+import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { inboxTip } from "./ui/tooltip";
 
 /**
@@ -63,7 +64,7 @@ export const TenantRail = memo(function TenantRail() {
       <RailHandle />
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
-      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
+      <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
         {multi && (
           <RailTileButton
             active={currentProject === null}
@@ -147,7 +148,7 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
     >
       <RailHandle />
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
-        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
+        <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
           {[0, 1, 2].map((index) => (
             <div key={index} className="relative flex w-full items-center justify-center">
               <Bar className="size-(--inbox-ctrl-h) rounded-sm" />
@@ -208,6 +209,7 @@ function RailTileButton({
 } & Record<`data-${string}`, string>) {
   const { t } = useTranslation("tree");
   const tip = unreadCount > 0 ? `${label} · ${t("home.unreadCount", { count: unreadCount })}` : label;
+  const count = formatBadgeCount(unreadCount);
   return (
     <div className="relative flex w-full items-center justify-center">
       {active && (
@@ -228,14 +230,17 @@ function RailTileButton({
         {...inboxTip(tip, "right")}
       >
         {children}
-        {!active && unreadCount > 0 && (
+        {count && (
           <span
             aria-hidden="true"
-            data-inbox-rail-dot
-            className="rounded-full bg-changed"
-          />
+            data-inbox-rail-count
+            data-badge-capped={Math.floor(unreadCount) > BADGE_COUNT_MAX || undefined}
+            className="tabular-nums"
+          >
+            {count}
+          </span>
         )}
-        {!active && unreadCount === 0 && runningCount > 0 && (
+        {!active && !count && runningCount > 0 && (
           <span
             aria-hidden="true"
             data-inbox-rail-dot
