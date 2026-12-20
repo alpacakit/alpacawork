@@ -112,7 +112,7 @@ test("aiPills says the current owner or default model for tasks.request with omi
   const say = (key: string, options: Record<string, unknown>) =>
     (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
   const { aiPills } = await import("../src/features/automations/words");
-  const row = (purpose: string | null, uses: string[]) => ({
+  const row = (purpose: string | null, uses: ("tasks.request" | "tasks.createAndRequest")[]) => ({
     name: null, agent: "claude", model: "haiku", effort: "low", purpose, uses, costHint: null,
   });
   const shown = toVersion({
@@ -125,9 +125,8 @@ test("aiPills says the current owner or default model for tasks.request with omi
       outside: [], directNetwork: false, coordinator: false,
     },
     docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null },
-    review: { state: "ok", findings: [], summary: "", reasonKind: null, model: null, at: "2026-11-27T00:00:00.000Z", acknowledged: null },
     preview: null,
-  } as Parameters<typeof toVersion>[0]);
+  });
   const owner = say("ai.ownerOrDefault", { ai: "haiku(low)" });
   expect(aiPills(t, shown.facts).run).toEqual([
     say("ai.taskRequest", { ai: owner }),

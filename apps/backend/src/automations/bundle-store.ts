@@ -257,13 +257,17 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   return { automation, inserted: true };
 }
 
-export function saveBundleAutomation(db: DatabaseSync, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], name?: string) {
+export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
+  actor: BundleReviewer, now: Date, message?: Parameters<typeof recordChange>[5], name?: string) {
+  const at = now.toISOString();
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor);
   const values = { ...automation, name: name ?? automation.name, latest: bundle.digest };
   if (values.latest === automation.latest && values.name === automation.name) return { automation, inserted };
   const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message });
-  return { automation: saved.automation, inserted };
+  const updated = values.latest !== automation.latest
+    ? bundleMaybeAutoApplyEdit(db, root, saved.automation, now)
+    : saved.automation;
+  return { automation: updated, inserted };
 }
 
 const effectParts: Readonly<Record<string, AutomationVersion['outsideEffects'][number]['kind']>> = {
@@ -653,6 +657,11 @@ function bundleEnableRefusal(db: DatabaseSync, root: string, automation: BundleA
   }
 }
 
+/** Expected refusal for enabling or keeping a saved version running, or null when its preconditions hold. */
+export function bundleVersionEnableRefusal(db: DatabaseSync, root: string, automation: BundleAutomation, digest: string, now: Date): Problem | null {
+  return bundleEnableRefusal(db, root, automation, bundleVersion(db, automation.uuid, digest), now);
+}
+
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
   { kind: 'enabled'; approvedBy?: 'auto' } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
@@ -705,7 +714,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
  * running automation only when the resolved approval policy is auto, the edit adds no access, and all enable
  * preconditions hold. Otherwise leaves the running version active for a person to confirm.
  */
-export function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
+function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: BundleAutomation, now: Date): BundleAutomation {
   if (automation.deleted || automation.live === null || automation.live === automation.latest) return automation;
   if (resolveAutomationEditApproval(db, automation).effective !== 'auto') return automation;
   const live = bundleVersion(db, automation.uuid, automation.live);

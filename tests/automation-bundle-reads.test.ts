@@ -126,7 +126,7 @@ test('shared automation reads show only execution evidence from the caller’s p
         export function run() { return { summary: 'Recorded' }; }
       ` }]);
       const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at).automation;
-      return bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, { kind: 'system' }, start);
+      return bundleLifecycle(db, root, draft, { kind: 'enabled' }, { kind: 'system' }, start);
     }
     const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
     const record = (taskId: string, number: number, state: 'done' | 'failed') => {

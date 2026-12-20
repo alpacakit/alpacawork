@@ -43,7 +43,7 @@ async function openSettings(page: Page, label: "pc" | "phone") {
   }
 }
 
-test("global, project, and individual edit approval settings work and auto-apply skips AI review", async ({ page, runtime }) => {
+test("global, project, and individual edit approval settings work and auto-apply updates live edits", async ({ page, runtime }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(`pageerror: ${error.message}`));
   page.on("console", msg => {

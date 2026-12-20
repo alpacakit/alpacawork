@@ -168,30 +168,21 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
   }, mutationFn: async ({ act, automation, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput }) => {
-    if (act === "approval") {
-      const answer = await api.request(
-        commandRoute("automation/approval/set"),
-        automationApprovalSetResultSchema,
-        undefined,
-        { automation: automation.id, expectedHash: automation.hash, approval },
-        crypto.randomUUID(),
-        workspaceWriteBasis(),
-      );
-      if (!answer.automation) return null;
-      const saved = toAutomation(answer.automation);
-      client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
-        automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
-      client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
-      return saved;
-    }
     const body = act === "disable" ? { automation: automation.id }
-      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {} };
-    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+      : {
+        automation: automation.id,
+        expectedHash: automation.hash,
+        ...(act === "discard" ? { version: automation.live?.digest } : {}),
+        ...(act === "approval" ? { approval } : {}),
+      };
+    const schema = act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema;
+    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
     // Deleted, it leaves the list.
     if (act === "delete") {
       client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
       return null;
     }
+    if (!answer.automation) return null;
     const saved = toAutomation(answer.automation);
     client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
       automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });

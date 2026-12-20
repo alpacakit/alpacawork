@@ -57,8 +57,7 @@ async function actors(t: TestContext) {
   let cleanup!: () => void;
   let close: (() => Promise<void>) | undefined;
   const f = await taskFlow({ after: fn => { cleanup = fn; } });
-  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent
-  // instead of creating queued pre-enable review Runs that wait for the paused scheduler.
+  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent.
   const configPath = join(f.root, 'config.yaml');
   const parsedConfig = parse(readFileSync(configPath, 'utf8')) as { agents: Record<string, { command?: string }> };
   parsedConfig.agents.fake.command = join(f.root, 'missing-agent');

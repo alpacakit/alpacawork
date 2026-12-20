@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationApprovalPolicySchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -129,18 +129,12 @@ export type AutomationStats = z.infer<typeof statsSchema>;
 export const weekSchema = z.object({ matched: z.number(), started: z.number(), done: z.number(), failed: z.number(), stopped: z.number(), skipped: z.number(),
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
-export const editStatusSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("applied"), by: z.enum(["auto", "person", "system"]) }),
-  z.object({ state: z.literal("awaiting"), reason: z.enum(["manual", "permission_change", "not_running", "unapplied"]) }),
-]);
-export type EditStatus = z.infer<typeof editStatusSchema>;
-
 export const automationSchema = z.object({
   id: z.string(), project: z.string().nullable(), name: z.string(),
   /** Resolved edit approval setting and inheritance details. */
   editApproval: automationApprovalPolicySchema,
   /** How the latest saved version stands relative to the live version. */
-  editStatus: editStatusSchema,
+  editStatus: automationEditStatusSchema,
   enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),

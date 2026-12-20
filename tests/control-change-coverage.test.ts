@@ -209,7 +209,7 @@ export async function run(event, context) {
     }, context()));
     await step('save a new name with an automation version', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      saveBundleAutomation(db, automation, prepared, human, date().toISOString(), undefined, 'Renamed audit automation');
+      saveBundleAutomation(db, root, automation, prepared, human, date(), undefined, 'Renamed audit automation');
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);

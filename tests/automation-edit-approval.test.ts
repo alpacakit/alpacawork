@@ -12,7 +12,7 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { authorize } from '@alpacawork/backend/test-dist/control/authorize.js';
 import {
-  bundleLifecycle, bundleMaybeAutoApplyEdit, createBundleAutomation, prepareAutomationVersion,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion,
   readBundleAutomation, resolveAutomationEditApproval, resolveGlobalEditApproval, resolveProjectEditApproval,
   saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
@@ -176,23 +176,21 @@ test('synchronous auto-apply requires running automation, auto effective policy,
     const created = createBundleAutomation(db, project, 'Sync auto apply', v1, human, '2026-01-01T00:00:00.000Z').automation;
     // Draft cannot auto-apply even when project is auto.
     setBundleScopeEditApproval(db, project, 'auto', '2026-01-01T00:00:01.000Z');
-    const draftAfter = bundleMaybeAutoApplyEdit(db, root, created, at('2026-01-01T00:00:02.000Z'));
+    const draftAfter = saveBundleAutomation(db, root, created, v2, human, at('2026-01-01T00:00:02.000Z')).automation;
     assert.equal(draftAfter.live, null);
 
-    // Enable v1 manually, then save v2 → auto-applies immediately in same transaction.
+    // Enable draft manually, then save v1 → auto-applies immediately in same transaction.
     const enabled = bundleLifecycle(db, root, draftAfter, { kind: 'enabled' }, human, at('2026-01-01T00:00:03.000Z'));
-    const edited = saveBundleAutomation(db, enabled, v2, human, '2026-01-01T00:00:04.000Z').automation;
-    const applied = bundleMaybeAutoApplyEdit(db, root, edited, at('2026-01-01T00:00:04.000Z'));
-    assert.equal(applied.live, v2.digest);
+    const applied = saveBundleAutomation(db, root, enabled, v1, human, at('2026-01-01T00:00:04.000Z')).automation;
+    assert.equal(applied.live, v1.digest);
 
     // Save v3 adding coordinator access → blocked from auto-apply.
-    const coordEdited = saveBundleAutomation(db, applied, v3Coord, human, '2026-01-01T00:00:05.000Z').automation;
-    const blocked = bundleMaybeAutoApplyEdit(db, root, coordEdited, at('2026-01-01T00:00:05.000Z'));
-    assert.equal(blocked.live, v2.digest);
+    const blocked = saveBundleAutomation(db, root, applied, v3Coord, human, at('2026-01-01T00:00:05.000Z')).automation;
+    assert.equal(blocked.live, v1.digest);
     return blocked;
   });
   assert.equal(saved.latest, v3Coord.digest);
-  assert.equal(saved.live, v2.digest);
+  assert.equal(saved.live, v1.digest);
 });
 
 test('migration removes AI review schema and review runs cleanly and approval lookups use primary keys', async t => {

@@ -560,7 +560,7 @@ test('runs.get follows joined and supersededBy chains, normalizes states/replySt
   assert.equal(autoUnsavedPreviewView.taskId, null);
   assert.deepEqual(autoUnsavedPreviewView.automation, { automationId: null, runNumber: null, kind: 'agent' });
 
-  // Coordinator run, other-project agent.run, pre-enable review run, nonexistent run, and other-project task run -> not_found.
+  // Coordinator run, other-project agent.run, nonexistent run, and other-project task run -> not_found.
   await expectError(() => operate('runs.get', { runId: coordRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: autoOtherProjectRunId }, signal), 'not_found');
   await expectError(() => operate('runs.get', { runId: 'R999999' }, signal), 'not_found');

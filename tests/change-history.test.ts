@@ -281,9 +281,9 @@ test('automation point restore reuses the saved version and preserves the live v
   const runs = () => store.read(db => db.prepare('SELECT * FROM automation_runs WHERE automation_id=?').all(activated.uuid));
   const originalRuns = runs();
 
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v2, human, t2));
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, id), v2, human, new Date(t2)));
   const boundary = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v3, human, t2));
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, id), v3, human, new Date(t2)));
   const original = store.read(db => bundleVersionSummaries(db, created.automation.uuid));
   assert.deepEqual(original.map(({ digest, number, savedAt }) => ({ digest, number, savedAt })), [
     { digest: v2.digest, number: 3, savedAt: t2 },
@@ -311,7 +311,7 @@ test('automation point restore reuses the saved version and preserves the live v
   assert.equal(restored.activationRevision, activated.activationRevision);
   assert.equal(restored.nextAt, activated.nextAt);
   assert.deepEqual(runs(), originalRuns);
-  assert.equal(store.write(db => saveBundleAutomation(db, restored, v2, human, new Date().toISOString())).automation.revision,
+  assert.equal(store.write(db => saveBundleAutomation(db, root, restored, v2, human, new Date())).automation.revision,
     restored.revision);
   assert.deepEqual(store.read(db => bundleVersionSummaries(db, created.automation.uuid)), original);
   const operation = store.read(db => db.prepare(`SELECT kind,digest FROM automation_changes

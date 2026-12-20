@@ -26,7 +26,7 @@ import {
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleHookChange, bundleLifecycle, bundleMaybeAutoApplyEdit, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
+  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
   bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
   resolveAutomationEditApproval, resolveGlobalEditApproval, resolveProjectEditApproval, saveBundleAutomation,
@@ -102,11 +102,10 @@ function saved(root: string, input: CommandInput<'automation/new'> | CommandInpu
     return control.writeOperation({ opId, operation, fingerprint }, db => {
       const now = new Date(), at = now.toISOString();
       const bundle = prepareAutomationVersion(root, input.files, now);
-      const result = isNew
+      const { automation } = isNew
         ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, null))
-        : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
+        : saveBundleAutomation(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, now,
           messageFor(db, context, input.sourceRequest, input.automation));
-      const automation = isNew ? result.automation : bundleMaybeAutoApplyEdit(db, root, result.automation, now);
       const include = includeSource(context);
       return { status: 200, body: { automation: bundleAutomationView(db, root, automation, now, include),
         saved: bundleVersionView(db, root, automation, bundle.digest, now, include) } };

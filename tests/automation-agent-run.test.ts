@@ -190,7 +190,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   assert.deepEqual(JSON.parse(readFileSync(globalErrorFile, 'utf8')), { code: 'invalid', detail: { phase: 'input' } });
 });
 
-test('agent.run AI can read within its project, is refused outside its project and on writes, and pre-enable review Run cannot read or write', { timeout: 30_000 }, async t => {
+test('agent.run AI can read within its project and is refused outside its project and on writes', { timeout: 30_000 }, async t => {
   const flowProbe = await automationServerFixture(t);
   const ownTask = await flowProbe.plan('Own project task for read/write probe');
   const ownTaskGetRes = await commandFetch(new URL(`/api/commands/task/get?task=${ownTask}`, flowProbe.server.url));
@@ -454,7 +454,7 @@ test('Condition calling agent.run pauses PhaseClock while waiting for a full poo
     automationTiming: { conditionMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
-  // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
+  // Create & enable waiter before saturating the pool.
   const waiterId = await f.enable('Condition waiter', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10, timeoutMinutes: 1 },
