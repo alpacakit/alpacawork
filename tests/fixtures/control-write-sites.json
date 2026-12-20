@@ -575,9 +575,9 @@
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
-    "sql": "UPDATE automations SET name=?,latest_digest=?,live_digest=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?, next_at=?,event_after=?,revision=revision+1 WHERE id=?",
+    "sql": "UPDATE automations SET name=?,latest_digest=?,live_digest=?,edit_approval=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?, next_at=?,event_after=?,revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 468,
+    "line": 531,
     "status": "touch"
   },
   {

@@ -82,7 +82,7 @@ export type Action =
   | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
       'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
-      'automation.new' | 'automation.enable' |
+      'automation.new' | 'automation.enable' | 'automation.approval.set' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
@@ -174,6 +174,8 @@ export const ACTIONS = {
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
+  /** Who decides whether an edit needs a person or may follow an approved AI review: only a person, never the edit's author or the coordinator. */
+  'automation.approval.set': { grants: [['human']] },
   'automation.disable': { grants: [['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },

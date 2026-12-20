@@ -29,7 +29,7 @@ import {
   bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion, bundleTrialSettings,
   bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
   editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
-  type BundleAutomation,
+  setBundleEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
@@ -425,6 +425,14 @@ export const bundleCommands = {
     act: () => ({ action: { name: 'automation.enable' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
       editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled', acknowledge: !!input.acknowledgeReview }, actor(context), new Date()), context)),
+  },
+  'automation/approval/set': {
+    act: () => ({ action: { name: 'automation.approval.set' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const now = new Date();
+      return view(db, root, setBundleEditApproval(db, editableBundleAutomation(db, input.automation, input.expectedHash),
+        input.approval, actor(context), now.toISOString()), context);
+    }),
   },
   'automation/disable': {
     act: input => ({ action: { name: 'automation.disable', automation: input.automation }, task: null }),

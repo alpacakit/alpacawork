@@ -5,6 +5,8 @@ import { installAgentStub } from './agent-stub.ts';
 export type AutomationAiStubOptions = {
   reply?: string;
   review?: { state: 'ok' | 'fix'; summary: string; findings?: unknown[] };
+  /** Wait for this file to exist before answering a pre-enable review. */
+  reviewGateFile?: string;
   reviewProbeFile?: string;
   reviewProbePaths?: Array<{ name: string; method?: 'GET' | 'POST'; path: string; body?: unknown }>;
   logPrompts?: boolean;
@@ -143,6 +145,9 @@ const runApiSteps = async steps => {
   return { hasRunEnv: Boolean(run && token && server), mode, session, runId: run ?? null, steps: results };
 };
 let reply = isReview ? ${JSON.stringify(review)} : ${JSON.stringify(defaultReply)};
+if (isReview && ${JSON.stringify(Boolean(options.reviewGateFile))}) {
+  while (!existsSync(${JSON.stringify(options.reviewGateFile ?? '')})) await delay(25);
+}
 if (isReview && ${JSON.stringify(Boolean(options.reviewProbeFile && options.reviewProbePaths?.length))}) {
   const probed = await runApiProbes(${JSON.stringify(options.reviewProbePaths ?? [])});
   writeFileSync(${JSON.stringify(options.reviewProbeFile ?? '')}, JSON.stringify(probed));

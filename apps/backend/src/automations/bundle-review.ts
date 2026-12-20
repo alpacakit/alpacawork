@@ -10,8 +10,8 @@ import { parseAnswerJson } from './answer-json.js';
 import { readControlDatabase } from '@alpacawork/db';
 import { defaultAiStack } from '../control/model-rules.js';
 import { availableBundleAiCandidates } from './bundle-ai-selection.js';
-import { bundleOutsideEffects, bundleVersion, matchesBundleOutsidePart, updateBundleReview,
-  type BundleAutomation } from './bundle-store.js';
+import { bundleApplyApprovedEdit, bundleOutsideEffects, bundleReviewApproves, bundleVersion, matchesBundleOutsidePart,
+  updateBundleReview, type BundleAutomation } from './bundle-store.js';
 
 const REVIEW_TIMEOUT_MS = 87_000;
 
@@ -114,6 +114,11 @@ export class BundleReviews {
     } catch { /* A failed review remains a saved, unreviewed version. */ }
     const finished = { ...result, at: new Date().toISOString() };
     bundleNowWrite(this.root, db => updateBundleReview(db, automation, version.digest, finished));
+    // Only a newly returned approval is offered to automatic application; re-reading saved reviews never applies.
+    if (bundleReviewApproves(finished)) {
+      const at = new Date(finished.at);
+      bundleNowWrite(this.root, db => { bundleApplyApprovedEdit(db, this.root, automation.id, version.digest, at); });
+    }
     return finished;
   }
 }

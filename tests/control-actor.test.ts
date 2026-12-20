@@ -244,6 +244,7 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
     { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
     { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
+    { act: 'automation.approval.set', call: post('/api/commands/automation/approval/set', { ...automationVersion, approval: 'auto' }), allow: ['human'] },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
     { act: 'automation.delete', call: post('/api/commands/automation/delete', automationVersion), allow: proxies },

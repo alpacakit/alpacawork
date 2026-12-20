@@ -5,7 +5,8 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
   AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
-  type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationVersion,
+  type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus,
+  type AutomationVersion,
 } from '@alpacawork/contract/automation-program';
 import type { Issue } from '@alpacawork/core/issues';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
@@ -27,7 +28,7 @@ export { bundleProject } from './bundle-run-scope.js';
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
 export type BundleChange = 'created' | 'saved' | 'enabled' | 'disabled' | 'restored' | 'deleted' | 'renamed' |
-  'hook_created' | 'hook_rotated' | 'hook_deleted';
+  'hook_created' | 'hook_rotated' | 'hook_deleted' | 'approval_changed';
 export type BundleAutomation = {
   uuid: string;
   id: string;
@@ -38,6 +39,7 @@ export type BundleAutomation = {
   hash: string;
   latest: string;
   live: string | null;
+  editApproval: AutomationEditApproval;
   enabled: boolean;
   deleted: boolean;
   builtin: string | null;
@@ -99,7 +101,8 @@ function decodeAutomation(row: Row): BundleAutomation {
   return {
     uuid: String(row.id), id, projectUuid: row.project_task_id as string | null, project: row.project as string | null, name: String(row.name), revision,
     hash: createHash('sha256').update(JSON.stringify([row.id, revision])).digest('hex'),
-    latest: String(row.latest_digest), live: row.live_digest as string | null, enabled: Boolean(row.enabled),
+    latest: String(row.latest_digest), live: row.live_digest as string | null,
+    editApproval: (row.edit_approval ?? 'manual') as AutomationEditApproval, enabled: Boolean(row.enabled),
     deleted: Boolean(row.deleted), builtin: row.builtin as string | null, activationRevision: row.activation_revision as number | null, disabledReason: row.disabled_reason as string | null,
     activationEpoch: row.activation_epoch as number | null,
     nextAt: row.next_at as string | null, eventAfter: row.event_after as number | null,
@@ -223,7 +226,7 @@ function recordChange(db: DatabaseSync, automation: BundleAutomation, kind: Bund
 }
 
 const historyActions = {
-  created: 'created', saved: 'updated', renamed: 'updated', enabled: 'activated',
+  created: 'created', saved: 'updated', renamed: 'updated', approval_changed: 'updated', enabled: 'activated',
   disabled: 'deactivated', deleted: 'removed', restored: 'restored',
 } as const;
 type SettingsChange = keyof typeof historyActions;
@@ -342,13 +345,57 @@ function isReviewPending(review: { state: string; acknowledged?: unknown }): boo
   return review.state === 'running' || (review.state !== 'ok' && !review.acknowledged);
 }
 
-/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, or missing destinations). */
+/**
+ * An AI review that explicitly approved a saved version: normal completion with findings that require no fix,
+ * by a real reviewer model. System-saved versions also store state "ok" with no model; those are not approvals.
+ */
+export function bundleReviewApproves(review: AutomationVersion['review']): boolean {
+  return review.state === 'ok' && review.reasonKind === null && review.model !== null
+    && review.acknowledged === null && !review.findings.some(finding => finding.level === 'must');
+}
+
+/** Whether a saved version adds coordinator access over the running version; adding it needs a person. */
+export function bundleAddsCoordinatorAccess(liveCoordinator: unknown, latestCoordinator: unknown): boolean {
+  return latestCoordinator === true && liveCoordinator !== true;
+}
+
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, missing destinations, or added coordinator access). */
 export function bundleNeedsBeforeEnable(options: {
   latestEverEnabled: boolean;
   review: { state: string; acknowledged?: unknown };
   missingDestinations: readonly string[];
+  addsCoordinatorAccess: boolean;
 }): boolean {
-  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0;
+  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0 || options.addsCoordinatorAccess;
+}
+
+/** The one projection of how the latest edit version stands for the screen. */
+export function bundleEditApplication(
+  db: DatabaseSync,
+  automation: Pick<BundleAutomation, 'uuid' | 'latest' | 'live' | 'editApproval'>,
+  latest: Pick<AutomationVersion, 'review' | 'facts'>,
+  live: Pick<AutomationVersion, 'facts'> | null,
+  lastEnabledDigest: string | null,
+): AutomationEditStatus {
+  const applied = automation.live ?? lastEnabledDigest;
+  if (applied !== null && automation.latest === applied) {
+    const change = db.prepare(`SELECT actor,acknowledgement FROM automation_changes
+      WHERE automation_id=? AND kind='enabled' ORDER BY revision DESC LIMIT 1`).get(automation.uuid);
+    let acknowledgement: { source?: unknown } | null = null;
+    if (typeof change?.acknowledgement === 'string') {
+      try { acknowledgement = JSON.parse(change.acknowledgement) as { source?: unknown }; } catch { acknowledgement = null; }
+    }
+    const by = acknowledgement?.source === 'review' ? 'review' : change?.actor === 'system' ? 'system' : 'person';
+    return { state: 'applied', by };
+  }
+  if (latest.review.state === 'running') return { state: 'reviewing' };
+  if (automation.editApproval === 'manual') return { state: 'awaiting', reason: 'manual' };
+  if (!bundleReviewApproves(latest.review))
+    return { state: 'awaiting', reason: latest.review.state === 'fix' ? 'review_fix' : 'review_unavailable' };
+  if (automation.live === null) return { state: 'awaiting', reason: 'not_running' };
+  if (bundleAddsCoordinatorAccess(live?.facts.coordinator, latest.facts.coordinator))
+    return { state: 'awaiting', reason: 'permission_change' };
+  return { state: 'awaiting', reason: 'unapplied' };
 }
 
 export function listedBundleVersions(db: DatabaseSync, uuids: string) {
@@ -356,6 +403,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
     savedAt: string;
     review: AutomationVersion['review'];
     destinations: string[];
+    coordinator: boolean;
     view: AutomationListEntry['latest'];
   }>>();
   const rows = db.prepare(`SELECT a.id,v.digest,v.saved_at,v.config,v.review,json_extract(v.docs,'$.condition.summary') AS condition_summary,
@@ -372,6 +420,7 @@ export function listedBundleVersions(db: DatabaseSync, uuids: string) {
       savedAt: String(row.saved_at),
       review: automationReviewResultSchema.parse(JSON.parse(String(row.review))),
       destinations,
+      coordinator: Boolean(config.uses?.coordinator),
       view: {
         when: bundleWhen(config, row.condition_summary as string | null), timezone: config.timezone,
         hasCondition: Boolean(row.has_condition), hasTasks: (config.limits.tasksPerRun ?? 0) > 0,
@@ -472,15 +521,15 @@ export function bundleVersionView(db: DatabaseSync, root: string, automation: Bu
   };
 }
 
-type BundleSettings = Pick<BundleAutomation, 'name' | 'latest' | 'live' | 'activationRevision' | 'activationEpoch'
+type BundleSettings = Pick<BundleAutomation, 'name' | 'latest' | 'live' | 'editApproval' | 'activationRevision' | 'activationEpoch'
   | 'disabledReason' | 'deleted' | 'nextAt' | 'eventAfter'>;
 
 function writeBundleSettings(db: DatabaseSync, automation: BundleAutomation, values: BundleSettings, source: SettingsChangeSource) {
   const turningOff = source.kind === 'disabled' || (!automation.deleted && values.deleted);
   const swapping = automation.live !== null && values.live !== null && automation.live !== values.live;
-  db.prepare(`UPDATE automations SET name=?,latest_digest=?,live_digest=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?,
+  db.prepare(`UPDATE automations SET name=?,latest_digest=?,live_digest=?,edit_approval=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?,
     next_at=?,event_after=?,revision=revision+1 WHERE id=?`)
-    .run(values.name, values.latest, values.live, values.activationRevision, values.activationEpoch, values.disabledReason, +values.deleted,
+    .run(values.name, values.latest, values.live, values.editApproval, values.activationRevision, values.activationEpoch, values.disabledReason, +values.deleted,
       values.nextAt, values.eventAfter, automation.uuid);
   if (turningOff || swapping) {
     const pending = db.prepare(`UPDATE automation_runs SET state='skipped',phase=NULL,version=version+1,expires_at=NULL,finished_at=?,
@@ -507,26 +556,49 @@ function stoppedBundleSettings(disabledReason: string | null) {
   return { live: null, activationRevision: null, activationEpoch: null, nextAt: null, eventAfter: null, disabledReason };
 }
 
+/** The setting changes first; turning automation off or swapping versions keeps its existing lifecycle paths. */
+export function setBundleEditApproval(db: DatabaseSync, automation: BundleAutomation, approval: AutomationEditApproval,
+  actor: BundleReviewer, at: string): BundleAutomation {
+  if (automation.editApproval === approval) return automation;
+  return writeBundleSettings(db, automation, { ...automation, editApproval: approval },
+    { kind: 'approval_changed', actor, at }).automation;
+}
+
+/** Expected reasons a saved version cannot start running yet; the caller leaves it waiting for a person. */
+function bundleEnableRefusal(db: DatabaseSync, root: string, automation: BundleAutomation, version: SavedVersion, now: Date): Problem | null {
+  try {
+    assertCurrentAutomationContract(version.contractVersion);
+    if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
+      return new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
+    if (automation.builtin && version.savedBy.kind === 'system') {
+      checkBuiltinAi(root, version.config, version.aiUses);
+    } else {
+      for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
+    }
+    const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
+    if (missingDestinations.length)
+      return new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
+        undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
+    return null;
+  } catch (error) {
+    if (error instanceof Problem) return error;
+    throw error;
+  }
+}
+
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
-  { kind: 'enabled'; acknowledge: boolean } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
+  { kind: 'enabled'; acknowledge: boolean; approvedBy?: 'review' } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
   | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values: BundleSettings = { ...automation };
   let acknowledgement: unknown;
   switch (command.kind) {
     case 'enabled': {
       const version = bundleVersion(db, automation.uuid, automation.latest);
-      assertCurrentAutomationContract(version.contractVersion);
-      if (version.config.limits.until && automationLocalDay(version.config.timezone, now) > version.config.limits.until)
-        throw new Problem(PROBLEM_CODE.conflict, 'The automation has expired');
-      if (automation.builtin && version.savedBy.kind === 'system') {
-        checkBuiltinAi(root, version.config, version.aiUses);
-      } else {
-        for (const selection of Object.values(version.config.uses?.ai ?? {})) frozenBundleAi(root, selection);
-      }
-      const missingDestinations = bundleMissingDestinations(db, root, automation.projectUuid, version.config.uses?.destinations ?? []);
-      if (missingDestinations.length)
-        throw new Problem(PROBLEM_CODE.invalidInput, `Enter the missing destinations before enabling: ${missingDestinations.join(', ')}`,
-          undefined, { reason: { kind: 'automation_destination_missing', names: missingDestinations } });
+      const refusal = bundleEnableRefusal(db, root, automation, version, now);
+      if (refusal) throw refusal;
+      const live = automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live);
+      if (actor.kind !== 'human' && bundleAddsCoordinatorAccess(live?.config.uses?.coordinator, version.config.uses?.coordinator))
+        throw new Problem(PROBLEM_CODE.forbidden, 'A person must enable a version that adds coordinator access');
       const reviewPending = isReviewPending(version.review);
       if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
         throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
@@ -534,6 +606,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       if (reviewPending) {
         acknowledgement = { by: actor, at, reviewAt: version.review.at };
         updateBundleReview(db, automation, automation.latest, { ...version.review, acknowledged: { by: actor, at } });
+      } else if (command.approvedBy === 'review') {
+        acknowledgement = { by: actor, at, reviewAt: version.review.at, source: 'review' };
       }
       if (automation.latest === automation.live) return automation;
       values.live = automation.latest;
@@ -564,6 +638,24 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       break;
   }
   return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement }).automation;
+}
+
+/**
+ * The one automatic application path an AI review can reach: re-reads the automation inside the caller's write,
+ * and replaces a running version only with the latest saved edit when automatic mode is still selected, the review
+ * itself approved that version, and the edit adds no coordinator access. Lifecycle checks the remaining enable conditions.
+ */
+export function bundleApplyApprovedEdit(db: DatabaseSync, root: string, automationId: string, digest: string, now: Date): boolean {
+  const automation = readBundleAutomation(db, automationId);
+  if (automation.deleted || automation.editApproval !== 'auto' || automation.live === null) return false;
+  if (automation.latest !== digest || automation.live === digest) return false;
+  const version = bundleVersion(db, automation.uuid, digest);
+  if (!bundleReviewApproves(version.review)) return false;
+  const live = bundleVersion(db, automation.uuid, automation.live);
+  if (bundleAddsCoordinatorAccess(live.config.uses?.coordinator, version.config.uses?.coordinator)) return false;
+  if (bundleEnableRefusal(db, root, automation, version, now)) return false;
+  bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false, approvedBy: 'review' }, { kind: 'system' }, now);
+  return true;
 }
 
 /**

@@ -1359,12 +1359,31 @@ export const automationStatsSchema = z.strictObject({
   durationMs: count.describe('Total run duration in milliseconds.'),
   tokens: count.describe('Total tokens used by AI operations.'),
 });
+export const automationEditApprovalSchema = z.enum(['manual', 'auto']);
+export type AutomationEditApproval = z.infer<typeof automationEditApprovalSchema>;
+export const automationEditStatusSchema = z.discriminatedUnion('state', [
+  z.strictObject({
+    state: z.literal('applied'),
+    by: z.enum(['review', 'person', 'system']).describe('What enabled the latest version: an approved AI review, a person, or the system.'),
+  }),
+  z.strictObject({
+    state: z.literal('reviewing').describe('The latest edit version is waiting for its AI review.'),
+  }),
+  z.strictObject({
+    state: z.literal('awaiting'),
+    reason: z.enum(['manual', 'review_fix', 'review_unavailable', 'permission_change', 'not_running', 'unapplied'])
+      .describe('Why the latest edit version needs a person instead of automatic application.'),
+  }),
+]).describe('How the latest edit version stands relative to the live version.');
+export type AutomationEditStatus = z.infer<typeof automationEditStatusSchema>;
 export const automationProgramViewSchema = z.strictObject({
   builtin: name.nullable().describe('Built-in automation identifier, or null for user automations.'),
   id: automationIdSchema.describe('Automation ID (for example, A1).'),
   project: taskIdSchema.nullable().describe('Project ID that owns this automation, or null for a project-less automation.'),
   name: name.describe('Display name of the automation.'),
   hash: digestSchema.describe('Current automation record hash; pass it as expectedHash to automation write operations.'),
+  editApproval: automationEditApprovalSchema.describe('How edits are applied: manual (a person enables each saved edit) or auto (an approved latest edit is applied automatically while running).'),
+  editStatus: automationEditStatusSchema.describe('How the latest edit version is being applied.'),
   enabled: z.boolean().describe('Whether the automation has an enabled live version.'),
   disabledReason: z.string().nullable().describe('Reason the automation was automatically disabled, or null if none.'),
   latest: automationVersionSchema.describe('Latest saved version.'),
@@ -1410,7 +1429,7 @@ const listedVersion = z.strictObject({
   hasCondition: z.boolean().describe('Whether this version exports a condition().'),
 }).describe('Summary of a saved automation version.');
 export const automationListEntrySchema = automationProgramViewSchema.pick({
-  builtin: true, id: true, project: true, name: true, hash: true, enabled: true, disabledReason: true,
+  builtin: true, id: true, project: true, name: true, hash: true, editApproval: true, enabled: true, disabledReason: true,
   awaitingEnable: true, everEnabled: true, needsBeforeEnable: true, nextAt: true, day: true, stats: true, hook: true, pendingSignal: true, attention: true,
 }).extend({
   latest: listedVersion.describe('Summary of the latest saved version.'),
@@ -1474,6 +1493,7 @@ export const automationProgramInputs = {
   pull: selection.extend({ version: digestSchema.optional() }),
   review: versionReference,
   enable: expected.extend({ acknowledgeReview: z.boolean().optional() }),
+  approval: expected.extend({ approval: automationEditApprovalSchema }),
   rename: expected.extend({ name }),
   restore: expected.extend({ version: digestSchema }),
   version: expected,

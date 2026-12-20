@@ -413,7 +413,10 @@ export async function run() { return { summary: 'ok' }; }
   await maintenance(root, 'migrate');
   const store = new ControlStore(root);
   t.after(() => store.close());
-  assert.deepEqual(store.read(snapshot), original);
+  const migrated = store.read(snapshot);
+  assert.equal((migrated.settings[0] as Record<string, unknown>).edit_approval, 'manual');
+  for (const row of migrated.settings) delete (row as Record<string, unknown>).edit_approval;
+  assert.deepEqual(migrated, original);
   assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
 
   const third = '2026-12-19T03:00:00.000Z';

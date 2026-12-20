@@ -9,7 +9,10 @@ import { addAutomationStats, touch } from '@alpacawork/db';
 import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
-import { automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+import {
+  automationLocalDay, bundleAddsCoordinatorAccess, bundleEditApplication, bundleLifecycle, bundleMissingDestinations,
+  bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation,
+} from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
   AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
@@ -702,7 +705,8 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
-    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason,
+    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, editApproval: a.editApproval,
+    enabled: a.enabled, disabledReason,
     awaitingEnable, everEnabled: Boolean(row.ever_enabled), nextAt: a.enabled ? a.nextAt : null,
     hook: { exists: Boolean(row.hook_exists) }, pendingSignal: json<AutomationProgramView['pendingSignal']>(row.waiting, null), attention,
     stats: read.workspaceTotals(a.project) ? rowStats(row) : null,
@@ -737,13 +741,16 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const run = rows.find(row => row.number === state.last_run_number);
   const failedRun = rows.find(row => row.number === failedNumber);
   const failure = details.get(runKey(a.uuid, failedNumber));
+  const lastEnabledDigest = typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null;
   return {
     ...base, latest, live,
-    lastEnabledDigest: typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null,
+    lastEnabledDigest,
+    editStatus: bundleEditApplication(db, a, latest, live, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
       review: latest.review,
       missingDestinations: latest.missingDestinations,
+      addsCoordinatorAccess: bundleAddsCoordinatorAccess(live?.facts.coordinator, latest.facts.coordinator),
     }),
     day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
@@ -767,7 +774,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
-    const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
+    const latest = saved.get(a.latest)!, liveEntry = a.live ? saved.get(a.live)! : null, live = liveEntry?.view ?? null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
@@ -778,6 +785,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
         review: latest.review,
         missingDestinations,
+        addsCoordinatorAccess: bundleAddsCoordinatorAccess(liveEntry?.coordinator, latest.coordinator),
       }),
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },
