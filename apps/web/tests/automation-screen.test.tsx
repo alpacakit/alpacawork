@@ -800,7 +800,7 @@ test("edit approval status tells automatic review application apart from cases n
     ["applied-review", "auto", { state: "applied", by: "review" }, "The latest version was applied automatically after AI review."],
     ["applied-person", "manual", { state: "applied", by: "person" }, "The latest version was applied with a person's approval."],
     ["reviewing-auto", "auto", { state: "reviewing" }, "AI is reviewing the edited version. It will be applied automatically if the review approves it."],
-    ["permission", "auto", { state: "awaiting", reason: "permission_change" }, "The edit adds coordinator access, so a person must approve it."],
+    ["permission", "auto", { state: "awaiting", reason: "permission_change" }, "The edit adds permissions or destinations, so a person must approve it."],
     ["review-fix", "auto", { state: "awaiting", reason: "review_fix" }, "AI review returned a result that needs attention. A person must confirm it."],
     ["review-unavailable", "auto", { state: "awaiting", reason: "review_unavailable" }, "AI review could not decide. A person must confirm the edit."],
     ["not-running", "auto", { state: "awaiting", reason: "not_running" }, "First-time activation and resuming after it was turned off need a person's approval."],
@@ -845,6 +845,22 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared an
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
   fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
   expect(document.querySelector('[data-automation-band="before-on"] [data-automation-coordinator-access]')).not.toBeNull();
+});
+
+test("a version that adds a destination also gates switching through the before-on band", () => {
+  const facts = version().facts;
+  const without = version({ digest: "sha256:" + "1".repeat(64), facts: { ...facts, outside: [] } });
+  const withDestination = version({ digest: "sha256:" + "2".repeat(64),
+    facts: { ...facts, outside: [{ name: "alerts", host: "alerts.example.test", ready: true }] } });
+  const upgrading = automation({ id: "A24", enabled: true, everEnabled: true, live: without, latest: withDestination, awaitingEnable: true });
+  const data = screenData();
+  seedAutomations(data, listOf([upgrading]));
+  vi.spyOn(api, "request").mockImplementation(async () => new Promise(() => {}));
+  opened("A24");
+  windowOn(data, "A24");
+  expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  expect(document.querySelector('[data-automation-band="before-on"]')).not.toBeNull();
 });
 
 test("AutomationWindow keeps status, scope, and builtin tags under the title so the header stays uncrowded", () => {

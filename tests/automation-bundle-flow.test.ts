@@ -727,10 +727,11 @@ test('edits require a person by default, and automatic review applies only a run
 
 test('automatic review falls back to people for fix, unavailable, initial, and stopped edits', async t => {
   const fixF = await fixture(t, false, {
-    review: { state: 'fix', summary: 'Needs a look', findings: [{ level: 'must', file: 'main.ts', line: 1, title: 'Fix it', text: 'Needs a fix.' }] },
+    review: { state: 'ok', summary: 'Needs a look', findings: [{ level: 'must', file: 'missing.ts', line: 999, title: 'Fix it', text: 'Needs a fix.' }] },
   });
   const fixDraft = await fixF.create('Fix review', summaryBundle(schedule, 'v1'));
   assert.equal(fixDraft.latest.review.state, 'fix');
+  assert.deepEqual(fixDraft.latest.review.findings.map(finding => [finding.level, finding.title]), [['must', 'Fix it']]);
   const fixEnabled = await fixF.enable(fixDraft);
   const fixAuto = await fixF.setApproval(fixEnabled, 'auto');
   const fixEdit = await fixF.save(fixAuto, summaryBundle(schedule, 'v2'));
@@ -784,8 +785,8 @@ test('automatic review falls back to people for fix, unavailable, initial, and s
   assert.deepEqual(resumed.editStatus, { state: 'applied', by: 'person' });
 });
 
-test('automatic review leaves an edit that adds coordinator access for a person', async t => {
-  const f = await fixture(t);
+test('automatic review leaves edits that add coordinator access or destinations for a person', async t => {
+  const f = await fixture(t, false, { verifyAutomationHttp: async () => null });
   const v1 = await f.enable(await f.create('Coordinator access', summaryBundle(schedule, 'v1')));
   const auto = await f.setApproval(v1, 'auto');
   const v2 = await f.save(auto, bundle({ ...schedule, uses: { coordinator: true } }, `
@@ -807,6 +808,28 @@ test('automatic review leaves an edit that adds coordinator access for a person'
   const v3 = await f.save(confirmed, summaryBundle(schedule, 'v3'));
   assert.equal(v3.live?.digest, v3.latest.digest);
   assert.deepEqual(v3.editStatus, { state: 'applied', by: 'review' });
+
+  await f.request('destination/set', { under: f.project, name: 'alerts', url: 'https://alerts.example.test/hook' });
+  await f.request('destination/set', { under: f.project, name: 'updates', url: 'https://updates.example.test/hook' });
+  const runWith = (destinations: string[], summary: string) => bundle({
+    ...schedule, uses: { destinations },
+  }, `/** Report one result. */\nexport async function run() { return { summary: ${JSON.stringify(summary)} }; }`);
+  const d1 = await f.enable(await f.create('Destination access', runWith(['alerts'], 'd1')));
+  const dAuto = await f.setApproval(d1, 'auto');
+  const d2 = await f.save(dAuto, runWith(['alerts', 'updates'], 'd2'));
+  assert.equal(d2.live?.digest, d1.latest.digest);
+  assert.equal(d2.latest.review.state, 'ok');
+  assert.equal(d2.awaitingEnable, true);
+  assert.equal(d2.needsBeforeEnable, true);
+  assert.deepEqual(d2.editStatus, { state: 'awaiting', reason: 'permission_change' });
+  const dListed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
+  assert.equal(dListed.automations.find(entry => entry.id === d2.id)?.needsBeforeEnable, true);
+  const dConfirmed = await f.edit('enable', { automation: d2.id, expectedHash: d2.hash });
+  assert.equal(dConfirmed.live?.digest, d2.latest.digest);
+  assert.deepEqual(dConfirmed.editStatus, { state: 'applied', by: 'person' });
+  const d3 = await f.save(dConfirmed, runWith(['alerts'], 'd3'));
+  assert.equal(d3.live?.digest, d3.latest.digest);
+  assert.deepEqual(d3.editStatus, { state: 'applied', by: 'review' });
 });
 
 test('stale automatic reviews never replace a stopped, superseded, manually configured, or retried version', { timeout: 30_000 }, async t => {
@@ -878,6 +901,28 @@ test('stale automatic reviews never replace a stopped, superseded, manually conf
   assert.equal(nextView.live?.digest, v3Digest);
   assert.deepEqual(nextView.editStatus, { state: 'applied', by: 'review' });
 
+  const restoreTarget = await f.enable(await f.create('Restore during review', summaryBundle(schedule, 'v1')));
+  const restoreAuto = await f.setApproval(restoreTarget, 'auto');
+  rmSync(gate);
+  const restoreSave = f.send('save', { automation: restoreAuto.id, expectedHash: restoreAuto.hash, files: summaryBundle(schedule, 'v2') });
+  const restoreDigest = await waitReviewing(restoreAuto.id, restoreAuto.latest.digest);
+  const restoreCurrent = await viewOf(restoreAuto.id);
+  const restoredV1 = await f.request('restore', {
+    automation: restoreAuto.id, expectedHash: restoreCurrent.hash, version: restoreTarget.latest.digest,
+  }) as { automation: unknown };
+  assert.equal(automationProgramViewSchema.parse(restoredV1.automation).latest.digest, restoreTarget.latest.digest);
+  const restoreV1View = await viewOf(restoreAuto.id);
+  const restoredV2 = await f.request('restore', {
+    automation: restoreAuto.id, expectedHash: restoreV1View.hash, version: restoreDigest,
+  }) as { automation: unknown };
+  assert.equal(automationProgramViewSchema.parse(restoredV2.automation).latest.digest, restoreDigest);
+  writeFileSync(gate, '');
+  const restoredView = await parsed(restoreSave);
+  assert.equal(restoredView.latest.digest, restoreDigest);
+  assert.equal(restoredView.latest.review.state, 'ok');
+  assert.equal(restoredView.live?.digest, restoreTarget.latest.digest);
+  assert.deepEqual(restoredView.editStatus, { state: 'awaiting', reason: 'unapplied' });
+
   const retryTarget = await f.enable(await f.create('Retry the same save', summaryBundle(schedule, 'v1')));
   const opId = randomUUID();
   const retryInput = { automation: retryTarget.id, expectedHash: retryTarget.hash, files: summaryBundle(schedule, 'v2'), opId };
@@ -897,4 +942,32 @@ test('stale automatic reviews never replace a stopped, superseded, manually conf
   assert.equal(retryView.latest.review.state, 'ok');
   assert.equal(retryView.editApproval, 'auto');
   assert.deepEqual(retryView.editStatus, { state: 'awaiting', reason: 'unapplied' });
+
+  const atomicTarget = await f.enable(await f.create('Atomic review commit', summaryBundle(schedule, 'v1')));
+  const atomicAuto = await f.setApproval(atomicTarget, 'auto');
+  const atomicOpId = randomUUID();
+  const atomicInput = { automation: atomicAuto.id, expectedHash: atomicAuto.hash, files: summaryBundle(schedule, 'v2'), opId: atomicOpId };
+  rmSync(gate);
+  const firstAttempt = f.send('save', atomicInput);
+  const atomicDigest = await waitReviewing(atomicAuto.id, atomicAuto.latest.digest);
+  bundleNowWrite(f.root, db => db.exec(`CREATE TRIGGER fail_review_apply BEFORE UPDATE ON automations
+    WHEN NEW.live_digest IS NOT NULL AND OLD.live_digest IS NOT NEW.live_digest
+    BEGIN SELECT RAISE(ABORT, 'forced review apply failure'); END`));
+  writeFileSync(gate, '');
+  const failed = await firstAttempt;
+  assert.notEqual(failed.status, 200);
+  await failed.text();
+  const afterFailed = bundleNowRead(f.root, db => {
+    const automation = readBundleAutomation(db, atomicAuto.id);
+    const version = db.prepare('SELECT review FROM automation_versions WHERE automation_id=? AND digest=?').get(automation.uuid, automation.latest);
+    return { live: automation.live, review: JSON.parse(String(version?.review)).state as string };
+  });
+  assert.equal(afterFailed.live, atomicTarget.latest.digest);
+  assert.equal(afterFailed.review, 'running');
+  bundleNowWrite(f.root, db => db.exec('DROP TRIGGER fail_review_apply'));
+  const retried = await parsed(f.send('save', atomicInput));
+  assert.equal(retried.latest.digest, atomicDigest);
+  assert.equal(retried.live?.digest, atomicDigest);
+  assert.equal(retried.latest.review.state, 'ok');
+  assert.deepEqual(retried.editStatus, { state: 'applied', by: 'review' });
 });

@@ -35,7 +35,7 @@
       "awaiting": {
         "manual": "编辑版本正在等待人的批准。",
         "not_running": "首次开启和停止后重新开启需由人批准。",
-        "permission_change": "此次编辑新增了协调员访问权限，需由人批准。",
+        "permission_change": "此次编辑新增了权限或发送目标，需由人批准。",
         "review_fix": "AI 审查返回了需要确认的结果，需由人确认。",
         "review_unavailable": "AI 审查无法判定，需由人确认编辑版本。",
         "unapplied": "此编辑版本未自动生效，需由人批准。"

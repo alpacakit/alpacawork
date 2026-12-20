@@ -11,7 +11,7 @@ import { readControlDatabase } from '@alpacawork/db';
 import { defaultAiStack } from '../control/model-rules.js';
 import { availableBundleAiCandidates } from './bundle-ai-selection.js';
 import { bundleApplyApprovedEdit, bundleOutsideEffects, bundleReviewApproves, bundleVersion, matchesBundleOutsidePart,
-  updateBundleReview, type BundleAutomation } from './bundle-store.js';
+  readBundleAutomation, updateBundleReview, type BundleAutomation } from './bundle-store.js';
 
 const REVIEW_TIMEOUT_MS = 87_000;
 
@@ -56,7 +56,10 @@ export class BundleReviews {
   private async review(automation: BundleAutomation, version: ReturnType<typeof bundleVersion>, signal: AbortSignal) {
     const at = new Date().toISOString();
     const pending: AutomationVersion['review'] = { state: 'running', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null };
-    bundleNowWrite(this.root, db => updateBundleReview(db, automation, version.digest, pending));
+    const startedRevision = bundleNowWrite(this.root, db => {
+      updateBundleReview(db, automation, version.digest, pending);
+      return readBundleAutomation(db, automation.id).revision;
+    });
     let result: AutomationVersion['review'] = { ...pending, state: 'unavailable', reasonKind: 'review_unavailable' };
     try {
       const settings = readAgentsSettings(this.root);
@@ -97,15 +100,17 @@ export class BundleReviews {
           const answerText = outcome.text!.result!;
           const parsed = reviewBody.safeParse(parseAnswerJson(answerText));
           if (parsed.success) {
+            const required = parsed.data.findings.some(finding => finding.level === 'must');
             const available = new Map(version.files.map(file => [file.path, file.source.split('\n').length]));
-            const findings = parsed.data.findings.filter(finding => finding.line <= (available.get(finding.file) ?? 0))
+            const findings = parsed.data.findings
+              .filter(finding => finding.level === 'must' || finding.line <= (available.get(finding.file) ?? 0))
               .map(finding => {
                 const { outsidePart, ...words } = finding;
                 return { ...words, title: redactSecrets(words.title), text: redactSecrets(words.text),
                   ...(outsideParts.some(part => matchesBundleOutsidePart(part, finding)) ? { outsidePart } : {}) };
               });
             const model = candidate.model ?? candidate.agent;
-            result = { ...pending, state: parsed.data.state === 'fix' || findings.some(finding => finding.level === 'must') ? 'fix' : 'ok',
+            result = { ...pending, state: parsed.data.state === 'fix' || required ? 'fix' : 'ok',
               findings, summary: redactSecrets(parsed.data.summary), model };
           }
           break;
@@ -113,12 +118,14 @@ export class BundleReviews {
       }
     } catch { /* A failed review remains a saved, unreviewed version. */ }
     const finished = { ...result, at: new Date().toISOString() };
-    bundleNowWrite(this.root, db => updateBundleReview(db, automation, version.digest, finished));
-    // Only a newly returned approval is offered to automatic application; re-reading saved reviews never applies.
-    if (bundleReviewApproves(finished)) {
-      const at = new Date(finished.at);
-      bundleNowWrite(this.root, db => { bundleApplyApprovedEdit(db, this.root, automation.id, version.digest, at); });
-    }
+    // The review result and the optional live switch commit together; a fault rolls both back.
+    bundleNowWrite(this.root, db => {
+      updateBundleReview(db, automation, version.digest, finished);
+      // Only a newly returned approval is offered to automatic application; re-reading saved reviews never applies.
+      if (bundleReviewApproves(finished)) {
+        bundleApplyApprovedEdit(db, this.root, automation.id, version.digest, startedRevision, new Date(finished.at));
+      }
+    });
     return finished;
   }
 }

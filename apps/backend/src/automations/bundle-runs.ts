@@ -10,7 +10,7 @@ import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
-  automationLocalDay, bundleAddsCoordinatorAccess, bundleEditApplication, bundleLifecycle, bundleMissingDestinations,
+  automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication, bundleLifecycle, bundleMissingDestinations,
   bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation,
 } from './bundle-store.js';
 import {
@@ -750,7 +750,7 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
       review: latest.review,
       missingDestinations: latest.missingDestinations,
-      addsCoordinatorAccess: bundleAddsCoordinatorAccess(live?.facts.coordinator, latest.facts.coordinator),
+      addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
     day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
@@ -785,7 +785,9 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
         review: latest.review,
         missingDestinations,
-        addsCoordinatorAccess: bundleAddsCoordinatorAccess(liveEntry?.coordinator, latest.coordinator),
+        addsAccess: bundleAddsAccess(liveEntry
+          ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }
+          : null, { coordinator: latest.coordinator, destinations: latest.destinations }),
       }),
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },

@@ -3,7 +3,7 @@ import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationEvents,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationAddsAccess, automationBundleSchema, automationConfigSchema, automationEvents,
   automationProgramDocsSchema, automationSavedPreviewSchema, automationReviewResultSchema,
   type AutomationAi, type AutomationBundle, type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus,
   type AutomationVersion,
@@ -354,19 +354,30 @@ export function bundleReviewApproves(review: AutomationVersion['review']): boole
     && review.acknowledged === null && !review.findings.some(finding => finding.level === 'must');
 }
 
-/** Whether a saved version adds coordinator access over the running version; adding it needs a person. */
-export function bundleAddsCoordinatorAccess(liveCoordinator: unknown, latestCoordinator: unknown): boolean {
-  return latestCoordinator === true && liveCoordinator !== true;
+export type BundleAccess = { coordinator: boolean; destinations: readonly string[] };
+
+function configAccess(config: Pick<AutomationConfig, 'uses'>): BundleAccess {
+  return { coordinator: Boolean(config.uses?.coordinator), destinations: config.uses?.destinations ?? [] };
 }
 
-/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, missing destinations, or added coordinator access). */
+/** The version's facts as access facts, so views and stored configs use the same permission rule. */
+export function bundleAccessFromFacts(facts: Pick<AutomationVersion['facts'], 'coordinator' | 'outside'>): BundleAccess {
+  return { coordinator: Boolean(facts.coordinator), destinations: facts.outside.map(destination => destination.name) };
+}
+
+/** Whether a saved version adds coordinator access or a destination over the running version; adding it needs a person. */
+export function bundleAddsAccess(live: BundleAccess | null, latest: BundleAccess): boolean {
+  return automationAddsAccess(live, latest);
+}
+
+/** Whether turning the latest version on requires the before-on confirmation band (unenabled version, unread/running review, missing destinations, or added access). */
 export function bundleNeedsBeforeEnable(options: {
   latestEverEnabled: boolean;
   review: { state: string; acknowledged?: unknown };
   missingDestinations: readonly string[];
-  addsCoordinatorAccess: boolean;
+  addsAccess: boolean;
 }): boolean {
-  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0 || options.addsCoordinatorAccess;
+  return !options.latestEverEnabled || isReviewPending(options.review) || options.missingDestinations.length > 0 || options.addsAccess;
 }
 
 /** The one projection of how the latest edit version stands for the screen. */
@@ -393,7 +404,7 @@ export function bundleEditApplication(
   if (!bundleReviewApproves(latest.review))
     return { state: 'awaiting', reason: latest.review.state === 'fix' ? 'review_fix' : 'review_unavailable' };
   if (automation.live === null) return { state: 'awaiting', reason: 'not_running' };
-  if (bundleAddsCoordinatorAccess(live?.facts.coordinator, latest.facts.coordinator))
+  if (bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)))
     return { state: 'awaiting', reason: 'permission_change' };
   return { state: 'awaiting', reason: 'unapplied' };
 }
@@ -597,8 +608,8 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       const refusal = bundleEnableRefusal(db, root, automation, version, now);
       if (refusal) throw refusal;
       const live = automation.live === null ? null : bundleVersion(db, automation.uuid, automation.live);
-      if (actor.kind !== 'human' && bundleAddsCoordinatorAccess(live?.config.uses?.coordinator, version.config.uses?.coordinator))
-        throw new Problem(PROBLEM_CODE.forbidden, 'A person must enable a version that adds coordinator access');
+      if (live && actor.kind !== 'human' && bundleAddsAccess(configAccess(live.config), configAccess(version.config)))
+        throw new Problem(PROBLEM_CODE.forbidden, 'A person must enable a version that adds permissions or destinations');
       const reviewPending = isReviewPending(version.review);
       if (version.review.state === 'running' || (reviewPending && !command.acknowledge))
         throw new Problem(PROBLEM_CODE.conflict, 'Acknowledge the review before enabling',
@@ -642,17 +653,19 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
 
 /**
  * The one automatic application path an AI review can reach: re-reads the automation inside the caller's write,
- * and replaces a running version only with the latest saved edit when automatic mode is still selected, the review
- * itself approved that version, and the edit adds no coordinator access. Lifecycle checks the remaining enable conditions.
+ * and replaces a running version only with the latest saved edit when automatic mode is still selected, the edit state
+ * has not changed since review started, the review itself approved that version, and the edit adds no access.
+ * Lifecycle checks the remaining enable conditions.
  */
-export function bundleApplyApprovedEdit(db: DatabaseSync, root: string, automationId: string, digest: string, now: Date): boolean {
+export function bundleApplyApprovedEdit(db: DatabaseSync, root: string, automationId: string, digest: string,
+  startedRevision: number, now: Date): boolean {
   const automation = readBundleAutomation(db, automationId);
   if (automation.deleted || automation.editApproval !== 'auto' || automation.live === null) return false;
-  if (automation.latest !== digest || automation.live === digest) return false;
+  if (automation.revision !== startedRevision || automation.latest !== digest || automation.live === digest) return false;
   const version = bundleVersion(db, automation.uuid, digest);
   if (!bundleReviewApproves(version.review)) return false;
   const live = bundleVersion(db, automation.uuid, automation.live);
-  if (bundleAddsCoordinatorAccess(live.config.uses?.coordinator, version.config.uses?.coordinator)) return false;
+  if (bundleAddsAccess(configAccess(live.config), configAccess(version.config))) return false;
   if (bundleEnableRefusal(db, root, automation, version, now)) return false;
   bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false, approvedBy: 'review' }, { kind: 'system' }, now);
   return true;

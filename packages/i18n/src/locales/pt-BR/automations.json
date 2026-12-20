@@ -39,7 +39,7 @@
       "awaiting": {
         "manual": "A versão editada aguarda a aprovação de uma pessoa.",
         "not_running": "A primeira ativação e a retomada após desligá-la precisam da aprovação de uma pessoa.",
-        "permission_change": "A edição adiciona acesso ao coordenador, por isso uma pessoa deve aprová-la.",
+        "permission_change": "A edição adiciona permissões ou destinos, por isso uma pessoa deve aprová-la.",
         "review_fix": "A revisão de IA retornou um resultado que precisa de atenção. Uma pessoa deve confirmá-lo.",
         "review_unavailable": "A revisão de IA não conseguiu decidir. Uma pessoa deve confirmar a edição.",
         "unapplied": "Esta versão editada não foi aplicada automaticamente. Uma pessoa deve aprová-la."

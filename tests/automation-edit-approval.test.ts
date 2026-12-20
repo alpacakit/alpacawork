@@ -35,13 +35,14 @@ test('automatic application accepts only an explicit AI approval, never the synt
       model: null, at: '2026-01-01T00:00:00.000Z', acknowledged: null });
     assert.equal(bundleReviewApproves(version.review), false);
     const saved = saveBundleAutomation(db, created, second, system, '2026-01-01T00:00:03.000Z').automation;
-    assert.equal(bundleApplyApprovedEdit(db, root, saved.id, second.digest, at('2026-01-01T00:00:04.000Z')), false);
+    assert.equal(bundleApplyApprovedEdit(db, root, saved.id, second.digest, saved.revision, at('2026-01-01T00:00:04.000Z')), false);
     return readBundleAutomation(db, created.id);
   });
   assert.equal(stored.enabled, true);
   assert.equal(stored.live, first.digest);
   assert.equal(stored.latest, second.digest);
-  assert.equal(await write(db => bundleApplyApprovedEdit(db, root, stored.id, second.digest, at('2026-01-01T00:00:05.000Z'))), false);
+  assert.equal(await write(db => bundleApplyApprovedEdit(db, root, stored.id, second.digest, stored.revision,
+    at('2026-01-01T00:00:05.000Z'))), false);
 
   const latest = await write(db => bundleVersion(db, stored.uuid, stored.latest));
   const status = await write(db => bundleEditApplication(db, stored, {

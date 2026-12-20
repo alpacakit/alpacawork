@@ -23,7 +23,7 @@
 | `automation versions` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
 | `automation review` | `--automation <id>`・`--version <digest>` | なし | 人・コーディネーター | `{ review }` | 指定した版の AI レビューを実行する |
 | `automation enable` | `--automation <id>`・`--expected-hash <hash>` | `--acknowledge-review` | 人 | `{ automation }` | 保存済みの最新版を有効にする |
-| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <manual\|auto>` | なし | 人 | `{ automation }` | 編集版の反映方法を選ぶ（既定は `manual` で人が有効にする。`auto` は稼働中の最新版を AI レビューの承認で自動反映し、初回・停止からの再開・権限の追加は人の承認に残す） |
+| `automation approval set` | `--automation <id>`・`--expected-hash <hash>`・`--approval <manual\|auto>` | なし | 人 | `{ automation }` | 編集版の反映方法を選ぶ（既定は `manual` で人が有効にする。`auto` は稼働中の最新版を AI レビューの承認で自動反映し、初回・停止からの再開・権限や送信先の追加は人の承認に残す） |
 | `automation disable` | `--automation <id>` | なし | 人・コーディネーター | `{ automation }` | 自動化を無効にする |
 | `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | なし | 人・コーディネーター | `{ automation }` | 表示名を変更する |
 | `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | なし | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する |

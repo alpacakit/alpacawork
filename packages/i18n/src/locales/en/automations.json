@@ -37,7 +37,7 @@
       "awaiting": {
         "manual": "The edited version is waiting for a person's approval.",
         "not_running": "First-time activation and resuming after it was turned off need a person's approval.",
-        "permission_change": "The edit adds coordinator access, so a person must approve it.",
+        "permission_change": "The edit adds permissions or destinations, so a person must approve it.",
         "review_fix": "AI review returned a result that needs attention. A person must confirm it.",
         "review_unavailable": "AI review could not decide. A person must confirm the edit.",
         "unapplied": "This edited version was not applied automatically. A person must approve it."

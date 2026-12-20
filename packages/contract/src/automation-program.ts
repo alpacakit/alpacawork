@@ -501,6 +501,13 @@ export const automationConfigSchema = z.strictObject({
   .refine(({ on, limits }) => !(on.where && 'includeAutomated' in on.where && on.where.includeAutomated && (limits.tasksPerRun ?? 0) > 0),
     { path: ['limits', 'tasksPerRun'], message: 'Automations triggered by automated tasks cannot create tasks' });
 export type AutomationConfig = z.infer<typeof automationConfigSchema>;
+export type AutomationAccess = { coordinator?: boolean; destinations?: readonly string[] };
+/** Whether a version adds coordinator access or a destination over the running version. */
+export function automationAddsAccess(live: AutomationAccess | null, latest: AutomationAccess): boolean {
+  if (latest.coordinator === true && live?.coordinator !== true) return true;
+  const configured = new Set(live?.destinations ?? []);
+  return (latest.destinations ?? []).some(name => !configured.has(name));
+}
 
 export const automationTaskRecordSchema = namedSchema('TaskRecord', z.strictObject({
   at: date.describe('ISO 8601 UTC timestamp when the record was written.'),

@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { automationAddsAccess } from "@alpacawork/contract/automation-program";
 import { Switch } from "@/components/ui/switch";
 import { ApiError } from "@/data/client";
 import { useWriteDisabled } from "@/data/queries";
@@ -14,9 +15,14 @@ export const reviewToRead = (version: Version) => version.review.state !== "ok" 
 /** A destination it sends to that is not configured yet: it cannot be turned on until entered. */
 export const missingDestination = (version: Version) =>
   (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
-/** Whether turning a version on waits for the before-on band: an unread review, a missing destination, or newly requested coordinator access. */
+/** Whether a version adds coordinator access or a destination over the running version. */
+const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
+  live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
+  { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
+);
+/** Whether turning a version on waits for the before-on band: an unread review, a missing destination, or added access. */
 export const needsBefore = (version: Version, live?: Version | null) =>
-  reviewToRead(version) || missingDestination(version) || Boolean(version.facts.coordinator) && !live?.facts.coordinator;
+  reviewToRead(version) || missingDestination(version) || addsAccess(version, live);
 
 /** Server refusals from `automation/enable` that mean the person must complete setup or acknowledge review in the before-on band. */
 function needsSetupBeforeEnable(error: unknown): boolean {
