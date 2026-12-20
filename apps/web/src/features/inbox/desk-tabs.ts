@@ -375,12 +375,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
   if (previous && !isFaceDesk(previous) && !sameTask && !isFaceDesk(task)) tabs = switchTask(layout, tasks[previous] ?? emptyTabs, tabs);
-  const resourceChanged = isResourceDesk(task) &&
-    JSON.stringify(resourceDeskTab(before, task)) !== JSON.stringify(resourceDeskTab(after, task));
-  const changed = !sameTask || resourceChanged || before.pane !== after.pane || before.view !== after.view
-    || before.path !== after.path || before.event !== after.event || before.task !== after.task
-    || before.analysis !== after.analysis || before.summary !== after.summary;
-  const ref = (changed || opening) && deskAddress(after, task);
+  const destination = deskAddress(after, task);
+  // Navigation can update one pane's reading position while the address still names a tab in another pane.
+  const ref = !sameTask || linked || opening || JSON.stringify(destination) !== JSON.stringify(deskAddress(before, task))
+    ? destination : null;
   let at: Slot | undefined;
   if (ref && (canOpenRight || sameTask || !previous || linked || after.view !== null || after.event)) {
     // Linked reader tabs use their source on every desk. A face's own layers use their layout homes.

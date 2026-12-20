@@ -40,14 +40,15 @@ export function RightDock({ placement, desk, widgets, body }: {
     <div data-inbox-right={mode} data-desk-right={desk ? "" : undefined} ref={interaction.rootRef}>
       {!pinned && (
         <section data-inbox-right-strip aria-label={label}>
-          {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
+          {/* The desk strip stays beside its preview, so it owns the pin until the panel is pinned. */}
+          {onPin && <PinButton pinned={false} covered={peek && !desk} side="left" onClick={onPin} />}
           {desk?.strip(interaction.openTab, peek)}
           {widgets?.(interaction)}
         </section>
       )}
       <aside id="inbox-right-panel" data-inbox-right-panel data-state={mode}
         data-instant={instant || undefined} aria-label={label} inert={mode === "closed"}>
-        {desk ? desk.render(pinButton, pinned || peek) : <>
+        {desk ? desk.render(pinned ? pinButton : undefined, pinned || peek) : <>
           <header data-inbox-right-head>
             <h2 data-inbox-right-title>{label}</h2>
             {pinButton}
