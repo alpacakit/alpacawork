@@ -94,7 +94,7 @@
     background: var(--inbox-ground);
     border-inline-end: var(--inbox-hair) solid var(--inbox-line);
     translate: -100% 0;
-    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in);
   }
   /* Shadow lives on a pseudo-element whose opacity animates on the compositor instead of repainting box-shadow per frame. */
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body]::after {
@@ -105,20 +105,15 @@
     z-index: -1;
     @apply shadow-float;
     opacity: 0;
-    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body] {
     translate: 0 0;
-    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
+    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body]::after {
     opacity: 1;
-    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
-  }
-  /* The keyboard and the open menu do not wait. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open="direct"] > [data-inbox-rail-body],
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open="direct"] > [data-inbox-rail-body]::after {
-    transition-delay: 0ms;
+    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out);
   }
 }
 [data-inbox] [data-inbox-rail-projects] {
@@ -203,10 +198,11 @@
 
 /* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles.
    The margin is set as soon as the rail opens (including when unpinning) and held until the closing body is fully
-   away, with the same delay, so the headings stay readable throughout the slide without animating layout per frame. */
+   away, for the same time as its slide, so the headings stay readable throughout without animating layout per frame.
+   TenantRail owns the hover rest before open and after leave. */
 @media (hover: hover) {
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] ~ main#main [data-inbox-left] {
-    transition: padding-inline-start 0s linear calc(var(--inbox-rail-rest-out) + var(--inbox-dur-panel-out));
+    transition: padding-inline-start 0s linear var(--inbox-dur-panel-out);
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] ~ main#main [data-inbox-left] {
     padding-inline-start: calc(var(--inbox-list-frame-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));

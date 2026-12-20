@@ -425,6 +425,136 @@ test("Escape closes the hovered project rail, returns focus to its handle, and k
   }
 });
 
+test("the project rail settles hover intent and input switches without losing its handle, focus or open detail", async ({ page, runtime }) => {
+  const rail = page.locator("[data-inbox-rail]:not([data-inbox-rail-skeleton])");
+  const handle = page.locator("[data-inbox-rail-handle]");
+  const body = page.locator("[data-inbox-rail-body]");
+  const pin = page.locator("[data-inbox-rail-pin]");
+  const detail = page.locator("aside[data-reader-mode]:visible");
+  const bodyX = () => body.evaluate(element => element.getBoundingClientRect().x);
+  const closed = async () => {
+    await expect(handle).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(bodyX).toBeLessThanOrEqual(-55.5);
+    await expect(rail).not.toHaveAttribute("data-inbox-rail-open");
+  };
+  const opened = async () => {
+    await expect(handle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
+    await expect(rail).toHaveAttribute("data-inbox-rail-open", /.+/);
+  };
+  const focusedInView = () => page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body) return true;
+    const box = active.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight;
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, runtime, "?task=T111");
+  await expect(detail).toBeVisible();
+  await page.mouse.move(700, 450);
+  await closed();
+
+  // Leaving while the pointer is only resting at the edge keeps the rail closed.
+  await page.mouse.move(5, 300);
+  expect(await handle.getAttribute("aria-expanded")).toBe("false");
+  expect(await rail.getAttribute("data-inbox-rail-open")).toBeNull();
+  await page.mouse.move(700, 450);
+  await page.waitForTimeout(360);
+  await closed();
+
+  // Pressing the visible pull tab during that rest opens the rail at once, with the handle and panel in step.
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await handle.getAttribute("aria-expanded")).toBe("false");
+  await page.mouse.down();
+  await page.mouse.up();
+  await opened();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail-body]"))).toBe(true);
+
+  // Escape releases the handle's hold so the next opening is only hover's own.
+  await page.keyboard.press("Escape");
+  await closed();
+  await expect(handle).toBeFocused();
+
+  // Hover alone opens after its rest, and returning while it is still resting open cancels the old close.
+  await page.mouse.move(700, 450);
+  await page.mouse.move(5, 300);
+  await opened();
+  await page.mouse.move(700, 450);
+  await page.waitForTimeout(120);
+  await page.mouse.move(5, 300);
+  await page.waitForTimeout(360);
+  await opened();
+  await page.mouse.move(700, 450);
+  await closed();
+
+  // Keyboard focus in the rail opens it and moving the pointer over and away does not hide it.
+  await expect(handle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await opened();
+  const firstTile = page.locator("[data-inbox-rail-projects] button").first();
+  await expect(firstTile).toBeFocused();
+  await page.mouse.move(5, 300);
+  await page.mouse.move(700, 450);
+  await page.waitForTimeout(500);
+  await opened();
+  await expect(firstTile).toBeFocused();
+
+  // Mouse pin and unpin move to pointer use: leaving closes even while the focus remains on the pin.
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  await expect(pin).toBeFocused();
+  await page.mouse.move(700, 450);
+  await closed();
+
+  // An arrow key after that unpin shows the focused pin again, and it stays visible after the pointer leaves.
+  await page.keyboard.press("ArrowRight");
+  await opened();
+  await expect(pin).toBeFocused();
+  await page.mouse.move(5, 300);
+  await page.mouse.move(700, 450);
+  await page.waitForTimeout(500);
+  await opened();
+  await expect(pin).toBeVisible();
+  await expect(pin).toBeFocused();
+
+  // Escape inside the rail closes only the rail, keeps the open task detail and returns to the handle.
+  await page.keyboard.press("Escape");
+  await closed();
+  await expect(handle).toBeFocused();
+  await expect(detail).toBeVisible();
+
+  // Tab and Shift+Tab leaving the rail close it without leaving focus outside the viewport.
+  await page.keyboard.press("Enter");
+  await opened();
+  await expect(firstTile).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(() => page.evaluate(() => !document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+  await closed();
+  await expect.poll(focusedInView).toBe(true);
+
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Tab");
+  for (let step = 0; step < 20 && await page.evaluate(() => !!document.activeElement?.closest("[data-inbox-rail]")); step++) {
+    await page.keyboard.press("Tab");
+  }
+  await closed();
+  await expect.poll(() => page.evaluate(() => !document.activeElement?.closest("[data-inbox-rail]"))).toBe(true);
+  await expect.poll(focusedInView).toBe(true);
+
+  // Outside the rail, Escape still belongs to the work behind it.
+  await page.mouse.move(5, 300);
+  await opened();
+  await expect(detail).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
+  await page.mouse.move(700, 450);
+  await closed();
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("the phone drawer opens from the project name and search takes focus on tap", async ({ page, runtime }) => {

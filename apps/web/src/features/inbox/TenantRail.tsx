@@ -1,6 +1,8 @@
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
 import { memo, useEffect, useRef, useState } from "react";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { useInputKind } from "@/state/input-mode";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Bar } from "@/components/ui/skeleton";
@@ -33,9 +35,18 @@ import { inboxTip } from "./ui/tooltip";
  * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
  * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in its body, while the
  * handle has opened it and while its menu is open, and the list and the conversation keep its width. This component is
- * the one place that decides whether the rail is out: CSS only draws the `data-inbox-rail-open` it writes, and the
+ * the one place that decides whether the rail is out: it owns the hover rest and exit timing, reads the app's current
+ * input kind and folds every reason into one `open`. CSS only draws the `data-inbox-rail-open` it writes, and the
  * handle's expanded state, Escape and focus return read the same value.
  */
+const RAIL_REST_IN_MS = 120;
+const RAIL_REST_OUT_MS = 300;
+/** Mirrors `--inbox-dur-panel-out`: a pointer returning during the slide reverses it without a fresh rest. */
+const RAIL_SLIDE_OUT_MS = 120;
+type HoverPhase = "idle" | "waiting" | "open" | "resting" | "leaving";
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
@@ -45,21 +56,77 @@ export const TenantRail = memo(function TenantRail() {
   const marks = useProjectMarks();
   const allCounts = useAllProjectCounts();
   const pinned = useDeviceValue(railPin);
+  const input = useInputKind();
   const [held, setHeld] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [focusInBody, setFocusInBody] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hoverPhase, setHoverPhase] = useState<HoverPhase>("idle");
+  const hover = useRef({ phase: "idle" as HoverPhase, timer: 0 });
   const navRef = useRef<HTMLElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const open = pinned || held || hovered || focusInBody || menuOpen;
-  // Pointer hover rests before the rail opens; the handle, keyboard, menu and pin act at once.
-  const direct = pinned || held || focusInBody || menuOpen;
+  const keyboardInBody = input === "keyboard" && focusInBody;
+  const direct = pinned || held || keyboardInBody || menuOpen;
+  const hoverOut = hoverPhase === "open" || hoverPhase === "resting";
+  const open = direct || hoverOut;
+
+  const applyHover = (phase: HoverPhase) => {
+    hover.current.phase = phase;
+    setHoverPhase(phase);
+  };
+  const cancelHoverTimer = () => {
+    if (!hover.current.timer) return;
+    window.clearTimeout(hover.current.timer);
+    hover.current.timer = 0;
+  };
+  function scheduleHover(ms: number, from: HoverPhase, to: HoverPhase) {
+    cancelHoverTimer();
+    hover.current.timer = window.setTimeout(() => {
+      hover.current.timer = 0;
+      if (hover.current.phase !== from) return;
+      applyHover(to);
+      if (to === "leaving") scheduleHover(reducedMotion() ? 0 : RAIL_SLIDE_OUT_MS, "leaving", "idle");
+    }, ms);
+  }
+  const enterHover = () => {
+    const phase = hover.current.phase;
+    if (phase === "open" || phase === "resting") {
+      cancelHoverTimer();
+      if (phase === "resting") applyHover("open");
+      return;
+    }
+    if (phase === "waiting") return;
+    cancelHoverTimer();
+    if (phase === "leaving" || direct) {
+      applyHover("open");
+      return;
+    }
+    applyHover("waiting");
+    scheduleHover(reducedMotion() ? 0 : RAIL_REST_IN_MS, "waiting", "open");
+  };
+  const leaveHover = () => {
+    const phase = hover.current.phase;
+    if (phase === "waiting") {
+      cancelHoverTimer();
+      applyHover("idle");
+      return;
+    }
+    if (phase !== "open") return;
+    applyHover("resting");
+    scheduleHover(RAIL_REST_OUT_MS, "resting", "leaving");
+  };
+  const resetHover = () => {
+    cancelHoverTimer();
+    applyHover("idle");
+  };
 
   useEffect(() => {
     if (pinned) setHeld(false);
   }, [pinned]);
+  useEffect(() => () => {
+    if (hover.current.timer) window.clearTimeout(hover.current.timer);
+  }, []);
 
   useEffect(() => {
     if (!open || pinned) return;
@@ -70,8 +137,8 @@ export const TenantRail = memo(function TenantRail() {
       const active = document.activeElement;
       if (active instanceof HTMLElement && navRef.current?.contains(active)) active.blur();
       setHeld(false);
-      setHovered(false);
       setFocusInBody(false);
+      resetHover();
     };
     document.addEventListener("pointerdown", onAway, true);
     return () => document.removeEventListener("pointerdown", onAway, true);
@@ -79,20 +146,31 @@ export const TenantRail = memo(function TenantRail() {
 
   const closeToHandle = () => {
     setHeld(false);
-    setHovered(false);
     setFocusInBody(false);
     setMenuOpen(false);
+    resetHover();
     handleRef.current?.focus({ preventScroll: true });
   };
 
-  const toggleFromHandle = () => {
+  const toggleFromHandle = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (open) {
       closeToHandle();
       return;
     }
     setHeld(true);
+    if (event.detail > 0) {
+      cancelHoverTimer();
+      applyHover("open");
+    }
     bodyRef.current?.querySelector<HTMLElement>("[data-inbox-rail-projects] button")?.focus({ preventScroll: true });
   };
+
+  useEscapeLayer(open, ESCAPE_LAYER.rail, () => {
+    if (!navRef.current?.contains(document.activeElement)) return false;
+    if (pinned) return true;
+    closeToHandle();
+    return true;
+  });
 
   const selectProject = (id: string | null) => {
     countUse("project.filter");
@@ -116,23 +194,17 @@ export const TenantRail = memo(function TenantRail() {
       aria-label={t("inbox.railLabel")}
       aria-description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined}
       className="select-none"
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || pinned || !open || !navRef.current?.contains(document.activeElement)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeToHandle();
-      }}
+      onPointerEnter={enterHover}
+      onPointerLeave={leaveHover}
       onFocus={(event) => {
         const target = event.target;
-        if (!(target instanceof Element) || !bodyRef.current?.contains(target)) return;
-        if (isFocusVisible(target)) setFocusInBody(true);
+        if (!(target instanceof Node) || !bodyRef.current?.contains(target)) return;
+        setFocusInBody(true);
       }}
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) {
-          if (next instanceof Element && handleRef.current?.contains(next)) setFocusInBody(false);
+          setFocusInBody(next instanceof Node && !!bodyRef.current?.contains(next));
           return;
         }
         setHeld(false);
@@ -214,7 +286,7 @@ export const TenantRail = memo(function TenantRail() {
 function RailHandle({ buttonRef, open, onToggle, label, description }: {
   buttonRef: React.RefObject<HTMLButtonElement | null>;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
   label: string;
   description?: string;
 }) {
@@ -233,15 +305,6 @@ function RailHandle({ buttonRef, open, onToggle, label, description }: {
       <Icon name="right" />
     </button>
   );
-}
-
-/** Whether a focus entered by the keyboard shows its focus ring, without depending on jsdom implementing the selector. */
-function isFocusVisible(target: Element) {
-  try {
-    return target.matches(":focus-visible");
-  } catch {
-    return document.documentElement.dataset.input === "keyboard";
-  }
 }
 
 /** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */

@@ -95,8 +95,6 @@ html[data-inbox-page] {
   --inbox-rail-tab-w: 16px;     /* the closed rail's pull tab at the window's edge */
   --inbox-rail-tab-h: 36px;
   --inbox-rail-tab-gap: 2px;    /* between the pull tab and the sheet */
-  --inbox-rail-rest-in: 120ms;  /* the pointer rests this long on the window's edge before the rail comes out */
-  --inbox-rail-rest-out: 300ms; /* and the rail stays this long after the pointer leaves it */
   --inbox-composer-inset: calc(var(--inbox-sp-2) + var(--inbox-hair)); /* composer edge → its tool row; the rail's last button stands on that row */
   --inbox-pop-w: 288px;         /* a menu that holds a list of named rows (the rail's settings) */
   --inbox-strip-w: 44px;        /* the right column when it is not pinned */
@@ -182,7 +180,6 @@ html[data-theme="dark"][data-inbox-page] {
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
     --inbox-panel-shift: 0px;
-    --inbox-rail-rest-in: 0ms;
   }
 }
 
