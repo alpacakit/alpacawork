@@ -12,8 +12,8 @@ After making a change, say what changed and name the tab and section, or the pro
 
 | What you want to change | Where it lives | How to change it |
 |---|---|---|
-| The AI an agent launches with when whoever placed it gave none, and what takes over | Workspace task model rule | `model rules set --root`, or "Settings → AI → Task execution AI" on the screen |
-| The AI that answers messages from the input, and what takes over | Workspace coordinator model rule | `model rules set --root --role coordinator`, or "Settings → AI → Coordinator AI" on the screen |
+| Which AI, model and effort launch by default or for a kind of work (globally or overridden per project), and what takes over | Model rules (Default AI and the work row tree) | `model rules` commands (see [Model rules](#model-rules)), or "Settings → Models → Models by work" on the screen |
+| The AI that answers messages from the input, and what takes over | Coordinator model rule | `model rules set --root --role coordinator`, or "Settings → Models → Coordinator AI" on the screen |
 | The number of Runs running at once, time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
 | The AIs in use, the models and other values selectable in a request, launch options | `agents` in `config.yaml` | `config set --agents` with the full agents block, or "Settings → AI → Settings for each agent" on the screen |
 | The folder agents work in | The project's code location | `task update --task <P number> --cwd`, or the project's settings on the screen |
@@ -45,22 +45,35 @@ One set of personal settings is shared by all devices connected to the server. R
 
 `push.mutedUntil` and `push.quietResumedUntil` are returned by `settings get` and maintained by the server. Temporary pause and resume are available in the notification menu.
 
-## AI orders
+## Model rules
 
-In **Settings → AI**, edit the task or coordinator order. From the CLI, read the order and its version with `alpacawork model rules get --root`. For the coordinator add `--role coordinator` to both the read and the write.
+In **Settings → Models**, edit **Default AI**, the work rows under **Models by work**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default AI**, then enabled agents unless `"stop"` ends the order. A project can override orders on inherited rows or **Default AI**, and add rows of its own.
+
+From the CLI, read rules and versions before writing:
+
+- List rows and orders with `alpacawork model rules list` (filter with `--project <P>`, `--work <ID or path>`, `--text <query>`, `--available`; add `--deleted` to list deleted rows with their IDs).
+- Read one rule and its versions with `alpacawork model rules get`: `--root` for **Default AI** (add `--project <P>` for a project default override, or `--role coordinator` for **Coordinator AI**), or `--work <ID or path>` (separate nested names with `/`, such as `Parent/Child`; add `--folder <path>` or `--check <K>` for a check-category or check order, `--history all` for version history). A deleted row is addressed by its ID (`W<number>`).
+- Preview the resolved order and the first candidate that can start now with `alpacawork model rules preview` (`--task <T>` or `--project <P>`, `--work <ID or path>`, and optionally `--item <C>`; use `--role coordinator` alone for the workspace coordinator).
+
+Write changes with `alpacawork model rules set`, always supplying `--reason` and `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
 
 ```sh
 alpacawork model rules set --root \
   --ai-stack '[{"agent":"claude","values":{"model":"opus","effort":"medium"}},{"agent":"codex"}]' \
   --expected-version <latestVersion> --expected-active-version <activeVersion> \
-  --reason "Set the workspace task order"
+  --reason "Set the default AI order"
 ```
 
-For a new order use `--expected-version 0 --expected-active-version null`. Otherwise use the numbers returned in the row. Leave `[]` to complete the entire order from the enabled agents, or put `"stop"` last to limit launches to the rows listed. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
+- **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator AI**, or `--project <P>` with `--root` to override **Default AI** in a project. Leave `[]` on a workspace root to complete the order from enabled agents, or put `"stop"` last on any order to stop fallback after the listed rows. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
+- **Add a row:** pass `--work "<Name>"` (or `"<Parent>/<Name>"` to nest under an existing top-level row), `--description "<when to use>"`, `--expected-version 0`, and `--reason` (add `--project <P>` for a project-only row). A row can exist without a model order, or include `--ai-stack` in the same creation command. Row names cannot contain `/`, `#`, or match `W<digits>`.
+- **Edit an existing row:** change its name or explanation with `--work <ID or path> --rename "<new name>"` or `--description "<text>"` in the scope where the row is defined (global or `--project <P>`). Edit an existing row's definition and its model order in separate commands.
+- **Edit or override an order:** pass `--work <ID or path>` with `--ai-stack` (and `--project <P>` to override in a project, or `--folder <path>` / `--check <K>` for a check target).
+- **Delete a row:** `alpacawork model rules delete --work <ID or path> [--project <P>] --expected-version <definition latestVersion> --reason "<why>"` in the scope where the row is defined. Deletion is refused if active child rows, active check orders, lower-project overrides, or active placements still reference the row (the error lists what remains). The row's own order in its defining scope stays in history and returns if the row is restored.
+- **Restore a version:** `alpacawork model rules restore` appends a normal version from `--to <version>`. On a live row (or `--root`), it restores the model order (specify `--project`, `--role coordinator`, `--folder`, or `--check` as needed). On a deleted row, pass its ID (`--work W<number>`) in its defining scope to restore a pre-deletion row definition version (refused if its parent is deleted or a live sibling has the same name).
 
-`config get` also shows the two saved orders and version stamps. Executables, offered models and launch parameters are still set in the `agents` section. To find project rules, use `model rules list`. To see the first candidate that can start now, use `model rules preview` with the task or project and its row ID or name path.
+`config get` also shows the default and coordinator orders (`aiStack`, `coordinatorAiStack`) and version stamps (`modelRoots`). Executables, offered models and launch parameters are still set in `agents`.
 
-When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the workspace task order and the latter in the coordinator order. Keep the existing order unless the user asks to change it.
+When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the default AI order and the latter in the coordinator order. Keep the existing order unless the user asks to change it.
 
 ## Run limits (limits)
 
@@ -85,7 +98,7 @@ When the user asks to configure OpenCode Go, check that OpenCode 2 is installed 
 - Only the adapters alpacawork supports can be used (they are listed in `catalog`). The user installs each CLI and signs in on the server machine, in that CLI's own way. Supported IDs are `claude`, `codex`, `copilot`, `grok`, `agy`, `pi`, and `opencode`.
 - A setting written in `config.yaml` keeps its value on update. Omit a `params` key, `env`, `without`, or `options` to use this version's default for it. For example, `codex: {}` follows all Codex defaults. An alias follows the defaults of its `adapter`. Write `[]` to leave a candidate list or the additional environment list empty, and `without: {}` to clear model-specific omissions. Saving in Settings omits values equal to the current defaults on save. `config set` preserves the agents block as supplied.
 - Before updating, remove profiles whose kind is no longer supported from `config.yaml`. Reads identify an unavailable kind and its YAML line until it is removed. Existing Run history stays readable.
-- With `enabled: false`, a profile accepts no new requests, but agents whose requests were already accepted are not stopped. A new workspace lists only the adapters whose model-free sign-in check confirms readiness, all enabled. The setup screen checks again, switches on the adapters signed in by then, and when its agents step is left with Next or "Continue without an agent", lists every supported adapter, on or off as chosen there. The first enabled profile in configuration order is the default. "Set as default" in "Settings → AI" saves that order; existing settings are never reordered by command detection.
+- With `enabled: false`, a profile accepts no new requests, but agents whose requests were already accepted are not stopped. A new workspace lists only the adapters whose model-free sign-in check confirms readiness, all enabled. The setup screen checks again, switches on the adapters signed in by then, and when its agents step is left with Next or "Continue without an agent", lists every supported adapter, on or off as chosen there. When no explicit order is set, enabled profiles are completed in the standard order (aliases follow in their configured order); set explicit priority orders in "Settings → Models" ([Model rules](#model-rules)). Existing settings are never reordered by command detection.
 - A row added to `params` has no effect on the launch, and does not appear as a selection field, unless the launch options use it as `{key}`. To use a key that the default launch options do not have, edit `options`.
 - `options` (edited launch options) is not guaranteed to work. Breaking the arguments that concern the output format, the result file or the continuation of a conversation makes agents fail or unable to continue their conversations. When editing, start from the default `start` and `resume` in `catalog`, and copy that adapter's `optionsBase` into `base`. Deleting `options` goes back to the defaults.
 - Launch options do not go through a shell. They are split into arguments at whitespace, and whitespace inside `'…'` or `"…"` does not split. `[ … ]` is a group that can be left out: if a `{key}` inside it has no value, the whole group is dropped. alpacawork fills in `{session}` (the conversation ID) and `{result}` (the file the agent is made to write its reply to). Where they can be used depends on the adapter (claude: `{session}` only; the others: `{result}` in a new conversation, and `{result}` and `{session}` in a continued one), and writing one where it cannot be used is refused on save. Literal braces cannot be written, so make a JSON-like value a value in `params` and pass it with `{key}` (a value cannot contain a comma).
