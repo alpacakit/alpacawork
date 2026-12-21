@@ -137,15 +137,13 @@ export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAge
     const keys = choices.filter(selected => !selected.active).map(selected => selected.key);
     return model !== '-' && keys.length ? [[model, keys]] : [];
   }));
-  const registered = Object.fromEntries(Object.entries(compiled.setting.models ?? {}).flatMap(([model, { pricing }]) =>
-    pricing ? [[model, { pricing: structuredClone(pricing) }]] : []));
-  const models = { ...registered, ...Object.fromEntries(choicesByModel.map(([model, choices]) => {
+  const models = Object.fromEntries(choicesByModel.map(([model, choices]) => {
     const active = choices.filter(selected => selected.active);
     const off = [...new Set(active.flatMap(selected => [...union.get(selected.key)!].filter(value =>
       !selected.candidates.includes(normalizeCandidate(value)))))];
-    return [model, { ...registered[model], ...Object.fromEntries(active.map(selected => [selected.key, selected.initial])),
+    return [model, { ...Object.fromEntries(active.map(selected => [selected.key, selected.initial])),
       ...(off.length && { off }) }];
-  })) };
+  }));
   const { context } = compiled.setting;
   const copiedContext = context && Object.fromEntries(Object.entries(context).filter(([key]) => key === '-' || modelsInUse.includes(key)));
   return { ...structuredClone(compiled.setting), adapter: compiled.adapter, params, without, models,

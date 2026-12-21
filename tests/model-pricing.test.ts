@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { resolveModelPricing } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, resolveModelPricing } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import {
   initializeVercelPricing, normalizeVercelPricing, pricingForAgents, refreshVercelPricing, releaseVercelPricing,
@@ -24,6 +24,7 @@ const raw = { data: [
   } },
   { id: astra, pricing: { input_tiers: [{ cost: '0.000008', max: 272000 }, { cost: '0.000016', min: 272000 }] } },
   { id: 'spacexai/grok-4.7', pricing: { input: '0.000002', service_tiers: { priority: { input: '0.000004' } } } },
+  { id: 'anthropic/claude-opus-5.5', pricing: { input: '0.000005' } },
 ] };
 
 test('normalizes gateway prices per speed and input band without borrowing rates', () => {
@@ -69,8 +70,9 @@ test('shares a refresh and keeps the last stored prices after a failed refresh a
   assert.equal(await readFile(path, 'utf8'), saved);
   await releaseVercelPricing(root);
   await initializeVercelPricing(root);
-  const agents = { codex: { params: { model: ['gpt-6.2-sol', 'gpt-6.2-sol-preview'] } } };
-  const pricing = pricingForAgents(root, agents, {});
+  const agents = { codex: { params: { model: ['gpt-6.2-sol', 'gpt-6.2-sol-preview'] } }, claude: {} };
+  const pricing = pricingForAgents(root, agents, { claude: BUNDLED_AGENT_MODELS.claude! });
   assert.deepEqual(Object.keys(pricing.codex!), ['gpt-6.2-sol']);
   assert.equal(pricing.codex?.['gpt-6.2-sol']?.standard?.bands[0]?.input, '2');
+  assert.equal(pricing.claude?.opus?.standard?.bands[0]?.input, '5');
 });

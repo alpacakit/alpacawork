@@ -106,27 +106,26 @@ When the user asks to configure OpenCode Go, check that OpenCode 2 is installed 
 
 `config get` exposes prices in `modelPricing.<profile>.<model>.<speed>`. Public API prices come from Vercel AI Gateway. Each speed, `standard`, `fast`, or `ultrafast`, has its own schedule with a `source`, `fetchedAt`, and `bands`. The server keeps the last successful Vercel snapshot when a refresh fails.
 
-Register a schedule under `agents.<profile>.models.<model>.pricing`. Use quoted decimal strings in USD per million tokens. The fields are `input`, `output`, `cacheRead`, and `cacheWrite`; omit fields without a published price. List bands in ascending order by `minInputTokensInclusive`, starting at 0 for a base rate. A registered speed replaces the entire Vercel schedule for that speed. Otherwise the server uses an exact Vercel match if available. Unlisted speeds, bands, and rate components remain absent.
+Register a schedule under `agents.<profile>.pricing.<model>.<speed>`. Price registration is independent of the enabled models and their initial choices. Use quoted decimal strings in USD per million tokens. The fields are `input`, `output`, `cacheRead`, and `cacheWrite`. Omit fields without a published price. List bands in ascending order by `minInputTokensInclusive`, starting at 0 for a base rate. A registered speed replaces the entire Vercel schedule for that speed. Otherwise the server uses an exact Vercel match if available. Unlisted speeds, bands, and rate components remain absent.
 
 For example, add the following pricing to the existing `grok` profile and keep the rest of the block:
 
 ```yaml
 agents:
   grok:
-    models:
+    pricing:
       grok-4.7-build-fast:
-        pricing:
-          standard:
-            - minInputTokensInclusive: 0
-              input: "2.10"
-              output: "6.20"
-              cacheRead: "0.50"
+        standard:
+          - minInputTokensInclusive: 0
+            input: "2.10"
+            output: "6.20"
+            cacheRead: "0.50"
 ```
 
 ```sh
 alpacawork config get > settings.json
 jq -r .agentsText settings.json > agents.yaml
-# Edit agents.yaml to add pricing.
+# Merge the example's pricing into agents.grok in agents.yaml.
 alpacawork config set --config "$(jq -c '{limits}' settings.json)" \
   --agents "$(cat agents.yaml)" --expected-config-hash "$(jq -r .hash settings.json)"
 alpacawork config get | jq '.modelPricing.grok["grok-4.7-build-fast"].standard'

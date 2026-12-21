@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
 import { compileAgentSetting, modelListFor, selectionOffer, type AgentModelLists,
   type ModelSetting, type WrittenAgentSetting } from '@alpacawork/contract';
+import { META_DIRECTORY } from '@alpacawork/raw';
 
 // Candidate defaults from the release before the discovered lists.
 const former = {
@@ -80,6 +81,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (!root || !isAbsolute(root) || apply !== undefined && apply !== '--apply' || extra.length)
     throw new Error('Usage: node scripts/data-patches/agent-model-lists.ts /absolute/workspace [--apply]');
   const file = join(root, 'config.yaml');
+  const cache = join(root, META_DIRECTORY, 'agent-model-lists.json');
+  const obsoleteCache = lstatSync(cache, { throwIfNoEntry: false }) ? cache : null;
   const original = readFileSync(file, 'utf8');
   const { yaml, changes } = planAgentModelLists(original, {});
   if (apply && changes.length) {
@@ -90,5 +93,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       renameSync(temporary, file);
     } finally { rmSync(temporary, { force: true }); }
   }
-  console.log(JSON.stringify({ workspace: root, applied: !!apply, changes }, null, 2));
+  if (apply && obsoleteCache) rmSync(obsoleteCache, { force: true });
+  console.log(JSON.stringify({ workspace: root, applied: !!apply, changes, obsoleteCache }, null, 2));
 }

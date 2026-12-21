@@ -17,7 +17,7 @@ import { parseConfig, requireConfigBytes } from './config.js';
 import { compileProfile, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
-import { pricingForAgents, refreshVercelPricing } from './agents/vercel-pricing.js';
+import { pricingForAgents } from './agents/vercel-pricing.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -197,7 +197,6 @@ export async function refreshConfiguredModelLists(root: string, environment?: In
     if (!settings.ok) throw settings.error;
     return settings.config.agents;
   };
-  void refreshVercelPricing(root);
   await refreshModelLists(root, configured(), environment, configured);
   const { receipt, readable } = readSettingsReceipt(root);
   return agentChoices(root, receipt, readable);

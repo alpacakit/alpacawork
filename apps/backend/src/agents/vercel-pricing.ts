@@ -158,10 +158,13 @@ export function pricingForAgents(root: string, agents: Record<string, AgentSetti
     const adapter = settingAdapter(profile, setting);
     if (!adapter) return [];
     const list = lists[profile];
-    const listed = new Map(list?.models.map(model => [model.id, list.fetchedAt ? model.aliases[0] : undefined]));
-    const modelIds = new Set([...listed.keys(), ...Object.keys(setting.models ?? {}), ...(setting.params?.model ?? [])]);
+    const listed = new Map(list?.models.map(model => [model.id, model.aliases[0]]));
+    const modelIds = new Set([
+      ...listed.keys(), ...Object.keys(setting.models ?? {}), ...(setting.params?.model ?? []),
+      ...Object.keys(setting.pricing ?? {}),
+    ]);
     const priced = [...modelIds].flatMap(id => {
-      const pricing = resolveModelPricing(setting.models?.[id]?.pricing, snapshot, gatewayId(adapter, id, listed.get(id)));
+      const pricing = resolveModelPricing(setting.pricing?.[id], snapshot, gatewayId(adapter, id, listed.get(id)));
       return Object.keys(pricing).length ? [[id, pricing] as const] : [];
     });
     return priced.length ? [[profile, Object.fromEntries(priced)]] : [];

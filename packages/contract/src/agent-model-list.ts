@@ -8,7 +8,7 @@ export const listedModelSchema = z.strictObject({
 });
 export const agentModelListSchema = z.strictObject({
   models: z.array(listedModelSchema), recommendedModel: z.string().nullable(),
-  fetchedAt: z.iso.datetime().nullable(), sources: z.record(z.string(), z.enum(['ok', 'unavailable', 'signed_out'])),
+  fetchedAt: z.iso.datetime().nullable(), status: z.enum(['ok', 'unavailable', 'signed_out']).nullable(),
 });
 export const agentModelListsSchema = z.record(z.string(), agentModelListSchema);
 export type ListedModel = z.infer<typeof listedModelSchema>;

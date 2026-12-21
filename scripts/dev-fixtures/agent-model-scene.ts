@@ -18,7 +18,7 @@ copyWorkspace(original, root);
 const catalog: AgentModelLists = structuredClone(BUNDLED_AGENT_MODELS);
 for (const list of Object.values(catalog)) {
   list.fetchedAt = '2026-12-21T05:02:00.000Z';
-  list.sources = { cli: 'ok' };
+  list.status = 'ok';
 }
 const codex = catalog.codex!;
 const sample = structuredClone(codex.models.find(model => model.id === 'gpt-6.2-sol')!);
@@ -32,7 +32,7 @@ Object.assign(models, {
   'gpt-6.1-terra': { off: ['fast', 'xhigh', 'max', 'ultra'] },
   'gpt-6-luna': { effort: 'xhigh' },
 });
-catalog.grok!.sources = { cli: 'signed_out' };
+catalog.grok!.status = 'signed_out';
 const agents: Record<string, WrittenAgentSetting> = {
   codex: { initialModel: 'gpt-6.3-astra', models },
   claude: { models: { opus: { effort: 'high' }, fable: {}, sonnet: {}, haiku: { use: false } } },

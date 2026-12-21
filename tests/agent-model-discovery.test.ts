@@ -10,6 +10,7 @@ import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises'
 import { parse, stringify } from 'yaml';
 import { BUNDLED_AGENT_MODELS, resolveOfferedSelection, selectionOffer, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
+import { releaseVercelPricing } from '@alpacawork/backend/test-dist/agents/vercel-pricing.js';
 import { compileProfile, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { initializeModelLists, modelListSourceKey, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
 
@@ -40,9 +41,13 @@ async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?:
   const file = (name: string) => join(root, name);
   const path = file(join(META_DIRECTORY, 'agent-cli-model-lists.json'));
   const released: string[] = [];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    data: [{ id: 'openai/gpt-6.2-sol', pricing: { input: '0.000002' } }],
+  }));
   t.after(async () => {
     for (const gate of released) writeFileSync(gate, '');
     await releaseModelLists(root);
+    await releaseVercelPricing(root);
     rmSync(root, { recursive: true, force: true });
   });
   const config = (next: Agents) => writeFileSync(file('config.yaml'), stringify({ agents: next }));
@@ -104,7 +109,7 @@ modelTest('a signed-out command leaves the last signed-in list usable', async t 
   cli.response(codexRows('alpha'));
   const before = (await ws.refresh()).codex!;
   cli.signOut();
-  assert.deepEqual((await ws.refresh()).codex, { ...before, sources: { cli: 'signed_out' } });
+  assert.deepEqual((await ws.refresh()).codex, { ...before, status: 'signed_out' });
   assert.equal(cli.calls(), 1);
 });
 
@@ -155,7 +160,7 @@ modelTest('a temporarily missing executable retains its list and last successful
   const missing = (await ws.refresh()).agy!;
   assert.deepEqual(missing.models, before.models);
   assert.equal(missing.fetchedAt, before.fetchedAt);
-  assert.equal(missing.sources.cli, 'unavailable');
+  assert.equal(missing.status, 'unavailable');
 });
 
 modelTest('a late member of a batch cannot roll back an already refreshed target', async t => {
@@ -263,7 +268,7 @@ modelTest('a timed-out command leaves its previous list and cannot block other r
   await until(() => ids(ws.listed(), 'other')?.[0] === 'beta');
   assert.deepEqual(ws.listed().agy, before);
   timers[1]!.abort();
-  assert.deepEqual((await held).agy, { ...before, sources: { ...before.sources, cli: 'unavailable' } });
+  assert.deepEqual((await held).agy, { ...before, status: 'unavailable' });
   await later;
 });
 
@@ -331,7 +336,7 @@ modelTest('a newer failure keeps its status and prevents an older success from r
   renameSync(cli.run, ws.file('missing'));
   const failed = await ws.refresh();
   assert.deepEqual(ids(failed), ['alpha']);
-  assert.equal(failed.agy?.sources.cli, 'unavailable');
+  assert.equal(failed.agy?.status, 'unavailable');
   done();
   assert.deepEqual(await older, failed);
 });
@@ -357,7 +362,7 @@ modelTest('a malformed row in any source preserves the previous list', async t =
   const grok = ws.executable('grok');
   const claude = ws.executable('claude');
   const grokHeader = 'You are logged in with grok.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n';
-  claude.response(JSON.stringify({ type: 'control_response', response: {
+  claude.response('CLI diagnostic\n' + JSON.stringify({ type: 'control_response', response: {
     request_id: 'catalog', response: { models: [
       { value: 'default', resolvedModel: 'claude-opus-5-5' },
       { value: 'opus', resolvedModel: 'claude-opus-5-5', supportedEffortLevels: ['low', 'medium', 'high'] },
@@ -378,7 +383,7 @@ modelTest('a malformed row in any source preserves the previous list', async t =
   for (const profile of ['agy', 'claude', 'grok']) {
     assert.deepEqual(failed[profile]?.models, before[profile]?.models);
     assert.equal(failed[profile]?.fetchedAt, before[profile]?.fetchedAt);
-    assert.equal(failed[profile]?.sources.cli, 'unavailable');
+    assert.equal(failed[profile]?.status, 'unavailable');
   }
 });
 
@@ -388,7 +393,7 @@ modelTest('a successful command with no model rows keeps the previous list', asy
   cli.response(agyRows('alpha'));
   const before = (await ws.refresh()).agy!;
   cli.response('');
-  assert.deepEqual((await ws.refresh()).agy, { ...before, sources: { cli: 'unavailable' } });
+  assert.deepEqual((await ws.refresh()).agy, { ...before, status: 'unavailable' });
 });
 
 modelTest('a failed cache replacement preserves the live list and the next success repairs the cache', async t => {
@@ -516,7 +521,7 @@ modelTest('settings read the current list while executable resolution, acquisiti
     await resolving.promise;
     timers[timer + 1]!.abort();
     const retained = (await expired).other!;
-    assert.deepEqual(retained, { ...acquired, sources: { cli: 'unavailable' } });
+    assert.deepEqual(retained, { ...acquired, status: 'unavailable' });
     assert.equal(b.calls(), 1);
   } finally {
     finishResolve.resolve();

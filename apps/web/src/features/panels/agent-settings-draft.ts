@@ -17,6 +17,7 @@ export type AgentDraft = {
   id: string; originalName?: string; name: string; adapter?: BuiltinAdapterId; enabled?: boolean; command?: string;
   params: ParamRowDraft[]; listed?: boolean; modelLists?: AgentModelLists;
   initialModel?: WrittenAgentSetting['initialModel']; models?: WrittenAgentSetting['models']; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
+  pricing?: WrittenAgentSetting['pricing'];
   /** Each model's window and compaction point as the person writes them (empty: the agent's own report, else the shipped value). */
   context?: WrittenAgentSetting['context'];
 };
@@ -35,6 +36,7 @@ function toDraft(name: string, setting: WrittenAgentSetting, id: string, existin
     ...(setting.command === undefined ? {} : { command: setting.command }),
     listed: adapter !== null && followsModelList(adapter, setting), modelLists,
     initialModel: setting.initialModel, models: setting.models && structuredClone(setting.models),
+    pricing: setting.pricing && structuredClone(setting.pricing),
     params: Object.entries(effective.params ?? {}).map(([key, values]) => ({ id: `${id}-param-${key}`,
       originalKey: key, key, values: values.join(', '), ...(existing && Object.hasOwn(setting.params ?? {}, key) ? { written: true as const } : {}) })),
     env: effective.env?.slice(), ...(existing && setting.env !== undefined ? { envWritten: true as const } : {}), without: setting.without && structuredClone(setting.without),
@@ -209,6 +211,7 @@ function settingInput(agent: AgentDraft) {
     ...((!agent.listed) ? { params: Object.fromEntries(params) } : {}),
     ...(agent.initialModel === undefined ? {} : { initialModel: agent.initialModel }),
     ...(agent.models === undefined ? {} : { models: agent.models }),
+    ...(agent.pricing === undefined ? {} : { pricing: agent.pricing }),
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };

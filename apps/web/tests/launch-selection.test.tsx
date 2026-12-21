@@ -55,7 +55,7 @@ test("a model named like an object's own property is chosen and shown when no ro
 
 test("validates a changed option against the selected model from the profile", () => {
   const profile = selectionOffer(compileAgentSetting("codex", {}, {
-    recommendedModel: "first", fetchedAt: null, sources: {},
+    recommendedModel: "first", fetchedAt: null, status: null,
     models: [
       { id: "first", aliases: [], options: { effort: { values: ["low"], recommended: "low" } } },
       { id: "second", aliases: [], options: { effort: { values: ["high"], recommended: "high" } } },

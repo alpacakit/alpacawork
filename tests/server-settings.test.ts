@@ -266,7 +266,7 @@ test('every config offer admits its initial values and every combination of acti
       { id: 'epsilon', aliases: [], options: { effort: { values: ['high'], recommended: 'high' },
         fast: { values: ['-', 'fast'], recommended: 'fast' } } },
     ],
-    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok' },
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
   };
   writeFileSync(join(root, '.alpacawork', 'agent-cli-model-lists.json'), JSON.stringify({
     [modelListSourceKey('codex', codex, environment)]: list,
@@ -385,7 +385,7 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
   const key = modelListSourceKey('codex', agents.codex, environment);
   const originalList = {
     models: [{ id: 'alpha', aliases: [], options: {} }],
-    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok' },
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
   };
   const cache = join(root, '.alpacawork', 'agent-cli-model-lists.json');
   writeFileSync(cache, JSON.stringify({ [key]: originalList }));
@@ -409,7 +409,7 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
     assert.deepEqual(parse(file(root)).agents.codex, switched);
 
     const failed = await refreshConfiguredModelLists(root, environment);
-    assert.equal(failed.modelLists.codex?.sources.cli, 'unavailable');
+    assert.equal(failed.modelLists.codex?.status, 'unavailable');
     await save(root, {
       config: rest({ parallel: 4 }), expectedConfigHash: changed.hash, agents: changed.agentsText,
     });

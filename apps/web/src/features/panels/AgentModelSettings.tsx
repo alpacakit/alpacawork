@@ -114,14 +114,14 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
   const configured = offer?.models ?? {};
   const models = catalog?.list.models.map(model => model.id) ?? Object.keys(configured).filter(model => model !== unset);
   const fresh = (model: string) => listed && isNewModel({ ...agent, models: savedAgent?.models }, model);
-  const enabled = (model: string) => !listed || agent.models?.[model]?.use !== false;
+  const enabled = (model: string) => Object.hasOwn(configured, model);
   const freshCount = models.filter(fresh).length;
   const visible = models.filter(model => enabled(model) || fresh(model));
   const unused = listed ? models.filter(model => !visible.includes(model)) : [];
   const removed = agent.initialModel && agent.initialModel !== unset && catalog && !models.includes(agent.initialModel);
   const canDuplicate = available.some(value => value !== null);
-  const status = catalog?.list.sources.cli;
-  const failed = refresh?.failed || status !== undefined && status !== 'ok';
+  const status = catalog?.list.status;
+  const failed = refresh?.failed || status === 'unavailable' || status === 'signed_out';
   const fetchedAt = catalog?.list.fetchedAt;
   const date = fetchedAt ? new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(fetchedAt)) : null;
   const source = savedAgent?.command?.split(/[/\\]/).at(-1) ?? catalog?.command;

@@ -11,6 +11,7 @@ import { META_DIRECTORY } from '@alpacawork/raw';
 import { hasCode, platform } from '@alpacawork/core';
 import { agentEnvironment } from '../runs/env.js';
 import { writeCatalogCache } from './catalog-cache.js';
+import { refreshVercelPricing } from './vercel-pricing.js';
 import { probe, type InspectionEnvironment } from './probe.js';
 
 const cachePath = (root: string) => join(root, META_DIRECTORY, 'agent-cli-model-lists.json');
@@ -28,7 +29,7 @@ type ModelListSource = {
   names: readonly string[];
 };
 type ModelListResult = {
-  sources: AgentModelList['sources'];
+  status: NonNullable<AgentModelList['status']>;
   acquired?: Pick<AgentModelList, 'models' | 'recommendedModel'> & { fetchedAt: string };
 };
 type Trial = { number: number; keys: Set<string>; done: Promise<void> };
@@ -206,7 +207,10 @@ const claudeInitialize = z.object({
 });
 function parseClaude(text: string): SourceList {
   for (const line of text.trim().split(/\r?\n/)) {
-    const response = claudeInitialize.safeParse(JSON.parse(line));
+    let parsed: unknown;
+    try { parsed = JSON.parse(line); }
+    catch { continue; }
+    const response = claudeInitialize.safeParse(parsed);
     if (!response.success) continue;
     return { models: response.data.response.response.models.filter(model => model.value !== 'default').map(model => {
       const options: ListedModel['options'] = {};
@@ -249,7 +253,7 @@ async function readCli(adapter: BuiltinAdapterId, invocation: NonNullable<typeof
   return discoveredModels.safeParse(list.models).success
     ? { status: 'ok', list } as const : { status: 'unavailable' } as const;
 }
-/** Stop waiting at the deadline even when the underlying system call or shared download cannot be cancelled. */
+/** Stop waiting at the deadline even when the underlying operation cannot be cancelled. */
 async function untilAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T | undefined> {
   if (signal.aborted) return;
   let cancel!: () => void;
@@ -261,12 +265,12 @@ async function untilAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promi
 
 async function acquireModelList(source: ModelListSource, command: string | undefined, signal: AbortSignal): Promise<ModelListResult> {
   const { adapter } = source;
-  const unavailable = { sources: { cli: 'unavailable' } } as const;
+  const unavailable = { status: 'unavailable' } as const;
   const invocation = cli[adapter];
   if (!command || !invocation) return unavailable;
   try {
     const result = await readCli(adapter, invocation, command, source, signal);
-    return { sources: { cli: result.status }, acquired: result.list && {
+    return { status: result.status, acquired: result.list && {
       ...result.list,
       recommendedModel: result.list.recommendedModel ?? modelListFor({}, '', adapter)!.recommendedModel,
       fetchedAt: new Date().toISOString(),
@@ -275,7 +279,7 @@ async function acquireModelList(source: ModelListSource, command: string | undef
 }
 
 function listContent(list: AgentModelList | undefined) {
-  return list && JSON.stringify([list.models, list.recommendedModel, list.sources]);
+  return list && JSON.stringify([list.models, list.recommendedModel, list.status]);
 }
 function diskLists(lists: AgentModelLists) {
   return Object.fromEntries(Object.entries(lists).filter(([, list]) => list.fetchedAt !== null));
@@ -294,14 +298,14 @@ function queueWrite(root: string, state: ModelListState) {
 }
 
 function applyTrial(root: string, state: ModelListState, trial: Trial, adapter: BuiltinAdapterId,
-  { sources, acquired }: ModelListResult, active: ReadonlySet<string>) {
+  { status, acquired }: ModelListResult, active: ReadonlySet<string>) {
   let lists = state.lists, changed = false, persist = false;
   for (const key of trial.keys) {
     if (!active.has(key) || trial.number <= (state.lastApplied.get(key) ?? 0)) continue;
     state.lastApplied.set(key, trial.number);
 
     const previous = state.lists[key];
-    const list = acquired ? { ...acquired, sources } : { ...modelListFor(state.lists, key, adapter)!, sources };
+    const list = acquired ? { ...acquired, status } : { ...modelListFor(state.lists, key, adapter)!, status };
     const contentChanged = listContent(previous) !== listContent(list);
     changed ||= contentChanged;
     persist ||= list.fetchedAt !== null && (acquired !== undefined || contentChanged);
@@ -361,7 +365,10 @@ export async function refreshModelLists(root: string, agents: Record<string, Age
     if (state.stop.signal.aborted) return [];
     const targets = new Map(configuredSources(agents, state.environment).map(([, source]) => [source.key, source]));
     pruneInactive(root, state, new Set(targets.keys()));
-    return Promise.allSettled([...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents)));
+    if (!targets.size) return [];
+    const trials = [...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents));
+    void refreshVercelPricing(root);
+    return Promise.allSettled(trials);
   });
   const results = await untilAbort(deadline, () => completion);
   const failed = results?.find(result => result.status === 'rejected');
