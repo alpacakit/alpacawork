@@ -26,7 +26,6 @@ import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from
 import {
   recordAutomationApprovalHistory, recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
 } from '../control/change-history-record.js';
-export { systemChangeReason } from '../control/change-history-record.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };

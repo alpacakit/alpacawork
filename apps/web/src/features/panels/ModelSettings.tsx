@@ -81,6 +81,7 @@ type SaveFailure =
   | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
 const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : modelRuleId(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
+const removesRule = (draft: Draft | undefined) => !!draft && ('definition' in draft ? draft.definition.deleted : !!draft.order.cleared);
 
 function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
   if (refusal.kind === 'work_in_use') {
@@ -115,36 +116,39 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, action
   status?: string;
   edit?: { label: string; open: boolean; toggle: () => void };
   action?: ReactNode;
-  removal?: ReactNode;
+  removal?: { active: boolean; note: ReactNode };
   children?: ReactNode;
 }) {
+  const removed = removal?.active;
   const label = <>
     <span className="flex flex-wrap items-baseline gap-x-1.5 font-semibold">
       <span className="inline-flex min-w-0 max-w-full items-start gap-1.5">
-        <span className={cn('min-w-0 wrap-anywhere', removal && 'text-muted line-through')}>{title}</span>
-        {edit && <Icon name="edit" className={cn('size-4 flex-none text-muted', removal && 'invisible')} />}
+        <span className={cn('min-w-0 wrap-anywhere', removed && 'text-muted line-through')}>{title}</span>
+        {edit && <Icon name="edit" className={cn('size-4 flex-none text-muted', removed && 'invisible')} />}
       </span>
       {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
     </span>
-    {description && <span className={cn('mt-1 block text-sm font-normal text-muted', removal && 'line-through')}>{description}</span>}
-    {status && <span className="block text-xs font-normal text-muted">{status}</span>}
+    {description && <span className={cn('mt-1 block text-sm font-normal text-muted', removed && 'line-through')}>{description}</span>}
+    {status && <span className={cn('block text-xs font-normal text-muted', removed && 'invisible')}>{status}</span>}
   </>;
   return (
     <section className="min-w-0">
-      <div className={cn('relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2', removal && 'bg-hover')}>
+      <div className={cn('relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2', removed && 'bg-hover')}>
         {toggle && <div className="absolute end-full top-1 w-(--model-tree-step)">{toggle}</div>}
         <div className="flex min-w-0 items-start">
           <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={tag ? undefined : title}>
             {edit
-              ? <button type="button" disabled={!!removal} className="w-full rounded-sm px-2 py-2 text-start font-normal enabled:cursor-pointer enabled:hover:bg-hover narrow:min-h-11"
+              ? <button type="button" disabled={removed} className="w-full rounded-sm px-2 py-2 text-start font-normal enabled:cursor-pointer enabled:hover:bg-hover narrow:min-h-11"
                   aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
               : <span className="block px-2 py-2">{label}</span>}
           </h3>
-          {action && <div className={cn('shrink-0', removal && 'invisible')} inert={!!removal}>{action}</div>}
+          {action && <div className={cn('shrink-0', removed && 'invisible')} inert={removed}>{action}</div>}
         </div>
+        {/* Both states size the same grid track, including any wrapped notice. */}
         <div className="grid min-w-0">
-          <div className={cn('col-start-1 row-start-1 min-w-0', removal && 'invisible')} inert={!!removal}>{order}</div>
-          {removal && <div className="col-start-1 row-start-1 min-w-0 self-center">{removal}</div>}
+          <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
+          {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
+            aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
         </div>
       </div>
       {children && <div className="grid min-w-0 gap-3 ps-2 pb-3">{children}</div>}
@@ -334,8 +338,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     if (!conflict) fail(undefined);
     return numbered;
   };
-  const orderSource = (key: ModelOrderKey) => key.target ? orderTargetName(key.target)
-    : key.work ? table.definition(key.work)?.definition.name ?? key.work : t('models.default');
+  const orderSource = (key: ModelOrderKey, source = table) => key.target ? orderTargetName(key.target)
+    : key.work ? source.definition(key.work)?.definition.name ?? key.work : t('models.default');
   const context = { table, scopes, agents, name, orderSource, change, dirty };
   const openOrder = (key: ModelOrderKey) => {
     expand(section === sectionOf(key) && same(target, key.target) && !definitionOpen ? '' : sectionOf(key));
@@ -536,25 +540,35 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       setRestoring(undefined);
     }
   };
-  const preview = (key: ModelOrderKey): { agent: string; model: ModelLabel } | undefined => {
-    const first = modelOrderPreview(table, key, savedPreviews, agents);
+  // The previous order sizes the removed row. The live table still supplies previews to other rows.
+  const beforeRemoval = new Map<string, typeof table>();
+  for (const stage of [...removals.values(), ...(batch ? [batch.stage] : [])]) {
+    let previousTable: typeof table | undefined;
+    for (const [id, draft] of stage.applied) {
+      if (!removesRule(drafts.get(id)) || !removesRule(draft) || removesRule(stage.previous.get(id))) continue;
+      previousTable ??= modelTable(ruleViews, stage.previous, scopes, agents);
+      beforeRemoval.set(id, previousTable);
+    }
+  }
+  const preview = (key: ModelOrderKey, source: typeof table): { agent: string; model: ModelLabel } | undefined => {
+    const first = modelOrderPreview(source, key, savedPreviews, agents);
     if (!first) return;
     const { agent, effective } = first;
     const model = effective.model || agent;
     const named = effective.effort ? agentModelName(model, effective.effort, agent) : { model, full: model };
     return { agent, model: modelLabel(named.full, [named]) };
   };
-  const orderButton = (key: ModelOrderKey, title: string) => {
-    const current = table.resolve(key);
-    const status = table.isDraft(key) ? t('models.draft')
+  const orderButton = (key: ModelOrderKey, title: string, source = table) => {
+    const current = source.resolve(key);
+    const status = source.isDraft(key) ? t('models.draft')
       : scope && current && modelRuleId(current.key) === modelRuleId(key) ? t('models.local')
       : undefined;
     const inherited = current && modelRuleId(current.key) !== modelRuleId(key)
       ? current.key.work === key.work && same(current.key.target, key.target)
         ? current.key.project ? t('models.inheritScope', { name: name(current.key.project) }) : t('models.inheritGlobal')
-        : t('models.inherit', { name: orderSource(current.key) })
+        : t('models.inherit', { name: orderSource(current.key, source) })
       : undefined;
-    const unavailable = current && !table.isDraft(current.key) ? current.base?.unavailable.length : 0;
+    const unavailable = current && !source.isDraft(current.key) ? current.base?.unavailable.length : 0;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
     const fallback = current && activeStackRows(current.rows, agents).slice(1)
@@ -566,7 +580,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ...(deadline ? [{ text: deadline }] : []),
       ...(fallback ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
     ];
-    return <ModelOrderButton preview={preview(key)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => {
@@ -651,13 +665,16 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       <Icon name="close" className="size-4" />
     </Button>;
   };
-  const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => (
-    <div className="flex items-center justify-between gap-x-2 px-2 text-xs text-muted">
+  const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
+    const id = modelRuleId(key);
+    const undoAvailable = canUndo && removals.has(id);
+    return <div className="flex items-center justify-between gap-x-2 px-2 text-xs text-muted">
       <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
-      {canUndo && removals.has(modelRuleId(key)) && <Button variant="ref" className="min-h-10 shrink-0" data-model-removal="undo"
-        data-rule-key={modelRuleId(key)} onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>}
-    </div>
-  );
+      <Button variant="ref" className={cn('min-h-10 shrink-0', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
+        data-model-removal={undoAvailable ? 'undo' : undefined} data-rule-key={id}
+        onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>
+    </div>;
+  };
   const workBranch = (row: RowDraft, showChildren: boolean): ReactNode => {
     const { work } = row.key;
     const order = modelOrderKey(scope, work);
@@ -683,7 +700,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     }
     const hasChildren = children.length > 0 || groups.size > 0;
     const expanded = row.definition.deleted || !folded.has(work) || !!queryText;
-    const rowDirty = table.isDraft(row.key) || table.isDraft(order);
     const definitionName = row.definition.name || t('models.name');
     const editOrder = (item: Target) => {
       const key = modelOrderKey(scope, work, item);
@@ -707,26 +723,29 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const targetRow = (item: NonNullable<Target>) => {
       const title = orderTargetName(item);
       const key = modelOrderKey(scope, work, item);
-      const removed = row.definition.deleted || (table.isDraft(key) && !!table.read(key).order.cleared);
+      const removed = row.definition.deleted || removesRule(drafts.get(modelRuleId(key)));
+      const source = beforeRemoval.get(modelRuleId(row.definition.deleted ? row.key : key));
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
-        removal={removed ? removalNote(key, false) : undefined}
+        removal={{ active: removed, note: removalNote(key, false, !row.definition.deleted) }}
         action={hasLocalOrder(key) && removeButton(key, title)}
-        order={orderButton(key, title)}>
+        order={orderButton(key, title, removed ? source : undefined)}>
         {!removed && active && !definitionOpen && same(target, item) && editOrder(item)}
       </ModelRow>;
     };
-    const removed = row.definition.deleted || table.isDraft(order) && !!table.read(order).order.cleared;
+    const cleared = removesRule(drafts.get(modelRuleId(order)));
+    const removed = row.definition.deleted || cleared;
     const removalKey = row.definition.deleted ? row.key : order;
+    const source = removed ? beforeRemoval.get(modelRuleId(removalKey)) ?? table : table;
     return (
       <li key={row.localWork ?? work} className="min-w-0">
         <ModelRow title={definitionName} description={row.definition.description}
-          order={orderButton(order, definitionName)}
-          removal={removed ? removalNote(removalKey, row.definition.deleted,
-            !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) : undefined}
+          order={orderButton(order, definitionName, source)}
+          removal={{ active: removed, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
+            !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}
           action={!row.restore && (own || hasLocalOrder(order)) &&
             removeButton(own ? row.key : order, definitionName)}
-          status={!removed && rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
+          status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           edit={own ? {
             label: t('models.editRow', { name: definitionName }),
             open: active && definitionOpen,

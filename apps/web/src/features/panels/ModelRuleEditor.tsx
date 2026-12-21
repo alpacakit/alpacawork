@@ -221,7 +221,7 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
 
 export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  const { table, agents, change, name, orderSource } = context;
+  const { table, agents, change, orderSource } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
   const local = active && modelRuleId(active.key) === modelRuleId(rule);
