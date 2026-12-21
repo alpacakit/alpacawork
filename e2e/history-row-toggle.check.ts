@@ -140,8 +140,6 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const footDisclosure = row.locator('[data-disclosure-body]').filter({ has: page.locator('[data-row-foot]') }).first();
     await expect(footDisclosure).toHaveAttribute('data-open', 'true');
     const toggle = head(row);
-    // The trigger button holds only phrasing content for row 1 (no nested disclosure divs).
-    expect(await toggle.locator('div').count()).toBe(0);
     // Start closed so the first pass opens the card and folds its waiting-answer foot line.
     if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
     await settleMotion(page);

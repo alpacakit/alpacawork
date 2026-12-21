@@ -47,7 +47,7 @@ test("a row whose closed words are all it has to show does not open: no toggle, 
     expect(head.tagName).toBe("DIV");
     expect(head.hasAttribute("aria-expanded")).toBe(false);
     // The head keeps its place and its height: the same box as a row that opens, the ⌄'s room kept unseen.
-    expect(head.className).toBe(toggle("log:T1:E2")!.className.replace(/ rounded-sm .*$/, ""));
+    expect(head.className).toBe(toggle("log:T1:E2")!.className.replace(/ after:\S+.*$/, ""));
     expect(head.querySelector("[data-row-chevron]")?.className).toContain("invisible");
     expect(row(key).querySelector("[data-record-head] [data-row-words]")?.className).toContain("line-clamp-2");
     fireEvent.click(head);
