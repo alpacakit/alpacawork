@@ -18,7 +18,7 @@ function fixture(t: TestContext) {
 }
 
 function plan(store: ControlStore, config: ReturnType<typeof parseAgentsSettings>, prefix?: AiStackPrefix) {
-  return new ModelRules(store.connection, config).select({ project: null, key: { role: 'owner', work: null, target: null }, prefix }).rows;
+  return new ModelRules(store.connection, config).select({ project: null, key: { coordinator: false, work: null, target: null }, prefix }).rows;
 }
 
 const config = parseAgentsSettings(`

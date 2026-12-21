@@ -58,7 +58,7 @@ alpacawork model rules set --root \
 
 For a new order use `--expected-version 0 --expected-active-version null`. Otherwise use the numbers returned in the row. Leave `[]` to complete the entire order from the enabled agents, or put `"stop"` last to limit launches to the rows listed. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 
-`config get` also shows the two saved orders and version stamps. Executables, offered models and launch parameters are still set in the `agents` section. To find project rules, use `model rules list`. To see the first candidate that can start now, use `model rules preview` with the task or project and its work type.
+`config get` also shows the two saved orders and version stamps. Executables, offered models and launch parameters are still set in the `agents` section. To find project rules, use `model rules list`. To see the first candidate that can start now, use `model rules preview` with the task or project and its row ID or name path.
 
 When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the workspace task order and the latter in the coordinator order. Keep the existing order unless the user asks to change it.
 

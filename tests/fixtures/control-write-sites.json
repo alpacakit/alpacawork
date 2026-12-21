@@ -834,7 +834,7 @@
   },
   {
     "file": "apps/backend/src/control/model-rules.ts",
-    "sql": "INSERT INTO model_rule_versions (kind, project, role, work, target, version, content, state, expires_at, return_version, trial, origin, change_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "sql": "INSERT INTO model_rule_versions (kind, project, coordinator, work, target, version, content, state, expires_at, return_version, trial, origin, change_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     "table": "model_rule_versions",
     "line": 689,
     "status": "unobserved"

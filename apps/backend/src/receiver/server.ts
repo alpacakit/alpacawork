@@ -168,10 +168,10 @@ const automationReceipt = z.looseObject({
 const receiptNames = z.object({ task: z.object({ id: z.string() }).optional(), tasks: z.array(z.object({ id: z.string() })).optional(),
   cancelled: z.array(z.string()).optional(), stop_requested: z.array(z.string()).optional() });
 function isModelWrite(operation: string): boolean {
-  return operation === 'model/rules/set' || operation === 'model/rules/restore';
+  return operation === 'model/rules/set' || operation === 'model/rules/restore' || operation === 'model/rules/delete';
 }
 
-/** Older receipts stored entire model versions. Only currently visible references leave this boundary. */
+/** Only currently visible model rule references leave this boundary. */
 function modelWriteReceipt(db: DatabaseSync, caller: Caller, saved: unknown) {
   authorize(db, caller, { name: 'model.rules.write' }, { task: null, quote: null });
   const result = modelRulesResultSchema.parse(saved);

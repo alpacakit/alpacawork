@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  modelOrderKey,
+  modelRowNameSchema,
   modelRuleKeySchema,
   modelRuleReferenceSchema,
   modelRulesReadResultSchema,
@@ -32,19 +34,16 @@ import { SettingsActions } from '@/components/settings/SettingsActions';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { Advanced, Description, ModelRuleEditor, summary, type EditorContext } from './ModelRuleEditor';
+import { Description, ModelRuleEditor, summary, type EditorContext } from './ModelRuleEditor';
 import {
-  clearedOrder,
-  draftOf,
   id,
   issue,
   modelTable,
-  orderKey,
   parseModelSaveRefusal,
   serialize,
   type Draft,
   type ModelSaveRefusal,
-  type OrderDraft,
+  type RowDraft,
   type Scope,
 } from './model-draft';
 import type { StackKind } from './AiStack';
@@ -55,21 +54,20 @@ type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }
   | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
-const sectionOf = (key: ModelRuleKey) => (key.kind === 'order' && key.work ? JSON.stringify([key.work]) : id(key));
+const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : id(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
 
 function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
   if (refusal.kind === 'work_in_use') {
-    return refusal.reference.kind === 'policy'
-      ? { key: orderKey(refusal.reference.project, 'make', refusal.work), field: 'description' }
-      : { key: refusal.reference, field: 'rule' };
+    const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0];
+    return reference ? { key: reference, field: 'rule' } : undefined;
   }
   const key = refusal.key ?? fallbackKey;
   return key ? { key } : undefined;
 }
 
 function WorkEditor({
-  work,
+  row,
   context,
   editor,
   target,
@@ -78,7 +76,7 @@ function WorkEditor({
   preview,
 }: {
   preview: (key: ModelOrderKey) => string;
-  work: string;
+  row: RowDraft;
   context: EditorContext;
   editor: Editor;
   target: Target;
@@ -88,38 +86,19 @@ function WorkEditor({
   const { t } = useTranslation('panels');
   const { table, change, scopes, name } = context;
   const scope = scopes[0] ?? null;
-  const [policy, ...parents] = table.policies;
-  const descriptions = policy!.policy.descriptions ?? [];
-  const local = descriptions.find((entry) => entry.work === work);
-  const parent = parents.find((row) => row.policy.descriptions?.some((entry) => entry.work === work));
-  const inherited = parent?.policy.descriptions?.find((entry) => entry.work === work);
-  const update = (text?: string) =>
-    change({
-      ...policy!,
-      policy: {
-        ...policy!.policy,
-        descriptions: [...descriptions.filter((entry) => entry.work !== work), ...(text === undefined ? [] : [{ work, text }])],
-      },
-    });
-  const ownWork = policy!.policy.works.includes(work) && !parents.some((row) => row.policy.works.includes(work));
-  const orders = table.orders.filter((row) => row.key.kind === 'order' && row.key.work === work);
-  const review = (target: Target) => orderKey(scope, 'review', work, target);
+  const work = row.key.work;
+  const ownWork = row.key.project === scope;
+  const order = (target: Target) => modelOrderKey(scope, work, target);
   const targets = new Map<string, Target>();
-  for (const { key } of orders)
-    if (key.kind === 'order' && key.role === 'review' && key.target) targets.set(JSON.stringify(key.target), key.target);
+  for (const { key } of table.orders)
+    if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
   if (target) targets.set(JSON.stringify(target), target);
   const sorted = [null, ...[...targets.values()].sort((a, b) => a!.folder.localeCompare(b!.folder) || b!.kind.localeCompare(a!.kind))];
   return (
     <>
-      <Description value={local?.text ?? inherited?.text ?? ''} update={update} />
-      {local && scope && (
-        <Button variant="ref" onClick={() => update()}>
-          {t('models.resetDescription')}
-        </Button>
-      )}
-      <h4 className="font-semibold">{t('models.make')}</h4>
-      <ModelRuleEditor rule={orderKey(scope, 'make', work)} context={context} />
-      <h4 className="font-semibold">{t('models.review')}</h4>
+      {ownWork ? <Description value={row.definition.description} update={(description) =>
+        change({ ...row, definition: { ...row.definition, description } })} />
+        : row.definition.description && <p className="text-sm text-muted">{row.definition.description}</p>}
       <div className="grid min-w-0 gap-1 rounded-lg bg-bg p-2 text-sm">
         <span className="text-muted">{t('models.specific')}</span>
         <NativeSelect
@@ -138,7 +117,7 @@ function WorkEditor({
           ))}
         </NativeSelect>
         {sorted.map((item) => {
-          const found = table.resolve(review(item));
+          const found = table.resolve(order(item));
           return (
             <button
               key={JSON.stringify(item)}
@@ -151,8 +130,8 @@ function WorkEditor({
                 {targetLabel(item)}
               </span>
               <span className="ms-auto text-end">
-                {table.isDraft(review(item)) && t('models.draft') + ' · '}
-                {preview(review(item))}
+                {table.isDraft(order(item)) && t('models.draft') + ' · '}
+                {preview(order(item))}
                 {found && (
                   <span className="ms-2 text-xs text-muted">
                     {scope && found.key.project === scope ? t('models.local') : name(found.key.project)}
@@ -164,41 +143,10 @@ function WorkEditor({
         })}
       </div>
       <strong className="text-sm">{targetLabel(target)}</strong>
-      <ModelRuleEditor key={id(review(target))} rule={review(target)} context={context} />
-      {orders.map(
-        ({ key }) =>
-          key.kind === 'order' &&
-          key.role !== 'review' &&
-          (key.role !== 'make' || key.target) &&
-          key.project === scope && (
-            <div key={id(key)}>
-              <strong>
-                {t('models.' + (key.role === '*' ? 'any' : key.role))} · {targetLabel(key.target)}
-              </strong>
-              <ModelRuleEditor rule={key} context={context} />
-            </div>
-          ),
-      )}
+      <ModelRuleEditor key={id(order(target))} rule={order(target)} context={context} />
       {ownWork && (
-        <Button
-          variant="quiet"
-          onClick={() =>
-            change(
-              {
-                ...policy!,
-                policy: {
-                  ...policy!.policy,
-                  works: policy!.policy.works.filter((w) => w !== work),
-                  descriptions: descriptions.filter((entry) => entry.work !== work),
-                },
-              },
-              ...orders
-                .filter((row) => row.key.project === scope)
-                .map((row) => ({ ...(draftOf(row.key, row.base, null) as OrderDraft), order: clearedOrder })),
-            )
-          }
-        >
-          {t('models.deleteWork')}
+        <Button variant="quiet" onClick={() => change({ ...row, definition: { ...row.definition, deleted: !row.definition.deleted } })}>
+          {t(row.definition.deleted ? 'models.restore' : 'models.deleteWork')}
         </Button>
       )}
     </>
@@ -259,12 +207,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       : value.kind === 'folder'
         ? t('models.folder') + ' · ' + value.folder
         : value.check + ' · ' + (editor?.targets.find((entry) => same(entry.target, value))?.text ?? value.folder);
-  const rulePlace = (key: ModelRuleKey, work?: string) => {
-    if (key.kind === 'policy') {
-      return [name(key.project), work, t(work ? 'models.description' : 'models.policy')].filter(Boolean).join(' › ');
-    }
-    const roleLabel = key.role === '*' ? t(key.project || key.work ? 'models.any' : 'models.default') : t('models.' + key.role);
-    return [name(key.project), key.work, roleLabel, key.target ? targetLabel(key.target) : undefined].filter(Boolean).join(' › ');
+  const rulePlace = (key: ModelRuleKey) => {
+    const label = key.work ? table.path(key.work) : key.kind === 'order' && key.coordinator
+      ? t('agentSettings.coordinatorStack.title') : t('models.default');
+    return [name(key.project), label, key.kind === 'order' && key.target ? targetLabel(key.target) : undefined]
+      .filter(Boolean).join(' › ');
   };
   const save = useSaveModelRoots();
   const intent = useWriteIntent<RootSettingsEdit, RootSettingsResult>(intentKey(root, 'model-settings', null), (body) => ({
@@ -299,9 +246,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const next = new Map(drafts);
     for (const row of changes) {
       if ('order' in row && row.order.cleared && !row.base?.active) next.delete(id(row.key));
+      else if ('definition' in row && row.definition.deleted && !row.base) next.delete(id(row.key));
       else {
         const previous = drafts.get(id(row.key));
-        next.set(id(row.key), previous?.restore ? { ...row, restore: undefined } : row);
+        next.set(id(row.key), previous && 'order' in previous && previous.restore && 'order' in row ? { ...row, restore: undefined } : row);
       }
     }
     updateDrafts(next);
@@ -311,11 +259,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const visit = (key: ModelRuleKey, field?: string) => {
     setScope(key.project);
     expand(sectionOf(key));
-    select(key.kind === 'order' && key.role === 'review' ? key.target : null);
+    select(key.kind === 'order' ? key.target : null);
     go({ key, field });
   };
   useEffect(() => {
-    if (focus) visit(orderKey(null, focus === 'tasks' ? '*' : 'coordinator'), 'heading');
+    if (focus) visit(modelOrderKey(null, null, null, focus === 'coordinator'), 'heading');
   }, [focus, request]);
   useEffect(() => {
     if (!jump || !editor) return;
@@ -340,11 +288,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                     ? '[data-reviewer] select, [data-reviewer] button'
                     : jump.field === 'formatError'
                       ? '[data-format]'
-                      : jump.field === 'effortError'
-                        ? '[data-efforts]'
-                        : jump.field === 'policyError'
-                          ? '[data-mode]'
-                          : '[aria-invalid=true], [data-ai-stack-add]',
+                      : '[aria-invalid=true], [data-ai-stack-add]',
               ) ?? block.querySelector('button'));
     (field ?? block).scrollIntoView?.({ block: 'center' });
     field?.focus({ preventScroll: true });
@@ -415,7 +359,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </Button>
     );
   if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
-  const policy = table.policies[0]!;
   const preview = (key: ModelOrderKey): string => {
     if (table.isDraft(key)) return summary(table.resolve(key)?.rows.slice(0, 1) ?? []) || t('models.default');
     const match = editor.previews.find((entry) => id(entry.key) === id(key));
@@ -459,7 +402,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const counts = new Map<Scope, number>();
   for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
   const replacing = [...drafts.values()].some((row) => row.base?.active && row.base.active.state !== 'normal');
-  const invalidName = !workName.trim() || workName.trim() === '*' || table.works.includes(workName.trim());
+  const invalidName = !modelRowNameSchema.safeParse(workName).success ||
+    table.works.some(row => !row.definition.parent && !row.definition.deleted && row.definition.name === workName.trim());
   const stack = (key: ModelOrderKey, title: string, lead: string) => {
     const value = preview(key);
     return panel(
@@ -481,7 +425,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       : failure.kind === 'message'
         ? failure.text
         : failure.refusal.kind === 'work_in_use'
-          ? t('models.workInUse', { work: failure.refusal.work, place: rulePlace(failure.refusal.reference, failure.refusal.work) })
+          ? t('models.workInUse', { work: table.path(failure.refusal.work), place: [
+              ...[...failure.refusal.children ?? [], ...failure.refusal.checks ?? [], ...failure.refusal.overrides ?? []].map(rulePlace),
+              ...(failure.refusal.placements ?? []).map(placement => placement.task),
+            ].join(' · ') })
           : t('models.noLaunchCandidates', {
               place: failure.refusal.key
                 ? rulePlace(failure.refusal.key)
@@ -514,25 +461,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           ))}
         </div>
         <p className="my-3 text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
-        {!scope ? (
-          <>
-            <h2 className="border-b border-line py-2 text-sm font-semibold text-muted">{t('models.common')}</h2>
-            {stack(orderKey(null, '*'), t('models.default'), t('models.defaultHint'))}
-            {stack(orderKey(null, 'coordinator'), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-          </>
-        ) : (
-          <>
-            {stack(orderKey(scope, 'owner'), t('models.owner'), t('models.ownerHint'))}
-            {table.orders.map(
-              ({ key }) =>
-                key.kind === 'order' &&
-                key.project === scope &&
-                key.role !== 'owner' &&
-                !key.work &&
-                stack(key, t('models.' + (key.role === '*' ? 'any' : key.role)), ''),
-            )}
-          </>
-        )}
+        {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+        {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-b border-line py-2">
           <h2 className="text-sm font-semibold text-muted">{t('models.works')}</h2>
           <Button variant="outline" onClick={() => add(!adding)}>
@@ -545,9 +475,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             onSubmit={(event) => {
               event.preventDefault();
               if (invalidName) return;
-              const work = workName.trim();
-              change({ ...policy, policy: { ...policy.policy, works: [...policy.policy.works, work] } });
-              expand(sectionOf(orderKey(scope, 'make', work)));
+              const work = `W${Math.max(Number(editor.nextWork.slice(1)) - 1, 0,
+                ...[...drafts.values()].map(row => Number(row.key.work?.slice(1) ?? 0))) + 1}`;
+              const key = { kind: 'row', project: scope, work } as const;
+              change({ key, definition: { name: workName.trim(), description: '', parent: null, deleted: false } });
+              expand(sectionOf(key));
               select(null);
               setName('');
               add(false);
@@ -565,57 +497,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             </Button>
           </form>
         )}
-        {table.works.map((work) => {
-          const make = orderKey(scope, 'make', work),
-            review = orderKey(scope, 'review', work);
-          const description =
-            table.policies.flatMap((row) => row.policy.descriptions ?? []).find((entry) => entry.work === work)?.text ?? '';
-          const orders = table.orders.filter(({ key }) => key.kind === 'order' && key.work === work);
-          const local = orders.filter((row) => row.key.project === scope);
-          const targets = new Set(
-            orders.map(({ key }) => (key.kind === 'order' && key.target ? JSON.stringify(key.target) : '')).filter(Boolean),
-          );
-          const roles = new Set<string>();
-          let localTargets = 0;
-          for (const { key } of local) {
-            if (key.kind !== 'order') continue;
-            if (key.target) localTargets++;
-            else roles.add(t('models.' + (key.role === 'review' ? 'all' : key.role === '*' ? 'any' : key.role)));
-          }
-          const status = [
-            table.draftWorks.has(work) && t('models.draft'),
-            scope && (local.length
-              ? [t('models.local'), ...roles].join(' · ')
-              : t('models.inherit', { name: [...new Set(orders.map((row) => name(row.key.project)))].join(' · ') || name(null) })),
-            targets.size ? t('models.targets') + ' ' + (scope && localTargets ? localTargets + '/' : '') + targets.size : '',
-            local.some((row) => row.state === 'trial') && t('models.trial'),
-          ]
-            .filter(Boolean)
-            .join(' · ');
-          return panel(
-            make,
-            work,
-            description,
-            t('models.make') +
-              ' ' +
-              preview(make) +
-              '　/　' +
-              t('models.review') +
-              ' ' +
-              preview(review),
-            <WorkEditor preview={preview} work={work} context={context} editor={editor} target={target} targetLabel={targetLabel} select={select} />,
-            status,
-          );
+        {table.works.map(row => {
+          const key = modelOrderKey(scope, row.key.work);
+          const status = table.isDraft(row.key) || table.isDraft(key) ? t('models.draft') : '';
+          return panel(key, table.path(row.key.work), row.definition.description, preview(key),
+            <WorkEditor preview={preview} row={row} context={context} editor={editor}
+              target={target} targetLabel={targetLabel} select={select} />, status);
         })}
-        {panel(
-          policy.key,
-          t('models.policy'),
-          t('models.efforts'),
-          '',
-          <div data-rule={id(policy.key)}>
-            <Advanced context={context} row={policy} />
-          </div>,
-        )}
       </fieldset>
       {actions &&
         createPortal(

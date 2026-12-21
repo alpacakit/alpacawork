@@ -93,7 +93,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   const settings = readAgentsSettings(env.flow.root);
   assert.ok(settings.ok);
   const saved = env.flow.store(store => store.write(() => new ModelRules(store.connection, settings.config).set([{
-    key: { kind: 'order', project: env.flow.project, role: 'owner', work: null, target: null },
+    key: { kind: 'order', project: env.flow.project, coordinator: false, work: null, target: null },
     content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], exclude: [], preferTo: [] },
     expectedVersion: 0, expectedActiveVersion: null, reason: 'Set an automation project order',
   }]).rows[0]!));
@@ -101,7 +101,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   await preview.operate('run', 'tasks.request', { taskId: created.taskId, instruction: 'Preview the first pass' }, signal);
   const simulated = env.flow.store(store => store.connection.prepare(`SELECT data FROM automation_operation_data d
     JOIN automation_operations o ON o.id=d.operation_id WHERE o.preview_id=? AND o.name='tasks.request'`).get(preview.previewId));
-  assert.match(JSON.parse(String(simulated?.data)).result.modelSummary, /owner × \* v1 → codex gpt-6.2-sol low/);
+  assert.match(JSON.parse(String(simulated?.data)).result.modelSummary, /Default v1 → codex gpt-6.2-sol low/);
 
   // 2. First tasks.request omitting ai uses the project rule (no explicit ai_prefix).
   const firstReq = await operate('run', 'tasks.request', {
@@ -117,7 +117,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   ).get(created.taskId)!);
   assert.equal(firstPlacement.profile_key, 'codex');
   const receipt = env.flow.store(store => store.connection.prepare('SELECT model_pick FROM requests WHERE task_id=?').get(created.taskId));
-  assert.equal(JSON.parse(String(receipt?.model_pick)).workVersion, saved.activeVersion);
+  assert.equal(JSON.parse(String(receipt?.model_pick)).rootVersion, saved.activeVersion);
   assert.equal(firstPlacement.ai_prefix, null);
 
   // 3. Second tasks.request on an owned task rejects explicit ai with invalid and leaves no data row.

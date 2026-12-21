@@ -899,12 +899,12 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
   test("shows recorded, missing and restricted reasons in details; links same-operation rows, model rules and folders", async () => {
     const at = nowOffset(0, 0);
-    const modelKey = { kind: "order" as const, project: "P1", role: "review" as const, work: null, target: null };
+    const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
       { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
       { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
       { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › Review", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › W4", action: "updated", actor: "user", task: null, minor: false },
       { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
       { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
     ];
@@ -985,7 +985,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const modelDetail = document.querySelector('[data-change-detail="204"]')!;
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Project Alpha");
-    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Review");
+    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("W4");
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);

@@ -10,7 +10,8 @@ import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
 import { answer, setupForms } from "./forms-fixture";
 import { problemResponse } from "./problem";
-import { orderKey, policyKey } from "../src/features/panels/model-draft";
+import { modelOrderKey } from "@alpacawork/contract";
+const buildRow = { kind: "row", project: null, work: "W1" } as const;
 
 setupForms();
 
@@ -68,30 +69,30 @@ function rowView(
 }
 
 function makeModelRows() {
-  const globalPolicy = rowView(policyKey(null), 1, { works: ["Build"], exclude: [], efforts: [] });
-  const defaultOrder = rowView(orderKey(null, "*"), 2, {
+  const globalRow = rowView(buildRow, 1, { name: "Build", description: "", parent: null, deleted: false });
+  const defaultOrder = rowView(modelOrderKey(null), 2, {
     prefix: [{ agent: "claude", values: { model: "opus", effort: "high" } }],
     exclude: [],
     preferTo: [],
   });
-  const coordinatorOrder = rowView(orderKey(null, "coordinator"), 3, {
+  const coordinatorOrder = rowView(modelOrderKey(null, null, null, true), 3, {
     prefix: [{ agent: "claude", values: { model: "sonnet", effort: "low" } }],
     exclude: [],
     preferTo: [],
   });
-  const projectWorkOrder = rowView(orderKey(PROJECT_TASK, "make", "Build"), 4, {
+  const projectWorkOrder = rowView(modelOrderKey(PROJECT_TASK, "W1"), 4, {
     prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }],
     exclude: [],
     preferTo: [],
   });
-  return { globalPolicy, defaultOrder, coordinatorOrder, projectWorkOrder };
+  return { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder };
 }
 
 function mockModelsApi(options: {
   coordinatorAvailable?: boolean;
   onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
 }) {
-  const { globalPolicy, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
+  const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
   const available = { agent: "claude", effective: { agent: "claude", model: "opus", effort: "high" } };
   const coordinatorFirst = options.coordinatorAvailable === false
     ? null
@@ -108,17 +109,17 @@ function mockModelsApi(options: {
       const parsed = new URL(href, "http://localhost");
       const scope = parsed.searchParams.get("project");
       const rows = scope === PROJECT_TASK
-        ? [globalPolicy, defaultOrder, coordinatorOrder, projectWorkOrder]
-        : [globalPolicy, defaultOrder, coordinatorOrder];
+        ? [globalRow, defaultOrder, coordinatorOrder, projectWorkOrder]
+        : [globalRow, defaultOrder, coordinatorOrder];
       return answer({
         rows,
         editor: {
+          nextWork: "W2",
           targets: [],
           previews: [
-            { key: orderKey(null, "*"), first: available },
-            { key: orderKey(null, "coordinator"), first: coordinatorFirst },
-            { key: orderKey(scope, "make", "Build"), first: available },
-            { key: orderKey(scope, "review", "Build"), first: available },
+            { key: modelOrderKey(null), first: available },
+            { key: modelOrderKey(null, null, null, true), first: coordinatorFirst },
+            { key: modelOrderKey(scope, "W1"), first: available },
           ],
         },
       });
@@ -146,8 +147,8 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
       attempt += 1;
       if (attempt === 1) {
         return problemResponse("invalid_input", 'Cannot remove work type "Build"', {
-          key: policyKey(null),
-          detail: { kind: "work_in_use", work: "Build", reference: orderKey(PROJECT_TASK, "make", "Build") },
+          key: buildRow,
+          detail: { kind: "work_in_use", work: "W1", overrides: [modelOrderKey(PROJECT_TASK, "W1")] },
         });
       }
       return answer({ rows: [], hidden: [], changeId: "saved-1" });
@@ -166,7 +167,6 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Build");
     expect(text).toContain("Alpha");
-    expect(text).toContain("Creation");
     expect(text).toContain("Your drafts have been kept.");
   });
 
@@ -181,8 +181,8 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await act(async () => { await activateLocale("en"); });
 
   // The user was navigated to Alpha where Build remains visible so its override can be cleared while keeping the Global deletion draft.
-  await waitFor(() => expect(screen.getByRole("button", { name: "Clear this order" })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Clear this order" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: /Clear this order|Revert to Global/ })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: /Clear this order|Revert to Global/ }));
   expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));
   const reasons = screen.getAllByRole("textbox", { name: /›/ });
@@ -196,7 +196,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   expect(bodies[1]).not.toHaveProperty("reason");
   expect(bodies[1]!.changes).toMatchObject([{ reason: "Drop Build" }, { reason: "Remove the override" }]);
   expect(bodies[1]!.changes.map((c) => c.key)).toEqual(
-    expect.arrayContaining([policyKey(null), orderKey(PROJECT_TASK, "make", "Build")]),
+    expect.arrayContaining([buildRow, modelOrderKey(PROJECT_TASK, "W1")]),
   );
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });

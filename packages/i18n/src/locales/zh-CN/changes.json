@@ -64,7 +64,7 @@
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本",
     "modelOrder": "AI 优先顺序",
-    "modelPolicy": "高级设置",
+    "modelRow": "工作行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",
     "modelTrial": "试用检查人",

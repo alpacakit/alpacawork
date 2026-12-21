@@ -1,4 +1,4 @@
-import { modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import { modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { createTwoFilesPatch } from "diff";
 import type { TFunction } from "i18next";
@@ -36,16 +36,15 @@ export function modelRuleTargetLabel(
   projects: ReadonlyMap<string, string>,
 ): string {
   const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
-  if (key.kind === "policy") return [projectName(key.project), t("panels:models.policy")].join(" › ");
-  const role = key.role === "*"
-    ? t(key.project || key.work ? "panels:models.any" : "panels:models.default")
-    : t(`panels:models.${key.role}`);
+  const row = key.work ?? (key.kind === "order" && key.coordinator
+    ? t("panels:models.coordinator") : t("panels:models.default"));
+  if (key.kind === "row") return [projectName(key.project), row].join(" › ");
   const target = key.target
     ? key.target.kind === "folder"
       ? `${t("panels:models.folder")} · ${key.target.folder}`
       : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
     : null;
-  return [projectName(key.project), key.work, role, target].filter(Boolean).join(" › ");
+  return [projectName(key.project), row, target].filter(Boolean).join(" › ");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
@@ -144,7 +143,7 @@ export function formatLimitsValue(raw: string, t: TFunction<"changes">): string 
 }
 
 function modelSettingsValue(
-  label: "modelOrder" | "modelPolicy" | "modelTrial",
+  label: "modelOrder" | "modelRow" | "modelTrial",
   raw: string,
   t: TFunction<"changes">,
 ): string {
@@ -172,19 +171,18 @@ function modelSettingsValue(
     const order = modelRuleOrderSchema.safeParse(value);
     if (!order.success) return raw;
     if (order.data.cleared) lines.push(t("panels:models.cleared"));
-    if (order.data.description) add(t("panels:models.description"), [order.data.description]);
     order.data.prefix.forEach((item, index) => lines.push(
       item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
     ));
     add(t("panels:models.prefer"), order.data.preferTo);
     add(t("panels:models.exclude"), order.data.exclude.map((entry) => JSON.stringify(entry)));
   } else {
-    const policy = modelRulePolicySchema.safeParse(value);
-    if (!policy.success) return raw;
-    add(t("panels:models.works"), policy.data.works);
-    add(t("panels:models.description"), (policy.data.descriptions ?? []).map(({ work, text }) => `${work} · ${text}`));
-    add(t("panels:models.efforts"), policy.data.efforts.map(({ agent, model, effort }) => agentText(agent, { model, effort })));
-    add(t("panels:models.exclude"), policy.data.exclude.map((entry) => JSON.stringify(entry)));
+    const row = modelRuleRowSchema.safeParse(value);
+    if (!row.success) return raw;
+    lines.push(row.data.name);
+    if (row.data.description) lines.push(row.data.description);
+    if (row.data.deleted) lines.push(t("action.removed"));
+
   }
   return lines.join("\n") || t("diff.empty");
 }
@@ -195,7 +193,7 @@ export function formatDiffValue(change: HistoryValue, side: "before" | "after", 
   if (change.label === "how" && (value === "review" || value === "self" || value === "test")) {
     return t(`reader:turns.checklist.how.${value}`);
   }
-  if (change.label === "modelOrder" || change.label === "modelPolicy" || change.label === "modelTrial") {
+  if (change.label === "modelOrder" || change.label === "modelRow" || change.label === "modelTrial") {
     return modelSettingsValue(change.label, value, t);
   }
   if (change.label === "modelState" && (value === "normal" || value === "temporary" || value === "trial")) {

@@ -932,15 +932,15 @@ for (const fixed of [false, true]) {
     assert.ok(settings.ok);
     const rules = new ModelRules(h.store.connection, settings.config);
     const work = 'Build';
-    const workKey = { kind: 'order' as const, project, role: 'owner' as const, work, target: null };
+    h.store.write(() => rules.set(rules.commandEdits({ work, project, expectedVersion: 0 }), { reason: 'Add work row' }));
+    const workKey = rules.commandKey({ project, work });
     const stamp = { expectedVersion: 0, expectedActiveVersion: null, reason: 'Use two work models' };
     const workOrder: AiStackPrefix = [
       { agent: 'claude', values: { model: 'sonnet' } }, { agent: 'claude', values: { model: 'opus' } },
     ];
     if (fixed) workOrder.push('stop');
     const versions = h.store.write(() => rules.set([
-      { ...stamp, key: { kind: 'policy', project }, content: { works: [work], exclude: [], efforts: [] } },
-      { ...stamp, key: modelRootKey('*'), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
+      { ...stamp, key: modelRootKey(), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
         exclude: [], preferTo: [] } },
       { ...stamp, key: workKey, content: { prefix: workOrder, exclude: [], preferTo: [] } },
     ])).rows;
@@ -961,10 +961,10 @@ for (const fixed of [false, true]) {
       ['held', 'model_limit'], ['held', 'model_limit'],
     ]);
     assert.ok(preview.availability.candidates[0]?.heldUntil);
-    assert.equal(preview.workVersion, versions[2]?.activeVersion);
+    assert.equal(preview.workVersion, versions[1]?.activeVersion);
     assert.equal(preview.availability.first?.agent ?? null, fixed ? null : 'codex');
     assert.equal(preview.availability.first?.effective.effort ?? null, fixed ? null : 'low');
-    assert.deepEqual(live.list({ project, role: 'owner', work, available: true }, h.path).rows, []);
+    assert.deepEqual(live.list({ project, work, available: true }, () => true, h.path).rows, []);
 
     const requestId = h.store.get(runId)!.requestId;
     const modelPick = () => h.store.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(requestId)?.model_pick;

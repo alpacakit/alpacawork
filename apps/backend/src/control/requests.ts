@@ -139,7 +139,9 @@ function replayedRun(saved: StoredRequest, input: RequestInput, context: Request
   const run = first ? tx.get(`R${first.id}`) : null;
   if (!run) reject(PROBLEM_CODE.saveUnconfirmed, 'Request exists without a confirmed Run', { kind: 'request_exists_without_confirmed_run' }, taskHash, null, null);
   const pick = readRequestModelPick(db, saved.id);
-  if (pick && (!isDeepStrictEqual(pick.inputs.request, modelPickInputs(input)) ||
+  // A retry can use the original path even after the row has been renamed.
+  const modelKey = pick && input.work !== undefined && input.work === pick.inputs.workSelector ? pick.key : undefined;
+  if (pick && (!isDeepStrictEqual(pick.inputs.request, modelPickInputs(input, modelKey)) ||
       !isDeepStrictEqual(pick.inputs.requestSelected, input.selected ?? null)))
     throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Request ID belongs to different model inputs');
   if (cwd !== undefined && cwd !== run.cwd)
