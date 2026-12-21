@@ -54,6 +54,17 @@ const length = (ms: number, t: T) => {
  * still opening), a running task's time stands still at what was last received, in grey: it neither counts minutes it
  * cannot see nor says so on every row (the bar's one mark does).
  */
+type StatusTone = "working" | "ink" | "muted";
+const STATUS_TONE_CLASS: Record<StatusTone, string> = {
+  working: "text-working",
+  ink: "text-ink",
+  muted: "text-muted",
+};
+const statusAttrs = (status: string, tone: StatusTone) => ({
+  "data-row-status": status,
+  "data-status-tone": tone,
+});
+
 export function StatusTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
   const { status } = task.rowFacts;
@@ -64,18 +75,19 @@ export function StatusTime({ task }: { task: Task }) {
   if (!saysRuns(task)) return <WorkTime task={task} />;
   // A task that waits for others to finish says which, in place of "Queued" (or of nothing, before it is asked to
   // work); a Run running, here or below it, an unclear state or a stop's time keep their place. Its press lists them by title.
-  if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={{ "data-row-status": "order" }} shown={order.shown} heading={t("reader:order.tip")}
-    long={order.shown} body={close => <OrderTipBody items={order.items} onFollow={id => followOrder(close, id)} />} className="text-ink" />;
+  if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={statusAttrs("order", "ink")} shown={order.shown} heading={t("reader:order.tip")}
+    long={order.shown} body={close => <OrderTipBody items={order.items} onFollow={id => followOrder(close, id)} />} className={STATUS_TONE_CLASS.ink} />;
   if (working) return <WorkTime task={task} />;
   if (!visible) return null;
   const { kind } = visible;
   const shown = kind === "queued" ? t("status.queued") : kind === "unclear" ? warningWord(task.rowFacts.warning, t) : elapsed;
   if (shown === null) return null;
   const quiet = kind === "since";
+  const tone: StatusTone = quiet ? "muted" : "ink";
   const long = quiet ? t(task.rowFacts.kind?.kind === "stopped" || task.rowFacts.kind?.kind === "followup"
     ? "status.long.reason" : "status.long.since", { length: shown }) : shown;
-  return <TimeTip data={{ "data-row-status": kind }} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
-    long={long} className={quiet ? "text-muted" : "text-ink"} />;
+  return <TimeTip data={statusAttrs(kind, tone)} shown={shown} heading={quiet ? t("status.tip.elapsed") : null}
+    long={long} className={STATUS_TONE_CLASS[tone]} />;
 }
 
 /**
@@ -107,17 +119,18 @@ function WorkTime({ task }: { task: Task }) {
   // Only a live Run adds the clock's time; with none it returns a constant, so ticks do not redraw a settled time.
   const ticking = times.subtree.runningSince.length > 0;
   const now = useClockValue(now => !hasTime ? null : still ? receivedAt : ticking ? now : 0);
-  const data = { "data-row-status": "running" } as const;
   if (now === null) {
     if (review) return null;
     const empty = representedWork(task) ?? "running";
     const shown = t(`status.${empty}`);
-    return <TimeTip data={{ "data-row-status": empty }} shown={shown} heading={null} long={shown} className={empty === "queued" && !still ? "text-ink" : "text-muted"} />;
+    const emptyTone: StatusTone = empty === "queued" && !still ? "ink" : "muted";
+    return <TimeTip data={statusAttrs(empty, emptyTone)} shown={shown} heading={null} long={shown} className={STATUS_TONE_CLASS[emptyTone]} />;
   }
   const subtree = workTimeMs(times.subtree, now), own = workTimeMs(times.own, now);
   const parts = [{ key: "subtree", label: t("status.work.subtree"), value: workTimeWords(subtree, t) },
     { key: "own", label: t("status.work.own"), value: workTimeWords(own, t) }];
-  return <TimeTip data={data} shown={workShort(subtree, t)} heading={t("status.work.heading")}
+  const workTone: StatusTone = still ? "muted" : "working";
+  return <TimeTip data={statusAttrs("running", workTone)} shown={workShort(subtree, t)} heading={t("status.work.heading")}
     long={parts.map(part => `${part.label} ${part.value}`).join(t("status.work.separator"))}
     body={<>
       <dl className="m-0 mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-5 gap-y-1">{parts.map(part => <div key={part.key} data-work-time={part.key} className="contents">
@@ -125,7 +138,7 @@ function WorkTime({ task }: { task: Task }) {
       <p data-work-time-note className="m-0 mt-2 text-xs text-muted">{t("status.work.includesRunning")}</p>
       <TokenLines task={task} />
     </>}
-    className={still ? "text-muted" : "text-working"} />;
+    className={STATUS_TONE_CLASS[workTone]} />;
 }
 
 /** Recorded tokens from finished Runs on this task and its descendants. */
@@ -287,7 +300,7 @@ function ReasonBadge({ found }: { found: AwaitedReasons }) {
   const { word, tone } = useTaskLook(first);
   const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   const body = (close: () => void) => <OrderTipBody items={found.tasks.map(each => asNamedItem(each.task))} onFollow={id => followOrder(close, id)} />;
-  return <span data-row-badge className="flex min-w-0 shrink-[0.0001] items-baseline">
+  return <span className="flex min-w-0 shrink-[0.0001] items-baseline">
     <TimeTip data={{ "data-row-awaited": found.reason }} shown={shown} heading={t("reader:order.tip")} long={shown}
       body={body}
       className={cn("font-medium", tone === "error" ? "text-error" : "text-soft")} />

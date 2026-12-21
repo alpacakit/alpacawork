@@ -66,7 +66,6 @@ html[data-inbox-page] {
   --inbox-bar-h: 44px;          /* header row: the first row of all three columns */
   --inbox-subbar-h: 36px;       /* second bars inside the middle */
   --inbox-row-h: 32px;          /* a row of the side column, and the list's one-line bars (running, back, section heading) */
-  --inbox-list-row-h: 36px;     /* a task in the list: the row you pick from, one step taller than a side-column row */
   --inbox-ctrl-h: 32px;         /* buttons, icon buttons, fields, menu rows — in panes and in popovers alike */
   --inbox-ctrl-sm-h: 28px;      /* tabs; controls in a second bar */
   --inbox-ctrl-xs-h: 20px;      /* the smallest control: a tab's close button, a name set in a line of text (main's label: 20 in a 22 line); the small pill */

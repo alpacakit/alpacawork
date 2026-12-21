@@ -22,7 +22,7 @@ test("a day's line in the narrowest title column keeps its name on one line and 
   expect(Math.round((await list.boundingBox())!.width)).toBe(240);
   const drawn = await lines.evaluateAll(all => all.map(line => {
     const name = document.createRange();
-    name.selectNodeContents(line.querySelector('[data-inbox-day-name]')!);
+    name.selectNodeContents(line.querySelector('[data-disclosure-name]')!);
     const bounds = line.getBoundingClientRect();
     const labels = [...line.querySelectorAll('span')].filter(label => label.childElementCount === 0 && label.textContent?.trim());
     const inside = labels.every(label => {

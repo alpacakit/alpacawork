@@ -278,40 +278,41 @@ function SpeedHelp({ bars }: { bars: boolean }) {
 }
 
 /**
- * Folded In progress bar's live telemetry: total output rate + unit and the summed 60-second waveform bars.
- * Carries no nested interactive button so the entire folded bar acts as one single disclosure control.
+ * The In progress heading's total output speed:
+ * - Expanded (`folded = false`): fixed-width rate aligned over the rows' numbers, with unit and help beside it
+ *   (on narrow lists, `HeadingSpeedUnit` renders the short unit and help right after the rate).
+ * - Folded (`folded = true`): compact total rate, unit, and summed 60-second waveform bars with no nested button
+ *   so the entire folded bar acts as one disclosure control.
  */
-export function HeadingFoldedSpeed({ tops, compact }: { tops: readonly Task[]; compact: boolean }) {
+export function HeadingTokenSpeed({ tops, compact, folded = false }: {
+  tops: readonly Task[];
+  compact: boolean;
+  folded?: boolean;
+}) {
   const { t } = useTranslation("tree");
+  useLayoutEffect(() => {
+    if (!folded) scaleTasks = tops;
+  }, [tops, folded]);
   const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
   if (!total) return null;
-  return <span data-token-speed data-folded-speed title={t("speed.totalTip", { count: tops.length })} className="flex flex-none items-baseline gap-2 whitespace-nowrap text-xs font-normal tabular-nums">
-    <span className="flex items-baseline gap-1">
-      <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
-      <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>
-    </span>
-    <span data-inbox-folded-bars className="inline-flex flex-none items-end">
-      <MinuteBars bars={total.bars} scale={total.scale} />
-    </span>
-  </span>;
-}
-
-/**
- * The In progress heading's total in the speed column, with the unit that names the column below and the column's help
- * after it, so the help reads as the speed's and not as one more AI's mark; its number stands over the rows' numbers and
- * the unit where their bars do. Beside a narrow list the number alone (HeadingSpeedUnit says the rest).
- */
-export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; compact: boolean }) {
-  const { t } = useTranslation("tree");
-  useLayoutEffect(() => { scaleTasks = tops; }, [tops]);
-  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
-  if (!total) return null;
+  const tip = t("speed.totalTip", { count: tops.length });
+  if (folded) {
+    return <span data-token-speed data-folded-speed title={tip} className="flex flex-none items-baseline gap-2 whitespace-nowrap text-xs font-normal tabular-nums">
+      <span className="flex items-baseline gap-1">
+        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
+        <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>
+      </span>
+      <span data-inbox-folded-bars className="inline-flex flex-none items-end">
+        <MinuteBars bars={total.bars} scale={total.scale} />
+      </span>
+    </span>;
+  }
   return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
-    <span title={t("speed.totalTip", { count: tops.length })} className="contents">
+    <span title={tip} className="contents">
       <RateNumber rate={total.rate} live={total.live} className="font-medium" />
     </span>
     {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-micro text-muted">
-      <span title={t("speed.totalTip", { count: tops.length })}>{t("speed.unit")}</span>
+      <span title={tip}>{t("speed.unit")}</span>
       <SpeedHelp bars />
     </span>}
   </span>;

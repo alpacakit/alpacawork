@@ -1,11 +1,9 @@
 import { isFinished } from "@alpacawork/contract/branch";
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Icon } from "@/components/ui/icon";
 import { Seg } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
-import { TextMark } from "@/components/ui/text-mark";
-import { stateWord } from "@/components/ui/tone";
+import { TONE, stateWord, taskLook } from "@/components/ui/tone";
 import { useConnection } from "@/data/connection";
 import { useTaskExists } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
@@ -43,12 +41,11 @@ import {
   WaitedNote,
 } from "@/features/tree/RowStatus";
 import { type Day, useDayWords } from "@/features/tree/section-fold";
-import { SectionHead } from "@/features/tree/SectionHead";
+import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import {
   HeadingAgents,
-  HeadingFoldedSpeed,
   HeadingSpeedUnit,
   HeadingTokenSpeed,
   RowTokenSpeed,
@@ -158,71 +155,46 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       data-inbox-section="doing"
       data-doing-tray={doingShown ? "open" : "folded"}
     >
-      {doingShown ? (
-        <div data-inbox-doing-card data-open>
-          <div data-section="doing" data-inbox-doing-head className="flex items-center gap-(--inbox-sp-2)">
-            <button
-              type="button"
-              data-inbox-doing-toggle
-              aria-expanded={true}
-              onClick={() => toggleSection("doing")}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-2) text-left"
-            >
-              <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
-                <span data-inbox-doing-title className="truncate">{sectionName(tt, "doing")}</span>
-                <span data-inbox-count className="flex-none tabular-nums">{doingCount}</span>
-                <TextMark>
-                  <span data-inbox-chevron className="block size-(--inbox-sp-3) rotate-90">
-                    <Icon name="right" className="block size-full" />
-                  </span>
-                </TextMark>
-              </span>
-              {workingTops.length > 0 && (
-                <span className="ms-auto flex flex-none items-baseline">
-                  <HeadingAgents tops={workingTops} />
-                </span>
-              )}
-            </button>
+      <div data-inbox-doing-card data-open={doingShown || undefined}>
+        <div
+          data-section="doing"
+          data-inbox-doing-head
+          className={cn("flex items-center", doingShown && "gap-(--inbox-sp-2)")}
+        >
+          <DisclosureButton
+            data-inbox-doing-toggle
+            name={sectionName(tt, "doing")}
+            count={doingCount}
+            open={doingShown}
+            onToggle={() => toggleSection("doing")}
+            quiet
+            truncate
+            className={cn(
+              "min-w-0 flex-1",
+              doingShown ? "gap-(--inbox-sp-2)" : "gap-(--inbox-sp-3)",
+            )}
+          >
             {workingTops.length > 0 && (
-              <span data-inbox-doing-speed className="flex flex-none items-baseline gap-(--inbox-sp-1)">
-                <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
-                {compactSpeed && <HeadingSpeedUnit tops={workingTops} />}
+              <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
+                <HeadingAgents tops={workingTops} />
+                {!doingShown && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
               </span>
             )}
-          </div>
+          </DisclosureButton>
+          {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
+          {doingShown && workingTops.length > 0 && (
+            <span data-inbox-doing-speed className="flex flex-none items-baseline gap-(--inbox-sp-1)">
+              <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
+              {compactSpeed && <HeadingSpeedUnit tops={workingTops} />}
+            </span>
+          )}
+        </div>
+        {doingShown && (
           <div data-inbox-doing-body>
             {rowsOf(bySection.doing, "doing")}
           </div>
-        </div>
-      ) : (
-        <div data-inbox-doing-card>
-          <div data-section="doing" data-inbox-doing-head className="flex items-center">
-            <button
-              type="button"
-              data-inbox-doing-toggle
-              aria-expanded={false}
-              onClick={() => toggleSection("doing")}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-3) text-left"
-            >
-              <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
-                <span data-inbox-doing-title className="truncate">{sectionName(tt, "doing")}</span>
-                <span data-inbox-count className="flex-none tabular-nums">{doingCount}</span>
-                <TextMark>
-                  <span data-inbox-chevron className="block size-(--inbox-sp-3)">
-                    <Icon name="right" className="block size-full" />
-                  </span>
-                </TextMark>
-              </span>
-              {workingTops.length > 0 && (
-                <span data-inbox-doing-summary className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
-                  <HeadingAgents tops={workingTops} />
-                  <HeadingFoldedSpeed tops={workingTops} compact={compactSpeed} />
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 
@@ -249,7 +221,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           {t("inbox.none")}
         </p>
       ) : (
-        visibleOthers.map((sec, at) => {
+        visibleOthers.map((sec) => {
           const items = bySection[sec];
           const isOpen = openSections[sec];
           const count = sec === "done" ? closedCounts.finished : items.length;
@@ -257,13 +229,11 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
             <section key={sec} data-inbox-section={sec}>
               <SectionHead
                 id={sec}
-                first={at === 0}
-                compact
+                variant="quiet"
                 name={sectionName(tt, sec)}
                 count={count}
                 open={isOpen}
                 onToggle={() => toggleSection(sec)}
-                className="flex-1 bg-transparent pl-0"
               >
                 {sec === "done" && <span className="ms-auto flex flex-none items-center"><TodayMarks /></span>}
               </SectionHead>
@@ -344,38 +314,25 @@ function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>;
 
 /**
  * A day's heading on the waiting canvas, flush-left on the shared rail with a quiet editorial hairline shelf.
- * The Earlier fold shares the exact same trailing-chevron grammar as SectionHead and In progress.
+ * The Earlier fold reuses `DisclosureButton` so every collapsible heading in the list shares one component.
  */
 function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold?: { open: boolean; onToggle: () => void } }) {
   const { name, date } = useDayWords(day);
-  const words = (
-    <>
-      <span data-inbox-day-name className="shrink-0 whitespace-nowrap">{name}</span>
-      {count !== undefined && count > 0 && <span data-inbox-count className="shrink-0 tabular-nums">{count}</span>}
-    </>
-  );
+  const shownCount = count !== undefined && count > 0 ? count : undefined;
   return (
     <div data-inbox-day-line data-day-fold={fold ? "true" : undefined} className="flex items-center gap-(--inbox-sp-2)">
       {fold ? (
-        <button
-          type="button"
+        <DisclosureButton
           data-list-fold="review/earlier"
-          aria-expanded={fold.open}
-          onClick={fold.onToggle}
-          className="flex cursor-pointer items-center text-left"
-        >
-          <span className="flex items-baseline gap-(--inbox-sp-1)">
-            {words}
-            <TextMark>
-              <span data-inbox-chevron className={cn("block size-(--inbox-sp-3)", fold.open && "rotate-90")}>
-                <Icon name="right" className="block size-full" />
-              </span>
-            </TextMark>
-          </span>
-        </button>
+          name={name}
+          count={shownCount}
+          open={fold.open}
+          onToggle={fold.onToggle}
+          quiet
+        />
       ) : (
         <h3 className="m-0 flex min-w-0 flex-1 items-baseline gap-(--inbox-sp-2)">
-          <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">{words}</span>
+          <DisclosureLabel name={name} count={shownCount} quiet />
           {date && (
             <span data-inbox-day-date className="ms-auto shrink-0 whitespace-nowrap tabular-nums">
               {date}
@@ -416,8 +373,9 @@ const InboxTaskRow = memo(function InboxTaskRow({
   const timeId = useId();
   const titleRef = useRef<HTMLButtonElement>(null);
 
-  const isError = section === "review" && (task.homeRow?.section === "error" || task.rowFacts.kind?.kind === "stopped");
-  const isTurn = section === "review" && !isError && Boolean(task.rowFacts.kind);
+  const reviewTone = section === "review" && task.rowFacts.kind
+    ? (taskLook(task).tone === "error" ? "error" : "turn")
+    : null;
   const isStoppedDone = section === "done" && task.state === "stopped";
   const quietTitle = isFinished(task.state) || task.state === "held";
 
@@ -467,13 +425,11 @@ const InboxTaskRow = memo(function InboxTaskRow({
             data-inbox-row-meta
             className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-2) text-xs"
           >
-            {isError && (
-              <span data-inbox-status-word="error" className="inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium text-error">
-                <RowKindWord task={task} />
-              </span>
-            )}
-            {isTurn && (
-              <span data-inbox-status-word="turn" className="inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium text-turn">
+            {reviewTone && (
+              <span
+                data-inbox-status-word={reviewTone}
+                className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
+              >
                 <RowKindWord task={task} />
               </span>
             )}
