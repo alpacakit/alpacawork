@@ -55,8 +55,8 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   const { t } = useTurnWords();
   const value = (label: string, count: number) => compact ? (
     <>
-      <span className={compact === "list" ? "@max-[340px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
-      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[340px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
+      <span className={compact === "list" ? "@max-[380px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
+      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[380px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
     </>
   ) : <span>{label}</span>;
   return (
@@ -195,7 +195,7 @@ function CheckItemRow({
           </TextMark>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
           <CapCentred><span className="cap-box font-mono text-muted tabular-nums">{id}</span></CapCentred>
-          <CapCentred><CheckOrigin source={source} className="cap-box" /></CapCentred>
+          <CapCentred className="@max-[380px]/turns:sr-only"><CheckOrigin source={source} className="cap-box" /></CapCentred>
           <span className={`min-w-0 flex-1 text-ink ${compact ? "cap-truncate" : "cap-box break-words"}`}>{text}</span>
           {tag && (
             <CapCentred>
@@ -243,7 +243,7 @@ function TurnSectionHead({ label, entries }: { label: string; entries: readonly 
   return (
     <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1.5 pt-2 pb-0.5 text-xs font-semibold text-soft">
       <span className="min-w-0">{label}</span>
-      <TurnCounts counts={countStatus(entries)} />
+      <TurnCounts counts={countStatus(entries)} compact="list" />
     </div>
   );
 }
@@ -836,7 +836,7 @@ export function TurnCheckIndexList({
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="@container/turns m-0 list-none p-0">
+    <ul data-turn-index-list className="m-0 list-none p-0">
       {rows.map(row => (
         <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
           {mode === "index" ? (
@@ -873,7 +873,7 @@ export function TurnCheckIndexList({
     </>
   );
   return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId}>
+    <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
         <WidgetDisclosure
