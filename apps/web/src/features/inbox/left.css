@@ -628,6 +628,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
+  /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
+  position: relative;
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
