@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
@@ -39,6 +39,7 @@ import { DeliverableMediaGallery } from "./DeliverableMediaGallery";
 import { ExternalLinkLine } from "./ExternalLinkLine";
 import { ExpandableTaskVideo, TaskAudio } from "./TaskMedia";
 import { VerdictSquare } from "./VerdictSquare";
+import { ViewportImage } from "./ViewportImage";
 import { UnifiedFileDiff } from "./diff/DiffPages";
 import { readsAsProse, type ReadDiff } from "./diff/diff-files";
 import { DelimitedTable } from "./files/DelimitedFile";
@@ -135,28 +136,8 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
   parts: readonly StoredPart[];
   onOpenWholePart?: (label: string) => void;
 }) {
-  const grid = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
-  const canObserve = typeof IntersectionObserver !== "undefined";
-  useEffect(() => {
-    if (!canObserve || !grid.current) return;
-    // The reserved thumbnail boxes provide the scroll boundary. Load the visible images directly
-    // and leave the rest unfetched until their boxes enter the comparison viewport.
-    const observer = new IntersectionObserver(entries => {
-      const labels: string[] = [];
-      for (const { isIntersecting, target } of entries) {
-        if (!isIntersecting) continue;
-        labels.push((target as HTMLElement).dataset.sameImage!);
-        observer.unobserve(target);
-      }
-      if (labels.length) setSeen(previous => new Set([...previous, ...labels]));
-    });
-    for (const box of grid.current.querySelectorAll("[data-same-image]")) observer.observe(box);
-    return () => observer.disconnect();
-  }, [canObserve, parts]);
-
   return (
-    <div ref={grid} data-same-parts="" className="flex flex-wrap content-start gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-4)">
+    <div data-same-parts="" className="flex flex-wrap content-start gap-x-(--inbox-sp-3) gap-y-(--inbox-sp-4)">
       {parts.map(part => {
         const kind = classifyDeliverablePart(part);
         const url = deliverablePartPath(id, version, part.label);
@@ -171,8 +152,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
               <div data-same-image={kind === "image" ? part.label : undefined}
                 className="aspect-square w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg)">
                 {kind === "image" ? (
-                  <img src={!canObserve || seen.has(part.label) ? url : undefined} alt={part.label}
-                    className="block size-full object-contain" />
+                  <ViewportImage src={url} alt={part.label} className="block size-full object-contain" />
                 ) : (
                   <span className="flex size-full items-center justify-center text-muted">
                     <Icon name="file" className="size-5" />

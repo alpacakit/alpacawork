@@ -40,6 +40,7 @@ import { CapCentred } from "@/components/ui/text-mark";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
+import { ViewportImage } from "./ViewportImage";
 import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
@@ -145,8 +146,8 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageButton: "block w-fit max-w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
-    image: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
+    imageFrame: "w-full max-w-[min(100%,80vh)]",
+    image: "block size-full object-contain",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
     video: "block max-h-[60vh] max-w-full object-contain object-left",
     audio: "min-w-64",
@@ -167,8 +168,8 @@ const FLOW = {
     inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageButton: "block w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted",
-    image: "block h-auto max-h-40 max-w-full rounded-sm border border-line object-contain object-left",
+    imageFrame: "w-full max-w-52",
+    image: "block size-full rounded-sm border border-line object-contain",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
     video: "max-h-40 max-w-full rounded-sm border border-line",
     audio: "min-w-56",
@@ -418,13 +419,14 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
           onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
           triggerProps={triggerProps}
         />
-    : <button ref={trigger} type="button" className={flow.imageButton} {...triggerProps} onClick={open}>
-        <img src={src} alt={alt} loading="lazy" onError={() => setBroken(true)} className={flow.image} />
+    : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-muted" {...triggerProps} onClick={open}>
+        <ViewportImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
+  const frame = cn(flow.figure, kind === "image" && flow.imageFrame);
   return <>
-    {inline ? <span className={cn(flow.inlineFigure, flow.figure)}>{preview}
+    {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
       {alt && <span className="mt-1 text-xs text-muted">{alt}</span>}</span>
-      : <figure className={cn(space, flow.figure)}>{preview}{alt && <figcaption className={flow.caption}>{alt}</figcaption>}</figure>}
+      : <figure className={cn(space, frame)}>{preview}{alt && <figcaption className={flow.caption}>{alt}</figcaption>}</figure>}
   </>;
 }
 
