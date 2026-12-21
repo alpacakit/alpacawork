@@ -345,23 +345,22 @@ describe("deliverable media slider", () => {
     await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/2/parts/clip"));
   });
 
-  test("DeliverableItemList keeps unchanged options searchable and marked", () => {
+  test("DeliverableItemList keeps unchanged options searchable without previous-turn marks when no base exists", () => {
     const onPick = vi.fn();
     const { container } = render(
       <DeliverableItemList
         layout="sidebar"
-        options={[{ label: "changed", mark: "changed" }]}
-        unchangedOptions={[{ label: "same", mark: null }, { label: "returned", mark: "same" }]}
+        options={[{ label: "changed" }]}
+        unchangedOptions={[{ label: "same" }, { label: "returned" }]}
         selected="same"
         onPick={onPick}
       />,
     );
     const rows = () => [...container.querySelectorAll<HTMLButtonElement>("[data-deliverable-item]")];
     expect(rows()).toHaveLength(3);
-    expect(rows()[0]!.querySelector('[aria-hidden="true"]')).not.toBeNull();
     expect(rows()[1]!.getAttribute("aria-pressed")).toBe("true");
-    expect(rows()[1]!.querySelector('[aria-hidden="true"]')).toBeNull();
-    expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" }).querySelector('[aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('[data-deliverable-turn-mark]')).toBeNull();
+    expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" })).not.toBeNull();
 
     fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "RETURNED" } });
     expect(rows()).toHaveLength(1);

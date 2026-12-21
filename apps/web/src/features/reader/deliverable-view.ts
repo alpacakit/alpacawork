@@ -1,4 +1,4 @@
-import { deliverablePartPath, fileFormat } from "@alpacawork/contract";
+import { deliverablePartPath, fileFormat, isDeliverableItem } from "@alpacawork/contract";
 import type { DeliverableMode } from "@/domain/viewer-target";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import type { SliderImage } from "./ImageSlider";
@@ -325,7 +325,7 @@ export function toSliderImages(
   }));
 }
 
-export type PartStripOption = { label: string; mark: PairMark | null };
+export type PartStripOption = { label: string };
 
 const STATUS_ORDER: Record<DeliverableComparisonStatus, number> = { changed: 0, added: 1, removed: 2, unchanged: 3 };
 
@@ -356,13 +356,17 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   base: number | null | undefined;
   comparisonParts?: readonly DeliverableComparisonPart<P>[] | null;
 }) {
-  const changeParts = parts.filter(p => p.role === "change");
-  const wholeParts = parts.filter(p => p.role === "whole");
-  const explicitPart = requestedPart ? (parts.find(p => p.label === requestedPart) ?? null) : null;
+  const items = parts.filter(part => isDeliverableItem(part.kind));
+  const changeParts = items.filter(p => p.role === "change");
+  const wholeParts = items.filter(p => p.role === "whole");
+  const explicitPart = requestedPart ? (items.find(p => p.label === requestedPart) ?? null) : null;
   const explicitIsChange = explicitPart?.role === "change";
   const explicitIsWhole = explicitPart?.role === "whole";
 
-  const pairs = comparisonParts ?? [];
+  const pairs = comparisonParts?.filter(pair => {
+    const item = pair.to ?? pair.from;
+    return item && isDeliverableItem(item.kind);
+  }) ?? [];
   const hasComparableParts = comparisonParts ? pairs.length > 0 : (wholeParts.length > 0 || changeParts.length > 0);
 
   const available: Record<DeliverableMode, boolean> = {
@@ -410,18 +414,16 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     (linkedWholeLabel ? wholeParts.find(p => p.label === linkedWholeLabel) : null) ?? wholeParts[0] ?? null;
 
   // Comparison pair selection follows an explicit part, the linked whole part of a change part, or the first changed part.
-  const sortedCompare = comparisonParts
-    ? [...comparisonParts].sort((a, b) =>
-      STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)])
-    : [];
+  const sortedCompare = [...pairs].sort((a, b) =>
+    STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)]);
   const compareOptions: PartStripOption[] = sortedCompare
     .filter(pair => effectiveStatus(pair.status, pair.earlier) !== "unchanged")
-    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
+    .map(pair => ({ label: pair.label }));
   const unchangedOptions: PartStripOption[] = (mode === "compare" ? sortedCompare : [])
     .filter(pair => effectiveStatus(pair.status, pair.earlier) === "unchanged")
-    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
-  const noFileChanges = mode === "compare" && !!comparisonParts && comparisonParts.length > 0
-    && comparisonParts.every(pair => pair.status === "unchanged");
+    .map(pair => ({ label: pair.label }));
+  const noFileChanges = mode === "compare" && pairs.length > 0
+    && pairs.every(pair => pair.status === "unchanged");
   const defaultCompareLabel = compareOptions[0]?.label ?? pairs[0]?.label ?? null;
   const targetPairLabel = explicitIsChange
     ? (explicitPart.source_label ?? null)
@@ -481,10 +483,10 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
   };
 
   const options: PartStripOption[] = mode === "change"
-    ? changeParts.map(p => ({ label: p.label, mark: null }))
+    ? changeParts.map(p => ({ label: p.label }))
     : mode === "compare"
       ? compareOptions
-      : wholeParts.map(p => ({ label: p.label, mark: null }));
+      : wholeParts.map(p => ({ label: p.label }));
 
   const part = mode === "change"
     ? selectedChangePart

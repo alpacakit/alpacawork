@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { countedRunTokens, fileKind, type RunWorkSummary } from '@alpacawork/contract';
+import { countedRunTokens, fileKind, type DeliverableVersionTurn, isDeliverableItem, type RunWorkSummary } from '@alpacawork/contract';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { acceptsDiffInput, DIFF_LIMITS, REPORT_DIFF_COMMANDS, REPORT_DIFF_SECONDS } from '@alpacawork/contract/report-diff';
 import { conversationChangesByRun, isTaskRun, recordedConversationChanges, runtimeRunRecordSchema, runRecordSchema, summarizeRunConversation } from '@alpacawork/contract/run';
@@ -101,7 +101,7 @@ function verdicts(db: DatabaseSync, versions: number[], foldOf = itemFolds(db)) 
   if (!versions.length) return byVersion;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,${eventFields} FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq JOIN tasks t ON t.id=e.task_id
-    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+    WHERE v.version_id IN (SELECT value FROM json_each(?)) ORDER BY v.version_id,v.event_seq`).all(JSON.stringify(versions));
   const results = linkResults(rows.map(linkOf), foldOf);
   for (const row of rows) {
     const id = Number(row.version_id);
@@ -133,7 +133,7 @@ function verdictCounts(db: DatabaseSync, versions: number[], foldOf = itemFolds(
   if (!versions.length) return counts;
   const rows = db.prepare(`SELECT v.version_id,v.role,e.task_id AS task_uuid,e.item,e.seq,e.kind FROM verdict_versions v
     JOIN checklist_events e ON e.seq=v.event_seq
-    WHERE v.version_id IN (${versions.map(() => '?').join(',')}) ORDER BY v.version_id,v.event_seq`).all(...versions);
+    WHERE v.version_id IN (SELECT value FROM json_each(?)) ORDER BY v.version_id,v.event_seq`).all(JSON.stringify(versions));
   const results = linkResults(rows.map(linkOf), foldOf);
   for (const row of rows) {
     if (row.role !== 'subject') continue;
@@ -275,22 +275,86 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
       rows.sort((a, b) => Number(b.number) - Number(a.number));
     }
     if (!rows.length) return [];
-    const ids = rows.map(row => Number(row.id));
-    const counts = verdictCounts(db, ids, foldOf);
-    const thumbnails = new Map<number, string>();
-    const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
-      JOIN deliverable_parts p ON p.id=vp.part_id
-      WHERE vp.version_id IN (${ids.map(() => '?').join(',')}) AND vp.role='whole'
-      ORDER BY vp.version_id,vp.ordinal`).all(...ids);
-    for (const part of parts) {
-      const key = Number(part.version_id);
-      if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
-    }
+    const previews = versionPreviews(db, rows.map(row => Number(row.id)), foldOf);
     return rows.map(row => ({ number: Number(row.number), created_at: String(row.created_at),
-      thumbnail: thumbnails.get(Number(row.id)) ?? null, source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
-      change: row.change === null ? null : String(row.change),
-      verdict_counts: counts.get(Number(row.id)) ?? { ok: 0, ng: 0 } }));
+      source: String(row.source), run_id: row.run_id === null ? null : Number(row.run_id),
+      change: row.change === null ? null : String(row.change), ...previews.get(Number(row.id))! }));
   });
+}
+
+function versionPreviews(db: DatabaseSync, ids: number[], foldOf = itemFolds(db)) {
+  const counts = verdictCounts(db, ids, foldOf);
+  const thumbnails = new Map<number, string>();
+  const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
+    JOIN deliverable_parts p ON p.id=vp.part_id
+    WHERE vp.version_id IN (SELECT value FROM json_each(?)) AND vp.role='whole'
+    ORDER BY vp.version_id,vp.ordinal`).all(JSON.stringify(ids));
+  for (const part of parts) {
+    const key = Number(part.version_id);
+    if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
+  }
+  return new Map(ids.map(id => [id, { thumbnail: thumbnails.get(id) ?? null,
+    verdict_counts: counts.get(id) ?? { ok: 0, ng: 0 } }]));
+}
+
+/** Version identities for an already authorized task list or selected deliverable. */
+export function deliverableVersionTimes(db: DatabaseSync, ids: number[]) {
+  return db.prepare(`SELECT id,deliverable_id,number,created_at,change FROM deliverable_versions
+    WHERE deliverable_id IN (SELECT value FROM json_each(?))
+    ORDER BY deliverable_id,number DESC`).all(JSON.stringify(ids)).map(row => ({
+      key: Number(row.id), id: Number(row.deliverable_id), number: Number(row.number),
+      created_at: String(row.created_at), change: row.change === null ? null : String(row.change),
+    }));
+}
+
+export function taskTurnVersions(db: DatabaseSync, rows: ReturnType<typeof deliverableVersionTimes>,
+  turns: ReadonlyMap<string, DeliverableVersionTurn>) {
+  const seen = new Map<number, Set<number | null>>();
+  const versions = rows.flatMap(({ key, id, ...version }) => {
+    const turn = turns.get(version.created_at);
+    if (!turn) return [];
+    const used = seen.get(id) ?? new Set();
+    if (used.has(turn.number)) return [];
+    used.add(turn.number);
+    seen.set(id, used);
+    return [{ key, id, ...version, turn }];
+  });
+  if (!versions.length) return new Map<number, never[]>();
+  const previews = versionPreviews(db, versions.map(row => row.key));
+  type Summary = Omit<(typeof versions)[number], 'key' | 'id'> & NonNullable<ReturnType<typeof previews.get>>;
+  const byDeliverable = new Map<number, Summary[]>();
+  for (const { key, id, ...version } of versions) {
+    const list = byDeliverable.get(id) ?? [];
+    list.push({ ...version, ...previews.get(key)! });
+    byDeliverable.set(id, list);
+  }
+  return byDeliverable;
+}
+
+/** Compare stored part identities against the latest version in the nearest earlier turn with this deliverable. */
+export function itemChangesSincePreviousTurn(db: DatabaseSync, parts: readonly Record<string, unknown>[], current: number,
+  turn: DeliverableVersionTurn, versions: ReturnType<typeof deliverableVersionTimes>,
+  turns: ReadonlyMap<string, DeliverableVersionTurn>) {
+  let base: { key: number; number: number; turn: number } | undefined;
+  for (const version of versions) {
+    if (version.number >= current) continue;
+    const previous = turns.get(version.created_at)?.number;
+    if (previous != null && (turn.number === null || previous < turn.number) && previous > (base?.turn ?? 0))
+      base = { key: version.key, number: version.number, turn: previous };
+  }
+  if (!base) return undefined;
+  const before = new Map(db.prepare(`SELECT v.label,v.role,v.part_id,p.kind FROM version_parts v
+    JOIN deliverable_parts p ON p.id=v.part_id WHERE v.version_id=?`).all(base.key)
+    .filter(row => isDeliverableItem(String(row.kind))).map(row => [String(row.label), row]));
+  const changed: string[] = [], added: string[] = [];
+  for (const part of parts) {
+    if (!isDeliverableItem(String(part.kind))) continue;
+    const label = String(part.label);
+    const previous = before.get(label);
+    if (!previous || previous.role !== part.role) added.push(label);
+    else if (previous.part_id !== part.part_id) changed.push(label);
+  }
+  return { base: base.number, turn: base.turn, changed, added };
 }
 
 function textCandidate(part: Part) {

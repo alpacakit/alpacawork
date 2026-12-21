@@ -157,11 +157,6 @@ test('only words a record passed to the Task open or join a turn', () => {
     { key: 'first-words', part: 'after' }, { key: 'next-words', part: 'ask' },
     { key: 'next-words', part: 'covered' }, { key: 'next-words', part: 'after' },
   ]);
-  assert.deepEqual(history.versionTurns(point, 'T2', [
-    { number: 1, runId: null, at: at(0) },
-    { number: 2, runId: 'R2', at: at(7) },
-  ]), new Map([[2, { number: 2 }]]));
-  assert.deepEqual(history.versionTurns(point, 'T2', [{ number: 2, runId: 'R1', at: at(2) }]), new Map([[2, { number: 1 }]]));
   const before = historyTurnBoundaries([{ id: 'only-words', at: at(1), taskId: 'T2', kind: 'dialogue', fromChild: false,
     by: null, title: '', summary: '', state: null, author: human }]);
   assert.equal(before.boundaries.length, 0);
@@ -1038,24 +1033,29 @@ test('a checklist result shares its Run’s token counts and conversation events
   }
 });
 
-test('a History reply marks only the latest deliverable version available in its turn', () => {
-  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1'), report('second', 8, 'R2')]),
+test('deliverable versions follow report boundaries even when the next turn has no other version', async () => {
+  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1'), report('second', 8, 'R2'), report('third', 14, 'R3')]),
     placements: [place('T2', 'owner')],
     requests: [request('start', 'T2', 'owner', 1, human, 'R1'), request('later', 'T2', 'owner', 6, human, 'R2'),
-      request('pending', 'T2', 'owner', 10, human, 'R3')],
+      request('third-ask', 'T2', 'owner', 10, human, 'R3'), request('pending', 'T2', 'owner', 16, human, 'R4')],
     runs: [run('R1', 'T2', 'owner', 'start', 1, 5), run('R2', 'T2', 'owner', 'later', 6, 9),
-      run('R3', 'T2', 'owner', 'pending', 10, 13, { state: 'running', ended_at: null })] };
+      run('R3', 'T2', 'owner', 'third-ask', 10, 15),
+      run('R4', 'T2', 'owner', 'pending', 16, 19, { state: 'running', ended_at: null })] };
   const point = frame(new FakeRecords([bundle('P1'), current]));
-  const versions = [
-    { number: 4, runId: 'R1', at: at(5) },
-    { number: 3, runId: null, at: at(3) },
-    { number: 2, runId: 'R1', at: at(3) },
-    { number: 1, runId: 'R1', at: at(2) },
-    { number: 5, runId: 'R2', at: at(7) },
-    { number: 6, runId: null, at: at(8) },
-    { number: 7, runId: 'R3', at: at(11) },
-  ];
-  assert.deepEqual(new ProjectedHistory().versionTurns(point, 'T2', versions), new Map([[3, { number: 1 }], [6, { number: 2 }]]));
+  const history = new ProjectedHistory();
+  const versions = await history.versionTurns(point, 'T2', [0, 2, 4, 5, 8, 9, 13, 15, 17].map(at));
+  assert.deepEqual([...versions].map(([time, turn]) => [time, turn.number]),
+    [[2, 1], [4, 1], [5, 2], [8, 2], [9, 3], [13, 3], [15, 4], [17, 4]].map(([time, turn]) => [at(time!), turn]));
+  // The later version at 13 must not pull 5 out of turn 2. A deliverable whose latest version is
+  // at 9 still belongs to turn 3, even though several turns have passed and it has no later anchor.
+  assert.equal(versions.get(at(5))?.number, 2);
+  assert.equal((await history.versionTurns(point, 'T2', [at(9)])).get(at(9))?.number, 3);
+  const live = versions.get(at(17));
+  assert.ok(live && live.number !== null && live.live);
+
+  const reported = { ...current, requests: current.requests.slice(0, 3), runs: current.runs.slice(0, 3) };
+  const after = await new ProjectedHistory().versionTurns(frame(new FakeRecords([bundle('P1'), reported])), 'T2', [at(15)]);
+  assert.deepEqual(after.get(at(15)), { number: null });
 });
 
 test('TurnHead.number keeps the canonical 1-based turn index across paged History reads and live turns', () => {

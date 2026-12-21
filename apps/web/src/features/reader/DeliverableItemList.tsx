@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { deliverableItemChanges } from "@alpacawork/contract";
+import type { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -11,6 +13,7 @@ import type { PartStripOption } from "./deliverable-view";
 export type DeliverableItemListProps = {
   options: readonly PartStripOption[];
   unchangedOptions: readonly PartStripOption[];
+  itemChanges?: z.infer<typeof deliverableItemChanges>;
   selected?: string;
   onPick: (label: string) => void;
   /** Sidebar for wide panes with room for both the list and the body; compact opens the list from the current item. */
@@ -31,9 +34,9 @@ function revealRow(scroll: HTMLElement | null, row: HTMLElement | null) {
 
 /**
  * One searchable selection control for a deliverable's items, shared by the wide sidebar and the compact popup.
- * Shows the same options and unchanged options as the stage view, keeps compare marks, and supports arrow-key stepping.
+ * Shows the items from the stage view and their changes since the previous turn, with arrow-key stepping.
  */
-export function DeliverableItemList({ options, unchangedOptions, selected, onPick, layout, className }: DeliverableItemListProps) {
+export function DeliverableItemList({ options, unchangedOptions, itemChanges, selected, onPick, layout, className }: DeliverableItemListProps) {
   const { t } = useTranslation("reader");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -46,14 +49,23 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
   const selectedIndex = all.findIndex(option => option.label === selected);
   const selectedOption = selectedIndex >= 0 ? all[selectedIndex] : undefined;
 
+  const marks = useMemo(() => {
+    const byLabel = new Map<string, "changed" | "added">();
+    for (const label of itemChanges?.changed ?? []) byLabel.set(label, "changed");
+    for (const label of itemChanges?.added ?? []) byLabel.set(label, "added");
+    return byLabel;
+  }, [itemChanges]);
   const filter = normalize(query.trim());
-  const shownOptions = useMemo(
-    () => (filter ? options.filter(option => normalize(option.label).includes(filter)) : options),
-    [options, filter],
-  );
-  const shownUnchanged = useMemo(
-    () => (filter ? unchangedOptions.filter(option => normalize(option.label).includes(filter)) : unchangedOptions),
-    [unchangedOptions, filter],
+  const matches = (option: PartStripOption) => !filter || normalize(option.label).includes(filter);
+  const shownOptions = (itemChanges ? all : options).filter(matches);
+  const shownUnchanged = itemChanges ? [] : unchangedOptions.filter(matches);
+  const changed = all.filter(option => marks.get(option.label) === "changed").length;
+  const added = all.filter(option => marks.get(option.label) === "added").length;
+  const summary = itemChanges && (
+    <p data-deliverable-turn-diff="" className="m-0 flex flex-none flex-wrap items-baseline justify-between gap-x-2 px-1.5 text-xs text-muted">
+      <span className="font-medium text-ink">{t("deliverable.itemTurnBase", { turn: itemChanges.turn, version: itemChanges.base })}</span>
+      <span className="tabular-nums">{t("deliverable.itemTurnCounts", { changed, added })}</span>
+    </p>
   );
   const noMatch = !!filter && shownOptions.length === 0 && shownUnchanged.length === 0;
 
@@ -90,23 +102,31 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
     next.click();
   };
 
-  const renderRow = (option: PartStripOption) => (
-    <li key={option.label}>
-      <Button
-        ref={option.label === selected ? activeRowRef : undefined}
-        type="button"
-        variant="quiet"
-        data-stage-toggle=""
-        data-deliverable-item={option.label}
-        aria-pressed={option.label === selected}
-        onClick={() => pick(option.label)}
-        className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal narrow:min-h-11"
-      >
-        {option.mark && <PartMark mark={option.mark} />}
-        <span className="min-w-0 flex-1 break-words">{option.label}</span>
-      </Button>
-    </li>
-  );
+  const renderRow = (option: PartStripOption) => {
+    const mark = marks.get(option.label);
+    return (
+      <li key={option.label}>
+        <Button
+          ref={option.label === selected ? activeRowRef : undefined}
+          type="button"
+          variant="quiet"
+          data-stage-toggle=""
+          data-deliverable-item={option.label}
+          aria-pressed={option.label === selected}
+          onClick={() => pick(option.label)}
+          className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal narrow:min-h-11"
+        >
+          <span className="min-w-0 flex-1 break-words">{option.label}</span>
+          {mark && (
+            <span data-deliverable-turn-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
+              <PartMark mark={mark} />
+              {t(mark === "changed" ? "deliverable.itemChanged" : "deliverable.itemAdded")}
+            </span>
+          )}
+        </Button>
+      </li>
+    );
+  };
 
   const search = (
     <div className="relative flex items-center">
@@ -194,6 +214,7 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
           </span>
         </div>
         <div className="flex-none border-b border-line px-(--inbox-sp-2) py-(--inbox-sp-2)">{search}</div>
+        {summary && <div className="flex-none px-(--inbox-sp-2) pt-(--inbox-sp-2)">{summary}</div>}
         {list}
       </aside>
     );
@@ -212,7 +233,6 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
         onClick={() => setOpen(previous => !previous)}
         className="flex min-h-(--inbox-ctrl-h) min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-2) rounded-(--inbox-r-sm) border border-line bg-lit px-(--inbox-sp-2) py-1 text-left text-xs text-ink transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
       >
-        {selectedOption?.mark && <PartMark mark={selectedOption.mark} />}
         <span className="min-w-0 flex-1 truncate font-medium">{selectedOption?.label ?? ""}</span>
         <span className="flex-none rounded-full bg-(--inbox-fill) px-1.5 py-0.5 text-xs tabular-nums text-muted">
           {t("imageSlider.position", { current: position, total })}
@@ -271,6 +291,7 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
           search field's focus ring inside the sheet's scrollport, which starts right under the heading. */}
       <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-(--inbox-sp-2) pt-1">
         {search}
+        {summary}
         {list}
       </div>
     </Popup>

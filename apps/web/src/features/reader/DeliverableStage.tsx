@@ -309,9 +309,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const compareBaseOptions = resolveCompareBaseOptions(current);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
-  const showPartStrip = !noFileChanges && (mode === "compare"
+  const showPartStrip = (stripItems > 0 && !!data.itemChanges) || (!noFileChanges && (mode === "compare"
     ? stripItems > 1
-    : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length));
+    : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length)));
 
   const sourceToggle = canToggleSource ? (
     <SourceViewToggle
@@ -715,7 +715,9 @@ function VersionMeta({
       <time className="cap-box text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}
       </time>
-      {current.turn && <TurnTag n={current.turn.number} />}
+      {current.turn && (current.turn.number === null
+        ? <span className="text-soft">{t("deliverable.afterReport")}</span>
+        : <TurnTag n={current.turn.number} />)}
     </div>
   );
 }
@@ -844,11 +846,11 @@ function DeliverableStageContent({
         </div>
       )}
       {showPartStrip && !wideItems && (
-        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={data.itemChanges} selected={selected} onPick={onPickPart} />
       )}
       <div className={cn("min-w-0", showWideItems && "grid grid-cols-[minmax(11.5rem,13.5rem)_minmax(0,1fr)] items-start gap-(--inbox-sp-4)")}>
         {showWideItems && (
-          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={data.itemChanges} selected={selected} onPick={onPickPart} />
         )}
         <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (

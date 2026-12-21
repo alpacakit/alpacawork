@@ -1,4 +1,3 @@
-import type { DeliverableTurnInput } from '../entries.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
@@ -19,6 +18,7 @@ import { observeRecords, readsUnchanged, type ObservedRead } from './observed-re
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
+import { deliverableTurnAt, deliverableTurnTimeline } from './deliverable-turns.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauseSteps, turnRunChangeSteps, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, turnRecordSteps, type HistoryTurnRecords } from './history-turn-records.js';
@@ -544,7 +544,7 @@ type ResidentTurns = {
   display: TurnDisplay;
 };
 type TurnOrder = ResidentTurns & { records: HistoryTurnRecords };
-type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: ResidentTurns; bounds?: { events: readonly HistoryEvent[]; pv: number; boundaries: ReturnType<typeof historyTurnBoundaries> }; releasedTurns?: ReleasedTurns; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string; wordsVersion?: object; wordIds?: ReadonlySet<string>;
+type HistoryOrder = { parts: Map<string, EventPart>; events: HistoryEvent[]; turns?: ResidentTurns; releasedTurns?: ReleasedTurns; checkedPv?: number; /** The words said on the Task, as its children's parts were read with. */ words?: string; wordsVersion?: object; wordIds?: ReadonlySet<string>;
   checklist?: { version: object | undefined; answer: ReturnType<typeof checklistVersion> };
   crew?: Map<string, { version: object | undefined; answer: ReturnType<typeof historyCrewIndex> | undefined }>;
   liveStart?: { pv: number; answer: LiveTurnStartDTO | undefined };
@@ -663,7 +663,6 @@ export class ProjectedHistory {
     const ran = prior && (yield* turnRunChangeSteps(prior.records.bundles, reader, id));
     const causes = ran ? prior.causes : yield* turnCauseSteps(reader, id);
     const boundaries = ran && prior.events === events ? prior.boundaries : historyTurnBoundaries(events, causes);
-    order.bounds = { events, pv, boundaries };
     const previous = ran && { ...prior.records, records: reader };
     const changed = previous && frame.pv >= this.publication && !observation.released &&
       advanceTurnRuns(previous, reader, id, boundaries.boundaries, ran);
@@ -846,29 +845,34 @@ export class ProjectedHistory {
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 
-  /** Mark the latest version of this deliverable available to each History reply. */
-  versionTurns(frame: PublishedFrame, id: string, versions: readonly DeliverableTurnInput[]): ReadonlyMap<number, DeliverableVersionTurn> {
-    if (!versions.length || isProject(frame, id)) return new Map();
-    const history = finishRecords(this.eventSteps(frame, id));
-    if (!history.events.length) return new Map();
-    const pv = frame.requiredPv.history[id] ?? 0;
-    const fromTurns = history.turns && frame.pv >= this.publication && history.turns.events === history.events && history.turns.pv === pv
-      ? history.turns.boundaries : undefined;
-    let boundaries = fromTurns ?? (history.bounds?.events === history.events && history.bounds.pv === pv ? history.bounds.boundaries : undefined);
-    if (!boundaries) {
-      const causes = finishRecords(turnCauseSteps(frame.records, id));
-      boundaries = historyTurnBoundaries(history.events, causes);
-      history.bounds = { events: history.events, pv, boundaries };
+  /** Resolve version timestamps against the same History turns used by checks. */
+  async versionTurns(frame: PublishedFrame, id: string, times: readonly string[]): Promise<ReadonlyMap<string, DeliverableVersionTurn>> {
+    const result = new Map<string, DeliverableVersionTurn>();
+    if (!times.length || isProject(frame, id)) return result;
+    const history = await finishRecordsAsync(this.eventSteps(frame, id));
+    if (!history.events.length) return result;
+    const order = await finishRecordsAsync(this.turnSteps(frame, id, history));
+    const boundaries = order.boundaries.boundaries;
+    const timeline = deliverableTurnTimeline(boundaries);
+    const heads = new Map<number, DeliverableVersionTurn>();
+    for (const at of new Set(times)) {
+      const index = deliverableTurnAt(timeline, at);
+      if (index === null) continue;
+      if (index === timeline.length) {
+        result.set(at, { number: null });
+        continue;
+      }
+      let head = heads.get(index);
+      if (!head) {
+        const boundary = boundaries[index]!;
+        const summary = this.turn(order, id, boundary.key)!.head;
+        const { number, from, live, waiting, result, ask } = summary;
+        head = { number, from, live, headings: [waiting?.heading, result?.heading, ask].filter(heading => heading !== undefined) };
+        heads.set(index, head);
+      }
+      result.set(at, head);
     }
-    const latestByTurn = new Map<number, number>();
-    for (const version of versions) {
-      const turn = boundaries.recordTurn(version.runId ?? undefined, version.at);
-      const at = Date.parse(version.at);
-      if (!turn?.result || at < Date.parse(turn.from) || at > Date.parse(turn.result.at)) continue;
-      const number = turn.order + 1;
-      if (version.number > (latestByTurn.get(number) ?? 0)) latestByTurn.set(number, version.number);
-    }
-    return new Map([...latestByTurn].map(([number, version]) => [version, { number }]));
+    return result;
   }
 
   read(frame: PublishedFrame, id: string, request: HistoryWindowRequest = { mode: 'latest' }): TaskHistoryWindowDTO {

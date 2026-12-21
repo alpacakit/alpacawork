@@ -595,12 +595,16 @@ function deliverableTask(key: QueryKey, data: unknown): string | undefined {
   return typeof owner === "string" ? owner : undefined;
 }
 
+function deliverableReadVersion(index: ProjectedIndexDTO, task: string) {
+  return Math.max(index.requiredPv.view[task] ?? 0, index.requiredPv.history[task] ?? 0);
+}
+
 function requestDeliverableRead(query: Query, requiredPv: number | undefined) {
   if (!liveReads.has(query)) liveReads.set(query, null);
   requestRead(query, requiredPv);
 }
 
-/** The checked result can be displayed right away. Its owner's view marker can only ask for another read. */
+/** The checked result can be displayed right away. Its owner's view and History markers can only ask for another read. */
 export async function readDeliverable<T>(client: QueryClient, key: QueryKey, signal: AbortSignal, fetch: () => Promise<T>): Promise<T> {
   const query = readQuery(client, key);
   const before = readIndex(client);
@@ -610,8 +614,8 @@ export async function readDeliverable<T>(client: QueryClient, key: QueryKey, sig
   if (query && before && !deliverableTask(key, query.state.data)) {
     const task = deliverableTask(key, value);
     const after = readIndex(client);
-    if (task && after && before.requiredPv.view[task] !== after.requiredPv.view[task])
-      requestDeliverableRead(query, after.requiredPv.view[task]);
+    if (task && after && deliverableReadVersion(before, task) !== deliverableReadVersion(after, task))
+      requestDeliverableRead(query, deliverableReadVersion(after, task));
   }
   return value;
 }
@@ -794,8 +798,8 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   for (const read of client.getQueryCache().getAll()) {
     if (before && read.queryKey[0] === 'deliverables') {
       const task = deliverableTask(read.queryKey, read.state.data);
-      if (task && before.requiredPv.view[task] !== index.requiredPv.view[task]) {
-        requestDeliverableRead(read, index.requiredPv.view[task]);
+      if (task && deliverableReadVersion(before, task) !== deliverableReadVersion(index, task)) {
+        requestDeliverableRead(read, deliverableReadVersion(index, task));
       }
       continue;
     }

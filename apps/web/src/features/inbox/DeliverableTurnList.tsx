@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody } from "@/components/ui/disclosure";
-import { TURN_SUMMARY_ROW, TurnRowHead } from "@/features/reader/turns/TurnChecks";
+import { TURN_SUMMARY_ROW, TurnRowHead } from "@/features/reader/turns/TurnRowHead";
+import { turnTitle } from "@/features/reader/turns/turn-checks";
 import type { DeliverableTurn, DeliverableTurnIndex, TurnDeliverable } from "./deliverable-turns";
 import type { DeliverableSummary } from "./side-shared";
 import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
@@ -13,22 +14,23 @@ const ROWS_OLDER = 3;
 
 type Row = (entry: TurnDeliverable | { item: DeliverableSummary; version?: undefined }) => ReactNode;
 
-function TurnGroup({ turn, cap, row }: { turn: DeliverableTurn; cap: number; row: Row }) {
+function TurnGroup({ taskId, turn, cap, row }: { taskId: string; turn: DeliverableTurn; cap: number; row: Row }) {
   const { t } = useTranslation(["ui", "reader"]);
   const [more, setMore] = useState(false);
   const shown = turn.rows.slice(0, cap);
   const rest = turn.rows.slice(cap);
-  const title = turn.boundary?.title || (turn.boundary && !turn.live ? t("reader:turns.checklist.turnView.noReport") : "");
+  const head = turn.turn.number === null ? null : turn.turn;
+  const title = head ? turnTitle(taskId, head.headings) : "";
   return (
-    <div data-deliverable-turn={turn.number ?? "after-report"}>
+    <div data-deliverable-turn={turn.turn.number ?? "after-report"}>
       {/* The same head as a turn's checks, with the report on one line: the rows under it carry what changed. */}
       <div className={`${TURN_SUMMARY_ROW} pb-1`}>
         <TurnRowHead
-          number={turn.number ?? t("reader:deliverable.afterReport")}
-          live={turn.live}
-          at={turn.boundary?.from ?? turn.rows[0]?.version.created_at ?? null}
-          title={title}
-          quiet={!turn.boundary?.title}
+          number={turn.turn.number ?? t("reader:deliverable.afterReport")}
+          live={head?.live ?? false}
+          at={head?.from ?? turn.rows[0]?.version.created_at ?? null}
+          title={title || (head && !head.live ? t("reader:turns.checklist.turnView.noReport") : "")}
+          quiet={!title}
           lines={1}
         />
       </div>
@@ -67,8 +69,8 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   const turnList = (turns: readonly DeliverableTurn[], cap: number) => (
     <ul data-turn-index-list className="m-0 list-none p-0">
       {turns.map(turn => (
-        <li key={turn.number ?? "after-report"} className="py-1">
-          <TurnGroup turn={turn} cap={cap} row={row} />
+        <li key={turn.turn.number ?? "after-report"} className="py-1">
+          <TurnGroup taskId={taskId} turn={turn} cap={cap} row={row} />
         </li>
       ))}
     </ul>

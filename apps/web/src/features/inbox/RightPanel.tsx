@@ -42,7 +42,6 @@ import { RightDock, type DockContent } from "./RightDock";
 import { MoreLine, WidgetDisclosure } from "./WidgetDisclosure";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
-import { useTaskDeliverableVersions } from "@/features/reader/deliverable-data";
 import { tabOwner, type TabRef } from "./tab-kinds";
 import {
   openInboxAutomationRun,
@@ -834,7 +833,6 @@ export const Widgets = memo(function Widgets({
               label={label}
               detail={detail}
               shelves={shelves}
-              turns={turns}
               arrived={arrived}
               phone={phone}
             />
@@ -1047,7 +1045,6 @@ function ArtifactsWidgetCard({
   label,
   detail,
   shelves,
-  turns,
   arrived,
   phone,
 }: {
@@ -1056,7 +1053,6 @@ function ArtifactsWidgetCard({
   label: string;
   detail: TaskDetail | undefined;
   shelves: FileShelves | undefined;
-  turns: readonly TurnBoundary[];
   arrived: Arrived;
   phone?: boolean;
 }) {
@@ -1065,12 +1061,8 @@ function ArtifactsWidgetCard({
   const openPaths = useOpenTabKeys(taskId, "file");
   const openDeliverables = useOpenTabKeys(taskId, "deliverable");
   const entities = useMemo(() => [...card.rows, ...card.rest].flatMap((item) => item.kind === "deliverable" ? [item.item] : []), [card]);
-  const entityIds = useMemo(() => entities.map((item) => item.id), [entities]);
-  const versions = useTaskDeliverableVersions(taskId, entityIds);
-  const byTurn = useMemo(() => versions && deliverableTurns(entities, (id) => versions.get(id), turns), [entities, versions, turns]);
-
-  const hasDeliverableEntities =
-    card.rows.some((item) => item.kind === "deliverable") || card.rest.some((item) => item.kind === "deliverable");
+  const byTurn = useMemo(() => deliverableTurns(entities), [entities]);
+  const hasDeliverableEntities = entities.length > 0;
   const artifactFiles = detail && shelves ? { task: detail, shelves } : null;
   const otherFilesCount = artifactFiles ? artifactFiles.shelves.folder.length + artifactFiles.shelves.work.length : 0;
   const moreCount = hasDeliverableEntities || !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
@@ -1081,17 +1073,6 @@ function ArtifactsWidgetCard({
 
   const row = (_widget: Widget, item: Item) => {
     const isFresh = arrived(card.key, item.key);
-    if (item.kind === "deliverable") {
-      return (
-        <DeliverableEntityRow
-          key={item.key}
-          taskId={taskId}
-          item={item.item}
-          inTab={openAtVersion(openDeliverables, item.item, item.item.latest)}
-          fresh={isFresh}
-        />
-      );
-    }
     if (item.kind === "file" && detail) {
       return (
         <li key={item.key}>
@@ -1122,9 +1103,9 @@ function ArtifactsWidgetCard({
 
   return (
     <WidgetSection card={card} label={label} count={card.count} folds={phone}>
-      {hasDeliverableEntities && byTurn ? (
+      {hasDeliverableEntities ? (
         <DeliverableTurnList taskId={taskId} index={byTurn} row={turnRow} phone={phone} />
-      ) : !hasDeliverableEntities && artifactFiles && moreCount > 0 ? (
+      ) : artifactFiles && moreCount > 0 ? (
         <>
           <DisclosureBody open={!moreOpen}>
             <ul className="m-0 flex list-none flex-col p-0">
@@ -1154,7 +1135,7 @@ function ArtifactsWidgetCard({
           )}
         </>
       )}
-      {moreCount > 0 && !(hasDeliverableEntities && byTurn) && (
+      {moreCount > 0 && !hasDeliverableEntities && (
         <MoreLine
           label={moreOpen ? t("inbox.widgets.collapse") : t("inbox.widgets.more", { n: moreCount })}
           open={moreOpen}
