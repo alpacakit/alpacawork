@@ -9,8 +9,8 @@ import { isAbsolutePath } from './paths.js';
 export const workspaceIdentitySchema = z.object({ protocol: z.literal(1), workspaceId: z.uuid() }).strict();
 export const localStopCaller = {
   allows: (env: Readonly<Record<string, string | undefined>>): boolean =>
-    !env.ALPACAWORK_RUN && !env.ALPACAWORK_RUN_TOKEN && !(COORDINATOR_RUN_TOKEN_ENV in env),
-  help: 'Local human outside a Run only; Task Run credential values must be absent or empty, and the screen Run credential key must be absent.',
+    !env.ALPACAWORK_RUN && !env.ALPACAWORK_RUN_TOKEN && !env[COORDINATOR_RUN_TOKEN_ENV],
+  help: 'Local human outside a Run only; Run credential values must be absent or empty.',
 };
 export function stopLocal(root: string, run: string, opId: string, env: NodeJS.ProcessEnv = process.env) {
   if (!localStopCaller.allows(env)) throw new Problem(PROBLEM_CODE.forbidden, 'stop-local requires a local human outside a Run');

@@ -14,8 +14,6 @@ import type { DeliverableVersionTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
-import { localCaller } from '@alpacawork/contract/access-boundaries';
-import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { controlTaskHead } from './control/task-dto.js';
 /** Server implementations of shared commands and the local CLI’s workspace administration. */
 import type { DatabaseSync } from 'node:sqlite';
@@ -71,7 +69,7 @@ import { replyQuestion } from './control/question-rules.js';
 import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
-import { resolveCaller, type CallerClaim } from './control/credentials.js';
+import { localManagementClaim, resolveCaller } from './control/credentials.js';
 import { authorize, canReadHistoryScope, canReadModelRule, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
@@ -195,13 +193,7 @@ export function requireRoot(context: Context, intent: 'inspect' | 'existing' = '
  * (`root`), which is read only then, and only for an act the table lets a Run do.
  */
 export function requireLocal(context: Context, action: { name: 'admin' | 'release' }, root: () => string): Caller {
-  const env: Readonly<Record<string, string | undefined>> = context.cli?.env ?? {};
-  if (COORDINATOR_RUN_TOKEN_ENV in env)
-    throw new Problem(PROBLEM_CODE.forbidden, 'Screen coordinators cannot use local management commands');
-  if (env.ALPACAWORK_PROGRAM_TOKEN !== undefined)
-    throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs cannot use local management commands');
-  const claim: CallerClaim = localCaller.claimsRun(env)
-    ? { run: { runId: env.ALPACAWORK_RUN ?? '', token: env.ALPACAWORK_RUN_TOKEN ?? '' } } : {};
+  const claim = localManagementClaim(context.cli?.env ?? {});
   if (!claim.run) {
     const decided = decide(resolveCaller('', claim, null), action, { task: null, runProject: null, runState: null, quote: null });
     if (decided instanceof Problem) throw decided;

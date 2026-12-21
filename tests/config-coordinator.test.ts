@@ -61,17 +61,16 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       const write = ['model', 'rules', 'set', '--root', '--role', role, '--ai-stack', JSON.stringify(order),
         '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Change workspace order', '--op-id', randomUUID()];
       const result = await call(url, write, env);
-      const { key, latestVersion, activeVersion } = result.rows[0];
-      assert.equal(latestVersion, 1);
+      assert.equal(result.rows[0].active.version, 1);
       assert.deepEqual(await call(url, write, env), result, 'retry replays the same model version');
-      const get = () => call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
-      const listed = await get();
-      assert.equal(listed.rows[0].active.id, activeVersion);
+      const { key, active } = result.rows[0];
+      const listed = await call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
+      assert.equal(listed.rows[0].active.id, active.id);
       if (role === '*') {
         const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '1',
-          '--expected-active-version', String(activeVersion), '--reason', 'Restore workspace order'], env);
-        assert.deepEqual(restored.rows, [], 'restoring the active version leaves the rule unchanged');
-        assert.equal((await get()).rows[0].active.id, activeVersion);
+          '--expected-active-version', String(active.id), '--reason', 'Restore workspace order'], env);
+        assert.equal(restored.rows[0].active.version, 2);
+        assert.deepEqual(restored.rows[0].active.content.prefix, order);
       }
     }
     const roots = await call(url, ['config', 'get'], env);

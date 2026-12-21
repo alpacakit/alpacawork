@@ -210,8 +210,8 @@ export function callerWorkspace(t: TestContext) {
     root, project,
     /** Observe formal HTTP arrival in concurrency tests without changing request handling. */
     get httpServer() { return server?.server; },
-    async start(): Promise<string> {
-      server = await startServer(root, 0);
+    async start(options: { mcp?: boolean } = {}): Promise<string> {
+      server = await startServer(root, 0, options);
       cliObservations.set(new URL(server.url).origin, calls);
       return server.url;
     },

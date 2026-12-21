@@ -43,8 +43,8 @@ test('urgent delivery requires a Task requester', () => {
 
 test('a managed Run credential refuses local stop before any workspace access', () => {
   assert.equal(localStopCaller.allows({}), true);
-  assert.equal(localStopCaller.allows({ ALPACAWORK_RUN: '', ALPACAWORK_RUN_TOKEN: '' }), true);
-  for (const env of [{ ALPACAWORK_RUN: 'R1' }, { ALPACAWORK_RUN_TOKEN: 'token' }, { [COORDINATOR_RUN_TOKEN_ENV]: '' }]) {
+  assert.equal(localStopCaller.allows({ ALPACAWORK_RUN: '', ALPACAWORK_RUN_TOKEN: '', [COORDINATOR_RUN_TOKEN_ENV]: '' }), true);
+  for (const env of [{ ALPACAWORK_RUN: 'R1' }, { ALPACAWORK_RUN_TOKEN: 'token' }, { [COORDINATOR_RUN_TOKEN_ENV]: 'token' }]) {
     assert.equal(localStopCaller.allows(env), false);
     assert.throws(() => stopLocal('/does-not-exist', 'R1', 'operation', env),
       /stop-local requires a local human outside a Run/);

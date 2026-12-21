@@ -767,8 +767,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (fileRead) mcpReads.set(request, fileRead);
       return api.fetch(request);
     },
-    authorizeUpload: (claim, task, path) => {
-      const caller = identify(root, claim);
+    identify: claim => identify(root, claim),
+    authorizeUpload: (caller, task, path) => {
       readControl(db => authorizeFileWrite(db, caller, task, path));
     },
   });

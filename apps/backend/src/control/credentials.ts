@@ -3,7 +3,9 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { closeSync, constants, fstatSync, openSync, readFileSync, writeSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { hasCode, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { isDigest } from '@alpacawork/raw';
+import { COORDINATOR_SOURCES, isDigest } from '@alpacawork/raw';
+import { localCaller } from '@alpacawork/contract/access-boundaries';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { runIdSchema } from '@alpacawork/contract/fields';
 import { isAutomationRun, isCoordinatorRun } from '@alpacawork/contract/run';
 import { RunStore } from '@alpacawork/runs';
@@ -78,7 +80,7 @@ export function verifyRunCredential(root: string, runId: string, token: string):
   return timingSafeEqual(expected, Buffer.from(token, 'hex'));
 }
 
-type Provider = 'claude' | 'codex';
+export const outsideProviders = COORDINATOR_SOURCES.filter(source => source !== 'mcp' && source !== 'screen');
 /**
  * What a request says about its caller, for resolveCaller to decide: a Run's credential, or the agent conversation it
  * comes from (HTTP sends them as headers; the local CLI has them in its environment). `replayOpId` names a `task report`
@@ -87,10 +89,20 @@ type Provider = 'claude' | 'codex';
 export type CallerClaim = {
   run?: { runId: string; token: string };
   program?: string;
-  direct?: { provider: Provider; conversationId: string };
+  direct?: { provider: (typeof outsideProviders)[number]; conversationId: string };
   replayOpId?: string;
   mcp?: true;
 };
+
+/** Local management accepts human or Task Run credentials. Release authorization decides the Task Run's grant. */
+export function localManagementClaim(env: Readonly<Record<string, string | undefined>>): CallerClaim {
+  if (COORDINATOR_RUN_TOKEN_ENV in env)
+    throw new Problem(PROBLEM_CODE.forbidden, 'Screen coordinators cannot use local management commands');
+  if (env.ALPACAWORK_PROGRAM_TOKEN !== undefined)
+    throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs cannot use local management commands');
+  return localCaller.claimsRun(env)
+    ? { run: { runId: env.ALPACAWORK_RUN ?? '', token: env.ALPACAWORK_RUN_TOKEN ?? '' } } : {};
+}
 
 /**
  * The credential identifies the Run. Its record determines whether it calls as the screen coordinator, as an
