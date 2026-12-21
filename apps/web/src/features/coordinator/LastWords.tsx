@@ -131,11 +131,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
     style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
-    {arrival && task ? <span role="status" data-arrival-leaving={arrival.stage === "leaving" || undefined}
-      className="flex min-w-0 items-center whitespace-nowrap">
-      <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
-      {arrival.phase === "running" ? t("tree:home.started") : <CreationLine title={task.title} id={task.id} />}
-    </span> : <>
+    {arrival && task ? <ArrivalVoice arrival={arrival} task={task} /> : <>
       {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
         : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
         : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
@@ -145,4 +141,24 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
         {running ? saying : said ?? t("coordinatorCard.expand")}</span>
     </>}
   </button>;
+}
+
+function ArrivalVoice({ arrival, task }: {
+  arrival: NonNullable<ReturnType<typeof useChatArrival>>;
+  task: { title: string; id: string };
+}) {
+  const { t } = useTranslation("tree");
+  return <span role="status" data-arrival-voice data-arrival-leaving={arrival.stage === "leaving" || undefined}
+    className="flex min-w-0 items-center whitespace-nowrap">
+    <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
+    {arrival.phase === "running" ? t("home.started") : <CreationLine title={task.title} id={task.id} />}
+  </span>;
+}
+
+export function ThreadArrival() {
+  const arrival = useChatArrival();
+  const task = useTask(arrival?.id);
+  return arrival && task ? <div className="flex min-w-0 shrink-0 px-3 py-2 text-sm text-muted">
+    <ArrivalVoice arrival={arrival} task={task} />
+  </div> : null;
 }

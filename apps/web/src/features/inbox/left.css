@@ -564,8 +564,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
 }
-/* A handoff occupies the space between the disclosure and its figures, never a row of its own. */
-[data-arrival="flight"] { visibility: hidden; }
+/* Reserve the destination while the light travels. The row stays when its temporary status fades. */
+[data-arrival="flight"], [data-arriving="flight"] > [data-row-label] { visibility: hidden; }
+[data-arriving="shown"] > [data-row-label] { animation: arrival-in var(--motion-slow) var(--ease-out); }
+[data-arriving] [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
+
 [data-arrival]:not([data-arrival="flight"], [data-arrival-leaving]) { animation: arrival-in var(--motion-slow) var(--ease-out); }
 [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
 @media (prefers-reduced-motion: no-preference) {
@@ -585,7 +588,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   outline: 3px solid color-mix(in oklab, currentColor 18%, transparent);
   pointer-events: none;
   opacity: 0;
-  animation: arrival-glow var(--motion-tint) var(--ease-out);
+  @media (prefers-reduced-motion: no-preference) { animation: arrival-glow var(--motion-tint) var(--ease-out); }
 }
 @container inbox-left-stage (inline-size < 460px) {
   [data-inbox-doing-toggle]:has([data-arrival]) [data-inbox-folded-bars] { display: none; }
@@ -649,6 +652,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
+  overflow-y: auto;
   border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }

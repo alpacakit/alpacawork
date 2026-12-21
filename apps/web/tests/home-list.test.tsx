@@ -5,7 +5,7 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
-import { LastWordsPill } from "../src/features/coordinator/LastWords";
+import { LastWordsPill, ThreadArrival } from "../src/features/coordinator/LastWords";
 import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
@@ -79,6 +79,7 @@ test("the folded heading announces only a new screen coordinator task and follow
     </TestWorkspace>;
   };
   const { container, rerender } = render(list());
+  fireEvent.click(container.querySelector("[data-inbox-doing-toggle]")!);
   expect(heading(container, "doing")).not.toContain("Existing");
   tasks.push(dto({ id: "T2", title: "Manual", log: [logEntry({ at })] }));
   rerender(list());
@@ -117,8 +118,50 @@ test("a new chat task reports the same queue or warning in the heading and its r
     rerender(list(status));
     const word = container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
     expect(word).toBe(i18n.t(status === "unclear" ? "tree:status.unclear" : "tree:status.queued"));
+    const toggle = container.querySelector("[data-inbox-doing-toggle]")!;
+    expect(heading(container, "doing")).not.toContain(word);
+    fireEvent.click(toggle);
     expect(heading(container, "doing")).toContain(word);
+    fireEvent.click(toggle);
   }
+});
+
+test("the open conversation delivers once to the new row when the sheet uncovers it", async () => {
+  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const list = (phase?: "waiting" | "running") => {
+    const tasks = [dto({ id: "T1" })];
+    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }));
+    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
+      ...(phase === "running" && { runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }));
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
+      <div data-coordinator-panel><ThreadArrival /></div>
+    </TestWorkspace>;
+  };
+  let sheetTop = 80;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.matches("[data-arrival-voice]")) return new DOMRect(20, 500, 250, 20);
+    if (this.matches("[data-coordinator-panel]")) return new DOMRect(10, sheetTop, 300, 550);
+    if (this.matches('[data-motion-key="T2"]')) return new DOMRect(10, 100, 300, 50);
+    return new DOMRect(0, 0, 320, 600);
+  });
+  const { container, rerender } = render(list());
+  const rail = () => document.querySelector<HTMLElement>("[data-arrival-rail]");
+  const voice = () => container.querySelector("[data-coordinator-panel]")!.textContent;
+  rerender(list("waiting"));
+  expect(voice()).toContain("New work");
+  expect(heading(container, "doing")).not.toContain("New work");
+  rerender(list("running"));
+  expect(voice()).toContain(i18n.t("tree:home.started"));
+  expect(rail()).toBeNull();
+  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
+  sheetTop = 300;
+  fireEvent.resize(window);
+  expect(rail()?.style.top).toBe("125px");
+  expect(rail()?.style.height).toBe("385px");
+  await act(async () => {});
+  expect(container.querySelector('[data-row="T2"] [data-arrival-glow]')).toBeTruthy();
+  fireEvent.resize(window);
+  expect(rail()).toBeNull();
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {
