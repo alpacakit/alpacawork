@@ -232,3 +232,31 @@ test("times are compared as times, whatever their offset and fraction", () => {
   expect(ids(found.ok)).toEqual(["inside"]);
   expect(found.kept.map(each => each.id)).toEqual(["justBefore"]);
 });
+
+test("each entry resolves the sender of its standing verdict and leaves unchecked or unrecorded entries empty", () => {
+  const senders: TaskChecklistView["senders"] = {
+    R1: { role: "worker", agent: "codex", modelId: "gpt-6.2-sol", effort: "high" },
+    R2: { role: "owner", agent: "claude", modelId: "fable", effort: "medium" },
+  };
+  const withRun = (kind: "ok" | "ng", atTime: string, run: string | null) => ({ ...sent(kind, atTime), run });
+  const data: TaskChecklistView = {
+    summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 },
+    senders,
+    groups: [{
+      path: null,
+      summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 },
+      items: [
+        item("retried", [added(at(5)), withRun("ng", at(10), "R1"), withRun("ok", at(20), "R2")]),
+        item("noRun", [added(at(5)), withRun("ok", at(15), null)]),
+        item("unknownRun", [added(at(5)), withRun("ok", at(15), "R99")]),
+        item("open", [added(at(5))]),
+      ],
+    }],
+  };
+  const found = turnChecks(data, { from, to, inclusive: true })!;
+  const senderOf = (id: string) => found.active.find(each => each.item.id === id)!.sender;
+  expect(senderOf("retried")).toEqual(senders.R2);
+  expect(senderOf("noRun")).toBeNull();
+  expect(senderOf("unknownRun")).toBeNull();
+  expect(senderOf("open")).toBeNull();
+});
