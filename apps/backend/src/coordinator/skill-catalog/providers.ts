@@ -251,9 +251,11 @@ async function opencode({ cwd, home, env, files }: Context): Promise<Discovery> 
   for (const dir of [...projects, ...directories, global])
     for (const name of ['opencode.jsonc', 'opencode.json'])
       explicit.push(...openCodeSkillPaths(await files.text(join(dir, name))).reverse());
-  const paths = [...explicit.map(path => localPath(cwd, home, path)),
-    ...[...projects, global, ...['.agents', '.claude'].flatMap(vendor => [...directories, home].map(dir => join(dir, vendor)))]
-      .flatMap(dir => [join(dir, 'skills'), join(dir, 'skill')])];
+  const paths = [
+    ...explicit.map(path => localPath(cwd, home, path)),
+    ...[...projects, global].flatMap(dir => [join(dir, 'skills'), join(dir, 'skill')]),
+    ...['.agents', '.claude'].flatMap(vendor => [...directories, home].map(dir => join(dir, vendor, 'skills'))),
+  ];
   return { locations: [...new Set(paths)].map(path => ({
     read: files => manifestDefinitions(files, path, { depth: 6, markdown: 'root' },
       ({ description }, id) => ({ name: id, description: description ?? '' })),

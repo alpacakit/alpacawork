@@ -330,6 +330,7 @@ test('default bridge profiles discover the skills their headless commands can ca
   f.skill(join(f.root, '.opencode/skills/group/common'), 'Other display title', 'OpenCode ancestor beyond Git');
   f.put(join(repo, '.opencode/skills/flat.md'), 'Plain Markdown');
   f.skill(join(repo, '.opencode/skill/legacy-source'), 'Legacy layout');
+  f.skill(join(repo, '.agents/skill/ignored'), 'Outside the compatibility search path');
   assert.deepEqual(await choices('opencode'), [
     ['@common', 'OpenCode ancestor beyond Git'], ['@flat', ''], ['@hidden', 'Gemini automatic only'], ['@legacy-source', 'One line'],
   ]);
