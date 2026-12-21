@@ -316,6 +316,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
+const automationReason = text('reason', 'Why this setting is changed');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
@@ -601,9 +602,9 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
-    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason],
     { output: automationProgramSaveResultSchema }),
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
@@ -611,16 +612,16 @@ const definitions = {
   'automation/review': command('write', 'Review one saved automation version', automationProgramInputs.review,
     [automationId, text('version', 'Version digest')], { output: z.strictObject({ review: automationReviewResultSchema }) }),
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review')],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review'), automationReason],
     { output: automationProgramViewResultSchema }),
-  'automation/disable': command('write', 'Disable an automation', automationTargetInput, [automationId],
+  'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
     { output: automationProgramViewResultSchema }),
   'automation/rename': command('write', 'Change the automation display name', automationProgramInputs.rename,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName, automationReason], { output: automationProgramViewResultSchema }),
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest')], { output: automationProgramViewResultSchema }),
-  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.version,
-    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
+  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),

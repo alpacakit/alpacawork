@@ -14,7 +14,7 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
   bundleLifecycle, bundleVersionSummaries, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  saveBundleAutomation, updateBundleReview,
+  saveBundleAutomation, systemChangeReason, updateBundleReview,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
@@ -324,12 +324,12 @@ test('automation point restore reuses the saved version and preserves the live v
   const t0 = '2026-12-19T01:00:00.000Z', t1 = '2026-12-19T02:00:00.000Z', t2 = '2026-12-19T05:00:00.000Z';
   const store = new ControlStore(root);
   t.after(() => store.close());
-  const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0));
+  const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0, 'Synthetic setup'));
   const id = created.automation.id;
   store.write(db => {
     const automation = readBundleAutomation(db, id);
     updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at: t1, acknowledged: null });
-    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled', acknowledge: true }, human, new Date('2026-12-19T04:00:00.000Z'));
+    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled', acknowledge: true }, 'Synthetic enable', human, new Date('2026-12-19T04:00:00.000Z'));
   });
   // Enabling is visible and cannot be restored as a live switch.
   const enabledEntry = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
@@ -343,9 +343,9 @@ test('automation point restore reuses the saved version and preserves the live v
   const runs = () => store.read(db => db.prepare('SELECT * FROM automation_runs WHERE automation_id=?').all(activated.uuid));
   const originalRuns = runs();
 
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v2, human, t2));
+  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v2, human, t2, 'Synthetic save'));
   const boundary = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v3, human, t2));
+  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v3, human, t2, 'Synthetic save'));
   const original = store.read(db => bundleVersionSummaries(db, created.automation.uuid));
   assert.deepEqual(original.map(({ digest, number, savedAt }) => ({ digest, number, savedAt })), [
     { digest: v2.digest, number: 3, savedAt: t2 },
@@ -373,7 +373,7 @@ test('automation point restore reuses the saved version and preserves the live v
   assert.equal(restored.activationRevision, activated.activationRevision);
   assert.equal(restored.nextAt, activated.nextAt);
   assert.deepEqual(runs(), originalRuns);
-  assert.equal(store.write(db => saveBundleAutomation(db, restored, v2, human, new Date().toISOString())).automation.revision,
+  assert.equal(store.write(db => saveBundleAutomation(db, restored, v2, human, new Date().toISOString(), 'Synthetic save')).automation.revision,
     restored.revision);
   assert.deepEqual(store.read(db => bundleVersionSummaries(db, created.automation.uuid)), original);
   const operation = store.read(db => db.prepare(`SELECT kind,digest FROM automation_changes
@@ -401,9 +401,11 @@ test('deleted automation restores stopped and the shared timeline filters and se
     source: `export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };\n/** Signal handler */\nexport async function run() { return { summary: 'ok' }; }\n` }]);
   const store = new ControlStore(root);
   t.after(() => store.close());
-  const created = store.write(db => createBundleAutomation(db, project, 'Signal handler', v1, { kind: 'system' }, '2026-12-19T01:00:00.000Z'));
+  const created = store.write(db => createBundleAutomation(db, project, 'Signal handler', v1, { kind: 'system' },
+    '2026-12-19T01:00:00.000Z', systemChangeReason('synthetic_setup')));
   const id = created.automation.id;
-  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'deleted' }, { kind: 'system' }, new Date('2026-12-19T02:00:00.000Z')));
+  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'deleted' }, systemChangeReason('synthetic_delete'),
+    { kind: 'system' }, new Date('2026-12-19T02:00:00.000Z')));
   const entries = store.read(db => listChangeHistory(db, { project, kind: 'automation' }));
   assert.deepEqual(entries.entries.map(entry => entry.action), ['removed', 'created']);
   const plan = store.read(db => planChangeRestore(db, { seq: entries.entries[0]!.seq, mode: 'undo' }));
@@ -477,7 +479,7 @@ export async function run() { return { summary: 'ok' }; }
   assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
 
   const third = '2026-12-19T03:00:00.000Z';
-  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, 'A1'), { kind: 'renamed', name: 'Renamed' }, human, new Date(third)));
+  store.write(db => bundleLifecycle(db, root, readBundleAutomation(db, 'A1'), { kind: 'renamed', name: 'Renamed' }, 'Synthetic rename', human, new Date(third)));
   const [entry] = store.read(db => listChangeHistory(db, { kind: 'automation' })).entries;
   const before = store.read(db => db.prepare(`SELECT v.automation_id,v.name,v.latest_digest,v.live_digest
     FROM change_history h JOIN automation_state_versions v ON v.id=h.before_version_id WHERE h.seq=?`).get(entry!.seq)!);
@@ -485,7 +487,7 @@ export async function run() { return { summary: 'ok' }; }
     automation_id: uuid, name: 'Existing automation', latest_digest: saved.digest, live_digest: live.digest,
   });
 
-  const secondAutomation = store.write(db => createBundleAutomation(db, null, 'Other automation', other, human, third)).automation;
+  const secondAutomation = store.write(db => createBundleAutomation(db, null, 'Other automation', other, human, third, 'Synthetic setup')).automation;
   assert.throws(() => store.write(db => db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,deleted)
     VALUES ('A1',?,'Wrong owner',?,0)`).run(secondAutomation.uuid, other.digest)), /FOREIGN KEY constraint failed/);
   for (const digests of [[other.digest, live.digest], [saved.digest, other.digest]] as const) {

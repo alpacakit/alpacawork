@@ -9,7 +9,10 @@ import { addAutomationStats, touch } from '@alpacawork/db';
 import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
-import { automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView, listedBundleVersions, type BundleAutomation } from './bundle-store.js';
+import {
+  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable,
+  bundleVersion, bundleVersionView, listedBundleVersions, systemChangeReason, type BundleAutomation,
+} from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
   AUTOMATION_DESTINATION_OPERATIONS_SQL, AUTOMATION_TASK_CREATE_OPERATIONS_SQL,
@@ -306,7 +309,8 @@ export function settleBundleRun(db: DatabaseSync, automation: BundleAutomation, 
       AND mode='live' AND state IN ('failed','done') ORDER BY finished_at DESC,number DESC LIMIT 3`)
       .all(automation.uuid, automation.activationEpoch);
     if (recent.length === 3 && recent.every(result => result.state === 'failed' && result.resolved_at === null))
-      bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'consecutive_failures' }, { kind: 'system' }, now);
+      bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.consecutiveFailures },
+        systemChangeReason(AUTOMATION_SYSTEM_REASONS.consecutiveFailures), { kind: 'system' }, now);
   }
   return { number: savedNumber, version };
 }

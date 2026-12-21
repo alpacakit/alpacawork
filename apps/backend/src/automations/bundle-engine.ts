@@ -6,7 +6,9 @@ import { advanceEvents, eventCursor, readTaskEvents, type TaskEvent } from './ev
 import { bundleEventReader } from './bundle-readers.js';
 import { bundleNowWrite } from './bundle-runtime.js';
 import { bundleLimit, enqueueBundleRun, pruneBundleHistory } from './bundle-runs.js';
-import { activeBundlePrograms, bundleLifecycle, isCurrentAutomationContract } from './bundle-store.js';
+import {
+  activeBundlePrograms, AUTOMATION_SYSTEM_REASONS, bundleLifecycle, isCurrentAutomationContract, systemChangeReason,
+} from './bundle-store.js';
 
 const EVENT_BATCH = 128;
 type OrderedWrite = <T>(work: () => T | Promise<T>) => Promise<T>;
@@ -52,7 +54,8 @@ export class BundleEngine {
       const events = new Map<number, TaskEvent[]>();
       for (const { automation, version } of active) {
         if (!isCurrentAutomationContract(version.contractVersion)) {
-          bundleLifecycle(db, this.root, automation, { kind: 'disabled', reason: 'program_contract_changed' }, { kind: 'system' }, now);
+          bundleLifecycle(db, this.root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.programContractChanged },
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.programContractChanged), { kind: 'system' }, now);
           continue;
         }
         const context = { db, automation, version, now, start, tail, tallySince,

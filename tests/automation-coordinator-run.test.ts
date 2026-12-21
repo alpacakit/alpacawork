@@ -800,6 +800,7 @@ test('coordinator.run preview skips AI, enforces uses.coordinator/phase/projectI
   const trialCreated = automationProgramSaveResultSchema.parse(await f.post('automation/new', {
     under: f.project,
     name: 'Coordinator trial preview',
+    reason: 'Synthetic setup',
     files: [{
       path: 'main.ts',
       source: `

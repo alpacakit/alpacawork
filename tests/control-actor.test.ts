@@ -193,7 +193,7 @@ export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };
 /** Review the result. */
 export function run() { return { summary: 'Reviewed' }; }
 ` }];
-  const draft = { under: f.project, name: 'Review completed tasks', files };
+  const draft = { under: f.project, name: 'Review completed tasks', files, reason: 'Synthetic setup' };
   const create = async (under: string) => {
     const result = await h.call('human', post('/api/commands/automation/new', { ...draft, under }));
     assert.equal(result.status, 200, result.text);
@@ -237,16 +237,16 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.run.get', call: { ...get(`/api/commands/automation/run/get?automation=${automation}&number=1`), allowed: [404] }, allow: everyone, notFound: 'F' },
     { act: 'automation.try', call: post('/api/commands/automation/try', { automation, previewHash: STALE }), allow: ['human'] },
     { act: 'automation.new', call: { ...post('/api/commands/automation/new', draft), allowed: [200] }, allow: proxies },
-    { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files }), allow: proxies },
-    { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name' }), allow: proxies },
+    { act: 'automation.save', call: post('/api/commands/automation/save', { ...automationVersion, files, reason: 'Synthetic save' }), allow: proxies },
+    { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name', reason: 'Synthetic rename' }), allow: proxies },
     { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
     { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
-    { act: 'automation.enable', call: post('/api/commands/automation/enable', automationVersion), allow: ['human'] },
-    { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation }), allowed: [200] }, allow: proxies },
-    { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest }), allow: proxies },
-    { act: 'automation.delete', call: post('/api/commands/automation/delete', automationVersion), allow: proxies },
+    { act: 'automation.enable', call: post('/api/commands/automation/enable', { ...automationVersion, reason: 'Synthetic enable' }), allow: ['human'] },
+    { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation, reason: 'Synthetic disable' }), allowed: [200] }, allow: proxies },
+    { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest, reason: 'Synthetic restore' }), allow: proxies },
+    { act: 'automation.delete', call: post('/api/commands/automation/delete', { ...automationVersion, reason: 'Synthetic delete' }), allow: proxies },
     { act: 'task.read', call: get(`/api/commands/task/get?task=${C.id}`), allow: everyone.filter(who => who !== 'F'),
       note: 'a Run reads its own project only' },
     { act: 'task.list', call: get('/api/commands/task/list'), allow: everyone },

@@ -111,9 +111,10 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
     const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
     const result = isNew
-      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, null))
+      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, input.reason,
+        messageFor(db, context, input.sourceRequest, null))
       : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
-        messageFor(db, context, input.sourceRequest, input.automation));
+        input.reason, messageFor(db, context, input.sourceRequest, input.automation));
     db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
     return { ...result, digest: bundle.digest };
   });
@@ -424,27 +425,31 @@ export const bundleCommands = {
   'automation/enable': {
     act: () => ({ action: { name: 'automation.enable' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled', acknowledge: !!input.acknowledgeReview }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled', acknowledge: !!input.acknowledgeReview },
+      input.reason, actor(context), new Date()), context)),
   },
   'automation/disable': {
     act: input => ({ action: { name: 'automation.disable', automation: input.automation }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      readBundleAutomation(db, input.automation), { kind: 'disabled' }, actor(context), new Date()), context)),
+      readBundleAutomation(db, input.automation), { kind: 'disabled' }, input.reason, actor(context), new Date()), context)),
   },
   'automation/restore': {
     act: () => ({ action: { name: 'automation.restore' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version },
+      input.reason, actor(context), new Date()), context)),
   },
   'automation/rename': {
     act: () => ({ action: { name: 'automation.rename' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name },
+      input.reason, actor(context), new Date()), context)),
   },
   'automation/delete': {
     act: () => ({ action: { name: 'automation.delete' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
+      input.reason, actor(context), new Date()), context)),
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {

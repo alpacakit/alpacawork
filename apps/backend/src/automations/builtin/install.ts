@@ -2,8 +2,8 @@ import { Problem } from '@alpacawork/core';
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
 import { savedLanguage } from '../../receiver/person-state.js';
-import { automationBundleDigest, bundleLifecycle, createBundleAutomation, readBuiltinAutomation,
-  prepareAutomationVersion, saveBundleAutomation, type BundleAutomation } from '../bundle-store.js';
+import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, createBundleAutomation, readBuiltinAutomation,
+  prepareAutomationVersion, saveBundleAutomation, systemChangeReason, type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
 
 const key = 'instruction-lessons';
@@ -33,15 +33,20 @@ export function installBuiltins(root: string, now = new Date()) {
         let automation: BundleAutomation;
         if (!current || needsInstall(current)) {
           const bundle = prepareAutomationVersion(root, files, now, false);
-          ({ automation } = current ? saveBundleAutomation(db, current, bundle, system, at, undefined, name)
-            : createBundleAutomation(db, null, name, bundle, system, at, undefined, key));
+          ({ automation } = current
+            ? saveBundleAutomation(db, current, bundle, system, at,
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinUpdate), undefined, name)
+            : createBundleAutomation(db, null, name, bundle, system, at,
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinInstall), undefined, key));
         } else automation = current;
         if (current && !current.enabled) return;
         try {
-          bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false }, system, now);
+          bundleLifecycle(db, root, automation, { kind: 'enabled', acknowledge: false },
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinEnable), system, now);
         } catch (error) {
           if (!(error instanceof Problem && error.reason?.kind === 'automation_builtin_ai_unavailable')) throw error;
-          bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'ai_unavailable' }, system, now);
+          bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.aiUnavailable), system, now);
         }
       });
     } finally { control.close(); }

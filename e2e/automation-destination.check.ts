@@ -6,7 +6,7 @@ test.use({ isolated: true, viewport: { width: 390, height: 844 }, reducedMotion:
 test("a draft's destination can be saved or cancelled above the phone's composer", async ({ page, runtime }) => {
   const saved = await commandPost(page.request, `${runtime.origin}/api/commands/automation/new`, {
     headers: { Origin: runtime.origin },
-    data: { under: "P1", name: "Weekly count", files: [{ path: "main.ts", source: `
+    data: { under: "P1", name: "Weekly count", reason: "Synthetic setup", files: [{ path: "main.ts", source: `
       import type { Config, RunHandler } from 'alpacawork';
       export const config = {
         on: { event: 'schedule', where: { cron: '0 18 * * 5' } },
