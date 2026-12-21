@@ -46,7 +46,7 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
       ["files/old.txt", "images/chart.png", "images/screen-desktop-dark.png", "images/screen-desktop-light.png",
         "notes/plan.md", "report.md", "work/log.txt"]);
     const reader = page.locator('aside[data-reader-mode="embedded"]');
-    // The right column counts deliverables, with work files in their own filter.
+    // The right column counts reader-facing deliverables separately from the folder filters.
     const panel = page.locator('[data-inbox-right-panel] [data-inbox-widget="artifacts"]');
     await expect(panel.locator('[data-widget-caption-count]')).toHaveText("5");
     await panel.locator('[data-widget-more]').click();
@@ -55,15 +55,25 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await expect(panel.getByRole("button", { name: /chart\.png/ })).toBeVisible();
     await expect(panel.getByRole("button", { name: /screen-desktop-dark\.png/ })).toBeVisible();
     await expect(panel).not.toContainText("index.md");
-    await expect(panel).not.toContainText("log.txt");
-    await expect(panel).not.toContainText("old.txt");
-    const work = panel.getByRole("button", { name: /Work files\s*2/ });
+
+    const folders = panel.getByRole("toolbar");
+    const taskFiles = folders.getByRole("button", { name: "Task files 6", exact: true });
+    const work = folders.getByRole("button", { name: "Work files 1", exact: true });
+    const earlierCopy = panel.getByRole("button", { name: /files\/old\.txt/ });
+    const workLog = panel.getByRole("button", { name: /log\.txt/ });
+    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
+    await expect(earlierCopy).toBeVisible();
+    await expect(workLog).toBeHidden();
+
     await work.click();
-    await expect(panel).toContainText("log.txt");
-    await expect(panel).toContainText("files/old.txt");
     await expect(work).toHaveAttribute("aria-pressed", "true");
-    await panel.getByRole("button", { name: /^Deliverables/ }).click();
-    await expect(panel).not.toContainText("log.txt");
+    await expect(workLog).toBeVisible();
+    await expect(earlierCopy).toBeHidden();
+
+    await taskFiles.click();
+    await expect(taskFiles).toHaveAttribute("aria-pressed", "true");
+    await expect(earlierCopy).toBeVisible();
+    await expect(workLog).toBeHidden();
     const preview = panel.getByRole('button', { name: /^images\/chart\.png / }).locator('img');
     await preview.scrollIntoViewIfNeeded();
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
