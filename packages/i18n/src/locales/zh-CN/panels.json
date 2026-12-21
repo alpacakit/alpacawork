@@ -935,6 +935,7 @@
     "local": "已覆盖",
     "inherit": "与“{{name}}”相同",
     "inheritScope": "与{{name}}相同",
+    "inheritGlobal": "与全局相同",
     "quotedName": "“{{name}}”",
     "continuation": "如果这些模型都不可用，将按{{names}}的顺序尝试候选项。",
     "override": "单独设置顺序",

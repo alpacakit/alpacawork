@@ -105,34 +105,34 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, childr
 }) {
   const label = <>
     <span className="flex flex-wrap items-baseline gap-x-1.5 font-semibold">
-      <span className="min-w-0 wrap-anywhere">{title}</span>
-      {tag && <span className="text-xs font-normal text-muted">{tag}</span>}
-      {edit && <Icon name="edit" className="mt-0.5 size-4 flex-none text-muted" />}
+      <span className="inline-flex min-w-0 max-w-full items-start gap-1.5">
+        <span className="min-w-0 wrap-anywhere">{title}</span>
+        {edit && <Icon name="edit" className="size-4 flex-none text-muted" />}
+      </span>
+      {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
     </span>
     {description && <span className="mt-1 block text-sm font-normal text-muted">{description}</span>}
     {status && <span className="block text-xs font-normal text-muted">{status}</span>}
   </>;
   return (
     <section className="min-w-0">
-      <div className="flex min-w-0 items-start rounded-sm py-1 hover:bg-hover">
-        <div className="flex w-(--model-step) shrink-0 justify-center">{toggle}</div>
-        <div className="grid min-w-0 flex-1 items-start gap-x-2 @md/model-table:grid-cols-[minmax(0,1fr)_56cqi]">
-          <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
-            {edit
-              ? <button type="button" className="w-full cursor-pointer rounded-sm py-2 text-start font-normal narrow:min-h-11"
-                  aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-              : <span className="block py-2">{label}</span>}
-          </h3>
-          {order}
-        </div>
+      <div className="relative grid min-w-0 items-start gap-x-2 py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_fit-content(45%)] @xl/model-table:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        {toggle && <div className="absolute end-full top-1 w-(--settings-tree-step)">{toggle}</div>}
+        <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
+          {edit
+            ? <button type="button" className="w-full cursor-pointer rounded-sm py-2 text-start font-normal enabled:hover:bg-hover narrow:min-h-11"
+                aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
+            : <span className="block py-2">{label}</span>}
+        </h3>
+        {order}
       </div>
-      {children && <div className="grid min-w-0 gap-3 pb-3 ps-(--model-step)">{children}</div>}
+      {children && <div className="grid min-w-0 gap-3 pb-3">{children}</div>}
     </section>
   );
 }
 
 function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
-  return <ul id={id} hidden={hidden} className="relative ms-(--model-step) list-none divide-y divide-line border-t border-line p-0 before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
+  return <ul id={id} hidden={hidden} className="relative list-none divide-y divide-line border-t border-line p-0 ps-(--settings-tree-step) before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
     {children}
   </ul>;
 }
@@ -149,14 +149,14 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes }: {
   const description = useId();
   return (
     <button type="button"
-      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm py-2 pe-2 text-start narrow:min-h-11"
+      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm py-2 pe-2 text-start enabled:hover:bg-hover narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0 gap-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} /> : t('models.unavailable')}
           {inherited && <Tag className="max-w-full whitespace-normal">{inherited}</Tag>}
         </span>
-        {!!notes.length && <span className="text-xs text-muted wrap-anywhere @md/model-table:truncate">
+        {!!notes.length && <span className="text-xs text-muted wrap-anywhere @xl/model-table:truncate">
           {notes.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
@@ -437,7 +437,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       : undefined;
     const inherited = current && id(current.key) !== id(key)
       ? current.key.work === key.work && same(current.key.target, key.target)
-        ? t('models.inheritScope', { name: name(current.key.project) })
+        ? current.key.project ? t('models.inheritScope', { name: name(current.key.project) }) : t('models.inheritGlobal')
         : t('models.inherit', { name: orderSource(current.key) })
       : undefined;
     const unavailable = current?.base?.unavailable.length;
@@ -577,7 +577,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             },
           } : undefined}
           toggle={hasChildren && (
-            <button type="button" className="grid h-9 w-full cursor-pointer place-items-center rounded-full text-muted hover:text-ink disabled:cursor-default narrow:h-11"
+            <button type="button" className="grid h-9 w-full cursor-pointer place-items-center rounded-full text-muted enabled:hover:bg-hover enabled:hover:text-ink disabled:cursor-default narrow:h-11"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
               aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
               onClick={() => {
@@ -667,9 +667,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
-    <div ref={top} className="@container/model-table min-w-0 wrap-anywhere [--model-step:--spacing(6)]">
+    <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
-        <div className="mb-4 grid min-w-0 gap-2 ps-(--model-step)">
+        <div className="mb-4 grid min-w-0 gap-2">
           <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
             {t('models.scope')}
             <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
@@ -692,7 +692,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </div>}
         <div className="grid min-w-0 gap-3">
-          <div className="flex flex-wrap items-end justify-between gap-2 ps-(--model-step)">
+          <div className="flex flex-wrap items-end justify-between gap-2">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold">{t('models.works')}</h2>
               <p className="text-sm text-muted">{t('models.workGuide')}</p>
@@ -700,7 +700,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
               onClick={() => startRow(null)}>{t('models.add')}</Button>}
           </div>
-          <div className="flex flex-wrap items-center gap-2 ps-(--model-step)">
+          <div className="flex flex-wrap items-center gap-2">
             <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1 narrow:min-h-11"
               value={filter} onChange={event => setFilter(event.target.value)} />
             <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
@@ -719,7 +719,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             </div>
           )}
           {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
-          {adding?.parent === null && <div className="ps-(--model-step)">{addRow(null)}</div>}
+          {adding?.parent === null && addRow(null)}
           <ul className="min-w-0 list-none divide-y divide-line p-0">
             {topRows.map(row => workBranch(row, matches(row)))}
           </ul>

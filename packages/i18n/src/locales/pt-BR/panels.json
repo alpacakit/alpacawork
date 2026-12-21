@@ -971,6 +971,7 @@
     "local": "Personalizado",
     "inherit": "Como em “{{name}}”",
     "inheritScope": "Como em {{name}}",
+    "inheritGlobal": "Como nas configurações globais",
     "quotedName": "“{{name}}”",
     "continuation": "Se nenhum desses modelos estiver disponível, os candidatos de {{names}} serão usados nessa ordem.",
     "override": "Definir ordem própria",

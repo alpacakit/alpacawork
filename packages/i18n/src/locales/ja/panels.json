@@ -935,6 +935,7 @@
     "local": "上書き",
     "inherit": "『{{name}}』と同じ",
     "inheritScope": "{{name}}と同じ",
+    "inheritGlobal": "全体と同じ",
     "quotedName": "『{{name}}』",
     "continuation": "すべて使えないときは、{{names}}の順に候補を試します。",
     "override": "個別に設定",

@@ -953,6 +953,7 @@
     "local": "Overridden",
     "inherit": "Same as “{{name}}”",
     "inheritScope": "Same as {{name}}",
+    "inheritGlobal": "Same as global settings",
     "quotedName": "“{{name}}”",
     "continuation": "If none of these models are available, the candidates of {{names}} are used next.",
     "override": "Set custom order",
