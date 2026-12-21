@@ -6,7 +6,8 @@ import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { initialAgentsTemplate } from '../agents-settings.js';
+import { initialAgentsTemplate, parseAgentsSettings } from '../agents-settings.js';
+import { ModelRules } from './model-rules.js';
 import type { DetectedSetupAgent } from '../installation/setup-ai.js';
 import { FileWriter } from '../raw/storage.js';
 import { TaskRepository } from './task-store.js';
@@ -19,11 +20,17 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
   const writer = FileWriter.createFresh(root);
   try {
     return await writer.exclusive(async () => {
-      const { image, value: id } = buildControlDatabaseImage(db =>
-        new TaskRepository(writer.root, db).create('project', id => ({ values: {}, settings: { color: newProjectColor([]) },
-          meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME,
-            { kind: 'project', userRequested: false, actor: { kind: 'human' } }) })));
-      writer.createFile(writer.root, CONFIG_FILE, Buffer.from(initialAgentsTemplate(detected)));
+      const configText = initialAgentsTemplate(detected);
+      const { image, value: id } = buildControlDatabaseImage(db => {
+        const actor = { kind: 'human' } as const;
+        const project = new TaskRepository(writer.root, db).create('project', id => ({
+          values: {}, settings: { color: newProjectColor([]) },
+          meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME, { kind: 'project', userRequested: false, actor }),
+        }));
+        if (options.firstRun === false) new ModelRules(db, parseAgentsSettings(configText)).seedRecommended();
+        return project;
+      });
+      writer.createFile(writer.root, CONFIG_FILE, Buffer.from(configText));
       writer.createFile(writer.meta, basename(controlDatabasePath(writer.root)), image);
       if (options.firstRun !== false) writer.createFile(writer.meta, FIRST_RUN_FILE, Buffer.from(JSON.stringify({
         version: 1, revision: randomUUID(), value: initialFirstRun(id),

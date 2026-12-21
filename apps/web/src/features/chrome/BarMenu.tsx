@@ -1,6 +1,5 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/button";
 import { DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
@@ -24,7 +23,12 @@ import { openSearchAndFocus } from "./search-ref";
 
 const BAR_MENU_SURFACES = [analysisViewSurface, automationsFaceSurface, changeHistoryFaceSurface, settingsDialogSurface, projectDialogSurface] as const;
 
-export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpenChange: (open: boolean) => void; present: () => Promise<void> }) {
+export function BarMenu({ open, onOpenChange, present, triggerRef }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  present: () => Promise<void>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+}) {
   usePreloadWhenOpen(open, BAR_MENU_SURFACES);
   const { t } = useTranslation(["chrome", "automations"]);
   const ready = useFrameSelector(data => data !== null);
@@ -36,7 +40,6 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
   const [presenceOpen, setPresenceOpen] = useState(false);
   const howShown = useHowItWorksShown();
   const [howOpen, setHowOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   const close = () => onOpenChange(false);
   // What opens a surface of its own does so once the menu has gone, so the focus comes back to ☰ first.
   const then = (action: () => void) => { close(); requestAnimationFrame(action); };
@@ -51,11 +54,6 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
       {end}
     </button>;
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-bar-menu-trigger data-guide-part="settings" aria-haspopup="dialog" aria-expanded={open}
-      aria-label={t("appBar.menu")} title={t("appBar.menu")} className="flex-none narrow:-ms-2 narrow:w-9" onClick={() => onOpenChange(!open)}>
-      {/* A new version is told by ☰'s corner while the gear is in the menu. */}
-      <span className="relative inline-flex"><Icon name="menu" /><UpdateMark /></span>
-    </Button>
     {/* Mounted while open: closing unmounts it, and focus goes back to what opened it. */}
     {open && <Drawer open onOpenChange={onOpenChange}>
       <DrawerContent data-bar-menu>
@@ -78,22 +76,12 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
             ))}
           </div>
         )}
-        <div className="flex-none px-3 pb-2.5">
-          <button
-            type="button"
-            data-bar-menu-search
-            onClick={openSearchFromMenu}
-            className="flex h-control-md w-full cursor-pointer items-center gap-2 rounded-md border border-lit-line bg-field px-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press"
-          >
-            <Icon name="search" className="size-4 flex-none" />
-            <span className="min-w-0 flex-1 truncate text-left">{searchLabel}</span>
-          </button>
-        </div>
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
-          {ready ? <ProjectChoices onDone={close} focusBack={trigger} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
+          {ready ? <ProjectChoices onDone={close} focusBack={triggerRef} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
         </div>
         <div role="menu" aria-label={t("appBar.menu")} onKeyDown={moveMenuFocus} className="flex-none border-t border-line p-1">
+          {row("search", <Icon name="search" className="size-4" />, searchLabel, openSearchFromMenu)}
           {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}
           {row("presence", <PresenceGlyph state={presence.state} />, t("presence.menuLabel"), () => then(() => setPresenceOpen(true)),
             <span className="flex flex-none items-center gap-1 text-sm text-soft">{short}<Icon name="right" className="size-4" /></span>)}
@@ -102,7 +90,7 @@ export function BarMenu({ open, onOpenChange, present }: { open: boolean; onOpen
         </div>
       </DrawerContent>
     </Drawer>}
-    {howOpen && <HowItWorksPopup anchorRef={trigger} align="start" onClose={() => setHowOpen(false)} />}
-    {presenceOpen && <PresencePopup anchorRef={trigger} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
+    {howOpen && <HowItWorksPopup anchorRef={triggerRef} align="start" onClose={() => setHowOpen(false)} />}
+    {presenceOpen && <PresencePopup anchorRef={triggerRef} align="start" present={present} onClose={() => setPresenceOpen(false)} />}
   </>;
 }

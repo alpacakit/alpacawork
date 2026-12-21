@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  modelRuleId,
   modelExpirySchema,
   modelOrderKey,
   modelWorkOrderStages,
@@ -17,8 +18,9 @@ import {
   type ModelRuleVersion,
   type ModelRuleOrder,
   type ModelRuleRow,
+  type ModelAvailability,
 } from '@alpacawork/contract';
-import { readStack, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, readStack, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -26,7 +28,7 @@ const saveRefusalDetail = z.discriminatedUnion('kind', [
     checks: z.array(modelRuleKeySchema).optional(), overrides: z.array(modelRuleKeySchema).optional(),
     placements: z.array(z.object({ id: z.string(), task: z.string() })).optional(),
     orders: z.array(modelRuleKeySchema).optional() }),
-  z.object({ kind: z.literal('duplicate_work_name') }),
+  z.object({ kind: z.literal('duplicate_work_name'), row: modelRuleKeySchema.optional() }),
   z.object({ kind: z.literal('invalid_work_parent') }),
   z.object({ kind: z.literal('work_parent_changed') }),
   z.object({ kind: z.literal('no_launch_candidates') }),
@@ -45,11 +47,10 @@ export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undef
 }
 
 export type Scope = string | null;
-export const id = (key: ModelRuleKey) => JSON.stringify(modelRuleKeySchema.parse(key));
 export const rootOrder = (key: ModelOrderKey) => !key.project && !key.work;
-export const clearedOrder: ModelRuleOrder = { cleared: true, prefix: [], exclude: [], preferTo: [] };
 
-type Common = { base?: ModelRuleView; restore?: number };
+type ListingView = ModelRuleView & { availability?: ModelAvailability | null };
+type Common = { base?: ListingView; restore?: number; localWork?: string };
 export type OrderDraft = Common & {
   key: ModelOrderKey;
   order: ModelRuleOrder;
@@ -60,10 +61,10 @@ export type OrderDraft = Common & {
   reviewer: StackRowDraft[];
   exclude: string;
 };
-export type RowDraft = Common & { key: ModelRowKey; definition: ModelRuleRow };
+export type RowDraft = Common & { key: ModelRowKey; definition: ModelRuleRow; localParent?: string };
 export type Draft = OrderDraft | RowDraft;
 
-export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version = base?.active): OrderDraft {
+export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version: Pick<ModelRuleVersion, 'content' | 'state' | 'expiresAt' | 'trial'> | null | undefined = base?.active): OrderDraft {
   const order = modelRuleOrderSchema.parse(version?.content ?? { prefix: [] });
   return {
     key, base, order, rows: readStack(order.prefix), fixed: order.prefix.includes('stop'),
@@ -72,21 +73,21 @@ export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version = base
   };
 }
 
-export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, scopes: Scope[], agents: AgentDraft[]) {
+export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scopes: Scope[], agents: AgentDraft[]) {
   const table = new Map<string, Draft>();
   for (const row of rows) {
     const { key } = row;
-    if (key.kind === 'order') table.set(id(key), draftOf(key, row));
-    else if (row.active) table.set(id(key), { key, base: row, definition: modelRuleRowSchema.parse(row.active.content) });
+    if (key.kind === 'order') table.set(modelRuleId(key), draftOf(key, row));
+    else if (row.active) table.set(modelRuleId(key), { key, base: row, definition: modelRuleRowSchema.parse(row.active.content) });
   }
   for (const [key, draft] of drafts) table.set(key, draft);
   const orders = [...table.values()].filter((row): row is OrderDraft =>
-    'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(id(row.key))));
+    'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(modelRuleId(row.key))));
   const works = [...table.values()].filter((row): row is RowDraft =>
     'definition' in row && scopes.includes(row.key.project));
   const definition = (work: string) => works.find(row => row.key.work === work);
-  const hasSiblingName = (parent: string | null, name: string, except?: string) =>
-    works.some(row => row.key.work !== except && !row.definition.deleted && row.definition.parent === parent &&
+  const siblingNamed = (parent: string | null, name: string, except?: string) =>
+    works.find(row => row.key.work !== except && !row.definition.deleted && row.definition.parent === parent &&
       row.definition.name.trim() === name.trim());
   const path = (work: string) => {
     const row = definition(work);
@@ -94,7 +95,7 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
     return [parent ? parent.definition.name : '', row?.definition.name ?? work].filter(Boolean).join(' › ');
   };
   const read = (key: ModelOrderKey) => {
-    const row = table.get(id(key));
+    const row = table.get(modelRuleId(key));
     return row && 'order' in row ? row : draftOf(key);
   };
   const defaultKey = modelOrderKey(null);
@@ -107,24 +108,23 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
   const find = (stage: ModelOrderKey, skip?: ModelOrderKey) => {
     for (const project of stage.coordinator ? [null] : scopes) {
       const match = { ...stage, project };
-      if (skip && id(match) === id(skip)) continue;
-      const found = orders.find(row => id(row.key) === id(match));
+      if (skip && modelRuleId(match) === modelRuleId(skip)) continue;
+      const found = orders.find(row => modelRuleId(row.key) === modelRuleId(match));
       if (found) return rootOrder(match) && !match.coordinator && !found.fixed && !found.rows.length
         ? { ...found, rows: automaticRows } : found;
-      if (id(match) === id(defaultKey)) return { ...draftOf(defaultKey), rows: automaticRows };
+      if (modelRuleId(match) === modelRuleId(defaultKey)) return { ...draftOf(defaultKey), rows: automaticRows };
     }
   };
-  const resolve = (key: ModelOrderKey, skipSelf = false) => {
-    for (const stage of key.coordinator ? [key] : stages(key)) {
-      const found = find(stage, skipSelf ? key : undefined);
-      if (found) return found;
-    }
-  };
+  const sources = (key: ModelOrderKey, skipSelf = false) => (key.coordinator ? [key] : stages(key))
+    .flatMap(stage => find(stage, skipSelf ? key : undefined) ?? []);
+  const resolve = (key: ModelOrderKey, skipSelf = false) => sources(key, skipSelf)[0];
+  const affectsPreview = (key: ModelOrderKey) => !!(key.work && drafts.has(modelRuleId(definition(key.work)?.key ?? key))) ||
+    (key.coordinator ? [key] : stages(key)).some(stage => scopes.some(project => drafts.has(modelRuleId({ ...stage, project }))));
   const continuation = (key: ModelOrderKey, active?: OrderDraft) => {
     const next: ModelOrderKey[] = [];
     if (active?.fixed) return next;
     const sequence = stages(key);
-    const current = active && sequence.findIndex(stage => id({ ...stage, project: active.key.project }) === id(active.key));
+    const current = active && sequence.findIndex(stage => modelRuleId({ ...stage, project: active.key.project }) === modelRuleId(active.key));
     for (const stage of sequence.slice((current ?? 0) + 1)) {
       const found = find(stage);
       if (found) next.push(found.key);
@@ -132,41 +132,75 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
     }
     return next;
   };
-  return { read, resolve, continuation, definition, hasSiblingName, path, works, orders, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
+  return { read, resolve, sources, affectsPreview, continuation, definition, siblingNamed, path, works, orders,
+    isDraft: (key: ModelRuleKey) => drafts.has(modelRuleId(key)) };
+}
+
+export function draftFromEdit(edit: Extract<ModelRuleEdit, { content: unknown }>, base?: ModelRuleView): Draft {
+  if (edit.key.kind === 'row') return { key: edit.key, base, definition: modelRuleRowSchema.parse(edit.content) };
+  return draftOf(edit.key, base, { content: edit.content, state: 'normal', expiresAt: null, trial: null });
+}
+
+type Preview = { agent: string; effective: { model?: string; effort?: string } } | null;
+export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: ModelOrderKey,
+  saved: ReadonlyMap<string, Preview>, agents: AgentDraft[]): Preview {
+  const savedPreview = saved.get(modelRuleId(key));
+  if (!table.affectsPreview(key) && savedPreview !== undefined) return savedPreview;
+  for (const source of table.sources(key)) {
+    if (table.isDraft(source.key)) {
+      for (const row of activeStackRows(source.rows, agents)) {
+        const effective = launched(agents, row);
+        if (effective) return { agent: row.agent, effective: {
+          ...(effective.model && { model: effective.model }), ...(effective.effort && { effort: effective.effort }),
+        } };
+      }
+    } else {
+      const first = source.base?.availability ? source.base.availability.first : saved.get(modelRuleId(source.key));
+      if (first) return first;
+    }
+    if (source.fixed) break;
+  }
+  return null;
 }
 
 export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion): OrderDraft {
   return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, state: 'normal', until: '', reviewer: [] };
 }
 
-/** New row IDs are consecutive at save time, including after canceling a draft branch. */
-export function removeNewWork(
-  drafts: Map<string, Draft>, reasons: Map<string, string>, work: string, nextWork: string,
-) {
-  const removed = new Set([work]);
-  for (const row of drafts.values()) {
-    if ('definition' in row && row.definition.parent === work) removed.add(row.key.work);
-  }
-  const kept = new Map([...drafts].filter(([, row]) => !row.key.work || !removed.has(row.key.work)));
-  return renumberNewWork(kept, reasons, nextWork);
+const workAt = (first: string, offset: number) => `W${Number(first.slice(1)) + offset}`;
+const newDefinitions = (drafts: ReadonlyMap<string, Draft>) => [...drafts.values()].filter((row): row is RowDraft => 'definition' in row && !row.base);
+export const nextDraftWork = (first: string, drafts: ReadonlyMap<string, Draft>) =>
+  `W${Math.max(Number(first.slice(1)), ...newDefinitions(drafts).map(row => Number(row.key.work.slice(1)) + 1))}`;
+
+/** Keep each new row and its dependents identifiable as their save addresses change. */
+export function identifyNewWork(drafts: Map<string, Draft>) {
+  const ids = new Map(newDefinitions(drafts).map(row => [row.key.work, row.localWork ?? crypto.randomUUID()]));
+  return new Map([...drafts].map(([key, row]): [string, Draft] => {
+    const localWork = row.localWork ?? (!row.base && row.key.work ? ids.get(row.key.work) : undefined);
+    const localParent = 'definition' in row ? row.localParent ?? (row.definition.parent ? ids.get(row.definition.parent) : undefined) : undefined;
+    if ('definition' in row && localParent !== row.localParent) return [key, { ...row, localWork, localParent }];
+    return [key, localWork !== row.localWork ? { ...row, localWork } : row];
+  }));
+}
+
+export function draftIdentity(row: Draft) {
+  if (!row.localWork) return modelRuleId(row.key);
+  const { work: _number, ...key } = modelRuleKeySchema.parse(row.key);
+  return JSON.stringify({ ...key, localWork: row.localWork });
 }
 
 export function renumberNewWork(drafts: Map<string, Draft>, reasons: Map<string, string>, nextWork: string) {
-  const newIds = new Map<string, string>();
-  for (const row of drafts.values()) {
-    if ('definition' in row && !row.base)
-      newIds.set(row.key.work, `W${Number(nextWork.slice(1)) + newIds.size}`);
-  }
+  const newIds = new Map(newDefinitions(drafts).map((row, index) => [row.localWork!, workAt(nextWork, index)]));
   const renamed = new Map<string, Draft>();
   const keptReasons = new Map<string, string>();
   for (const [old, row] of drafts) {
-    const work = row.key.work;
-    const next = { ...row };
-    if (work && newIds.has(work)) next.key = { ...next.key, work: newIds.get(work)! };
-    if ('definition' in next && next.definition.parent && newIds.has(next.definition.parent)) {
-      next.definition = { ...next.definition, parent: newIds.get(next.definition.parent)! };
-    }
-    const key = id(next.key);
+    const assigned = row.localWork && newIds.get(row.localWork);
+    const withKey = { ...row };
+    if (assigned && assigned !== row.key.work) withKey.key = { ...row.key, work: assigned };
+    const parent = 'definition' in withKey && withKey.localParent && newIds.get(withKey.localParent);
+    const next = 'definition' in withKey && parent && parent !== withKey.definition.parent
+      ? { ...withKey, definition: { ...withKey.definition, parent } } : withKey;
+    const key = modelRuleId(next.key);
     renamed.set(key, next);
     const reason = reasons.get(old);
     if (reason !== undefined) keptReasons.set(key, reason);
@@ -193,7 +227,7 @@ export function serialize(row: Draft, agents: AgentDraft[]): ModelRuleEdit {
 }
 
 export function issue(row: Draft, agents: AgentDraft[]) {
-  if ('order' in row) {
+  if (!row.restore && 'order' in row) {
     if (row.state !== 'normal' && (!modelExpirySchema.safeParse(row.until).success || !(Date.parse(row.until) > Date.now())))
       return 'expiryError';
     if (row.state === 'trial' && (!row.reviewer.length || stackIssues(row.reviewer, agents).length ||

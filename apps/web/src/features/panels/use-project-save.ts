@@ -48,7 +48,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
     submit: async (valid) => {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
+      const was = base.draft, sent = { ...valid, title: valid.title.trim(), alias: valid.alias.trim(), cwd: valid.cwd.trim() };
       const approvalChanged = includeApproval && sent.editApproval !== was.editApproval;
       const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
@@ -122,7 +122,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
     const schema = tasksSchema.data;
     const approvalReady = !includeApproval || Boolean(approvalQuery.data && !approvalQuery.isFetching);
     if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !approvalReady) return;
-    const start: ProjectDraft = { title: detail.title, color: detail.settings.color, cwd: project.cwd ?? "",
+    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
       editApproval: includeApproval ? (approvalQuery.data?.editApproval.setting ?? "inherit") : "inherit",
       ...draftValues(detail.values.values) };

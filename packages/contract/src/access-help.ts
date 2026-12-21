@@ -86,7 +86,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   ],
   'task.update': [
     example('task.update', '--title / --values-file / --analysis-subject', { title: 'Title', values: {}, analysisSubject: { kind: 'cause', key: 'idle' } }),
-    example('task.update', '--cwd / --color / --from-user / --no-from-user', { cwd: '', color: '#39659b', fromUser: false }),
+    example('task.update', '--cwd / --color / --alias / --from-user / --no-from-user', { cwd: '', color: '#39659b', alias: 'AW', fromUser: false }),
   ],
   'task.report': [
     example('task.report', '--withdraw <id> (question\'s Task)', { withdraw: 'Q1' }),

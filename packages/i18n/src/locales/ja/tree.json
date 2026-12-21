@@ -59,7 +59,8 @@
     "running": "作業中",
     "todo": "未着手",
     "turn": "確認待ち",
-    "turnNone": "確認待ちのタスクはありません"
+    "turnNone": "確認待ちのタスクはありません",
+    "unreadCount_other": "未読の確認待ち {{count}}件"
   },
   "row": {
     "review": "レビュー"

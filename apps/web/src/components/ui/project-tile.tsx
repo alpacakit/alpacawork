@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * The sizes a project's square is drawn at: a label and a list row (16: the phone row's state mark's size, a step over the
  * computer row's 14, so the square no longer outweighs the mark beside it), the reader's path and a label's card (18), the project menu (20), the list's name (24), the project window's head (28), the colour's preview (32).
  */
-type ProjectTileSize = 16 | 18 | 20 | 24 | 28 | 32;
+export type ProjectTileSize = 16 | 18 | 20 | 24 | 28 | 32;
 
 /**
  * A project's mark, one part for every place that draws it. The square is the project's colour; its letters come from

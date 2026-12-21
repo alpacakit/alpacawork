@@ -47,24 +47,31 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   await keepShot(page, `your-turn-question-${width}`);
 });
 
-// The waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
+// The unread waiting count stays on the inbox header button across scroll, open conversation, and other faces; pressing it folds the conversation and returns to the top.
 test('inbox badge stays on the header button across scroll and views, and pressing it folds the conversation to the list top', async ({ browser, runtime }) => {
-  for (let i = 0; i < 18; i++) {
-    const task = seedTask(runtime.root, 'P1', `Waiting task ${i + 1}`);
-    patchTask(runtime.root, task.id, { state: 'error', logs: [{ id: crypto.randomUUID(), kind: 'linked', at: new Date().toISOString(),
-      title: null, description: null, actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
-  }
   configureCoordinator(runtime.root);
+  let seeded = false;
   for (const [phone, viewport] of [[false, { width: 1440, height: 900 }], [true, { width: 390, height: 844 }]] as const) {
     const context = await browser.newContext({ viewport, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     const page = await context.newPage();
     await open(page, runtime, '?agent=1');
+    if (!seeded) {
+      // The old sample waits are already in the first baseline; the 18 new failures are unread news.
+      await expect.poll(async () =>
+        (await (await page.request.get(`${runtime.origin}/api/person/notices`)).json()).revision).not.toBeNull();
+      for (let i = 0; i < 18; i++) {
+        const task = seedTask(runtime.root, 'P1', `Waiting task ${i + 1}`);
+        patchTask(runtime.root, task.id, { state: 'error', logs: [{ id: crypto.randomUUID(), kind: 'linked', at: new Date().toISOString(),
+          title: null, description: null, actor: { kind: 'human' }, fromState: 'doing', toState: 'error' }] });
+      }
+      seeded = true;
+    }
     const inboxButton = page.locator('header [data-face="inbox"]');
     const badge = inboxButton.locator('[data-inbox-view-count]');
     const scroller = page.locator('[data-inbox-list-scroll]').first();
     await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
     await expect(badge).toHaveText('19');
-    await expect(inboxButton).toHaveAttribute('aria-label', /\b19\b/);
+    await expect(inboxButton).toHaveAttribute('aria-label', /19 unread to review/);
     const atTop = (await inboxButton.boundingBox())!;
 
     await scroller.evaluate(el => el.scrollTo({ top: el.scrollHeight }));

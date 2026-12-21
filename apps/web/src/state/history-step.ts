@@ -3,10 +3,10 @@ import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { tabFromView } from "@/features/inbox/tab-kinds";
-import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
-import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
-import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
-import { changeHistoryMoved, changeHistorySurfaces, readChangeHistory } from "@/features/change-history/place";
+import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
+import { readOpenAutomation } from "@/features/automations/place";
+import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
+import { changeHistorySurfaces, readChangeHistory } from "@/features/change-history/place";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -239,14 +239,6 @@ export function isStep(before: Navigation, after: Navigation, beforeUrl: URL, af
   const opened = now.length > was.length && sameStack(now.slice(0, was.length), was);
   const selectedTab = !!beforeDesk && !!afterDesk && beforeDesk.task === afterDesk.task
     && (slots.some(at => beforeDesk.shown[at] !== afterDesk.shown[at]) || beforeDesk.maximized !== afterDesk.maximized);
-  const moved = before.project !== after.project || before.list !== after.list
-    || before.summary !== after.summary || selectedTab
-    || automationsMoved(before.automations, after.automations)
-    || after.automation?.id !== before.automation?.id && !!after.automation || !!after.automation && before.automation?.pane !== after.automation.pane
-    || analysisMoved(before.analysis, after.analysis)
-    || changeHistoryMoved(before.changes, after.changes)
-    || !before.automations && !after.automations && gathering(before) !== gathering(after)
-    || !!readerOn(after) && (readerOn(before) !== readerOn(after) || before.pane !== after.pane || before.path !== after.path
-      || !!before.view && !!after.view && before.view !== after.view);
+  const moved = selectedTab || stepMoved(before, after);
   return opened || moved;
 }

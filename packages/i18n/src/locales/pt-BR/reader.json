@@ -27,6 +27,7 @@
     "gitUnavailable": "Não há alterações disponíveis para esta versão.",
     "itemList": "Itens da entrega",
     "itemTotal_one": "{{count}} item",
+    "itemTotal_many": "{{count}} itens",
     "itemTotal_other": "{{count}} itens",
     "itemSearch": "Filtrar por nome",
     "itemSearchClear": "Limpar filtro",

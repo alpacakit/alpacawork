@@ -6,11 +6,12 @@ import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, typ
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomations } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
+import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { showDeskHistoryFrom } from "./desk-tabs";
 import { setPhoneTabOpener, updatePhoneTab, usePhonePanel } from "./phone-tabs";
@@ -296,6 +297,7 @@ export function pickInboxTarget(target: InboxNavTarget) {
     navigate(() => {
       const current = useViewStore.getState();
       if (current.automations || current.analysis || current.changes) current.showAutomations(null);
+      if (isSearchShown(current)) dismissSearch();
       current.setList("inbox");
     });
     foldConversation(narrow);

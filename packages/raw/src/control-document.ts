@@ -21,8 +21,8 @@ export function taskMetadata(fields: Omit<ControlMetadata, 'state'>): ControlMet
   return Object.defineProperty(fields, 'state', { enumerable: true, configurable: true,
     get() { return effectiveTaskState(fields); } }) as ControlMetadata;
 }
-/** A project's own color. A task has none. */
-export { projectColorSchema, projectSettingsSchema, type ProjectSettings } from './project-settings.js';
+/** A project's own color and optional short alias. A task has none. */
+export { MAX_PROJECT_ALIAS_LENGTH, projectAliasSchema, projectColorSchema, projectSettingsSchema, type ProjectSettings } from './project-settings.js';
 import { projectSettingsSchema, type ProjectSettings } from './project-settings.js';
 /** The same invariant at creation, save and decode; no fallback for old project rows. */
 export function validateTaskSettings(kind: TaskKind, value: unknown): ProjectSettings | null {
@@ -30,12 +30,15 @@ export function validateTaskSettings(kind: TaskKind, value: unknown): ProjectSet
   if (kind === 'project') {
     const parsed = projectSettingsSchema.safeParse(value);
     if (parsed.success) return parsed.data;
+    const first = parsed.error.issues[0];
+    if (first && first.path.length > 0 && first.path[0] !== 'color')
+      throw new Problem(PROBLEM_CODE.invalidInput, `${first.path.join('.')}: ${first.message}`, undefined,
+        { reason: faultReason(parsed.error) });
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Project settings require color in the form #rrggbb (^#[0-9a-f]{6}$)', undefined,
+      { reason: { kind: 'project_settings_need_color' } });
   }
-  throw kind === 'project'
-    ? new Problem(PROBLEM_CODE.invalidInput, 'Project settings require color in the form #rrggbb (^#[0-9a-f]{6}$)', undefined,
-      { reason: { kind: 'project_settings_need_color' } })
-    : new Problem(PROBLEM_CODE.invalidInput, 'Only a project has settings (its color)', undefined,
-      { reason: { kind: 'only_project_has_settings' } });
+  throw new Problem(PROBLEM_CODE.invalidInput, 'Only a project has settings (its color and alias)', undefined,
+    { reason: { kind: 'only_project_has_settings' } });
 }
 export function validateAnalysisSubject(kind: TaskKind, value: unknown): AnalysisSubject | undefined {
   if (value === undefined) return undefined;

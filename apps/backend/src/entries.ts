@@ -737,7 +737,7 @@ export const taskCommands = {
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       const commands = new ControlTaskCommands(root, requireActor(context));
-      const creation = { kind: input.kind, color: input.color, parentId, tasks: drafts,
+      const creation = { kind: input.kind, color: input.color, alias: input.alias, parentId, tasks: drafts,
         expectedParentHash: input.expectedParentHash, reason: () => validateChangeReason(caller, input.reason) };
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
@@ -758,7 +758,7 @@ export const taskCommands = {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
       const caller = requireCaller(context);
       const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
-        title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
+        title: input.title, values: input.values, color: input.color, alias: input.alias, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
         expectedTaskHash: input.expectedTaskHash, reason: () => validateChangeReason(caller, input.reason),
         trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));

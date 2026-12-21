@@ -142,6 +142,7 @@
     "reason": "変更理由",
     "systemReason": "システムが設定を更新しました",
     "systemReasons": {
+      "seed_model_recommendations": "おすすめのモデル設定を追加しました",
       "consecutive_failures": "実行が連続で失敗したため停止",
       "program_contract_changed": "自動化の実行仕様が変わったため停止",
       "program_disabled": "自動化プログラムが停止を指定",

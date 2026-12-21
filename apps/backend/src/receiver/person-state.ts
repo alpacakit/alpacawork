@@ -258,7 +258,7 @@ export const FIRST_RUN_FILE = 'first-run.json';
  * The setup of a new workspace (`state: null` for a workspace without one). A change to a workspace without one writes
  * nothing: only initialization creates the file.
  */
-export function createFirstRunState(root: string) {
+export function createFirstRunState(root: string, beforeFinish: () => void) {
   const parse = (value: unknown) => firstRunSchema.parse(value);
   return {
     get: (): FirstRunResponse => ({ state: readPerson(root, FIRST_RUN_FILE, parse)?.value ?? null }),
@@ -266,6 +266,7 @@ export function createFirstRunState(root: string) {
       const stored = await transaction(root, FIRST_RUN_FILE, parse, (current, put) => {
         if (!current) return null;
         const next = applyFirstRun(current.value, change, new Date().toISOString());
+        if (!current.value.finishedAt && next.finishedAt) beforeFinish();
         return isDeepStrictEqual(current.value, next) ? current : put(next);
       });
       return { state: stored?.value ?? null };

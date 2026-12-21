@@ -146,7 +146,7 @@ export function pinStackOrder(rows: StackRowDraft[], before: StackRowDraft[], ag
 }
 
 /** What a row launches with (the contract's effective values); null while the contract refuses the row. */
-function launched(agents: readonly AgentDraft[], row: StackRowDraft): Values | null {
+export function launched(agents: readonly AgentDraft[], row: StackRowDraft): Values | null {
   const agent = agents.find(each => each.name === row.agent), offer = agent && agentOffer(agent), values = savedValues(agents, row);
   if (!offer || refuses(offer, values)) return null;
   return resolveOfferedSelection(offer, values).effective;

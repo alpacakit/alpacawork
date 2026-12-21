@@ -430,11 +430,15 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
   pointer-events: auto;
 }
 [data-viewer-dock-grip] {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
   display: flex;
-  flex: none;
   flex-direction: column;
   border-bottom: var(--inbox-hair) solid var(--inbox-line);
+  background: var(--inbox-here);
+  transform: translateY(0);
+  transition: transform var(--motion-base) var(--ease-out);
 }
 [data-viewer-dock-pill] {
   display: flex;
@@ -470,17 +474,47 @@ html[data-inbox-page="sheet"]:has([data-viewer-dock][data-open]) [data-coordinat
 }
 [data-phone-panel] {
   display: flex;
-  flex: 1;
+  flex: none;
   flex-direction: column;
   min-height: 0;
+  block-size: calc(100% + var(--phone-panel-header-h, 0px));
+  padding-block-start: var(--phone-panel-header-h, 0px);
   overflow: clip;
+  transform: translateY(0);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+/* Reserve the measured header and tab rail around the panel's scrollport. The panel stands taller than the sheet by
+   the header's room so moving it up under the hidden header still reaches the sheet's foot; the scroller keeps that
+   extra room at its end so its last line clears the returned footer. A nested preview is already inside that
+   scrollport and doesn't need another copy of the same space. */
+[data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
+  padding-block-end: calc(var(--phone-panel-footer-h, 0px) + var(--inbox-sp-2) + var(--phone-panel-header-h, 0px));
+  scroll-padding-block-end: var(--phone-panel-footer-h, 0px);
 }
 [data-phone-panel-footer] {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
   display: flex;
   flex: none;
   align-items: center;
   border-top: var(--inbox-hair) solid var(--inbox-line);
+  background: var(--inbox-here);
   padding-inline: var(--inbox-sp-4);
+  transform: translateY(0);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+[data-viewer-dock-sheet][data-panel-chrome-away="hidden"] :is([data-viewer-dock-grip], [data-phone-panel], [data-phone-panel-footer]) {
+  transition-timing-function: var(--ease-in-out);
+}
+[data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-viewer-dock-grip] {
+  transform: translateY(-100%);
+}
+[data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-phone-panel] {
+  transform: translateY(calc(-1 * var(--phone-panel-header-h, 0px)));
+}
+[data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-phone-panel-footer] {
+  transform: translateY(100%);
 }
 [data-phone-panel-close] {
   position: relative;

@@ -39,7 +39,7 @@ export * from './telemetry.js';
 export * from './jev-settings.js';
 export * from './report-layout.js';
 
-export { projectColorSchema } from '@alpacawork/raw/project-settings';
+export { MAX_PROJECT_ALIAS_LENGTH, projectAliasSchema, projectColorSchema } from '@alpacawork/raw/project-settings';
 
 export * from './agent-settings.js';
 export * from './agent-limits.js';
@@ -57,6 +57,7 @@ export * from './checklists.js';
 export * from './deliverables.js';
 
 export * from './model-rules.js';
+export * from './model-row-edits.js';
 export * from './change-history.js';
 export * from './change-reason.js';
 export * from './resume-continuation.js';

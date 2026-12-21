@@ -1,9 +1,9 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { useWaitingCount } from "@/features/tree/listed-tasks";
+import { useUnreadWaitingInView } from "@/data/unread-waiting";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
-import { faceOf, useViewStore } from "@/state/view-store";
+import { faceOf, gathering, useViewStore } from "@/state/view-store";
 import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
@@ -47,6 +47,7 @@ export function InboxViewButton({
       type="button"
       data-inbox-icon-button
       data-face={target}
+      data-header-action={target}
       aria-pressed={pressed && !settingsOpen}
       aria-label={label}
       onClick={() => pickInboxTarget(target)}
@@ -63,9 +64,11 @@ export function InboxViewButton({
 
 /** Header button for the waiting inbox, shared by the desktop view group and the phone bar. */
 export const InboxWaitingButton = memo(function InboxWaitingButton() {
-  const { t } = useTranslation(["ui", "chrome"]);
-  const inbox = useViewStore(state => faceOf(state) === "use" && state.list === "inbox");
-  const waiting = useWaitingCount();
-  const label = `${t("inbox.view.inbox")} · ${t("documentTitle.waiting", { ns: "chrome", count: waiting })}`;
-  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={waiting} />;
+  const { t } = useTranslation(["ui", "chrome", "tree"]);
+  const inbox = useViewStore(state => faceOf(state) === "use" && state.list === "inbox" && !gathering(state));
+  const unread = useUnreadWaitingInView();
+  const label = unread > 0
+    ? `${t("inbox.view.inbox")} · ${t("tree:home.unreadCount", { count: unread })}`
+    : t("inbox.view.inbox");
+  return <InboxViewButton target="inbox" icon="empty" label={label} pressed={inbox} badge={unread} />;
 });

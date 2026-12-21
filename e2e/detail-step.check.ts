@@ -265,8 +265,7 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
       await page.locator('[data-bar-menu-trigger]').click();
       await page.locator('[data-bar-menu-search]').click();
     } else {
-      const toggle = page.locator('[data-search-toggle]');
-      if (await toggle.isVisible()) await toggle.click();
+      await page.keyboard.press('ControlOrMeta+k');
     }
     await page.getByRole('searchbox').fill('Invoice reconciliation');
     await page.locator('[data-result="T111"]').click();

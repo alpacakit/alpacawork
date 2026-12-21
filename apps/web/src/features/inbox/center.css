@@ -270,7 +270,8 @@
   padding: var(--inbox-sp-5) var(--inbox-pad-read);
 }
 [data-phone-panel] [data-widget-page] {
-  padding: var(--inbox-sp-2) var(--inbox-sp-3);
+  padding-block-start: var(--inbox-sp-2);
+  padding-inline: var(--inbox-sp-3);
 }
 
 /* Stats and context — shared across desktop tabs and the phone sheet. */

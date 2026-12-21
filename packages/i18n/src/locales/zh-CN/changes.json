@@ -142,6 +142,7 @@
     "reason": "更改原因",
     "systemReason": "系统已更新此设置",
     "systemReasons": {
+      "seed_model_recommendations": "已添加推荐的模型设置",
       "consecutive_failures": "因连续运行失败而停止",
       "program_contract_changed": "因自动化运行规范变更而停止",
       "program_disabled": "自动化程序请求停止",

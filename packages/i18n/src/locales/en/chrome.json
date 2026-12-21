@@ -139,6 +139,8 @@
   },
   "projects": {
     "all": "All projects",
+    "allShort": "All projects",
+    "elsewhereUnread": "Another project has unread tasks awaiting review",
     "menu": "Projects",
     "new": "New project",
     "settings": "{{name}} settings…",
@@ -160,7 +162,8 @@
     "removeNamedCondition": "Remove condition: {{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "Search title, body or ID",
     "searchLabel": "Search tasks",
-    "searchPlaceholder": "Search title, body or ID"
+    "searchPlaceholder": "Search"
   }
 }

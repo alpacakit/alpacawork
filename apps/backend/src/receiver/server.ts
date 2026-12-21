@@ -105,6 +105,7 @@ import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
 import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
+import { ModelRules } from '../control/model-rules.js';
 import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
@@ -475,7 +476,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.personSettings = personSettings;
   context.noticeState = noticeState;
   context.snippets = snippets;
-  const firstRun = createFirstRunState(root);
+  const firstRun = createFirstRunState(root, () => {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    const control = new ControlStore(root);
+    try { control.write(db => new ModelRules(db, settings.config).seedRecommended()); }
+    finally { control.close(); }
+  });
   context.firstRun = firstRun;
   const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
   context.skills = firstRunSkills;

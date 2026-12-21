@@ -5,7 +5,7 @@ import { aiStackPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
 /** Public entry values. Channels decode transport types; these schemas own input rules. */
 import { z } from 'zod';
-import { projectColorSchema } from '@alpacawork/raw/project-settings';
+import { projectAliasSchema, projectColorSchema } from '@alpacawork/raw/project-settings';
 import { coordinatorMessageSetShape } from './coordinator-contract.js';
 import { isAbsolutePath, isHomeRelativePath } from './paths.js';
 import { folderNameProblem } from './workspace-contract.js';
@@ -99,7 +99,7 @@ export const taskListInput = taskListShape.extend(searchOptions).strict().superR
  */
 const writeRecordShape = { quote: quoteTextSchema.optional(), sourceRequest: z.string().min(1).max(128).optional() };
 export const taskCreateShape = z.object({ title: titleSchema, kind: taskKindSchema.optional(), parent: parent.optional(),
-  cwd: projectCwd.optional(), analysisSubject: analysisSubjectSchema.optional(), color: projectColorSchema.optional(), values: valuesInputSchema.optional(),
+  cwd: projectCwd.optional(), analysisSubject: analysisSubjectSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.optional(), values: valuesInputSchema.optional(),
   expectedParentHash: digestSchema.optional(), fromUser: z.boolean().optional(), reason: changeReasonInputSchema, ...writeRecordShape });
 /** --plan-file: sibling Tasks made in one operation under one parent, with one mark; each is a title and its values. */
 const taskPlan = z.array(z.object({ title: titleSchema, values: valuesInputSchema.optional(), analysisSubject: analysisSubjectSchema.optional() }).strict()).min(1);
@@ -118,6 +118,7 @@ function checkTaskCreate(value: CreateChecks, context: z.RefinementCtx): void {
   if (value.kind === 'project') return;
   if (value.parent === 'none') issue(context, 'parent', 'project_only', 'Only a project can be created without a parent');
   if (value.color !== undefined) issue(context, 'color', 'project_only', 'Only a project has color');
+  if (value.alias !== undefined) issue(context, 'alias', 'project_only', 'Only a project has an alias');
   if (value.cwd !== undefined) issue(context, 'cwd', 'project_only', 'Only a project has a cwd');
 }
 export const taskCreateInput = taskCreateFields.extend({ plan: taskPlan.optional() }).superRefine(checkTaskCreate);
@@ -146,12 +147,12 @@ function checkReasonOptions(value: ReasonOptions, context: z.RefinementCtx): voi
 
 /** A project's cwd: null drops its own, so it inherits its parent project's. */
 export const taskUpdateShape = z.object({ task: taskIdSchema, title: titleSchema.optional(),
-  values: valuesInputSchema.optional(), color: projectColorSchema.optional(), cwd: projectCwd.nullable().optional(),
+  values: valuesInputSchema.optional(), color: projectColorSchema.optional(), alias: projectAliasSchema.nullable().optional(), cwd: projectCwd.nullable().optional(),
   fromUser: z.boolean().optional(), analysisSubject: analysisSubjectSchema.nullable().optional(), reason: changeReasonInputSchema,
   ...directionFields, ...writeRecordShape, expectedTaskHash: digestSchema });
 export const taskUpdateRules: readonly InputRule<z.output<typeof taskUpdateShape>>[] = [
   { kind: 'some', keys: ['title', 'values',
-    'cwd', 'color', 'fromUser', 'analysisSubject'] },
+    'cwd', 'color', 'alias', 'fromUser', 'analysisSubject'] },
 ];
 const checkTaskUpdate = (value: z.output<typeof taskUpdateShape>, context: z.RefinementCtx) =>
   { checkRules(value, context, taskUpdateRules); checkReasonOptions(value, context); };

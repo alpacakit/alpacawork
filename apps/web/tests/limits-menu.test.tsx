@@ -28,6 +28,7 @@ test("the bar shows each agent as its mark and ring, without names, and says the
     stack: [{ adapter: "claude", model: "opus" }, { adapter: "codex", model: null }] });
   expect(bar).not.toMatch(/Claude|Codex/);
   expect([...trigger.querySelectorAll("[data-limits-agent]")].map(slot => slot.getAttribute("data-limits-agent"))).toEqual(["claude", "codex"]);
+  expect(trigger.querySelectorAll("[data-limits-agent] [data-usage-ring] [data-agent-mark]")).toHaveLength(2);
   expect(trigger.getAttribute("aria-label")).toMatch(/Claude[\s\S]*Codex.*99%/);
   expect(document.querySelector("[data-limit-agent=codex] [data-limit-window]")?.textContent).toMatch(/99%/);
   expect(document.querySelectorAll("[data-limit-shown]")).toHaveLength(1);

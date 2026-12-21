@@ -1,10 +1,11 @@
 import { Problem } from '@alpacawork/core';
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
+import { systemChangeReason } from '../../control/change-history-record.js';
 import { savedLanguage } from '../../receiver/person-state.js';
 import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, bundleVersionEnableRefusal,
   createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
-  systemChangeReason, type BundleAutomation } from '../bundle-store.js';
+  type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
 
 const key = 'instruction-lessons';
