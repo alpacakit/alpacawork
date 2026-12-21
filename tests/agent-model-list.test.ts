@@ -23,6 +23,8 @@ test('model-specific defaults, availability and resume are resolved in model-fir
   const previous = { model: 'preferred', effort: 'high', fast: 'fast' };
   assert.deepEqual(resolveOfferedSelection(offered, { model: 'alternate' }, previous).effective,
     { model: 'alternate', effort: 'low', fast: null });
+  assert.deepEqual(resolveOfferedSelection(offered, { model: 'alternate' }, { effort: 'high' }).effective,
+    { model: 'alternate', effort: 'low', fast: null });
   assert.deepEqual(resolveOfferedSelection(offered, { model: 'fixed' }, previous).effective,
     { model: 'fixed', effort: null, fast: null });
   assert.throws(() => resolveOfferedSelection(offered, { model: 'alternate', effort: 'high' }), InvalidAgentSelection);

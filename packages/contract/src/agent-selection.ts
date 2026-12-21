@@ -168,7 +168,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     const selected = byKey.get(key);
     if (!selected || !selected.candidates.includes(value)) throw new InvalidAgentSelection(key, value, selected?.candidates ?? []);
   }
-  const sameModel = !Object.hasOwn(previous, 'model') || previous.model === model;
+  const sameModel = (previous.model ?? null) === model;
   const problems: SelectionProblem[] = [];
   for (const [key, value] of Object.entries(previous)) {
     if (Object.hasOwn(explicit, key)) continue;
