@@ -131,11 +131,18 @@
     "unreadable": "无法识别此文件的字符编码，因此不以表格显示。"
   },
   "diff": {
+    "added": "新增",
+    "collapseLines": "收起",
     "copied": "已复制",
     "deleted": "已删除",
     "line": "第 {{line}} 行",
     "new": "新增",
-    "renamed": "已重命名"
+    "removed": "删除",
+    "renamed": "已重命名",
+    "showChangesOnly": "仅显示变更",
+    "showFull": "显示全文",
+    "showMoreLines_other": "显示其余 {{count}} 行",
+    "showUnchangedLines_other": "显示 {{count}} 行未修改内容"
   },
   "diffCard": {
     "binary": "二进制",

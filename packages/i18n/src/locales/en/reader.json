@@ -140,11 +140,20 @@
     "unreadable": "This file's character encoding could not be recognized, so it is not shown as a table."
   },
   "diff": {
+    "added": "Added",
+    "collapseLines": "Show less",
     "copied": "Copied",
     "deleted": "Deleted",
     "line": "Line {{line}}",
     "new": "New",
-    "renamed": "Renamed"
+    "removed": "Removed",
+    "renamed": "Renamed",
+    "showChangesOnly": "Changes only",
+    "showFull": "Show full text",
+    "showMoreLines_one": "Show {{count}} more line",
+    "showMoreLines_other": "Show {{count}} more lines",
+    "showUnchangedLines_one": "Show {{count}} unchanged line",
+    "showUnchangedLines_other": "Show {{count}} unchanged lines"
   },
   "diffCard": {
     "binary": "binary",

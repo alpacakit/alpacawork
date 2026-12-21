@@ -1078,13 +1078,15 @@ test("an opened report aligns its description under its complete title and keeps
   useViewStore.setState(useViewStore.getInitialState());
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const headline = await screen.findByText(/A deliberately long first line/);
-  const button = headline.closest("button")!;
+  // The words stand beside the toggle in the record's head, not inside it.
+  const head = headline.closest<HTMLElement>("[data-record-head]")!;
+  const button = head.querySelector<HTMLElement>("button[aria-expanded]")!;
   expect(headline.textContent).toContain("even after the first sentence");
-  expect(button.className).toContain("focus-visible:outline-2");
+  expect(button.className).toContain("focus-visible:after:outline-2");
   expect(button.closest("article")?.contains(screen.getByText("The body starts under the headline."))).toBe(true);
   fireEvent.click(button);
   expect(button.closest("article")?.querySelector("[data-disclosure-body][data-open='false']")?.getAttribute("inert")).toBe("");
-  expect(button.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
+  expect(head.querySelector("img")?.getAttribute("src")).toContain("my%20image.png");
 });
 
 test("a title-only report is shown once and remains plain text", () => {
@@ -1096,7 +1098,7 @@ test("a title-only report is shown once and remains plain text", () => {
   // Nothing under its words but who wrote it, which is what it opens to: though the newest report, it does not stand open. A row's weight says only what is yours to do.
   const words = screen.getByText(report);
   expect(words.className).toContain("font-normal");
-  expect(words.closest("button")?.getAttribute("aria-expanded")).toBe("false");
+  expect(words.closest("[data-record-head]")?.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded")).toBe("false");
   expect(screen.getAllByText(report)).toHaveLength(1);
 });
 
@@ -1667,7 +1669,8 @@ test("a stop the AI stack carried on goes to the AI that took over; with nothing
   expect(row.querySelector("[data-row-words]")?.textContent).toContain("the 5-hour usage limit");
   // Its reason is said whole on the closed row (never cut) and it has no body: no toggle, whatever its width.
   expect(row.querySelector("button[aria-expanded]")).toBeNull();
-  expect(row.querySelector("[data-row-whole] [data-row-words]")?.className).not.toContain("line-clamp");
+  expect(row.querySelector("[data-row-whole]")).not.toBeNull();
+  expect(row.querySelector("[data-record-head] [data-row-words]")?.className).not.toContain("line-clamp");
 });
 
 test("while the next AI works, the report feed explains its takeover with the preceding Run's recorded cause", async () => {

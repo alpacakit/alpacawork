@@ -173,12 +173,10 @@
     "openGeneralSettings": "Abrir configurações gerais"
   },
   "diff": {
-    "field": "Campo",
     "before": "Antes",
     "after": "Depois",
     "empty": "(nenhum)",
     "noFieldChanges": "Nenhuma diferença de campo registrada para esta entrada.",
-    "codeChanges": "+{{added}} / -{{removed}} linhas",
     "codeLines_one": "{{count}} linha",
     "codeLines_many": "{{count}} linhas",
     "codeLines_other": "{{count}} linhas",

@@ -5,10 +5,9 @@ import { ApiError } from "../src/data/client";
 import {
   buildCodeDiff,
   displayGitRef,
-  formatDiffValue,
-  formatLimitsValue,
   formatVersionNumber,
   modelRuleTargetLabel,
+  resolveDiffValue,
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
@@ -201,39 +200,45 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     await i18n.loadLanguages("ja");
     const t = i18n.getFixedT("ja", "changes");
     const row = JSON.stringify({ name: "公開前レビュー", parent: null, description: "公開前の確認", deleted: false });
-    expect(formatDiffValue({ label: "modelRow", before: null, after: row }, "after", t, "ja"))
+    expect(resolveDiffValue({ label: "modelRow", before: null, after: row }, "after", t, "ja"))
       .toBe("公開前レビュー\n公開前の確認");
 
     const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review" } }, "stop"] });
-    expect(formatDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
+    expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
       .toBe("1. codex · model=review\n固定順");
   });
 
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
     const t = i18n.getFixedT("en", "changes");
     expect(
-      formatLimitsValue(
-        JSON.stringify({
-          perDay: 2,
-          aiCallsPerDay: 5,
-          tasksPerRun: 0,
-          timeoutMinutes: 90,
-          waitForPrevious: true,
-          cooldownMinutes: 15,
-          until: "2026-12-31",
-          timezone: "Asia/Tokyo",
-        }),
+      resolveDiffValue(
+        {
+          label: "limits",
+          before: null,
+          after: JSON.stringify({
+            perDay: 2,
+            aiCallsPerDay: 5,
+            tasksPerRun: 0,
+            timeoutMinutes: 90,
+            waitForPrevious: true,
+            cooldownMinutes: 15,
+            until: "2026-12-31",
+            timezone: "Asia/Tokyo",
+          }),
+        },
+        "after",
         t,
+        "en",
       ),
     ).toBe(
       "Runs: Up to 2 a day, AI calls: Up to 5 a day, Task creation: None (0), Time limit per run: 1 h 30 min, Previous task: Wait until it finishes, Minimum interval: 15 minutes apart, Active until: Until 2026-12-31, Time zone: Asia/Tokyo",
     );
-    expect(formatLimitsValue("null", t)).toBe("(none)");
-    expect(formatLimitsValue("{}", t)).toBe("(none)");
+    expect(resolveDiffValue({ label: "limits", before: null, after: "null" }, "after", t, "en")).toBeNull();
+    expect(resolveDiffValue({ label: "limits", before: null, after: "{}" }, "after", t, "en")).toBeNull();
 
     expect(formatVersionNumber("2", t)).toBe("Version 2");
-    expect(formatDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
-    expect(formatDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
+    expect(resolveDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
+    expect(resolveDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
     const projectNames = new Map([["P1", "Project Alpha"]]);
     expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", coordinator: false, work: "W3", target: null }, projectNames))
       .toBe("Project Alpha › W3");
