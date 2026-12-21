@@ -60,7 +60,7 @@ export function TextDiff({
           className,
         )}
       >
-        <div className="px-2.5 py-2 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">
+        <div className="px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">
           {added ? (
             <ins className="no-underline">{visibleText}</ins>
           ) : (
@@ -92,7 +92,7 @@ export function TextDiff({
     return (
       <div
         data-text-diff="replace"
-        className={cn("min-w-0 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
+        className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
       >
         <del data-diff-piece="del" className={DIFF_DEL_CLASS}>{model.before}</del>
         <span aria-hidden="true" className="mx-1.5 select-none text-muted">→</span>
@@ -105,7 +105,7 @@ export function TextDiff({
     return (
       <div
         data-text-diff="inline"
-        className={cn("min-w-0 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
+        className={cn("min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", className)}
       >
         <DiffPieces pieces={showAll ? model.pieces : model.excerptPieces} />
       </div>
@@ -132,7 +132,7 @@ export function TextDiff({
       data-text-diff="lines"
       style={gridStyle}
       className={cn(
-        "grid min-w-0 leading-relaxed",
+        "grid min-w-0",
         compact ? "grid-cols-(--narrow)" : "grid-cols-(--wide) narrow:grid-cols-(--narrow)",
         className,
       )}
