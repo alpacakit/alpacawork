@@ -27,6 +27,11 @@ const TASK_PARENT = 'A task needs a parent: its project or a task of that projec
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
 /** The entry validates the reason only if the write changes a project's policy. */
 type PolicyReason = () => string | null;
+/** A policy write that reaches here without the entry's decision is a bug: it must not pass as "no reason". */
+function policyReasonOf(reason: PolicyReason | undefined): string | null {
+  if (!reason) throw new Error('Project policy change requires a reason decision');
+  return reason();
+}
 type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
   userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: PolicyReason };
 /** What each lifecycle action makes the Task, and the record it writes. */
@@ -151,7 +156,7 @@ export class ControlTaskCommands {
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
     let policyReasonId: number | null | undefined;
     const policyReason = (at: string) => policyReasonId === undefined ? policyReasonId = saveChangeReason(tx.store.connection, {
-      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason?.() ?? null,
+      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
     }) : policyReasonId;
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
@@ -295,7 +300,7 @@ export class ControlTaskCommands {
       const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
         ? this.record('body_updated') : undefined;
       const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
-        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason?.() ?? null,
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
       });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
