@@ -3,8 +3,10 @@ import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
-import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { TextMark } from "@/components/ui/text-mark";
+import { runModelLabel } from "@/domain/agent-label";
 import { WidgetDisclosure } from "@/features/inbox/WidgetDisclosure";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
@@ -18,9 +20,11 @@ import {
   ChecklistOf,
   buildTurnCheckIndex,
   selectInitialEntries,
+  senderForEvent,
   standingAt,
   turnHeadSpan,
   useTurnChecks,
+  type CheckSender,
   type IndexedTurn,
   type TurnBoundary,
   type TurnCheckEntry,
@@ -155,8 +159,8 @@ function CheckItemRow({
   status,
   source,
   tag,
+  sender,
   freshSeq,
-  compact,
   onSelect,
 }: {
   id: string;
@@ -164,8 +168,8 @@ function CheckItemRow({
   status: CheckStatus;
   source: Item["source"];
   tag?: ReturnType<typeof useTransitionTag>;
+  sender?: CheckSender | null;
   freshSeq?: number;
-  compact?: boolean;
   onSelect: () => void;
 }) {
   const { t } = useTurnWords();
@@ -185,29 +189,38 @@ function CheckItemRow({
         data-turn-check-fresh-seq={freshSeq}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className="group/row flex min-h-7 w-full min-w-0 items-center rounded-sm px-1.5 py-1 text-left text-sm hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+        className="group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       >
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <TextMark className={CHECK_TONE[status]}>
-            {status === "ok" || status === "ng"
-              ? <VerdictSquare kind={status} size="sm" />
-              : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
-          </TextMark>
+        <span className={`flex items-center self-center ${CHECK_TONE[status]}`}>
+          {status === "ok" || status === "ng"
+            ? <VerdictSquare kind={status} size="sm" />
+            : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
-          <CapCentred><span className="cap-box font-mono text-muted tabular-nums">{id}</span></CapCentred>
-          <CapCentred className="@max-[380px]/turns:sr-only"><CheckOrigin source={source} className="cap-box" /></CapCentred>
-          <span className={`min-w-0 flex-1 text-ink ${compact ? "cap-truncate" : "cap-box break-words"}`}>{text}</span>
-          {tag && (
-            <CapCentred>
+        </span>
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+            <span className="font-mono text-soft tabular-nums">{id}</span>
+            <span aria-hidden="true" className="text-soft">·</span>
+            <CheckOrigin source={source} />
+            {tag && (
               <span
                 data-turn-check-tag={tag.tone}
-                className={`inline-flex min-h-4 items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-micro font-semibold tabular-nums ${TAG_TONE[tag.tone]}`}
+                className={`inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-micro font-semibold tabular-nums ${TAG_TONE[tag.tone]}`}
               >
-                <span className="cap-box">{tag.label}</span>
+                {tag.label}
               </span>
-            </CapCentred>
+            )}
+          </span>
+          {sender && (
+            <AgentLabel
+              data-turn-check-sender
+              label={runModelLabel(sender)}
+              agent={sender.agent}
+              className="ms-auto min-w-0 text-xs text-soft"
+            />
           )}
         </span>
+        <span className="col-start-2 min-w-0 break-words text-sm text-ink">{text}</span>
       </button>
     </li>
   );
@@ -216,12 +229,10 @@ function CheckItemRow({
 function TurnEntryRow({
   entry,
   freshSeq,
-  compact,
   onSelectItem,
 }: {
   entry: TurnCheckEntry;
   freshSeq?: number;
-  compact?: boolean;
   onSelectItem: OpenCheck;
 }) {
   const tag = useTransitionTag(entry);
@@ -232,8 +243,8 @@ function TurnEntryRow({
       status={entry.status}
       source={entry.item.source}
       tag={tag ?? undefined}
+      sender={entry.sender}
       freshSeq={freshSeq}
-      compact={compact}
       onSelect={() => onSelectItem(entry.item.id, entry.latestSeq !== standingAt(entry.item)?.seq ? entry.latestSeq : undefined)}
     />
   );
@@ -254,13 +265,11 @@ export function TurnCheckList({
   cap,
   onSelectItem,
   fresh,
-  compact = false,
 }: {
   checks: TurnChecks;
   cap: number;
   onSelectItem: OpenCheck;
   fresh?: ReadonlyMap<string, number>;
-  compact?: boolean;
 }) {
   const { t } = useTurnWords();
   const [expanded, setExpanded] = useState(false);
@@ -274,13 +283,12 @@ export function TurnCheckList({
     setExpanded(open => !open);
   };
   const list = (entries: readonly TurnCheckEntry[]) => (
-    <ul className="m-0 flex list-none flex-col p-0">
+    <ul className="m-0 flex list-none flex-col divide-y divide-rule p-0">
       {entries.map(entry => (
         <TurnEntryRow
           key={entry.item.id}
           entry={entry}
           freshSeq={fresh?.get(entry.item.id)}
-          compact={compact}
           onSelectItem={onSelectItem}
         />
       ))}
@@ -549,7 +557,7 @@ export function WorkingTurnChecks({
         origin={originSummary(checks, t)}
         dataToggle="working"
         beforeBody={ngPreview.length > 0 ? (
-          <ul data-turn-check-preview className={`m-0 flex list-none flex-col ${CARD_CHECK_INSET}`}>
+          <ul data-turn-check-preview className={`m-0 flex list-none flex-col divide-y divide-rule ${CARD_CHECK_INSET}`}>
             {ngPreview.map(entry => (
               <TurnEntryRow key={entry.item.id} entry={entry} freshSeq={fresh.get(entry.item.id)} onSelectItem={onSelectItem} />
             ))}
@@ -592,7 +600,7 @@ export function ReviewDoneTurnChecks({ checks, onSelectItem, inTray = false }: {
         dataToggle="review"
       >
         <div className="-mx-1.5 pb-1.5">
-          <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} compact={narrow} />
+          <TurnCheckList checks={checks} cap={narrow ? 3 : 6} onSelectItem={onSelectItem} />
         </div>
       </TurnCheckDisclosure>
     </div>
@@ -675,16 +683,24 @@ export function PastTurnCheckFooter({
   );
 }
 
-const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs leading-[1.125rem] text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
+const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
 const TURN_INDEX_DETAILS = "px-0.5 pb-2.5";
 
-function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
+function EarlierChecks({
+  items,
+  senders,
+  onSelectItem,
+}: {
+  items: readonly Item[];
+  senders?: TaskChecklistView["senders"];
+  onSelectItem: OpenCheck;
+}) {
   const { t } = useTurnWords();
   if (!items.length) return null;
   return (
     <div data-turn-check-earlier>
       <WidgetDisclosure label={t("turns.checklist.turnView.earlier", { n: items.length })}>
-        <ul className={`m-0 flex list-none flex-col ${TURN_INDEX_DETAILS}`}>
+        <ul className={`m-0 flex list-none flex-col divide-y divide-rule ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
             <CheckItemRow
               key={item.id}
@@ -692,6 +708,7 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
               text={item.text}
               status={item.status}
               source={item.source}
+              sender={senderForEvent(standingAt(item), senders)}
               onSelect={() => onSelectItem(item.id)}
             />
           ))}
@@ -869,7 +886,7 @@ export function TurnCheckIndexList({
           </button>
         </div>
       )}
-      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} onSelectItem={onSelectItem} />}
+      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} senders={checklist?.senders} onSelectItem={onSelectItem} />}
     </>
   );
   return (

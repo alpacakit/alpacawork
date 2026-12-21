@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { useState, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import type { TaskChecklistView } from "@alpacawork/contract";
 import { FeedWords, Today } from "@/features/reader/feed-context";
@@ -418,4 +419,32 @@ test("working turn checks respect a finite head.to when an earlier turn is still
   ));
   expect(container.querySelector('[data-turn-check-row="C1"]')).not.toBeNull();
   expect(container.querySelector('[data-turn-check-row="C2"]')).toBeNull();
+});
+
+test("check rows render the model and effort label only when a sender is recorded for the standing verdict", () => {
+  const list: TaskChecklistView = {
+    ...checklist([
+      item("C1", "Checked with sender", [added(t(5)), { ...sent("ok", t(10)), run: "R1" }]),
+      item("C2", "Checked without sender", [added(t(5)), sent("ok", t(12))]),
+      item("C3", "Unchecked item", [added(t(5))]),
+    ]),
+    senders: {
+      R1: { role: "owner", agent: "claude", modelId: "fable", effort: "medium" },
+    },
+  };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { container } = render(
+    <QueryClientProvider client={queryClient}>
+      {wrap(
+        <ChecklistOf.Provider value={list}>
+          <WorkingTurnChecks turnKey={turnKey} turnNumber={1} from={t(0)} onSelectItem={() => {}} />
+        </ChecklistOf.Provider>,
+      )}
+    </QueryClientProvider>,
+  );
+  const c1Sender = container.querySelector('[data-turn-check-row="C1"] [data-turn-check-sender]');
+  expect(c1Sender).not.toBeNull();
+  expect(c1Sender?.getAttribute("aria-label")).toBe("fable(medium)");
+  expect(container.querySelector('[data-turn-check-row="C2"] [data-turn-check-sender]')).toBeNull();
+  expect(container.querySelector('[data-turn-check-row="C3"] [data-turn-check-sender]')).toBeNull();
 });
