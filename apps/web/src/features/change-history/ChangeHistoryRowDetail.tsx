@@ -42,7 +42,7 @@ export function ChangeHistoryRowDetail({
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
-  const { t, i18n } = useTranslation("changes");
+  const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
   const projects = useProjects();
   const activeProject = useViewStore((state) => state.project);

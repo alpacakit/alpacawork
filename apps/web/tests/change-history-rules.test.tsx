@@ -197,6 +197,17 @@ describe("change history grouping, folding, and pagination", () => {
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
 
+  test("shows the model changes in settings terms and retains the configured order", () => {
+    const t = i18n.getFixedT("ja", "changes");
+    const policy = JSON.stringify({ works: ["公開前レビュー"], efforts: [], exclude: [] });
+    expect(formatDiffValue({ label: "modelPolicy", before: null, after: policy }, "after", t, "ja"))
+      .toBe("作業ごとの設定\n  公開前レビュー");
+
+    const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review" } }, "stop"] });
+    expect(formatDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
+      .toBe("1. codex · model=review\n固定順");
+  });
+
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
     const t = i18n.getFixedT("en", "changes");
     expect(
