@@ -52,3 +52,19 @@ test("a model named like an object's own property is chosen and shown when no ro
     expect(launchSelection(offer!.offer, { model: name, effort: "low" }).shown).toEqual({ model: name, effort: "low" });
   }
 });
+
+test("validates a changed option against the selected model from the profile", () => {
+  const profile = selectionOffer(compileAgentSetting("codex", {}, {
+    recommendedModel: "first", fetchedAt: null, sources: {},
+    models: [
+      { id: "first", name: "First", aliases: [], options: { effort: { values: ["low"], recommended: "low" } } },
+      { id: "second", name: "Second", aliases: [], options: { effort: { values: ["high"], recommended: "high" } } },
+    ],
+  }));
+  expect(launchSelection(profile, { effort: "high", model: "second" })).toMatchObject({
+    shown: { model: "second", effort: "high" }, problems: [],
+  });
+  expect(launchSelection(profile, { effort: "low", model: "second" }).problems).toEqual([
+    { key: "effort", previous: "low", candidates: ["high"], reason: "invalid_value", recovery: "select_value" },
+  ]);
+});

@@ -93,7 +93,7 @@ test('the settings screen saves limits.attachment_mib from 1 to 500 MiB', async 
 
 test('both AI stacks round-trip every selected value while the next launch displays applied values', async t => {
   const agents = stringify({ agents: {
-    claude: { command: process.execPath, without: { opus: ['effort'] } }, copilot: {}, pi: {},
+    claude: { ...fixtureAgentSetting('claude'), command: process.execPath, without: { opus: ['effort'] } }, copilot: {}, pi: {},
   } });
   const { root } = setup(t, agents);
   const written = [{ agent: 'claude', values: { model: 'opus', effort: 'low' } },
@@ -121,11 +121,11 @@ test('both AI stacks round-trip every selected value while the next launch displ
 
 test('saving agent settings preserves the explicit order even when a candidate becomes unavailable', async t => {
   const low = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
-  const agents = { claude: { without: { opus: ['effort'] } }, pi: {} };
+  const agents = { claude: { ...fixtureAgentSetting('claude'), without: { opus: ['effort'] } }, pi: {} };
   const { root } = setup(t, stringify({ agents }));
   writeFixtureModelRoots(root, { tasks: [low] });
   const before = await readServerSettings(root);
-  const edited = stringify({ agents: { ...agents, claude: { ...agents.claude, params: { effort: ['medium', 'high'] } } } });
+  const edited = stringify({ agents: { ...agents, claude: { ...agents.claude, params: { ...agents.claude.params, effort: ['medium', 'high'] } } } });
   const saved = await save(root, { config: rest(), agents: edited, expectedConfigHash: before.hash });
   assert.deepEqual(saved.aiStack, [low]);
   assert.deepEqual(saved.modelRoots, before.modelRoots);

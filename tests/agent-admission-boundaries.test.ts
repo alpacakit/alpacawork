@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type AdapterDescription } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys, type AdapterDescription } from '@alpacawork/contract/agent-adapters';
 import { SYSTEM_VARIABLE_NAMES } from '@alpacawork/contract/agent-variables';
 import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import { prepareAgentLaunch, prepareCoordinatorLaunch, InvalidLaunchAdmission, ConversationAdapterMismatch,
@@ -57,7 +57,7 @@ for (const [name, prepare] of [['agent', prepareAgentLaunch], ['coordinator', pr
     for (const previous of [{ adapter: 'codex', values: { effort: 'deleted' } }, null, undefined])
       assert.throws(() => prepare(compiled, { mode: 'start', path, previous } as LaunchAdmission), InvalidLaunchAdmission);
     const { launch } = prepare(compiled, { mode: 'start', path });
-    assert.equal(launch.values.effort, 'high');
+    assert.equal(launch.values.effort, 'low');
     assert.equal(prepare(compiled, { mode: 'start', path, explicit: { fast: null } }).launch.values.fast, null);
   });
   test(`resume (${name}): retain actual previous values/null and refuse the wrong adapter`, () => {
@@ -121,7 +121,7 @@ test('system supply validation does not require protocol flags or session/result
   for (const id of BUILTIN_ADAPTER_IDS) {
     const setting = defaultAgentSetting(id);
     // Retain optional params used by hidden without; remove only system/protocol references.
-    const source = Object.keys(setting.params).map(key => `[{${key}}]`).join(' ');
+    const source = defaultParamKeys(id).map(key => `[{${key}}]`).join(' ');
     setting.options = { base: 'b'.repeat(64), start: source, resume: source };
     assert.equal(agentSettingSchemaFor(id).safeParse(setting).success, true);
     const compiled = compileAgentSetting(id, setting);

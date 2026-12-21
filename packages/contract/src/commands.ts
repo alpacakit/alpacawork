@@ -937,7 +937,7 @@ const definitions = {
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective settings, modelLists gives discovered models, and catalog describes adapters.') }),
-  'config/models/refresh': command('run', 'Refresh model lists for configured agents', emptyInput, [], { output: agentModelListsSchema }),
+  'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], { output: agentModelListsSchema }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
     { output: serverSettingsSchema, help: help(

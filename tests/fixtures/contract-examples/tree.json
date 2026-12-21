@@ -301,13 +301,21 @@
   "profiles": [
     {
       "key": "claude",
-      "choices": [],
-      "without": {}
+      "offer": {
+        "params": [],
+        "models": {
+          "-": []
+        }
+      }
     },
     {
       "key": "codex",
-      "choices": [],
-      "without": {}
+      "offer": {
+        "params": [],
+        "models": {
+          "-": []
+        }
+      }
     }
   ],
   "errors": [],

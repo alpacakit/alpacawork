@@ -7,7 +7,7 @@ import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { withFirstAgent } from '../src/features/panels/agent-settings-order';
 import { beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
-  resetDraftEnv, resetDraftOptions, resetDraftParam, unusedParamReason,
+  resetDraftEnv, resetDraftOptions, unusedParamReason,
   updateDraftOptions, isOptionalDraftParam, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 
 function value<T>(result: DraftResult<T>): T {
@@ -48,7 +48,7 @@ describe('agent form YAML boundary', () => {
     expect(yaml).toContain('# server note');
     expect(yaml).toContain('# agents note');
   });
-  it('saves only changed values and restores overwritten rows to omitted defaults', () => {
+  it('keeps written candidate lists manual while resetting the environment to follow defaults', () => {
     const source = '# workspace note\ncodex: # profile note\n  enabled: true\n  params:\n    model: [gpt-6.1-sol] # model note\n    effort: [high, low, medium, xhigh, max, ultra]\n  env: []\n';
     const draft = value(readAgentsDraft(source));
     const agent = draft.agents[0]!;
@@ -59,12 +59,13 @@ describe('agent form YAML boundary', () => {
     expect(followsDefaultParam(agent, model)).toBe(false);
     expect(followsDefaultEnv(agent)).toBe(false);
     const written = value(writeAgentsDraft(draft));
-    expect(parse(written)).toEqual({ codex: { params: { model: ['gpt-6.1-sol'] }, env: [] } });
+    const params = { model: ['gpt-6.1-sol'], effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: [] };
+    expect(parse(written)).toEqual({ codex: { params, env: [] } });
     for (const comment of ['workspace note', 'profile note', 'model note']) expect(written).toContain(`# ${comment}`);
-    const reset = resetDraftEnv(resetDraftParam(agent, model.id));
+    const reset = resetDraftEnv(agent);
     expect(followsDefaultEnv(reset)).toBe(true);
-    expect(followsDefaultParam(reset, reset.params.find(row => row.key === 'model')!)).toBe(true);
-    expect(parse(value(writeAgentsDraft({ ...draft, agents: [reset] })))).toEqual({ codex: {} });
+    expect(followsDefaultParam(reset, reset.params.find(row => row.key === 'model')!)).toBe(false);
+    expect(parse(value(writeAgentsDraft({ ...draft, agents: [reset] })))).toEqual({ codex: { params } });
   });
   it('writes new overrides in block style and keeps an existing populated flow map inline', () => {
     const draft = value(readAgentsDraft('agents:\n  claude: {}\n  codex: { env: [EXISTING_KEY] }\n', 'agents'));
@@ -122,7 +123,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('adds complete new option variables once, preserves existing rows and reports unused status', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     const edited = updateDraftOptions(agent, { base,
       start: AGENT_ADAPTERS.codex.options.start + ' [-c model_verbosity={verbosity}] [--new {custom}]',
       resume: AGENT_ADAPTERS.codex.options.resume + ' [--verbose {verbosity}] [--session {session}] {reserved',
@@ -138,7 +140,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('maps shared validation errors to candidate rows, keys, option modes and environment names', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     const draft: AgentsDraft = { source: '{}', agents: [{ ...agent, env: ['CODEX_HOME'],
       params: [...agent.params.map(row => row.key === 'model' ? { ...row, values: 'one,,one' } : row),
         { id: 'reserved-row', key: 'session', values: 'bad' }],
@@ -155,7 +158,7 @@ describe('agent form YAML boundary', () => {
   });
 
   it('defers errors derived from unreadable candidate values while retaining independent errors', () => {
-    const agent = { ...newAgentDraft('claude', 'claude', 'claude'), without: { 'claude-fable-5-1': ['effort'] } };
+    const agent = { ...value(readAgentsDraft(input)).agents[1]!, without: { 'claude-fable-5-1': ['effort'] } };
     const candidates = (model: string, effort = 'high, low') => ({ ...agent, params: agent.params.map(row =>
       row.key === 'model' ? { ...row, values: model } : row.key === 'effort' ? { ...row, values: effort } : row) });
     const draft = (edited: typeof agent): AgentsDraft => ({ source: '{}', agents: [edited] });
@@ -173,7 +176,8 @@ describe('agent form YAML boundary', () => {
   });
 
   it('refuses duplicate rows/names and maps invalid profile names without silently overwriting input', () => {
-    const agent = newAgentDraft('codex', 'codex', 'codex');
+    const agent = value(readAgentsDraft('codex: { params: { model: [synthetic-model], effort: [high] } }')).agents[0]!;
+    agent.id = 'codex';
     expect(validateAgentsDraft({ source: '{}', agents: [{ ...agent, params: [...agent.params, { id: 'duplicate', key: 'model', values: 'another' }] }] }))
       .toContainEqual(expect.objectContaining({ rowId: 'duplicate', field: 'key' }));
     expect(validateAgentsDraft({ source: '{}', agents: [agent, { ...agent, id: 'another' }] }))

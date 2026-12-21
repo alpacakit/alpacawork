@@ -173,7 +173,7 @@ export const tree = (overrides: Omit<Partial<FixtureTree>, "tasks" | "placements
   const tasks = listed.some(task => task.id === PROJECT_TASK) ? listed : [...listed, project()];
   return { ...controlTreeSchema.parse({
     root: "/fixture",
-    attachmentBytes: 50 * 1024 * 1024, profiles: [{ key: "claude", choices: [], without: {} }, { key: "codex", choices: [], without: {} }],
+    attachmentBytes: 50 * 1024 * 1024, profiles: [launchProfile("claude", {}), launchProfile("codex", {})],
     // The app's default fields and schema, as no project has its own; each task's values are its own.
     fieldCatalog: [...DEFAULT_FIELDS],
     projectSchemas: Object.fromEntries(tasks.filter(task => task.kind === "project")

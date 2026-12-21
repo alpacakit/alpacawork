@@ -191,7 +191,8 @@ function settingInput(agent: AgentDraft) {
     ...(agent.enabled === undefined ? {} : { enabled: agent.enabled }),
     ...(agent.command === undefined ? {} : { command: agent.command }),
     ...((agent.manualParams || params.length) ? { params: Object.fromEntries(params) } : {}),
-    initialModel: agent.initialModel, models: agent.models,
+    ...(agent.initialModel === undefined ? {} : { initialModel: agent.initialModel }),
+    ...(agent.models === undefined ? {} : { models: agent.models }),
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };
