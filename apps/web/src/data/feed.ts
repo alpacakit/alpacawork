@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { MODEL_LISTS_CHANGED_EVENT, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
+import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { recordFailure } from "@/lib/notify";
 import { i18n } from "@alpacawork/i18n";
@@ -157,10 +157,13 @@ export function useWorkspace() {
       const notifications = desktopShell()?.notifications;
       await fetchEventSource("/api/events", {
         signal: controller.signal,
-        headers: notifications ? {
-          [DESKTOP_PUSH_HEADER]: notifications.token,
-          [DESKTOP_PUSH_OPENED_AT_HEADER]: String(notifications.openedAt),
-        } : undefined,
+        headers: {
+          [MODEL_LIST_UPDATES_HEADER]: "1",
+          ...(notifications ? {
+            [DESKTOP_PUSH_HEADER]: notifications.token,
+            [DESKTOP_PUSH_OPENED_AT_HEADER]: String(notifications.openedAt),
+          } : {}),
+        },
         openWhenHidden: true,
         // The library reads comments without telling; count every chunk the stream carries as heard.
         async fetch(input, init) {

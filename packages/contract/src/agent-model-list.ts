@@ -16,6 +16,7 @@ export type AgentModelList = z.infer<typeof agentModelListSchema>;
 export type AgentModelLists = z.infer<typeof agentModelListsSchema>;
 export const USE_NEW_MODELS = false;
 export const MODEL_LISTS_CHANGED_EVENT = 'model-lists-changed';
+export const MODEL_LIST_UPDATES_HEADER = 'x-alpacawork-model-list-updates';
 
 export function retainModelList(previous: AgentModelList, sources: AgentModelList['sources'],
   acquired?: Pick<AgentModelList, 'models' | 'recommendedModel'>, fetchedAt = new Date().toISOString()): AgentModelList {

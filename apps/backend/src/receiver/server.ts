@@ -104,7 +104,7 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { MODEL_LISTS_CHANGED_EVENT } from '@alpacawork/contract';
+import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
@@ -284,10 +284,11 @@ function connectionFile(root: string, url: string, publicUrl: string | null, gen
   return filename;
 }
 /** An SSE response, gzip-compressed when the client accepts it; every write is flushed as one event. */
-type Subscriber = { open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
-function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined): Subscriber {
+type Subscriber = { modelListUpdates: boolean; open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
+function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined, modelListUpdates: boolean): Subscriber {
   let zip: Gzip | undefined;
   return {
+    modelListUpdates,
     open() {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -757,9 +758,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   notifyModelLists = () => {
     if (lifecycle.state !== 'accepting') return;
     modelListsChanged = true;
-    if (streams.size === 0) return;
+    const watchers = [...streams].filter(subscriber => subscriber.modelListUpdates);
+    if (watchers.length === 0) return;
     const profiles = modelListProfiles();
-    for (const subscriber of streams) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
+    for (const subscriber of watchers) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
   };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
@@ -1361,7 +1363,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (cursor !== undefined && (typeof cursor !== 'string' || !/^[-\w]+:[0-9]+$/.test(cursor)))
           throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid Last-Event-ID', undefined, { reason: { kind: 'invalid_last_event_id' } });
         authorizeRead(identify(root, claimOf(toHeaders(req.headers))), SCREEN);
-        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
+        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build,
+          req.headers[MODEL_LIST_UPDATES_HEADER] === '1');
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
         const token = desktopPushTokenSchema.safeParse(req.headers[DESKTOP_PUSH_HEADER.toLowerCase()]).data;
@@ -1385,7 +1388,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         subscriber.open();
         streams.add(subscriber);
         if (!publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`)) return;
-        if (modelListsChanged && !publish(subscriber, MODEL_LISTS_CHANGED_EVENT, modelListProfiles())) return;
+        if (subscriber.modelListUpdates && modelListsChanged && !publish(subscriber, MODEL_LISTS_CHANGED_EVENT, modelListProfiles())) return;
         if (token && connection) {
           // During a rejected switch the original window keeps receiving notices.
           const feeds = desktopStreams.get(token) ?? new Set();
