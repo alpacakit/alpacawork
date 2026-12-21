@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceWritable, /* useWriteDisabled */ } from '@/data/queries';
 import { attachmentsOf } from '@/domain/attachments';
 import { useConversation } from './coordinator';
+import { openCoordinatorAiSettings } from './CoordinatorStatus';
 import { currentInputDraftValues, focusCoordinator, useInputDraftKey, useInputDraftSelector } from './editor/draft';
 import { draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
 import { useReaderSend } from './reader-send';
@@ -38,7 +39,8 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const placeholder = useInputPlaceholder(draftKey, true);
   // Writing is the device's own: serve out of reach, the line still brings the input up (only sending waits). Before the
   // conversation is read, or with a workspace that takes no writes at all, there is nothing to write toward.
-  const read = useConversation(state => state.conversation !== null), writable = useWorkspaceWritable();
+  const conversation = useConversation(state => state.conversation);
+  const read = conversation !== null, writable = useWorkspaceWritable();
   const writing = read && writable;
   // Not read yet, the line says so and keeps a press: the conversation is read (again) and the input comes up once it is.
   // A failed read is said by its toast (coordinator.ts); meanwhile the line is the input's, as it is once read.
@@ -71,6 +73,8 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // Shown is what the preview draws (labels, a reply, words), not what may be sent: a draft of Task labels alone is
   // nothing to send, yet says whom the input is for.
   const preview = useMemo(() => previewContent(own), [own]);
+  const answerDraft = preview.labels.some(label => label.type === 'answerLabel');
+  const needsAi = writing && !conversation.nextLaunch && content;
   const populated = preview.labels.length > 0 || !!preview.text;
   const replyName = reply ? t('coordinatorCard.replyLabel', { time: messageTime(reply.answeredAt, i18n.language) }) : '';
   const draftName = populated || attachedCount > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
@@ -79,7 +83,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // Its round action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).
   const round = "relative size-8 flex-none rounded-full p-0 active:scale-90 pointer-coarse:size-10 pointer-coarse:before:absolute pointer-coarse:before:-inset-0.5 pointer-coarse:before:content-['']";
   return <div data-coordinator-capsule className={COORDINATOR_CAPSULE_FRAME}>
-    <div data-reading-column className={cn(COLUMN.body, 'flex items-center gap-1')}>
+    <div data-reading-column className={cn(COLUMN.body, 'flex flex-wrap items-center gap-x-1')}>
     {/* What it says is its name (the draft, where to write); a press brings the input up. */}
     <button type="button" data-coordinator-write title={t('coordinatorCard.open')} disabled={!writing && !loading}
       aria-label={!waiting && draftName ? `${t('coordinatorCard.draft')} ${draftName}` : undefined}
@@ -87,17 +91,27 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
       onClick={press}
       // Its words start where the open input's do (LabelEditor), so a press that opens it does not move them sideways.
       // Reached by the keyboard, the line itself says so (its edge darkens, its ground as pointed at), not a ring inside it.
-      className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover">
+      className={cn("flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full pr-2 pl-3 text-left outline-none narrow:pl-4.5 pointer-coarse:pl-4.5 hover:bg-hover disabled:opacity-38 keys:focus-visible:bg-hover",
+        answerDraft && "basis-36 pr-1")}>
       {waiting ? <span className="min-w-0 flex-1 truncate text-muted motion-safe:animate-pulse">{said}</span>
-        : populated ? <DraftPreview preview={preview} placeholder={placeholder} />
+        : populated ? <>
+          {answerDraft && <span aria-hidden="true" className="shrink-0 text-xs text-muted">{t('coordinatorCard.draft')}</span>}
+          <DraftPreview preview={preview} placeholder={placeholder} />
+        </>
         : draftName ? <span className="min-w-0 flex-1 truncate text-ink">{draftName}</span>
         : <span className="min-w-0 flex-1 truncate text-muted">{placeholder}</span>}
     </button>
     {/* What the line says while it waits is also put in a status region beside the button, for a screen reader (a button's name changing is not announced). */}
     <span role="status" className="sr-only">{said || ''}</span>
-    {(content /* || voiceAvailable() */) && <span className="flex flex-none">
-      {/* content ? */}<Button type="button" data-ask-send className={round} disabled={steady.disabled}
-        aria-label={t('coordinatorCard.send')} onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })}><Icon name="plane" className="size-4" /></Button>
+    {(content /* || voiceAvailable() */) && <span className="ml-auto flex max-w-full flex-none items-center gap-1">
+      {needsAi && <Button type="button" variant="ghost" title={t('coordinatorCard.ai.none')}
+        className="h-10 min-w-0 gap-1 px-2 text-warn hover:text-warn"
+        onClick={openCoordinatorAiSettings}><Icon name="caution" className="size-4 flex-none" />{t('coordinatorCard.ai.setUp')}</Button>}
+      {/* content ? */}<Button type="button" data-ask-send className={cn(round, answerDraft && 'w-auto gap-1 px-2.5 pointer-coarse:w-auto')}
+        disabled={needsAi || steady.disabled}
+        aria-label={t('coordinatorCard.send')} onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })}>
+        <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
+      </Button>
       {/* Initial release: : <Button type="button" data-coordinator-speak className={cn(round, inputSpeak)} disabled={unreachable}
         aria-label={t('coordinatorCard.speak')} title={t('coordinatorCard.speakHint')}
         onClick={() => { useConversation.setState({ listen: true }); useConversation.getState().setOpen(true); }}><Icon name="microphone" className="size-4" /></Button> */}

@@ -23,6 +23,7 @@ import { InboxWaitingButton } from "@/features/inbox/InboxViewButton";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { Reader, readerBox } from "@/features/reader/Reader";
+import { keepFocusInside } from "@/features/reader/TaskSheet";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
@@ -52,7 +53,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div ref={pageRef} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
+  return <div ref={pageRef} onKeyDown={covered ? keepFocusInside : undefined} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
     <Bar>
       <PhoneListHeader ready={ready} />

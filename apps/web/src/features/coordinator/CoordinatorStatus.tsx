@@ -59,6 +59,8 @@ export function CoordinatorStatus({ next }: { next: CoordinatorNextLaunch | null
   </>;
 }
 
+export const openCoordinatorAiSettings = () => openSettings("models", "coordinatorAi");
+
 const launchLabel = (next: CoordinatorNextLaunch) => modelLabel(launchName(next).full);
 
 /**
@@ -78,7 +80,7 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
   useEffect(() => { if (!asking) return; const timer = setTimeout(() => setAsking(false), 4000); return () => clearTimeout(timer); }, [asking]);
   // Reset waits for the answer at work (serve refuses it meanwhile): the coordinator starts again for the next message.
   const { busy, context } = conversation;
-  const settings = () => { onClose(); openSettings("models", "coordinatorAi"); };
+  const settings = () => { onClose(); openCoordinatorAiSettings(); };
   const reset = () => {
     onClose();
     void shown.press(conversation.id, "reset", () => useConversation.getState().reset()).catch(error => recordFailure(error, "coordinator reset"));

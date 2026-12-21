@@ -11,7 +11,7 @@ import { AUTOMATION_FACE, LabelFace, TaskLabelText, AnswerLabelText, AutomationL
 import { useProjectMarks } from '@/data/project-marks';
 
 type Label = Exclude<Inline, { type: 'text' | 'hardBreak' }>;
-/** A visual projection only: Task labels, choices and skills precede the person's words. */
+/** A visual projection only: answers come first in the folded draft, where each can stand for its task. */
 export function previewContent(doc: Document) {
   const labels: Label[] = [];
   const text = doc.content.map(block => (block.content ?? []).map(node => {
@@ -20,8 +20,10 @@ export function previewContent(doc: Document) {
     labels.push(node);
     return '';
   }).join('')).join(' ').replace(/\s+/g, ' ').trim();
-  const order = { replyLabel: -2, automationLabel: -1, taskLabel: 0, answerLabel: 1, skillLabel: 2 };
-  return { labels: labels.sort((a, b) => order[a.type] - order[b.type]), text };
+  const order = { answerLabel: 0, replyLabel: 1, automationLabel: 2, taskLabel: 3, skillLabel: 4 };
+  const answered = new Set(labels.flatMap(label => label.type === 'answerLabel' ? [label.attrs.task] : []));
+  const shown = labels.filter(label => label.type !== 'taskLabel' || !answered.has(label.attrs.id));
+  return { labels: shown.sort((a, b) => order[a.type] - order[b.type]), text };
 }
 /** Titles can give up their width; whole labels that cannot fit are counted at the end. */
 export function fittingLabels(width: number, minimums: number[], counter: number, gap: number) {

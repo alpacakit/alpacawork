@@ -146,12 +146,13 @@ function QuestionPanel({ mode, framed = false, questions, task, onFollow, galler
   const { t } = useTranslation("reader");
   const count = questions.length;
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
-    className={framed ? "mt-3 scroll-my-20 border-t border-rule pt-2" : "mt-4 scroll-my-20 rounded-lg bg-well px-4 py-3 narrow:px-3"}>
+    className={cn("scroll-my-20", framed ? "border-t border-rule pt-2" : "rounded-lg bg-well px-4 py-3 narrow:px-3",
+      mode === "waiting" ? "mt-type-close" : framed ? "mt-3" : "mt-4")}>
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}</p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
-      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("mt-type-block flex flex-wrap gap-1.5",
+      {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("flex flex-wrap gap-1.5", mode === "waiting" ? "mt-type-close" : "mt-type-block",
         // Choices that carry their own words stand one under another: a line between them keeps each choice's words with it.
         question.choices.some(choice => choice.text) && "gap-y-type-section")}>{choices(question)}</div>}
       {under?.(question)}

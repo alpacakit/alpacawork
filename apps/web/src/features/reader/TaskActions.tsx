@@ -30,7 +30,7 @@ import { taskInDraft } from '@/features/coordinator/editor/draft';
  * stays whichever opener is shown; it grows out of the opener that is shown, in that opener's window (the conversation's
  * own window when it has gone into one).
  */
-export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
+export function TaskActions({ task, phone, waitingQuestion = false }: { task: Task; phone: boolean; waitingQuestion?: boolean }) {
   const slot = useTaskActionSlot(state => state.element);
   const page = useTaskActionSlot(state => state.page);
   const opener = useRef<HTMLButtonElement>(null);
@@ -39,7 +39,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
   if (reportOpen && !usedReport) setUsedReport(true);
   const finished = isFinished(task.state), shown = !finished;
   const complete = shown && canComplete(task);
-  const asks = shown && !!answeringTurn(task);
+  const turn = shown ? answeringTurn(task) : null;
   // In the conversation's row, folded or open, on a computer they say their words where the row has room for them, else
   // (and on a phone) they are marks alone (useRowWords).
   const labels = useTaskActionSlot(state => state.labels);
@@ -48,7 +48,7 @@ export function TaskActions({ task, phone }: { task: Task; phone: boolean }) {
     {usedReport && <SurfaceDocument value={page !== document ? page : null}>
       <span data-state-host aria-hidden inert className="pointer-events-none absolute right-4 bottom-4 opacity-0"><StateControl task={task} anchorRef={opener} /></span>
     </SurfaceDocument>}
-    {slot && createPortal(<>{shown && <>{asks && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={look} />}</>}
+    {slot && createPortal(<>{shown && <>{turn && <AutoSwipe look={look} />}<OpenState task={task} look={look} ref={opener} />{complete && <ReviewApprove task={task} look={waitingQuestion ? "secondary" : look} />}</>}
       {finished && <ContinueTask task={task} look={look} />}</>, slot)}
   </>;
 }

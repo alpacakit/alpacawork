@@ -346,6 +346,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
       useReaderSend.setState(state => state.action === action && (action !== null || state.missing !== null) ? { action: null, missing: null } : state);
     };
   }, [canSend, answerTasks, missingKey, revision]);
+  const answerDraft = !!draftFacts.answeredKey;
   const content = draftFacts.hasWords || files.attachments.attached.length > 0;
   const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draftKey);
@@ -398,11 +399,13 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           <span className="ml-auto flex min-w-0 max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.24rem]:gap-0">
           {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
           <span className="flex flex-none">
-          {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={action}
+          {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={cn(action, answerDraft && 'w-auto gap-1 px-2.5 narrow:w-auto pointer-coarse:w-auto')}
             aria-label={t('coordinatorCard.send')}
             // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
             // conversation is clearing, the button says why it waits, at the usual delay.
-            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={steady.disabled || !content || storageUnavailable} onClick={steady.press()}><Icon name="plane" className="size-4" /></Button>
+            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable} onClick={steady.press()}>
+            <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
+          </Button>
           </span>
           </span>
         </div>}

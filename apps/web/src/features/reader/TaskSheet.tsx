@@ -52,27 +52,30 @@ export function useTaskSheet({ whole, onWhole, onAway, rising, on = true }: {
 const unnameReaders = (copy: HTMLElement) => copy.querySelectorAll<HTMLElement>("[data-reader-mode]").forEach(unnameReader);
 
 /**
- * A surface covering the whole screen (the overlay, a phone's sheet pulled whole) leaves what it covers inert: Tab from
- * its last control goes round to its first (and Shift+Tab back), so the keyboard never leaves it until it closes. The
- * task's actions are the reader's own though drawn in the conversation's row over the input (TaskActions): they
- * come after its last control, and their keys come here through the reader.
+ * A whole phone reader leaves the list inert. Its keyboard order runs through the reader, the task actions drawn
+ * above the input, and the input itself. Within each group the browser keeps its usual tab order.
  */
 export function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>) {
-  const box = event.currentTarget, active = event.target as Element;
-  // A key in the conversation's own window comes through the reader too; that window keeps its own round.
-  if (event.key !== "Tab" || active.ownerDocument !== box.ownerDocument) return;
+  const workbench = event.currentTarget, active = event.target as Element;
+  if (event.key !== "Tab" || event.defaultPrevented || active.ownerDocument !== workbench.ownerDocument) return;
+  const reader = workbench.querySelector('[data-reader-mode="sheet"]');
+  if (!reader) return;
   const { element: slot, page } = useTaskActionSlot.getState();
-  const inside = usableIn(box), actions = slot && page === box.ownerDocument ? usableIn(slot) : [];
-  const all = [...inside, ...actions];
-  const first = all[0], last = all.at(-1);
-  if (!first || !last) return;
-  const to = !event.shiftKey ? (active === last ? first : active === inside.at(-1) ? actions[0] : undefined)
-    : (active === first ? last : active === actions[0] ? inside.at(-1) : undefined);
+  const actions = slot && page === workbench.ownerDocument ? slot : null;
+  const composer = workbench.querySelector('[data-coordinator-card]');
+  const groups = [reader, actions, composer].flatMap(root => {
+    const controls = root ? usableIn(root) : [];
+    return controls.length ? [controls] : [];
+  });
+  const at = groups.findIndex(controls => (event.shiftKey ? controls[0] : controls.at(-1)) === active);
+  if (at < 0) return;
+  const next = groups[(at + (event.shiftKey ? -1 : 1) + groups.length) % groups.length]!;
+  const to = event.shiftKey ? next.at(-1) : next[0];
   if (to) { event.preventDefault(); to.focus(); }
 }
 
-const usableIn = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(
-  'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+const usableIn = (root: Element) => [...root.querySelectorAll<HTMLElement>(
+  'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
 )].filter((control) => control.getClientRects().length > 0 && !control.closest("[inert]"));
 
 /** The sheet a part stands in (the reader's, for its header's grip and whole-screen control), if any. */

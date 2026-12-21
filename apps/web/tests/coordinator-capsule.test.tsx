@@ -8,6 +8,7 @@ import { emptyDocument, taskLabel, textDocument, type Document, type Inline } fr
 import { useConversation } from '../src/features/coordinator/coordinator';
 import { focusCoordinator } from '../src/features/coordinator/editor/draft';
 import { useReaderSend } from '../src/features/coordinator/reader-send';
+import { useDialogStore } from '../src/state/dialog-store';
 import { createWorkspaceStore, WorkspaceContext, type WorkspaceData } from '../src/data/workspace-store';
 import type { ReactNode } from 'react';
 
@@ -30,7 +31,7 @@ vi.mock('../src/features/coordinator/editor/draft', async () => {
 const index = { byId: new Map() };
 const noProjects: never[] = [];
 vi.mock('../src/data/queries', () => ({ useWorkspaceWritable: () => true, useWriteDisabled: () => false, useEveryTaskIndex: () => index, taskIndex: () => index, useReferenceRow: (id: string) => ({ task: index.byId.get(id), error: null, pending: false }), useProjects: () => noProjects }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => ({ 'coordinatorCard.draft': 'Draft', 'coordinatorCard.send': 'Send', 'coordinatorCard.ai.setUp': 'Set up AI', 'coordinatorCard.attached': 'Attachments only', 'ui:input.placeholderFolded': 'Ask for anything here' })[key] ?? key }) }));
 // The preview reads task labels from the workspace shown; none of these tasks is in it, so labels keep their own titles.
 const workspace = createWorkspaceStore({ tasks: [], info: { counts: { children: {} } } } as unknown as WorkspaceData);
 const wrapper = ({ children }: { children: ReactNode }) => <WorkspaceContext value={workspace}>{children}</WorkspaceContext>;
@@ -45,10 +46,11 @@ function draft(document: Document, attachments = '[]') {
 beforeEach(() => { useReaderSend.setState({ sendDraft: null }); setConversationState({ conversation: { id: 'test', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns: [] }, error: null, wanted: false, trying: false }); });
 afterEach(() => { cleanup(); document.querySelector('meta[name="alpacawork-voice"]')?.remove(); });
 
-test('the projection reads structured labels, orders recipients before choices and leaves the document intact', () => {
-  const input = doc({ type: 'text', text: 'Words T999 1-pretend' }, answer, taskLabel({ id: 'T111', title: 'Task' }));
+test('the projection reads structured labels, keeps a choice visible and drops its duplicate task label and leaves the document intact', () => {
+  const input = doc({ type: 'text', text: 'Words T999 1-pretend' }, answer, taskLabel({ id: 'T111', title: 'Task' }), taskLabel({ id: 'T112', title: 'Another task' }));
   const before = structuredClone(input), projected = previewContent(input);
-  expect(projected.labels.map(label => label.type)).toEqual(['taskLabel', 'answerLabel']);
+  expect(projected.labels.map(label => label.type)).toEqual(['answerLabel', 'taskLabel']);
+  expect(projected.labels[1]?.attrs).toMatchObject({ id: 'T112' });
   expect(projected.text).toBe('Words T999 1-pretend');
   expect(input).toEqual(before);
 });
@@ -122,6 +124,21 @@ for (const admission of ['rejected', 'retained', 'retired'] as const) test(`fold
   expect(send).toHaveBeenCalledOnce();
   expect(focusCoordinator).toHaveBeenCalledTimes(admission === 'rejected' ? 1 : 0);
   expect(source.value.doc).toEqual(textDocument('Keep these words'));
+});
+
+test('the folded answer is marked as a draft and offers setup while sending is unavailable', () => {
+  const conversation = useConversation.getState().conversation!;
+  setConversationState({ conversation: { ...conversation, nextLaunch: null } });
+  draft(doc(answer));
+  const view = render(<CoordinatorCapsule />, { wrapper });
+  expect(view.getByText('Draft')).toBeTruthy();
+  expect((view.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+  try {
+    fireEvent.click(view.getByRole('button', { name: 'Set up AI' }));
+    expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'models', focus: 'coordinatorAi' });
+  } finally {
+    useDialogStore.setState({ dialog: null });
+  }
 });
 
 test('draft preview avoids extra LabelFace commits when ResizeObserver measures fitting or overflowing labels', () => {
