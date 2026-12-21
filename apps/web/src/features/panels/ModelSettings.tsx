@@ -88,11 +88,11 @@ function ModelRow({ title, description, order, leading, status, depth = 0, edit 
       <span className="min-w-0 wrap-anywhere">{title}</span>
       {edit && <Icon name="edit" className="mt-0.5 size-4 flex-none text-muted" />}
     </span>
-    {description && <span className="mt-1 block text-sm text-muted">{description}</span>}
-    {status && <span className="block text-xs text-muted">{status}</span>}
+    {description && <span className="mt-1 block text-sm font-normal text-muted">{description}</span>}
+    {status && <span className="block text-xs font-normal text-muted">{status}</span>}
   </>;
   return (
-    <div className="grid min-w-0 gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,44cqi)_minmax(0,1fr)]">
+    <div className="grid min-w-0 items-start gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,44cqi)_minmax(0,1fr)]">
       <div className={`flex min-w-0 items-start gap-1 ${depth === 2 ? '@md/model-table:ms-5 @md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' :
         depth === 1 ? '@md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' : ''}`}>
         {leading}
