@@ -168,7 +168,7 @@ const FLOW = {
     inlineFigure: "my-1.5 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageFrame: "w-full max-w-52",
+    imageFrame: "w-full max-w-[var(--note-image-max,13rem)]",
     image: "block size-full rounded-sm border border-line object-contain",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
     video: "max-h-40 max-w-full rounded-sm border border-line",

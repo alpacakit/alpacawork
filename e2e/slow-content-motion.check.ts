@@ -131,6 +131,24 @@ async function syntheticTask(page: Page, origin: string, id: string, title: stri
   return view;
 }
 
+test("an opened history report uses the phone width across the participant lanes", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await open(page, runtime, "?task=T111&agent=1");
+  const head = page.locator("[data-turn-work-head]").first();
+  if ((await head.getAttribute("aria-expanded")) !== "true") await head.click();
+  const flow = page.locator("[data-turn-flow]").filter({ has: page.locator('[data-flow-row="report:request-R3"]') });
+  const row = flow.locator('[data-flow-row="report:request-R3"]');
+  const button = row.locator('[data-turn-open="report"]');
+  await button.click();
+  const chart = row.getByRole("img", { name: "Synthetic chart" });
+  await chart.scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await chart.boundingBox())?.width ?? 0).toBeGreaterThanOrEqual(280);
+  const track = flow.locator("[data-flow-graph]");
+  await expect(track).toHaveAttribute("clip-path", /^url/);
+  await button.click();
+  await expect(track).not.toHaveAttribute("clip-path", /^url/);
+});
+
 test("late content moves rows and cards smoothly and keeps the user's place", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
 

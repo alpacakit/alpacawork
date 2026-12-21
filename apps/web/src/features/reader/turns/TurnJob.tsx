@@ -243,7 +243,7 @@ function DetailRow({ rowKey, at, kind, sender, senderName, from, receiver, recei
       {outcome && <div className="mt-0.5 min-w-0 text-xs text-soft">{outcome}</div>}
       {action}
     </div>
-    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="relative">
+    {canOpen && <DisclosureBody release open={shown} swap={arrival} className="turn-detail-panel relative">
       {expanded ? expanded(close, setArrival, shown ? readingAnchor : undefined)
         : text && <DetailBody readingAnchor={shown ? readingAnchor : undefined} readingSurface={readingSurface}>{renderText ? renderText(text) : text}</DetailBody>}
     </DisclosureBody>}
@@ -277,7 +277,7 @@ export function DetailBody({ header, readingAnchor, readingSurface = "history", 
   if (header) {
     if (!hasBody) return <div ref={box} data-turn-detail data-turn-whole className="mb-2 rounded-md bg-lit px-3 py-2 text-sm">{header}</div>;
     return <div data-turn-detail className="mb-2 rounded-md bg-lit text-sm">
-      <div className="px-3 pt-2">{header}</div>
+      <div data-turn-detail-meta className="px-3 pt-2">{header}</div>
       <div ref={box} data-turn-whole onScroll={readingAnchor ? handleScroll : undefined}
         className="max-h-[70vh] overflow-y-auto px-3 py-2 narrow:max-h-none">
         {body}

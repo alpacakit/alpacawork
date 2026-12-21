@@ -598,6 +598,14 @@ button.flow-seat[data-lane-matched]::after {
 .flow-gap > span, .flow-now > span { position: relative; padding-inline: 4px; background: var(--lit); }
 .flow-dim { opacity: 0.28; }
 .turn-row[data-flow-emphasized] { background: var(--row-hover); }
+/* Phone row headings keep their lane alignment. The opened panel uses both sides of the track. */
+.turn-detail-panel {
+  @variant narrow {
+    margin-inline: calc(-1 * (var(--turn-words) + --spacing(1))) --spacing(-1);
+    --note-image-max: 100%;
+    & :is([data-turn-whole], [data-turn-detail-meta]) { padding-inline: --spacing(1); }
+  }
+}
 .flow-detail-fields {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
