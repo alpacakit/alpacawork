@@ -18,7 +18,6 @@ html[data-inbox-page] {
 
   /* Surfaces. Ground = the rail and the frame gap. Sheet = middle and right column. Inbox = the list's pane, part of
      the sheet's outline and a step toward the ground, so History stays the brightest. Raised = what floats. */
-  --inbox-claude: #d97757; /* Clay, matching the Claude mark. */
   --inbox-ground: oklch(95.5% 0.012 262);
   --inbox-sheet: oklch(99.6% 0.002 262);
   --inbox-inbox: color-mix(in oklab, var(--inbox-sheet) 56%, var(--inbox-ground));

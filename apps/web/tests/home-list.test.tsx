@@ -5,6 +5,8 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
+import { LastWordsPill } from "../src/features/coordinator/LastWords";
+import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { Reader } from "../src/features/reader/Reader";
@@ -57,26 +59,48 @@ test("a row's summary is the server's: its children finished of all", () => {
 });
 
 test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
+  vi.useFakeTimers();
+  const style = document.documentElement.style;
+  style.setProperty("--motion-arrival-wait", "5000ms");
+  style.setProperty("--motion-arrival-start", "3000ms");
+  style.setProperty("--motion-base", "200ms");
+  onTestFinished(() => {
+    vi.useRealTimers();
+    for (const key of ["arrival-wait", "arrival-start", "base"]) style.removeProperty(`--motion-${key}`);
+  });
   const at = new Date().toISOString();
   const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
   const tasks = [dto({ id: "T1", title: "Existing", log: [chat] })];
   const list = (running = false) => {
     const data = screenData(tree({ tasks: [...tasks], home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
       ...(running && { runs: [run("R1", { taskId: "T3", state: "running", endedAt: null })], runningRuns: { T3: 1 } }) }));
-    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
+      <ShownConversationProvider><LastWordsPill style={{}} /></ShownConversationProvider>
+    </TestWorkspace>;
   };
   const { container, rerender } = render(list());
   expect(heading(container, "doing")).not.toContain("Existing");
   tasks.push(dto({ id: "T2", title: "Manual", log: [logEntry({ at })] }));
   rerender(list());
   expect(heading(container, "doing")).not.toContain("Manual");
-  tasks.push(dto({ id: "T3", title: "Fix invoices", log: [chat] }));
+  const title = "Fix overlapping tax and invoice details";
+  tasks.push(dto({ id: "T3", title, log: [chat] }));
   rerender(list());
-  expect(heading(container, "doing")).toContain("Fix invoices");
-  const waiting = heading(container, "doing");
+  const pill = () => container.querySelector("[data-coordinator-pill]")!;
+  const subject = pill().querySelector("bdi")!;
+  expect(subject.textContent).toBe(title);
+  expect(subject.classList.contains("truncate")).toBe(true);
+  expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
+  expect(pill().textContent).toContain("T3");
+  expect(heading(container, "doing")).toContain(i18n.t("tree:status.queued"));
+  act(() => vi.advanceTimersByTime(5100));
   rerender(list(true));
-  expect(heading(container, "doing")).toContain("Fix invoices");
-  expect(heading(container, "doing")).not.toBe(waiting);
+  act(() => vi.advanceTimersByTime(2500));
+  expect(heading(container, "doing")).toContain(title);
+  expect(pill().textContent).toContain(i18n.t("tree:home.started"));
+  act(() => vi.advanceTimersByTime(700));
+  expect(heading(container, "doing")).not.toContain(title);
+  expect(pill().textContent).not.toContain(i18n.t("tree:home.started"));
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

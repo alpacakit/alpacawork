@@ -54,7 +54,7 @@
   },
   "home": {
     "awaited": "Waiting",
-    "created": "Created “{{title}}”",
+    "created": "I created “{{title}}”",
     "finished": "Done",
     "held": "On hold",
     "running": "In progress",
@@ -63,8 +63,7 @@
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
     "unreadCount_one": "{{count}} unread to review",
-    "unreadCount_other": "{{count}} unread to review",
-    "waitingToStart": "Waiting to start"
+    "unreadCount_other": "{{count}} unread to review"
   },
   "row": {
     "review": "Review"

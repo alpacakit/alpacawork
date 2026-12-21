@@ -54,7 +54,7 @@
   },
   "home": {
     "awaited": "待機中",
-    "created": "「{{title}}」を作成",
+    "created": "「{{title}}」を作成しました",
     "finished": "完了",
     "held": "保留",
     "running": "作業中",
@@ -62,8 +62,7 @@
     "todo": "未着手",
     "turn": "確認待ち",
     "turnNone": "確認待ちのタスクはありません",
-    "unreadCount_other": "未読の確認待ち {{count}}件",
-    "waitingToStart": "開始待ち"
+    "unreadCount_other": "未読の確認待ち {{count}}件"
   },
   "row": {
     "review": "レビュー"

@@ -80,6 +80,11 @@
   --motion-stamp: 160ms;
   --motion-fling: 280ms;
   --motion-beat: 3400ms;
+  /* The handoff travels after a reading pause. Each hold starts on landing or on a change of state. */
+  --ease-linear: linear;
+  --motion-arrival-flight: 700ms;
+  --motion-arrival-wait: 5000ms;
+  --motion-arrival-start: 3300ms;
   /* The stamp's curves live here, not in @theme: only script reads them (departure.ts), and Tailwind leaves
      out a theme curve no class names. */
   --ease-stamp: cubic-bezier(0.3, 1.35, 0.5, 1);

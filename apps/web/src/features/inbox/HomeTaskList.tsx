@@ -49,7 +49,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
-import { ArrivalTitle, CreationLine, useChatArrival } from "./ChatArrival";
+import { ArrivalTitle, useListArrival } from "./ChatArrival";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -223,12 +223,10 @@ function DoingSection({
   onToggle: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  const arrival = useChatArrival({ doing: rows, todo }, tasks);
-  const creation = arrival && <CreationLine {...arrival} />;
-  if (rows.length === 0) return creation;
+  const arrival = useListArrival({ doing: rows, todo }, tasks);
+  if (rows.length === 0) return null;
   return (
     <section data-inbox-section="doing">
-      {creation}
       <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
         <div
           data-section="doing"
@@ -245,7 +243,7 @@ function DoingSection({
             truncate
             className="min-w-0 flex-1 gap-(--inbox-sp-3)"
           >
-            {arrival?.joined && <ArrivalTitle key={arrival.task.id} {...arrival} />}
+            {arrival && <ArrivalTitle key={arrival.task.id} {...arrival} />}
             {workingTops.length > 0 && (
               <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
                 <HeadingAgents tops={workingTops} />
