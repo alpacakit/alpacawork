@@ -82,7 +82,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
     {focus === "pending" && failure.failed && <div className="px-4 pt-3 narrow:px-3">
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
-    <div data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
+    <div data-sheet-scroll data-check-catalog-scroll onFocusCapture={clearFocus} className="min-h-0 flex-1 overflow-auto px-4 pt-3 pb-6 narrow:px-3">
       <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>

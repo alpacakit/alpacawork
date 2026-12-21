@@ -319,6 +319,9 @@
     "yesterday": "昨天"
   },
   "project": {
+    "alias": "简称",
+    "aliasHint": "宽度较窄时，在屏幕顶部作为项目名称显示（可选，最多 {{max}} 个字符）。",
+    "aliasPlaceholder": "例如：移动端",
     "color": "颜色",
     "copyId": "复制 {{id}}",
     "create": "创建",

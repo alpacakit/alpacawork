@@ -139,8 +139,11 @@ const refuseOpening = (status: number) => fetchEventSource.mockImplementation(as
 
 /** The projected list: Task one (at work) is under Working, which is never folded. */
 function searchBox() {
-  const button = document.querySelector("[data-search-toggle]");
-  if (button) fireEvent.click(button);
+  if (!document.querySelector("[data-search-input]")) {
+    const button = document.querySelector("[data-search-toggle]");
+    if (button) fireEvent.click(button);
+    else fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+  }
   return screen.getAllByRole("searchbox")[0]!;
 }
 const listed = () => screen.findByText("Task one");
@@ -385,7 +388,7 @@ test.each(["pending", "retry", "stopped"])("before the first snapshot the %s sta
   expect(screen.queryByRole("alert")).toBeNull();
   // The settings are read for the workspace the first snapshot names, so until then the name's place is its skeleton.
   await waitFor(() => expect(skeletons()).toContain("title"));
-  expect(document.querySelector("[data-search-toggle]")).toBeTruthy();
+  expect(document.querySelector("[data-search-toggle]")).toBeNull();
   expect(document.querySelector("[data-inbox-rail-skeleton]")).toBeTruthy();
   expect(document.querySelector('[data-inbox-coordinator-skeleton="composer"]')).toBeTruthy();
   expect(document.querySelector("[data-inbox-right-skeleton]")).toBeNull();
@@ -419,9 +422,9 @@ test("settings that cannot be read leave the bar the index's project name, with 
   await listed();
   const bar = screen.getByRole("banner");
   const heading = within(bar).getByRole("heading");
-  expect(heading.textContent).toBe("Alpaca screen");
+  expect(within(heading).getByRole("button", { name: "Alpaca screen" })).toBeTruthy();
   expect(heading.title).toBe("Alpaca screen");
-  expect(within(bar).queryByText("alpacawork")).toBeNull();
+  expect(within(heading).queryByRole("button", { name: "alpacawork" })).toBeNull();
   expect(within(bar).queryByRole("button", { name: i18n.t("retry") })).toBeNull();
   // The one read is the agent mark's (which kind of AI the coordinator is); the bar adds none and nothing reads again.
   expect(configReads(fetcher)).toBe(1);

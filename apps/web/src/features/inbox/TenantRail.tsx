@@ -1,6 +1,8 @@
 import { useDeviceValue } from "@/lib/device-storage";
 import { railPin } from "./preferences";
-import { memo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { useInputKind } from "@/state/input-mode";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { Bar } from "@/components/ui/skeleton";
@@ -9,8 +11,11 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { usePresenceActivity } from "@/data/presence";
 import { useProjectMarks } from "@/data/project-marks";
 import { useAllProjectCounts, useProjects } from "@/data/queries";
+import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
+import { commandKey } from "@/features/chrome/ProjectMenu";
+import { focusSearchInput, isListSearchOpen, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
@@ -18,7 +23,7 @@ import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
+import { faceOf, useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
 
@@ -26,12 +31,24 @@ import { inboxTip } from "./ui/tooltip";
  * Far-left tenant rail:
  * - Top: project tiles to switch projects in one click, then "+", which opens the project-name menu's "new project".
  *   Managing a project stays in that menu.
- * - Bottom: the pin, then settings & notification status trigger opening a unified popover anchored to the rail.
+ * - Bottom: low-priority search (paired with ⌘K), the pin, then settings & notification status trigger opening a unified
+ *   popover anchored to the rail.
  *
  * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
- * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in it and while its
- * menu is open, and the list and the conversation keep its width. Showing and hiding is left.css's; nothing renders.
+ * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in its body, while the
+ * handle has opened it and while its menu is open, and the list and the conversation keep its width. This component is
+ * the one place that decides whether the rail is out: it owns the hover rest and exit timing, reads the app's current
+ * input kind and folds every reason into one `open`. CSS only draws the `data-inbox-rail-open` it writes, and the
+ * handle's expanded state, Escape and focus return read the same value.
  */
+const RAIL_REST_IN_MS = 120;
+const RAIL_REST_OUT_MS = 300;
+/** Mirrors `--inbox-dur-panel-out`: a pointer returning during the slide reverses it without a fresh rest. */
+const RAIL_SLIDE_OUT_MS = 120;
+type HoverPhase = "idle" | "waiting" | "open" | "resting" | "leaving";
+const reducedMotion = () =>
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export const TenantRail = memo(function TenantRail() {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
@@ -40,31 +57,180 @@ export const TenantRail = memo(function TenantRail() {
   const creating = useSettingsFaceKind() === "create";
   const marks = useProjectMarks();
   const allCounts = useAllProjectCounts();
+  const pinned = useDeviceValue(railPin);
+  const input = useInputKind();
+  const [held, setHeld] = useState(false);
+  const [focusInBody, setFocusInBody] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [hoverPhase, setHoverPhase] = useState<HoverPhase>("idle");
+  const hover = useRef({ phase: "idle" as HoverPhase, timer: 0 });
+  const navRef = useRef<HTMLElement>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  const keyboardInBody = input === "keyboard" && focusInBody;
+  const direct = pinned || held || keyboardInBody || menuOpen;
+  const hoverOut = hoverPhase === "open" || hoverPhase === "resting";
+  const open = direct || hoverOut;
+
+  const applyHover = (phase: HoverPhase) => {
+    hover.current.phase = phase;
+    setHoverPhase(phase);
+  };
+  const cancelHoverTimer = () => {
+    if (!hover.current.timer) return;
+    window.clearTimeout(hover.current.timer);
+    hover.current.timer = 0;
+  };
+  function scheduleHover(ms: number, from: HoverPhase, to: HoverPhase) {
+    cancelHoverTimer();
+    hover.current.timer = window.setTimeout(() => {
+      hover.current.timer = 0;
+      if (hover.current.phase !== from) return;
+      applyHover(to);
+      if (to === "leaving") scheduleHover(reducedMotion() ? 0 : RAIL_SLIDE_OUT_MS, "leaving", "idle");
+    }, ms);
+  }
+  const enterHover = () => {
+    const phase = hover.current.phase;
+    if (phase === "open" || phase === "resting") {
+      cancelHoverTimer();
+      if (phase === "resting") applyHover("open");
+      return;
+    }
+    if (phase === "waiting") return;
+    cancelHoverTimer();
+    if (phase === "leaving" || direct) {
+      applyHover("open");
+      return;
+    }
+    applyHover("waiting");
+    scheduleHover(reducedMotion() ? 0 : RAIL_REST_IN_MS, "waiting", "open");
+  };
+  const leaveHover = () => {
+    const phase = hover.current.phase;
+    if (phase === "waiting") {
+      cancelHoverTimer();
+      applyHover("idle");
+      return;
+    }
+    if (phase !== "open") return;
+    applyHover("resting");
+    scheduleHover(RAIL_REST_OUT_MS, "resting", "leaving");
+  };
+  const resetHover = () => {
+    cancelHoverTimer();
+    applyHover("idle");
+  };
+
+  useEffect(() => {
+    if (pinned) setHeld(false);
+  }, [pinned]);
+  useEffect(() => () => {
+    if (hover.current.timer) window.clearTimeout(hover.current.timer);
+  }, []);
+
+  useEffect(() => {
+    if (!open || pinned) return;
+    const onAway = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node) || navRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-inbox-popover], [data-how-it-works-card], [data-slot="popover-content"]')) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && navRef.current?.contains(active)) active.blur();
+      setHeld(false);
+      setFocusInBody(false);
+      resetHover();
+    };
+    document.addEventListener("pointerdown", onAway, true);
+    return () => document.removeEventListener("pointerdown", onAway, true);
+  }, [open, pinned]);
+
+  const closeToHandle = () => {
+    setHeld(false);
+    setFocusInBody(false);
+    setMenuOpen(false);
+    resetHover();
+    handleRef.current?.focus({ preventScroll: true });
+  };
+
+  const toggleFromHandle = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (open) {
+      closeToHandle();
+      return;
+    }
+    setHeld(true);
+    if (event.detail > 0) {
+      cancelHoverTimer();
+      applyHover("open");
+    }
+    bodyRef.current?.querySelector<HTMLElement>("[data-inbox-rail-projects] button")?.focus({ preventScroll: true });
+  };
+
+  useEscapeLayer(open, ESCAPE_LAYER.rail, () => {
+    if (!navRef.current?.contains(document.activeElement)) return false;
+    if (pinned) return true;
+    closeToHandle();
+    return true;
+  });
+
+  const closeHoverForSearch = () => {
+    setHeld(false);
+    setFocusInBody(false);
+    resetHover();
+  };
 
   const selectProject = (id: string | null) => {
     countUse("project.filter");
     useViewStore.getState().setProject(id);
+    setHeld(false);
+    setFocusInBody(false);
+    document.querySelector<HTMLElement>("[data-inbox-left-head] [data-project-trigger]")?.focus({ preventScroll: true });
   };
 
   const multi = projects.length > 1;
-  /** Another project has something waiting on the person: the edge says so while the rail is away. */
-  const waitingElsewhere = multi && projects.some((proj) => proj.id !== currentProject && proj.counts.turn > 0);
+  /** Another project has unread waiting Tasks: the edge says so while the rail is away. */
+  const waitingElsewhere = useUnreadWaitingElsewhere();
+  const unread = useUnreadWaiting();
 
   return (
     <nav
+      ref={navRef}
       data-inbox-rail
+      data-inbox-rail-open={open ? (direct ? "direct" : "hover") : undefined}
       data-inbox-rail-waiting={waitingElsewhere || undefined}
       aria-label={t("inbox.railLabel")}
+      aria-description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined}
       className="select-none"
+      onPointerEnter={enterHover}
+      onPointerLeave={leaveHover}
+      onFocus={(event) => {
+        const target = event.target;
+        if (!(target instanceof Node) || !bodyRef.current?.contains(target)) return;
+        setFocusInBody(true);
+      }}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (next && event.currentTarget.contains(next)) {
+          setFocusInBody(next instanceof Node && !!bodyRef.current?.contains(next));
+          return;
+        }
+        setHeld(false);
+        setFocusInBody(false);
+      }}
     >
-      <div data-inbox-rail-body className="flex h-full flex-col items-center">
+      <RailHandle buttonRef={handleRef} open={open} onToggle={toggleFromHandle}
+        label={tc("projects.menu")}
+        description={waitingElsewhere ? tc("projects.elsewhereUnread") : undefined} />
+      <div ref={bodyRef} id="inbox-rail-panel" data-inbox-rail-body
+        className="flex h-full flex-col items-center">
       {/* Top: workspace / project tiles */}
-      <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
+      <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-y-auto px-(--inbox-sp-1) [scrollbar-width:none]">
         {multi && (
           <RailTileButton
             active={currentProject === null}
             label={t("inbox.allProjects")}
-            turnCount={allCounts.turn}
+            unreadCount={unread.all}
             runningCount={allCounts.running}
             onClick={() => selectProject(null)}
             data-rail-project="all"
@@ -83,7 +249,7 @@ export const TenantRail = memo(function TenantRail() {
               key={proj.id}
               active={active}
               label={`${proj.title} (${proj.id})`}
-              turnCount={proj.counts.turn}
+              unreadCount={unread.projects.get(proj.id) ?? 0}
               runningCount={proj.counts.running}
               onClick={() => selectProject(multi ? proj.id : null)}
               data-rail-project={proj.id}
@@ -112,15 +278,43 @@ export const TenantRail = memo(function TenantRail() {
         </button>
       </div>
 
-      {/* Bottom: Settings + Notification presence anchor */}
+      {/* Bottom: low-priority utilities (Search, Pin, and Settings + Notification presence) */}
       <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+        <RailSearch onOpen={closeHoverForSearch} />
         <RailPin />
-        <RailSettingsControl />
+        <RailSettingsControl onHoldChange={setMenuOpen} />
       </div>
       </div>
     </nav>
   );
 });
+
+/** The pull tab at the window's start edge: its chevron says the rail opens from here, and a small purple dot stands
+ * directly above it on the same axis while another project has unread waiting Tasks. It is the rail's button too:
+ * pressing it opens the rail at its first project; left while open it gives way to the rail body. */
+function RailHandle({ buttonRef, open, onToggle, label, description }: {
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  label: string;
+  description?: string;
+}) {
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      data-inbox-rail-handle
+      aria-label={label}
+      aria-description={description}
+      aria-expanded={open}
+      aria-controls="inbox-rail-panel"
+      tabIndex={open ? -1 : 0}
+      onClick={onToggle}
+    >
+      <Icon name="right" />
+    </button>
+  );
+}
 
 /** Placeholder rail rendered before the first snapshot so pinned and hover modes reserve the exact track. */
 export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
@@ -131,8 +325,11 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
       data-inbox-rail-skeleton
       className="animate-placeholder select-none"
     >
+      <span data-inbox-rail-handle aria-hidden="true">
+        <Icon name="right" />
+      </span>
       <div data-inbox-rail-body className="flex h-full flex-col items-center">
-        <div data-inbox-rail-projects className="flex min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
+        <div data-inbox-rail-projects className="flex w-full min-h-0 flex-1 flex-col items-center gap-(--inbox-gutter) overflow-hidden px-(--inbox-sp-1)">
           {[0, 1, 2].map((index) => (
             <div key={index} className="relative flex w-full items-center justify-center">
               <Bar className="size-(--inbox-ctrl-h) rounded-sm" />
@@ -143,6 +340,9 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
           </div>
         </div>
         <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+          <div className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
           <div data-inbox-rail-pin className="flex size-(--inbox-ctrl-h) items-center justify-center">
             <Bar className="size-(--inbox-sp-4) rounded-xs" />
           </div>
@@ -154,6 +354,36 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
     </div>
   );
 });
+
+/** Low-priority task search trigger tucked into the rail footer beside pin and settings (paired with ⌘K on task views). */
+function RailSearch({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation("chrome");
+  const active = useViewStore((state) => isListSearchOpen(state, "tasks"));
+  const automationsFace = useViewStore((state) => faceOf(state) === "automations");
+  const label = t("toolbar.searchLabel");
+  const tip = automationsFace ? label : `${label} (${commandKey()}K)`;
+  return (
+    <button
+      type="button"
+      data-search-toggle=""
+      aria-label={label}
+      aria-pressed={active}
+      onClick={() => {
+        if (active) {
+          onOpen();
+          focusSearchInput("tasks");
+          return;
+        }
+        countUse("search");
+        openSearchAndFocus(onOpen, "tasks");
+      }}
+      className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+      {...inboxTip(tip, "right")}
+    >
+      <Icon name="search" className="size-(--inbox-sp-4)" />
+    </button>
+  );
+}
 
 /** Keeps the rail beside the list, or lets it step aside until the pointer reaches the window's edge. */
 function RailPin() {
@@ -178,7 +408,7 @@ function RailPin() {
 function RailTileButton({
   active,
   label,
-  turnCount,
+  unreadCount,
   runningCount,
   onClick,
   children,
@@ -186,11 +416,14 @@ function RailTileButton({
 }: {
   active: boolean;
   label: string;
-  turnCount: number;
+  unreadCount: number;
   runningCount: number;
   onClick: () => void;
   children: React.ReactNode;
 } & Record<`data-${string}`, string>) {
+  const { t } = useTranslation("tree");
+  const tip = unreadCount > 0 ? `${label} · ${t("home.unreadCount", { count: unreadCount })}` : label;
+  const hasUnread = unreadCount > 0;
   return (
     <div className="relative flex w-full items-center justify-center">
       {active && (
@@ -204,23 +437,24 @@ function RailTileButton({
         type="button"
         {...rest}
         aria-label={label}
+        aria-description={hasUnread ? t("home.unreadCount", { count: unreadCount }) : runningCount > 0 ? t("home.running") : undefined}
         aria-pressed={active}
         onClick={onClick}
         className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
-        {...inboxTip(label, "right")}
+        {...inboxTip(tip, "right")}
       >
         {children}
-        {!active && turnCount > 0 && (
+        {hasUnread && (
           <span
             aria-hidden="true"
-            data-inbox-rail-dot
-            className="rounded-full bg-turn"
+            data-inbox-rail-dot="unread"
+            className="rounded-full bg-(--inbox-unread-badge)"
           />
         )}
-        {!active && turnCount === 0 && runningCount > 0 && (
+        {!active && !hasUnread && runningCount > 0 && (
           <span
             aria-hidden="true"
-            data-inbox-rail-dot
+            data-inbox-rail-dot="running"
             className="rounded-full bg-working"
           />
         )}
@@ -234,12 +468,17 @@ function RailTileButton({
  * Shows the live notification presence badge on the rail icon itself and opens a clean
  * single-level popover with notification on/off controls, How it works, project settings, and All settings.
  */
-export function RailSettingsControl() {
+export function RailSettingsControl({ onHoldChange }: { onHoldChange?: (held: boolean) => void } = {}) {
   const { t } = useTranslation("ui");
   const { t: tc } = useTranslation("chrome");
   const [open, setOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    onHoldChange?.(open || howOpen);
+  }, [open, howOpen, onHoldChange]);
+  useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   const present = usePresenceActivity();
   const { presence, until, short, title, busy, pauses, mute, resume, here, away } =
@@ -268,7 +507,6 @@ export function RailSettingsControl() {
             data-inbox-settings
             aria-current={settingsShown ? "page" : undefined}
             data-guide-part="settings"
-            data-inbox-rail-hold={open || howOpen || undefined}
             aria-label={`${gear} (${title})`}
             aria-expanded={open}
             className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"

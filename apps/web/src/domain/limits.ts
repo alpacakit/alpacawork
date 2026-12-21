@@ -118,16 +118,42 @@ export function resetWords(resetsAt: string | null, now: number, locale: string,
   return compact ? when : t("chrome:limits.reset.at", { when });
 }
 
-/** Until when a spent agent stops: "Stopped until Sun 11/29 20:00"; `short` (a narrow bar) the time alone when it is back
- *  later today on this device's clock, "Until 17:13", and otherwise the day alone, "Until 11/29". */
-export function stoppedWords(window: LimitWindow, now: number, locale: string, t: T, short = false): string {
+/** How much of the stopped state the header has room for, from the fullest wording to the word alone. */
+export const STOPPED_FORMS = ["full", "compact", "short", "brief", "word"] as const;
+export type StoppedForm = typeof STOPPED_FORMS[number];
+
+/** Until when a spent agent stops, in the form the header has room for: "Stopped until Sun 11/29 20:00" (`full`),
+ *  the same without the weekday (`compact`), the shorter wording with the date and time (`short`, the time alone when it
+ *  is back later today on this device's clock), the day alone when it is not today (`brief`), or the word alone (`word`).
+ *  Every form before `word` states when work resumes without cutting the wording off. */
+export function stoppedWords(window: LimitWindow, now: number, locale: string, t: T, form: StoppedForm = "full"): string {
   const at = resetDisplayMinute(window.resetsAt, now);
-  if (at === null) return t("chrome:limits.stopped");
-  if (!short) return t("chrome:limits.stoppedUntil", { when: new Intl.DateTimeFormat(locale,
+  if (at === null || form === "word") return t("chrome:limits.stopped");
+  const date = new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" });
+  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  if (form === "full") return t("chrome:limits.stoppedUntil", { when: new Intl.DateTimeFormat(locale,
     { month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" }).format(at) });
+  if (form === "compact") return t("chrome:limits.stoppedUntil", { when: new Intl.DateTimeFormat(locale,
+    { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at) });
   const today = new Date(at).toDateString() === new Date(now).toDateString();
-  return today ? t("chrome:limits.stoppedUntilTimeShort", { when: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(at) })
-    : t("chrome:limits.stoppedUntilShort", { when: new Intl.DateTimeFormat(locale, { month: "numeric", day: "numeric" }).format(at) });
+  if (today) return t("chrome:limits.stoppedUntilTimeShort", { when: time.format(at) });
+  if (form === "brief") return t("chrome:limits.stoppedUntilShort", { when: date.format(at) });
+  return t("chrome:limits.stoppedUntilShort", { when: new Intl.DateTimeFormat(locale,
+    { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at) });
+}
+
+/** The first stopped wording in `forms` that fits the room the header has for it, or null when none fits. */
+export function resolveStoppedForm(room: number, widths: Readonly<Record<StoppedForm, number>>): StoppedForm | null;
+export function resolveStoppedForm<F extends StoppedForm>(room: number, widths: Readonly<Record<F, number>>, forms: readonly F[]): F | null;
+export function resolveStoppedForm(
+  room: number,
+  widths: Readonly<Partial<Record<StoppedForm, number>>>,
+  forms: readonly StoppedForm[] = STOPPED_FORMS,
+): StoppedForm | null {
+  return forms.find(form => {
+    const width = widths[form];
+    return width !== undefined && Number.isFinite(width) && width <= room + 0.1;
+  }) ?? null;
 }
 
 /** When the menu's figures were read: the oldest of the agents whose latest read worked. One whose latest read failed

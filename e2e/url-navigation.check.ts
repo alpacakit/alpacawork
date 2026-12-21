@@ -32,7 +32,7 @@ for (const width of [1440]) {
     await expect.poll(() => taskParam(page)).toBe("T11");
     await reader(page).getByRole("button", { name: "Close details" }).click();
     await expect(reader(page)).toHaveCount(0);
-    if (await page.locator("[data-search-toggle]").isVisible()) await page.locator("[data-search-toggle]").click();
+    await page.keyboard.press("Meta+k");
     await page.getByRole("searchbox").fill(title);
     // Search input debounces. The still-visible tree row is a different navigation entrance.
     const result = page.locator("[data-result-list]").locator(`[data-result="${task}"]`);

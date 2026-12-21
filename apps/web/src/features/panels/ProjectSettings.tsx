@@ -17,7 +17,7 @@ import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DEFAULT_SCHEMA } from "@alpacawork/contract";
+import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
@@ -80,6 +80,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
       <ProjectNameRow />
+      <ProjectAliasRow />
       <ProjectSummaryRow />
       <SettingRow id="project-color" label={t("project.color")} className="narrow:grid-cols-1 narrow:gap-y-2">
         <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
@@ -130,6 +131,16 @@ export function ProjectNameRow({ preview }: { preview?: string }) {
   return <SettingRow id="project-name" label={t("project.name")} error={errors.title?.message}>
     <Input key={preview === undefined ? "draft" : "preview"} id="project-name" dir="auto" autoComplete="off"
       aria-invalid={!!errors.title} className="w-64 max-w-[50vw] min-w-0" {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
+  </SettingRow>;
+}
+
+/** Optional short display name used in narrow headers before falling back to the tile mark alone. */
+function ProjectAliasRow() {
+  const { t } = useTranslation("panels");
+  const { register, formState: { errors } } = useFormContext<ProjectDraft>();
+  return <SettingRow id="project-alias" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
+    <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
+      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} className="w-44 max-w-[50vw] min-w-0" {...register("alias")} />
   </SettingRow>;
 }
 

@@ -131,6 +131,8 @@
   },
   "projects": {
     "all": "所有项目",
+    "allShort": "所有项目",
+    "elsewhereUnread": "其他项目有未读的待验收任务",
     "menu": "项目",
     "new": "新建项目",
     "settings": "{{name}} 的设置…",
@@ -151,7 +153,8 @@
     "removeNamedCondition": "移除条件：{{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "搜索标题、正文或 ID",
     "searchLabel": "搜索任务",
-    "searchPlaceholder": "搜索标题、正文或 ID"
+    "searchPlaceholder": "搜索"
   }
 }

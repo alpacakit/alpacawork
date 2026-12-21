@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,6 +11,7 @@ import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
+import { HEADER_STOPPED_FORMS, type HeaderPopupHandle, type HeaderStoppedForm } from "./header-layout";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -18,6 +19,26 @@ import { cn } from "@/lib/utils";
 import { TONE_FILL, TONE_TEXT, UsageRing, percentText } from "@/components/ui/usage-ring";
 
 /* Hallmark · component: plan limits in the bar · genre: modern-minimal · theme: the app's own tokens (working, warn, error, line) */
+
+/** Shared bar-limits query and derived display state read by `ListHeader` (for layout) and `LimitsMenu`. */
+export function useBarLimitsData() {
+  const { t, i18n } = useTranslation("chrome");
+  // The bar is drawn before the first index: the limits are read once it names the workspace.
+  const root = useFrameSelector(data => data?.info.root ?? null);
+  const limits = useQuery({ ...resources.agentLimits(root ?? ""), enabled: !!root });
+  useNow();
+  const now = Date.now();
+  const data = limits.data ?? null;
+  const agents = data?.agents ?? [];
+  const shown = data ? barLimit(data, now) : null;
+  const stopped = shown?.kind === "stopped" ? shown.window : null;
+  const bar = data && shown ? (stopped ? [shown] : barLimits(data, now)) : [];
+  const stoppedLabels = stopped
+    ? Object.fromEntries(HEADER_STOPPED_FORMS.map(form =>
+      [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<HeaderStoppedForm, string>
+    : null;
+  return { data, agents, shown, bar, stopped, stoppedLabels, now };
+}
 
 /** A rounded label must not show 100% while the provider still reports room. */
 const limitPercentText = (value: number) => percentText(isLimitSpent(value) ? 100 : Math.min(value, 99));
@@ -95,64 +116,77 @@ function barWords(shown: BarLimit, name: string, now: number, locale: string, t:
 }
 
 /**
- * One agent in the bar: its mark, then a ring as full as the window that holds it, as the menu reads (the name, then its
- * bars). One nothing holds has the ring of no limit (four arcs); one whose limits are unknown, a dash in the ring's place,
- * as an empty ring would read as 0%. A stopped agent's ring is faded, since a spent ring and one past 80% share a colour.
+ * One agent in the bar: its mark inside an integrated usage ring as full as the window that holds it. One nothing holds
+ * draws four open arcs; one whose limits are unknown draws a dashed ring so it never reads as 0%. A stopped agent fades
+ * only its ring while keeping the agent mark crisp, since a spent ring and one past 80% share a colour.
  */
 function BarAgent({ limit }: { limit: BarLimit }) {
   const percent = "window" in limit ? limit.window.usedPercent : 0;
-  return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center gap-1">
-    <AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} />
-    {limit.kind === "unknown" ? <span className="w-4 text-center text-sm text-muted">—</span>
-      : <span className={cn("grid", limit.kind === "stopped" && "opacity-50")}><UsageRing percent={percent} tone={limitTone(percent)} open={limit.kind === "unlimited"} /></span>}
+  return <span data-limits-agent={limit.agent.adapter} data-limit-kind={limit.kind} className="flex flex-none items-center">
+    <UsageRing
+      percent={percent}
+      tone={limitTone(percent)}
+      open={limit.kind === "unlimited"}
+      unknown={limit.kind === "unknown"}
+      dimRing={limit.kind === "stopped"}
+      round={<AgentMark name={limit.agent.adapter} kind={limit.agent.adapter} className="size-3" />}
+    />
   </span>;
 }
 
 /**
  * The bar's plan limits: up to two agents tasks run on (`barLimits`), each as a ring and its mark, with no names: the
- * marks say whose they are. While every agent is stopped, it shows only the one that works again first, and until when,
- * so the time reads as that agent's. The windows, percents and reset times are in the label and the menu.
- * A press opens every agent's windows with when each resets and the account each is signed in as. Nothing shows until
- * some agent's limits are known.
+ * marks say whose they are. While every agent is stopped, it shows only the one that works again first, with a reset
+ * time beside the ring only when the header layout Owner (`stoppedForm`) grants surplus room; otherwise the full time
+ * stays in `aria-label` and opens in the popup. Nothing shows until some agent's limits are known.
  */
-export function LimitsMenu() {
+export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
+  stoppedForm?: HeaderStoppedForm | null;
+  maxRings?: 1 | 2;
+  onPopupHandle?: (handle: HeaderPopupHandle | null) => void;
+}) {
   const { t, i18n } = useTranslation("chrome");
-  // The bar is drawn before the first index: the limits are read once it names the workspace.
-  const root = useFrameSelector(data => data?.info.root ?? null);
-  const limits = useQuery({ ...resources.agentLimits(root ?? ""), enabled: !!root });
+  const { data, agents, shown, bar, stoppedLabels, now } = useBarLimitsData();
   // A refresh asks every agent again now: no model is called, so it costs no tokens, only a second or two.
   const { refresh, refreshing } = useRefreshAgentLimits();
-  useNow();
-  const now = Date.now();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const agents = limits.data?.agents ?? [];
-  const shown = limits.data ? barLimit(limits.data, now) : null;
-  if (!shown || !limits.data) return null;
+  const popupSurfaceRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    if (!onPopupHandle) return;
+    onPopupHandle({
+      surfaceRef: popupSurfaceRef,
+      actionFor: () => "limits",
+      close: () => setOpen(false),
+    });
+    return () => onPopupHandle(null);
+  }, [onPopupHandle]);
+
+  if (!shown || !data) return null;
+  const resolvedForm = stoppedForm === undefined ? "full" : stoppedForm;
+  const stoppedLabel = stoppedLabels && resolvedForm ? stoppedLabels[resolvedForm] : null;
+  const visibleBar = maxRings === 1 ? [shown] : maxRings === 2 ? bar.slice(0, 2) : bar;
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
-  const stopped = shown.kind === "stopped" ? shown.window : null;
-  const bar = stopped ? [shown] : barLimits(limits.data, now);
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
   const stackLabel = t("limits.openStack", { title: t("panels:agentSettings.aiStack.title") });
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
+    <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger data-header-action="limits"
+      data-limits-has-stopped={stoppedLabel ? "" : undefined}
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
-      className={cn("w-auto min-w-0 gap-4 px-2 narrow:w-auto narrow:min-w-9", stopped && "pr-3")}>
+      className={cn("relative w-auto min-w-0 gap-1 px-1 narrow:w-auto narrow:min-w-9", stoppedLabel && "gap-1.5 pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
-      {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
-      {stopped && <>
-        <span className="hidden text-sm whitespace-nowrap text-error @min-[60rem]:inline">{stoppedWords(stopped, now, i18n.language, t)}</span>
-        <span className="text-sm whitespace-nowrap text-error @min-[60rem]:hidden">{stoppedWords(stopped, now, i18n.language, t, true)}</span>
-      </>}
+      {visibleBar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
+      {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
         percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
-    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger}
+    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger} surfaceRef={popupSurfaceRef}
       heading={<span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
         <span>{t("limits.title")}</span>
         <span aria-live="polite"

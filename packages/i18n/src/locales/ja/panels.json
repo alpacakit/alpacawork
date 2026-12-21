@@ -319,6 +319,9 @@
     "yesterday": "昨日"
   },
   "project": {
+    "alias": "略称",
+    "aliasHint": "幅が狭いときに、画面上部のプロジェクト名として表示します（任意・{{max}}文字まで）。",
+    "aliasPlaceholder": "例: モバイル",
     "color": "色",
     "copyId": "{{id}} をコピー",
     "create": "作成",

@@ -363,7 +363,7 @@ function FileViewer({ target, reading, desktop, address }: {
       // A computer's head keeps the row its diff's reading and looks will stand on, so its rule does not move as they come.
       nav={pendingDiff && desktop ? <span aria-hidden="true" className="h-6" /> : undefined}
       below={<HeadLine path={pendingDiff ? null : target.path} copy={viewerCopy(target)} range={range} desktop={desktop} />} />
-    <div ref={attach} data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
+    <div ref={attach} data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto p-4 narrow:p-3">{doc?.content ?? failure ?? <RegionSkeleton shape="text" />}</div>
   </div>;
 }
 
@@ -702,7 +702,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     {source}
   </>;
   const phoneLooks = !desktop && source && <span className="ms-auto">{source}</span>;
-  const list = <div ref={scrollport} tabIndex={desktop ? -1 : undefined} data-viewer-body="" data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto outline-none">
+  const list = <div ref={scrollport} tabIndex={desktop ? -1 : undefined} data-viewer-body="" data-sheet-scroll data-viewer-scroll="" className="min-h-0 flex-1 overflow-auto outline-none">
     {only ? <section data-page={only.path} data-page-key={only.key} className="py-3">{only.body(look)}</section>
       : <div>{ordered.map(page => {
         const shown = open.has(page.key);

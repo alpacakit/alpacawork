@@ -420,7 +420,7 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
 
   if (activeTab.kind === "stats") {
     return (
-      <div data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
+      <div data-sheet-scroll data-widget-page="stats" className="min-h-0 flex-1 overflow-auto">
         <div data-reading-column="" className={COLUMN.body}>
           <TurnWordsScope>
             <TaskStats taskId={task} />
@@ -464,7 +464,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 
   const hasTurns = !!checklist && (turns.length > 0 || hasOlderTurns);
   return (
-    <div data-widget-page="turns" className="min-h-0 flex-1 overflow-auto px-2 py-1 [scrollbar-gutter:stable]">
+    <div data-sheet-scroll data-widget-page="turns" className="min-h-0 flex-1 overflow-auto px-2 py-1 [scrollbar-gutter:stable]">
       <div ref={list} data-reading-column="" className={COLUMN.body}>
         {hasTurns ? <TurnWordsScope>
           <TurnCheckIndexList taskId={taskId} checklist={checklist} turns={turns} mode="index"
@@ -492,7 +492,7 @@ function FilesPane({ task, project, savedPath, inPanel }: { task: FilesTask; pro
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div data-inbox-center className="contents">
-        <div ref={content} data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base [overflow-wrap:anywhere]"
+        <div ref={content} data-sheet-scroll data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base [overflow-wrap:anywhere]"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
             <FilesTab task={task} path={path} />
@@ -511,7 +511,7 @@ function ContextTab({ task }: { task: ContextTask }) {
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
   return (
-    <div ref={content} data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
+    <div ref={content} data-sheet-scroll data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
       <div data-reading-column="" className={cn(COLUMN.body, "text-(length:--inbox-fs-ui)/[var(--inbox-lh-ui)]")}>
         <ContextPage task={task} onFollow={openTaskLink} />
@@ -624,7 +624,7 @@ function CenterFileViewer({
           <HeadTakes takes={takes} words={!narrow} />
         </div>
       </div>
-      <div ref={attachScroll} data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
+      <div ref={attachScroll} data-sheet-scroll data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
         {body}
       </div>
     </div>

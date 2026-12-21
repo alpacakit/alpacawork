@@ -326,6 +326,9 @@
     "yesterday": "Yesterday"
   },
   "project": {
+    "alias": "Short name",
+    "aliasHint": "Shown as the project name at the top of the screen when space is tight (optional, up to {{max}} characters).",
+    "aliasPlaceholder": "e.g. Mobile",
     "color": "Color",
     "copyId": "Copy {{id}}",
     "create": "Create",

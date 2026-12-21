@@ -145,6 +145,26 @@ test('open controls and keyboard focus keep the layer visible; opening an inline
   f.scroll(700); expect(f.hidden()).toBe(false);
 });
 
+test('open controls in any of several control regions keep the layer visible', async () => {
+  const first = document.createElement('div'), second = document.createElement('div'), area = document.createElement('div');
+  document.body.append(first, second, area);
+  Object.defineProperties(area, { scrollHeight: { value: 2000 }, clientHeight: { value: 800 } });
+  let hidden = false;
+  const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
+    hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => [first, second] });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
+  scroll(300); scroll(330); expect(hidden).toBe(true);
+  second.innerHTML = '<button aria-expanded="true">menu</button>';
+  await Promise.resolve();
+  expect(hidden).toBe(false);
+  second.firstElementChild!.setAttribute('aria-expanded', 'false');
+  scroll(360); scroll(390); expect(hidden).toBe(true);
+  second.append(document.createElement('form'));
+  await Promise.resolve();
+  expect(hidden).toBe(false);
+});
+
 test('cleanup detaches the listener', () => {
   const layer = document.createElement('div'), area = document.createElement('div');
   document.body.append(layer, area);
@@ -211,6 +231,64 @@ test('layout compensation rebases direction without revealing a hidden header', 
   expect(hidden).toBe(true);
   area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
+});
+
+test.each([59, 82, 120])('hides between the two reveal zones when there are %d pixels to scroll', max => {
+  const layer = document.createElement('div'), area = document.createElement('div');
+  document.body.append(layer, area);
+  Object.defineProperties(area, {
+    scrollHeight: { value: 562 + max }, clientHeight: { value: 562 },
+  });
+  let hidden = false;
+  const tracking = watchScrollAway({
+    source: area, accepts: () => true, height: () => 57, bottomRoom: () => 24,
+    hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer,
+  });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => {
+    area.scrollTop = top;
+    area.dispatchEvent(new Event('scroll'));
+    flushScroll(area);
+  };
+
+  let hiddenAt = 0;
+  for (let top = 1; top <= max; top++) {
+    scroll(top);
+    if (hidden) hiddenAt = top;
+  }
+  expect(hiddenAt).toBeGreaterThan(READING_THRESHOLD);
+  expect(hiddenAt).toBeLessThan(max);
+  expect(hidden).toBe(false);
+
+  // A fresh downward read can still hide the controls, and the start reveals them.
+  scroll(0);
+  scroll(hiddenAt);
+  expect(hidden).toBe(true);
+  scroll(0);
+  expect(hidden).toBe(false);
+});
+
+test('bottomRoom reveals hidden chrome near the end of a scroller and isProtected prevents hiding until cleared', () => {
+  const layer = document.createElement('div'), area = document.createElement('div');
+  document.body.append(layer, area);
+  Object.defineProperties(area, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 } });
+  let hidden = false, locked = false;
+  const tracking = watchScrollAway({
+    source: area, accepts: () => true, height: () => 60, bottomRoom: () => 24,
+    hidden: () => hidden, setHidden: value => { hidden = value; },
+    controls: () => layer, isProtected: () => locked,
+  });
+  onTestFinished(tracking.stop);
+  const scroll = (top: number) => { area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(area); };
+  scroll(300); scroll(330); expect(hidden).toBe(true);
+  // Entering the last 24px reveals chrome automatically without needing an upward gesture.
+  scroll(1180); expect(hidden).toBe(false);
+  scroll(500); scroll(530); expect(hidden).toBe(true);
+  tracking.reveal(); expect(hidden).toBe(false);
+  locked = true;
+  scroll(600); scroll(640); expect(hidden).toBe(false);
+  locked = false;
+  scroll(680); expect(hidden).toBe(true);
 });
 
 test('mounting leaves the first layout baseline to the resize observer, without reading computed layout', () => {

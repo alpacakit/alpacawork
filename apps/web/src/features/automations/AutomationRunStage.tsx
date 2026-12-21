@@ -215,7 +215,7 @@ export function AutomationRunStage({ taskId, automationId, runNumber }: {
           </div>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)">
+      <div data-sheet-scroll className="min-h-0 flex-1 overflow-y-auto px-(--inbox-pad-read) py-(--inbox-sp-4) narrow:p-(--inbox-sp-3)">
         <div data-reading-column="" className={cn("flex min-w-0 flex-col gap-(--inbox-sp-3)", COLUMN.body)}>
           {body}
         </div>

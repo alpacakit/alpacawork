@@ -252,6 +252,7 @@ export function CheckStage({
 
       {/* Content area: desktop split rail + detail, mobile inline history + detail (same grammar as VersionJournal) */}
       <div
+        data-sheet-scroll={!useDesktopSplit ? "" : undefined}
         className={cn(
           "min-h-0 flex-1",
           useDesktopSplit

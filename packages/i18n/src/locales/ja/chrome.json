@@ -131,6 +131,8 @@
   },
   "projects": {
     "all": "すべてのプロジェクト",
+    "allShort": "全プロジェクト",
+    "elsewhereUnread": "別のプロジェクトに未読の確認待ちがあります",
     "menu": "プロジェクト",
     "new": "プロジェクトを作成",
     "settings": "{{name}} の設定…",
@@ -151,7 +153,8 @@
     "removeNamedCondition": "{{name}}: 条件を解除"
   },
   "toolbar": {
+    "searchInputLabel": "タイトル・本文・ID を検索",
     "searchLabel": "タスクを検索",
-    "searchPlaceholder": "タイトル・本文・ID を検索"
+    "searchPlaceholder": "検索"
   }
 }

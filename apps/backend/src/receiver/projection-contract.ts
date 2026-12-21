@@ -30,7 +30,7 @@ export const PROOF_PART_NAMES = [
 export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
 export const TASK_SUMMARY_FIELDS = [
   'id', 'parentId', 'kind', 'lifecycle', 'state', 'baseState', 'hold',
-  'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color',
+  'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color', 'alias',
 ] as const;
 export const PROOF_OWNER_INDEXES = [
   'logOwner', 'placementOwner', 'requestOwner', 'returnOwner', 'closingReturnOwner',
@@ -119,6 +119,7 @@ export type TaskSummary = Readonly<Pick<ControlTask['meta'],
   'id' | 'parentId' | 'kind' | 'lifecycle' | 'state' | 'baseState' | 'hold' | 'title' | 'userRequested' | 'analysisSubject'>
   & Pick<ControlTask, 'path'> & Pick<TaskBundle, 'fileVersion'> & {
     color: NonNullable<ControlTask['settings']>['color'] | undefined;
+    alias: NonNullable<ControlTask['settings']>['alias'] | undefined;
   }>;
 
 export interface TaskSummaryFacts {

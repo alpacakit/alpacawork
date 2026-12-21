@@ -147,6 +147,8 @@
   },
   "projects": {
     "all": "Todos os projetos",
+    "allShort": "Projetos",
+    "elsewhereUnread": "Há tarefas não lidas aguardando revisão em outro projeto",
     "menu": "Projetos",
     "new": "Novo projeto",
     "settings": "Configurações de {{name}}…",
@@ -169,7 +171,8 @@
     "removeNamedCondition": "Remover condição: {{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "Buscar por título, texto ou ID",
     "searchLabel": "Buscar tarefas",
-    "searchPlaceholder": "Buscar por título, texto ou ID"
+    "searchPlaceholder": "Buscar"
   }
 }
