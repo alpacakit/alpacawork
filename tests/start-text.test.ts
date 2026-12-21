@@ -82,7 +82,7 @@ async function workspace(t: TestContext) {
         (typeof before === 'string' ? before : undefined)
         ? saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: 'Set project policy in test' })
         : undefined;
-      writeTaskValues(db, id, values, at, null, reasonId === undefined ? undefined : { reasonId });
+      writeTaskValues(db, id, values, at, null, reasonId === undefined ? undefined : { changeReason: () => reasonId });
     }); } finally { store.close(); }
     await commands.update({ id, values: {}, expectedTaskHash: (await tasks.get(id)).hash });
   };

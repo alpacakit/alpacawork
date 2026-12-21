@@ -12,7 +12,6 @@ import { controlTaskHead } from './task-dto.js';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { taskOrigin } from '@alpacawork/raw/task-log-schema';
 import { randomUUID } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject, type ControlTask, type TaskActor, type TaskKind,
   type TaskLog } from '@alpacawork/raw';
@@ -155,8 +154,7 @@ export class ControlTaskCommands {
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
       const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
-      const reasonId = kind === 'project' && values[PROJECT_POLICY] !== undefined ? policyReason(meta.log[0]!.at) : undefined;
-      return { meta, values, ...(settings === null ? {} : { settings }), ...(reasonId === undefined ? {} : { reasonId }) };
+      return { meta, values, ...(settings === null ? {} : { settings }), changeReason: policyReason };
     }));
     if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
     // Also refuses a new Task below a finished one (the finished-branch rule).
@@ -294,11 +292,9 @@ export class ControlTaskCommands {
       const settings = input.color === undefined ? undefined : { ...task.settings!, color: input.color };
       const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
         ? this.record('body_updated') : undefined;
-      // Only an actual change of the project's own policy asks for a reason; other edits keep their own meanings.
-      const policyChanged = values !== undefined && !isDeepStrictEqual(task.values[PROJECT_POLICY], values[PROJECT_POLICY]);
-      const reasonId = policyChanged ? saveChangeReason(tx.store.connection, {
-        at: Date.parse(bodyUpdated!.at), actor: this.actor, kind: 'project-policy', reason: input.reason,
-      }) : undefined;
+      const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason,
+      });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
       if (bodyUpdated) records.push({ ...bodyUpdated, ...(trigger && { reason: { trigger } }),
@@ -307,7 +303,7 @@ export class ControlTaskCommands {
           ...(analysisSubject === undefined ? [] : ['analysisSubject' as const])] });
       if (mark !== undefined) records.push(this.record('user_request_changed', { userRequested: mark }));
       if (records.length) this.transition.appendRecords(tx, task.id, records, undefined,
-        { title, values, settings, analysisSubject, ...(reasonId === undefined ? {} : { reasonId }) }, snapshot.tasks);
+        { title, values, settings, analysisSubject, changeReason }, snapshot.tasks);
       return trigger === undefined && input.trigger !== undefined;
     });
   }
@@ -321,7 +317,7 @@ export class ControlTaskCommands {
     const { catalog } = readTaskFields(db);
     const values = patchedValues(task.id, task.values, { [PROJECT_POLICY]: value }, PROJECT_VALUES, catalog);
     const record: TaskLog = { ...this.record('body_updated'), changedFields: ['values'] };
-    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored', reasonId });
+    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored', changeReason: () => reasonId });
     const row = db.prepare(`SELECT h.seq FROM change_history h JOIN task_value_versions v ON v.id=h.task_version_id
       WHERE v.change_log_id=? AND h.kind='project-policy'`).get(record.id);
     if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change');

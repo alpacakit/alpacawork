@@ -120,7 +120,7 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   assert.equal((await post('change-history/restore', { ...input, reason: 'Another reason' }, opId)).status, 409);
   assert.equal(snapshot()!.reasons, Number(before!.reasons) + 1);
   for (const seq of result.restored) {
-    const detail = store.read(db => readChangeHistory(db, seq));
+    const detail = store.read(db => readChangeHistory(db, seq, () => true));
     assert.deepEqual(detail.reason, { status: 'recorded', source: 'user', text: reason });
     assert.equal(detail.relatedEntries?.length, 1);
     assert.ok(detail.changes.length);
@@ -154,7 +154,7 @@ export async function run() { return { summary: 'ok' }; }
   const history = () => store.read(db => db.prepare("SELECT seq FROM change_history WHERE kind='automation' AND project=?").all(project));
   const [entry] = history();
   assert(entry);
-  assert.deepEqual(store.read(db => readChangeHistory(db, Number(entry.seq))).reason, {
+  assert.deepEqual(store.read(db => readChangeHistory(db, Number(entry.seq), () => true)).reason, {
     status: 'recorded', source: 'user', text: reason,
   });
   const operation = () => fetch(new URL(`/api/commands/operation/get?opId=${opId}`, url)).then(response => response.json());

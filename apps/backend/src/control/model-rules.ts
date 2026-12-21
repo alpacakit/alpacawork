@@ -551,8 +551,8 @@ export class ModelRules {
     } };
   }
 
-  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, path = process.env.PATH ?? '',
-    canRead: (key: ModelRuleKey) => boolean = () => true) {
+  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, canRead: (key: ModelRuleKey) => boolean,
+    path = process.env.PATH ?? '') {
     if (project !== undefined) catalogProjects(this.db, project);
     const scopes = project ? this.chain(project) : editor ? [null] : allCatalogProjects(this.db).map(scope => scope.id);
     const cache: ViewCache = { policies: new Map(), catalogs: new Map() };

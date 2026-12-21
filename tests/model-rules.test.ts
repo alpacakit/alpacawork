@@ -65,7 +65,7 @@ test('model versions and their reasons commit together, with no duplicate effect
   assert.deepEqual(effects().map(row => row.id), receipt.rows.map(row => row.activeVersion));
   assert.equal(effects()[0]!.reasonId, effects()[1]!.reasonId);
   assert.ok(effects().every(row => row.reason === null && row.body === body));
-  assert.deepEqual(rules.list({ text: body }).rows, []);
+  assert.deepEqual(rules.list({ text: body }, () => true).rows, []);
   assert.doesNotMatch(JSON.stringify(receipt), /Private update rationale|content/);
   assert.throws(() => save(changes, body), (error: any) => {
     assert.equal(error.code, 'conflict');
@@ -78,7 +78,7 @@ test('model versions and their reasons commit together, with no duplicate effect
   assert.deepEqual(read(keys[0]!)[0]!.reason, { status: 'restricted' });
   const initial = read({ kind: 'policy', project: null })[0]!;
   assert.equal(initial.reason.status, 'recorded');
-  assert.deepEqual(rules.list({ text: 'Initial work types' }).rows, []);
+  assert.deepEqual(rules.list({ text: 'Initial work types' }, () => true).rows, []);
   const next = changes.map(change => ({ ...change, ...revision(rules, change.key), reason: body }));
   assert.deepEqual(save(next).rows, []);
   assert.equal(db.prepare('SELECT count(*) AS n FROM change_reasons').get()!.n, 1);
@@ -220,7 +220,7 @@ test('coordinator falls back to the configured default order before automatic co
   const { model, add } = fixture(t);
   add([edit(modelRootKey('*'), { prefix: [spare, 'stop'], exclude: [], preferTo: [] }),
     edit(modelRootKey('coordinator'), { prefix: [say], exclude: [], preferTo: [] })]);
-  modelRulesReadResultSchema.parse(model().list({ project: 'P1', editor: 'settings' }));
+  modelRulesReadResultSchema.parse(model().list({ project: 'P1', editor: 'settings' }, () => true));
   assert.deepEqual(model().select({ project: null, key: { role: 'coordinator', work: null, target: null } }).rows.map(row => row.agent),
     ['claude', 'codex']);
 });
@@ -349,7 +349,7 @@ test('a work row without a model uses the workspace root to validate and resolve
     edit(key, { prefix: [{ agent: 'claude' }, 'stop'], exclude: [], preferTo: [] }),
   ]);
   const rules = model(at, settings);
-  const listed = rules.list({}).rows;
+  const listed = rules.list({}, () => true).rows;
   assert.deepEqual(listed.find(row => row.key.project === project && row.key.kind === 'order')?.unavailable, []);
   assert.equal(listed.filter(row => row.key.kind === 'order' && row.key.project === null).length, 1);
   assert.deepEqual(rules.select({ project, key: owner }).rows, [effort]);

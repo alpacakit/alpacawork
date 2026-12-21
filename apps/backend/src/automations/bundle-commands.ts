@@ -4,11 +4,10 @@ import { validateHeaderName, validateHeaderValue } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
-import { changeReasonSchema } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
-import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, readOperationSlot, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
 import { sourceMessage } from '../coordinator/messages.js';
@@ -113,7 +112,7 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
       if (!target) throw new Error('Automation save reservation has no automation');
       return { kind: 'review', automation: readBundleAutomation(db, String(target.external_id)), digest: String(previous.digest) } as const;
     }
-    const reason = parseInput(changeReasonSchema, input.reason);
+    const { reason } = input;
     const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
     const result = isNew
       ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason,

@@ -948,7 +948,7 @@ export const taskCommands = {
       const caller = requireCaller(context);
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
-      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined }, undefined,
+      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined },
         key => canReadModelRule(db, caller, key));
     }),
   },

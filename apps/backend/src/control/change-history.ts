@@ -258,7 +258,7 @@ function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
   });
 }
 
-export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory = () => true): HistoryDetail {
+export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
   const row = historyRow(db, Number(seq));
   const entry = mapEntry(row);
   const kind = entry.target.kind;

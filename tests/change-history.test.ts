@@ -52,7 +52,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   const save = (value: string) => store.write(db => {
     const at = new Date().toISOString();
     const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: `Set policy: ${value}` });
-    return writeTaskValues(db, project, { project_policy: value }, at, null, { reasonId });
+    return writeTaskValues(db, project, { project_policy: value }, at, null, { changeReason: () => reasonId });
   });
   save('Policy one');
   save('Policy two');
@@ -64,7 +64,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   assert.equal(latest.action, 'updated');
   const older = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 1, before: page.nextBefore! }));
   assert.equal(older.entries[0]!.action, 'created');
-  const detail = store.read(db => readChangeHistory(db, latest.seq));
+  const detail = store.read(db => readChangeHistory(db, latest.seq, () => true));
   assert.deepEqual(detail.changes, [{ label: 'policy', before: 'Policy one', after: 'Policy two' }]);
   assert.deepEqual(detail.affectedProjects, [project]);
   const policyVersions = store.read(db => db.prepare(`SELECT count(*) AS n FROM task_value_versions v
@@ -87,7 +87,7 @@ test('project policy writes are indexed in the shared timeline and undo restores
   assert.equal(JSON.parse(String(stored!.value)), 'Policy one');
   const after = store.read(db => listChangeHistory(db, { project, kind: 'project-policy', limit: 2 }));
   assert.deepEqual(after.entries.map(entry => entry.action), ['restored', 'updated']);
-  assert.deepEqual(store.read(db => readChangeHistory(db, after.entries[0]!.seq)).changes,
+  assert.deepEqual(store.read(db => readChangeHistory(db, after.entries[0]!.seq, () => true)).changes,
     [{ label: 'policy', before: 'Policy two', after: 'Policy one' }]);
 
   // A stale plan conflicts and leaves the current policy untouched.
@@ -113,7 +113,7 @@ test('project policy point restore applies only the selected setting and protect
   const save = (value: string) => store.write(db => {
     const at = new Date().toISOString();
     const reasonId = saveChangeReason(db, { at: Date.parse(at), actor: 'human', kind: 'project-policy', reason: `Set policy: ${value}` });
-    return writeTaskValues(db, project, { project_policy: value }, at, null, { reasonId });
+    return writeTaskValues(db, project, { project_policy: value }, at, null, { changeReason: () => reasonId });
   });
   save('Point A');
   save('Point B');
@@ -167,7 +167,7 @@ test('check definitions keep their version chain across edits, undo, and restore
   assert.equal(list.entries.length, 3);
   const updated = list.entries[0]!;
   assert.equal(updated.action, 'updated');
-  const detail = store.read(db => readChangeHistory(db, updated.seq));
+  const detail = store.read(db => readChangeHistory(db, updated.seq, () => true));
   assert.equal(detail.entry.title, 'Mobile layout stays usable');
   const pass = detail.changes.find(change => change.label === 'pass');
   assert.deepEqual(pass, { label: 'pass', before: 'No horizontal scroll', after: 'No horizontal scroll at 375px and 390px' });
@@ -217,7 +217,7 @@ test('catalog changes require a reason shared by every row and keep folder event
   assert.equal(folderRows[1]!.before_check_seq, folderRows[0]!.after_check_seq);
   const updatedRow = store.read(db => db.prepare(`SELECT seq FROM change_history WHERE kind='check' AND target_id='/Quality'
     ORDER BY seq DESC LIMIT 1`).get()!) as { seq: number };
-  const detail = store.read(db => readChangeHistory(db, updatedRow.seq));
+  const detail = store.read(db => readChangeHistory(db, updatedRow.seq, () => true));
   assert.deepEqual(detail.changes, [{ label: 'when', before: 'Before release', after: 'After merge' }]);
   assert.deepEqual(detail.reason, { status: 'recorded', source: 'user', text: 'Clarify when the folder applies' });
   assert.equal(store.read(db => planChangeRestore(db, { seq: updatedRow.seq, mode: 'undo' })).items.length, 0,
@@ -288,7 +288,7 @@ test('a followed check uses the effective global wording and protects its projec
   assert.equal(new Set(promotedRows.map(row => row.reason_id)).size, 1);
   assert.deepEqual(promotedRows.map(row => row.target_id).sort(), [global.entry, local.entry, second.entry, '/Signup'].sort());
   const promoted = store.read(db => listChangeHistory(db, { project, kind: 'check', limit: 1 })).entries[0]!;
-  const changes = store.read(db => readChangeHistory(db, promoted.seq)).changes;
+  const changes = store.read(db => readChangeHistory(db, promoted.seq, () => true)).changes;
   assert.deepEqual(changes.find(change => change.label === 'pass'), {
     label: 'pass', before: 'Email arrives', after: 'Signup completes',
   });
@@ -352,7 +352,7 @@ test('automation point restore reuses the saved version and preserves the live v
     { digest: v3.digest, number: 2, savedAt: t2 },
     { digest: v1.digest, number: 1, savedAt: t0 },
   ]);
-  const detail = store.read(db => readChangeHistory(db, boundary.seq));
+  const detail = store.read(db => readChangeHistory(db, boundary.seq, () => true));
   assert.equal(detail.entry.action, 'updated');
   assert.equal(detail.entry.title, 'Nightly triage');
   assert.deepEqual(detail.changes.find(change => change.label === 'savedVersion'),
@@ -379,7 +379,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const operation = store.read(db => db.prepare(`SELECT kind,digest FROM automation_changes
     WHERE automation_id=? AND revision=?`).get(restored.uuid, restored.revision));
   assert.deepEqual({ ...operation }, { kind: 'restored', digest: v2.digest });
-  assert.deepEqual(store.read(db => readChangeHistory(db, applied.restored[0]!)).changes.find(change => change.label === 'savedVersion'),
+  assert.deepEqual(store.read(db => readChangeHistory(db, applied.restored[0]!, () => true)).changes.find(change => change.label === 'savedVersion'),
     { label: 'savedVersion', before: '2', after: '3', beforeSavedAt: t2, afterSavedAt: t2 });
 
   const history = store.read(db => listChangeHistory(db, { project, kind: 'automation' }));
