@@ -15,7 +15,7 @@ import { VerdictSquare } from "../VerdictSquare";
 import { CHECK_MARK, CHECK_TONE, CheckOrigin } from "./Checklist";
 import { CARD_DISCLOSURE_ROW, CARD_PRESS, CardEnd } from "./LiveWork";
 import { TURN_HEADER_END, TurnHeaderLine } from "./TurnHeaderLine";
-import { TurnTag } from "./TurnTag";
+import { TURN_SUMMARY_ROW, TurnRowHead } from "./TurnRowHead";
 import {
   ChecklistOf,
   buildTurnCheckIndex,
@@ -720,8 +720,6 @@ function EarlierChecks({
   );
 }
 
-const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
-
 function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   row: IndexedTurn;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
@@ -729,7 +727,7 @@ function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   open?: boolean;
   accordionJump?: boolean;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
   const end = onClick && (
     <span className={TURN_HEADER_END}>
@@ -738,19 +736,7 @@ function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   );
   const content = (
     <>
-      <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <TurnTag n={row.number} />
-        {row.live && (
-          <span className="inline-flex items-center gap-1 font-medium text-working">
-            <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
-            {t("turns.checklist.turnView.currentTurn")}
-          </span>
-        )}
-        <time dateTime={row.from} className="ms-auto whitespace-nowrap text-soft tabular-nums">{clock(row.from)}</time>
-      </span>
-      {title && (
-        <span className={`line-clamp-2 w-full break-words text-sm ${row.title ? "font-medium text-ink" : "text-soft"}`}>{title}</span>
-      )}
+      <TurnRowHead number={row.number} live={row.live} at={row.from} title={title} quiet={!row.title} />
       <TurnCheckBand counts={countsOf(row.checks)} origin={originSummary(row.checks, t)} end={end} compact="list" />
     </>
   );

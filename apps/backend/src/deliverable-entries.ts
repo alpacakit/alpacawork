@@ -1,10 +1,10 @@
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
+import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { prepareVersion } from './control/deliverable-versions.js';
 import { readCheckItemHistory, readDeliverableChecks } from './control/deliverable-checks-read.js';
-import { owner } from './control/deliverable-reads.js';
+import { deliverableVersionSources, itemChangesSincePreviousTurn, owner, taskTurnVersions } from './control/deliverable-reads.js';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable, writeDeliverable } from './control/deliverables.js';
 import { reportedTask } from './control/report.js';
 import { requireCaller, type Context, type ServerCommand, type JsonCommandName } from './entries.js';
@@ -13,20 +13,6 @@ const numberOf = (id: string) => Number(id.slice(1).split('@')[0]);
 const versionOf = (id: string) => Number(id.split('@')[1]);
 
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
-
-async function resolveVersionTurns(store: ControlStore, context: Context, id: number, task: string) {
-  if (!context.versionTurns) return undefined;
-  // The page and selected version can each omit the version marked by a reply.
-  const versions = store.read(db => db.prepare(
-    'SELECT number,run_id,created_at FROM deliverable_versions WHERE deliverable_id=?',
-  ).all(id).map(row => ({ number: Number(row.number), runId: runIdOf(row.run_id), at: String(row.created_at) })));
-  try {
-    return await context.versionTurns(task, versions);
-  } catch (error) {
-    if (error instanceof Problem && error.code === PROBLEM_CODE.unavailable) return undefined;
-    throw error;
-  }
-}
 
 function publicPart({ part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
   return { ...part, source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
@@ -76,8 +62,20 @@ export const deliverableCommands = {
     const caller = requireCaller(context), store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
     try {
       if (input.item) return readCheckItemHistory(store, caller, reportedTask(input, caller), input.item, input.at);
-      if (!input.id) return listDeliverables(store, caller, reportedTask(input, caller), input)
-        .map(item => ({ ...item, id: 'D' + item.id }));
+      if (!input.id) {
+        const task = reportedTask(input, caller);
+        const items = listDeliverables(store, caller, task, input);
+        const publicItems = items.map(item => ({ ...item, id: 'D' + item.id }));
+        if (!input.turns) return publicItems;
+        if (!items.length || !context.versionTurns) return { items: publicItems.map(item => ({ ...item, turnVersions: [] })), heads: [] };
+        const versions = store.read(db => deliverableVersionSources(db, items.map(item => item.id)));
+        const turns = await context.versionTurns(task, versions);
+        const byDeliverable = store.read(db => taskTurnVersions(db, versions, turns));
+        const heads = new Map<number, Exclude<DeliverableOverviewTurn, { number: null }>>();
+        for (const turn of turns.values()) if (turn.number !== null) heads.set(turn.number, turn);
+        return { items: publicItems.map((item, index) => ({ ...item, turnVersions: byDeliverable.get(items[index]!.id) ?? [] })),
+          heads: [...heads.values()] };
+      }
       const id = numberOf(input.id);
       if (input.checks) return readDeliverableChecks(store, caller, id, input.all);
       if (input.versions) {
@@ -87,10 +85,12 @@ export const deliverableCommands = {
         });
         if (!versions.length) return [];
         const task = store.read(db => owner(db, id));
-        const turns = await resolveVersionTurns(store, context, id, task);
-        return versions.map(version => ({
-          ...version, run_id: runIdOf(version.run_id), turn: turns?.get(version.number) ?? null,
-        }));
+        const turns = await context.versionTurns?.(task, versions);
+        return versions.map(({ key, run_id, ...version }) => {
+          const turn = turns?.get(key);
+          return { ...version, run_id: runIdOf(run_id),
+            turn: !turn ? null : turn.number === null ? { number: null } : { number: turn.number, from: turn.from, live: turn.live } };
+        });
       }
       if (input.from && input.to) {
         const comparison = compareDeliverableVersions(store, caller, id, input.from, input.to,
@@ -104,13 +104,24 @@ export const deliverableCommands = {
       }
       const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
       let version: Record<string, unknown> | null = null;
+      let itemChanges: ReturnType<typeof itemChangesSincePreviousTurn>;
       if (frame.version) {
-        const runId = runIdOf(frame.version.run_id);
-        const turns = await resolveVersionTurns(store, context, id, String(frame.deliverable.task_id));
-        version = { ...frame.version, run_id: runId, turn: turns?.get(frame.version.number) ?? null };
+        const current = frame.version.number;
+        const run_id = runIdOf(frame.version.run_id);
+        version = { ...frame.version, run_id, turn: null };
+        if (run_id && context.versionTurns) {
+          const versions = store.read(db => deliverableVersionSources(db, [id]));
+          const turns = await context.versionTurns(String(frame.deliverable.task_id), versions);
+          const source = versions.find(candidate => candidate.number === current);
+          const turn = source && turns.get(source.key);
+          if (turn) {
+            version.turn = { number: turn.number };
+            itemChanges = store.read(db => itemChangesSincePreviousTurn(db, frame.parts, current, turn, versions, turns));
+          }
+        }
       }
       return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
-        version, verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
+        version, itemChanges, verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
     } finally { store.close(); }
   } },
   'deliverable/export': { run: (root, { id }, context) => {

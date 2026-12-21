@@ -332,15 +332,24 @@ export function collectTurnHeads(pages: readonly TaskHistoryDTO[] | undefined): 
   return heads;
 }
 
+/** The first heading that has words, rendered identically wherever a turn is listed. */
+export function turnTitle(taskId: string, sources: readonly TurnHead["ask"][]) {
+  for (const source of sources) {
+    if (!source) continue;
+    const title = recordHeading({
+      note: source.noteTitle === undefined ? undefined : { title: source.noteTitle, description: null },
+      text: (source.answer && answerLine(source.answer)) || source.text, taskId,
+    });
+    if (title) return title;
+  }
+  return "";
+}
+
 /** The catalog's canonical bounds and headings, newest first. */
 export function turnBoundaries(taskId: string, pages: readonly Pick<TaskHistoryDTO, "turns">[]): TurnBoundary[] {
-  const heading = (source: TurnHead["ask"]) => source ? recordHeading({
-    note: source.noteTitle === undefined ? undefined : { title: source.noteTitle, description: null },
-    text: (source.answer && answerLine(source.answer)) || source.text, taskId,
-  }) : "";
   return [...new Map(pages.flatMap(page => Object.entries(page.turns ?? {})))].map(([key, head]) => ({
     key, from: head.from, to: head.to, live: head.live, number: head.number,
-    title: heading(head.waiting?.heading) || heading(head.result?.heading) || heading(head.ask),
+    title: turnTitle(taskId, [head.waiting?.heading, head.result?.heading, head.ask]),
   })).sort((a, b) => b.number - a.number);
 }
 

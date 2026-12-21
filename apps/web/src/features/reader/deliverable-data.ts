@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, type QueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { z } from "zod";
+import type { z } from "zod";
 import {
   checkItemHistory,
   deliverableChecks,
   deliverableComparison,
   deliverableFrame,
+  deliverableOverview,
   deliverableReadResult,
-  deliverableSummary,
+  type DeliverableOverviewTurn,
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { deliverableReference } from "@alpacawork/contract/report-media";
@@ -32,7 +33,6 @@ export const historyPage = deliverableReadResult.options[1];
 export type HistoryRow = ReturnType<typeof historyPage.parse>[number];
 export type HistoryFilter = "all" | "verdict";
 
-const listSchema = z.array(deliverableSummary);
 const EMPTY_NEEDLES: readonly string[] = [];
 const deliverableChecksParams = (id: string) => ({ id, checks: "true", all: "true" });
 const frameTask = (frame: DeliverableFrameData | undefined) =>
@@ -300,8 +300,27 @@ export function useDeliverableReviews(
   return { review, previous };
 }
 
+type DeliverableOverviewData = z.infer<typeof deliverableOverview>;
+type OverviewItem = DeliverableOverviewData["items"][number];
+type OverviewVersion = Omit<OverviewItem["turnVersions"][number], "turn"> & { turn: DeliverableOverviewTurn };
+export type DeliverableSummary = Omit<OverviewItem, "turnVersions"> & { turnVersions?: OverviewVersion[] };
+
+function overviewItems({ items, heads }: DeliverableOverviewData): DeliverableSummary[] {
+  const byTurn = new Map<number | null, DeliverableOverviewTurn>(heads.map(head => [head.number, head]));
+  byTurn.set(null, { number: null });
+  return items.map(item => ({
+    ...item,
+    turnVersions: item.turnVersions.map(version => ({ ...version, turn: byTurn.get(version.turn)! })),
+  }));
+}
+
 export function useTaskDeliverables(task?: string) {
-  return useDeliverableRead(listSchema, { task: task ?? "", active: "true" }, !!task);
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({
+    ...deliverableReadOptions(root, deliverableOverview, { task: task ?? "", active: "true", turns: "true" }),
+    enabled: !!(root && task),
+    select: overviewItems,
+  });
 }
 
 export function useDeliverableHistory(id: string, task: string, filter: HistoryFilter) {
