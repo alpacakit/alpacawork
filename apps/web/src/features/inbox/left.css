@@ -654,7 +654,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
-  overflow-y: auto;
   border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }

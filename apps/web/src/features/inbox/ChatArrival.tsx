@@ -47,17 +47,8 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
     const phase = !joined ? "created" : task.rowFacts.runningRuns > 0 ? "running" : "waiting";
     if (!added && (current?.phase === "running" && phase !== "running" ||
         current?.phase === "waiting" && !joined)) return clearArrival();
-    // Keep the review list anchored. The open tray gains its own scroll range until folded.
-    if (open && joined && (added || current?.phase === "created")) {
-      const body = card.current?.querySelector<HTMLElement>("[data-inbox-doing-body]");
-      const row = body?.querySelector<HTMLElement>(`[data-motion-key="${id}"]`);
-      if (body && row && doing.length > 1 && !body.style.maxHeight) {
-        const room = body.getBoundingClientRect().height - row.getBoundingClientRect().height;
-        body.style.maxHeight = `calc(${room}px - var(--inbox-sp-0))`;
-      }
-    }
     announceArrival(id, phase);
-  }, [project, tasks, doing, todo, open]);
+  }, [project, tasks, doing, todo]);
 
   const arrival = useChatArrival();
   const listed = arrival && arrival.phase !== "created" && doing.find(row => row.task.id === arrival.id);
@@ -82,22 +73,20 @@ function voice() {
   return { panel, source };
 }
 
-/** Wait for both ends, including after a sheet resize or a scroll within the tray. */
+/** Wait for both ends, including after a sheet resize or a list scroll. */
 function deliver(target: HTMLElement, expires: number) {
   const { source, panel } = voice();
   if (!source) return landArrival();
-  const clips = [target.closest("[data-inbox-list-scroll]"), target.closest("[data-inbox-doing-body]")];
+  const scroll = target.closest("[data-inbox-list-scroll]");
   let cancel: (() => void) | undefined;
   const check = () => {
     if (Date.now() >= expires) return clearArrival();
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
-    const ceiling = panel?.getBoundingClientRect().top ?? from.top;
-    const visible = from.width && to.width && from.height && from.top >= 0 && from.bottom <= innerHeight && to.height && to.top >= 0 &&
-      to.bottom <= ceiling && clips.every(clip => {
-        const rect = clip?.getBoundingClientRect();
-        return !rect || (rect.top <= to.top && to.bottom <= rect.bottom);
-      });
+    const viewport = scroll?.getBoundingClientRect();
+    const ceiling = Math.min(panel?.getBoundingClientRect().top ?? from.top, viewport?.bottom ?? innerHeight);
+    const visible = from.width && to.width && from.height && from.top >= 0 && from.bottom <= innerHeight &&
+      to.height && to.top >= Math.max(0, viewport?.top ?? 0) && to.bottom <= ceiling;
     if (!visible) {
       cancel?.();
       cancel = undefined;
@@ -110,7 +99,7 @@ function deliver(target: HTMLElement, expires: number) {
   };
   const resize = new ResizeObserver(check);
   const sight = new IntersectionObserver(check, { threshold: 1 });
-  for (const node of [source, panel, target, ...clips]) if (node) resize.observe(node);
+  for (const node of [source, panel, target, scroll]) if (node) resize.observe(node);
   sight.observe(target);
   panel?.addEventListener("transitionend", check);
   document.addEventListener("scroll", check, true);
