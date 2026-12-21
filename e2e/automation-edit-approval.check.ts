@@ -118,7 +118,7 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   expect(errors).toEqual([]);
 });
 
-test("the version diff keeps its heading steady and the change reason reachable on a phone", async ({ page, runtime }) => {
+test("the version diff keeps the change reason visible as it opens on a phone", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const created = await createEnabledAutomation(page, runtime.origin, "Morning review flow");
   await saveVersion(page, runtime.origin, created.id, `
@@ -135,12 +135,26 @@ test("the version diff keeps its heading steady and the change reason reachable 
   await expect(head).toBeVisible();
   const before = await headingHeight();
   const diff = band.locator("[data-automation-diff]");
-  await diff.click();
-  await expect(band.locator('[data-automation-source-diff] [data-line="add"]').first()).toBeVisible();
-  expect(await headingHeight()).toBe(before);
-
   const reason = band.locator("[data-change-reason-input]");
-  await reason.evaluate(element => element.scrollIntoView({ block: "start" }));
+  const isUncovered = () => band.locator("[data-change-reason-field]").evaluate(field => {
+    const { top, bottom, left, width } = field.getBoundingClientRect();
+    return [top + 2, bottom - 2].every(y => field.contains(document.elementFromPoint(left + width / 2, y)));
+  });
+  // Start with the heading scrolled away and the reason and the diff button in view.
+  await reason.evaluate(element => {
+    const field = element.closest("[data-change-reason-field]")!;
+    const reader = element.closest<HTMLElement>("[data-automation-content]")!;
+    reader.scrollTop += field.getBoundingClientRect().top - reader.getBoundingClientRect().top - 12;
+  });
+  await expect(diff).toBeInViewport();
+  expect(await isUncovered()).toBe(true);
+  await diff.click();
+  expect(await isUncovered()).toBe(true);
+  await expect(band.locator('[data-automation-source-diff] [data-line="add"]').first()).toBeVisible();
+  expect(await isUncovered()).toBe(true);
+  expect(await headingHeight()).toBe(before);
+  await expect(diff).toBeFocused();
+
   await reason.click();
   await reason.pressSequentially("Review the change");
   await expect(reason).toHaveValue("Review the change");

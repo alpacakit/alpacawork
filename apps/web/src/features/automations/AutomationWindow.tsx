@@ -260,6 +260,15 @@ function BandFrame({ title, action, sticky, children, ...data }: {
     const scroller = layer?.closest<HTMLElement>("[data-automation-content]");
     if (!sticky || !layer || !scroller) return;
     const stop = watchLayerHeight(layer, height => scroller.style.setProperty("--automation-band-inset", `${height}px`));
+    // Opening the diff can pin the heading over a reason field that was already in view. Reserve that
+    // room in the reader before paint without moving focus or scrolling back to a field already passed.
+    const reason = layer.parentElement?.querySelector<HTMLElement>("[data-change-reason-field]")?.getBoundingClientRect();
+    const viewportTop = scroller.getBoundingClientRect().top;
+    const headBottom = layer.getBoundingClientRect().bottom;
+    if (reason && reason.bottom > viewportTop && reason.top < headBottom) {
+      const gap = Number.parseFloat(getComputedStyle(layer).marginBottom);
+      scroller.scrollBy({ top: reason.top - headBottom - gap, behavior: "instant" });
+    }
     return () => {
       stop();
       scroller.style.removeProperty("--automation-band-inset");
