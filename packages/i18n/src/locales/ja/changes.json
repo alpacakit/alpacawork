@@ -3,7 +3,8 @@
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
-    "allProjects": "すべてのプロジェクト"
+    "allProjects": "すべてのプロジェクト",
+    "global": "全体"
   },
   "tabs": {
     "backToTimeline": "変更履歴へ戻る",
@@ -14,7 +15,8 @@
     "automation": "自動化",
     "project-policy": "プロジェクト方針",
     "git": "Git",
-    "model-rule": "モデル表"
+    "model-rule": "モデル表",
+    "automation-approval": "自動化の新しい版の確認設定"
   },
   "action": {
     "created": "作成",
@@ -68,7 +70,8 @@
     "modelState": "適用期間",
     "modelExpiry": "有効期限",
     "modelTrial": "試行の点検役",
-    "modelReturnVersion": "復帰先の版"
+    "modelReturnVersion": "復帰先の版",
+    "editApproval": "新しい版の確認"
   },
   "actor": {
     "unknown": "不明",
@@ -117,9 +120,9 @@
     "loadingMore": "読み込み中..."
   },
   "reason": {
-    "label": "変更理由（必須）",
-    "placeholder": "変更する理由を入力",
-    "required": "変更理由を入力してください。"
+    "label": "変更理由（任意）",
+    "customLabel": "{{label}}（任意）",
+    "placeholder": "変更する理由を入力"
   },
   "empty": {
     "title": "まだ変更履歴はありません",
@@ -145,7 +148,8 @@
       "ai_unavailable": "AI を利用できないため停止",
       "builtin_install": "標準の自動化を追加",
       "builtin_update": "標準の自動化を新版に更新",
-      "builtin_enable": "標準の自動化を有効化"
+      "builtin_enable": "標準の自動化を有効化",
+      "auto_apply_edit": "確認なしの設定により自動で切り替え"
     },
     "reasonEmpty": "変更理由の記録なし",
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
@@ -157,7 +161,8 @@
     "openCheck": "チェックを開く",
     "openAutomation": "自動化を開く",
     "openProjectPolicy": "プロジェクト設定を開く",
-    "openDeliverable": "成果物を開く"
+    "openDeliverable": "成果物を開く",
+    "openGeneralSettings": "一般設定を開く"
   },
   "diff": {
     "field": "項目",

@@ -16,12 +16,14 @@ import { Input } from "@/components/ui/input";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { NativeSelect } from "@/components/ui/native-select";
 import { DEFAULT_SCHEMA } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { useTask, useTaskView, useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
+import { approvalChoices } from "@/features/automations/approval-data";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
@@ -40,8 +42,9 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   onUnsaved: (unsaved: boolean) => void; onArchived: () => void;
 }) {
   const { t } = useTranslation("panels");
+  const { t: automationsT } = useTranslation("automations");
   const { keepIdleActions } = useSettingsFrame();
-  const { form, base, task, query, tasksSchema, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project);
+  const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { includeApproval: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, isSubmitSuccessful, errors } = useFormState({ control: form.control });
@@ -54,17 +57,20 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
-  const reasonMissing = policyChanged && !reason.trim();
+  const approvalChanged = base !== null && (draft.editApproval ?? "inherit") !== base.draft.editApproval;
+  const showReason = policyChanged || approvalChanged;
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
-  // The draft waits for both reads: either failing is said with a retry, never left as the skeleton.
-  const failed = base === null ? [query, tasksSchema].filter((read) => read.isError) : [];
+  // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
+  const failed = base === null ? [query, tasksSchema, approvalQuery].filter((read) => read.isError) : [];
   if (failed.length) return <ReadFailure what={t("settings.global.readError")} error={failed[0]!.error}
     retry={() => failed.forEach((read) => void read.refetch())} />;
   if (base === null || !task) return <RegionSkeleton shape="text" />;
 
   const parent = projects.find(({ id }) => id === project.parentId);
   const fields = draft.fields ?? [];
+  const editApproval = draft.editApproval ?? "inherit";
+  const approvalLabel = automationsT("approval.projectLabel");
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
   const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
@@ -83,6 +89,14 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         <span id="project-parent-shown" className="text-muted">{parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
       </SettingRow>
       <ProjectLocationRow project={project} projects={projects} />
+      <SettingRow id="project-automation-approval" label={approvalLabel} className="narrow:grid-cols-1 narrow:gap-y-2">
+        <div data-project-automation-approval={editApproval} className="min-w-0 max-w-[min(24rem,50vw)] justify-self-end narrow:w-full narrow:max-w-full narrow:justify-self-start">
+          <NativeSelect id="project-automation-approval" variant="field" value={editApproval} className="w-full"
+            onChange={(event) => form.setValue("editApproval", event.target.value as typeof editApproval, { shouldDirty: true })}>
+            {approvalChoices(automationsT, approvalQuery.data?.editApproval.inherited ?? null, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </NativeSelect>
+        </div>
+      </SettingRow>
       <div className="mt-8" />
       <ProjectPolicySection project={project} projects={projects} />
       <SettingSection id="project-fields" title={t("settings.tabs.fields")} note={t("project.fieldsNote")} spaced>
@@ -97,12 +111,12 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         onArchived={onArchived} />
     </div>
     {actions && (keepIdleActions || dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
-      {policyChanged && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
+      {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={status}
         issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || reasonMissing}
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
           label={t("settings.server.save")} onClick={() => void form.save()} />
       </SettingsActions>
     </div>, actions)}

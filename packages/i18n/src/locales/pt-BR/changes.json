@@ -3,7 +3,8 @@
   "openItemHistory": "Histórico de alterações deste item",
   "join": ", ",
   "scope": {
-    "allProjects": "Todos os projetos"
+    "allProjects": "Todos os projetos",
+    "global": "Global"
   },
   "tabs": {
     "backToTimeline": "Voltar às alterações",
@@ -14,7 +15,8 @@
     "automation": "Automação",
     "project-policy": "Política do projeto",
     "git": "Git",
-    "model-rule": "Regras de modelos"
+    "model-rule": "Regras de modelos",
+    "automation-approval": "Revisão de automações"
   },
   "action": {
     "created": "Criado",
@@ -68,7 +70,8 @@
     "modelState": "Duração",
     "modelExpiry": "Ativa até",
     "modelTrial": "Revisor do teste",
-    "modelReturnVersion": "Versão de retorno"
+    "modelReturnVersion": "Versão de retorno",
+    "editApproval": "Revisão da nova versão"
   },
   "actor": {
     "unknown": "Desconhecido",
@@ -123,9 +126,9 @@
     "loadingMore": "Carregando..."
   },
   "reason": {
-    "label": "Motivo da alteração (obrigatório)",
-    "placeholder": "Motivo desta alteração",
-    "required": "Informe o motivo da alteração."
+    "label": "Motivo da alteração (opcional)",
+    "customLabel": "{{label}} (opcional)",
+    "placeholder": "Motivo desta alteração"
   },
   "empty": {
     "title": "Nenhuma alteração registrada ainda",
@@ -153,7 +156,8 @@
       "ai_unavailable": "Interrompida porque a IA estava indisponível",
       "builtin_install": "Uma automação integrada foi adicionada",
       "builtin_update": "Uma automação integrada foi atualizada para uma nova versão",
-      "builtin_enable": "Uma automação integrada foi ativada"
+      "builtin_enable": "Uma automação integrada foi ativada",
+      "auto_apply_edit": "Aplicada automaticamente sem revisão"
     },
     "reasonEmpty": "Nenhum motivo de alteração registrado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
@@ -165,7 +169,8 @@
     "openCheck": "Abrir verificação",
     "openAutomation": "Abrir automação",
     "openProjectPolicy": "Abrir configurações do projeto",
-    "openDeliverable": "Abrir entregável"
+    "openDeliverable": "Abrir entregável",
+    "openGeneralSettings": "Abrir configurações gerais"
   },
   "diff": {
     "field": "Campo",

@@ -85,8 +85,8 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const [reason, setReason] = useState("");
   const draft = useMemo(() => agentsReady && loaded && drafts ? setupDraft(loaded, drafts, rows, on, first) : null,
     [agentsReady, loaded, drafts, rows, on, first]);
-  const needsReason = !!draft?.changes.length && !writes.unconfirmed;
-  const canContinue = agentsReady && !!consentState && !busy && (!needsReason || !!changeReasonText(reason));
+  const showReason = !!draft?.changes.length && !writes.unconfirmed;
+  const canContinue = agentsReady && !!consentState && !busy;
   const firstHintId = useId();
 
   const fail = (at: NonNullable<Failure>["at"], error: unknown) => {
@@ -170,7 +170,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
       {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
         title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
     </>}
-    {(needsReason || reserveReason) && <div className={reserveReason ? "invisible" : undefined}>
+    {(showReason || reserveReason) && <div className={reserveReason ? "invisible" : undefined}>
       <ChangeReasonField className="mb-2" label={panels("models.order") + " · " + panels("models.reason")}
         value={reason} onChange={setReason} disabled={busy || reserveReason} />
     </div>}

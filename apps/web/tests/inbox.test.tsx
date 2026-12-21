@@ -515,12 +515,12 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const overview = view.container.querySelector('[data-desk-tab="overview"] [role="tab"]')!;
     fireEvent.click(overview);
     expect(useViewStore.getState().view).toBe("T1/notes.md");
-    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-index-row]");
+    const jump = view.container.querySelector<HTMLButtonElement>("[data-widget-right] button[data-turn-accordion-jump]");
     expect(jump).not.toBeNull();
     expect(jump?.textContent).toContain("The notes are ready");
     expect(jump?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
     fireEvent.click(jump!);
-    expect(jump?.hasAttribute("data-turn-focused")).toBe(true);
+    expect(useInboxStore.getState().historyMove).toMatchObject({ taskId: "T1", target: { kind: "turn", turnKey: "first" } });
 
     fireEvent.pointerDown(view.container.querySelector('[data-desk-slot="right.top"]')!);
     act(() => openInboxFiles("T1"));

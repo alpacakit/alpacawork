@@ -57,8 +57,7 @@ async function actors(t: TestContext) {
   let cleanup!: () => void;
   let close: (() => Promise<void>) | undefined;
   const f = await taskFlow({ after: fn => { cleanup = fn; } });
-  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent
-  // instead of creating queued pre-enable review Runs that wait for the paused scheduler.
+  // No Run is launched in this test (scheduler passes are paused), so mark the fixture agent command absent.
   const configPath = join(f.root, 'config.yaml');
   const parsedConfig = parse(readFileSync(configPath, 'utf8')) as { agents: Record<string, { command?: string }> };
   parsedConfig.agents.fake.command = join(f.root, 'missing-agent');
@@ -241,9 +240,13 @@ export function run() { return { summary: 'Reviewed' }; }
     { act: 'automation.rename', call: post('/api/commands/automation/rename', { ...automationVersion, name: 'New name', reason: 'Synthetic rename' }), allow: proxies },
     { act: 'automation.versions', call: get(`/api/commands/automation/versions?automation=${automation}`), allow: everyone, notFound: 'F' },
     { act: 'automation.pull', call: get(`/api/commands/automation/pull?automation=${automation}`), allow: everyone, notFound: 'F' },
-    { act: 'automation.review', call: { ...post('/api/commands/automation/review', { automation, version: latest.digest }), allowed: [200] }, allow: proxies },
     { act: 'automation.destination.list', call: get(`/api/commands/automation/destination/list?under=${f.project}`), allow: everyone.filter(who => who !== 'F') },
     { act: 'automation.enable', call: post('/api/commands/automation/enable', { ...automationVersion, reason: 'Synthetic enable' }), allow: ['human'] },
+    { act: 'automation.approval.get', call: get('/api/commands/automation/approval/get'), allow: everyone },
+    { act: 'automation.approval.get', call: get(`/api/commands/automation/approval/get?under=${f.project}`), allow: everyone, notFound: 'F', note: 'project approval read is scoped to the Run\'s own project' },
+    { act: 'automation.approval.set', call: { ...post('/api/commands/automation/approval/set', { approval: 'auto', reason: 'Synthetic approval' }), allowed: [200] }, allow: ['human'], note: 'global scope' },
+    { act: 'automation.approval.set', call: { ...post('/api/commands/automation/approval/set', { under: f.project, approval: 'auto', reason: 'Synthetic approval' }), allowed: [200] }, allow: ['human'], note: 'project scope' },
+    { act: 'automation.approval.set', call: post('/api/commands/automation/approval/set', { ...automationVersion, approval: 'auto', reason: 'Synthetic approval' }), allow: ['human'], note: 'individual automation scope' },
     { act: 'automation.disable', call: { ...post('/api/commands/automation/disable', { automation, reason: 'Synthetic disable' }), allowed: [200] }, allow: proxies },
     { act: 'automation.restore', call: post('/api/commands/automation/restore', { ...automationVersion, version: latest.digest, reason: 'Synthetic restore' }), allow: proxies },
     { act: 'automation.delete', call: post('/api/commands/automation/delete', { ...automationVersion, reason: 'Synthetic delete' }), allow: proxies },
@@ -534,13 +537,13 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
 
   const project = h.f.project;
   const listed = async () => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${project}&under=Code`))).text);
-  const noReasonFolder = await h.call('human', post('/api/commands/checklist/folder/set', {
+  const noReasonFolder = await h.call('coordinator', post('/api/commands/checklist/folder/set', {
     project, path: 'Code', when: 'Code changes', expectedRevision: 0,
   }));
   assert.equal(noReasonFolder.status, 400);
   assert.equal((await listed()).projects.at(-1).revision, 0);
-  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', reason: 'Add Code folder', expectedRevision: 0 });
-  const noReasonCheck = await h.call('human', post('/api/commands/checklist/set', {
+  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const noReasonCheck = await h.call('C', post('/api/commands/checklist/set', {
     project, path: 'Code', text: 'No reason check', pass: 'Holds', how: 'self', when: 'Code changes',
     sourceTasks: [h.C.id], expectedRevision: (await listed()).projects.at(-1).revision,
   }));
@@ -551,7 +554,10 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
     expectedRevision: (await listed()).projects.at(-1).revision });
   const auto = await check('Run on its own')('C');
   await check('Run asked', { source: 'instruction' })('C');
-  await check('Person')('human');
+  await check('Person', { reason: undefined })('human');
+  const checkHistory = await h.call('human', get(`/api/change-history?project=${project}&kind=check&limit=1`));
+  const checkSeq = JSON.parse(checkHistory.text).entries[0].seq;
+  assert.deepEqual(JSON.parse((await h.call('human', get(`/api/change-history/${checkSeq}`))).text).reason, { status: 'missing' });
   await send('human', '/api/commands/checklist/set', { project, check: auto.entry, text: 'Run on its own, edited',
     reason: 'Edit check wording', expectedRevision: (await listed()).projects.at(-1).revision });
   assert.deepEqual((await listed()).checks.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
@@ -559,7 +565,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
 
   // A global check an AI makes on its own from checks the user asked for is the AI's, as every project sees it.
   const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
-  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', reason: 'Add Code folder', expectedRevision: 0 });
+  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
   const sources: { entry: string; revision: number }[] = [];
   for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
     project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],

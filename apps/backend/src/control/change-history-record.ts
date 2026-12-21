@@ -1,6 +1,8 @@
+import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
-import { parseInput } from '@alpacawork/core';
+import { changeReasonInputSchema, changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
@@ -23,6 +25,16 @@ export function normalizeHistoryActor(actor: unknown): string | null {
 }
 
 type OperationContext = { at: number; actor: unknown; kind: string };
+export function validateChangeReason(caller: Pick<Caller, 'kind'>, reason: unknown): string | null {
+  const text = parseInput(changeReasonInputSchema, reason);
+  if (text) return text;
+  if (caller.kind === 'human') return null;
+  const message = 'Provide a change reason';
+  throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, {
+    reason: { kind: 'validation_error' }, issues: [{ path: 'reason', code: 'required', message }],
+  });
+}
+
 type ReasonSource = Extract<HistoryReason, { status: 'recorded' }>['source'];
 
 export function startChangeOperation(db: DatabaseSync, context: OperationContext) {
@@ -41,7 +53,8 @@ export function startChangeOperation(db: DatabaseSync, context: OperationContext
   };
 }
 
-export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: unknown }): number {
+export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: string | null }): number | null {
+  if (input.reason === null) return null;
   return startChangeOperation(db, input).addReason({ source: 'user', text: input.reason });
 }
 
@@ -63,7 +76,13 @@ export function readStoredChangeReason(db: DatabaseSync, reasonId: number | null
   return { status: 'recorded', source: reason.source as ReasonSource, text: String(reason.body) };
 }
 
-export type AutomationStateVersion = { name: string; latest: string; live: string | null; deleted: boolean };
+export type AutomationStateVersion = {
+  name: string;
+  latest: string;
+  live: string | null;
+  editApproval: AutomationEditApproval | null;
+  deleted: boolean;
+};
 export type AutomationSnapshot = AutomationStateVersion & {
   id: string;
   uuid: string;
@@ -71,20 +90,39 @@ export type AutomationSnapshot = AutomationStateVersion & {
 };
 
 function storeAutomationStateVersion(db: DatabaseSync, state: AutomationSnapshot): number {
-  const row = db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted)
-    VALUES (?,?,?,?,?,?) RETURNING id`).get(state.id, state.uuid, state.name, state.latest, state.live, +state.deleted)!;
+  const row = db.prepare(`INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,edit_approval,deleted)
+    VALUES (?,?,?,?,?,?,?) RETURNING id`).get(state.id, state.uuid, state.name, state.latest, state.live, state.editApproval, +state.deleted)!;
   return Number(row.id);
 }
 
 export function readAutomationStateVersion(db: DatabaseSync, id: number | null): AutomationStateVersion | null {
   if (id === null) return null;
-  const row = db.prepare('SELECT name,latest_digest,live_digest,deleted FROM automation_state_versions WHERE id=?').get(id);
+  const row = db.prepare('SELECT name,latest_digest,live_digest,edit_approval,deleted FROM automation_state_versions WHERE id=?').get(id);
   if (!row) throw new Error(`Automation state version is missing: ${id}`);
   return decodeAutomationState(row);
 }
 
 function decodeAutomationState(row: Record<string, SQLOutputValue>): AutomationStateVersion {
-  return { name: String(row.name), latest: String(row.latest_digest), live: row.live_digest as string | null, deleted: row.deleted === 1 };
+  return {
+    name: String(row.name),
+    latest: String(row.latest_digest),
+    live: row.live_digest as string | null,
+    editApproval: (row.edit_approval ?? null) as AutomationEditApproval | null,
+    deleted: row.deleted === 1,
+  };
+}
+
+function storeApprovalVersion(db: DatabaseSync, targetId: string, editApproval: AutomationEditApproval | null): number {
+  const row = db.prepare('INSERT INTO automation_approval_versions(target_id,edit_approval) VALUES (?,?) RETURNING id')
+    .get(targetId, editApproval)!;
+  return Number(row.id);
+}
+
+export function readApprovalVersion(db: DatabaseSync, id: number | null): AutomationEditApproval | null {
+  if (id === null) return null;
+  const row = db.prepare('SELECT edit_approval FROM automation_approval_versions WHERE id=?').get(id);
+  if (!row) throw new Error(`Automation approval version is missing: ${id}`);
+  return (row.edit_approval ?? null) as AutomationEditApproval | null;
 }
 
 type EntryInput = {
@@ -104,20 +142,24 @@ type EntryInput = {
   taskVersionId?: number | null;
   gitJson?: string | null;
   sourceKey?: string | null;
-  reasonId?: number;
+  reasonId?: number | null;
   beforeModelVersionId?: number | null;
   afterModelVersionId?: number;
+  beforeApprovalVersionId?: number | null;
+  afterApprovalVersionId?: number;
 };
 
 function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
-    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,before_model_version_id,after_model_version_id)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,
+    before_model_version_id,after_model_version_id,before_approval_version_id,after_approval_version_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action, input.actor, input.task,
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
     input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
     input.gitJson ?? null, input.sourceKey ?? null, input.reasonId ?? null,
-    input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null);
+    input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null,
+    input.beforeApprovalVersionId ?? null, input.afterApprovalVersionId ?? null);
   return Number(result.lastInsertRowid);
 }
 
@@ -125,7 +167,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   project: string;
   projectTitle: string;
   versionId: number;
-  reasonId: number;
+  reasonId: number | null;
   at: number;
   actor: unknown;
   action: 'created' | 'removed' | 'updated' | 'restored';
@@ -140,7 +182,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
 }
 
 function sameAutomationState(a: AutomationStateVersion, b: AutomationStateVersion): boolean {
-  return a.name === b.name && a.latest === b.latest && a.live === b.live && a.deleted === b.deleted;
+  return a.name === b.name && a.latest === b.latest && a.live === b.live && a.editApproval === b.editApproval && a.deleted === b.deleted;
 }
 
 export function recordAutomationHistory(db: DatabaseSync, input: {
@@ -149,13 +191,13 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   action: HistoryEntry['action'];
-  reasonId: number | (() => number);
+  reasonId: number | null | (() => number | null);
 }): number | null {
   const { before, after } = input;
   if (before && sameAutomationState(before, after)) return null;
   let beforeVersionId: number | null = null;
   if (before) {
-    const previous = db.prepare(`SELECT v.id,v.name,v.latest_digest,v.live_digest,v.deleted
+    const previous = db.prepare(`SELECT v.id,v.name,v.latest_digest,v.live_digest,v.edit_approval,v.deleted
       FROM change_history h JOIN automation_state_versions v ON v.id=h.after_version_id
       WHERE h.kind='automation' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(after.id);
     if (previous) {
@@ -176,6 +218,31 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   });
 }
 
+export function recordAutomationApprovalHistory(db: DatabaseSync, input: {
+  targetId: string;
+  project: string | null;
+  title: string;
+  before: AutomationEditApproval | null;
+  after: AutomationEditApproval | null;
+  at: number;
+  actor: unknown;
+  reasonId: number | null;
+}): number | null {
+  if (input.before === input.after) return null;
+  const previous = db.prepare(`SELECT v.id,v.edit_approval
+    FROM change_history h JOIN automation_approval_versions v ON v.id=h.after_approval_version_id
+    WHERE h.kind='automation-approval' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(input.targetId);
+  const beforeApprovalVersionId = previous && ((previous.edit_approval ?? null) as AutomationEditApproval | null) === input.before
+    ? Number(previous.id)
+    : storeApprovalVersion(db, input.targetId, input.before);
+  const afterApprovalVersionId = storeApprovalVersion(db, input.targetId, input.after);
+  return insertHistoryEntry(db, {
+    at: input.at, kind: 'automation-approval', targetId: input.targetId, project: input.project,
+    title: input.title, action: 'updated', actor: normalizeHistoryActor(input.actor), task: null,
+    beforeApprovalVersionId, afterApprovalVersionId, reasonId: input.reasonId,
+  });
+}
+
 function checkAction(eventKind: string, previousSeq: number | null, available: boolean): HistoryEntry['action'] {
   if (eventKind === 'restored') return 'restored';
   if (eventKind === 'deleted' || eventKind === 'unfollowed' && !available) return 'removed';
@@ -191,7 +258,7 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   task: string | null;
-  reasonId: number;
+  reasonId: number | null;
 }): number {
   const common = {
     at: input.at, kind: 'check' as const, targetId: input.entry, project: input.scope.id,
@@ -225,7 +292,7 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
   action: HistoryEntry['action'];
   beforeVersionId: number | null;
   afterVersionId: number;
-  reasonId: number;
+  reasonId: number | null;
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'model-rule', targetId: input.targetId, project: input.project,

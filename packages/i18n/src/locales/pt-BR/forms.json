@@ -82,25 +82,14 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Resultado revisado.",
-    "approveTitle": "Concluída",
     "chooseAgain": "A tarefa mudou. Escolha o status novamente",
     "heading": "Mudar o status de {{id}}",
-    "holdDescription": "Adiada temporariamente.",
-    "holdTitle": "Adiada",
-    "reportDescription": "Descrição no Histórico",
-    "reportDescriptionHint": "Detalhes e imagens em Markdown",
-    "reportTitle": "Título no Histórico",
-    "reportTitleHint": "O ponto principal do relatório, em uma linha",
+    "memo": "Nota para o Histórico (opcional)",
+    "memoHint": "Motivo ou nota (aceita Markdown)",
     "restoreChoice": "Retirar adiamento ({{state}})",
-    "restoreDescription": "Se chegaram resultados ou respostas durante o adiamento, o trabalho continua com eles.",
-    "restoreTitle": "Retomada",
     "statePick": "Mudar status",
     "statePickHint": "Mudar o status de {{id}}",
-    "stopDescription": "Esta tarefa e as tarefas abaixo dela vão parar.",
-    "stopTitle": "Parada",
-    "submit": "Atualizar",
-    "words": "Relatório no Histórico"
+    "submit": "Atualizar"
   },
   "responsibleForm": {
     "change": "Trocar",

@@ -190,7 +190,7 @@ test('agent.run returns reply and runId, reports detail.phase on schema errors, 
   assert.deepEqual(JSON.parse(readFileSync(globalErrorFile, 'utf8')), { code: 'invalid', detail: { phase: 'input' } });
 });
 
-test('agent.run AI can read within its project, is refused outside its project and on writes, and pre-enable review Run cannot read or write', { timeout: 30_000 }, async t => {
+test('agent.run AI can read within its project and is refused outside its project and on writes', { timeout: 30_000 }, async t => {
   const flowProbe = await automationServerFixture(t);
   const ownTask = await flowProbe.plan('Own project task for read/write probe');
   const ownTaskGetRes = await commandFetch(new URL(`/api/commands/task/get?task=${ownTask}`, flowProbe.server.url));
@@ -272,46 +272,7 @@ test('agent.run AI can read within its project, is refused outside its project a
   assert.equal(afterTaskCount, beforeTaskCount, 'no task may be created by agent.run AI');
   assert.equal(afterLogCount, beforeLogCount, 'no comment may be added by agent.run AI');
 
-  // Verify pre-enable review runs through the standard automation Run path with projectId: null (refusing all reads & writes).
-  const reviewProbeOutput = join(flowProbe.root, 'review-probe-result.json');
-  const reviewFixture = await automationServerFixture(t, {
-    stub: {
-      reviewProbeFile: reviewProbeOutput,
-      reviewProbePaths: [
-        { name: 'readTaskList', method: 'GET', path: '/api/commands/task/list' },
-        { name: 'writeTask', method: 'POST', path: '/api/commands/task/new', body: { parent: 'P1', title: 'Review write' } },
-      ],
-    },
-  });
-  const saved = automationProgramSaveResultSchema.parse(await reviewFixture.postAuto('new', {
-    under: reviewFixture.project,
-    name: 'Review Run probe',
-    files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};\n/** Do nothing. */\nexport function run() { return { summary: 'ok' }; }\n` }],
-    reason: 'Synthetic setup',
-  }));
-  await waitFor(async () => {
-    const view = automationProgramViewResultSchema.parse(await reviewFixture.getAuto('get', { automation: saved.automation.id }));
-    return view.automation.latest.review.state === 'ok' ? view : undefined;
-  }, 'pre-enable review Run to finish');
-  const reviewProbe = JSON.parse(readFileSync(reviewProbeOutput, 'utf8'));
-  assert.equal(reviewProbe.hasRunEnv, true);
-  assert.equal(reviewProbe.results.readTaskList.withRun.status, 403, 'pre-enable review Run must not read alpacawork');
-  assert.equal(reviewProbe.results.writeTask.withRun.status, 403, 'pre-enable review Run must not write alpacawork');
 
-  const reviewStore = new RunStore(reviewFixture.root, { busyTimeoutMs: 1_000 }, true);
-  try {
-    const reviewRuns = reviewStore.connection.prepare(`SELECT id FROM runs WHERE json_extract(record,'$.role')='automation'`).all() as Array<{ id: number }>;
-    const matched = reviewRuns
-      .map(row => reviewStore.runtimeGet(`R${row.id}`))
-      .find(run => run && isAutomationRun(run) && run.automation.automationId === saved.automation.id && run.automation.kind === 'review');
-    assert.ok(matched && isAutomationRun(matched), 'pre-enable review must be recorded as an automation Run with kind: review');
-    assert.equal(matched.automation.kind, 'review');
-    assert.equal(matched.automation.runNumber, null);
-    assert.equal(matched.automation.previewId, null);
-    assert.equal(matched.automation.operationId, null);
-    assert.equal(matched.automation.projectId, null);
-    assert.equal(matched.state, 'succeeded');
-  } finally { reviewStore.close(); }
 });
 
 test('migration 20261215200000_automation_agent_run renames ai.ask records, recreates partial indexes, and backfills legacy event descriptionTruncated', async t => {
@@ -494,7 +455,7 @@ test('Condition calling agent.run pauses PhaseClock while waiting for a full poo
     automationTiming: { conditionMs, phaseMarginMs },
   });
   const gateFile = join(f.root, 'pool-release-gate');
-  // Create & enable waiter before saturating the pool because automation/new waits for pre-enable review on the same pool.
+  // Create & enable waiter before saturating the pool.
   const waiterId = await f.enable('Condition waiter', {
     on: scheduled,
     limits: { perDay: 10, aiCallsPerDay: 10, timeoutMinutes: 1 },
@@ -878,7 +839,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   assert.equal(listedRow?.latest.hasAi, true);
 
   await f.postAuto('enable', {
-    automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true, reason: 'Synthetic setup',
+    automation: created.automation.id, expectedHash: created.automation.hash, reason: 'Synthetic setup',
   });
   const settled = await f.finished(created.automation.id, await f.runNow(created.automation.id, 'fail-reason'));
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));

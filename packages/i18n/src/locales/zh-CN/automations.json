@@ -18,6 +18,23 @@
   "actions": {
     "disable": "关闭"
   },
+  "approval": {
+    "alwaysSkip": "此自动化以后无需确认直接切换",
+    "auto": "无需确认",
+    "followGlobal": "与全局设置相同（{{value}}）",
+    "followProject": "与“{{project}}”相同（{{value}}）",
+    "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
+    "globalLabel": "确认自动化的新版本后再切换",
+    "inherit": "与上级设置相同",
+    "manual": "需先确认",
+    "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
+    "projectLabel": "自动化新版本的确认方式",
+    "readFailed": "无法加载新版本的确认设置",
+    "rowLabel": "新版本确认",
+    "globalDialogTitle": "要更改自动化新版本确认设置吗？",
+    "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
+    "dialogConfirm": "更改"
+  },
   "ai": {
     "agent": "智能体运行：{{ai}}",
     "coordinator": "协调员运行：{{ai}}",
@@ -30,7 +47,6 @@
     "stopping": "正在停止"
   },
   "band": {
-    "acknowledgeOn": "确认意见后开启",
     "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeNewTitle": "开启新版本之前",
@@ -51,7 +67,6 @@
     "intentNothing": "没有创建任务或对外发送等操作",
     "madeByAsk": "委托内容：“{{words}}”",
     "readRuns": "查看历史",
-    "review": "AI 审查",
     "switchVersion": "切换到新版本",
     "tried": "试运行结果",
     "turnOn": "开启",
@@ -278,16 +293,6 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "从指示中提取规则需要已启用的 AI。"
   },
-  "review": {
-    "close": "收起",
-    "must": "需修改：{{text}}",
-    "note": "意见：{{text}}",
-    "ok": "无意见",
-    "open": "查看详情",
-    "running": "AI 审查中…",
-    "unavailable": "无法审查（AI 未能运行）",
-    "noRequiredFixes": "无需修改"
-  },
   "runs": {
     "title": "运行历史",
     "arrived": "接收数据",
@@ -343,7 +348,6 @@
       "program_start_failed": "未能启动程序",
       "program_timeout": "达到时间上限后停止",
       "program_unavailable": "当前环境无法运行该程序",
-      "review_unavailable": "未能完成 AI 审查",
       "run_cancelled": "因被关闭、修改或停止而中止",
       "schedule_expired": "已过预定时间",
       "signal_expired": "等待超过 7 天已失效",

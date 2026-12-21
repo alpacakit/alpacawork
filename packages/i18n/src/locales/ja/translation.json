@@ -306,6 +306,7 @@
       "logical_parent_cannot_read": "論理上の親を読み取れません",
       "logical_parent_cycle": "タスクの親子関係が循環します",
       "logical_task_depth_exceeds_32_levels": "タスクの階層が上限の32段を超えています",
+      "one_skill_command_per_message": "このエージェントに送るときは、メッセージごとにスキルを1つ選んでください。",
       "managed_skills_version": "スキル {{skill}} は版 {{expectedVersion}} が必要です。alpacawork のサーバーが動いている PC で次を実行し、更新後にもう一度送信してください: {{command}}",
       "member_needs_expected_responsible_revision": "作業者には--expected-responsible-revisionが必要です",
       "message_already_sent_again": "このメッセージはもう送り直されています",
@@ -574,8 +575,7 @@
       "write_requires_operation_id": "この書き込みには操作IDが必要です",
       "automation_builtin_delete": "内蔵の自動化は削除できません。無効にしてください。",
       "automation_tasks_per_run_limit": "この自動化の実行はタスク数の上限（{{limit}}件）に達しました。",
-      "automation_builtin_ai_unavailable": "指示からルールを抽出するには有効な AI が必要です。",
-      "automation_review_unacknowledged": "有効にする前に、AI レビューの内容を確認してください。"
+      "automation_builtin_ai_unavailable": "指示からルールを抽出するには有効な AI が必要です。"
     },
     "retry": {
       "check": "保存結果を確認してください。",

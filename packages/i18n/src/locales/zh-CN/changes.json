@@ -3,7 +3,8 @@
   "openItemHistory": "查看此项的变更历史",
   "join": "、",
   "scope": {
-    "allProjects": "所有项目"
+    "allProjects": "所有项目",
+    "global": "全局"
   },
   "tabs": {
     "backToTimeline": "返回更改记录",
@@ -14,7 +15,8 @@
     "automation": "自动化",
     "project-policy": "项目策略",
     "git": "Git",
-    "model-rule": "模型表"
+    "model-rule": "模型表",
+    "automation-approval": "自动化新版本确认设置"
   },
   "action": {
     "created": "创建",
@@ -68,7 +70,8 @@
     "modelState": "有效期",
     "modelExpiry": "到期时间",
     "modelTrial": "试用检查人",
-    "modelReturnVersion": "恢复版本"
+    "modelReturnVersion": "恢复版本",
+    "editApproval": "新版本确认"
   },
   "actor": {
     "unknown": "未知",
@@ -117,9 +120,9 @@
     "loadingMore": "加载中..."
   },
   "reason": {
-    "label": "更改原因（必填）",
-    "placeholder": "填写此次更改的原因",
-    "required": "请输入更改原因。"
+    "label": "更改原因（选填）",
+    "customLabel": "{{label}}（选填）",
+    "placeholder": "填写此次更改的原因"
   },
   "empty": {
     "title": "尚无变更记录",
@@ -145,7 +148,8 @@
       "ai_unavailable": "因 AI 不可用而停止",
       "builtin_install": "已添加内置自动化",
       "builtin_update": "已将内置自动化更新到新版本",
-      "builtin_enable": "已启用内置自动化"
+      "builtin_enable": "已启用内置自动化",
+      "auto_apply_edit": "按免确认设置自动切换"
     },
     "reasonEmpty": "未记录更改原因",
     "reasonRestricted": "由于访问权限限制，无法显示更改原因",
@@ -157,7 +161,8 @@
     "openCheck": "打开检查",
     "openAutomation": "打开自动化",
     "openProjectPolicy": "打开项目设置",
-    "openDeliverable": "打开交付物"
+    "openDeliverable": "打开交付物",
+    "openGeneralSettings": "打开常规设置"
   },
   "diff": {
     "field": "字段",

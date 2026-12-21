@@ -32,7 +32,7 @@ function mount(data = sample(), card: { taskId: string } | null = null) {
   });
 }
 
-test('complete uses one direct report with the displayed Run and versions, defaults and no conversation', async () => {
+test('complete uses one direct report with the displayed Run and versions and no memo or conversation', async () => {
   const fixture = JSON.parse(readFileSync(join(import.meta.dirname, '../../../tests/fixtures/contract-examples/tree.json'), 'utf8'));
   const data = screenData(tree({ ...fixture, balls: { T12: userBall('review', 'RET1', at, { aboutRunId: 'R2' }) } }));
   const task = data.tasks.find(task => task.id === 'T12')!;
@@ -48,7 +48,7 @@ test('complete uses one direct report with the displayed Run and versions, defau
   const [url, init] = fetcher.mock.calls[0]!;
   expect(url).toBe('/api/commands/task/decide');
   expect(JSON.parse(String(init!.body))).toEqual({ task: 'T12', decision: 'adopted', result: 'RET1', expectedPlacementRevision: 3,
-    expectedTaskHash: task.hash, title: 'Done', description: 'Reviewed the result.' });
+    expectedTaskHash: task.hash });
   expect(new Headers(init!.headers).get('X-Alpacawork-Op-Id')).toBe(sent.operationId);
   expect([...new Headers(init!.headers).keys()].sort()).toEqual(['content-type','x-alpacawork-op-id','x-alpacawork-restore-id']);
   expect(new Headers(init!.headers).get('X-Alpacawork-Restore-Id')).toBe('initial');
@@ -77,7 +77,8 @@ for (const choice of ['approve', 'hold', 'unhold', 'stop'] as const) test(`${cho
   const data = sample(), task = data.tasks[0]!;
   const shown = choice === 'unhold' ? { ...task, state: 'held' as const, hold: true, allowedActions: taskActionsOf({ ...task, hold: true, userRequested: true }),
     stateLog: [...task.stateLog, { ...task.stateLog[0]!, id: 'H', fromState: 'waiting' as const, toState: 'held' as const }] } : task;
-  const input = reportRequest(taskReportTarget(shown, data.people), choice, { title: 'My title' });
+  const input = reportRequest(taskReportTarget(shown, data.people), choice, 'My memo');
+  expect(input.description).toBe('My memo');
   if (choice === 'approve') {
     expect(input).toMatchObject({ decision: 'adopted', expectedTaskHash: shown.hash });
     expect(input).not.toHaveProperty('state');
@@ -85,7 +86,6 @@ for (const choice of ['approve', 'hold', 'unhold', 'stop'] as const) test(`${cho
   }
   if (!('state' in input)) throw new Error('Expected a state report');
   expect(input.state).toBe(({ hold: 'held', unhold: 'waiting', stop: 'stopped' } as const)[choice]);
-  expect(input.title).toBe('My title'); expect(input.description).not.toBe('');
 });
 
 test('no durable admission means no HTTP and no departure', () => {

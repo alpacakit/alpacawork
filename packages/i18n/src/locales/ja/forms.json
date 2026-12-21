@@ -82,25 +82,14 @@
     }
   },
   "reportForm": {
-    "approveDescription": "成果を確認しました。",
-    "approveTitle": "完了",
     "chooseAgain": "状態が変わりました。選び直してください",
     "heading": "{{id}} の状態を変更",
-    "holdDescription": "一時的に保留します。",
-    "holdTitle": "保留",
-    "reportDescription": "履歴の説明",
-    "reportDescriptionHint": "詳しい内容や画像を Markdown で",
-    "reportTitle": "履歴のタイトル",
-    "reportTitleHint": "報告の要点を1行で",
+    "memo": "履歴に残すメモ（任意）",
+    "memoHint": "理由やひとこと（Markdown が使えます）",
     "restoreChoice": "保留を解除（状態: {{state}}）",
-    "restoreDescription": "保留の間に届いた結果や回答があれば、続きが始まります。",
-    "restoreTitle": "保留を解除",
     "statePick": "状態を変更",
     "statePickHint": "{{id}}の状態を変更",
-    "stopDescription": "このタスクと下のタスクを止めます。",
-    "stopTitle": "中止",
-    "submit": "更新",
-    "words": "履歴に残す報告"
+    "submit": "更新"
   },
   "responsibleForm": {
     "change": "変更",

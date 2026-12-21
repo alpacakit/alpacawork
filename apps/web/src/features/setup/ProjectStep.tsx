@@ -55,7 +55,6 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
   const hasDraft = base !== null;
   const policyChanged = base !== null && projectPolicyChanged(base.draft, { policy });
-  const reasonMissing = policyChanged && !reason.trim();
   const failedReads = hasDraft ? [] : [query, tasksSchema].filter(read => read.isError);
   const loading = !hasDraft && failedReads.length === 0;
   const loadingText = t("loading", { ns: "ui" });
@@ -78,7 +77,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
       <StepButtons back={onBack && { onClick: onBack, disabled: working }}
         failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}
           disabled={failedReads.some(read => read.isFetching)} retry={() => failedReads.forEach(read => void read.refetch())} /> : failed}>
-        <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={!hasDraft || working || !title.trim() || blocked || writeDisabled || reasonMissing}
+        <Button data-setup-finish className="min-h-11 px-6 narrow:w-full" disabled={!hasDraft || working || !title.trim() || blocked || writeDisabled}
           onClick={() => void onFinish(isDirty ? form.save : undefined)}>{t("project.finish")}</Button>
       </StepButtons>
     </div>

@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { create } from "zustand";
+import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
@@ -8,10 +10,10 @@ import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
 import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
-import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useViewStore, type ReaderPane } from "@/state/view-store";
+import { faceOf, isNarrow, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
 import { showDeskHistoryFrom } from "./desk-tabs";
-import { setPhoneTabOpener, updatePhoneTab } from "./phone-tabs";
+import { setPhoneTabOpener, updatePhoneTab, usePhonePanel } from "./phone-tabs";
 import { tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
@@ -42,10 +44,20 @@ type InboxState = {
   /** Check item that jumped to the currently opened deliverable, so the right column keeps its origin mark. */
   sourceCheckByTask: Record<string, { itemId: string; deliverableId: string } | null>;
   setSourceCheck: (taskId: string, source: { itemId: string; deliverableId: string } | null) => void;
-  historyMove: { taskId: string; target: HistoryTarget; nonce: number } | null;
+  /**
+   * One request to move a task's History, for the History shown when it was asked (`showing`), or for the next one
+   * to show when none was. It is gone once History lands on it, and when a different showing of that History begins.
+   */
+  historyMove: { taskId: string; target: HistoryTarget; nonce: number; showing: string | null } | null;
   moveHistoryTo: (taskId: string, target: HistoryTarget) => void;
+  finishHistoryMove: (nonce: number) => void;
+  /** Per task, the History on screen now: one key per time it comes into view. */
+  historyShowing: Record<string, string>;
+  showHistory: (taskId: string, showing: string) => void;
+  hideHistory: (taskId: string, showing: string) => void;
 };
-type HistoryTarget = { kind: 'turn'; turnKey: string; openChecks: boolean } | { kind: 'latest' };
+let historyMoves = 0;
+type HistoryTarget = { kind: 'turn'; turnKey: string } | { kind: 'latest' };
 
 export const useInboxStore = create<InboxState>((set) => ({
   seen: {},
@@ -69,10 +81,46 @@ export const useInboxStore = create<InboxState>((set) => ({
     })),
   historyMove: null,
   moveHistoryTo: (taskId, target) =>
-    set((state) => ({
-      historyMove: { taskId, target, nonce: (state.historyMove?.nonce ?? 0) + 1 },
-    })),
+    set((state) => ({ historyMove: { taskId, target, nonce: ++historyMoves, showing: state.historyShowing[taskId] ?? null } })),
+  finishHistoryMove: (nonce) =>
+    set((state) => (state.historyMove?.nonce === nonce ? { historyMove: null } : state)),
+  historyShowing: {},
+  showHistory: (taskId, showing) =>
+    set((state) => {
+      const move = state.historyMove?.taskId === taskId ? state.historyMove : null;
+      return {
+        historyShowing: { ...state.historyShowing, [taskId]: showing },
+        ...(move && move.showing !== showing && { historyMove: move.showing === null ? { ...move, showing } : null }),
+      };
+    }),
+  hideHistory: (taskId, showing) =>
+    set((state) => {
+      if (state.historyShowing[taskId] !== showing) return state;
+      const { [taskId]: _gone, ...historyShowing } = state.historyShowing;
+      return { historyShowing };
+    }),
 }));
+
+/** The move the History on screen is to make: none while the request waits for a History to show, or outlived the one it was for. */
+export const shownHistoryMove = (taskId: string) => ({ historyMove: move, historyShowing }: InboxState) =>
+  move && move.taskId === taskId && move.showing !== null && move.showing === historyShowing[taskId] ? move : null;
+
+let historyShowings = 0;
+/** Says this task's History is on screen: from when it shows (again) until it is hidden, covered by a phone panel, turned to another task or gone. */
+export function useHistoryShowing(taskId: string) {
+  const [instance] = useState(() => ++historyShowings);
+  const reveal = useSurfaceReveal();
+  const narrow = useNarrow();
+  const covered = !!usePhonePanel() && narrow;
+  const [shown, setShown] = useState({ taskId, covered, times: 0 });
+  if (shown.taskId !== taskId || shown.covered !== covered) setShown({ taskId, covered, times: shown.times + 1 });
+  const showing = covered ? null : `${instance}:${reveal}:${shown.times}`;
+  useEffect(() => {
+    if (!showing) return;
+    useInboxStore.getState().showHistory(taskId, showing);
+    return () => useInboxStore.getState().hideHistory(taskId, showing);
+  }, [taskId, showing]);
+}
 
 export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null };
 
@@ -198,7 +246,7 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
       else showDeskHistoryFrom(taskId, source);
     }
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
-    useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: false });
+    useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey });
   }, { from: taskId, write: "over" });
 }
 

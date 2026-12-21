@@ -12,6 +12,8 @@ export function kindIcon(kind: ChangeHistoryKind): IconName {
       return "checks";
     case "automation":
       return "play";
+    case "automation-approval":
+      return "settings";
     case "project-policy":
       return "settings";
     case "model-rule":
@@ -45,6 +47,19 @@ export function modelRuleTargetLabel(
       : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
     : null;
   return [projectName(key.project), row, target].filter(Boolean).join(" › ");
+}
+
+/** Readable target name for history rows, translating scope-level entries and resolving project titles. */
+export function historyEntryTitle(
+  entry: Pick<HistoryEntry, "target" | "project" | "title">,
+  t: TFunction<"changes">,
+  projects: ReadonlyMap<string, string>,
+): string {
+  if (entry.target.kind === "automation-approval") {
+    if (entry.target.id === "global" || entry.project === null) return t("scope.global");
+    return projects.get(entry.project) ?? entry.title;
+  }
+  return entry.title;
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
@@ -189,6 +204,10 @@ function modelSettingsValue(
 
 export function formatDiffValue(change: HistoryValue, side: "before" | "after", t: TFunction<"changes">, language: string): string {
   const value = change[side];
+  if (change.label === "editApproval") {
+    if (value === "manual" || value === "auto") return t(`automations:approval.${value}`);
+    if (value === null || value === "") return t("automations:approval.inherit");
+  }
   if (value === null || value === "") return t("diff.empty");
   if (change.label === "how" && (value === "review" || value === "self" || value === "test")) {
     return t(`reader:turns.checklist.how.${value}`);

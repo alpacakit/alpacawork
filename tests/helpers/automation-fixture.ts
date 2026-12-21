@@ -217,7 +217,6 @@ export async function automationServerFixture(
     const enabled = automationProgramViewResultSchema.parse(await postAuto('enable', {
       automation: created.automation.id,
       expectedHash: created.automation.hash,
-      acknowledgeReview: true,
       reason: 'Synthetic automation setup',
     }));
     assert.equal(enabled.automation.enabled, true);
@@ -310,7 +309,7 @@ export async function automationOperatorFixture(
       const now = new Date();
       const reason = systemChangeReason('synthetic_setup');
       const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString(), reason).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled', acknowledge: true }, reason, { kind: 'system' }, now);
+      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, now);
     }));
   };
 

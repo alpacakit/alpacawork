@@ -1,11 +1,11 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationCalendarSchema, automationEventKindSchema, automationEvents, automationMessages, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationProgramRunsViewSchema, automationProgramViewResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookTask } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
@@ -151,12 +151,20 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
 }
 
 /**
- * What a person does to an automation from this screen. Turning on takes the latest version (and, when its AI's look
- * found something, says the person read it: `acknowledge`); dropping a new version puts back the one running.
- * Making its receiving URL and making it anew answer the automation, never the URL.
+ * What a person does to an automation from this screen. Turning on takes the latest version; dropping a new version puts
+ * back the one running. Making its receiving URL and making it anew answer the automation, never the URL.
  */
-export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate";
-const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate" };
+export type AutomationAct = "enable" | "enable-without-review" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
+const ACT_COMMAND: Record<Exclude<AutomationAct, "enable-without-review">, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
+
+/** Whether a mutation affecting this automation (approval change, switch, discard, etc.) is currently in flight. */
+export function useAutomationBusy(id: string): boolean {
+  const root = useWorkspaceInfo(info => info.root);
+  return useIsMutating({
+    mutationKey: ["automation-act", root],
+    predicate: mutation => (mutation.state.variables as { automation?: { id?: string } } | undefined)?.automation?.id === id,
+  }) > 0;
+}
 
 const changeReason = (reason: string | undefined) => (reason ?? "").trim();
 
@@ -167,24 +175,59 @@ const changeReason = (reason: string | undefined) => (reason ?? "").trim();
 export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
-    // Refused because it changed since it was read: what it is now is read at once, to act on again.
-    if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, acknowledge, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; acknowledge?: boolean; reason?: string }) => {
-    const changing = act !== "hook-create" && act !== "hook-rotate";
-    const body = act === "disable" ? { automation: automation.id, ...changing ? { reason: changeReason(reason) } : {} }
-      : { automation: automation.id, expectedHash: automation.hash, ...act === "discard" ? { version: automation.live?.digest } : {}, ...acknowledge ? { acknowledgeReview: true } : {}, ...changing ? { reason: changeReason(reason) } : {} };
-    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), automationProgramViewResultSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
-    // Deleted, it leaves the list.
-    if (act === "delete") {
-      client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
-      return null;
-    }
+  const storeSaved = (answer: { automation: Parameters<typeof toAutomation>[0] | null }) => {
+    if (!answer.automation) return null;
     const saved = toAutomation(answer.automation);
     client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
       automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
     client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
     return saved;
+  };
+  return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
+    // Refused because it changed since it was read: what it is now is read at once, to act on again.
+    if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
+  }, mutationFn: async ({ act, automation, approval, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput; reason?: string }) => {
+    const changing = act !== "hook-create" && act !== "hook-rotate";
+    const trimmedReason = changeReason(reason);
+    // Save "no review" first, update cached state immediately, then enable with the fresh hash and the same reason.
+    if (act === "enable-without-review") {
+      const approvalAnswer = await api.request(
+        commandRoute("automation/approval/set"),
+        automationApprovalSetResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: automation.hash, approval: "auto", reason: trimmedReason },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      const updated = storeSaved(approvalAnswer);
+      const nextHash = updated?.hash ?? automation.hash;
+      const enableAnswer = await api.request(
+        commandRoute("automation/enable"),
+        automationProgramViewResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: nextHash, reason: trimmedReason },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      return storeSaved(enableAnswer);
+    }
+    const body = act === "disable"
+      ? { automation: automation.id, ...changing ? { reason: trimmedReason } : {} }
+      : {
+        automation: automation.id,
+        expectedHash: automation.hash,
+        ...(act === "discard" ? { version: automation.live?.digest } : {}),
+        ...(act === "approval" ? { approval } : {}),
+        ...(changing ? { reason: trimmedReason } : {}),
+      };
+    const schema = act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema;
+    const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());
+    // Deleted, it leaves the list.
+    if (act === "delete") {
+      client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
+      return null;
+    }
+    return storeSaved(answer);
   } });
 }
 

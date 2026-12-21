@@ -46,9 +46,10 @@ import {
   automationSignalResultSchema, automationRunInput, automationTargetInput,
 } from './automation.js';
 import {
+  automationApprovalResultSchema, automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
   automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationReviewResultSchema, automationVersionsResultSchema,
+  automationProgramRunsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -106,6 +107,7 @@ const groups: Readonly<Record<string, string>> = {
   dependency: 'Task execution order',
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
+  'automation approval': 'How edited versions of an automation are applied',
   'automation destination': 'Named private HTTPS destinations for automations',
   'automation hook': 'Private HTTP hooks for signal automations',
   project: 'Project management',
@@ -169,7 +171,7 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
-const checkReason = text('reason', 'Why the check changes');
+const checkReason = text('reason', 'Why the check changes (required for AI and program callers)');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
 const localParts = (key: string, description: string): CommandOption =>
   ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
@@ -272,7 +274,7 @@ const ruleKeyOptions = [
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
   number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
-  text('reason', 'Why the rule changed (up to 1,000 characters)'),
+  text('reason', 'Why the rule changed (required for AI and program callers, up to 1,000 characters)'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
@@ -318,7 +320,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
-const automationReason = text('reason', 'Why this setting is changed');
+const automationReason = text('reason', 'Why this setting is changed (required for AI and program callers)');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
@@ -611,11 +613,17 @@ const definitions = {
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
     { output: automationPullResultSchema }),
-  'automation/review': command('write', 'Review one saved automation version', automationProgramInputs.review,
-    [automationId, text('version', 'Version digest')], { output: z.strictObject({ review: automationReviewResultSchema }) }),
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review'), automationReason],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason],
     { output: automationProgramViewResultSchema }),
+  'automation/approval/get': command('read', 'Read the global or project automation edit approval setting', automationProgramInputs.approvalGet,
+    [automationUnder],
+    { output: automationApprovalResultSchema }),
+  'automation/approval/set': command('write', 'Choose how edited versions of automations are applied (global, project, or individual)', automationProgramInputs.approvalSet,
+    [automationId, automationUnder, text('expectedHash', 'Current hash returned by automation get (required with --automation)'),
+      text('approval', 'manual (a person enables edits), auto (saved edits apply while running), or inherit (use parent setting; project or automation only)'),
+      automationReason],
+    { output: automationApprovalSetResultSchema }),
   'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
     { output: automationProgramViewResultSchema }),
   'automation/rename': command('write', 'Change the automation display name', automationProgramInputs.rename,
@@ -677,7 +685,7 @@ const definitions = {
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
         'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
-      text('reason', 'Why the project policy changes; required when the project is created with a policy'),
+      text('reason', 'Why the project policy changes; required for AI and program callers when creating a project with a policy'),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
       'A Run creates below its own Task, with --parent and --expected-parent-hash; its Tasks are internal.',
@@ -693,7 +701,7 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
-    text('reason', 'Why the project policy changes; required when the policy actually changes'),
+    text('reason', 'Why the project policy changes; required for AI and program callers when the policy changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',
@@ -928,10 +936,10 @@ const definitions = {
       text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
     { output: modelRulesResultSchema, help: help('Use --work with --expected-version 0 to add a row. A row can exist without a model order.',
-      'Omitted content options keep the base version’s values. For a batch, pass --changes with one --reason or give each edit its own reason.') }),
+      'Omitted content options keep the base version’s values. For a batch, one --reason covers all edits, or each edit can have its own reason.') }),
   'model/rules/delete': command('write', 'Delete a work row whose references have been removed', modelRulesDeleteInput,
     [ruleProject, ruleWork, number('expectedVersion', 'Latest version of the row definition'),
-      text('reason', 'Why the row was deleted')], { output: modelRulesResultSchema }),
+      text('reason', 'Why the row was deleted (required for AI and program callers, up to 1,000 characters)')], { output: modelRulesResultSchema }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],

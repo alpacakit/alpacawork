@@ -38,12 +38,19 @@ const version = {
   },
   docs: { run: { summary: 'Run', body: '', params: [], returns: null, throws: [] }, condition: null },
   parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
-  review: { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null },
   preview: null,
 } as const;
 
 const view = {
-  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest, enabled: true, disabledReason: null,
+  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
+  editApproval: {
+    setting: null,
+    effective: 'manual',
+    source: { kind: 'global' },
+    inherited: { value: 'manual', source: { kind: 'global' } },
+  },
+  editStatus: { state: 'applied', by: 'person' },
+  enabled: true, disabledReason: null,
   latest: version, live: version, lastEnabledDigest: digest, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null,
   day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 },
   week: { matched: 0, started: 0, done: 0, skipped: 0, failed: 0, stopped: 0, busiestDay: 0, skippedBy: [], operations: [] },
@@ -54,7 +61,8 @@ const view = {
 } as const;
 
 const entry = {
-  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest, enabled: true, disabledReason: null,
+  builtin: null, id: 'A1', project, name: 'Synthetic', hash: digest,
+  enabled: true, disabledReason: null,
   awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, nextAt: null, day: view.day, stats: null, hook: { exists: false },
   pendingSignal: null, attention: [],
   latest: { when: version.facts.when, timezone: 'UTC', hasTasks: false, hasAi: false, hasDestinations: false, hasCondition: false },

@@ -49,10 +49,26 @@ const body = () => document.getElementById("project-policy") as HTMLTextAreaElem
 const reasonField = () => document.getElementById("project-reason") as HTMLInputElement | null;
 
 function serve(updates: (Response | (() => Response))[], view = () => goalView("# Goal\n", OPEN)) {
-  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown) => {
+  let projectApproval: "manual" | "auto" | null = null;
+  const approvalPolicy = () => ({
+    project: PROJECT_TASK,
+    editApproval: {
+      setting: projectApproval,
+      effective: projectApproval ?? "manual",
+      source: projectApproval ? { kind: "project", project: PROJECT_TASK } : { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+  });
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
     if (String(url).includes("/api/commands/config/get")) return answer(serverSettings());
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    if (String(url).includes("/api/commands/automation/approval/get")) return answer(approvalPolicy());
+    if (String(url).includes("/api/commands/automation/approval/set")) {
+      const sent = JSON.parse(String(init?.body)) as { approval: "inherit" | "manual" | "auto" };
+      projectApproval = sent.approval === "inherit" ? null : sent.approval;
+      return answer({ ...approvalPolicy(), automation: null });
+    }
     if (String(url).includes("/api/task/view")) return answer(view());
     if (String(url).includes("/api/commands/task/update")) {
       const next = updates.length > 1 ? updates.shift()! : updates[0]!;
@@ -94,7 +110,6 @@ test("name, colour, goal and extracts are saved with one task update; config.yam
   fireEvent.click(document.querySelector('#project-color [data-swatch="teal"]')!);
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
   expect(reasonField()).not.toBeNull();
-  expect(save().disabled).toBe(true);
   fireEvent.change(reasonField()!, { target: { value: "  Align the goal  " } });
   expect(save().disabled).toBe(false);
   fireEvent.click(save());
@@ -105,7 +120,7 @@ test("name, colour, goal and extracts are saved with one task update; config.yam
   expect(reasonField()).toBeNull();
 });
 
-test("initial setup asks for a person's reason when a policy is entered", async () => {
+test("initial setup can save a project policy with a blank reason", async () => {
   const fetcher = serve([written(goal("# Setup policy\n", SAVED_1))], () => goalView("", OPEN));
   const onFinish = vi.fn(async () => {});
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("", OPEN)] }))}>
@@ -122,14 +137,10 @@ test("initial setup asks for a person's reason when a policy is entered", async 
   const reason = document.getElementById("setup-project-reason") as HTMLInputElement;
   const finish = document.querySelector<HTMLButtonElement>("[data-setup-finish]")!;
   expect(reason).not.toBeNull();
-  expect(finish.disabled).toBe(true);
-  fireEvent.change(reason, { target: { value: "   " } });
-  expect(finish.disabled).toBe(true);
-  fireEvent.change(reason, { target: { value: "Write the setup policy" } });
   expect(finish.disabled).toBe(false);
   fireEvent.click(finish);
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
-  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Setup policy\n" }, reason: "Write the setup policy", expectedTaskHash: OPEN });
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Setup policy\n" }, reason: "", expectedTaskHash: OPEN });
   await waitFor(() => expect(onFinish).toHaveBeenCalled());
 });
 
@@ -249,6 +260,7 @@ test("fields reordered elsewhere refuse the save; Load the latest shows the new 
   fetcher.mockImplementation(async (url: unknown) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(latest ? { ...tasksSchema(), from: PROJECT_TASK, fields: theirs } : tasksSchema());
+    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
     // Someone set the project's fields after the dialog read them: the hash it sends is old.
     if (String(url).includes("/api/commands/field/use")) return refusal(409);
     if (String(url).includes("/api/task/view")) return answer(latest ? goalView("# Goal\n", LATEST) : goalView("# Goal\n", OPEN));
@@ -285,6 +297,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
   fetcher.mockImplementation(async (url: unknown, init?: RequestInit) => {
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
     if (String(url).includes("/api/commands/field/use")) return answer({ task: headOf(project({ hash: LATEST })) });
     if (String(url).includes("/api/task/view")) return answer(goalView("# Goal\n", OPEN));
     if (String(url).includes("/api/commands/task/update")) return written(goal("# Better\n", SAVED_1));
@@ -419,6 +432,7 @@ test("the fields hold still while a save is under way, and the next save starts 
       : written(goal("# More\n", LATEST, { title: "Renamed" }));
     if (String(url).includes("/api/commands/field/list")) return answer(fieldList());
     if (String(url).includes("/api/commands/field/get")) return answer(tasksSchema());
+    if (String(url).includes("/api/commands/automation/approval/get")) return answer({ project: PROJECT_TASK, editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } } });
     return refusal(404);
   });
   await openProject();
@@ -536,4 +550,25 @@ test.each(['project-settings', 'project-location'] as const)('checking the save 
   const calls = updateCalls(fetcher), first = new Headers(calls[0]![1]?.headers), checked = new Headers(calls[1]![1]?.headers);
   expect(calls[1]![1]?.body).toBe(calls[0]![1]?.body); expect([...checked]).toEqual([...first]);
   expect(new Headers(calls[2]![1]?.headers).get('X-Alpacawork-Op-Id')).not.toBe(original.operationId);
+});
+
+test("project automation edit approval inherits by default and requires a reason when saving overrides", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
+  await openProject();
+  const control = () => document.querySelector<HTMLElement>("[data-project-automation-approval]")!;
+  const select = () => control().querySelector<HTMLSelectElement>("select")!;
+  expect(control().getAttribute("data-project-automation-approval")).toBe("inherit");
+  expect(select().selectedOptions[0]?.textContent).toBe("Same as global (Review first)");
+  expect(reasonField()).toBeNull();
+  fireEvent.change(select(), { target: { value: "auto" } });
+  expect(control().getAttribute("data-project-automation-approval")).toBe("auto");
+  expect(reasonField()).not.toBeNull();
+  expect(save().disabled).toBe(false);
+  fireEvent.change(reasonField()!, { target: { value: "  Auto-apply project updates  " } });
+  fireEvent.click(save());
+  await waitFor(() => expect(fetcher.mock.calls.filter(([url]) => String(url).includes("/api/commands/automation/approval/set"))).toHaveLength(1));
+  const approvalCall = fetcher.mock.calls.find(([url]) => String(url).includes("/api/commands/automation/approval/set"))!;
+  expect(JSON.parse(String((approvalCall[1] as RequestInit).body))).toEqual({ under: PROJECT_TASK, approval: "auto", reason: "Auto-apply project updates" });
+  expect(updateCalls(fetcher)).toHaveLength(0);
+  await screen.findByText("Saved");
 });

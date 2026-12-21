@@ -81,7 +81,12 @@ function command(row) {
   if (mode === 'response-only') { setTimeout(() => process.exit(0), 10); return; }
   if (mode === 'extension') { send({ type: 'extension_ui_request', id: 'dialog', method: 'confirm', title: 'synthetic confirmation', message: 'never approve' }); return; }
   if (mode === 'cancel' && wasStarted) send({ type: 'queue_update', steering: [row.message], followUp: [] });
-  else send({ type: 'message_start', message: { role: 'user', content: [{ type: 'text', text: mode === 'transform' ? 'changed by extension' : row.message }] } });
+  else {
+   const expanded = '<skill name="preview" location="/synthetic/preview/SKILL.md">\nSkill references are in /synthetic/preview.\n\nSynthetic skill body.\n</skill>\n\n';
+   const text = mode === 'skill' ? expanded + row.message.slice(row.message.indexOf(' ') + 1).trim()
+    : mode === 'transform' ? 'changed by extension' : row.message;
+   send({ type: 'message_start', message: { role: 'user', content: [{ type: 'text', text }] } });
+  }
   sent.push(row.message);
   if (['hold', 'cancel', 'duplicate', 'descendant'].includes(mode)) {
    if (!wasStarted) {

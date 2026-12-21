@@ -59,7 +59,7 @@ export type HostAdapter = {
     /** Reason a path cannot host an alpacawork workspace on this OS, or null when supported. */
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
     /** Paths to system-managed agent configuration files and directories. */
-    managedAgentConfigPaths(kind: 'claude' | 'codex', env?: Environment): string[];
+    managedAgentConfigPaths(kind: 'claude' | 'codex' | 'grok' | 'opencode', env?: Environment): string[];
   };
   files: {
     tryLock(fd: number): boolean;

@@ -1,3 +1,4 @@
+import type { Caller } from '@alpacawork/contract/command-access';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
@@ -10,7 +11,7 @@ import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation }
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
-  readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason,
+  readApprovalVersion, readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
@@ -177,6 +178,7 @@ function automationChanges(db: DatabaseSync, uuid: string, versions: ReturnType<
   const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
   if (saved) changes.push(saved);
   if (includeLive) {
+    push('editApproval', before?.editApproval ?? null, after?.editApproval ?? null);
     const live = automationVersionChange('liveVersion', versions(before?.live), versions(after?.live));
     if (live) changes.push(live);
   }
@@ -258,6 +260,8 @@ function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
   });
 }
 
+const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
+
 export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
   const row = historyRow(db, Number(seq));
   const entry = mapEntry(row);
@@ -265,24 +269,34 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
   if (!canRead({ kind, targetId: entry.target.id, project: entry.project })) {
     throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq });
   }
+  const capabilities = {
+    canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
+    canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
+  };
   if (kind === 'git') {
     let git: HistoryGit | undefined;
     if (typeof row.git_json === 'string') {
       try { git = historyGitSchema.parse(JSON.parse(row.git_json)); } catch { git = undefined; }
     }
-    return { entry, changes: [], ...(git ? { git } : {}) };
+    return { entry, changes: [], ...capabilities, ...(git ? { git } : {}) };
   }
   const reasons = historyReasonDetails(db, row, canRead);
   if (kind === 'model-rule') {
     const modelKey = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
-    return { entry, changes: modelChanges(db, row, modelKey), modelKey, ...reasons };
+    return { entry, changes: modelChanges(db, row, modelKey), ...capabilities, modelKey, ...reasons };
+  }
+  if (kind === 'automation-approval') {
+    const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
+    const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
+    const changes: HistoryValue[] = before === after ? [] : [{ label: 'editApproval', before, after }];
+    return { entry, changes, ...capabilities, ...reasons };
   }
   if (kind === 'project-policy') {
     const change = policyChangeForRow(db, row);
     const changes: HistoryValue[] = change.before === change.after ? [] : [{ label: 'policy', before: change.before, after: change.after }];
     const affectedProjects = effectiveProjects(db, entry.target.id)
       .filter(project => canRead({ kind, targetId: project, project }));
-    return { entry, changes, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
+    return { entry, changes, ...capabilities, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
   if (kind === 'automation') {
     const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
@@ -291,15 +305,15 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
     const versions = automationVersionLabels(db, current.uuid);
     const changes = automationChanges(db, current.uuid, versions, before, after, true);
     const live = versions(current.live);
-    return { entry, changes, liveVersion: live ? String(live.number) : null, ...reasons };
+    return { entry, changes, ...capabilities, liveVersion: live ? String(live.number) : null, ...reasons };
   }
-  if (entry.target.id.startsWith('/')) return { entry, changes: folderChanges(db, row), ...reasons };
+  if (entry.target.id.startsWith('/')) return { entry, changes: folderChanges(db, row), ...capabilities, ...reasons };
   const scope = checkOwner(db, entry.target.id);
   const afterSeq = versionIdValue(row.after_check_seq);
   if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
   const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
   const after = checkFieldsAt(db, scope, entry.target.id, afterSeq);
-  return { entry, changes: checkFieldsChanges(before, after), ...reasons };
+  return { entry, changes: checkFieldsChanges(before, after), ...capabilities, ...reasons };
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +457,7 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
       return { request, items: [], git: [boundaryEntry] };
     }
     if (boundaryEntry.target.kind === 'model-rule' ||
+        boundaryEntry.target.kind === 'automation-approval' ||
         boundaryEntry.target.kind === 'check' && boundaryEntry.target.id.startsWith('/')) {
       return { request, items: [], git: [] };
     }
@@ -528,15 +543,11 @@ export function planChangeRestore(db: DatabaseSync, request: HistoryRestoreInput
   };
 }
 
-function userActor(actor: string): 'human' {
-  const normalized = actor.trim().toLowerCase();
-  if (normalized === 'human' || normalized === 'person' || normalized === 'user') return 'human';
-  throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
-}
-
-export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, actor: string): HistoryRestoreResult {
+export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, caller: Caller): HistoryRestoreResult {
+  if (caller.kind !== 'human') throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
   const parsed = parseInput(historyRestoreApplySchema, input);
-  const storedActor = userActor(actor);
+  const reason = validateChangeReason(caller, parsed.reason);
+  const storedActor = caller.kind;
   const db = tx.store.connection;
   const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
   if (parsed.token !== planToken(fresh))
@@ -551,7 +562,7 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
   }
   const restored: number[] = [];
   const atIso = new Date().toISOString();
-  const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason: parsed.reason });
+  const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason });
   const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
   const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso, reasonId });
   for (const item of chosen) {

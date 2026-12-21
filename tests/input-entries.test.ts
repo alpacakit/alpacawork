@@ -97,7 +97,6 @@ test('CLI and HTTP refuse alike', async t => {
   });
   await t.test('report and request refuse each of their own input rules, and -h states each rule', async () => {
     const values = file('values.json', '{"notes":"Done."}'), instruction = file('instruction.md', 'Work on it.');
-    const description = file('description.md', 'Done.');
     const report = (field: string, code: string, value: Record<string, unknown>, cli: string[]): Case => {
       const opId = randomUUID();
       return { path: 'commands/task/report', field, code, value: { task: 'P1', ...value, opId, expectedTaskHash: digest },
@@ -120,7 +119,6 @@ test('CLI and HTTP refuse alike', async t => {
       report('cause', 'incompatible', { state: 'doing', cause: 'shortfall' }, ['--state', 'doing', '--cause', 'shortfall']),
       report('cause', 'required', { state: 'stopped', aspects: ['speed'] }, ['--state', 'stopped', '--aspects', 'speed']),
       report('state', 'exactly_one', { title: 'Report' }, ['--title', 'Report']),
-      report('title', 'required', { state: 'doing', description: 'Done.' }, ['--state', 'doing', '--description-file', description]),
       report('title', 'incompatible', { withdraw: 'L1', title: 'Report' }, ['--withdraw', 'L1', '--title', 'Report']),
       report('urgent', 'incompatible', { state: 'doing', title: 'Report', urgent: 'Read it now' },
         ['--state', 'doing', '--title', 'Report', '--urgent', 'Read it now']),

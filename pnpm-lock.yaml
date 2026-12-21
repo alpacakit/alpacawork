@@ -171,6 +171,9 @@ importers:
       hono:
         specifier: 4.13.16
         version: 4.13.16
+      jsonc-parser:
+        specifier: 3.3.1
+        version: 3.3.1
       unicode-case-folding:
         specifier: 1.1.1
         version: 1.1.1

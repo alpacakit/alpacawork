@@ -8,7 +8,7 @@ import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
-import { claudeManagedPaths } from './user-config.js';
+import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
 function syncDirectory(path: string): void {
@@ -80,9 +80,14 @@ export const posixPaths: HostAdapter['paths'] = {
   isValidAbsolute: value =>
     !!value && !value.includes('\0') && !value.includes('\\') && isAbsolute(value) && normalize(value) === value && value !== '/',
   workspaceLocationIssue: () => null,
-  managedAgentConfigPaths: kind => kind === 'claude'
-    ? claudeManagedPaths('/etc/claude-code')
-    : ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'],
+  managedAgentConfigPaths(kind) {
+    switch (kind) {
+      case 'claude': return claudeManagedPaths('/etc/claude-code');
+      case 'codex': return ['/etc/codex/managed_config.toml', '/etc/codex/requirements.toml', '/etc/codex/skills'];
+      case 'grok': return grokManagedPaths();
+      case 'opencode': return ['/etc/opencode'];
+    }
+  },
 };
 
 function inspectPrivateFile(fd: number): PrivateFileStatus {
