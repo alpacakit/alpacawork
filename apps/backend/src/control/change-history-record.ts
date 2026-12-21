@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import type { HistoryEntry } from '@alpacawork/contract';
+import { changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import { parseInput } from '@alpacawork/core';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
@@ -19,6 +20,47 @@ export function normalizeHistoryActor(actor: unknown): string | null {
   if (kind === 'automation') return 'automation';
   if (kind === 'system') return 'system';
   return typeof kind === 'string' ? kind : null;
+}
+
+type OperationContext = { at: number; actor: unknown; kind: string };
+type ReasonSource = Extract<HistoryReason, { status: 'recorded' }>['source'];
+
+export function startChangeOperation(db: DatabaseSync, context: OperationContext) {
+  let operationId: number | undefined;
+  return {
+    addReason(input: { source: ReasonSource; text: string }): number {
+      const body = parseInput(changeReasonSchema, input.text);
+      if (!db.isTransaction) throw new Error('A change operation requires a write transaction');
+      if (operationId === undefined) {
+        operationId = Number(db.prepare('INSERT INTO change_operations (at,actor,kind) VALUES (?,?,?)')
+          .run(Math.trunc(context.at), normalizeHistoryActor(context.actor) ?? 'unknown', context.kind).lastInsertRowid);
+      }
+      return Number(db.prepare('INSERT INTO change_reasons (operation_id,source,body) VALUES (?,?,?)')
+        .run(operationId, input.source, body).lastInsertRowid);
+    },
+  };
+}
+
+export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: unknown }): number {
+  return startChangeOperation(db, input).addReason({ source: 'user', text: parseInput(changeReasonSchema, input.reason) });
+}
+
+export type HistoryScope = { kind: ChangeHistoryKind; targetId: string; project: string | null };
+export type CanReadHistory = (scope: HistoryScope) => boolean;
+
+/** A shared reason is visible only to a reader who can read all the effects it describes. */
+export function readStoredChangeReason(db: DatabaseSync, reasonId: number | null, canRead: CanReadHistory): HistoryReason {
+  if (reasonId === null) return { status: 'missing' };
+  const reason = db.prepare('SELECT source,body FROM change_reasons WHERE id=?').get(reasonId);
+  if (!reason) throw new Error(`Change reason is missing: ${reasonId}`);
+  const effects = db.prepare('SELECT kind,target_id,project FROM change_history WHERE reason_id=?').all(reasonId);
+  if (!effects.length) throw new Error(`Change reason has no history: ${reasonId}`);
+  for (const effect of effects) {
+    if (!canRead({ kind: String(effect.kind) as ChangeHistoryKind, targetId: String(effect.target_id), project: effect.project as string | null })) {
+      return { status: 'restricted' };
+    }
+  }
+  return { status: 'recorded', source: reason.source as ReasonSource, text: String(reason.body) };
 }
 
 export type AutomationStateVersion = { name: string; latest: string; live: string | null; deleted: boolean };
@@ -47,7 +89,7 @@ function decodeAutomationState(row: Record<string, SQLOutputValue>): AutomationS
 
 type EntryInput = {
   at: number;
-  kind: 'check' | 'automation' | 'project-policy' | 'git';
+  kind: ChangeHistoryKind;
   targetId: string;
   project: string | null;
   title: string;
@@ -62,16 +104,20 @@ type EntryInput = {
   taskVersionId?: number | null;
   gitJson?: string | null;
   sourceKey?: string | null;
+  reasonId?: number;
+  beforeModelVersionId?: number | null;
+  afterModelVersionId?: number;
 };
 
 function insertHistoryEntry(db: DatabaseSync, input: EntryInput): number {
   const result = db.prepare(`INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor,
-    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,before_model_version_id,after_model_version_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     Math.trunc(input.at), input.kind, input.targetId, input.project, input.title, input.action, input.actor, input.task,
     input.minor ? 1 : 0, input.beforeCheckSeq ?? null, input.afterCheckSeq ?? null,
     input.beforeVersionId ?? null, input.afterVersionId ?? null, input.taskVersionId ?? null,
-    input.gitJson ?? null, input.sourceKey ?? null);
+    input.gitJson ?? null, input.sourceKey ?? null, input.reasonId ?? null,
+    input.beforeModelVersionId ?? null, input.afterModelVersionId ?? null);
   return Number(result.lastInsertRowid);
 }
 
@@ -79,6 +125,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   project: string;
   projectTitle: string;
   versionId: number;
+  reasonId: number;
   at: number;
   actor: unknown;
   action: 'created' | 'removed' | 'updated' | 'restored';
@@ -88,7 +135,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'project-policy', targetId: input.project, project: input.project,
     title: input.projectTitle, action: input.action, actor: normalizeHistoryActor(input.actor), task: input.task ?? null,
-    minor: input.minor ?? false, taskVersionId: input.versionId,
+    minor: input.minor ?? false, taskVersionId: input.versionId, reasonId: input.reasonId,
   });
 }
 
@@ -102,6 +149,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   action: HistoryEntry['action'];
+  reasonId: number | (() => number);
 }): number | null {
   const { before, after } = input;
   if (before && sameAutomationState(before, after)) return null;
@@ -124,6 +172,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
     title: after.deleted ? before?.name ?? after.name : after.name,
     action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
     beforeVersionId, afterVersionId: storeAutomationStateVersion(db, after),
+    reasonId: typeof input.reasonId === 'function' ? input.reasonId() : input.reasonId,
   });
 }
 
@@ -142,7 +191,18 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   task: string | null;
+  reasonId: number;
 }): number {
+  const common = {
+    at: input.at, kind: 'check' as const, targetId: input.entry, project: input.scope.id,
+    actor: normalizeHistoryActor(input.actor), task: input.task, reasonId: input.reasonId,
+    beforeCheckSeq: input.previousSeq, afterCheckSeq: input.eventSeq,
+  };
+  if (input.eventKind === 'folder') {
+    return insertHistoryEntry(db, {
+      ...common, title: input.entry.slice(1), action: input.previousSeq === null ? 'created' : 'updated',
+    });
+  }
   const after = checkFieldsAt(db, input.scope, input.entry, input.eventSeq);
   const before = input.previousSeq === null ? null : checkFieldsAt(db, input.scope, input.entry, input.eventSeq - 1);
   const title = after?.text ?? before?.text ?? input.entry;
@@ -152,10 +212,25 @@ export function recordCheckHistory(db: DatabaseSync, input: {
     before.pass === after.pass && before.how === after.how &&
     before.command === after.command && before.howText === after.howText;
   return insertHistoryEntry(db, {
-    at: input.at, kind: 'check', targetId: input.entry, project: input.scope.id, title,
-    action: checkAction(input.eventKind, input.previousSeq, after !== null),
-    actor: normalizeHistoryActor(input.actor), task: input.task, minor,
-    beforeCheckSeq: input.previousSeq, afterCheckSeq: input.eventSeq,
+    ...common, title, action: checkAction(input.eventKind, input.previousSeq, after !== null), minor,
+  });
+}
+
+export function recordModelRuleHistory(db: DatabaseSync, input: {
+  at: number;
+  actor: unknown;
+  project: string | null;
+  title: string;
+  targetId: string;
+  action: HistoryEntry['action'];
+  beforeVersionId: number | null;
+  afterVersionId: number;
+  reasonId: number;
+}): number {
+  return insertHistoryEntry(db, {
+    at: input.at, kind: 'model-rule', targetId: input.targetId, project: input.project,
+    title: input.title, action: input.action, actor: normalizeHistoryActor(input.actor), task: null,
+    reasonId: input.reasonId, beforeModelVersionId: input.beforeVersionId, afterModelVersionId: input.afterVersionId,
   });
 }
 
