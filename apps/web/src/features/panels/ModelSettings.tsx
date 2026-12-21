@@ -542,7 +542,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     };
     const targetRow = (item: NonNullable<Target>, level: number) => {
       const title = orderTargetName(item);
-      return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.folder' : 'models.check')} depth={level}
+      return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')} depth={level}
         description={item.kind === 'check' ? checkText(item) : undefined}
         order={orderButton(modelOrderKey(scope, work, item), title)}>
         {active && !definitionOpen && same(target, item) && editOrder(item)}
@@ -605,7 +605,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 const { category, checks } = groups.get(folder)!;
                 return <li key={folder} className="min-w-0 border-t border-line">
                   {category ? targetRow(category, depth + 1) :
-                    <ModelRow title={folder} tag={t('models.folder')} order={null} depth={depth + 1} />}
+                    <ModelRow title={folder} tag={t('models.checkCategory')} order={null} depth={depth + 1} />}
                   {!!checks.length && <ul className="list-none p-0">
                     {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
                       {targetRow(item, depth + 2)}
