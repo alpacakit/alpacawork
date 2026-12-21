@@ -663,8 +663,9 @@
     "runCount_many": "{{count}} execuções"
   },
   "search": {
-    "placeholder": "Buscar automações por nome, ID ou condição",
-    "label": "Buscar automações"
+    "inputLabel": "Buscar automações por nome, ID ou condição",
+    "label": "Buscar automações",
+    "placeholder": "Buscar"
   },
   "stats": {
     "calls": "Chamadas",

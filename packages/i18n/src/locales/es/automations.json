@@ -663,8 +663,9 @@
     "runCount_many": "{{count}} ejecuciones"
   },
   "search": {
-    "placeholder": "Buscar automatizaciones por nombre, ID o condición",
-    "label": "Buscar automatizaciones"
+    "inputLabel": "Buscar automatizaciones por nombre, ID o condición",
+    "label": "Buscar automatizaciones",
+    "placeholder": "Buscar"
   },
   "stats": {
     "calls": "Llamadas",

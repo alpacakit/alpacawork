@@ -153,7 +153,8 @@
     "removeNamedCondition": "{{name}}: 条件を解除"
   },
   "toolbar": {
+    "searchInputLabel": "タイトル・本文・ID を検索",
     "searchLabel": "タスクを検索",
-    "searchPlaceholder": "タイトル・本文・ID を検索"
+    "searchPlaceholder": "検索"
   }
 }

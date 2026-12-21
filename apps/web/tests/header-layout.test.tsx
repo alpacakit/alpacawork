@@ -56,6 +56,7 @@ test("headerLayoutVars exports the exact dimensions owned by HEADER_SPECS", () =
   expect(desktopVars["--inbox-header-gap"]).toBe(`${HEADER_SPECS.desktop.sectionGap}px`);
   expect(desktopVars["--inbox-header-cluster-gap"]).toBe(`${HEADER_SPECS.desktop.clusterGap}px`);
   expect(desktopVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.desktop.offlineWidth}px`);
+  expect(desktopVars["--inbox-search-border"]).toBe(`${SEARCH_FIELD_SPEC.borderWidth}px`);
   expect(desktopVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
   expect(desktopVars["--inbox-search-gap"]).toBe(`${SEARCH_FIELD_SPEC.gap}px`);
   expect(desktopVars["--inbox-search-icon"]).toBe(`${SEARCH_FIELD_SPEC.iconSize}px`);
@@ -65,6 +66,7 @@ test("headerLayoutVars exports the exact dimensions owned by HEADER_SPECS", () =
   expect(phoneVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.phone.controlSize}px`);
   expect(phoneVars["--inbox-history-target"]).toBe(`${HEADER_SPECS.phone.historyTarget}px`);
   expect(phoneVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.phone.offlineWidth}px`);
+  expect(phoneVars["--inbox-search-border"]).toBe(`${SEARCH_FIELD_SPEC.borderWidth}px`);
   expect(phoneVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
 });
 

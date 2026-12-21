@@ -863,15 +863,12 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
-  border: var(--inbox-hair) solid var(--inbox-line-strong);
+  border: var(--inbox-search-border, var(--inbox-hair)) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
-}
-[data-inbox-search] label {
-  height: var(--inbox-ctrl-h);
 }
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);

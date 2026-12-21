@@ -46,7 +46,7 @@ function findContainingPopup(
 ): [string, HeaderPopupHandle] | null {
   if (!node) return null;
   for (const entry of popups) {
-    if (entry[1].contains(node)) return entry;
+    if (entry[1].surfaceRef.current?.contains(node)) return entry;
   }
   return null;
 }

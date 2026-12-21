@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, RefObject } from "react";
 import type { ProjectTileSize } from "@/components/ui/project-tile";
 import { resolveStoppedForm, type StoppedForm } from "@/domain/limits";
 import {
@@ -56,8 +56,8 @@ export interface HeaderLayoutInput {
 }
 
 export interface HeaderPopupHandle {
-  /** Whether a DOM node sits inside this popup's rendered surface (including heading controls in portals). */
-  contains: (node: Node | null) => boolean;
+  /** Ref to the open popup's rendered dialog surface (provided by `Popup`'s `surfaceRef`). */
+  surfaceRef: RefObject<HTMLElement | null>;
   /** Logical header action name represented by a focused element inside this popup. */
   actionFor: (target: Element) => string;
   close: () => void;
@@ -466,6 +466,7 @@ function buildHeaderVars(surface: HeaderSurface): CSSProperties {
     "--project-menu-size": `${spec.projectMenuSize}px`,
     "--project-menu-sep": `${spec.projectMenuSep}px`,
     "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
+    "--inbox-search-border": `${SEARCH_FIELD_SPEC.borderWidth}px`,
     "--inbox-search-pad": `${SEARCH_FIELD_SPEC.paddingX}px`,
     "--inbox-search-gap": `${SEARCH_FIELD_SPEC.gap}px`,
     "--inbox-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,

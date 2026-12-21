@@ -162,7 +162,8 @@
     "removeNamedCondition": "Remove condition: {{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "Search title, body or ID",
     "searchLabel": "Search tasks",
-    "searchPlaceholder": "Search title, body or ID"
+    "searchPlaceholder": "Search"
   }
 }

@@ -171,7 +171,8 @@
     "removeNamedCondition": "Quitar condición: {{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "Buscar por título, contenido o ID",
     "searchLabel": "Buscar tareas",
-    "searchPlaceholder": "Buscar por título, contenido o ID"
+    "searchPlaceholder": "Buscar"
   }
 }

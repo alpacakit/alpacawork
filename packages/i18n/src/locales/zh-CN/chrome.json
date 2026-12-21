@@ -153,7 +153,8 @@
     "removeNamedCondition": "移除条件：{{name}}"
   },
   "toolbar": {
+    "searchInputLabel": "搜索标题、正文或 ID",
     "searchLabel": "搜索任务",
-    "searchPlaceholder": "搜索标题、正文或 ID"
+    "searchPlaceholder": "搜索"
   }
 }

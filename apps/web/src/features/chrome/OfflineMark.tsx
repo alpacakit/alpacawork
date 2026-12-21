@@ -28,17 +28,12 @@ export function OfflineMark({ onPopupHandle }: {
   const clock = at ? formatNoticeTime(new Date(at).toISOString(), i18n.language) : "";
   const label = clock ? `${t("offline.mark")} · ${t("offline.acquired", { time: clock })}` : t("offline.mark");
   const trigger = useRef<HTMLButtonElement>(null);
-  const headingRef = useRef<HTMLSpanElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const popupSurfaceRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     if (!onPopupHandle) return;
     onPopupHandle({
-      contains: (node) => {
-        if (!node) return false;
-        const dialog = bodyRef.current?.closest('[role="dialog"]') ?? headingRef.current?.closest('[role="dialog"]');
-        return Boolean(dialog?.contains(node) || bodyRef.current?.contains(node) || headingRef.current?.contains(node));
-      },
+      surfaceRef: popupSurfaceRef,
       actionFor: () => "offline",
       close: () => setOpen(false),
     });
@@ -48,9 +43,9 @@ export function OfflineMark({ onPopupHandle }: {
   return <>
     <Button ref={trigger} variant="ghost" size="bar" data-offline-mark data-header-action="offline" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open}
       className="narrow:w-9" onClick={() => setOpen((was) => !was)}><Icon name="offline" /></Button>
-    {open && <Popup open onOpenChange={setOpen} label={t("offline.title")} className="w-80" anchorRef={trigger}
-      heading={<span ref={headingRef} className="flex items-center gap-2"><Icon name="offline" className="flex-none" />{t("offline.title")}</span>}>
-      <div ref={bodyRef} data-offline-explanation className="grid gap-4 text-sm">
+    {open && <Popup open onOpenChange={setOpen} label={t("offline.title")} className="w-80" anchorRef={trigger} surfaceRef={popupSurfaceRef}
+      heading={<span className="flex items-center gap-2"><Icon name="offline" className="flex-none" />{t("offline.title")}</span>}>
+      <div data-offline-explanation className="grid gap-4 text-sm">
         <p className="m-0 text-muted">{clock ? t("offline.shown", { time: clock }) : t("offline.meanwhile")}</p>
         {online && <Button data-offline-reconnect className="w-full min-h-control-md narrow:min-h-11"
           onClick={() => { setOpen(false); useConnection.getState().reconnect(); }}>{t("chrome:notice.reconnect")}</Button>}

@@ -166,6 +166,8 @@ test('compact search closes with Escape or its button after entering a query', a
   mountSearch();
   expect(document.querySelector('[data-inbox-task-list]')).toBeTruthy();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
+  expect(visibleSearch().placeholder).toBe('Search');
+  expect(visibleSearch().getAttribute('aria-label')).toBe('Search title, body or ID');
   fireEvent.change(visibleSearch(), { target: { value: 'Invoice' } });
   await waitFor(() => expect(document.querySelector('[data-result-list]')).toBeTruthy());
   fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
@@ -234,8 +236,10 @@ test('opening the limits popover from an empty search header keeps search and th
   expect(trigger).toBeTruthy();
   fireEvent.click(trigger);
   await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
-  // Simulate focus moving into the portaled limits popover outside the search header.
-  fireEvent.blur(trigger, { relatedTarget: document.body });
+  const settingsBtn = document.querySelector<HTMLButtonElement>('[data-limits-settings]')!;
+  expect(settingsBtn).toBeTruthy();
+  // Moving focus into the portaled limits popover keeps the empty search header open via Popup's surfaceRef.
+  fireEvent.blur(trigger, { relatedTarget: settingsBtn });
   expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
   expect(trigger.getAttribute('aria-expanded')).toBe('true');
 });

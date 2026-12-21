@@ -16,8 +16,9 @@ function useSearchWords(scope: SearchScope = "auto") {
   const { t } = useTranslation(["chrome", "automations"]);
   const automations = useViewStore(state => !!state.automations);
   const forAutomations = scope === "automations" || (scope === "auto" && automations);
-  return forAutomations ? { label: t("automations:search.label"), placeholder: t("automations:search.placeholder") }
-    : { label: t("toolbar.searchLabel"), placeholder: t("toolbar.searchPlaceholder") };
+  return forAutomations
+    ? { label: t("automations:search.inputLabel"), placeholder: t("automations:search.placeholder") }
+    : { label: t("toolbar.searchInputLabel"), placeholder: t("toolbar.searchPlaceholder") };
 }
 
 export function SearchField({ className, scope = "auto", compact = false, showShortcut = true }: {

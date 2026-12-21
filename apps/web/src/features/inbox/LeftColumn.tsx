@@ -175,7 +175,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
   const { t } = useTranslation(["ui", "chrome", "reader"]);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const popupSurfaceRef = useRef<HTMLElement>(null);
   const { back, forward } = useHistoryReach();
   const { items, attention, anyActive } = useSecondaryViewItems();
 
@@ -192,16 +192,12 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
 
   useLayoutEffect(() => {
     registerPopup("overflow", {
+      surfaceRef: popupSurfaceRef,
       close: () => setOpen(false),
-      contains: (node) => {
-        if (!node) return false;
-        const dialog = menuRef.current?.closest('[role="dialog"]');
-        return Boolean(dialog?.contains(node) || menuRef.current?.contains(node));
-      },
       actionFor: (target) =>
         target.closest<HTMLElement>("[data-header-overflow-action]")?.dataset.headerOverflowAction ?? "overflow",
       focusFirst: () => {
-        const first = menuRef.current?.querySelector<HTMLElement>("[data-header-overflow-action]:not(:disabled)");
+        const first = popupSurfaceRef.current?.querySelector<HTMLElement>("[data-header-overflow-action]:not(:disabled)");
         if (!first) return false;
         first.focus({ preventScroll: true });
         return true;
@@ -243,11 +239,12 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
           open
           onOpenChange={setOpen}
           anchorRef={triggerRef}
+          surfaceRef={popupSurfaceRef}
           label={moreLabel}
           align="end"
           className="w-56 p-1"
         >
-          <div ref={menuRef} role="menu" aria-label={moreLabel} data-header-overflow-menu="" onKeyDown={moveMenuFocus}>
+          <div role="menu" aria-label={moreLabel} data-header-overflow-menu="" onKeyDown={moveMenuFocus}>
             {showHistory && (
               <div role="group" aria-label={t("reader:readerHeader.navigation")}>
                 <button

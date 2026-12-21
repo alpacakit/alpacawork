@@ -607,8 +607,9 @@
     "runCount_other": "{{count}}回"
   },
   "search": {
-    "placeholder": "自動化を名前・ID・条件で検索",
-    "label": "自動化を検索"
+    "inputLabel": "自動化を名前・ID・条件で検索",
+    "label": "自動化を検索",
+    "placeholder": "検索"
   },
   "stats": {
     "calls": "呼び出し回数",

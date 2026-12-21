@@ -151,17 +151,12 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
   const { refresh, refreshing } = useRefreshAgentLimits();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const headingRef = useRef<HTMLSpanElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const popupSurfaceRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
     if (!onPopupHandle) return;
     onPopupHandle({
-      contains: (node) => {
-        if (!node) return false;
-        const dialog = menuRef.current?.closest('[role="dialog"]') ?? headingRef.current?.closest('[role="dialog"]');
-        return Boolean(dialog?.contains(node) || menuRef.current?.contains(node) || headingRef.current?.contains(node));
-      },
+      surfaceRef: popupSurfaceRef,
       actionFor: () => "limits",
       close: () => setOpen(false),
     });
@@ -191,8 +186,8 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
         percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
-    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger}
-      heading={<span ref={headingRef} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
+    {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger} surfaceRef={popupSurfaceRef}
+      heading={<span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
         <span>{t("limits.title")}</span>
         <span aria-live="polite"
           className="text-right text-xs font-normal text-muted empty:sr-only narrow:col-start-1 narrow:row-start-2 narrow:text-left">{status}</span>
@@ -206,7 +201,7 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
             onClick={() => { setOpen(false); openSettings("models", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
-      <div ref={menuRef} data-limits-menu lang={i18n.language}>
+      <div data-limits-menu lang={i18n.language}>
         <div aria-hidden className={cn(LIMIT_COLUMNS, "pb-2 text-xs text-soft narrow:hidden")}>
           <span className="pl-2">{t("limits.columns.window")}</span>
           <span>{t("limits.columns.usage")}</span>
