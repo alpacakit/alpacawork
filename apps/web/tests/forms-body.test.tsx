@@ -29,7 +29,7 @@ import { readTaskIds, taskBaseline } from "../src/data/notice-model";
 import type { Task, TaskDetail } from "../src/data/types";
 import { indexTasks } from "../src/domain/tasks";
 import { TestWorkspace, indexOf, narrowScreen, rowOf, screenData, tree, dto, logEntry, viewsOf, valuesView } from "./fixtures";
-import { setupForms, errorToasts, refusal, written, submit, body, unconfirmed, reportData, isOpen, reportPopup, reportTitleField, reportDescriptionField, enter, BEFORE, WRITTEN, deferred } from "./forms-fixture";
+import { setupForms, errorToasts, refusal, written, submit, body, unconfirmed, reportData, isOpen, reportPopup, reportMemoField, enter, BEFORE, WRITTEN, deferred } from "./forms-fixture";
 
 setupForms();
 
@@ -45,14 +45,14 @@ test("Enter and Esc during IME composition are left to the IME: no save, no clos
   const post = vi.spyOn(globalThis, "fetch").mockResolvedValue(refusal(409));
   const data = screenData(tree({ tasks: [dto({ hash: "a".repeat(64) })] }));
   render(<TestWorkspace data={data}>{reportPopup(data.tasks[0]!)}</TestWorkspace>);
-  fireEvent.change(reportTitleField(), { target: { value: "報告" } });
-  fireEvent.keyDown(reportTitleField(), { key: "Enter", metaKey: true, isComposing: true });
+  fireEvent.change(reportMemoField(), { target: { value: "報告" } });
+  fireEvent.keyDown(reportMemoField(), { key: "Enter", metaKey: true, isComposing: true });
   // A send would follow the form's check of its values: let that run before saying none went.
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   expect(post).not.toHaveBeenCalled();
   expect(useDialogStore.getState().dialog).toMatchObject({ form: "report" });
   elapse(50);
-  fireEvent.keyDown(reportTitleField(), { key: "Enter", metaKey: true });
+  fireEvent.keyDown(reportMemoField(), { key: "Enter", metaKey: true });
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
 });
 
@@ -116,11 +116,11 @@ test("the state popup ignores Esc during IME composition and closes on a plain E
   const data = reportData();
   const check = async () => {
     const elapse = compositionClock();
-    const field = reportTitleField();
+    const field = reportMemoField();
     fireEvent.change(field, { target: { value: "Draft" } });
     fireEvent.keyDown(field, { key: "Escape", isComposing: true });
     expect(useDialogStore.getState().dialog).toMatchObject({ form: "report" });
-    expect((reportTitleField()).value).toBe("Draft");
+    expect((reportMemoField()).value).toBe("Draft");
     elapse(50);
     fireEvent.keyDown(field, { key: "Escape" });
     await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
@@ -142,16 +142,13 @@ test("the state popup keeps what is typed when the width crosses the narrow line
   try {
     const data = reportData();
     render(<TestWorkspace data={data}>{reportPopup(data.tasks[0]!)}</TestWorkspace>);
-    fireEvent.change(reportTitleField(), { target: { value: "Kept" } });
-    fireEvent.change(reportDescriptionField(), { target: { value: "Work continues." } });
-    // Its intent goes through the coordinator's input, which is not on this screen.
+    fireEvent.change(reportMemoField(), { target: { value: "Work continues." } });
     expect(submit("Update").disabled).toBe(false);
     narrow.set(true);
     expect(await screen.findByRole("dialog", { name: `Change the state of ${data.tasks[0]!.id}` })).toBeTruthy();
-    expect((reportTitleField()).value).toBe("Kept");
-    expect((reportDescriptionField()).value).toBe("Work continues.");
+    expect((reportMemoField()).value).toBe("Work continues.");
     narrow.set(false);
-    expect((reportTitleField()).value).toBe("Kept");
+    expect(reportMemoField().value).toBe("Work continues.");
     expect(submit("Update").disabled).toBe(false);
   } finally { narrow.restore(); }
 });

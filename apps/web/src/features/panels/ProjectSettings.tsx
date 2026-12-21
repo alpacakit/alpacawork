@@ -54,7 +54,6 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
-  const reasonMissing = policyChanged && !reason.trim();
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
   // The draft waits for both reads: either failing is said with a retry, never left as the skeleton.
@@ -102,7 +101,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || reasonMissing}
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
           label={t("settings.server.save")} onClick={() => void form.save()} />
       </SettingsActions>
     </div>, actions)}

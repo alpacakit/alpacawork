@@ -997,7 +997,7 @@
     "approved": "Aprovado",
     "automatic": "Automático",
     "separateReasons": "Informar um motivo por linha",
-    "reason": "Motivo da alteração (obrigatório)",
+    "reason": "Motivo da alteração",
     "retry": "Recarregar configurações",
     "saveBlocked": "Não foi possível iniciar o salvamento. Verifique se há um salvamento pendente ou o armazenamento do navegador e tente novamente.",
     "duplicateName": "Já existe uma linha com esse nome no mesmo nível. Digite outro nome.",

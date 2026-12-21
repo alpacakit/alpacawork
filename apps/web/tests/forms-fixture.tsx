@@ -46,9 +46,8 @@ export const isOpen = (form: string, taskId: string | null) => { const dialog = 
 /** The state popover of the card (State and report), opened as its label opens it. */
 export const reportPopup = (task: Task) => { if (!isOpen("report", task.id)) openInput({ form: "report", taskId: task.id, answerCard: null }); return <StateControl task={task} />; };
 
-export const reportTitleField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.reportTitle") }) as HTMLInputElement;
 
-export const reportDescriptionField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.reportDescription") }) as HTMLTextAreaElement;
+export const reportMemoField = () => screen.getByRole("textbox", { name: i18n.t("forms:reportForm.memo") }) as HTMLTextAreaElement;
 
 export const enter = (element: Element) => fireEvent.keyDown(element, { key: "Enter" });
 

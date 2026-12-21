@@ -123,9 +123,9 @@
     "loadingMore": "Cargando..."
   },
   "reason": {
-    "label": "Motivo del cambio (obligatorio)",
-    "placeholder": "Motivo de este cambio",
-    "required": "Introduce el motivo del cambio."
+    "label": "Motivo del cambio (opcional)",
+    "customLabel": "{{label}} (opcional)",
+    "placeholder": "Motivo de este cambio"
   },
   "empty": {
     "title": "Aún no hay cambios registrados",

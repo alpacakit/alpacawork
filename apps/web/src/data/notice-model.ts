@@ -58,7 +58,7 @@ export function taskEvents(tasks: TaskRowDTO[], baselines: Record<string, TaskBa
     const noticed = task.notice.lastNoticed;
     if (noticed && noticed.position >= (baseline?.log ?? 0))
       events.push({ id: `${task.id}|log|${noticed.position}`, kind: "reported", task,
-        line: noticed.title ?? noticed.kind, at: noticed.at });
+        line: noticed.title ?? "", at: noticed.at });
     return events;
   });
 }

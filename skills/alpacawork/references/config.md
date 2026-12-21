@@ -55,7 +55,9 @@ From the CLI, read rules and versions before writing:
 - Read one rule and its versions with `alpacawork model rules get`: `--root` for **Default** (add `--project <P>` for a project default override, or `--role coordinator` for **Coordinator AI**), or `--work <ID or path>` (separate nested names with `/`, such as `Parent/Child`; add `--folder <path>` or `--check <K>` for a check-category or check order, `--history all` for version history). A deleted row is addressed by its ID (`W<number>`).
 - Preview the resolved order and the first candidate that can start now with `alpacawork model rules preview` (`--task <T>` or `--project <P>`, `--work <ID or path>`, and optionally `--item <C>`; use `--role coordinator` alone for the workspace coordinator).
 
-Write changes with `alpacawork model rules set`, always supplying `--reason` and `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
+Write changes with `alpacawork model rules set` and supply `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
+
+AI and program callers must supply `--reason` for every model rule change, including renaming, deleting, and restoring a row. People may omit it. In a batch, give a shared reason or reasons for individual edits.
 
 ```sh
 alpacawork model rules set --root \
@@ -65,7 +67,7 @@ alpacawork model rules set --root \
 ```
 
 - **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator AI**, or `--project <P>` with `--root` to override **Default** in a project. Leave `[]` on a workspace root to complete the order from enabled agents, or put `"stop"` last on any order to stop fallback after the listed rows. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
-- **Add a row:** pass `--work "<Name>"` (or `"<Parent>/<Name>"` to nest under an existing top-level row), `--description "<when to use>"`, `--expected-version 0`, and `--reason` (add `--project <P>` for a project-only row). A row can exist without a model order, or include `--ai-stack` in the same creation command. Row names cannot contain `/`, `#`, or match `W<digits>`.
+- **Add a row:** pass `--work "<Name>"` (or `"<Parent>/<Name>"` to nest under an existing top-level row), `--description "<when to use>"`, and `--expected-version 0` (add `--project <P>` for a project-only row). A row can exist without a model order, or include `--ai-stack` in the same creation command. Row names cannot contain `/`, `#`, or match `W<digits>`.
 - **Edit an existing row:** change its name or explanation with `--work <ID or path> --rename "<new name>"` or `--description "<text>"` in the scope where the row is defined (global or `--project <P>`). Edit an existing row's definition and its model order in separate commands.
 - **Edit or override an order:** pass `--work <ID or path>` with `--ai-stack` (and `--project <P>` to override in a project, or `--folder <path>` / `--check <K>` for a check target).
 - **Delete a row:** `alpacawork model rules delete --work <ID or path> [--project <P>] --expected-version <definition latestVersion> --reason "<why>"` in the scope where the row is defined. Deletion is refused if active child rows, active check orders, lower-project overrides, or active placements still reference the row (the error lists what remains). The row's own order in its defining scope stays in history and returns if the row is restored.

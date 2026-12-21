@@ -3,7 +3,7 @@ import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
 import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
-import { changeReasonSchema } from './change-reason.js';
+import { changeReasonInputSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
@@ -1439,7 +1439,7 @@ export const automationProgramEventInput = z.strictObject({ event: text(256).opt
 
 const selection = z.strictObject({ automation: automationIdSchema });
 const expected = selection.extend({ expectedHash: digestSchema });
-const changeReason = changeReasonSchema.describe('Why this setting is changed.');
+const changeReason = changeReasonInputSchema.describe('Why this setting is changed. Required for AI and program callers.');
 const versionReference = selection.extend({ version: digestSchema });
 const sourceRequest = text(256).optional();
 const optionalEvent = automationProgramEventInput.shape;

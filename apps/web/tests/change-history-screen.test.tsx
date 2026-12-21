@@ -332,7 +332,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       if (url.includes("/api/change-history/restore")) {
         applyCount += 1;
         const body = JSON.parse(String(init?.body ?? "{}")) as { token?: string; reason?: string };
-        expect(body.reason).toBe("Return to the earlier criteria");
+        expect(body.reason).toBe("");
         if (applyCount === 1) {
           expect(body.token).toBe("tok-1");
           return jsonResponse(
@@ -366,13 +366,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-restore-item="105"]')).toBeTruthy());
 
-    // A reason is required for the whole restore, and sent only once entered.
-    const restoreReason = () => document.querySelector<HTMLInputElement>("[data-change-restore-drawer] [data-change-reason-input]")!;
-    const restoreSubmit = () => document.querySelector<HTMLButtonElement>("[data-change-restore-submit]")!;
-    expect(restoreReason()).not.toBeNull();
-    expect(restoreSubmit().disabled).toBe(true);
-    fireEvent.change(restoreReason(), { target: { value: "Return to the earlier criteria" } });
-    expect(restoreSubmit().disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>("[data-change-restore-submit]")!.disabled).toBe(false);
 
     // Ready item is checked; Git reference is separate and excluded from count (count = 1).
     const readyCheckbox = document.querySelector<HTMLInputElement>('[data-restore-item="105"] input[type="checkbox"]')!;

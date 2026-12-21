@@ -979,7 +979,7 @@
     "approved": "Approved",
     "automatic": "Automatic",
     "separateReasons": "Enter a reason for each row",
-    "reason": "Change reason (required)",
+    "reason": "Change reason",
     "retry": "Reload settings",
     "saveBlocked": "Could not start saving. Check any previous save or browser storage, then try again.",
     "duplicateName": "Another row at this level already uses this name. Enter a different name.",

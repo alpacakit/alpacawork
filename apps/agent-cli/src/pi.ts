@@ -9,6 +9,7 @@ import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { platform, type ProcessGroup } from '@alpacawork/core';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
+import { parseSkillToken, PI_SKILL_INVOCATION } from '@alpacawork/contract/coordinator';
 import { toolResultText } from '@alpacawork/contract/run';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
@@ -22,6 +23,17 @@ type Input = { input: Instruction; disposition: string | null; observed: boolean
 // Pending preflight belongs to neither execution until its authoritative disposition arrives.
 type Execution = { inputs: Input[]; observations: string[]; assistant: Record<string, unknown> | null;
   settled: Record<string, unknown> | null };
+/** Pi reports the loaded skill block and the original arguments as the user message. */
+function matchesUserMessage(input: string, observed: string): boolean {
+  if (input === observed) return true;
+  if (!input.startsWith(PI_SKILL_INVOCATION) || !observed.startsWith('<skill ')) return false;
+  const space = input.indexOf(' ');
+  const skill = parseSkillToken(space < 0 ? input : input.slice(0, space), undefined, PI_SKILL_INVOCATION);
+  if (!skill || !observed.startsWith('<skill name="' + skill.name + '"')) return false;
+  const args = space < 0 ? '' : input.slice(space + 1).trim();
+  const suffix = observed.trimEnd();
+  return suffix.endsWith(args) && suffix.slice(0, suffix.length - args.length).trimEnd().endsWith('</skill>');
+}
 type Turn = { inputs: Input[]; executions: Execution[]; active: Execution | null };
 type Waiter = { command: string; resolve(value: Record<string, unknown>): void; reject(error: Error): void; accept?: (data: Record<string, unknown>) => void; timer: ReturnType<typeof setTimeout> };
 /** An ordinary response only admits work; a compaction's response comes when its summary is written. */
@@ -235,7 +247,8 @@ export class PiRuntime implements Runtime {
       const input = execution.inputs.find(input => !input.observed);
       if (!input) return;
       const text = execution.observations.shift()!; input.observed = true;
-      if (input.ambiguous || input.input.text !== text || execution.inputs.filter(row => row.input.text === text).length !== 1) continue;
+      if (input.ambiguous || !matchesUserMessage(input.input.text, text) ||
+          execution.inputs.some(row => row !== input && matchesUserMessage(row.input.text, text))) continue;
       input.taken = true; this.io.started(input.input.id);
     }
   }

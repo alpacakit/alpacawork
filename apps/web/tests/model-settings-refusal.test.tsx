@@ -166,7 +166,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
 
   fireEvent.click(screen.getByRole("button", { name: "Edit row Build" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete this row" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Drop Build" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => {
@@ -195,7 +195,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   const reasons = screen.getAllByRole("textbox", { name: /›/ });
   expect(reasons).toHaveLength(2);
   fireEvent.change(reasons[0]!, { target: { value: "Drop Build" } });
-  expect((screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false);
   fireEvent.change(reasons[1]!, { target: { value: "Remove the override" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
@@ -231,7 +231,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   fireEvent.click(screen.getByRole("button", { name: "Edit model order for Coordinator AI" }));
   const fixedCheckbox = screen.getByRole("checkbox", { name: /Fixed order/ });
   fireEvent.click(fixedCheckbox);
-  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Pin coordinator" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => {
@@ -298,7 +298,7 @@ test("reload after a row ID conflict keeps new parents, children, and the reason
   const names = screen.getAllByRole("textbox", { name: "Row name" });
   fireEvent.change(names.at(-1)!, { target: { value: "Release notes" } });
   fireEvent.click(screen.getByRole("button", { name: /^Add$/ }));
-  const reason = screen.getByRole("textbox", { name: "Change reason (required)" });
+  const reason = screen.getByRole("textbox", { name: "Change reason (optional)" });
   fireEvent.change(reason, { target: { value: "Add a publication workflow" } });
   const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   fireEvent.click(save);
@@ -337,7 +337,7 @@ test("a sibling name already in use is explained before adding, or on refusal if
   fireEvent.change(input, { target: { value: "Analysis" } });
   expect(add.disabled).toBe(false);
   fireEvent.click(add);
-  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Add an analysis workflow" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Add an analysis workflow" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
   expect((await screen.findByRole("alert")).textContent).toContain("already uses this name");
   expect(onSet).toHaveBeenCalledTimes(1);

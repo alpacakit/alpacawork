@@ -90,13 +90,15 @@ test('an implicit profile follows the latest work version and earlier requests k
   const store = new ControlStore(h.root);
   t.after(() => store.close());
   const rules = new ModelRules(store.connection, parseAgentsSettings(config));
-  const key = rules.commandKey({ project: h.project, work: '実装' });
+  const selector = { project: h.project, work: '実装' };
+  store.write(() => rules.set(rules.commandEdits({ ...selector, expectedVersion: 0 }), { caller: human }));
+  const key = rules.commandKey(selector);
   const change = (model: string, previous?: { latestVersion: number; activeVersion: number | null }) =>
     store.write(db => new ModelRules(db, parseAgentsSettings(config)).set([{
       key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
       expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
       reason: 'Change implementation model',
-    }]).rows[0]!);
+    }], { caller: human }).rows[0]!);
   const v1 = change('large');
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), work: '実装' }, human);
   assert.equal(placement.profileKey, 'choice');

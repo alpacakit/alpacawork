@@ -216,7 +216,7 @@ export const GUIDE: readonly GuideEntry[] = [
     say: t => t("tree:guide.say.detail") },
   { id: "stop", phase: "task", part: "taskState", side: "top", align: "end", next: true,
     past: f => f.stage.stage === "turn" || f.questions > 0 || f.results > 0, when: f => f.open === "working",
-    say: t => t("tree:guide.say.stop", { stop: t("forms:reportForm.stopTitle") }) },
+    say: t => t("tree:guide.say.stop", { stop: t("ui:state.stopped") }) },
   { id: "question", phase: "task", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", phase: "task", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),

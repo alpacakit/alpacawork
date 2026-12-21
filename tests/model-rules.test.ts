@@ -23,6 +23,7 @@ const say = { agent: 'claude', values: { model: 'sonnet', effort: 'high' } };
 const effort = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
 const spare = { agent: 'codex', values: { model: 'gpt-6.2-sol' } };
 const configure = (shell = 'agents: {claude: {}, codex: {}, pi: {}}') => parseAgentsSettings(shell);
+const humanWrite = { actor: 'human', caller: { kind: 'human' } } as const;
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-model-rules-'));
@@ -30,7 +31,7 @@ function fixture(t: TestContext) {
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
   const model = (now = at, config = configure()) => new ModelRules(store.connection, config, now);
-  const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes));
+  const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes, humanWrite));
   add([edit({ kind: 'row', project: null, work: 'W5' }, definition('Build'))]);
   return { root, project, store, model, add };
 }
@@ -57,13 +58,11 @@ test('model versions and their reasons commit together, with no duplicate effect
   const db = store.connection;
   const keys = [modelRootKey(), ruleKey(project, workKey)];
   const changes = keys.map(key => ({ ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined }));
-  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { actor: 'human', reason }));
+  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { ...humanWrite, reason }));
   const effects = () => db.prepare(`SELECT h.before_model_version_id AS previous, h.after_model_version_id AS id,
     v.reason, r.id AS reasonId, r.operation_id AS operation, r.body FROM change_history h
     JOIN change_reasons r ON r.id=h.reason_id JOIN model_rule_versions v ON v.id=h.after_model_version_id WHERE v.kind='order' ORDER BY h.seq`).all();
   const body = 'Private update rationale';
-  assert.throws(() => save(changes), { code: 'invalid_input' });
-  assert.throws(() => save(changes, '  '), { code: 'invalid_input' });
   assert.throws(() => save([{ ...changes[0]!, reason: body }], body), { code: 'invalid_input' });
   const receipt = save(changes, '  ' + body + '  ');
   assert.deepEqual(effects().map(row => row.id), receipt.rows.map(row => row.activeVersion));
@@ -99,6 +98,34 @@ test('model versions and their reasons commit together, with no duplicate effect
   assert.notEqual(first!.reasonId, second!.reasonId);
   assert.equal(first!.previous, receipt.rows[0]!.activeVersion);
   assert.deepEqual(read(keys[0]!)[0]!.reason, { status: 'recorded', source: 'user', text: body });
+});
+
+test('model orders and row definitions can be written without a reason only by a human caller', t => {
+  const { model, store } = fixture(t);
+  const rules = model();
+  const key = modelRootKey();
+  const ai = { actor: 'coordinator', caller: { kind: 'coordinator', source: 'codex', conversation: 'change-order' } } as const;
+  const row = { ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined };
+  const work = { kind: 'row', project: null, work: 'W6' } as const;
+  const changes = [row, { ...edit(work, definition('Publish')), reason: 'Describe the work' }];
+  assert.throws(() => store.write(() => rules.set(changes, ai)), /Provide a change reason/);
+  assert.equal(rules.view(work).latestVersion, 0);
+  store.write(() => rules.set(changes, humanWrite));
+  store.write(() => rules.set([{ ...row, ...revision(rules, key), reason: undefined, content: { prefix: [spare], exclude: [], preferTo: [] } }], humanWrite));
+  const restore = { key, ...revision(rules, key), to: 1, reason: undefined };
+  assert.throws(() => store.write(() => rules.restore(restore, ai)), { code: 'invalid_input' });
+  store.write(() => rules.restore(restore, humanWrite));
+  assert.deepEqual(rules.get(key, undefined, undefined, true, () => true).history!.map(version => version.reason),
+    [{ status: 'missing' }, { status: 'missing' }, { status: 'missing' }]);
+
+  const remove = { work: work.work, expectedVersion: 1 };
+  assert.throws(() => store.write(() => rules.delete(remove, ai)), /Provide a change reason/);
+  store.write(() => rules.delete(remove, humanWrite));
+  const restoreWork = { work: work.work, expectedVersion: 2, to: 1 };
+  assert.throws(() => store.write(() => rules.restore(restoreWork, ai)), /Provide a change reason/);
+  store.write(() => rules.restore(restoreWork, humanWrite));
+  assert.deepEqual(rules.get(work, undefined, undefined, true, () => true).history!.map(version => version.reason.status),
+    ['missing', 'missing', 'recorded']);
 });
 
 test('an invalid project order rolls back the global edit in the same save', t => {
@@ -209,7 +236,7 @@ test('a project Run previews the same workspace order the coordinator uses', asy
       edit({ kind: 'order', project: w.project, coordinator: false, work: null, target: null },
         { prefix: [say, 'stop'], exclude: [], preferTo: [] }),
       edit(modelRootKey(true), { prefix: [coordinator, 'stop'], exclude: [], preferTo: [] }),
-    ]));
+    ], humanWrite));
     runtime = defaultCoordinatorAiStack(store.connection, settings.config);
     assert.equal(runtime[0]?.agent, 'codex');
     assert.deepEqual(new ModelRules(store.connection, settings.config).select({ project: w.project, key }).rows, runtime);
@@ -329,7 +356,7 @@ test('expiry is evaluated at read time, and a stale effective version rejects th
   assert.equal(expired.view({ kind: 'row', project, work: 'W6' }).latestVersion, 0);
   const restored = store.write(() => expired.restore({
     key, expectedVersion: 2, expectedActiveVersion: normal.activeVersion, to: 2, reason: 'Restore the prior order',
-  })).rows[0]!;
+  }, humanWrite)).rows[0]!;
   assert.equal(expired.view(restored.key).active?.state, 'normal');
   assert.deepEqual(expired.view(restored.key).active?.content, { prefix: [effort], exclude: [], preferTo: [] });
   assert.throws(() => store.connection.exec('UPDATE model_rule_versions SET reason=reason'), /immutable/);
@@ -359,17 +386,17 @@ test('a history read checks the requested version, and a failed restore leaves t
   assert.equal(earlier.rows[0]?.unavailable[0]?.agent, 'claude');
   assert.equal(earlier.rows[0]?.availability?.first, null);
   const restore = { key, expectedVersion: 2, expectedActiveVersion: second.activeVersion, to: 1, reason: 'Restore work order' };
-  assert.throws(() => store.write(() => removedModel.restore(restore)), /unavailable launch candidates/);
+  assert.throws(() => store.write(() => removedModel.restore(restore, humanWrite)), /unavailable launch candidates/);
   const missingCommand = model(at, configure(JSON.stringify({ agents: { claude: { command: join(root, 'missing') }, codex: {} } })));
   assert.equal(missingCommand.get(key, 1).rows[0]?.availability?.candidates[0]?.status, 'unavailable');
-  assert.throws(() => store.write(() => missingCommand.restore(restore)), /no eligible launch candidates/);
+  assert.throws(() => store.write(() => missingCommand.restore(restore, humanWrite)), /no eligible launch candidates/);
   const disabled = model(at, configure('agents: {claude: {enabled: false}, codex: {}}'));
-  assert.throws(() => store.write(() => disabled.restore(restore)), /no eligible launch candidates/);
+  assert.throws(() => store.write(() => disabled.restore(restore, humanWrite)), /no eligible launch candidates/);
   assert.equal(disabled.view(key).activeVersion, second.activeVersion);
 
   const mixed = add([{ ...edit(key, { prefix: [say, spare, 'stop'], exclude: [], preferTo: [] }),
     expectedVersion: 2, expectedActiveVersion: second.activeVersion }]).rows[0]!;
-  store.write(() => disabled.restore({ ...restore, expectedVersion: 3, expectedActiveVersion: mixed.activeVersion, to: 3 }));
+  store.write(() => disabled.restore({ ...restore, expectedVersion: 3, expectedActiveVersion: mixed.activeVersion, to: 3 }, humanWrite));
   assert.equal(disabled.view(key).unavailable[0]?.agent, 'claude');
   assert.equal(disabled.select({ project, key: workKey }).rows[0]?.agent, 'codex');
 });
@@ -443,7 +470,7 @@ test('row names release on delete and restoration validates parent and live refe
   const child = { ...row, work: 'W6' };
   add([edit(child, definition('Detail', 'W5'))]);
   const remove = (work: string, expectedVersion: number) =>
-    store.write(() => rules.delete({ work, expectedVersion, reason: 'Retire fixture row' }));
+    store.write(() => rules.delete({ work, expectedVersion, reason: 'Retire fixture row' }, humanWrite));
   assert.throws(() => remove('W5', 1), (error: any) => error.detail.children[0].work === 'W6');
   remove('Build/Detail', 1);
   const override = modelOrderKey(project, 'W5');
@@ -451,11 +478,11 @@ test('row names release on delete and restoration validates parent and live refe
   assert.throws(() => remove('W5', 1), (error: any) => error.detail.overrides[0].work === 'W5');
   add([{ ...revision(rules, override), content: { prefix: [], exclude: [], preferTo: [], cleared: true } }]);
   remove('W5', 1);
-  const restore = (work: string) => store.write(() => rules.restore({ work, to: 1, expectedVersion: 2, reason: 'Restore fixture row' }));
+  const restore = (work: string) => store.write(() => rules.restore({ work, to: 1, expectedVersion: 2, reason: 'Restore fixture row' }, humanWrite));
   assert.throws(() => restore('W6'), (error: any) => error.detail.kind === 'invalid_work_parent');
   add([edit({ ...row, project, work: 'W7' }, definition('Build'))]);
   assert.throws(() => restore('W5'), (error: any) => error.detail.kind === 'duplicate_work_name');
-  store.write(() => rules.delete({ work: 'W7', project, expectedVersion: 1, reason: 'Release duplicate name' }));
+  store.write(() => rules.delete({ work: 'W7', project, expectedVersion: 1, reason: 'Release duplicate name' }, humanWrite));
   restore('W5');
   restore('W6');
   assert.equal(rules.keyFor(undefined, project, { work: 'Build/Detail' }).work, 'W6');
@@ -516,7 +543,7 @@ test('the command combines a definition and order only when creating a row', t =
   const { model, store } = fixture(t);
   const rules = model();
   const set = (options: Parameters<ModelRules['commandEdits']>[0]) =>
-    store.write(() => rules.set(rules.commandEdits(options), { reason: 'Model configuration' }));
+    store.write(() => rules.set(rules.commandEdits(options), { ...humanWrite, reason: 'Model configuration' }));
   assert.equal(set({ work: 'Publish', description: 'Publish a report', aiStack: [say], expectedVersion: 0 }).rows.length, 2);
   set({ work: 'Publish', aiStack: [spare], expectedVersion: 1 });
   for (const expectedVersion of [1, 2]) {
@@ -570,11 +597,11 @@ test('row definition mutations require the scope that owns the row', t => {
   const refusingScope = { ...fields, project };
   assert.throws(() => rules.commandEdits({ ...refusingScope, rename: 'Ship' }), /own scope/);
   assert.throws(() => rules.commandEdits({ ...refusingScope, description: 'Ship a report' }), /own scope/);
-  assert.throws(() => store.write(() => rules.delete(refusingScope)), /own scope/);
-  store.write(() => rules.delete(fields));
+  assert.throws(() => store.write(() => rules.delete(refusingScope, humanWrite)), /own scope/);
+  store.write(() => rules.delete(fields, humanWrite));
   const restore = { ...fields, to: 1, expectedVersion: 2 };
-  assert.throws(() => store.write(() => rules.restore({ ...restore, project })), /own scope/);
-  store.write(() => rules.restore(restore));
+  assert.throws(() => store.write(() => rules.restore({ ...restore, project }, humanWrite)), /own scope/);
+  store.write(() => rules.restore(restore, humanWrite));
   assert.equal(rules.commandKey({ project, work: 'Build' }).work, 'W5');
 });
 
@@ -598,12 +625,12 @@ test('the layout patch refuses incomplete or deep layouts without writing any ve
   const apply = () => store.write(db => applyModelRowLayout(db, root));
   const count = () => store.connection.prepare('SELECT count(*) AS count FROM model_rule_versions').get()?.count;
   const remove = (work: string, expectedVersion: number) =>
-    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }));
+    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }, humanWrite));
   remove('W1', 1);
   const initial = count();
   assert.throws(apply, /Required workspace row is missing: 指揮する/);
   assert.equal(count(), initial);
-  store.write(() => rules.restore({ work: 'W1', to: 1, expectedVersion: 2, reason: 'Restore the required parent' }));
+  store.write(() => rules.restore({ work: 'W1', to: 1, expectedVersion: 2, reason: 'Restore the required parent' }, humanWrite));
   const oldRows = ['調べ物', '設計', '実装', '文章', '簡単な作業', 'ブラウザ'].map((name, index) =>
     edit({ kind: 'row', project: null, work: `W${6 + index}` }, definition(name)));
   add([...oldRows, edit({ kind: 'row', project: null, work: 'W12' }, definition('Child', 'W6'))]);
@@ -614,7 +641,7 @@ test('the layout patch refuses incomplete or deep layouts without writing any ve
   assert.equal(apply().length, 6);
   remove('W6', 2);
   const restore = (to: number) =>
-    store.write(() => rules.restore({ work: 'W6', to, expectedVersion: 3, reason: 'Restore this fixture row' }));
+    store.write(() => rules.restore({ work: 'W6', to, expectedVersion: 3, reason: 'Restore this fixture row' }, humanWrite));
   assert.throws(() => restore(1), (error: any) => error.detail.kind === 'work_parent_changed');
   restore(2);
   assert.equal(rules.commandKey({ work: '実行する/調べ物' }).work, 'W6');

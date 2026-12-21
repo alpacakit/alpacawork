@@ -174,7 +174,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [separate, setSeparate] = useState(false);
   const [reasons, setReasons] = useState(new Map<string, string>());
   const perRow = separate && drafts.size > 1;
-  const hasReasons = perRow ? [...drafts.keys()].every((key) => changeReasonText(reasons.get(key) ?? '')) : !!changeReasonText(reason);
   const [attempted, attempt] = useState(false);
   const [failure, fail] = useState<SaveFailure>();
   const [conflict, setConflict] = useState<ModelRuleKey>();
@@ -774,7 +773,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <Button variant="outline" disabled={!dirty || pending || uncertain} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || (!uncertain && (!dirty || !hasReasons || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={disabled || pending || (!uncertain && (!dirty || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

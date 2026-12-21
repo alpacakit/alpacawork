@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { changeReasonSchema, historyReasonSchema } from './change-reason.js';
+import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 import { aiStackPrefixSchema, aiRowSchema, modelOrderPrefixSchema } from './ai-stack.js';
 import { selectionSchema } from './agent-settings.js';
 import { checkPathSchema } from './checklists.js';
@@ -70,7 +70,7 @@ export const modelRuleViewSchema = modelRuleStampSchema.extend({
 });
 const editStamp = { expectedVersion: z.number().int().nonnegative(), expectedActiveVersion: activeId };
 const writeState = { until: modelExpirySchema.optional(), trial: modelRuleTrialSchema.optional(), replaceTemporary: z.boolean().optional() };
-const editFields = { key: modelRuleKeySchema, ...editStamp, ...writeState, reason: changeReasonSchema.optional(), origin: z.enum(['user', 'approved']).optional() };
+const editFields = { key: modelRuleKeySchema, ...editStamp, ...writeState, reason: changeReasonInputSchema, origin: z.enum(['user', 'approved']).optional() };
 export const modelRuleEditSchema = z.union([
   z.strictObject({ ...editFields, content: z.union([modelRuleOrderSchema, modelRuleRowSchema]) }),
   z.strictObject({ ...editFields, prefix: modelOrderPrefixSchema }),
@@ -96,24 +96,20 @@ export const modelRulesPreviewInput = z.strictObject({
   work: modelPickShape.work, item: modelPickShape.item,
   exclude: jsonQuery, policyCandidates: jsonQuery, aiStack: jsonQuery, selected: jsonQuery,
 });
-export function hasModelRuleReasons({ changes, reason }: { changes?: { reason?: string }[]; reason?: string }) {
-  return changes ? changes.every(edit => (edit.reason !== undefined) !== (reason !== undefined)) : reason !== undefined;
-}
-
 export const modelRulesSetInput = z.strictObject({
   changes: z.array(modelRuleEditSchema).min(1).max(100).optional(),
   ...ruleKeyFields, content: z.union([modelRuleOrderSchema, modelRuleRowSchema]).optional(),
   aiStack: modelOrderPrefixSchema.optional(), exclude: modelRuleOrderSchema.shape.exclude.removeDefault().optional(),
   preferTo: modelRuleOrderSchema.shape.preferTo.removeDefault().optional(),
   description: modelRuleRowSchema.shape.description.optional(), rename: modelRowNameSchema.optional(),
-  reason: changeReasonSchema.optional(), expectedVersion: editStamp.expectedVersion.optional(), expectedActiveVersion: activeId.optional(), ...writeState,
+  reason: changeReasonInputSchema, expectedVersion: editStamp.expectedVersion.optional(), expectedActiveVersion: activeId.optional(), ...writeState,
   origin: z.enum(['user', 'approved']).optional(),
-}).refine(hasModelRuleReasons, { path: ['reason'], message: 'Provide one change reason or a reason for each rule' });
+});
 export const modelRulesRestoreInput = z.strictObject({
-  ...ruleKeyFields, expectedVersion: editStamp.expectedVersion, expectedActiveVersion: activeId.optional(), to: version, reason: changeReasonSchema, replaceTemporary: z.boolean().optional(),
+  ...ruleKeyFields, expectedVersion: editStamp.expectedVersion, expectedActiveVersion: activeId.optional(), to: version, reason: changeReasonInputSchema, replaceTemporary: z.boolean().optional(),
 });
 export const modelRulesDeleteInput = z.strictObject({
-  work, project: projectIdSchema.optional(), expectedVersion: version, reason: changeReasonSchema,
+  work, project: projectIdSchema.optional(), expectedVersion: version, reason: changeReasonInputSchema,
 });
 // Expose version references without editable content or reasons.
 export const modelRuleReferenceSchema = modelRuleStampSchema.extend({ key: modelRuleKeySchema }).strip();

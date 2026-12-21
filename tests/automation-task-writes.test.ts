@@ -96,7 +96,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
     key: { kind: 'order', project: env.flow.project, coordinator: false, work: null, target: null },
     content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], exclude: [], preferTo: [] },
     expectedVersion: 0, expectedActiveVersion: null, reason: 'Set an automation project order',
-  }]).rows[0]!));
+  }], { caller: { kind: 'human' } }).rows[0]!));
   const preview = env.openPreview(automation, config);
   await preview.operate('run', 'tasks.request', { taskId: created.taskId, instruction: 'Preview the first pass' }, signal);
   const simulated = env.flow.store(store => store.connection.prepare(`SELECT data FROM automation_operation_data d

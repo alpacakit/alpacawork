@@ -10,10 +10,20 @@ import { PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlDatabasePath, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle-commands.js';
 import { listChangeHistory, readChangeHistory, recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
+import { validateChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
 import { FileJournal } from '@alpacawork/backend/test-dist/control/file-journal.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { currentTaskHash, seedFixtureTask } from './helpers/control-fixture.ts';
+
+test('only a human caller can omit a configuration change reason', () => {
+  assert.equal(validateChangeReason({ kind: 'human' }, undefined), null);
+  assert.equal(validateChangeReason({ kind: 'human' }, ' \t '), null);
+  for (const kind of ['run', 'coordinator', 'automation_agent_run', 'automation_coordinator_run', 'program'] as const) {
+    assert.throws(() => validateChangeReason({ kind }, ' \n '), { code: 'invalid_input', issues: [{ path: 'reason', code: 'required', message: 'Provide a change reason' }] });
+    assert.equal(validateChangeReason({ kind }, '  Revise the release procedure  '), 'Revise the release procedure');
+  }
+});
 
 test('migrating a workspace preserves earlier model reasons and searchable history', async t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-reason-migration-'));
@@ -114,8 +124,6 @@ test('bulk restore commits one reason with both settings and rolls everything ba
   store.write(db => db.exec('DROP TRIGGER fail_policy_restore'));
 
   const opId = randomUUID();
-  assert.equal((await post('change-history/restore', { ...input, reason: ' \t ' }, opId)).status, 400);
-  assert.deepEqual(snapshot(), before);
   const result = historyRestoreResultSchema.parse(await ok(post('change-history/restore', input, opId)));
   assert.equal(result.restored.length, 2);
   assert.deepEqual(await ok(post('change-history/restore', input, opId)), result);

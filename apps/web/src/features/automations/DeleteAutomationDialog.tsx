@@ -18,7 +18,6 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
 }) {
   const { t } = useTranslation("automations");
   const [reason, setReason] = useState("");
-  const missingReason = changeReasonText(reason) === "";
   return <Dialog open onOpenChange={onOpenChange}>
     <DialogContent data-automation-delete-confirm>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t("deleteDialog.title", { id: automation.id, name: automation.name })}</span>} />
@@ -32,8 +31,8 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
         {failure !== undefined && failure !== null && <FieldError className="mt-type-block">{problemText(failure)}</FieldError>}
         <DialogFooter>
           <DialogClose asChild><Button variant="outline" disabled={pending}>{t("cancel")}</Button></DialogClose>
-          <Button data-automation-delete-yes disabled={pending || missingReason}
-            onClick={() => { if (!missingReason) onDelete(changeReasonText(reason)); }}>{t("delete")}</Button>
+          <Button data-automation-delete-yes disabled={pending}
+            onClick={() => onDelete(changeReasonText(reason))}>{t("delete")}</Button>
         </DialogFooter>
       </DialogBody>
     </DialogContent>

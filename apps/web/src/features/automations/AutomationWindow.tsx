@@ -304,11 +304,8 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const [discarding, setDiscarding] = useState(false);
   const [discardReason, setDiscardReason] = useState("");
   const [diff, setDiff] = useState(false);
-  const reasonMissing = changeReasonText(reason) === "";
-  const discardReasonMissing = changeReasonText(discardReason) === "";
   const enable = () => {
     if (needsBand) { onRead(); return; }
-    if (reasonMissing) return;
     act.mutate({ act: "enable", automation, reason: changeReasonText(reason) });
   };
   const closeDiscard = () => {
@@ -318,7 +315,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     act.reset();
   };
   return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
-    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || act.isPending || (!needsBand && reasonMissing)} onClick={enable}>{t("band.switchVersion")}</Button>}>
+    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || act.isPending} onClick={enable}>{t("band.switchVersion")}</Button>}>
     {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
     <p dir="auto" className="m-0 mb-2 text-sm">{wordChanges(live.docs.run.summary, latest.docs.run.summary).map((part, at) =>
       part.kind === "del" ? <del key={at} data-automation-differs className="text-muted">{part.text}</del>
@@ -339,8 +336,8 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
               value={discardReason} onChange={setDiscardReason} disabled={act.isPending} />
             <DialogFooter>
               <Button variant="outline" className={BAND_BUTTON} disabled={act.isPending} onClick={closeDiscard}>{t("cancel")}</Button>
-              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={act.isPending || discardReasonMissing}
-                onClick={() => { if (!discardReasonMissing) act.mutate({ act: "discard", automation, reason: changeReasonText(discardReason) }, { onSuccess: () => { setDiscarding(false); setDiscardReason(""); } }); }}>{t("discard.do")}</Button>
+              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={act.isPending}
+                onClick={() => { act.mutate({ act: "discard", automation, reason: changeReasonText(discardReason) }, { onSuccess: () => { setDiscarding(false); setDiscardReason(""); } }); }}>{t("discard.do")}</Button>
             </DialogFooter>
           </DialogBody>
         </DialogContent>
@@ -382,7 +379,6 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const latest = automation.latest, review = latest.review;
   const toRead = reviewToRead(latest), missing = missingDestination(latest);
   const [reason, setReason] = useState("");
-  const reasonMissing = changeReasonText(reason) === "";
   const held = writeDisabled || act.isPending || review.state === "running" || missing;
   const intents = latest.preview?.intents ?? [];
   const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
@@ -397,8 +393,8 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
       value={reason} onChange={setReason} disabled={writeDisabled || act.isPending || review.state === "running"} />
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button data-automation-band-act className={BAND_BUTTON} disabled={held || reasonMissing} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
-        onClick={() => { if (!reasonMissing) act.mutate({ act: "enable", automation, acknowledge: toRead, reason: changeReasonText(reason) }); }}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
+      <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
+        onClick={() => { act.mutate({ act: "enable", automation, acknowledge: toRead, reason: changeReasonText(reason) }); }}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
       {canDiff && <Button variant="outline" data-automation-diff aria-expanded={diff} className={BAND_BUTTON} onClick={() => setDiff(!diff)}>{t("band.diff")}</Button>}
     </div>
   </div>;
