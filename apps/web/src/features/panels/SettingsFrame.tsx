@@ -17,11 +17,9 @@ import { useSettingsGuidance } from "./settings-guidance";
 
 type BarProps = { title?: ReactNode; description?: string; children?: ReactNode };
 type BodyProps = ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: boolean; version?: ReactNode; treeGutter?: boolean;
+  heading?: ReactNode; description?: string; examples?: boolean; version?: ReactNode;
 };
 type FooterProps = ComponentProps<"div">;
-
-const TREE_GUTTER = "[--settings-tree-step:--spacing(7)] narrow:[--settings-tree-step:--spacing(8)]";
 
 const faceParts = {
   Root: Fragment, Bar: FaceBar, Body: FaceBody, Footer: FaceFooter,
@@ -116,12 +114,12 @@ function ModalBar({ title, description, children }: BarProps) {
   </>;
 }
 
-function FaceBody({ children, heading, description, examples, version, treeGutter, ...props }: BodyProps) {
+function FaceBody({ children, heading, description, examples, version, ...props }: BodyProps) {
   const guidance = useSettingsGuidance();
   const hasExamples = Boolean(examples && guidance?.examples.length);
   return <ScrollEdgeBox tabIndex={0} data-slot="settings-body" data-settings-face-scroll {...props}
     className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 [scrollbar-gutter:stable_both-edges]", props.className)}>
-    <div className={cn(COLUMN.body, "py-6", treeGutter && [TREE_GUTTER, "ps-(--settings-tree-step)"])}>
+    <div className={cn(COLUMN.body, "py-6")}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-5")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted", heading ? "mt-2" : "mt-0", !hasExamples && "mb-5")}>{description}</p>}
       {hasExamples && <SettingsPromptChips className={heading || description ? "mt-3" : "mt-0"} />}
@@ -131,10 +129,9 @@ function FaceBody({ children, heading, description, examples, version, treeGutte
   </ScrollEdgeBox>;
 }
 
-function ModalBody({ children, heading: _heading, description, examples: _examples, version, treeGutter, ...props }: BodyProps) {
+function ModalBody({ children, heading: _heading, description, examples: _examples, version, ...props }: BodyProps) {
   const { kind } = useContext(Surface);
-  return <DialogBody {...props} className={cn(version && "flex flex-col border-t-0 pt-5",
-    treeGutter && [TREE_GUTTER, "ps-[calc(var(--pane-side)+var(--settings-tree-step))]"], props.className)}>
+  return <DialogBody {...props} className={cn(version && "flex flex-col border-t-0 pt-5", props.className)}>
     {kind === "settings" && description && <p className="mt-0 mb-5 text-sm text-muted">{description}</p>}
     {children}
     {version && <div className="mt-auto">{version}</div>}

@@ -116,23 +116,23 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, childr
   </>;
   return (
     <section className="min-w-0">
-      <div className="relative grid min-w-0 items-start gap-x-2 py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_fit-content(45%)] @xl/model-table:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {toggle && <div className="absolute end-full top-1 w-(--settings-tree-step)">{toggle}</div>}
-        <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
+      <div className="relative grid min-w-0 items-start grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] py-1 @sm/model-table:gap-x-2">
+        {toggle && <div className="absolute end-full top-1 w-(--model-tree-step)">{toggle}</div>}
+        <h3 tabIndex={-1} className="col-span-2 min-w-0 @sm/model-table:col-span-1" aria-label={tag ? undefined : title}>
           {edit
-            ? <button type="button" className="w-full cursor-pointer rounded-sm py-2 text-start font-normal enabled:hover:bg-hover narrow:min-h-11"
+            ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal enabled:hover:bg-hover narrow:min-h-11"
                 aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-            : <span className="block py-2">{label}</span>}
+            : <span className="block px-2 py-2">{label}</span>}
         </h3>
         {order}
       </div>
-      {children && <div className="grid min-w-0 gap-3 pb-3">{children}</div>}
+      {children && <div className="grid min-w-0 gap-3 ps-2 pb-3">{children}</div>}
     </section>
   );
 }
 
 function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
-  return <ul id={id} hidden={hidden} className="relative list-none divide-y divide-line border-t border-line p-0 ps-(--settings-tree-step) before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
+  return <ul id={id} hidden={hidden} className="relative list-none divide-y divide-line border-t border-line p-0 ps-(--model-tree-step) before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
     {children}
   </ul>;
 }
@@ -149,11 +149,11 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes }: {
   const description = useId();
   return (
     <button type="button"
-      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm py-2 pe-2 text-start enabled:hover:bg-hover narrow:min-h-11"
+      className="col-start-2 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start enabled:hover:bg-hover narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0 gap-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-          {preview ? <AgentLabel agent={preview.agent} label={preview.model} /> : t('models.unavailable')}
+          {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
           {inherited && <Tag className="max-w-full whitespace-normal">{inherited}</Tag>}
         </span>
         {!!notes.length && <span className="text-xs text-muted wrap-anywhere @xl/model-table:truncate">
@@ -688,42 +688,44 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           </label>
           <p className="text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
         </div>
-        {!scope && <div className="mb-5">
-          {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-        </div>}
-        <div className="grid min-w-0 gap-3">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold">{t('models.works')}</h2>
-              <p className="text-sm text-muted">{t('models.workGuide')}</p>
+        <div className="min-w-0 ps-(--model-tree-step) [--model-tree-step:--spacing(7)] narrow:[--model-tree-step:--spacing(8)] [--model-value-width:62cqi] @sm/model-table:[--model-value-width:max(10rem,34cqi)] @xl/model-table:[--model-value-width:40cqi]">
+          {!scope && <div className="mb-5">
+            {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+          </div>}
+          <div className="grid min-w-0 gap-3">
+            <div className="flex flex-wrap items-end justify-between gap-2 ps-2">
+              <div className="min-w-0">
+                <h2 className="text-lg font-semibold">{t('models.works')}</h2>
+                <p className="text-sm text-muted">{t('models.workGuide')}</p>
+              </div>
+              {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
+                onClick={() => startRow(null)}>{t('models.add')}</Button>}
             </div>
-            {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
-              onClick={() => startRow(null)}>{t('models.add')}</Button>}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1 narrow:min-h-11"
-              value={filter} onChange={event => setFilter(event.target.value)} />
-            <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
-              onClick={() => setShowDeleted(!showDeleted)}>{t('models.deleted')}</Button>
-          </div>
-          {showDeleted && (
-            <div className="grid min-w-0 gap-2 rounded-md border border-line p-2">
-              {deleted.isError ? <Button variant="ref" onClick={() => void deleted.refetch()}>{t('models.retry')}</Button> :
-                deleted.isPending ? <PendingRegion pending shape="settingsAi" /> :
-                (() => {
-                  const rows = deleted.data?.rows.filter(row => row.key.kind === 'row' && row.key.project === scope) ?? [];
-                  return rows.length ? rows.map(row =>
-                    <RowHistory key={id(row.key)} view={row} context={context} />) :
-                    <p className="text-sm text-muted">{t('models.noDeleted')}</p>;
-                })()}
+            <div className="flex flex-wrap items-center gap-2 ps-2">
+              <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1 narrow:min-h-11"
+                value={filter} onChange={event => setFilter(event.target.value)} />
+              <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
+                onClick={() => setShowDeleted(!showDeleted)}>{t('models.deleted')}</Button>
             </div>
-          )}
-          {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
-          {adding?.parent === null && addRow(null)}
-          <ul className="min-w-0 list-none divide-y divide-line p-0">
-            {topRows.map(row => workBranch(row, matches(row)))}
-          </ul>
-          {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
+            {showDeleted && (
+              <div className="grid min-w-0 gap-2 rounded-md border border-line p-2">
+                {deleted.isError ? <Button variant="ref" onClick={() => void deleted.refetch()}>{t('models.retry')}</Button> :
+                  deleted.isPending ? <PendingRegion pending shape="settingsAi" /> :
+                  (() => {
+                    const rows = deleted.data?.rows.filter(row => row.key.kind === 'row' && row.key.project === scope) ?? [];
+                    return rows.length ? rows.map(row =>
+                      <RowHistory key={id(row.key)} view={row} context={context} />) :
+                      <p className="text-sm text-muted">{t('models.noDeleted')}</p>;
+                  })()}
+              </div>
+            )}
+            {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+            {adding?.parent === null && addRow(null)}
+            <ul className="min-w-0 list-none divide-y divide-line p-0">
+              {topRows.map(row => workBranch(row, matches(row)))}
+            </ul>
+            {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
+          </div>
         </div>
       </fieldset>
       {actions &&

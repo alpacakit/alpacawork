@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Page } from '@playwright/test';
+import { commandPost } from './command-post.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { fixtureAgentSetting, installAgentStub } from '../tests/helpers/agent-stub.ts';
 import { test, expect, open, openCoordinator } from './fixtures.ts';
@@ -169,4 +170,47 @@ test.describe('AI stack controls on a phone', () => {
     await model.selectOption('gpt-6.3-astra');
     await expect(choice.getByText('gpt-6.3-astra', { exact: true }).filter({ visible: true })).toBeVisible();
   });
+});
+
+test('model order values start in one column across work row depths', async ({ page, runtime }) => {
+  const astra = { agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'medium' } };
+  writeFixtureConfig(runtime.root, stringify({
+    agents: { codex: fixtureAgentSetting('codex'), claude: { enabled: false } },
+  }), { tasks: [astra], coordinator: [astra] });
+
+  const rules = runtime.origin + '/api/commands/model/rules';
+  const { editor } = await (await page.request.get(rules + '/list?editor=settings')).json();
+  const work: string = editor.nextWork;
+  const saved = await commandPost(page.request, rules + '/set', { data: { changes: [{
+    key: { kind: 'row', project: null, work },
+    expectedVersion: 0, expectedActiveVersion: null, reason: 'Set up a nested work row',
+    content: { name: 'Design review', description: '', parent: 'W2', deleted: false },
+  }, {
+    key: { kind: 'order', project: null, coordinator: false, work, target: null },
+    expectedVersion: 0, expectedActiveVersion: null, reason: 'Set up a nested model order',
+    content: { prefix: [astra] },
+  }] } });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await open(page, runtime, '?agent=1');
+  await page.keyboard.press('Control+,');
+  await page.getByRole('tab', { name: 'Models', exact: true }).click();
+  const model = (row: string) => page.getByRole('button', { name: `Edit model order for “${row}”`, exact: true })
+    .locator('[data-agent-name]');
+  const child = model('Design review');
+  await expect(child).toHaveText('gpt-6.3-astra');
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [1280, 520]) {
+    await page.setViewportSize({ width, height: 900 });
+    const start = await model('Default').evaluate(el => el.getBoundingClientRect().x);
+    const title = await child.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const bounds = el.getBoundingClientRect();
+      return { x: bounds.x, fits: [...range.getClientRects()].every(rect => rect.right <= bounds.right + 1) };
+    });
+    expect(title.x).toBeCloseTo(start, 1);
+    expect(title.fits).toBe(true);
+  }
 });
