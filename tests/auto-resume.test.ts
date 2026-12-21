@@ -350,13 +350,20 @@ test('an existing database keeps its Requests and Runs, and starts with nothing 
     .map(row => [String(row.name), String(row.sql)]));
   const kept = requests(), runs = db.prepare('SELECT * FROM runs ORDER BY id').all(), earlier = schema();
   assert.ok(kept.length && runs.length, 'the earlier database has the stopped Task\'s Request and Run');
+  const target = packagedMigrationFiles('control').find(migration => migration.name === '20261220143000_auto_resume');
+  assert.ok(target, 'auto_resume migration is packaged');
+  db.exec('PRAGMA foreign_keys=OFF; BEGIN');
+  for (const sql of target.sql) db.exec(sql);
+  db.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)')
+    .run(target.hash, target.folderMillis, target.name, new Date(0).toISOString());
+  db.exec('COMMIT; PRAGMA foreign_keys=ON');
+  const afterAutoResume = schema(), changed = new Set(['requests', 'run_attempts', 'task_request_reference']);
+  assert.deepEqual([...earlier].filter(([name, sql]) => !changed.has(name) && afterAutoResume.get(name) !== sql).map(([name]) => name), [],
+    'the rebuild preserves every other index and trigger');
   migrateDatabaseConnection(db, 'control');
   assert.deepEqual(requests(), kept);
   assert.deepEqual(db.prepare('SELECT * FROM runs ORDER BY id').all(), runs);
   assert.equal(db.prepare(`SELECT count(*) AS n FROM run_attempts WHERE resume_evidence IS NOT NULL OR resume_due_at IS NOT NULL
     OR resume_spawn IS NOT NULL OR resume_input IS NOT NULL`).get()!.n, 0, 'nothing recorded earlier becomes due');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
-  const later = schema(), changed = new Set(['requests', 'run_attempts', 'task_request_reference']);
-  assert.deepEqual([...earlier].filter(([name, sql]) => !changed.has(name) && later.get(name) !== sql).map(([name]) => name), [],
-    'the rebuild preserves every other index and trigger');
 });
