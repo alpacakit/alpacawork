@@ -628,7 +628,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               issues={
                 (failureMessage || (attempted && (issues.length > 0 || missingReason))) && (
                   <FieldError className="mt-0">
-                    {failureMessage} {attempted && missingReason && t('models.reasonError')} {t('models.kept')}
+                    {failureMessage} {attempted && missingReason && t('models.reasonError')} {(failureMessage || (attempted && issues.length > 0)) && t('models.kept')}
                     {conflict && (
                       <Button
                         variant="ref"
