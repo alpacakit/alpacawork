@@ -12,7 +12,7 @@ After making a change, say what changed and name the tab and section, or the pro
 
 | What you want to change | Where it lives | How to change it |
 |---|---|---|
-| Which AI, model and effort launch by default or for a kind of work (globally or overridden per project), and what takes over | Model rules (Default AI and the work row tree) | `model rules` commands (see [Model rules](#model-rules)), or "Settings → Models → Models by work" on the screen |
+| Which AI, model and effort launch by default or for a kind of work (globally or overridden per project), and what takes over | Model rules (the Default row and the work row tree) | `model rules` commands (see [Model rules](#model-rules)), or "Settings → Models → Models by work" on the screen |
 | The AI that answers messages from the input, and what takes over | Coordinator model rule | `model rules set --root --role coordinator`, or "Settings → Models → Coordinator AI" on the screen |
 | The number of Runs running at once, time limits, the attachment limit | `limits` in the server's `config.yaml` | `config set`, or "Settings → General → Advanced options" on the screen |
 | The AIs in use, the models and other values selectable in a request, launch options | `agents` in `config.yaml` | `config set --agents` with the full agents block, or "Settings → AI → Settings for each agent" on the screen |
@@ -47,12 +47,12 @@ One set of personal settings is shared by all devices connected to the server. R
 
 ## Model rules
 
-In **Settings → Models**, edit **Default AI**, the work rows under **Models by work**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default AI**, then enabled agents unless `"stop"` ends the order. A project can override orders on inherited rows or **Default AI**, and add rows of its own.
+In **Settings → Models**, edit **Default**, the work rows under **Models by work**, and (in the global scope) **Coordinator AI**. Work rows form a tree up to two levels deep; each row has a stable ID (`W<number>`), a name, a description of when to use it, an optional parent row, and an optional model order (plus optional orders per check or check category). When a row's candidates run out, selection continues to its parent row, then **Default**, then enabled agents unless `"stop"` ends the order. A project can override orders on inherited rows or **Default**, and add rows of its own.
 
 From the CLI, read rules and versions before writing:
 
 - List rows and orders with `alpacawork model rules list` (filter with `--project <P>`, `--work <ID or path>`, `--text <query>`, `--available`; add `--deleted` to list deleted rows with their IDs).
-- Read one rule and its versions with `alpacawork model rules get`: `--root` for **Default AI** (add `--project <P>` for a project default override, or `--role coordinator` for **Coordinator AI**), or `--work <ID or path>` (separate nested names with `/`, such as `Parent/Child`; add `--folder <path>` or `--check <K>` for a check-category or check order, `--history all` for version history). A deleted row is addressed by its ID (`W<number>`).
+- Read one rule and its versions with `alpacawork model rules get`: `--root` for **Default** (add `--project <P>` for a project default override, or `--role coordinator` for **Coordinator AI**), or `--work <ID or path>` (separate nested names with `/`, such as `Parent/Child`; add `--folder <path>` or `--check <K>` for a check-category or check order, `--history all` for version history). A deleted row is addressed by its ID (`W<number>`).
 - Preview the resolved order and the first candidate that can start now with `alpacawork model rules preview` (`--task <T>` or `--project <P>`, `--work <ID or path>`, and optionally `--item <C>`; use `--role coordinator` alone for the workspace coordinator).
 
 Write changes with `alpacawork model rules set`, always supplying `--reason` and `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
@@ -61,10 +61,10 @@ Write changes with `alpacawork model rules set`, always supplying `--reason` and
 alpacawork model rules set --root \
   --ai-stack '[{"agent":"claude","values":{"model":"opus","effort":"medium"}},{"agent":"codex"}]' \
   --expected-version <latestVersion> --expected-active-version <activeVersion> \
-  --reason "Set the default AI order"
+  --reason "Set the default order"
 ```
 
-- **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator AI**, or `--project <P>` with `--root` to override **Default AI** in a project. Leave `[]` on a workspace root to complete the order from enabled agents, or put `"stop"` last on any order to stop fallback after the listed rows. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
+- **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator AI**, or `--project <P>` with `--root` to override **Default** in a project. Leave `[]` on a workspace root to complete the order from enabled agents, or put `"stop"` last on any order to stop fallback after the listed rows. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 - **Add a row:** pass `--work "<Name>"` (or `"<Parent>/<Name>"` to nest under an existing top-level row), `--description "<when to use>"`, `--expected-version 0`, and `--reason` (add `--project <P>` for a project-only row). A row can exist without a model order, or include `--ai-stack` in the same creation command. Row names cannot contain `/`, `#`, or match `W<digits>`.
 - **Edit an existing row:** change its name or explanation with `--work <ID or path> --rename "<new name>"` or `--description "<text>"` in the scope where the row is defined (global or `--project <P>`). Edit an existing row's definition and its model order in separate commands.
 - **Edit or override an order:** pass `--work <ID or path>` with `--ai-stack` (and `--project <P>` to override in a project, or `--folder <path>` / `--check <K>` for a check target).
@@ -73,7 +73,7 @@ alpacawork model rules set --root \
 
 `config get` also shows the default and coordinator orders (`aiStack`, `coordinatorAiStack`) and version stamps (`modelRoots`). Executables, offered models and launch parameters are still set in `agents`.
 
-When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the default AI order and the latter in the coordinator order. Keep the existing order unless the user asks to change it.
+When the user asks to configure OpenCode Go, check that OpenCode 2 is installed and the user has connected Go. Offer `opencode-go/glm-5.3#high` and `opencode-go/glm-5.3-flash#low` in the `opencode` profile's `params.model`. Use the former in the Default order and the latter in the Coordinator AI order. Keep the existing order unless the user asks to change it.
 
 ## Run limits (limits)
 
