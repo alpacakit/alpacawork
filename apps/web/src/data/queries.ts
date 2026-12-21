@@ -7,12 +7,12 @@ import type { ReadAssessment } from './read-model';
 import { sendDirectIntent } from "./direct-write";
 import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
 import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
-import { api, indexKey, readAgentLimits, resources } from "./resources";
+import { agentProfilesFor, api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
@@ -48,6 +48,13 @@ export const useAttachmentBytes = () => useFrameSelector((data) => data?.info.at
  */
 export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
   return useWorkspaceSelector((data) => selector(data.info));
+}
+/** Catalogue updates can change offers without changing the task index. */
+export function useAgentProfiles(): WorkspaceInfo["profiles"] {
+  const root = useWorkspaceInfo(info => info.root);
+  const profiles = useWorkspaceInfo(info => info.profiles);
+  const { data } = useQuery<WorkspaceInfo["profiles"] | null>({ queryKey: agentProfilesFor(root), queryFn: skipToken });
+  return data ?? profiles;
 }
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
 export const LiveReaderPeopleContext = createContext<PeopleIndex | null>(null);

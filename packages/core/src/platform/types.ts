@@ -98,6 +98,7 @@ export type HostAdapter = {
     defaultPath(): string;
     npmCli(nodeExecutable: string): string;
     npmConfig(env: Environment, nodeExecutable: string, home: string): { userConfig: string; globalConfig: string };
+    executablePaths(command: string, env: Environment, cwd?: string): string[];
     find(command: string, env: Environment, cwd?: string): string[];
     plan(executable: string, args: readonly string[], env?: Environment, cwd?: string): CommandPlan;
     npmGlobalModules(prefix: string): string;

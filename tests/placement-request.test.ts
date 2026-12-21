@@ -1,3 +1,4 @@
+import { offeredChoices } from '@alpacawork/contract';
 import { stringify } from 'yaml';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
 import { createFixtureRun } from './helpers/run-fixture.ts';
@@ -285,7 +286,7 @@ test('profiles offer choices in config order and reject selections outside those
   const h = await launchChoices(t);
   const offers = (await readControlTree(h.root)).profiles;
   assert.deepEqual(offers.map(profile => profile.key), ['zeta', 'alpha']);
-  assert.deepEqual(offers[0]!.choices.map(({ key, candidates, initial }) => ({ key, candidates, initial })), [
+  assert.deepEqual(offeredChoices(offers[0]!.offer).map(({ key, candidates, initial }) => ({ key, candidates, initial })), [
     { key: 'model', candidates: ['large', 'small'], initial: 'large' },
     { key: 'effort', candidates: ['high', 'low'], initial: 'high' },
   ]);

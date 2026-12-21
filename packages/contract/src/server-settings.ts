@@ -1,9 +1,11 @@
+import { agentModelListsSchema } from './agent-model-list.js';
+import { selectionOfferSchema } from './agent-selection.js';
 import { deepFreeze } from '@alpacawork/core/freeze';
 import { modelContextSchema } from './agent-context.js';
 import { modelOrderPrefixSchema } from './ai-stack.js';
 import { modelRuleStampSchema } from './model-rules.js';
 import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
-import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, optionsBase } from './agent-adapters.js';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, defaultParamKeys, optionsBase } from './agent-adapters.js';
 import { problemErrorSchema } from './problem.js';
 /**
  * config.yaml as the screen edits it, and the one set of rules that keeps it working: the screen
@@ -62,7 +64,7 @@ export const agentsSchema = agentSettingsSchema;
 /** Read-only adapter metadata, derived from the built-in catalog. */
 export const adapterCatalogEntrySchema = z.object({
   id: builtinAdapterIdSchema, command: z.string().nullable(), prefix: z.array(z.string()),
-  params: paramsSchema, env: agentSettingShapeSchema.shape.env.unwrap(),
+  params: paramsSchema.optional(), paramKeys: z.array(z.string()).optional(), env: agentSettingShapeSchema.shape.env.unwrap(),
   options: z.object({ start: z.string(), resume: z.string() }).strict(),
   optionsBase: digestSchema, referenceUrl: z.string(),
 }).strict();
@@ -71,7 +73,8 @@ export function adapterCatalog(): z.infer<typeof adapterCatalogSchema> {
   return BUILTIN_ADAPTER_IDS.map(id => {
     const adapter = AGENT_ADAPTERS[id];
     return { id, command: adapter.command, prefix: [...adapter.prefix], options: { ...adapter.options },
-      params: Object.fromEntries(Object.entries(adapter.defaultParams).map(([key, values]) => [key, [...values]])),
+      ...(adapter.modelDiscovery ? { paramKeys: defaultParamKeys(id) } :
+        { params: Object.fromEntries(Object.entries(adapter.defaultParams).map(([key, values]) => [key, [...values]])) }),
       env: [...adapter.defaultEnv],
       optionsBase: optionsBase(id), referenceUrl: adapter.referenceUrl };
   });
@@ -98,6 +101,12 @@ export const agentInspectionInput = z.object({
     ctx.addIssue({ code: 'custom', path: ['command'], message: 'This adapter uses a bundled runtime and does not accept command' });
 });
 
+export const serverAgentChoicesSchema = z.strictObject({
+  modelLists: agentModelListsSchema,
+  offers: z.record(z.string(), selectionOfferSchema),
+});
+export type ServerAgentChoices = z.infer<typeof serverAgentChoicesSchema>;
+
 /** config.yaml's limits and agents block; `hash` is the file's, so a save refuses a file changed since this read. */
 export const serverSettingsSchema = z.object({
   // jev: jevFormSettingsSchema, // Initial release.
@@ -108,6 +117,7 @@ export const serverSettingsSchema = z.object({
   agentsText: z.string(),
   /** Effective values at the time of the read or save. */
   agents: agentsSchema,
+  ...serverAgentChoicesSchema.shape,
   /** The two roots' explicit rows and the stamps required to save each one. */
   aiStack: modelOrderPrefixSchema,
   coordinatorAiStack: modelOrderPrefixSchema,
@@ -121,3 +131,5 @@ export const serverSettingsSchema = z.object({
   error: problemErrorSchema.optional(),
 }).strict();
 export type ServerSettings = z.infer<typeof serverSettingsSchema>;
+export const serverInspectionSchema = serverSettingsSchema.omit({ modelLists: true, offers: true }).strip();
+export type ServerInspection = z.infer<typeof serverInspectionSchema>;

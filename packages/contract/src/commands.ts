@@ -38,7 +38,7 @@ import { agentNameSchema, automationRunListMetaSchema, runReasonSchema, runRoleS
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
-import { serverSettingsSchema } from './server-settings.js';
+import { serverAgentChoicesSchema, serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
 import {
   automationIdSchema, automationListInput,
   AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
@@ -191,7 +191,8 @@ const COMPACTION_REFUSALS = 'Copilot on Auto model selection cannot compact, nor
 const agentsHelp = 'agents: enabled profiles fill both AI stacks after their configured rows. The standard order is Claude, Codex, Antigravity, Grok, Copilot, then Pi Agent. ' +
   'Each can set adapter (for another name), enabled, ' +
   'command (an absolute executable path without arguments; omit for server PATH, unavailable for bundled runtimes), ' +
-  'params (candidate lists by key, first choice first; a leading - offers leaving the option out), ' +
+  'initialModel and models (per-model use, off and initial option values), ' +
+  'or params (manual candidate lists by key; a leading - offers leaving the option out). Supported adapters without params follow the model list. ' +
   'env (additional variable names), without (model-specific keys to omit), and options. Omitted settings use the defaults of this version. ' +
   'Use [] for an empty candidate or environment list, and {} for an empty without map.';
 
@@ -944,10 +945,15 @@ const definitions = {
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),
+      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',
+      'offers gives the selectable values for profiles that accept requests.') }),
+  'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
+    output: serverAgentChoicesSchema, help: help(
+      'Returns modelLists and offers in the same form as config get. An unavailable source keeps its last usable list.',
+      'When the wait expires, returns the current lists and choices while discovery continues.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
-    { output: serverSettingsSchema, help: help(
+    { output: serverInspectionSchema, help: help(
       `Host observations share a ${AGENT_CHECK_MS / 1000}-second deadline and are never saved. availability is keyed by profile and detected by adapter.`,
       'With --adapter codex --command /absolute/path/to/codex, inspected gives a version-only observation.',
       'A lost response leaves the execution result unknown. The command is never resent automatically.') }),
@@ -955,7 +961,7 @@ const definitions = {
     text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
-    'The agents block is saved as written. Delete a setting to follow the defaults in future updates.',
+    'Saved choices are checked independently of list availability. Model and off entries absent from the current list stay as written.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
   'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
     { output: personalSettingsResponseSchema, help: help(settingsHelp) }),

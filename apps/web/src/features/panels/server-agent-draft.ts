@@ -1,3 +1,4 @@
+import type { AgentModelLists } from '@alpacawork/contract';
 import { z } from 'zod';
 import { checkAgentsText, serverFormSchema } from '@alpacawork/contract/config-yaml';
 import { readAgentsDraft, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from './agent-settings-draft';
@@ -27,12 +28,13 @@ export const serverAgentDraftSchema = serverConfigSchema.safeExtend({
     if (draft.agents.ok && stackIssues(draft[stack], draft.agents.value.agents).length)
       context.addIssue({ code: 'custom', path: [stack], message: 'Invalid AI stack' });
 });
-export function readServerAgents(source: string): DraftResult<AgentsDraft> {
+export function readServerAgents(source: string, modelLists?: AgentModelLists): DraftResult<AgentsDraft> {
   // The API owns the YAML envelope and syntax rules; contextual field errors remain editable below.
   const boundary = checkAgentsText(source).issues.filter(issue => issue.kind === 'yaml' || !issue.path);
   if (boundary.length) return { ok: false, issues: boundary.map(issue => ({ field: 'yaml', message: issue.message })) };
-  return readAgentsDraft(source, 'agents');
+  return readAgentsDraft(source, 'agents', modelLists);
 }
 export function serverAgentsYaml(draft: Pick<z.infer<typeof serverAgentDraftSchema>, 'agents'>): DraftResult<string> {
-  return draft.agents.ok ? writeAgentsDraft(draft.agents.value) : draft.agents;
+  if (!draft.agents.ok) return draft.agents;
+  return writeAgentsDraft(draft.agents.value);
 }

@@ -115,6 +115,32 @@ const shown = () => within(screen.getByRole("dialog", { name: "Settings" }));
 
 const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
 
+test("a model with no required value stays editable while the initial model uses a launchable choice", async () => {
+  const agentsText = `agents:
+  pi:
+    params: { model: [alpha, beta], effort: [high] }
+    options:
+      base: ${'a'.repeat(64)}
+      start: --model {model} --thinking {effort} -o {result}
+      resume: --model {model} --thinking {effort} -o {result} --session {session}
+    initialModel: alpha
+    models: { alpha: { off: [high] } }
+`;
+  serverFetch([], [{ ...serverSettings(), agentsText, agents: checkAgentsText(agentsText).agents!, aiStack: [], coordinatorAiStack: [] }]);
+  await openServer();
+  fireEvent.click(screen.getByRole("button", { name: "Expand pi" }));
+  const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Initial model" });
+  expect(initial.value).toBe("beta");
+  expect(Array.from(initial.options, option => option.value)).toEqual(["beta"]);
+  const row = screen.getByText("alpha", { selector: "[data-model] summary span" });
+  fireEvent.click(row.closest("summary")!);
+  const restore = await within(row.closest<HTMLElement>("[data-model]")!).findByRole("button", { name: "high" });
+  expect(restore.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(restore);
+  expect(Array.from(initial.options, option => option.value)).toEqual(["alpha", "beta"]);
+  expect(initial.value).toBe("alpha");
+});
+
 test.each([
   { edited: false, automatic: false },
   { edited: false, automatic: true },

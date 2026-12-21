@@ -46,7 +46,7 @@ test('retired kinds keep ended Run history readable in the tree, task and run co
       const folder = join(root, '.alpacawork/runs', record.id);
       mkdirSync(folder, { recursive: true }); writeFileSync(join(folder, 'stdout.log'), '{}\n');
       assert.equal(agentLaunchSchema.safeParse(record.launch).success, true, 'exchanged identities are historical facts');
-      assert.throws(() => compileAgentSetting(adapter, { params: {} }), /unavailable in this version/);
+      assert.throws(() => compileAgentSetting(adapter, { params: {} }, undefined), /unavailable in this version/);
     }
   } finally { db.close(); }
   const store = RunStore.openReadable(root, { busyTimeoutMs: 0 })!;

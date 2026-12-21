@@ -1,7 +1,7 @@
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { agentLimitsResponseSchema } from "@alpacawork/contract/agent-limits";
 import { analysisCodecsModule } from "@/features/analysis/codecs-lazy";
-import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverSettingsSchema } from "@alpacawork/contract";
+import { AGENT_CHECK_READ_MS, DESKTOP_PUSH_HEADER, foldersSchema, hostEpisodeMinutesSchema, hostStatusSchema, noticeStateResponseSchema, personalSettingsResponseSchema, applyIndexRunPatch, placeHomeRows, pushDevicesSchema, pushKeySchema, serverInspectionSchema, serverSettingsSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { projectedIndexSchema, controlRunFilesSchema, projectShelfSchema, taskProjectedPageSchema, taskRowFields, taskProjectedSearchSchema, taskProjectedFilesSchema, taskShelvedDetailSchema, type ProjectedIndexDTO, type ControlTaskHeadDTO, type IndexPatchDTO, type TaskRowDTO, type TaskProjectedViewDTO } from "@alpacawork/contract/control";
 import { CancelledError, QueryObserver, infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient, type QueryKey, type Query as QueryRecord } from "@tanstack/react-query";
@@ -63,6 +63,9 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
   placeholderData: keepPreviousData,
   staleTime: Infinity,
 });
+
+export const agentProfilesKey = ['agent-profiles'] as const;
+export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 export const resources = {
   projectShelf: (root: string) => queryOptions({
@@ -237,13 +240,13 @@ export const resources = {
    * one is not asked again (each ask runs every check once more). */
   agentStatus: (root: string) => queryOptions({
     queryKey: ["agent-status", root] as const,
-    queryFn: ({ signal }) => api.runWithin(commandRoute('config/inspect'), serverSettingsSchema, {}, AGENT_CHECK_READ_MS, signal),
+    queryFn: ({ signal }) => api.runWithin(commandRoute('config/inspect'), serverInspectionSchema, {}, AGENT_CHECK_READ_MS, signal),
     staleTime: 0, retry: false,
   }),
   /** The version of a typed executable path. */
   agentExecutable: (root: string, adapter: string, command: string) => queryOptions({
     queryKey: ["agent-executable", root, adapter, command] as const,
-    queryFn: async ({ signal }) => (await api.runWithin(commandRoute('config/inspect'), serverSettingsSchema, { adapter, command }, AGENT_CHECK_READ_MS, signal)).inspected ?? null,
+    queryFn: async ({ signal }) => (await api.runWithin(commandRoute('config/inspect'), serverInspectionSchema, { adapter, command }, AGENT_CHECK_READ_MS, signal)).inspected ?? null,
     staleTime: 0, retry: false,
   }),
   pushDevices: () => queryOptions({ queryKey: ["push-devices"] as const,

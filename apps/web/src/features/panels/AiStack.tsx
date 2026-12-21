@@ -160,7 +160,7 @@ function StackRow({ row, index, count, peek, canRemove, agents, enabled, start, 
           leading={<span className="ps-2.5 font-mono text-xs text-soft narrow:max-w-24 narrow:shrink-0 narrow:ps-0 narrow:[overflow-wrap:anywhere]">{key}</span>}
           selectedText={shown(value)} value={optionValue(value)} aria-invalid={refused || undefined}
           aria-label={t('agentSettings.aiStack.valueFor', { role: name, row: text.row(key) })}
-          onChange={event => onChange(withRowValue(row, key, event.target.value === '-' ? null : event.target.value))}>
+          onChange={event => onChange(withRowValue(row, key, event.target.value === '-' ? null : event.target.value, agent))}>
           {/* A refused value stays visible with the error until the user chooses a replacement. */}
           {refused && <option value={optionValue(value)}>{shown(value)}</option>}
           {candidates.map(each => <option key={optionValue(each)} value={optionValue(each)}>{shown(each)}</option>)}

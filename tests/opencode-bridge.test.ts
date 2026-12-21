@@ -23,7 +23,7 @@ function launch(t: TestContext, session?: string, instructions?: string) {
   writeFileSync(binary, `#!${process.execPath}\nawait import(${JSON.stringify(peer)});\n`, { mode: 0o700 });
   const settings = compileAgentSetting('opencode', {
     ...defaultAgentSetting('opencode'), params: { model: ['local/model#review'] },
-  });
+  }, undefined);
   const planned = prepareAgentLaunch(settings, session ? { mode: 'resume', path: process.env.PATH!,
     previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
     : { mode: 'start', path: process.env.PATH! });

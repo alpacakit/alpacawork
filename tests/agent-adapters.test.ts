@@ -1,3 +1,4 @@
+import { modelListFor } from '@alpacawork/contract';
 /** Synthetic streams through the real adapter and input owners. No real CLI. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -403,7 +404,7 @@ test('provider usage preserves cumulative versus turn counts and never fills mis
 });
 
 test('one environment builder preserves conversation and operational names across both process boundaries', () => {
-  const names = prepareAgentLaunch(compileAgentSetting('codex', { ...defaultAgentSetting('codex'), env: ['CUSTOM_TOKEN'] }),
+  const names = prepareAgentLaunch(compileAgentSetting('codex', { ...defaultAgentSetting('codex'), env: ['CUSTOM_TOKEN'] }, modelListFor({}, 'codex', 'codex')),
     { mode: 'start', path: '/synthetic/bin' }).launch.env;
   assert.deepEqual(names, ['CODEX_HOME', 'CUSTOM_TOKEN']);
   const source = { HOME: '/synthetic/home', CODEX_HOME: '/synthetic/codex', CUSTOM_TOKEN: 'synthetic-secret',

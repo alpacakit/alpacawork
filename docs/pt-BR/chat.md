@@ -38,7 +38,7 @@ Você pode indicar uma tarefa pelo número (como T12) ou por palavras do título
 | Ver se está rodando | `veja se está rodando` | `alpacawork status` |
 | Mudar uma configuração | `rode no máximo 4 IAs ao mesmo tempo` | — |
 | Mudar o modelo principal | `use o opus normalmente nas tarefas` | — |
-| Disponibilizar um modelo novo | `saiu um modelo novo do Codex; adicione nas configurações de modelos para eu poder escolher` | — |
+| Disponibilizar um modelo novo | `saiu um modelo novo do Codex; atualize a lista de modelos e ative-o` | — |
 | Mudar a política do projeto | `acrescente "use o opus para o design" à política do projeto` | — |
 | Salvar um trecho (texto inserido no campo de mensagem com `;` e sua chave ou as primeiras palavras) | `salve "Peça a outra pessoa para revisar" como o trecho review` | — |
 | Atualizar para a versão mais recente | `atualize para a versão mais recente` | `alpacawork deploy npm:alpacawork` |

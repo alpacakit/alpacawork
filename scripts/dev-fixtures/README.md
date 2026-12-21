@@ -35,6 +35,11 @@ node scripts/dev-fixtures/child-working-scene.ts --dest /tmp/my-child-scene --ho
 # when asked again. Open T300 and its card's flow row. Use it like list-scene.
 node scripts/dev-fixtures/flow-scene.ts --dest /tmp/my-flow-scene --hold-seconds 1800
 
+# Agent model settings with available, unused, newly discovered and missing models, plus custom profiles.
+# This script serves its own copy on a free loopback port. Open its printed URL and choose Settings → AI.
+# Press Ctrl-C before removing the destination with fixture.ts remove.
+node scripts/dev-fixtures/agent-model-scene.ts /absolute/cache/key /tmp/my-agent-model-scene
+
 # Reports with diffs: this repository's previous commit vs HEAD (override with --base/--head);
 # two document-only branches; no changed files; absolute code paths; and added/removed code and documents.
 # The code-path sample registers git and worktree directories in config.yaml beside the fixture at <dest>-code,

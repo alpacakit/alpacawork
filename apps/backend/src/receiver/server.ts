@@ -103,8 +103,10 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
+import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { ModelRules } from '../control/model-rules.js';
-import { readServerSettings } from '../server-settings.js';
+import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
 import { readControlEnvironment } from '../control/tree.js';
@@ -128,7 +130,7 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
@@ -282,10 +284,11 @@ function connectionFile(root: string, url: string, publicUrl: string | null, gen
   return filename;
 }
 /** An SSE response, gzip-compressed when the client accepts it; every write is flushed as one event. */
-type Subscriber = { open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
-function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined): Subscriber {
+type Subscriber = { modelListUpdates: boolean; open(): void; write(text: string): void; end(): void; destroyed(): boolean; backlog(): number };
+function subscribe(res: ServerResponse, gzip: boolean, webBuild: string | undefined, modelListUpdates: boolean): Subscriber {
   let zip: Gzip | undefined;
   return {
+    modelListUpdates,
     open() {
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -331,6 +334,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
+  startupCleanup.push(() => releaseModelLists(root));
+  let notifyModelLists = () => {};
+  await initializeModelLists(root, options.agentInspection, () => notifyModelLists());
   let migrationVerifying = isMigrationVerifying(root);
   const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
   const walRestored = migrationVerifying ? false : restoreControlWal(root);
@@ -741,7 +747,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return settings.ok ? { agents: settings.config.agents, rows: readControl(db => defaultAiStack(db, settings.config)) } : null;
     } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT | typeof MODEL_LISTS_CHANGED_EVENT, data: string, id?: string): boolean {
     try {
       if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
         subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
@@ -752,6 +758,16 @@ export async function startServer(root: string, port: number, options: ServerOpt
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
   }
+  let modelListsChanged = false;
+  const modelListProfiles = () => JSON.stringify(readControlEnvironment(root).profiles);
+  notifyModelLists = () => {
+    if (lifecycle.state !== 'accepting') return;
+    modelListsChanged = true;
+    const watchers = [...streams].filter(subscriber => subscriber.modelListUpdates);
+    if (watchers.length === 0) return;
+    const profiles = modelListProfiles();
+    for (const subscriber of watchers) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
+  };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
     if (personRevisions[kind] === revision) return;
@@ -1342,7 +1358,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (cursor !== undefined && (typeof cursor !== 'string' || !/^[-\w]+:[0-9]+$/.test(cursor)))
           throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid Last-Event-ID', undefined, { reason: { kind: 'invalid_last_event_id' } });
         authorizeRead(identify(root, claimOf(toHeaders(req.headers))), SCREEN);
-        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build);
+        const subscriber = subscribe(res, /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')), web.build,
+          req.headers[MODEL_LIST_UPDATES_HEADER] === '1');
         // The client may leave during the initial scan. Register cleanup before
         // awaiting it, or that response can enter streams after its close event.
         const token = desktopPushTokenSchema.safeParse(req.headers[DESKTOP_PUSH_HEADER.toLowerCase()]).data;
@@ -1365,7 +1382,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        if (publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`) && token && connection) {
+        if (!publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`)) return;
+        if (subscriber.modelListUpdates && modelListsChanged && !publish(subscriber, MODEL_LISTS_CHANGED_EVENT, modelListProfiles())) return;
+        if (token && connection) {
           // During a rejected switch the original window keeps receiving notices.
           const feeds = desktopStreams.get(token) ?? new Set();
           feeds.add(connection);
@@ -1412,6 +1431,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
+  let modelRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  function refreshModels() {
+    void refreshConfiguredModelLists(root, context.agentInspection).catch(error => console.error('Cannot refresh agent model lists', error));
+  }
   let startupRecoveryDone = false;
   let writableServicesStarted = false;
   let serverBaseUrl = '';
@@ -1434,6 +1457,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (writableServicesStarted) return;
     writableServicesStarted = true;
     runStartupRecovery();
+    if (options.scheduleModelRefresh !== false) {
+      refreshModels();
+      modelRefreshTimer = setInterval(refreshModels, 86_400_000);
+    }
     updates = monitorUpdates(root, {
       accepting: () => lifecycle.state === 'accepting',
       awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
@@ -1483,6 +1510,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await firstRunSkills.close();
       await updates?.close();
       clearInterval(timer);
+      clearInterval(modelRefreshTimer);
+      await releaseModelLists(root);
       automationEngine?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();

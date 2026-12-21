@@ -244,3 +244,8 @@ export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?
   // Rotating an HTML wrapper instead added a height retarget and forced layout when opening work history in Chromium.
   return <Icon name="down" className={`${box} row-on:text-ink transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />;
 }
+
+/** The left-hand arrow for folding a row's children. */
+export function TreeDisclosureChevron({ open }: { open: boolean }) {
+  return <Icon name="right" className={`size-3.5 flex-none motion-safe:transition-transform ${open ? "rotate-90" : ""}`} />;
+}

@@ -47,6 +47,8 @@ export * from './agent-context.js';
 export * from './ai-stack.js';
 export * from './agent-launch.js';
 export * from './agent-selection.js';
+export * from './agent-model-list.js';
+export * from './bundled-agent-models.js';
 export * from './first-run.js';
 export * from './skill-offers.js';
 export * from './project.js';

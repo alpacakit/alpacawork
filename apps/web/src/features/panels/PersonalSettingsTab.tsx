@@ -84,7 +84,7 @@ function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
   return <div className="@container/theme-row">
-    <SettingRow id={id} label={label} hint={hint} error={error} className="items-start @max-[34rem]/theme-row:grid-cols-1 narrow:grid-cols-1">
+    <SettingRow id={id} group label={label} hint={hint} error={error} className="items-start @max-[34rem]/theme-row:grid-cols-1 narrow:grid-cols-1">
       <div className="flex items-start gap-2 @max-[34rem]/theme-row:mt-3 @max-[34rem]/theme-row:flex-col-reverse @max-[34rem]/theme-row:items-stretch narrow:mt-3 narrow:flex-col-reverse narrow:items-stretch">
         {retry}
         <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
@@ -137,7 +137,7 @@ function QuietHoursRow() {
 function GuideRow() {
   const { t } = useTranslation('panels');
   if (useGuideScreen() !== "computer") return null;
-  return <SettingRow id="setting-guide" label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
+  return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words ("Show again"), the row's name said after it: the row's label names the setting, not the press. */}
     <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => useDialogStore.getState().close(restartGuide)}>
       {t('settings.personal.guideShow')}</Button>

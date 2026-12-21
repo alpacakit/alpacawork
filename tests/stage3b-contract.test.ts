@@ -1,3 +1,4 @@
+import { modelListFor } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { adapterCatalog } from '../packages/contract/dist/server-settings.js';
@@ -18,7 +19,7 @@ test('new YAML is strict and preserves ordering and disabled settings', () => {
 });
 
 test('Run, protocol and request share nullable selections and launch shape', () => {
-  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
+  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'), modelListFor({}, 'codex', 'codex'));
   const launch = prepareAgentLaunch(compiled, { mode: 'start', path: '/tmp', explicit: { fast: null } }).launch;
   const base = { id: 'R1', task: 'T1', placementId: 'p', requestId: 'q', agent: 'codex', role: 'worker', resumes: null,
     continues: false, session: null, caller: null, cwd: '/tmp', launch, state: 'queued', reason: null, into: null,

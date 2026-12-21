@@ -32,7 +32,7 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
-import { DisclosureChevron } from '@/components/ui/disclosure';
+import { DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -197,7 +197,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
   const server = useServerSettings();
-  const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText), [server.data]);
+  const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
   const disabled = useWriteDisabled();
   const [scope, setScope] = useState<Scope>(null);
@@ -764,7 +764,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 if (expanded) next.add(work); else next.delete(work);
                 fold(next);
               }} disabled={row.definition.deleted || !!queryText}>
-              <Icon name="right" className={`size-3.5 motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`} />
+              <TreeDisclosureChevron open={expanded} />
             </button>
           )}>
           {!removed && active && definitionOpen && own && (
