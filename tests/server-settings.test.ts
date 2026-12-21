@@ -280,8 +280,11 @@ test('every config offer admits its initial values and every combination of acti
   assert.deepEqual(offers.codex?.model?.candidates, ['beta', 'epsilon']);
   assert.equal(offers.codex?.model?.initial, 'beta');
   assert.deepEqual(offers.codex?.models.beta?.map(option => option.candidates), [['high', 'low'], [null, 'fast', 'ultrafast']]);
-  assert.throws(() => validateAgentSelection(settings.config, 'codex', { model: 'epsilon', fast: null }),
-    { reason: { kind: 'invalid_selection', name: 'fast', value: null } });
+  assert.equal(offers.codex?.models.epsilon?.find(option => option.key === 'fast')?.initial, null);
+  assert.deepEqual(offers.codex?.models.epsilon?.find(option => option.key === 'fast')?.candidates, [null, 'fast']);
+  assert.doesNotThrow(() => validateAgentSelection(settings.config, 'codex', { model: 'epsilon', fast: null }));
+  assert.throws(() => validateAgentSelection(settings.config, 'codex', { model: 'epsilon', fast: 'ultrafast' }),
+    { reason: { kind: 'invalid_selection', name: 'fast', value: 'ultrafast' } });
   assert.deepEqual(offers.pi?.model?.candidates, ['beta']);
   assert.deepEqual(offers['optional-model']?.model?.candidates, [null, 'beta']);
   assert.equal(offers['optional-model']?.models.beta?.find(option => option.key === 'effort')?.active, false);

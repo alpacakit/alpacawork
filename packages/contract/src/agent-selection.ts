@@ -88,9 +88,11 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
       }
       const option = entry?.options[key];
       const values = option?.values ?? [];
-      // A listed option offers omission when its source recommends omitting it.
-      const omission = option?.recommended == null;
-      return choice(key, omission ? [null, ...values] : values, normalizeCandidate(option?.recommended ?? null),
+      // fast is attached only when a person chooses it; a list recommendation never selects it.
+      const recommended = key === 'fast' ? null : normalizeCandidate(option?.recommended ?? null);
+      // A listed option offers omission when its source recommends omitting it (always for fast).
+      const omission = key === 'fast' || option?.recommended == null;
+      return choice(key, omission ? [null, ...values] : values, recommended,
         required, edited, !!option || required, omission);
     });
     return [modelKey(modelId), choices];

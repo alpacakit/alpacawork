@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, agentSettingShapeSchema, duplicateListedAgent, selectionOffer,
   InvalidAgentSelection, SelectionRequired, resolveOfferedSelection,
   type AgentModelList } from '@alpacawork/contract';
+import { prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 
 const fakeList: AgentModelList = {
   recommendedModel: 'preferred', fetchedAt: '2026-12-01T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
@@ -58,6 +59,23 @@ test('effort and fast choices follow the list without changing the saved default
   const restored = offer(setting);
   assert.equal(resolveOfferedSelection(restored).values.effort, 'high');
   assert.throws(() => resolveOfferedSelection(restored, { fast: 'ultrafast' }), InvalidAgentSelection);
+});
+
+test('a list recommendation never selects fast, leaves omission available and keeps a saved fast choice', () => {
+  for (const fast of ['fast', 'ultrafast']) {
+    const list = structuredClone(fakeList);
+    list.models[1]!.options.fast!.recommended = fast;
+    const offered = offer({}, list);
+    const choice = offered.models.preferred!.find(option => option.key === 'fast')!;
+    assert.equal(choice.initial, null);
+    assert.deepEqual(choice.candidates, [null, 'fast', 'ultrafast']);
+    const compiled = compileAgentSetting('codex', {}, list);
+    const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin' });
+    assert.equal(launch.values.fast, null);
+    const argv = resolveAgentLaunchArgv(launch, { result: '/synthetic/result' });
+    assert.ok(!argv.some(word => word.startsWith('service_tier')));
+    assert.equal(offer({ models: { preferred: { fast } } }, list).models.preferred!.find(option => option.key === 'fast')!.initial, fast);
+  }
 });
 
 test('duplicating uses the same options and defaults and copies only applicable context', () => {
