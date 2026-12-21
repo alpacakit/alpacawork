@@ -120,7 +120,7 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     actionsGap: 6,
     historyTarget: 28,
     historyGap: 2,
-    offlineWidth: 28,
+    offlineWidth: 22,
     usageRingSize: 24,
     limitsPad: 4,
     limitsMinWidth: 32,
@@ -335,45 +335,69 @@ function fitStatusCluster(
   return { limitsRingCount, showOfflineInline };
 }
 
-function searchActionsTotalWidth(
-  showHistory: boolean,
-  showOffline: boolean,
-  limitsRings: 0 | 1 | 2,
-  showInbox: boolean,
-  spec: HeaderSpec,
-): number {
-  const parts: number[] = [];
-  if (showHistory) parts.push(historyWidth(spec));
-  const status = statusClusterWidth(showOffline, limitsRings, spec);
-  if (status > 0) parts.push(status);
-  if (showInbox) parts.push(spec.controlSize);
-  if (parts.length === 0) return 0;
-  return spec.sectionGap + parts.reduce((sum, part) => sum + part, 0) + (parts.length - 1) * spec.actionsGap;
-}
-
 /**
  * Single-row layout while search is expanded: always preserve the right-anchored inbox tray and the primary limits
  * ring entry (including stopped-limit reset details), then add offline mark, second limits ring, history buttons,
  * and finally the desktop `⌘ K` hint from remaining surplus while keeping the search field comfortably wide.
  */
+interface SearchHeaderMetrics {
+  sectionGap: number;
+  actionsGap: number;
+  searchPad: number;
+  searchGap: number;
+  searchIconSize: number;
+}
+
+const COMPACT_SEARCH_METRICS: Readonly<SearchHeaderMetrics> = {
+  sectionGap: 4,
+  actionsGap: 4,
+  searchPad: 6,
+  searchGap: 0,
+  searchIconSize: 0,
+};
+
+/** Single Owner for search-header spacing/padding used by both width math and inline CSS variables. */
+function searchHeaderMetrics(surface: HeaderSurface, compactSearch: boolean): SearchHeaderMetrics {
+  if (compactSearch && surface === "desktop") return COMPACT_SEARCH_METRICS;
+  const spec = HEADER_SPECS[surface];
+  return {
+    sectionGap: spec.sectionGap,
+    actionsGap: spec.actionsGap,
+    searchPad: SEARCH_FIELD_SPEC.paddingX,
+    searchGap: SEARCH_FIELD_SPEC.gap,
+    searchIconSize: SEARCH_FIELD_SPEC.iconSize,
+  };
+}
+
+/** Input width needed before restoring full (non-compact) search chrome on desktop without cramping text. */
+const NORMAL_SEARCH_RESTORE_INPUT_WIDTH = 90;
+
 function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
-  const baseSearchMin =
-    SEARCH_FIELD_SPEC.inputMinWidth + SEARCH_FIELD_CHROME + spec.sectionGap + spec.controlSize;
-  const fits = (
+  const normalMetrics = searchHeaderMetrics(input.surface, false);
+  const searchFieldChromeFor = (m: SearchHeaderMetrics) =>
+    SEARCH_FIELD_SPEC.borderWidth * 2 + m.searchPad * 2 + (m.searchIconSize > 0 ? m.searchGap + m.searchIconSize : 0);
+  const rightWidthFor = (
+    m: SearchHeaderMetrics,
     showHistory: boolean,
     showOffline: boolean,
     limitsRings: 0 | 1 | 2,
     showInbox: boolean,
-    showShortcut: boolean,
   ) => {
-    const right = searchActionsTotalWidth(showHistory, showOffline, limitsRings, showInbox, spec);
-    const shortcut = showShortcut ? SEARCH_FIELD_SPEC.shortcutReserveWidth : 0;
-    return input.width - right >= baseSearchMin + shortcut;
+    const parts: number[] = [];
+    if (showHistory) parts.push(historyWidth(spec));
+    const status = statusClusterWidth(showOffline, limitsRings, spec);
+    if (status > 0) parts.push(status);
+    if (showInbox) parts.push(spec.controlSize);
+    if (parts.length === 0) return 0;
+    return m.sectionGap + parts.reduce((sum, part) => sum + part, 0) + (parts.length - 1) * m.actionsGap;
   };
+  const fixedChromeFor = (m: SearchHeaderMetrics) =>
+    searchFieldChromeFor(m) + m.sectionGap + spec.controlSize;
+  const baseSearchMin = SEARCH_FIELD_SPEC.inputMinWidth + fixedChromeFor(normalMetrics);
 
   const fullRings = fullLimitsRingCount(input.limits);
   const showInboxInline = true;
-  const statusBudget = input.width - (baseSearchMin + spec.sectionGap + spec.controlSize);
+  const statusBudget = input.width - (baseSearchMin + normalMetrics.sectionGap + spec.controlSize);
   const { limitsRingCount: fittedRings, showOfflineInline } = fitStatusCluster(
     statusBudget,
     input.offline,
@@ -382,11 +406,29 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     true,
   );
   const limitsRingCount = fittedRings;
+
+  const fits = (
+    m: SearchHeaderMetrics,
+    showHistory: boolean,
+    showOffline: boolean,
+    limitsRings: 0 | 1 | 2,
+    showInbox: boolean,
+    showShortcut: boolean,
+    minInput: number = SEARCH_FIELD_SPEC.inputMinWidth,
+  ) => {
+    const right = rightWidthFor(m, showHistory, showOffline, limitsRings, showInbox);
+    const shortcut = showShortcut ? SEARCH_FIELD_SPEC.shortcutReserveWidth : 0;
+    return input.width - right >= minInput + fixedChromeFor(m) + shortcut;
+  };
+
+  const compactSearch =
+    input.surface === "desktop"
+    && !fits(normalMetrics, false, showOfflineInline, limitsRingCount, showInboxInline, false, NORMAL_SEARCH_RESTORE_INPUT_WIDTH);
+  const metrics = searchHeaderMetrics(input.surface, compactSearch);
   const showHistoryInline =
-    input.hasHistory && fits(true, showOfflineInline, limitsRingCount, showInboxInline, false);
+    input.hasHistory && fits(metrics, true, showOfflineInline, limitsRingCount, showInboxInline, false);
   const showSearchShortcut =
-    input.surface === "desktop" && fits(showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
-  const compactSearch = input.surface === "desktop" && input.width < 220;
+    input.surface === "desktop" && fits(metrics, showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
 
   return {
     mode: "full",
@@ -488,16 +530,13 @@ const DESKTOP_COMPACT_SEARCH_STYLE: CSSProperties = buildHeaderVars("desktop", t
 
 function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean): CSSProperties {
   const spec = HEADER_SPECS[surface];
-  const sectionGap = compactSearch ? 4 : spec.sectionGap;
-  const actionsGap = compactSearch ? 4 : spec.actionsGap;
-  const searchPad = compactSearch ? 6 : SEARCH_FIELD_SPEC.paddingX;
-  const searchGap = compactSearch ? 0 : SEARCH_FIELD_SPEC.gap;
+  const metrics = searchHeaderMetrics(surface, compactSearch);
   return {
     "--inbox-bar-h": `${spec.barHeight}px`,
     "--inbox-ctrl-h": `${spec.controlSize}px`,
-    "--inbox-header-gap": `${sectionGap}px`,
+    "--inbox-header-gap": `${metrics.sectionGap}px`,
     "--inbox-header-cluster-gap": `${spec.clusterGap}px`,
-    "--inbox-actions-gap": `${actionsGap}px`,
+    "--inbox-actions-gap": `${metrics.actionsGap}px`,
     "--inbox-history-target": `${spec.historyTarget}px`,
     "--inbox-history-gap": `${spec.historyGap}px`,
     "--inbox-offline-w": `${spec.offlineWidth}px`,
@@ -513,8 +552,8 @@ function buildHeaderVars(surface: HeaderSurface, compactSearch: boolean): CSSPro
     "--project-menu-sep": `${spec.projectMenuSep}px`,
     "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
     "--inbox-search-border": `${SEARCH_FIELD_SPEC.borderWidth}px`,
-    "--inbox-search-pad": `${searchPad}px`,
-    "--inbox-search-gap": `${searchGap}px`,
+    "--inbox-search-pad": `${metrics.searchPad}px`,
+    "--inbox-search-gap": `${metrics.searchGap}px`,
     "--inbox-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,
   } as CSSProperties;
 }

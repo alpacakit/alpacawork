@@ -156,8 +156,9 @@ test("narrow desktop columns drop to mark-only rather than truncating a project 
   expect(railOpenOffline.showOfflineInline).toBe(true);
   expect(railOpenOffline.limitsRingCount).toBe(1);
 
-  // Same 202px content width WITHOUT history (mode: fold-views) must run the same status budget check and never clip the tray
-  const railOpenNoHistoryOffline = desktop(202, { hasHistory: false, offline: true, project: NO_ALIAS_PROJECT });
+  // Same real inner content width (186px = 202px header - 16px horizontal padding) WITHOUT history (mode: fold-views)
+  // must preserve both the inbox tray and the offline indicator alongside the primary limit ring.
+  const railOpenNoHistoryOffline = desktop(186, { hasHistory: false, offline: true, project: NO_ALIAS_PROJECT });
   expect(railOpenNoHistoryOffline.mode).toBe("fold-views");
   expect(railOpenNoHistoryOffline.showInboxInline).toBe(true);
   expect(railOpenNoHistoryOffline.showOfflineInline).toBe(true);
@@ -299,7 +300,13 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(narrowSearch.showSearchShortcut).toBe(false);
   expect(narrowSearch.showOverflowMenu).toBe(false);
   expect(narrowSearch.stoppedForm).toBeNull();
-  expect(narrowSearch.compactSearch).toBe(false);
+  expect(narrowSearch.compactSearch).toBe(true);
+
+  // Desktop 273px→274px with hover rail open (inner 219px→220px): stays compact so input never jumps narrower
+  const railOpen219 = desktop(219, { searchOpen: true, limits: { kind: "stopped", widths: STOPPED_WIDTHS } });
+  const railOpen220 = desktop(220, { searchOpen: true, limits: { kind: "stopped", widths: STOPPED_WIDTHS } });
+  expect(railOpen219.compactSearch).toBe(true);
+  expect(railOpen220.compactSearch).toBe(true);
 
   // Desktop 240px with hover rail open during search (content 186px): switches to compactSearch so input stays readable beside inbox and primary ring
   const railOpenSearch = desktop(186, {
