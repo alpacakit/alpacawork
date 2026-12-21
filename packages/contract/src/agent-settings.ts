@@ -1,4 +1,5 @@
 /** Target configuration contract. Stage 1 prepares it; stage 3 replaces the old server-settings DSL. */
+import { modelPricingSchema, type ModelPricing } from './model-pricing.js';
 import { modelContextSchema } from './agent-context.js';
 import { z } from 'zod';
 import { selectedValueSchema } from '@alpacawork/raw/values';
@@ -34,9 +35,9 @@ export function parseParamValues(input: string): string[] {
 /** The one diagnostic for a command value; the screen translates it by field. */
 export const ABSOLUTE_COMMAND_MESSAGE = 'Command must be an absolute executable path without arguments';
 const modelSettingSchema = z.object({
-  use: z.boolean().optional(), off: z.array(candidateSchema).optional(),
+  use: z.boolean().optional(), off: z.array(candidateSchema).optional(), pricing: modelPricingSchema.optional(),
 }).catchall(selectedValueSchema).transform((model): ModelSetting => model);
-export type ModelSetting = { use?: boolean; off?: string[]; [key: string]: string | boolean | string[] | null | undefined };
+export type ModelSetting = { use?: boolean; off?: string[]; pricing?: ModelPricing; [key: string]: string | boolean | string[] | ModelPricing | null | undefined };
 export const agentSettingShapeSchema = z.object({
   adapter: builtinAdapterIdSchema.optional(), enabled: z.boolean().optional(), params: paramsSchema.optional(),
   initialModel: candidateSchema.optional(),
@@ -120,8 +121,9 @@ function validateSetting(id: BuiltinAdapterId, setting: ResolvedAgentSetting,
   if (listed && setting.without !== undefined) add(['without'], 'Listed models define their own options');
   if (!listed && setting.initialModel !== undefined && !params.model?.includes(setting.initialModel))
     add(['initialModel'], 'Unknown model candidate');
-  for (const [model, choices] of Object.entries(setting.models ?? {})) {
-    if (!listed && model !== '-' && !params.model?.includes(model)) add(['models', model], 'Unknown model candidate');
+  for (const [model, { pricing, ...choices }] of Object.entries(setting.models ?? {})) {
+    const onlyPricing = pricing !== undefined && Object.keys(choices).length === 0;
+    if (!listed && !onlyPricing && model !== '-' && !params.model?.includes(model)) add(['models', model], 'Unknown model candidate');
     if (!listed && choices.use !== undefined) add(['models', model, 'use'], 'Only a listed model can be enabled or disabled');
     for (const [key, value] of Object.entries(choices)) {
       if (key === 'use' || key === 'off') continue;

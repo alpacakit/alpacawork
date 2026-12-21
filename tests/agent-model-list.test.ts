@@ -6,7 +6,7 @@ import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, agen
 import { prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 
 const fakeList: AgentModelList = {
-  recommendedModel: 'preferred', fetchedAt: '2026-12-01T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+  recommendedModel: 'preferred', fetchedAt: '2026-12-01T00:00:00.000Z', sources: { cli: 'ok' },
   models: [
     { id: 'alternate', aliases: [], options: { effort: { values: ['low', 'medium'], recommended: 'low' } } },
     { id: 'preferred', aliases: [], options: {
@@ -30,12 +30,13 @@ test('model-specific defaults, availability and resume are resolved in model-fir
     { model: 'fixed', effort: null, fast: null });
   assert.throws(() => resolveOfferedSelection(offered, { model: 'alternate', effort: 'high' }), InvalidAgentSelection);
   assert.throws(() => resolveOfferedSelection(offered, {}, { ...previous, fast: 'ultrafast' }), SelectionRequired);
-  assert.throws(() => resolveOfferedSelection(offer({ models: {} })), InvalidAgentSelection);
+  assert.throws(() => resolveOfferedSelection(offer({ models: Object.fromEntries(
+    fakeList.models.map(({ id }) => [id, { use: false }])) })), InvalidAgentSelection);
 });
 
-test('a newly discovered model is offered only after it is enabled on a saved profile', () => {
+test('a newly discovered model is offered on a saved profile unless explicitly disabled', () => {
   const setting = { models: { preferred: {}, alternate: { use: false } } };
-  assert.deepEqual(offer(setting).model?.candidates, ['preferred']);
+  assert.deepEqual(offer(setting).model?.candidates, ['preferred', 'fixed']);
   assert.ok(offer({}).model?.candidates.includes('fixed'));
   assert.ok(offer({ models: { ...setting.models, fixed: { use: true } } }).model?.candidates.includes('fixed'));
 });
@@ -78,13 +79,16 @@ test('a list recommendation never selects fast, leaves omission available and ke
   }
 });
 
-test('duplicating uses the same options and defaults and copies only applicable context', () => {
+test('duplicating keeps registered prices and preserves the selectable models and their context', () => {
+  const pricing = { standard: [{ minInputTokensInclusive: 0, input: '2.10' }] };
   const original = compileAgentSetting('codex', {
-    initialModel: 'preferred', models: { preferred: { effort: 'high', fast: 'ultrafast' }, alternate: { effort: 'medium' }, fixed: { use: false } },
+    initialModel: 'preferred', models: { preferred: { effort: 'high', fast: 'ultrafast', pricing }, alternate: { effort: 'medium' }, fixed: { use: false, pricing } },
     context: { preferred: { window: 10000 }, fixed: { window: 20000 }, '-': { window: 30000 } },
   }, fakeList);
   const written = duplicateListedAgent(original);
   const copy = compileAgentSetting('codex-custom', written, undefined);
+  assert.deepEqual(copy.setting.models?.preferred?.pricing, pricing);
+  assert.deepEqual(copy.setting.models?.fixed, { pricing });
   assert.deepEqual(copy.setting.context, { preferred: { window: 10000 }, '-': { window: 30000 } });
   assert.deepEqual(original.setting.context?.fixed, { window: 20000 });
   assert.deepEqual(written.params?.model, ['alternate', 'preferred']);

@@ -16,9 +16,9 @@ if (!original || !root || !isAbsolute(original) || !isAbsolute(root) || extra.le
 copyWorkspace(original, root);
 
 const catalog: AgentModelLists = structuredClone(BUNDLED_AGENT_MODELS);
-for (const [agent, list] of Object.entries(catalog)) {
+for (const list of Object.values(catalog)) {
   list.fetchedAt = '2026-12-21T05:02:00.000Z';
-  list.sources = agent === 'claude' ? { 'models.dev': 'ok' } : { cli: 'ok', 'models.dev': 'ok' };
+  list.sources = { cli: 'ok' };
 }
 const codex = catalog.codex!;
 const sample = structuredClone(codex.models.find(model => model.id === 'gpt-6.2-sol')!);
@@ -32,7 +32,7 @@ Object.assign(models, {
   'gpt-6.1-terra': { off: ['fast', 'xhigh', 'max', 'ultra'] },
   'gpt-6-luna': { effort: 'xhigh' },
 });
-catalog.grok!.sources = { cli: 'signed_out', 'models.dev': 'unavailable' };
+catalog.grok!.sources = { cli: 'signed_out' };
 const agents: Record<string, WrittenAgentSetting> = {
   codex: { initialModel: 'gpt-6.3-astra', models },
   claude: { models: { opus: { effort: 'high' }, fable: {}, sonnet: {}, haiku: { use: false } } },
@@ -43,7 +43,7 @@ const agents: Record<string, WrittenAgentSetting> = {
   opencode: { params: { model: ['example/model-lite', 'example/model-pro'] } },
   qwen4: { adapter: 'pi', params: { model: ['example/qwen4'], effort: ['medium', 'low', 'high'] } },
 };
-const cachePath = join(root, META_DIRECTORY, 'agent-model-lists.json');
+const cachePath = join(root, META_DIRECTORY, 'agent-cli-model-lists.json');
 const config = stringify({ agents, limits: { automatic_per_placement: 0 } });
 writeFileSync(join(root, 'config.yaml'), config, { mode: 0o600 });
 const sandbox = join(root, 'fixture-home');
@@ -69,9 +69,6 @@ try {
     ], { reason: 'Seed the model settings scene' });
   });
 } finally { store.close(); }
-const transport = globalThis.fetch;
-globalThis.fetch = (url, init) => String(url) === 'https://models.dev/api.json'
-  ? Promise.resolve(new Response(null, { status: 503 })) : transport(url, init);
 const server = await startServer(root, 0, {
   installBuiltinAutomations: false,
   scheduleModelRefresh: false,
@@ -88,6 +85,5 @@ try {
     process.once('SIGTERM', stop);
   });
 } finally {
-  globalThis.fetch = transport;
   await server.close();
 }

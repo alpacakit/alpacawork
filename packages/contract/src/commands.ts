@@ -946,10 +946,11 @@ const definitions = {
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',
-      'offers gives the selectable values for profiles that accept requests.') }),
+      'offers gives the selectable values for profiles that accept requests. modelPricing gives schedules by profile, model and speed.') }),
   'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
     output: serverAgentChoicesSchema, help: help(
-      'Returns modelLists and offers in the same form as config get. An unavailable source keeps its last usable list.',
+      'Returns modelLists and offers in the same form as config get. An unavailable CLI keeps its last usable list.',
+      'Also starts a refresh of the public prices available in config get.',
       'When the wait expires, returns the current lists and choices while discovery continues.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],

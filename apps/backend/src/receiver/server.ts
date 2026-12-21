@@ -104,6 +104,7 @@ import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
 import { MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER } from '@alpacawork/contract';
+import { initializeVercelPricing, releaseVercelPricing } from '../agents/vercel-pricing.js';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { ModelRules } from '../control/model-rules.js';
 import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
@@ -334,9 +335,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
-  startupCleanup.push(() => releaseModelLists(root));
+  startupCleanup.push(() => releaseVercelPricing(root), () => releaseModelLists(root));
   let notifyModelLists = () => {};
-  await initializeModelLists(root, options.agentInspection, () => notifyModelLists());
+  await Promise.all([initializeModelLists(root, options.agentInspection, () => notifyModelLists()), initializeVercelPricing(root)]);
   let migrationVerifying = isMigrationVerifying(root);
   const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
   const walRestored = migrationVerifying ? false : restoreControlWal(root);
@@ -1511,7 +1512,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await updates?.close();
       clearInterval(timer);
       clearInterval(modelRefreshTimer);
-      await releaseModelLists(root);
+      await Promise.all([releaseModelLists(root), releaseVercelPricing(root)]);
       automationEngine?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();

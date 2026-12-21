@@ -100,14 +100,44 @@ When the user asks to configure OpenCode Go, check that OpenCode 2 is installed 
 ### Checking selectable values
 
 - **Selectable values (`offers.<agent>`):** To check which models and options an agent can launch with (for `--selected`, `--ai-stack`, switching agents, or picking a reviewer), read `offers.<agent>` in `alpacawork config get`. `offers` lists only the agents that accept a request now: a disabled agent (`enabled: false`) is absent, and `offers` is empty while the settings have an `error` (fix what `error` names first). For a listed agent, `model` holds the selectable models (`candidates`) and the initial one (`initial`), and `models.<model>` holds that model's option entries (`key`, `candidates`, `initial`; a `null` candidate means the option may be left out; use only entries with `active: true`). Use `models["-"]` for options when you choose `null` from `model.candidates` or when `model` is absent, in which case you must omit it from the request (even an explicit `null` is rejected). The shape is the same for list-based and manual profiles, and `use`, `off`, `without` and the launch options are already applied. Do not compute selectable values by hand from `params` or `modelLists`.
-- **Model lists (`modelLists` and `refresh-models`):** `config get` returns the active model list for every list-based profile in `modelLists.<agent>` (the built-in list with `fetchedAt: null` if never fetched yet). Run `alpacawork config refresh-models` to refresh the lists of list-based profiles; it returns `modelLists` and `offers` in the same shape as `config get`. If discovery takes too long, it returns the lists as they stand while discovery continues. `fetchedAt` is the time of the last successful fetch; if any source fails, the previous list is kept whole. `config inspect` checks executables and sign-in status only and omits `modelLists` and `offers`.
+- **Model lists (`modelLists` and `refresh-models`):** `config get` returns the active model list for every list-based profile in `modelLists.<agent>` (the built-in list with `fetchedAt: null` if never fetched yet). Run `alpacawork config refresh-models` to discover models from the profile's own CLI; it returns `modelLists` and `offers` in the same shape as `config get`. If discovery takes too long, it returns the lists as they stand while discovery continues. `fetchedAt` is the time of the last successful fetch; if the CLI cannot supply a list, the previous list is kept whole. `config inspect` checks executables and sign-in status only and omits `modelLists` and `offers`.
+
+### Registering API prices
+
+`config get` exposes prices in `modelPricing.<profile>.<model>.<speed>`. Public API prices come from Vercel AI Gateway. Each speed, `standard`, `fast`, or `ultrafast`, has its own schedule with a `source`, `fetchedAt`, and `bands`. The server keeps the last successful Vercel snapshot when a refresh fails.
+
+Register a schedule under `agents.<profile>.models.<model>.pricing`. Use quoted decimal strings in USD per million tokens. The fields are `input`, `output`, `cacheRead`, and `cacheWrite`; omit fields without a published price. List bands in ascending order by `minInputTokensInclusive`, starting at 0 for a base rate. A registered speed replaces the entire Vercel schedule for that speed. Otherwise the server uses an exact Vercel match if available. Unlisted speeds, bands, and rate components remain absent.
+
+For example, add the following pricing to the existing `grok` profile and keep the rest of the block:
+
+```yaml
+agents:
+  grok:
+    models:
+      grok-4.7-build-fast:
+        pricing:
+          standard:
+            - minInputTokensInclusive: 0
+              input: "2.10"
+              output: "6.20"
+              cacheRead: "0.50"
+```
+
+```sh
+alpacawork config get > settings.json
+jq -r .agentsText settings.json > agents.yaml
+# Edit agents.yaml to add pricing.
+alpacawork config set --config "$(jq -c '{limits}' settings.json)" \
+  --agents "$(cat agents.yaml)" --expected-config-hash "$(jq -r .hash settings.json)"
+alpacawork config get | jq '.modelPricing.grok["grok-4.7-build-fast"].standard'
+```
 
 ### Configuring profiles
 
 - Only the adapters alpacawork supports can be used (they are listed in `catalog`). The user installs each CLI and signs in on the server machine, in that CLI's own way. Supported IDs are `claude`, `codex`, `copilot`, `grok`, `agy`, `pi`, and `opencode`.
 - **List-based vs manual profiles:** Adapters with model discovery (`claude`, `codex`, `grok`, `agy`) follow their discovered model list unless the profile writes `params`. Writing `params` turns the profile into a manual profile that stops receiving automatic model-list updates (on the screen, "Edit" opens a confirmation and duplicates the profile with `params`, leaving the original updating). `copilot`, `pi`, and `opencode` are always manual and read candidates from `params`.
 - **Per-model choices (`initialModel` and `models`):** Under `agents.<profile>`, `initialModel` sets the default model, and `models.<model>` configures that model: `use: false` disables a listed model (list-based profiles only; on manual profiles remove unused models from `params.model`), `off: [<value>, ...]` disables those values across every option key on that model, and option keys such as `effort` or `fast` set that model's initial value. `initialModel` and per-key initial values apply only when the chosen value is selectable; setting an option's initial value to `null` omits that flag when omitting it is allowed by the candidates.
-- **Writing `models` on list-based profiles:** Omitting `models` enables every model in the list. Once `models` is written, any model not listed in `models` — both existing and newly discovered — is disabled. When adding or changing one model entry, include every model you want to keep enabled (for example, `models: { gpt-6.3-astra: {}, gpt-6.2-sol: { effort: high } }`). Saved `models`, `off`, `initialModel`, and per-key initial values are never deleted automatically when the list changes; entries for models absent from the list stay saved but inactive until those models return. Settings writes `models` only when a model row is changed there: the first such change, and every on/off switch, records every model shown at that time, so models discovered later appear as new and start disabled.
+- **Writing `models` on list-based profiles:** A listed model is enabled unless its row has `use: false`. On a profile with `models`, newly discovered models are marked New until you change and save that profile in Settings. The save records the models shown at the time. Entries for models absent from the list stay saved and apply when those models return.
 - **Common settings and defaults:** A setting written in `config.yaml` keeps its value on update. Omit `env`, `options`, or (on list-based profiles) `params` to follow this version's defaults (`codex: {}` follows Codex's defaults and model list; an alias follows its `adapter`). Saving in Settings omits values equal to the current defaults, while `config set` preserves the `agents` block as supplied. For `env` (including `env: []`, which applies to both list-based and manual profiles), see [Environment variables](#environment-variables).
 - **Manual-profile settings (`params` and `without`):** On manual profiles (or when writing `params` on a list-based adapter, which switches it to manual), omitting an individual `params` key uses that adapter's default candidate list; write `[]` for an empty candidate list, and `without: {}` to clear model-specific omissions (`without` is not allowed on list-based profiles, where each listed model defines its own options). A row added to `params` has no effect on the launch, and does not appear as a selection field, unless the launch options use it as `{key}` (edit `options` to use a key that the defaults do not have). Because launch options cannot contain literal braces, pass a JSON-like value as a value in `params` and reference it with `{key}` (a value cannot contain a comma).
 - Before updating, remove profiles whose kind is no longer supported from `config.yaml`. Reads identify an unavailable kind and its YAML line until it is removed. Existing Run history stays readable.

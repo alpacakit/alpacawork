@@ -10,6 +10,7 @@
     "automatic": "Unspecified",
     "use": "Use {{model}}",
     "new": "New",
+    "newEnabled": "Newly listed models are enabled ({{count}}). Turn off any you do not want to use.",
     "refresh": "Refresh",
     "retry": "Retry",
     "edit": "Edit",

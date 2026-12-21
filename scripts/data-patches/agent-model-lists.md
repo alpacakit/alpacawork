@@ -1,6 +1,6 @@
 # Apply the agent model list settings
 
-Build the candidate packages with `pnpm build:packages`. The patch converts the five standard list-backed profiles in `config.yaml`. The preview uses the candidate release's bundled catalog. The report compares the chosen initial model, model order, and the available and initial values for each retained model. Other profile fields, custom adapter profiles, and the database stay as they were.
+Build the candidate packages with `pnpm build:packages`. The patch converts the five standard list-backed profiles in `config.yaml`. The preview uses the candidate release's bundled catalog. The patch records `use: false` for bundled models absent from the previous settings. Models first discovered after the patch are enabled by default. The report compares the chosen initial model, model order, and the available and initial values for each retained model. Other profile fields, custom adapter profiles, and the database stay as they were.
 
 ## Rehearse without stopping the source
 

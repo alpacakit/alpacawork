@@ -276,7 +276,7 @@ function syncMap(doc: Document, map: YAMLMap, entries: { key: string; originalKe
   if (map.flow && map.items.length === 0 && ordered.length > 0) map.flow = false;
   map.items = ordered;
 }
-export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
+export function writeAgentsDraft(draft: AgentsDraft, modelLists?: AgentModelLists): DraftResult<string> {
   const result = draftSettings(draft);
   if (!result.ok) return result;
   const doc: Document = parseDocument(draft.source);
@@ -286,6 +286,20 @@ export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
   if (!isMap(map)) return { ok: false, issues: [{ field: 'yaml', message: 'Expected an agents mapping' }] };
   const settings = Object.fromEntries(draft.agents.map(agent =>
     [agent.name, agentSettingOverrides(draftAdapter(agent)!, result.value[agent.name]!)]));
+  const previousDocument = doc.toJS();
+  const previousSettings = (draft.root ? previousDocument[draft.root] : previousDocument) as Record<string, unknown>;
+  for (const agent of draft.agents) {
+    const setting = settings[agent.name]!;
+    if (!agent.listed || !setting.models) continue;
+    const previous = agent.originalName && agentSettingSchemaFor(agent.originalName).safeParse(
+      previousSettings[agent.originalName]);
+    const adapter = draftAdapter(agent)!;
+    if (agent.name === agent.originalName && previous && previous.success &&
+      JSON.stringify(agentSettingOverrides(adapter, previous.data)) === JSON.stringify(setting)) continue;
+    const list = draftModelList(modelLists ? { ...agent, modelLists } : agent);
+    const newRows = list?.models.filter(({ id }) => !Object.hasOwn(setting.models!, id)) ?? [];
+    setting.models = { ...setting.models, ...Object.fromEntries(newRows.map(({ id }) => [id, {}])) };
+  }
   // Params need row identities for renamed keys. Synchronize them first, before the enclosing maps.
   for (const agent of draft.agents) {
     const written = settings[agent.name]!.params;
