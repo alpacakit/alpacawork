@@ -95,7 +95,6 @@
       "weeklyLimit": "每周上限"
     },
     "causeUntil": "至 {{when}}",
-    "children": "子任务 {{progress}}",
     "failure": {
       "conversationBusy": "对话被占用",
       "exit": "中途结束",

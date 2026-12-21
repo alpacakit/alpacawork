@@ -202,7 +202,7 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
  * bold on the grey ground that slides to it.
  */
 function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, size = "base" }: {
-  label: string; items: readonly (readonly [K, string])[]; value: K; onChange: (next: K) => void;
+  label: string; items: readonly (readonly [K, string] | readonly [K, string, number])[]; value: K; onChange: (next: K) => void;
   /** What pressing the chosen one does, when it does something. */
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
@@ -214,10 +214,13 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center gap-x-0.5 gap-y-1", className)}>
     <TabMarker current='[aria-current="true"]' />
-    {items.map(([key, name]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
+    {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}><TabLabel>{name}</TabLabel></button>)}
+      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
+      <TabLabel>{name}</TabLabel>
+      {count !== undefined && <span data-seg-count className="text-xs font-normal tabular-nums text-soft">{count}</span>}
+    </button>)}
   </div>;
 }
 

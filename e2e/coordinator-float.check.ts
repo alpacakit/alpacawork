@@ -15,7 +15,7 @@ test('on a screen lower than the list, its last row still scrolls clear of the i
   await page.setViewportSize({ width: 412, height: 240 });
   await open(page, runtime);
   const list = page.locator('[data-inbox-list-scroll]');
-  const others = list.locator('[data-inbox-open-other]');
+  const others = list.locator('[data-inbox-mode-bar] [data-seg="other"]');
   await writeCoordinator(page); await settled(page);
   await others.click();
   await expect(page.locator('[data-history-back]')).toBeInViewport();

@@ -67,14 +67,12 @@ html[data-inbox-page] {
   --inbox-bar-h: 44px;          /* header row: the first row of all three columns */
   --inbox-subbar-h: 36px;       /* second bars inside the middle */
   --inbox-row-h: 32px;          /* a row of the side column, and the list's one-line bars (running, back, section heading) */
-  --inbox-list-row-h: 36px;     /* a task in the list: the row you pick from, one step taller than a side-column row */
   --inbox-ctrl-h: 32px;         /* buttons, icon buttons, fields, menu rows — in panes and in popovers alike */
   --inbox-ctrl-sm-h: 28px;      /* tabs; controls in a second bar */
   --inbox-ctrl-xs-h: 20px;      /* the smallest control: a tab's close button, a name set in a line of text (main's label: 20 in a 22 line); the small pill */
   --inbox-chip-h: 24px;         /* pills; a section heading's fold button */
   --inbox-gap-seg: var(--inbox-sp-0); /* between touching filled controls (view icons, tabs) */
   --inbox-dot: 6px;             /* new / unread dot */
-  --inbox-mark: 8px;            /* square status marks */
   --inbox-ring: 2px;            /* focus outline width and offset; the count badge's ring */
   --inbox-col-pad: var(--inbox-sp-2); /* the list's pane edge → row box, conversation and input, on every side (the side column's rows hang out the same) */
   --inbox-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
@@ -84,10 +82,6 @@ html[data-inbox-page] {
   --inbox-list-mark: 8px;       /* row box → centre of the small marks (unread dot, section square) */
   --inbox-list-lead: 16px;      /* row box → state icon */
   --inbox-list-icon: 14px;
-  --inbox-list-gap-section: var(--inbox-sp-4); /* space over each list section, and before the list's last line */
-  --inbox-list-gap-day: var(--inbox-sp-2);     /* space before each day heading inside a section */
-  --inbox-list-day-h: 36px;     /* a phone's day heading that is only read: lower than a finger's target */
-  --inbox-time-col: 3.25em;     /* right-aligned elapsed-time column on list rows */
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
   --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet and → the next tile */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
@@ -706,8 +700,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
-/* Section heading: left list and right column share it. */
-[data-inbox-task-list] [data-section] h2,
+/* Right-column section caption. */
 [data-inbox] [data-widget-caption-name] {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);

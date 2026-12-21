@@ -32,7 +32,7 @@ test('the count follows the Runs that really run, live, and only on Working rows
   await scene.end(scene.busyMember);
   await expect(mark(page, scene.busy)).toHaveAttribute('data-row-running-runs', '3', { timeout: 15_000 });
 
-  await page.locator('[data-inbox-open-other]').click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await expect(page.locator(`[data-row="${scene.queuedOnly}"]`)).toHaveCount(1);
   await expect(page.locator(`[data-row="${scene.queuedOnly}"] [data-row-status]`)).toHaveAttribute('data-row-status', 'queued');
   await expect(mark(page, scene.queuedOnly)).toHaveCount(0);

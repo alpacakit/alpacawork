@@ -35,13 +35,16 @@ test('scrolling leaves the task list’s right edge readable and clickable', asy
     });
   }
 
-  await test.step('the desktop heading stays on the list’s trailing text line', async () => {
+  await test.step('the desktop day line stays on the list’s trailing text line', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, runtime, '?agent=1');
-    await page.locator('[data-inbox-open-other]').click();
-    const heading = (await page.locator('[data-inbox-list-name]').boundingBox())!;
-    const row = (await page.locator('[data-inbox-task-list="other"] [data-row-label]').first().boundingBox())!;
-    expect(heading.x + heading.width).toBeLessThan(row.x + row.width);
-    expect(row.x + row.width - (heading.x + heading.width)).toBeLessThan(16);
+    const dayLine = (await page.locator('[data-inbox-day-line]:not([data-day-fold])').first().boundingBox())!;
+    const row = (await page.locator('[data-inbox-task-list="inbox"] [data-row-label]').first().boundingBox())!;
+    expect(dayLine.x + dayLine.width).toBeLessThan(row.x + row.width);
+    expect(row.x + row.width - (dayLine.x + dayLine.width)).toBeLessThan(16);
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+    const otherSection = (await page.locator('[data-inbox-other-sections] [data-section]').first().boundingBox())!;
+    const otherRow = (await page.locator('[data-inbox-task-list="other"] [data-row-label]').first().boundingBox())!;
+    expect(Math.abs((otherSection.x + otherSection.width) - (otherRow.x + otherRow.width))).toBeLessThanOrEqual(1);
   });
 });

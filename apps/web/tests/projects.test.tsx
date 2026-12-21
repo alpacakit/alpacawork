@@ -358,7 +358,7 @@ test("unread waiting notifications follow the current tree, other projects, both
   expect(inboxLabel()).toBe(`${i18n.t("ui:inbox.view.inbox")} · ${unreadText(2)}`);
   expect(document.querySelector('[data-face="inbox"]')?.getAttribute("data-inbox-tip")).toBe(inboxLabel());
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
-  expect(document.querySelector('[data-section="review"] h2')?.textContent).toContain("3");
+  expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
   expect(railWaiting()).toBe(false);
   expect(railDot("all")).toBe("unread");
   expect(railDot("P100")).toBe("unread");
@@ -420,7 +420,7 @@ test("unread waiting notifications follow the current tree, other projects, both
   expect(railDot("P200")).toBeNull();
   expect(railDot("P300")).toBeNull();
   expect(document.querySelectorAll('[data-inbox-section="review"] [data-row]')).toHaveLength(3);
-  expect(document.querySelector('[data-section="review"] h2')?.textContent).toContain("3");
+  expect(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toContain("3");
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   menu = await screen.findByRole("menu", { name: i18n.t("chrome:projects.menu") });
   expect(unreadMark(menu, "all")).toBeNull();

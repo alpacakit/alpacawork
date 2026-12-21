@@ -206,7 +206,7 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   await expect(overflowTrigger).toHaveAttribute("data-active", "true");
   await header.locator('[data-face="inbox"]').click();
 
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await setWidth(520);
   await expect(header.locator("[data-history-back]")).toBeEnabled();
 
@@ -340,7 +340,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
     await expectSingleRow(page, `desktop stopped single-row without history, left ${width}px`);
     await expectStoppedWholeIfShown(page, `desktop stopped without history, left ${width}px`);
   }
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await page.locator("main#main").evaluate((main) => main.style.setProperty("--inbox-left-w", "520px"));
   await expect(header.locator("[data-history-back]")).toBeEnabled();
   for (const width of [520, 360, 300, 240]) {
@@ -380,7 +380,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
       await expectSingleRow(phone, `phone stopped single-row without history, ${width}px`);
       await expect(phone.locator("[data-limits-stopped]")).toHaveCount(0);
     }
-    await phone.locator("[data-inbox-open-other]").click();
+    await phone.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     await expect(phone.locator("[data-history-back]")).toBeEnabled();
     for (const width of [390, 320]) {
       await phone.setViewportSize({ width, height: 900 });
@@ -436,7 +436,7 @@ test("an open project rail leaves the project name and waiting heading clear at 
   const expectClear = async (label: string) => {
     const rail = (await page.locator("[data-inbox-rail-body]").boundingBox())!;
     const name = page.locator("[data-project-trigger] span[dir=auto]");
-    const heading = page.locator("[data-inbox-task-list] [data-section] h2").first();
+    const heading = page.locator('[data-inbox-mode-bar] [data-seg="inbox"]').first();
     const [nameLeft, headingLeft] = await Promise.all([textLeft(name), textLeft(heading)]);
     expect(nameLeft, `${label}: project name`).toBeGreaterThanOrEqual(rail.x + rail.width - 0.5);
     expect(headingLeft, `${label}: waiting heading`).toBeGreaterThanOrEqual(rail.x + rail.width - 0.5);
@@ -463,7 +463,7 @@ test("an open project rail leaves the project name and waiting heading clear at 
             x: box.x,
             right: box.right,
             nameLeft: linesLeft(document.querySelector("[data-project-trigger] span[dir=auto]")),
-            headingLeft: linesLeft(document.querySelector("[data-inbox-task-list] [data-section] h2")),
+            headingLeft: linesLeft(document.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')),
             padding: parseFloat(getComputedStyle(left).paddingInlineStart),
           });
         }

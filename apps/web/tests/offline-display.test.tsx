@@ -139,7 +139,7 @@ async function start(value: ReturnType<typeof tree> = withDone()) {
   await screen.findByText("Task one");
 }
 const openDone = () => {
-  const other = document.querySelector<HTMLButtonElement>("[data-inbox-open-other]");
+  const other = document.querySelector<HTMLButtonElement>('[data-inbox-mode-bar] [data-seg="other"]');
   if (other) fireEvent.click(other);
   fireEvent.click(document.querySelector<HTMLButtonElement>('[data-inbox-section="done"] button')!);
 };

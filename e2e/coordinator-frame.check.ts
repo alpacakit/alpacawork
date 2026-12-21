@@ -45,13 +45,15 @@ test.describe('a phone sheet', () => {
   test('opened over the list, the conversation leaves the list as it is laid out: it is drawn as far down, and no row or last line moves (phone)', async ({ page, runtime }) => {
     configureCoordinator(runtime.root);
     await open(page, runtime, '?agent=1');
-    await expect(page.locator('[data-inbox-other-footer]')).toBeVisible();
+    await expect(page.locator('[data-inbox-mode-bar]')).toBeVisible();
     // The input is up in both states compared: the list keeps room for the input, and none for the conversation over it.
     await writeCoordinator(page); await settleMotion(page, undefined, true);
     const laidOut = () => page.locator('[data-inbox-list-scroll]').evaluate(list => {
       const top = (selector: string) => Math.round(list.querySelector(selector)!.getBoundingClientRect().top);
+      const rows = list.querySelectorAll('[data-inbox-section="review"] [data-row]');
+      const lastRow = rows[rows.length - 1] ?? list.querySelector('[data-inbox-mode-bar]')!;
       return { clipPath: getComputedStyle(list).clipPath, drawnTo: Math.round(list.getBoundingClientRect().bottom), scrolled: list.scrollTop,
-        waiting: top('[data-section="review"]'), last: top('[data-inbox-other-footer]') };
+        waiting: top('[data-inbox-mode-bar]'), last: Math.round(lastRow.getBoundingClientRect().top) };
     });
     const before = await laidOut();
     expect(before.clipPath).toBe('none');

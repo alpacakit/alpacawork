@@ -11,7 +11,7 @@ for (const [width, fail] of [[390, true]] as const) test(`unread dot leaves on t
   const response = await commandPost(page.request, runtime.origin + '/api/commands/task/new', { data: { title: 'Immediate read dot' } });
   expect(response.status()).toBe(200);
   const { task } = await response.json();
-  await page.locator('[data-inbox-open-other]').click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${task.id}"]`);
   await expect(row.locator('[data-unread]')).toBeVisible();
   await row.scrollIntoViewIfNeeded();

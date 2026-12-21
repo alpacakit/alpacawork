@@ -221,7 +221,7 @@ try {
       const list = page.locator('[data-inbox-task-list]');
       const showList = async (mode: 'inbox' | 'other') => {
         if (await list.getAttribute('data-inbox-task-list') !== mode) {
-          await page.locator(mode === 'other' ? '[data-inbox-open-other]' : '[data-face="inbox"]').click();
+          await page.locator(mode === 'other' ? '[data-inbox-mode-bar] [data-seg="other"]' : '[data-face="inbox"]').click();
         }
         for (const heading of await list.locator('h2 button[aria-expanded="false"]').all()) await heading.click();
         await openFolds(page);
