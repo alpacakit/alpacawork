@@ -14,7 +14,7 @@ import type { Automation, Version } from "./shape";
 export const missingDestination = (version: Version) =>
   (version.missingDestinations?.length ?? 0) > 0 || version.facts.outside.some(destination => !destination.ready);
 /** Whether a version adds coordinator access or a destination over the running version. */
-const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
+export const addsAccess = (version: Version, live?: Version | null) => automationAddsAccess(
   live ? { coordinator: Boolean(live.facts.coordinator), destinations: live.facts.outside.map(destination => destination.name) } : null,
   { coordinator: Boolean(version.facts.coordinator), destinations: version.facts.outside.map(destination => destination.name) },
 );

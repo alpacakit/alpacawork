@@ -23,7 +23,7 @@
     "disable": "Desligar"
   },
   "approval": {
-    "alwaysSkip": "Trocar esta automação sem revisar daqui em diante",
+    "alwaysSkip": "Dispensar a revisão das próximas versões desta automação",
     "auto": "Sem revisão",
     "followGlobal": "Igual à global ({{value}})",
     "followProject": "Igual a “{{project}}” ({{value}})",

@@ -210,11 +210,14 @@ for (const language of ['ja', 'en'] as const) test(`required-read observer appli
   } finally { stop(); await i18n.changeLanguage('en'); }
 });
 
-test('global automation edit approval loads from the server and saves immediately when toggled', async () => {
+test('global automation edit approval hides the switch while loading, loads from the server, and saves immediately when toggled', async () => {
   seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
   let effective: 'manual' | 'auto' = 'manual';
+  let releaseGet!: () => void;
+  const getGate = new Promise<void>(resolve => { releaseGet = resolve; });
   const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url).includes('/api/commands/automation/approval/get')) {
+      await getGate;
       return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null } });
     }
     if (String(url).includes('/api/commands/automation/approval/set')) {
@@ -225,6 +228,8 @@ test('global automation edit approval loads from the server and saves immediatel
     return problemResponse('unavailable');
   });
   render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
+  expect(document.querySelector('[data-global-automation-approval]')).toBeNull();
+  releaseGet();
   const control = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-global-automation-approval="manual"]');
     expect(el).not.toBeNull();

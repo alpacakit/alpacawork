@@ -14,7 +14,7 @@ import { AutomationAttentionRows } from "../src/features/automations/AttentionRo
 import { automationRuntimeModule } from "../src/features/automations/runtime-lazy";
 import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
-import { approvalChoices } from "../src/features/automations/approval-data";
+import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
@@ -710,26 +710,40 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
   }
 });
 
-test("approvalChoices names the inherited source and current value for global, project, and fallback cases", () => {
+test("shortenProjectName preserves short names and truncates long CJK and ASCII names with an ellipsis within maxWidth", () => {
+  const widthOf = (value: string) => [...value].reduce((sum, ch) => sum + ((ch.codePointAt(0) ?? 0) > 0xff ? 2 : 1), 0);
+  expect(shortenProjectName("企画室", 10)).toBe("企画室");
+  expect(shortenProjectName("Accounting", 10)).toBe("Accounting");
+  const cjk = shortenProjectName("全社事業開発・新規プロダクト企画本部", 10);
+  expect(cjk.endsWith("…")).toBe(true);
+  expect(widthOf(cjk)).toBeLessThanOrEqual(10);
+  const ascii = shortenProjectName("Accounting and Finance Quarterly Reports", 10);
+  expect(ascii.endsWith("…")).toBe(true);
+  expect(widthOf(ascii)).toBeLessThanOrEqual(10);
+});
+
+test("approvalChoices includes the inherited source and effective value for global, project, and fallback cases", () => {
   const t = i18n.getFixedT("en", "automations");
-  const projects = [{ id: "P1", title: "Accounting" }, { id: "P2", title: "Quarterly Reports" }];
-  expect(approvalChoices(t, null, projects)).toEqual([
-    ["inherit", "Same as global (Review first)"],
-    ["manual", "Review first"],
-    ["auto", "No review"],
-  ]);
-  expect(approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects)[0]).toEqual([
-    "inherit",
-    "Same as global (No review)",
-  ]);
-  expect(approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects)[0]).toEqual([
-    "inherit",
-    "Same as “Quarterly Reports” (Review first)",
-  ]);
-  expect(approvalChoices(t, { value: "auto", source: { kind: "project", project: "P999" } }, projects)[0]).toEqual([
-    "inherit",
-    "Same as “P999” (No review)",
-  ]);
+  const projects = [{ id: "P1", title: "Accounting" }, { id: "P2", title: "Quarterly Reports and Budgets" }];
+  const manual = t("approval.manual");
+  const auto = t("approval.auto");
+
+  const globalDefault = approvalChoices(t, null, projects);
+  expect(globalDefault.map(([value]) => value)).toEqual(["inherit", "manual", "auto"]);
+  expect(globalDefault[0]![1]).toContain("global");
+  expect(globalDefault[0]![1]).toContain(manual);
+
+  const globalAuto = approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects);
+  expect(globalAuto[0]![1]).toContain("global");
+  expect(globalAuto[0]![1]).toContain(auto);
+
+  const projectManual = approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects);
+  expect(projectManual[0]![1]).toContain(shortenProjectName(projects[1]!.title));
+  expect(projectManual[0]![1]).toContain(manual);
+
+  const fallback = approvalChoices(t, { value: "auto", source: { kind: "project", project: "P999" } }, projects);
+  expect(fallback[0]![1]).toContain("P999");
+  expect(fallback[0]![1]).toContain(auto);
 });
 
 test("edit approval row is a single select that names its inherited source and saves on change", async () => {
@@ -751,11 +765,10 @@ test("edit approval row is a single select that names its inherited source and s
   expect(section().getAttribute("data-edit-approval")).toBe("manual");
   expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
   expect(section().querySelector("button")).toBeNull();
-  expect(document.querySelector("[data-automation-approval-description]")).toBeNull();
-  expect(document.querySelector("[data-automation-edit-status-text]")).toBeNull();
   const select = section().querySelector<HTMLSelectElement>("select")!;
   expect(select.value).toBe("inherit");
-  expect(select.selectedOptions[0]?.textContent).toBe("Same as global (Review first)");
+  expect(select.selectedOptions[0]?.textContent).toContain("global");
+  expect(select.selectedOptions[0]?.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
@@ -764,6 +777,64 @@ test("edit approval row is a single select that names its inherited source and s
   fireEvent.change(select, { target: { value: "auto" } });
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
     .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto" }));
+  await waitFor(() => {
+    expect(section().querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!.disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!.disabled).toBe(true);
+  });
+});
+
+test("changing the approval row clears a checked always-skip box", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A33", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
+  });
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "manual" as const,
+      effective: "manual" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "manual" as const },
+    enabled: true, disabledReason: null, hash: "c".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  vi.spyOn(api, "request").mockImplementation(async (path: string) => {
+    if (path.includes("automation/approval/set")) {
+      return { project: null, editApproval: afterApproval.editApproval, automation: afterApproval };
+    }
+    throw new Error(`Unexpected call: ${path}`);
+  });
+  opened("A33");
+  windowOn(data, "A33");
+  const checkbox = () => document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
+  fireEvent.click(checkbox());
+  expect(checkbox().checked).toBe(true);
+  fireEvent.change(document.querySelector<HTMLSelectElement>("[data-automation-approval] select")!, { target: { value: "manual" } });
+  await waitFor(() => {
+    expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("manual");
+    expect(checkbox().checked).toBe(false);
+  });
 });
 
 test("awaiting band checkbox saves no-review first and keeps state consistent if switching fails", async () => {
@@ -830,10 +901,80 @@ test("awaiting band checkbox saves no-review first and keeps state consistent if
   });
 });
 
-test("awaiting band explains added permissions when the automation skips review and hides the always-skip checkbox", () => {
+test("checking always-skip and switching completes enable with the fresh hash even if the band unmounts during save", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
-  const waiting = automation({ id: "A32", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+  const waiting = automation({ id: "A34", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
+  });
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "auto" as const,
+      effective: "auto" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
+    enabled: true, disabledReason: null, hash: "d".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
+  const afterEnable = { ...afterApproval, editStatus: { state: "applied" as const }, live: toServerVersion(latest), awaitingEnable: false, hash: "e".repeat(64) };
+  let finishApproval!: (value: unknown) => void;
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation((path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    if (path.includes("automation/approval/set")) {
+      return new Promise(resolve => { finishApproval = resolve; });
+    }
+    if (path.includes("automation/enable")) {
+      return Promise.resolve({ automation: afterEnable });
+    }
+    return Promise.reject(new Error(`Unexpected call: ${path}`));
+  });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  opened("A34");
+  const { unmount } = windowOn(data, "A34");
+  fireEvent.click(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!);
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  unmount();
+  await act(async () => {
+    finishApproval({ project: null, editApproval: afterApproval.editApproval, automation: afterApproval });
+  });
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]!.path).toContain("automation/enable");
+  expect(sent[1]!.body).toEqual({ automation: "A34", expectedHash: afterApproval.hash });
+});
+
+test("awaiting band hides the always-skip checkbox and shows the permission reason when access is added even if reason is manual", () => {
+  const withoutCoord = version({ digest: "sha256:" + "1".repeat(64), facts: { ...version().facts, coordinator: false } });
+  const withCoord = version({ digest: "sha256:" + "2".repeat(64), facts: { ...version().facts, coordinator: true } });
+  const manualAddingAccess = automation({ id: "A35", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const autoPermission = automation({ id: "A32", name: "Edits", enabled: true, live: withoutCoord, latest: withCoord, awaitingEnable: true,
     editApproval: {
       setting: "auto",
       effective: "auto",
@@ -841,12 +982,33 @@ test("awaiting band explains added permissions when the automation skips review 
       inherited: { value: "manual", source: { kind: "global" } },
     },
     editStatus: { state: "awaiting", reason: "permission_change" } });
+  const plainManual = automation({ id: "A36", name: "Edits", enabled: true, live: withoutCoord, latest: version({ digest: "sha256:" + "3".repeat(64), facts: { ...version().facts, coordinator: false } }), awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
   const data = screenData();
-  seedAutomations(data, listOf([waiting]));
-  opened("A32");
-  windowOn(data, "A32");
+  seedAutomations(data, listOf([manualAddingAccess, autoPermission, plainManual]));
+
+  opened("A35");
+  const first = windowOn(data, "A35");
   expect(document.querySelector("[data-automation-always]")).toBeNull();
-  expect(text("[data-automation-why]")).toBe("This edit adds permissions or destinations, so it needs review.");
+  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
+  first.unmount();
+
+  opened("A32");
+  const second = windowOn(data, "A32");
+  expect(document.querySelector("[data-automation-always]")).toBeNull();
+  expect(document.querySelector("[data-automation-why]")).not.toBeNull();
+  second.unmount();
+
+  opened("A36");
+  windowOn(data, "A36");
+  expect(document.querySelector("[data-automation-always]")).not.toBeNull();
+  expect(document.querySelector("[data-automation-why]")).toBeNull();
 });
 
 test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {

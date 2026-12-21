@@ -164,8 +164,11 @@ function AutomationEditApprovalRow() {
       <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
     </div>;
   }
+  if (approval.isPending) {
+    return <RegionSkeleton shape="settingRows" rows={1} />;
+  }
   const current = approval.data?.editApproval.effective ?? 'manual';
-  const locked = writeDisabled || approval.isPending || save.isPending;
+  const locked = writeDisabled || save.isPending;
   const label = t('automations:approval.globalLabel');
   return <SettingRow id="setting-automation-edit-approval" label={label}
     hint={t('automations:approval.globalHint')}

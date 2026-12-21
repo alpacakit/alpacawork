@@ -61,6 +61,31 @@ export function useSetAutomationApproval(under: string | null) {
   });
 }
 
+const charWidth = (ch: string) => (ch.codePointAt(0) ?? 0) > 0xff ? 2 : 1;
+
+/** Shortens a project name by visual width so the trailing effective value stays visible inside a closed `<select>`. */
+export function shortenProjectName(name: string, maxWidth = 10): string {
+  let width = 0;
+  let result = "";
+  const chars = [...name];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    const next = width + charWidth(ch);
+    if (next > maxWidth) {
+      // Trim trailing chars until adding the ellipsis (width 2) stays within maxWidth.
+      while (result && width + 2 > maxWidth) {
+        const last = [...result].pop()!;
+        result = result.slice(0, -last.length);
+        width -= charWidth(last);
+      }
+      return `${result}…`;
+    }
+    result += ch;
+    width = next;
+  }
+  return name;
+}
+
 /** Options for a project or automation selector: the inherited option names its source and current effective value. */
 export function approvalChoices(
   t: TFunction<"automations">,
@@ -69,8 +94,9 @@ export function approvalChoices(
 ): [AutomationApprovalSettingInput, string][] {
   const value = t(`approval.${inherited?.value ?? "manual"}`);
   const source = inherited && inherited.source.kind !== "global" ? inherited.source.project : null;
-  const follow = source
-    ? t("approval.followProject", { project: projects.find(project => project.id === source)?.title ?? source, value })
+  const projectName = source ? shortenProjectName(projects.find(project => project.id === source)?.title ?? source) : null;
+  const follow = projectName
+    ? t("approval.followProject", { project: projectName, value })
     : t("approval.followGlobal", { value });
   return [["inherit", follow], ["manual", t("approval.manual")], ["auto", t("approval.auto")]];
 }

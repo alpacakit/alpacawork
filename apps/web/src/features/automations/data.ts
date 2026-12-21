@@ -5,7 +5,7 @@ import { automationApprovalSetResultSchema, automationCalendarSchema, automation
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookTask } from "@/components/ui/tone";
 import { useNow } from "@/state/clock";
 import { api } from "@/data/resources";
@@ -154,8 +154,17 @@ function rereadAutomations(client: ReturnType<typeof useQueryClient>, root: stri
  * What a person does to an automation from this screen. Turning on takes the latest version; dropping a new version puts
  * back the one running. Making its receiving URL and making it anew answer the automation, never the URL.
  */
-export type AutomationAct = "enable" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
-const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
+export type AutomationAct = "enable" | "enable-without-review" | "disable" | "delete" | "discard" | "hook-create" | "hook-rotate" | "approval";
+const ACT_COMMAND: Record<Exclude<AutomationAct, "enable-without-review">, string> = { enable: "enable", disable: "disable", delete: "delete", discard: "restore", "hook-create": "hook/new", "hook-rotate": "hook/rotate", approval: "approval/set" };
+
+/** Whether a mutation affecting this automation (approval change, switch, discard, etc.) is currently in flight. */
+export function useAutomationBusy(id: string): boolean {
+  const root = useWorkspaceInfo(info => info.root);
+  return useIsMutating({
+    mutationKey: ["automation-act", root],
+    predicate: mutation => (mutation.state.variables as { automation?: { id?: string } } | undefined)?.automation?.id === id,
+  }) > 0;
+}
 
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
@@ -164,10 +173,40 @@ const ACT_COMMAND: Record<AutomationAct, string> = { enable: "enable", disable: 
 export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
-  return useMutation({ meta: errorToast === false ? { errorToast } : undefined, onError: error => {
+  const storeSaved = (answer: { automation: Parameters<typeof toAutomation>[0] | null }) => {
+    if (!answer.automation) return null;
+    const saved = toAutomation(answer.automation);
+    client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
+      automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
+    client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
+    return saved;
+  };
+  return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
   }, mutationFn: async ({ act, automation, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput }) => {
+    // Save "no review" first, update cached state immediately, then enable with the fresh hash so the sequence completes even if the band unmounts.
+    if (act === "enable-without-review") {
+      const approvalAnswer = await api.request(
+        commandRoute("automation/approval/set"),
+        automationApprovalSetResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: automation.hash, approval: "auto" },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      const updated = storeSaved(approvalAnswer);
+      const nextHash = updated?.hash ?? automation.hash;
+      const enableAnswer = await api.request(
+        commandRoute("automation/enable"),
+        automationProgramViewResultSchema,
+        undefined,
+        { automation: automation.id, expectedHash: nextHash },
+        crypto.randomUUID(),
+        workspaceWriteBasis(),
+      );
+      return storeSaved(enableAnswer);
+    }
     const body = act === "disable" ? { automation: automation.id }
       : {
         automation: automation.id,
@@ -182,12 +221,7 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
       client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list, automations: list.automations.filter(item => item.id !== automation.id) });
       return null;
     }
-    if (!answer.automation) return null;
-    const saved = toAutomation(answer.automation);
-    client.setQueriesData<AutomationList>({ queryKey: ["automations", root] }, list => list && { ...list,
-      automations: list.automations.map(item => item.id === saved.id ? listRowFromAutomation(saved) : item) });
-    client.setQueriesData<Automation>({ queryKey: ["automation", root, saved.id] }, () => saved);
-    return saved;
+    return storeSaved(answer);
   } });
 }
 

@@ -21,7 +21,7 @@
     "disable": "Turn off"
   },
   "approval": {
-    "alwaysSkip": "Switch this automation without review from now on",
+    "alwaysSkip": "Skip review for future versions of this automation",
     "auto": "No review",
     "followGlobal": "Same as global ({{value}})",
     "followProject": "Same as “{{project}}” ({{value}})",

@@ -34,7 +34,7 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
 import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
@@ -57,7 +57,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./AutomationMark";
-import { AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
+import { addsAccess, AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { openItemChangeHistory } from "@/features/change-history/open";
@@ -297,21 +297,17 @@ function failureSentence(text: string, end: string) {
 function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
-  const approvalAct = useAutomationAct();
   const writeDisabled = useWriteDisabled();
-  const busy = act.isPending || approvalAct.isPending;
+  const busy = useAutomationBusy(automation.id);
   const latest = automation.latest;
   const [always, setAlways] = useState(false);
-  useEffect(() => { setAlways(false); }, [automation.id, latest.digest]);
+  useEffect(() => { setAlways(false); }, [automation.id, latest.digest, automation.editApproval.setting, automation.editApproval.effective]);
   const status = automation.editStatus;
   const reason = status.state === "awaiting" ? status.reason : null;
-  const enable = () => needsBefore(latest, live) ? onRead()
-    : always ? approvalAct.mutate({ act: "approval", automation, approval: "auto" }, {
-      onSuccess: next => {
-        setAlways(false);
-        if (next) act.mutate({ act: "enable", automation: next });
-      },
-    })
+  const reviewFirst = needsBefore(latest, live);
+  const showPermissionReason = addsAccess(latest, live) || (reason === "permission_change" && automation.editApproval.effective === "auto");
+  const enable = () => reviewFirst ? onRead()
+    : always ? act.mutate({ act: "enable-without-review", automation })
     : act.mutate({ act: "enable", automation });
   const [discarding, setDiscarding] = useState(false);
   const [diff, setDiff] = useState(false);
@@ -339,12 +335,12 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         </DialogContent>
       </Dialog>}
     </div>
-    {reason === "manual" && <label data-automation-always className="mt-2 flex items-center gap-2 text-sm narrow:min-h-11">
+    {reason === "manual" && !reviewFirst && <label data-automation-always className="mt-2 flex items-center gap-2 text-sm narrow:min-h-11">
       <input type="checkbox" checked={always} disabled={writeDisabled || busy}
         onChange={event => setAlways(event.target.checked)} />
       {t("approval.alwaysSkip")}
     </label>}
-    {reason === "permission_change" && automation.editApproval.effective === "auto" &&
+    {showPermissionReason &&
       <p data-automation-why className="m-0 mt-2 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     <DisclosureBody open={diff} release><VersionDiff id={automation.id} before={live.digest} after={latest.digest} /></DisclosureBody>
   </BandFrame>;
@@ -526,12 +522,13 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
   const projects = useProjects();
   const saved: AutomationApprovalSettingInput = automation.editApproval.setting ?? "inherit";
   const act = useAutomationAct();
+  const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
   const id = `automation-approval-${automation.id}`;
   return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
     className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-rule pt-3">
     <label htmlFor={id} className="text-sm">{t("approval.rowLabel")}</label>
-    <NativeSelect id={id} value={saved} disabled={writeDisabled || act.isPending} className="min-w-0 max-w-full text-sm narrow:min-h-11"
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full text-sm narrow:min-h-11"
       onChange={event => act.mutate({ act: "approval", automation, approval: event.target.value as AutomationApprovalSettingInput })}>
       {approvalChoices(t, automation.editApproval.inherited, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </NativeSelect>
