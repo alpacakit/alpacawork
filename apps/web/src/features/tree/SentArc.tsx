@@ -10,37 +10,27 @@ import { cn } from "@/lib/utils";
  * (nothing unseen is shown as moving); with reduced motion `animate-spin` is none, so it stands still too.
  * When the arc sits in decorative marks, SentWord supplies the accessible text in the row's button.
  */
-export function SentArc({ task, say = true }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts">; say?: boolean }) {
+export function SentArc({ task, say = true, inline = false }: {
+  task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts">;
+  say?: boolean;
+  inline?: boolean;
+}) {
   const marked = useSentMark(task);
   const offline = useOfflineShown();
   if (!marked) return null;
   return <>
     {say && <SentWords marked={marked} />}
-    <span data-sent-mark aria-hidden="true" className={cn("pointer-events-none absolute -inset-[3px] rounded-full border-[1.5px]",
-      offline ? "border-muted/20 border-t-muted" : "animate-spin border-working/20 border-t-working")} />
+    <span data-sent-mark aria-hidden="true" className={cn(
+      "pointer-events-none rounded-full border-[1.5px]",
+      inline ? "block size-2.5 flex-none" : "absolute -inset-[3px]",
+      offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
+    )} />
   </>;
 }
 
 export function SentWord({ task }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts"> }) {
   const marked = useSentMark(task);
   return marked ? <SentWords marked={marked} /> : null;
-}
-
-/** Compact inline pending ring for icon-free task rows while a sent instruction or state change is in flight. */
-export function SentSpinner({ task }: { task: Pick<Task, "id" | "state" | "stateLog" | "rowFacts"> }) {
-  const marked = useSentMark(task);
-  const offline = useOfflineShown();
-  if (!marked) return null;
-  return (
-    <span
-      data-sent-mark
-      aria-hidden="true"
-      className={cn(
-        "block size-2.5 flex-none rounded-full border-[1.5px]",
-        offline ? "border-muted/25 border-t-muted" : "animate-spin border-working/25 border-t-working",
-      )}
-    />
-  );
 }
 
 function SentWords({ marked }: { marked: SentMark }) {

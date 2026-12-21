@@ -87,7 +87,7 @@ export function StatusTime({ task }: { task: Task }) {
  */
 export function RunningRuns({ task, stacked, className }: { task: Task; stacked: boolean; className?: string }) {
   if (!runningRunsSaid(task)) return null;
-  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className={cn("ml-1.5", className)} tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
+  return <RunFigures data-row-running-runs={runningRunsSaid(task)} className={className} tasks={[task]} speed={stacked && <RowTokenSpeed task={task} inline />} />;
 }
 
 /**
@@ -273,29 +273,37 @@ export function WaitedNote({ waited, className }: { waited: ReturnType<typeof us
  * with how many under it are said so.
  * Its press lists them all, each a press that opens it. A row waiting for no such task says none.
  */
-export function AwaitedNote({ task }: { task: Task }) {
-  return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
+export function AwaitedNote({ task, plain = false }: { task: Task; plain?: boolean }) {
+  return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} plain={plain} /> : null;
 }
 
-function AwaitedBadge({ task }: { task: Task }) {
+function AwaitedBadge({ task, plain }: { task: Task; plain: boolean }) {
   const index = useTaskIndexFor(task.id);
   const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
-  return found ? <ReasonBadge found={found} /> : null;
+  return found ? <ReasonBadge found={found} plain={plain} /> : null;
 }
 
-function ReasonBadge({ found }: { found: AwaitedReasons }) {
+function ReasonBadge({ found, plain }: { found: AwaitedReasons; plain: boolean }) {
   const { t } = useTranslation("tree");
   const first = found.tasks[0]!.task;
   const { word, turn, tone } = useTaskLook(first);
+  const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
+  const body = (close: () => void) => <OrderTipBody items={found.tasks.map(each => asNamedItem(each.task))} onFollow={id => followOrder(close, id)} />;
+  if (plain) {
+    return <span data-row-badge className="flex min-w-0 shrink-[0.0001] items-baseline">
+      <TimeTip data={{ "data-row-awaited": found.reason }} shown={shown} heading={t("reader:order.tip")} long={shown}
+        body={body}
+        className={cn("font-medium", tone === "error" ? "text-error" : "text-soft")} />
+    </span>;
+  }
   // Its words and their mark in one colour, the badge's (tokens.css); a failure keeps its mark's own red.
   const words = turn ? "text-turn-badge-words" : "text-badge-words";
-  const shown = found.count > 1 ? t("awaitedCount", { replace: { word, count: found.count } }) : word;
   // It stands before the counts and gives way last of the row's end: it is why the row is looked at. Its ground already
   // says it can be pressed, so a pointer on it, or its tip open, deepens the ground, with no underline.
   return <span data-row-badge className="flex min-w-0 shrink-[0.0001] items-baseline">
     <TimeTip data={{ "data-row-awaited": found.reason }} shown={shown} heading={t("reader:order.tip")} long={shown}
       mark={<TextMark><TaskIcon task={first} className={cn("size-3", tone !== "error" && words)} /></TextMark>}
-      body={close => <OrderTipBody items={found.tasks.map(each => asNamedItem(each.task))} onFollow={id => followOrder(close, id)} />}
+      body={body}
       className={cn("inline-flex min-w-0 items-baseline gap-1 rounded-full px-1.5 hover:no-underline data-[state=open]:no-underline",
         words, turn ? "bg-turn-badge pointer-fine:hover:bg-turn-badge-hover data-[state=open]:bg-turn-badge-hover"
           : "bg-badge pointer-fine:hover:bg-badge-hover data-[state=open]:bg-badge-hover")} />
@@ -324,7 +332,7 @@ export function RowEnd({ task, progress, id, timeApart, stacked }: {
     {stacked && <span aria-hidden="true" className="ml-auto w-0 text-sm">{"\u200b"}</span>}
     <MadeByMark task={task} />
     {stacked && <ReportTime task={task} />}
-    <RunningRuns task={task} stacked={stacked} />
+    <RunningRuns task={task} stacked={stacked} className="ml-1.5" />
     {!timeApart && <TimeSlot task={task}><StatusTime task={task} /></TimeSlot>}
   </>;
   return stacked ? words : <span id={id} data-row-end data-row-end-notes={waited || rowWarning(task) ? "" : undefined}
@@ -364,10 +372,11 @@ function RowChildren({ progress, word, stacked }: { progress: { done: number; to
  * do, and only after the counts and notes beside it have: its weight is so small that it gives up nothing while they can.
  * The line's weights still add up to at least one (the strut before the times), so once they are gone it does give way.
  */
-export function RowKindWord({ task }: { task: Task }) {
+export function RowKindWord({ task, agentAfter = false }: { task: Task; agentAfter?: boolean }) {
   // A stop says which AI stopped, by its logo: what it takes to set it going again (a limit, a sign-in) is that
   // AI's. Other rows that wait on the reader show no AI: a logo without a stop beside it says one is at work.
-  return task.rowFacts.kind?.kind === "stopped" ? <><StoppedAgent task={task} /><KindWord task={task} /></> : <KindWord task={task} />;
+  if (task.rowFacts.kind?.kind !== "stopped") return <KindWord task={task} />;
+  return agentAfter ? <><KindWord task={task} /><StoppedAgent task={task} /></> : <><StoppedAgent task={task} /><KindWord task={task} /></>;
 }
 
 function StoppedAgent({ task }: { task: Task }) {

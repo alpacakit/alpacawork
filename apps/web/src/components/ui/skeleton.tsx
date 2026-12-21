@@ -55,32 +55,26 @@ function InboxListRow({ row }: { row: number }) {
 function InboxListFace({ stacked: _stacked }: { stacked: boolean }) {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-mode-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-2)">
-        <div className="flex items-center gap-(--inbox-sp-1)">
-          <Bar className="h-3.5 w-16" />
-          <Bar className="h-3 w-4" />
-        </div>
-        <Bar className="h-3.5 w-16" />
-      </div>
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
         <section data-inbox-section="doing">
-          <div data-inbox-doing-card>
-            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-2)">
-              <div className="flex items-center gap-(--inbox-sp-2) pl-(--inbox-sp-1)">
-                <Bar className="h-3.5 w-14" />
-                <Bar className="h-3 w-4" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Bar className="size-(--inbox-dot) rounded-[var(--inbox-r-mark)]" />
-                <Bar className="size-(--inbox-dot) rounded-[var(--inbox-r-mark)]" />
-              </div>
+          <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-2) px-(--inbox-sp-2)">
+            <div className="flex items-center gap-(--inbox-sp-1)">
+              <Bar className="h-3.5 w-14" />
+              <Bar className="h-3 w-4" />
+            </div>
+            <div className="flex items-center gap-(--inbox-sp-1)">
+              <Bar className="size-(--inbox-dot) rounded-(--inbox-r-mark)" />
+              <Bar className="size-(--inbox-dot) rounded-(--inbox-r-mark)" />
             </div>
           </div>
         </section>
+        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-2) px-(--inbox-sp-2)">
+          <Bar className="h-(--inbox-ctrl-sm-h) w-20 rounded-(--inbox-r-sm)" />
+          <Bar className="h-(--inbox-ctrl-sm-h) w-16 rounded-(--inbox-r-sm)" />
+        </div>
         <section data-inbox-section="review">
           <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">
             <Bar className="h-3 w-10" />
-            <Bar className="h-3 w-3.5" />
             <Bar className="ms-auto h-3 w-14" />
           </div>
           <ul data-inbox-rows="review" className="m-0 flex list-none flex-col p-0">

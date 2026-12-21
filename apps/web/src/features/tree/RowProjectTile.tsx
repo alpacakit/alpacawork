@@ -12,11 +12,11 @@ export function RowProjectTile({ project }: { project: string }) {
     <span
       data-project-tile
       aria-label={mark.name}
-      className="inline-flex min-w-0 max-w-32 shrink items-center gap-1.5 text-xs"
+      className="inline-flex min-w-0 shrink items-center gap-(--inbox-sp-1) text-xs"
     >
       <span
         aria-hidden="true"
-        className="size-1.5 flex-none rounded-[2px]"
+        className="size-(--inbox-dot) flex-none rounded-(--inbox-r-mark)"
         style={{ backgroundColor: mark.color }}
       />
       <span className="min-w-0 truncate">{mark.name}</span>
