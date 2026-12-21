@@ -31,7 +31,7 @@
     "duplicateRules_one": "{{count}} linha em Modelos por trabalho usa {{name}} e continuará usando {{name}}.",
     "duplicateRules_other": "{{count}} linhas em Modelos por trabalho usam {{name}} e continuarão usando {{name}}.",
     "nameRequired": "Informe um nome.",
-    "cancel": "Cancelar",
+    "duplicateName": "Nome da cópia",
     "duplicate": "Duplicar e editar",
     "custom": "Personalizado",
     "rulesUnavailable": "Não foi possível verificar o uso em Modelos por trabalho."

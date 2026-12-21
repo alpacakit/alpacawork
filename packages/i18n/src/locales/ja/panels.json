@@ -31,7 +31,7 @@
     "duplicateRules_one": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
     "duplicateRules_other": "作業ごとに使うモデルで {{name}} を選んでいる {{count}} 行は、{{name}} のままです。",
     "nameRequired": "名前を入力してください。",
-    "cancel": "キャンセル",
+    "duplicateName": "複製の名前",
     "duplicate": "複製して編集",
     "custom": "カスタム",
     "rulesUnavailable": "作業ごとに使うモデルでの使用状況を確認できませんでした。"

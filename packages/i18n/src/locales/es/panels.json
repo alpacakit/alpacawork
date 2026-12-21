@@ -31,7 +31,7 @@
     "duplicateRules_one": "{{count}} fila en Modelos por trabajo usa {{name}} y seguirá usando {{name}}.",
     "duplicateRules_other": "{{count}} filas en Modelos por trabajo usan {{name}} y seguirán usando {{name}}.",
     "nameRequired": "Introduce un nombre.",
-    "cancel": "Cancelar",
+    "duplicateName": "Nombre de la copia",
     "duplicate": "Duplicar y editar",
     "custom": "Personalizado",
     "rulesUnavailable": "No se pudo comprobar el uso en Modelos por trabajo."

@@ -44,6 +44,12 @@ export function newAgentDraft(name: string, adapter: BuiltinAdapterId, id: strin
   return toDraft(name, name === adapter ? {} : { adapter }, id, false);
 }
 export const draftAdapter = (agent: AgentDraft) => settingAdapter(agent.name, agent);
+export function draftModelList(agent: AgentDraft, adapter = draftAdapter(agent)) {
+  return adapter ? modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter) : undefined;
+}
+export function isCustomAgent(agent: AgentDraft, adapter = draftAdapter(agent)): boolean {
+  return !!(adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed);
+}
 export function draftOptions(agent: AgentDraft): Record<LaunchMode, string> | undefined {
   const adapter = draftAdapter(agent);
   return agent.options ?? (adapter ? AGENT_ADAPTERS[adapter].options : undefined);
@@ -83,9 +89,7 @@ export function editDraftParam(row: ParamRowDraft, change: Partial<Pick<ParamRow
  */
 function compileDraftAgent(agent: AgentDraft) {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
-  const adapter = draftAdapter(agent);
-  const list = adapter ? modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter) : undefined;
-  return read.success ? compileAgentSetting(agent.name, read.data, list) : null;
+  return read.success ? compileAgentSetting(agent.name, read.data, draftModelList(agent)) : null;
 }
 export function agentOffer(agent: AgentDraft): SelectionOffer | null {
   const compiled = compileDraftAgent(agent);

@@ -34,7 +34,7 @@ export function RemoveCustomAgentDialog({ name, root, onCancel, onRemove }: {
         {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}
         {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onCancel}>{t('agentModels.cancel')}</Button>
+          <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
           <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>
         </DialogFooter>
       </DialogBody>
@@ -68,12 +68,12 @@ export function DuplicateAgentDialog({ agent, names, root, nextId, onCancel, onA
       <DialogBody className="space-y-3">
         {count > 0 && <p className="text-sm text-muted">{t('agentModels.duplicateRules', { name: agent.name, count })}</p>}
         {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
-        <label htmlFor={field} className="block text-sm text-muted">{t('agentSettings.name')}</label>
+        <label htmlFor={field} className="block text-sm text-muted">{t('agentModels.duplicateName')}</label>
         <Input id={field} value={name} aria-invalid={!!error} aria-describedby={error ? `${field}-error` : undefined}
           onChange={event => setName(event.target.value)} />
         {error && <FieldError id={`${field}-error`}>{error}</FieldError>}
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onCancel}>{t('agentModels.cancel')}</Button>
+          <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
           <Button type="button" disabled={!!error} onClick={() => { if (copy) onAdd(copy); }}>
             {t('agentModels.duplicate')}
           </Button>

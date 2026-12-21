@@ -21,7 +21,7 @@ import { AgentExecutableRow, AgentNoticeLine, useAgentObservations } from './Age
 import { AgentContextRows, type ReportedContext } from './AgentSettingsContext';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { agentOptionsVersion } from './agent-options-version';
-import { draftAdapter, editDraftParam, followsDefaultParam, isDefaultParam, isOptionalDraftParam, newAgentDraft, resetDraftParam, unusedParamReason, type AgentDraft, type AgentDraftIssue, type AgentsDraft, type ParamRowDraft } from './agent-settings-draft';
+import { draftAdapter, editDraftParam, followsDefaultParam, isCustomAgent, isDefaultParam, isOptionalDraftParam, newAgentDraft, resetDraftParam, unusedParamReason, type AgentDraft, type AgentDraftIssue, type AgentsDraft, type ParamRowDraft } from './agent-settings-draft';
 
 export type AgentSettingsHandle = { focus: () => void };
 
@@ -103,7 +103,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
     return () => cancelAnimationFrame(frame);
   }, [focusCandidates]);
   const adapter = draftAdapter(agent);
-  const custom = adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed;
+  const custom = isCustomAgent(agent, adapter);
   const version = agentOptionsVersion(agent);
   // A disabled agent's name is dimmed part by part: a logo stays as it is (AgentMark). On the light theme the words
   // take the soft grey instead, which keeps 7:1: they are read to choose which to turn on, and the switch beside says off.
@@ -180,8 +180,7 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const add = (agent: AgentDraft) => change({ ...draft, agents: [...draft.agents, agent] });
   const remove = (agent: AgentDraft) => change({ ...draft, agents: draft.agents.filter(was => was.id !== agent.id) });
   const requestRemoval = (agent: AgentDraft) => {
-    const adapter = draftAdapter(agent);
-    if (adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed) setRemoving(agent);
+    if (isCustomAgent(agent)) setRemoving(agent);
     else remove(agent);
   };
   const detected = useAgentObservations()?.detected;

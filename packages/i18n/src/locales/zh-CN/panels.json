@@ -31,7 +31,7 @@
     "duplicateRules_one": "“各项工作使用的模型”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
     "duplicateRules_other": "“各项工作使用的模型”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
     "nameRequired": "请输入名称。",
-    "cancel": "取消",
+    "duplicateName": "副本名称",
     "duplicate": "复制并编辑",
     "custom": "自定义",
     "rulesUnavailable": "无法确认在“各项工作使用的模型”中的使用情况。"

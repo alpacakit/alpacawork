@@ -1,12 +1,12 @@
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
-import { modelListFor, USE_NEW_MODELS, type AgentModelList, type ModelRuleView } from '@alpacawork/contract';
-import { agentOffer, draftAdapter, type AgentDraft } from './agent-settings-draft';
+import { USE_NEW_MODELS, type AgentModelList, type ModelRuleView } from '@alpacawork/contract';
+import { agentOffer, draftAdapter, draftModelList, type AgentDraft } from './agent-settings-draft';
 
 export function catalogForAgent(agent: AgentDraft) {
   const adapter = draftAdapter(agent);
   const discovery = adapter && AGENT_ADAPTERS[adapter].modelDiscovery;
   if (!adapter || !discovery || !agent.listed) return null;
-  const list = modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter);
+  const list = draftModelList(agent, adapter);
   return list ? { list, sources: discovery.sources, command: AGENT_ADAPTERS[adapter].command } : null;
 }
 

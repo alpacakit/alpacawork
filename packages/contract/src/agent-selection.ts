@@ -18,10 +18,12 @@ export class SelectionRequired extends Error {
   readonly code = 'selection_required';
   constructor(readonly problems: SelectionProblem[]) { super('Previous selections require a new choice'); }
 }
+const invalidValueReason = (value: unknown) => value === null ? 'null_required' : 'invalid_value';
+
 export class InvalidAgentSelection extends Error {
   readonly code = 'invalid_selection';
   constructor(readonly key: string, readonly value: unknown, readonly candidates: (string | null)[],
-    message = 'Invalid explicit selection', readonly reason: 'no_models' | 'required_option' | 'invalid_value' = 'invalid_value') {
+    message = 'Invalid explicit selection', readonly reason: Extract<SelectionProblem, { recovery: 'select_value' }>['reason'] = invalidValueReason(value)) {
     super(`${message}: ${key}`);
   }
 }
@@ -167,7 +169,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     throw new InvalidAgentSelection('model', model, offer.model?.candidates ?? []);
   if (offer.model && !offer.model.candidates.includes(model))
     throw new SelectionRequired([{ key: 'model', previous: model, candidates: offer.model.candidates,
-      reason: model === null ? 'null_required' : 'invalid_value', recovery: 'select_value' }]);
+      reason: invalidValueReason(model), recovery: 'select_value' }]);
   const choices = offeredChoices(offer, model);
   const byKey = new Map(choices.map(choice => [choice.key, choice]));
   for (const [key, value] of Object.entries(explicit)) {
@@ -182,7 +184,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     if (!selected) problems.push({ key, previous: value, candidates: [],
       reason: offer.params.includes(key) ? 'unused' : 'removed', recovery: 'new_conversation' });
     else if (sameModel && !selected.candidates.includes(value)) problems.push({ key, previous: value, candidates: selected.candidates,
-      reason: value === null ? 'null_required' : 'invalid_value', recovery: 'select_value' });
+      reason: invalidValueReason(value), recovery: 'select_value' });
   }
   if (problems.length) throw new SelectionRequired(problems);
   const values: Selection = Object.fromEntries(choices.map(selected => {

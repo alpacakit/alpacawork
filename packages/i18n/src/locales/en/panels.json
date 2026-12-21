@@ -31,7 +31,7 @@
     "duplicateRules_one": "{{count}} row in Models by work uses {{name}} and will keep using it.",
     "duplicateRules_other": "{{count}} rows in Models by work use {{name}} and will keep using it.",
     "nameRequired": "Enter a name.",
-    "cancel": "Cancel",
+    "duplicateName": "Name of the duplicate",
     "duplicate": "Duplicate and edit",
     "custom": "Custom",
     "rulesUnavailable": "Could not check usage in Models by work."

@@ -27,7 +27,7 @@ export function launchSelection(offer: SelectionOffer, changes: Readonly<Record<
     try { resolveOfferedSelection(offer, { ...chosen, [key]: value }); chosen[key] = value; } catch (error) {
       if (!(error instanceof InvalidAgentSelection)) throw error;
       if (error.candidates.length) problems.push({ key, previous: value, candidates: error.candidates,
-        reason: value === null ? "null_required" : "invalid_value", recovery: "select_value" });
+        reason: error.reason, recovery: "select_value" });
     }
   }
   let resolved;

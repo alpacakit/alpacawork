@@ -84,6 +84,15 @@ test('launch options without a model use options from the configured initial mod
   assert.deepEqual(selected.models['-']?.find(choice => choice.key === 'fast')?.candidates, [null, 'fast', 'ultrafast']);
 });
 
+test('admission reports an explicitly unspecified required model', () => {
+  const offered = offer({});
+  assert.throws(() => resolveOfferedSelection(offered, { model: null }), {
+    name: 'Error', key: 'model', reason: 'null_required',
+  });
+  assert.throws(() => resolveOfferedSelection(offered, {}, { model: null }),
+    (error: unknown) => error instanceof SelectionRequired && error.problems[0]?.reason === 'null_required');
+});
+
 test('manual options only write the params the user provided and initial values must be scalar', () => {
   const input = { params: { effort: ['high'] } };
   assert.deepEqual(agentSettingOverrides('claude', agentSettingSchemaFor('claude').parse(input)), input);
