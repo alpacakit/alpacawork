@@ -39,7 +39,7 @@ import { agentNameSchema, automationRunListMetaSchema, runReasonSchema, runRoleS
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
-import { serverSettingsSchema } from './server-settings.js';
+import { serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
 import {
   automationIdSchema, automationListInput,
   AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
@@ -936,11 +936,12 @@ const definitions = {
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives discovered models, and catalog describes adapters.') }),
-  'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], { output: agentModelListsSchema }),
+      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives discovered models by configured profile, and catalog describes adapters.') }),
+  'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
+    output: agentModelListsSchema, help: help('Refresh the lists and return them by profile. An unavailable source keeps its last usable list.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
-    { output: serverSettingsSchema, help: help(
+    { output: serverInspectionSchema, help: help(
       `Host observations share a ${AGENT_CHECK_MS / 1000}-second deadline and are never saved. availability is keyed by profile and detected by adapter.`,
       'With --adapter codex --command /absolute/path/to/codex, inspected gives a version-only observation.',
       'A lost response leaves the execution result unknown. The command is never resent automatically.') }),
@@ -948,7 +949,7 @@ const definitions = {
     text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
-    'Saved choices are checked independently of list availability. Obsolete model and off entries are removed only after successful discovery.',
+    'Saved choices are checked independently of list availability. Obsolete model and off entries are removed only after successful discovery from the current executable and environment.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
   'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
     { output: personalSettingsResponseSchema, help: help(settingsHelp) }),

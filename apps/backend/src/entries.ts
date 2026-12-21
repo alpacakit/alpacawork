@@ -1028,11 +1028,7 @@ export const taskCommands = {
   },
   'config/refresh-models': {
     act: () => ({ action: { name: 'config.inspect' }, task: null }),
-    run: async (root, _input, context) => {
-      const lists = await refreshConfiguredModelLists(root, context.agentInspection);
-      context.changed?.();
-      return lists;
-    },
+    run: (root, _input, context) => refreshConfiguredModelLists(root, context.agentInspection),
   },
   'config/inspect': {
     act: () => ({ action: { name: 'config.inspect' }, task: null }),

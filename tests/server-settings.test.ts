@@ -5,7 +5,7 @@ import { httpStatus } from './helpers/http-cli.ts';
 import { initializeControlFixture, currentTaskLog } from './helpers/control-fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
@@ -227,4 +227,78 @@ test('a real stale settings save carries the settings-specific reason and reread
   assert.equal(file(root), original);
   const saved = await save(root, { config: rest({ parallel: 3 }), agents: before.agentsText, expectedConfigHash: before.hash });
   assert.equal(saved.limits.parallel, 3);
+});
+
+test('a different executable cannot prune model choices using the previous executable’s list', async t => {
+  const { root } = setup(t, 'agents:\n  codex:\n    command: /fixture/codex-a\n');
+  const { initializeModelLists, modelListSourceKey, releaseModelLists } =
+    await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+  const environment = { cwd: root, env: { PATH: '/fixture' } };
+  const key = modelListSourceKey('codex', { command: '/fixture/codex-a' }, environment);
+  const cached = { [key]: {
+    models: [{ id: 'alpha', name: 'Alpha', aliases: [], options: {} }],
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+  } };
+  writeFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), JSON.stringify(cached));
+  await initializeModelLists(root, environment);
+  t.after(() => releaseModelLists(root));
+  const before = await readServerSettings(root);
+  assert.equal(before.modelLists.codex?.recommendedModel, 'alpha');
+  const models = { beta: { effort: 'high', fast: 'fast' } }, initialModel = 'beta';
+  const saved = await save(root, {
+    config: rest(), expectedConfigHash: before.hash,
+    agents: stringify({ agents: { codex: { command: '/fixture/codex-b', initialModel, models } } }),
+  });
+  assert.deepEqual(saved.agents.codex?.models, models);
+  assert.equal(saved.agents.codex?.initialModel, initialModel);
+  assert.deepEqual(saved.modelLists, {});
+  const after = await save(root, {
+    config: rest(), expectedConfigHash: saved.hash,
+    agents: stringify({ agents: { codex: { command: '/fixture/codex-a', initialModel, models } } }),
+  });
+  assert.deepEqual(after.agents.codex?.models, {});
+  assert.equal(after.agents.codex?.initialModel, initialModel);
+});
+
+test('refresh deduplicates sources, keeps partial results and skips unchanged announcements', { skip: process.platform === 'win32' }, async t => {
+  const { root } = setup(t);
+  const { initializeModelLists, refreshModelLists, releaseModelLists } =
+    await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+  const executable = join(root, 'fake-agy');
+  const log = join(root, 'cli.log'), models = join(root, 'models.tsv');
+  const path = join(root, '.alpacawork', 'agent-model-lists.json');
+  writeFileSync(executable, '#!/bin/sh\nprintf "1\\n" >> cli.log\n/bin/cat models.tsv\n', { mode: 0o700 });
+  writeFileSync(models, 'model-a\tModel A\n');
+  const environment = { cwd: root, env: { PATH: root, HOME: root } };
+  const agents = { agy: { command: executable }, 'agy-alias': { adapter: 'agy' as const, command: executable },
+    claude: {} };
+  let available = true;
+  const fetchProvider = t.mock.method(globalThis, 'fetch', async () => available
+    ? Response.json({ google: { models: { 'model-a': { name: 'Model A', reasoning_options: [{ type: 'effort', values: ['medium', 'high'] }] } } } })
+    : new Response(null, { status: 503 }));
+  let changes = 0;
+  await initializeModelLists(root, environment, () => { changes++; });
+  t.after(() => releaseModelLists(root));
+  const first = await refreshModelLists(root, agents);
+  assert.deepEqual(first.agy, first['agy-alias']);
+  assert.equal(readFileSync(log, 'utf8'), '1\n');
+  assert.equal(fetchProvider.mock.callCount(), 1);
+  const bytes = readFileSync(path, 'utf8');
+  assert.equal(Object.keys(JSON.parse(bytes)).length, 1, 'initial bundled profiles are not persisted');
+  assert.equal(changes, 1);
+
+  await refreshModelLists(root, agents);
+  assert.equal(readFileSync(path, 'utf8'), bytes);
+  assert.equal(changes, 1);
+
+  available = false;
+  writeFileSync(models, 'model-a\tModel A\nmodel-b\tModel B\n');
+  const partial = await refreshModelLists(root, agents);
+  assert.deepEqual(partial.agy?.models.map(model => model.id), ['model-a', 'model-b']);
+  assert.deepEqual(partial.agy?.models[0]?.options.effort?.values, ['medium', 'high']);
+  assert.equal(partial.agy?.sources['models.dev'], 'unavailable');
+  assert.equal(changes, 2);
+
+  assert.deepEqual(await refreshModelLists(root, {}), {});
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {});
 });

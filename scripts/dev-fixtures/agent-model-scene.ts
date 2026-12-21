@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
-import { BUNDLED_AGENT_MODELS, compileAgentSetting, duplicateListedAgent, type AgentModelLists } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, compileAgentSetting, duplicateListedAgent, followsModelList, settingAdapter, type AgentModelLists, type WrittenAgentSetting } from '@alpacawork/contract';
+import { ControlStore } from '@alpacawork/db';
+import { parseAgentsSettings } from '../../apps/backend/test-dist/agents-settings.js';
+import { ModelRules } from '../../apps/backend/test-dist/control/model-rules.js';
 import { META_DIRECTORY } from "@alpacawork/raw";
 import { copyWorkspace } from './fixture.ts';
+import { modelListSourceKey } from '../../apps/backend/test-dist/agents/model-lists.js';
 import { startServer } from '../../apps/backend/test-dist/receiver/server.js';
 
 const [original, root, ...extra] = process.argv.slice(2);
@@ -30,7 +33,7 @@ Object.assign(models, {
   'gpt-6-luna': { effort: 'xhigh', fast: 'fast' },
 });
 catalog.grok!.sources = { cli: 'signed_out', 'models.dev': 'unavailable' };
-const agents = {
+const agents: Record<string, WrittenAgentSetting> = {
   codex: { initialModel: 'gpt-6.3-astra', models },
   claude: { models: { opus: { effort: 'high' }, fable: {}, sonnet: {}, haiku: { use: false } } },
   agy: { initialModel: 'gemini-model-retired' },
@@ -41,27 +44,40 @@ const agents = {
   qwen4: { adapter: 'pi', params: { model: ['example/qwen4'], effort: ['medium', 'low', 'high'] } },
 };
 const cachePath = join(root, META_DIRECTORY, 'agent-model-lists.json');
-writeFileSync(join(root, 'config.yaml'), stringify({ agents, limits: { automatic_per_placement: 0 } }), { mode: 0o600 });
-writeFileSync(cachePath, JSON.stringify(catalog), { mode: 0o600 });
-const before = statSync(cachePath, { bigint: true }).ino;
+const config = stringify({ agents, limits: { automatic_per_placement: 0 } });
+writeFileSync(join(root, 'config.yaml'), config, { mode: 0o600 });
 const sandbox = join(root, 'fixture-home');
 mkdirSync(sandbox, { mode: 0o700 });
 process.env.XDG_CONFIG_HOME = sandbox;
 process.env.XDG_STATE_HOME = sandbox;
+const environment = { cwd: root, env: { PATH: sandbox, HOME: sandbox, XDG_CONFIG_HOME: sandbox } };
+const bySource = Object.fromEntries(Object.entries(agents).flatMap(([profile, setting]) => {
+  const adapter = settingAdapter(profile, setting);
+  return adapter && followsModelList(adapter, setting) ? [[modelListSourceKey(adapter, setting, environment), catalog[adapter]]] : [];
+}));
+writeFileSync(cachePath, JSON.stringify(bySource), { mode: 0o600 });
+const store = new ControlStore(root, { busyTimeoutMs: 1000 });
+try {
+  store.write(db => {
+    const rules = new ModelRules(db, { ...parseAgentsSettings(config), modelLists: catalog });
+    const work = rules.nextWork();
+    rules.set([
+      { key: { kind: 'row', project: null, work }, expectedVersion: 0, expectedActiveVersion: null,
+        content: { name: 'Drafting', description: 'Prepare a first draft.', parent: null, deleted: false } },
+      { key: { kind: 'order', project: null, work, coordinator: false, target: null }, expectedVersion: 0, expectedActiveVersion: null,
+        content: { prefix: [{ agent: 'codex' }, { agent: 'codex-custom' }], preferTo: [], exclude: [] } },
+    ], { reason: 'Seed the model settings scene' });
+  });
+} finally { store.close(); }
 const transport = globalThis.fetch;
 globalThis.fetch = (url, init) => String(url) === 'https://models.dev/api.json'
   ? Promise.resolve(new Response(null, { status: 503 })) : transport(url, init);
 const server = await startServer(root, 0, {
   installBuiltinAutomations: false,
-  agentInspection: { cwd: root, env: { PATH: sandbox, HOME: sandbox, XDG_CONFIG_HOME: sandbox } },
+  scheduleModelRefresh: false,
+  agentInspection: environment,
 });
 try {
-  // The startup attempt uses only the isolated inspection environment. Restore the fixture's exact recorded states.
-  for (let poll = 0; poll < 200 && statSync(cachePath, { bigint: true }).ino === before; poll++) await delay(25);
-  if (statSync(cachePath, { bigint: true }).ino === before) throw new Error('Startup refresh did not finish');
-  const incoming = `${cachePath}.scene`;
-  writeFileSync(incoming, JSON.stringify(catalog), { mode: 0o600 });
-  renameSync(incoming, cachePath);
   const address = new URL(server.url);
   if (address.hostname !== '127.0.0.1' || address.port === '5499') throw new Error('Fixture must use a free loopback port');
   console.log(JSON.stringify({ root, url: server.url, pid: process.pid }));

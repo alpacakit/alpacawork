@@ -1,4 +1,4 @@
-import { BUNDLED_AGENT_MODELS } from '@alpacawork/contract';
+import { type AgentModelLists } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
 
 /** A name of no known kind takes one of these, the same one every time. */
@@ -36,7 +36,7 @@ const modelReference = (value: string): string => value.replace(/#.*$/, "");
  * A full configured model reference identifies the agent. A bare model name uses the known model families first,
  * then the agent setting that offers it. Places with a Run or placement already know the agent's name.
  */
-export function modelAgent(model: string, agents: Agents | undefined): { name: string; kind: BuiltinAdapterId | null } | null {
+export function modelAgent(model: string, agents: Agents | undefined, lists?: AgentModelLists): { name: string; kind: BuiltinAdapterId | null } | null {
   const reference = modelReference(model.replace(/\(.*\)$/, ""));
   const bare = reference.replace(/^[^/]+\//, "");
   const profiles = Object.entries(agents ?? {});
@@ -47,8 +47,10 @@ export function modelAgent(model: string, agents: Agents | undefined): { name: s
   const configured = reference === bare ? null : offering(reference);
   if (configured) return configured;
   // A kind's own models and families identify a bare name even when another kind offers the same model.
+  const discovered = profiles.find(([name]) => lists?.[name]?.models.some(model => model.id === bare || model.aliases.includes(bare)));
+  if (discovered) return { name: discovered[0], kind: agentKind(discovered[0], discovered[1].adapter) };
   for (const kind of BUILTIN_ADAPTER_IDS)
-    if (BUNDLED_AGENT_MODELS[kind]?.models.some(model => model.id === bare || model.aliases.includes(bare)) || Object.hasOwn(AGENT_ADAPTERS[kind].contextDefaults, bare))
+    if (Object.hasOwn(AGENT_ADAPTERS[kind].contextDefaults, bare))
       return { name: kind, kind };
   const family = MODEL_FAMILIES.find(([pattern]) => pattern.test(bare))?.[1];
   return family ? { name: family, kind: family } : offering(bare);

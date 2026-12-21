@@ -1,9 +1,10 @@
+import { modelListFor } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, defaultParamKeys } from '@alpacawork/contract/agent-adapters';
 import { defaultAgentSetting, compileAgentSetting, agentSettingSchemaFor, agentSettingsSchema, parseParamValues,
   selectionSchema, type AgentSetting } from '@alpacawork/contract/agent-settings';
-import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, AgentUnavailable, agentChoices } from '@alpacawork/contract/agent-selection';
+import { resolveAgentSelection, SelectionRequired, InvalidAgentSelection, AgentUnavailable, offeredChoices, selectionOffer } from '@alpacawork/contract/agent-selection';
 import { resolveLaunchOptions, resolveLaunchArgv } from '@alpacawork/contract/launch-options';
 import { agentLaunchSchema, agentInvocationSchema, prepareAgentLaunch, resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 const modelsWithOptionalEffort = {
@@ -20,7 +21,7 @@ function paths(profile: string, input: unknown): string[] {
 }
 for (const id of BUILTIN_ADAPTER_IDS) test(`adapter ${id}: valid detached initial setting, fixed prefix/env, complete defaults`, () => {
   const initial = defaultAgentSetting(id); const adapter = AGENT_ADAPTERS[id];
-  const compiled = compileAgentSetting(id, initial); const resolved = resolveAgentSelection(compiled);
+  const compiled = compileAgentSetting(id, initial, modelListFor({}, id, id)); const resolved = resolveAgentSelection(compiled);
   assert.deepEqual([...compiled.references.all].sort(), defaultParamKeys(id).sort());
   assert.equal(initial.params === undefined, adapter.modelDiscovery !== undefined);
   assert.deepEqual(adapter.prefix, id === 'claude' ? ['claude'] : ['alpacawork-agent', id]);
@@ -37,7 +38,7 @@ test('omitted settings follow the adapter, explicit lists replace defaults, and 
   assert.equal(codex.params, undefined);
   assert.deepEqual(codex.env, ['OPENAI_API_KEY']);
   assert.deepEqual(agentSettingSchemaFor('codex').parse({ params: { model: ['custom-model'] } }).params,
-    { model: ['custom-model'], effort: [], fast: [] });
+    { model: ['custom-model'] });
   assert.deepEqual(AGENT_ADAPTERS.claude.fixedEnv, ['CLAUDE_CONFIG_DIR']);
   assert.deepEqual(AGENT_ADAPTERS.codex.fixedEnv, ['CODEX_HOME']);
   assert.deepEqual(AGENT_ADAPTERS.grok.fixedEnv, ['GROK_HOME']);
@@ -53,8 +54,8 @@ test('omitted settings follow the adapter, explicit lists replace defaults, and 
   assert.equal(schema.safeParse({ ...required, without }).success, false);
 });
 test('Antigravity offers Gemini Helium and passes the chosen model and effort to its launch', () => {
-  const compiled = compileAgentSetting('agy', defaultAgentSetting('agy'));
-  const choices = agentChoices(compiled, 'gemini-helium');
+  const compiled = compileAgentSetting('agy', defaultAgentSetting('agy'), modelListFor({}, 'agy', 'agy'));
+  const choices = offeredChoices(selectionOffer(compiled), 'gemini-helium');
   assert.ok(choices.find(choice => choice.key === 'model')!.candidates.includes('gemini-helium'));
   assert.ok(choices.find(choice => choice.key === 'effort')!.candidates.includes('high'));
   assert.deepEqual(AGENT_ADAPTERS.agy.contextDefaults['gemini-helium'], { window: 512_000 });
@@ -65,7 +66,7 @@ test('Antigravity offers Gemini Helium and passes the chosen model and effort to
 });
 test('param overrides keep adapter order and append custom keys in written order', () => {
   const setting = agentSettingSchemaFor('codex').parse({ params: { zebra: ['one'], effort: ['high', 'low'], alpha: ['two'] } });
-  assert.deepEqual(Object.keys(setting.params), ['model', 'effort', 'fast', 'zebra', 'alpha']);
+  assert.deepEqual(Object.keys(setting.params), ['effort', 'zebra', 'alpha']);
   assert.deepEqual(setting.params.effort, ['high', 'low']);
 });
 test('comma input trims at boundary; blank whole input means no candidates', () => {
@@ -121,16 +122,16 @@ test('env permits additional names, rejects fixed/basic/internal names and value
 test('selections distinguish omission/null, reject empty/-/reserved input, and offer only the written values', () => {
   assert.equal(selectionSchema.safeParse({ effort: null }).success, true);
   for (const value of [{ effort: '' }, { effort: '-' }, { effort: ' ' }, { permission: 'x' }]) assert.equal(selectionSchema.safeParse(value).success, false);
-  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
-  assert.ok(agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates.includes('high'));
-  assert.ok(agentChoices(compiled).find(choice => choice.key === 'fast')!.candidates.includes(null));
+  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'), modelListFor({}, 'codex', 'codex'));
+  assert.ok(offeredChoices(selectionOffer(compiled)).find(choice => choice.key === 'effort')!.candidates.includes('high'));
+  assert.ok(offeredChoices(selectionOffer(compiled)).find(choice => choice.key === 'fast')!.candidates.includes(null));
   assert.equal(resolveAgentSelection(compiled).values.fast, null);
-  const claude = agentChoices(compileAgentSetting('claude', defaultAgentSetting('claude')));
+  const claude = offeredChoices(selectionOffer(compileAgentSetting('claude', {}, modelListFor({}, 'claude', 'claude'))));
   assert.deepEqual(claude.map(choice => [choice.key, choice.candidates.includes(null)]), [['model', false], ['effort', false]]);
-  assert.deepEqual(agentChoices(compileAgentSetting('copilot', defaultAgentSetting('copilot'))).map(choice => choice.candidates), [[null]]);
+  assert.deepEqual(offeredChoices(selectionOffer(compileAgentSetting('copilot', {}, undefined))).map(choice => choice.candidates), [[null]]);
 });
 test('explicit → previous → new-key default, including explicit and previous null on a - row', () => {
-  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
+  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'), modelListFor({}, 'codex', 'codex'));
   assert.deepEqual(resolveAgentSelection(compiled, { model: 'gpt-6.3-astra', fast: null }, { model: 'gpt-6.2-sol', effort: 'medium', fast: 'fast' }).values,
     { model: 'gpt-6.3-astra', effort: 'medium', fast: null });
   assert.equal(resolveAgentSelection(compiled, {}, { fast: null }).values.fast, null);
@@ -140,22 +141,22 @@ test('explicit → previous → new-key default, including explicit and previous
   assert.throws(() => resolveAgentSelection(compiled, { effort: '' }), InvalidAgentSelection);
 });
 test('disappeared previous values: reject rather than replace with the current default', () => {
-  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
+  const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'), modelListFor({}, 'codex', 'codex'));
   const { model } = resolveAgentSelection(compiled).values;
   assert.throws(() => resolveAgentSelection(compiled, {}, { model: model!, effort: 'old-effort' }), (error: unknown) => {
     assert.ok(error instanceof SelectionRequired); assert.equal(error.code, 'selection_required');
-    assert.deepEqual(error.problems, [{ key: 'effort', previous: 'old-effort', candidates: agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates, reason: 'invalid_value', recovery: 'select_value' }]); return true;
+    assert.deepEqual(error.problems, [{ key: 'effort', previous: 'old-effort', candidates: offeredChoices(selectionOffer(compiled)).find(choice => choice.key === 'effort')!.candidates, reason: 'invalid_value', recovery: 'select_value' }]); return true;
   });
 });
 test('deleted and unused previous params remain actionable failures; previous null becomes invalid when required', () => {
-  const compiled = compileAgentSetting('copilot', edited({ unused: ['x'], required: ['v'] }, '{required}'));
+  const compiled = compileAgentSetting('copilot', edited({ unused: ['x'], required: ['v'] }, '{required}'), undefined);
   for (const [previous, reason] of [[{ deleted: 'x' }, 'removed'], [{ unused: 'x' }, 'unused'], [{ required: null }, 'null_required']] as const)
     assert.throws(() => resolveAgentSelection(compiled, {}, previous), (error: unknown) => error instanceof SelectionRequired && error.problems[0]?.reason === reason);
   assert.throws(() => resolveAgentSelection(compiled, { unused: 'x' }), InvalidAgentSelection);
   assert.throws(() => resolveAgentSelection(compiled, { required: null }), InvalidAgentSelection);
 });
 test('without inactivity preserves valid latent values but never conceals deleted candidates', () => {
-  const compiled = compileAgentSetting('grok', modelsWithOptionalEffort);
+  const compiled = compileAgentSetting('grok', modelsWithOptionalEffort, modelListFor({}, 'grok', 'grok'));
   const resolved = resolveAgentSelection(compiled, {}, { model: 'fixed-model', effort: 'medium' });
   assert.equal(resolved.values.effort, 'medium'); assert.equal(resolved.effective.effort, null);
   assert.equal(resolved.choices.find(choice => choice.key === 'effort')!.active, false);
@@ -164,7 +165,7 @@ test('without inactivity preserves valid latent values but never conceals delete
   assert.throws(() => resolveAgentSelection(compiled, {}, { model: 'fixed-model', effort: 'deleted' }), SelectionRequired);
 });
 test('disabled admission is an explicit typed rejection', () => {
-  const compiled = compileAgentSetting('copilot', { ...defaultAgentSetting('copilot'), enabled: false });
+  const compiled = compileAgentSetting('copilot', { ...defaultAgentSetting('copilot'), enabled: false }, undefined);
   assert.throws(() => resolveAgentSelection(compiled), AgentUnavailable);
 });
 test('launch shared schema retains adapter/argv/path/null values/env; invocation has mode', () => {
@@ -183,7 +184,7 @@ test('admission snapshot freezes prefix, values and fixed+extra env; later confi
   const { prepareAgentLaunch, ConversationAdapterMismatch } = await import('@alpacawork/contract/agent-launch');
   const { resolveLaunchArgv } = await import('@alpacawork/contract/launch-options');
   const setting = agentSettingSchemaFor('codex').parse({ params: { model: ['synthetic {session} with spaces'], effort: ['low'], fast: ['-', 'fast'] }, env: ['SYNTHETIC_KEY'] });
-  const compiled = compileAgentSetting('codex', setting);
+  const compiled = compileAgentSetting('codex', setting, modelListFor({}, 'codex', 'codex'));
   const { launch } = prepareAgentLaunch(compiled, { mode: 'resume', path: '/synthetic/bin', explicit: { effort: 'low' }, previous: { adapter: 'codex', values: {} } });
   setting.enabled = false; setting.params.model = ['replacement']; setting.env = [];
   compiled.setting.params.model = ['also-replaced']; compiled.setting.env = ['OTHER_KEY'];
@@ -198,14 +199,14 @@ test('admission snapshot freezes prefix, values and fixed+extra env; later confi
 });
 test('admission retains without values but removes their whole argument group before freezing', async () => {
   const { prepareAgentLaunch } = await import('@alpacawork/contract/agent-launch');
-  const { launch } = prepareAgentLaunch(compileAgentSetting('grok', modelsWithOptionalEffort), {
+  const { launch } = prepareAgentLaunch(compileAgentSetting('grok', modelsWithOptionalEffort, modelListFor({}, 'grok', 'grok')), {
     mode: 'start', path: 'synthetic-path', explicit: { model: 'fixed-model', effort: 'medium' },
   });
   assert.equal(launch.values.effort, 'medium'); assert.equal(launch.argv.includes('--effort'), false);
 });
 
 test('candidate names that also exist on Object.prototype are ordinary values, never inherited without rules', () => {
-  const compiled = compileAgentSetting('copilot', edited({ model: ['constructor', 'toString'], constructor: ['v'] }, '[{model}] [{constructor}]'));
+  const compiled = compileAgentSetting('copilot', edited({ model: ['constructor', 'toString'], constructor: ['v'] }, '[{model}] [{constructor}]'), undefined);
   assert.deepEqual(resolveAgentSelection(compiled).values, { model: 'constructor', constructor: 'v' });
   assert.equal(resolveAgentSelection(compiled, { model: 'toString' }).effective.constructor, 'v');
 });
@@ -215,7 +216,7 @@ test('pi keeps provider/model as one value, off as an ordinary value, and adapte
   const { prepareAgentLaunch } = await import('@alpacawork/contract/agent-launch');
   const setting = defaultAgentSetting('pi');
   setting.params.model = ['openrouter/openai/synthetic-model'];
-  const compiled = compileAgentSetting('pi', setting);
+  const compiled = compileAgentSetting('pi', setting, undefined);
   const explicit = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin', explicit: { effort: 'off' } });
   const argv = resolveLaunchArgv(explicit.launch.argv, explicit.launch.values, { session: 'synthetic-session', result: '/synthetic/result' });
   assert.equal(explicit.launch.values.model, 'openrouter/openai/synthetic-model');
@@ -228,7 +229,7 @@ test('pi keeps provider/model as one value, off as an ordinary value, and adapte
 
 test('a coordinator launch, started or resumed, streams its partial messages so its output speed can be read', async () => {
   const { prepareCoordinatorLaunch } = await import('@alpacawork/contract/agent-launch');
-  const compiled = compileAgentSetting('claude', defaultAgentSetting('claude'));
+  const compiled = compileAgentSetting('claude', defaultAgentSetting('claude'), modelListFor({}, 'claude', 'claude'));
   const started = prepareCoordinatorLaunch(compiled, { mode: 'start', path: '/synthetic/bin' });
   const resumed = prepareCoordinatorLaunch(compiled, { mode: 'resume', path: '/synthetic/bin', explicit: { effort: 'low' }, previous: { adapter: 'claude', values: {} } });
   for (const each of [started, resumed]) assert.ok(each.launch.argv.includes('--include-partial-messages'), each.mode);

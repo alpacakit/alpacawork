@@ -15,6 +15,8 @@ export function selectionProblemText(problem: SelectionProblem): string {
   switch (problem.reason) {
     case "invalid_value": return i18n.t("forms:agentPicker.problem.invalid_value", words);
     case "null_required": return i18n.t("forms:agentPicker.problem.null_required", words);
+    case "no_models": return i18n.t("forms:agentPicker.problem.no_models");
+    case "required_option": return i18n.t("forms:agentPicker.problem.required_option", words);
     case "removed": return i18n.t("forms:agentPicker.problem.removed", words);
     case "unused": return i18n.t("forms:agentPicker.problem.unused", words);
   }

@@ -5,8 +5,8 @@ import { agentOffer, draftAdapter, type AgentDraft } from './agent-settings-draf
 export function catalogForAgent(agent: AgentDraft) {
   const adapter = draftAdapter(agent);
   const discovery = adapter && AGENT_ADAPTERS[adapter].modelDiscovery;
-  if (!adapter || !discovery || agent.manualParams) return null;
-  const list = modelListFor(agent.modelLists ?? {}, agent.name, adapter, agent.command);
+  if (!adapter || !discovery || !agent.listed) return null;
+  const list = modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter);
   return list ? { list, sources: discovery.sources } : null;
 }
 
@@ -21,7 +21,7 @@ export function snapshotModels(agent: AgentDraft, list: AgentModelList): NonNull
 
 export function changeModel(agent: AgentDraft, model: string, change: NonNullable<AgentDraft['models']>[string]) {
   const catalog = catalogForAgent(agent);
-  const models = catalog ? snapshotModels(agent, catalog.list) : { ...agent.models };
+  const models = agent.models ?? (catalog ? snapshotModels(agent, catalog.list) : {});
   return { ...agent, models: { ...models, [model]: { ...models[model], ...change } } };
 }
 

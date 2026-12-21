@@ -1,5 +1,8 @@
 {
   "agentModels": {
+    "removeNote": "保存すると、この AI は使えなくなります。",
+    "removeRules_one": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
+    "removeRules_other": "作業ごとに使うモデルの {{count}} 行で、この AI の候補がスキップされます。",
     "speed": "速さ",
     "initial": "初期",
     "initialOption": "{{option}}の初期値",

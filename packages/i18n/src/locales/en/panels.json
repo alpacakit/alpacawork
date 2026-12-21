@@ -1,5 +1,8 @@
 {
   "agentModels": {
+    "removeNote": "This AI will be unavailable after you save.",
+    "removeRules_one": "This AI will be skipped in {{count}} model rule.",
+    "removeRules_other": "This AI will be skipped in {{count}} model rules.",
     "speed": "Speed",
     "initial": "Initial",
     "initialOption": "Initial {{option}}",

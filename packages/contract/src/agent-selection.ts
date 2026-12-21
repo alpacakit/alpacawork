@@ -1,6 +1,6 @@
 import { z } from 'zod';
 /** Admission's selection policy, also used by future browser controls. No configuration or I/O. */
-import { selectionSchema, type Selection, type CompiledAgentSetting, type WrittenAgentSetting, type ModelSetting } from './agent-settings.js';
+import { followsModelList, selectionSchema, type Selection, type CompiledAgentSetting, type WrittenAgentSetting, type ModelSetting } from './agent-settings.js';
 
 import { defaultParamKeys } from './agent-adapters.js';
 import { USE_NEW_MODELS } from './agent-model-list.js';
@@ -20,7 +20,8 @@ export class SelectionRequired extends Error {
 }
 export class InvalidAgentSelection extends Error {
   readonly code = 'invalid_selection';
-  constructor(readonly key: string, readonly value: unknown, readonly candidates: (string | null)[], message = 'Invalid explicit selection') {
+  constructor(readonly key: string, readonly value: unknown, readonly candidates: (string | null)[],
+    message = 'Invalid explicit selection', readonly reason: 'no_models' | 'required_option' | 'invalid_value' = 'invalid_value') {
     super(`${message}: ${key}`);
   }
 }
@@ -50,8 +51,8 @@ function choice(key: string, values: (string | null)[], recommended: string | nu
 
 export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
   const { adapter, setting, references, modelList } = compiled;
-  const params = setting.params;
-  const keys = params ? Object.keys(params) : defaultParamKeys(adapter);
+  const params = followsModelList(adapter, setting) ? undefined : setting.params ?? {};
+  const keys = [...new Set([...defaultParamKeys(adapter), ...Object.keys(params ?? {})])];
   const activeKeys = keys.filter(key => key !== 'model' && references.all.has(key));
   const listed = modelList?.models.filter(model => setting.models === undefined ||
     (Object.hasOwn(setting.models, model.id) ? setting.models[model.id]!.use !== false : USE_NEW_MODELS)) ?? [];
@@ -63,14 +64,14 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
     choice('model', modelValues, recommendedModel,
       !params || references.required.has('model')) : undefined;
   const models = Object.fromEntries((model ? modelValues : [null]).map(modelId => {
-    const entry = listed.find(model => model.id === (model ? modelId : setting.initialModel ?? modelList?.recommendedModel)) ?? (!model ? listed[0] : undefined);
-    const key = modelKey(modelId);
+    const entry = listed.find(entry => entry.id === (model ? modelId : recommendedModel)) ?? (!model ? listed[0] : undefined);
+    const key = modelKey(model ? modelId : entry?.id ?? null);
     const edited: ModelSetting = setting.models && Object.hasOwn(setting.models, key) ? setting.models[key]! : {};
     const hidden = setting.without && Object.hasOwn(setting.without, key) ? setting.without[key]! : [];
     const choices = activeKeys.map(key => {
       const required = references.required.has(key);
       if (params) {
-        const values = params[key]!.map(candidate);
+        const values = (params[key] ?? []).map(candidate);
         return choice(key, values, values[0] ?? null, required, edited, !hidden.includes(key));
       }
       const option = entry?.options[key];
@@ -79,7 +80,7 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
       return choice(key, required || recommended !== null ? values : [null, ...values],
         recommended, required, edited, !!option || required);
     });
-    return [key, choices];
+    return [modelKey(modelId), choices];
   }));
   return { ...(model && { model }), models, params: keys };
 }
@@ -88,8 +89,13 @@ export function offeredChoices(offer: SelectionOffer, model = offer.model?.initi
   const options = Object.hasOwn(offer.models, key) ? offer.models[key]! : [];
   return offer.model ? [offer.model, ...options] : options;
 }
-export function agentChoices(compiled: CompiledAgentSetting, model?: string | null): AgentChoice[] {
-  return offeredChoices(selectionOffer(compiled), model);
+
+/** Keep explicitly edited options still offered when the user switches models. */
+export function editOfferedSelection(offer: SelectionOffer, before: Selection, update: Selection): Selection {
+  const next = { ...before, ...update };
+  if (!Object.hasOwn(update, 'model') || update.model === (Object.hasOwn(before, 'model') ? before.model : offer.model?.initial)) return next;
+  return Object.fromEntries(offeredChoices(offer, update.model).filter(choice => choice.active &&
+    Object.hasOwn(next, choice.key) && choice.candidates.includes(next[choice.key]!)).map(choice => [choice.key, next[choice.key]!]));
 }
 
 /** Materialize the offered models and options as one manual profile. */
@@ -156,7 +162,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
   const model = Object.hasOwn(explicit, 'model') ? explicit.model!
     : Object.hasOwn(previous, 'model') ? previous.model! : offer.model?.initial ?? null;
   if (offer.model && !offer.model.candidates.length)
-    throw new InvalidAgentSelection('model', model, [], 'No model is available');
+    throw new InvalidAgentSelection('model', model, [], 'No model is available', 'no_models');
   if (Object.hasOwn(explicit, 'model') && !offer.model?.candidates.includes(model))
     throw new InvalidAgentSelection('model', model, offer.model?.candidates ?? []);
   if (offer.model && !offer.model.candidates.includes(model))
@@ -183,7 +189,7 @@ export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selecti
     const { key } = selected;
     const value = key === 'model' ? model : Object.hasOwn(explicit, key) ? explicit[key]!
       : sameModel && Object.hasOwn(previous, key) ? previous[key]! : selected.initial;
-    if (selected.required && value === null) throw new InvalidAgentSelection(key, value, selected.candidates, 'Required option is unavailable');
+    if (selected.required && value === null) throw new InvalidAgentSelection(key, value, selected.candidates, 'Required option is unavailable', 'required_option');
     return [key, value];
   }));
   return { values, effective: effectiveAgentValues(offer, values), choices };

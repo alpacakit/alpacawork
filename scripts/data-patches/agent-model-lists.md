@@ -1,10 +1,10 @@
 # Apply the agent model list settings
 
-Build the candidate packages with `pnpm build:packages`. The patch converts the five standard list-backed profiles in `config.yaml`. It uses a saved catalog when present and the release’s bundled catalog otherwise. The report compares the chosen initial model, model order, and the available and initial values for each retained model. Other profile fields, custom adapter profiles, and the database stay as they were.
+Build the candidate packages with `pnpm build:packages`. The patch converts the five standard list-backed profiles in `config.yaml`. The preview uses the candidate release's bundled catalog. The report compares the chosen initial model, model order, and the available and initial values for each retained model. Other profile fields, custom adapter profiles, and the database stay as they were.
 
 ## Rehearse without stopping the source
 
-Create a private directory, then copy only `config.yaml` into it. Optionally copy the source’s discovered catalog if one exists. Run both commands against the copy.
+Create a private directory, then copy only `config.yaml` into it. Run both commands against the copy.
 
 ```sh
 node scripts/data-patches/agent-model-lists.ts /absolute/copy

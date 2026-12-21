@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, projectedIndexSchema, indexPatchSchema, type ProjectedIndexDTO } from "@alpacawork/contract/control";
-import { DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
+import { MODEL_LISTS_CHANGED_EVENT, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, pushPayloadSchema } from "@alpacawork/contract";
 import { desktopShell } from "@/lib/desktop-shell";
 import { recordFailure } from "@/lib/notify";
 import { i18n } from "@alpacawork/i18n";
@@ -197,6 +197,11 @@ export function useWorkspace() {
             } catch (error) {
               recordFailure(error, "desktop notification payload");
             }
+            return;
+          }
+          if (event.event === MODEL_LISTS_CHANGED_EVENT) {
+            const index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
+            if (index) void queryClient.invalidateQueries({ queryKey: resources.serverSettings(index.root).queryKey, exact: true });
             return;
           }
           if (event.event !== "index" && event.event !== "patch") return;

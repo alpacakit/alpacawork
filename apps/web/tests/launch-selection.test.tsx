@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { compileAgentSetting } from "@alpacawork/contract/agent-settings";
-import { resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
+import { editOfferedSelection, resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
 import { agentOffers } from "../src/features/forms/agent-offers";
 import { launchProfile } from "./fixtures";
 import { launchSelection } from "../src/features/forms/launch-selection";
 
-const offerOf = (key: string, setting: Parameters<typeof compileAgentSetting>[1]) => selectionOffer(compileAgentSetting(key, setting));
+const offerOf = (key: string, setting: Parameters<typeof compileAgentSetting>[1]) => selectionOffer(compileAgentSetting(key, setting, undefined));
 
 /** codex as configured: `fast` is written with a leading '-', so it may be left out, and starts so. */
 const codex = offerOf("codex", { params: {
@@ -33,7 +33,7 @@ test("a value chosen here that the settings stop offering stays to choose again,
 
 test("for an agent whose models omit rows, what the choice shows is what admission launches with", () => {
   const setting = { params: { model: ["model-with-effort", "fixed-first"], effort: ["high", "low"] }, without: { "fixed-first": ["effort"] } };
-  const served = compileAgentSetting("pi", setting);
+  const served = compileAgentSetting("pi", setting, undefined);
   // As serve lists it: the rows and each model's omitted rows.
   const [offer] = agentOffers([{ key: "pi", offer: selectionOffer(served) }]);
   const tries: Record<string, string | null>[] = [{}, { model: "fixed-first" }, { model: "fixed-first", effort: "low" }];
@@ -67,4 +67,12 @@ test("validates a changed option against the selected model from the profile", (
   expect(launchSelection(profile, { effort: "low", model: "second" }).problems).toEqual([
     { key: "effort", previous: "low", candidates: ["high"], reason: "invalid_value", recovery: "select_value" },
   ]);
+});
+
+test("keeps options offered by the new model and drops unavailable options", () => {
+  const offered = selectionOffer(compileAgentSetting("codex", { params: {
+    model: ["a", "b"], effort: ["high", "low"], fast: ["-", "fast"],
+  }, without: { b: ["fast"] } }, undefined));
+  expect(editOfferedSelection(offered, { model: "a", effort: "low", fast: "fast" }, { model: "b" }))
+    .toEqual({ model: "b", effort: "low" });
 });

@@ -1,3 +1,4 @@
+import { modelListFor } from '@alpacawork/contract';
 /** Local executables for built-in adapter protocols; PATH never falls through to a provider install. */
 import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readlinkSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
@@ -111,7 +112,7 @@ const inertLaunches = new Map<BuiltinAdapterId, AgentLaunch>();
 export function inertFixtureLaunch(adapter: BuiltinAdapterId, values: Selection = {}): AgentLaunch {
   let launch = inertLaunches.get(adapter);
   if (!launch) {
-    launch = prepareAgentLaunch(compileAgentSetting(adapter, defaultAgentSetting(adapter)),
+    launch = prepareAgentLaunch(compileAgentSetting(adapter, defaultAgentSetting(adapter), modelListFor({}, adapter, adapter)),
       { mode: 'start', path: '/usr/bin:/bin' }).launch;
     inertLaunches.set(adapter, launch);
   }

@@ -6,6 +6,8 @@
     "none": "Nenhum",
     "problem": {
       "invalid_value": "O valor anterior de {{row}}, {{previous}}, não está mais disponível. Escolha novamente",
+      "no_models": "Não há modelos disponíveis para esta IA.",
+      "required_option": "É necessário um valor para {{row}}, mas nenhum está disponível.",
       "null_required": "{{row}} não pode mais ficar como Nenhum. Escolha um valor",
       "removed": "{{row}} (antes {{previous}}) foi removido das configurações, por isso esta conversa não pode continuar. {{next}}",
       "unused": "{{row}} (antes {{previous}}) não é mais usado pelas opções de inicialização, por isso esta conversa não pode continuar. {{next}}"

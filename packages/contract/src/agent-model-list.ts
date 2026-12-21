@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BUNDLED_AGENT_MODELS } from './bundled-agent-models.js';
-import { AGENT_ADAPTERS, type BuiltinAdapterId } from './agent-adapters.js';
+import { type BuiltinAdapterId } from './agent-adapters.js';
 
 const option = z.strictObject({ values: z.array(z.string()), recommended: z.string().nullable() });
 export const listedModelSchema = z.strictObject({
@@ -15,17 +15,15 @@ export type ListedModel = z.infer<typeof listedModelSchema>;
 export type AgentModelList = z.infer<typeof agentModelListSchema>;
 export type AgentModelLists = z.infer<typeof agentModelListsSchema>;
 export const USE_NEW_MODELS = false;
+export const MODEL_LISTS_CHANGED_EVENT = 'model-lists-changed';
 
 export function retainModelList(previous: AgentModelList, sources: AgentModelList['sources'],
   acquired?: Pick<AgentModelList, 'models' | 'recommendedModel'>, fetchedAt = new Date().toISOString()): AgentModelList {
   return acquired ? { ...acquired, fetchedAt, sources } : { ...previous, sources };
 }
 
-export function modelListKey(profile: string, adapter: BuiltinAdapterId, command?: string): string {
-  return command === undefined || !AGENT_ADAPTERS[adapter].modelDiscovery ? adapter : `profile:${profile}`;
-}
-export function modelListFor(lists: AgentModelLists, profile: string, adapter: BuiltinAdapterId, command?: string): AgentModelList | undefined {
-  return lists[modelListKey(profile, adapter, command)] ?? BUNDLED_AGENT_MODELS[adapter];
+export function modelListFor(lists: AgentModelLists, profile: string, adapter: BuiltinAdapterId): AgentModelList | undefined {
+  return Object.hasOwn(lists, profile) ? lists[profile] : BUNDLED_AGENT_MODELS[adapter];
 }
 export function removedModelSettings(list: AgentModelList | undefined,
   models: Readonly<Record<string, { off?: readonly string[] }>>, sources: readonly string[]) {

@@ -1,3 +1,4 @@
+import { modelListFor, settingAdapter } from '@alpacawork/contract';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,7 +90,7 @@ agents:
   ] as const) {
     assert.deepEqual(rows.map(row => row.agent), expectedOrder);
     const launches = rows.slice(3).map(row => {
-      const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
+      const compiled = compileAgentSetting(row.agent, configured.agents[row.agent], modelListFor({}, row.agent, settingAdapter(row.agent, configured.agents[row.agent])!));
       const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
       return resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1);
     });
@@ -113,7 +114,7 @@ test('the OpenCode Go config example selects the role models and their reasoning
   ] as const) {
     const row = rows[0]!;
     assert.equal(row.agent, 'opencode');
-    const compiled = compileAgentSetting(row.agent, configured.agents[row.agent]);
+    const compiled = compileAgentSetting(row.agent, configured.agents[row.agent], modelListFor({}, row.agent, settingAdapter(row.agent, configured.agents[row.agent])!));
     const { launch } = prepare(compiled, { mode: 'start', path: '/bin', explicit: row.values });
     assert.deepEqual(resolveAgentLaunchArgv(launch, { result: 'result.json' }).slice(1),
       ['opencode', '--model', model, '-o', 'result.json']);

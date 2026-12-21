@@ -93,8 +93,8 @@ function ModelRow({ agent, model, choices, listed, enabled, fresh, onChange }: {
   </div>;
 }
 
-export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId }: {
-  agent: AgentDraft; onChange: (agent: AgentDraft) => void; refresh?: Refresh; onEdit: () => void; focusId?: string;
+export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, savedModels }: {
+  agent: AgentDraft; onChange: (agent: AgentDraft) => void; refresh?: Refresh; onEdit: () => void; focusId?: string; savedModels?: AgentDraft['models'];
 }) {
   const { t, i18n } = useTranslation('panels');
   const id = useId();
@@ -105,7 +105,8 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId }
   const listed = !!catalog;
   const available = offer?.model?.candidates ?? [];
   const models: ListedModel[] = catalog?.list.models ?? available.flatMap(value => value === null ? [] : [{ id: value, name: value, aliases: [], options: {} }]);
-  const visible = models.filter(model => available.includes(model.id) || listed && isNewModel(agent, model.id));
+  const fresh = (model: string) => listed && isNewModel({ ...agent, models: savedModels }, model);
+  const visible = models.filter(model => available.includes(model.id) || fresh(model.id));
   const unused = listed ? models.filter(model => !visible.includes(model)) : [];
   const removed = agent.initialModel && agent.initialModel !== unset && catalog && !models.some(model => model.id === agent.initialModel);
   const canDuplicate = available.some(value => value !== null);
@@ -119,7 +120,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId }
   const render = (model: ListedModel) => <ModelRow key={model.id} model={model} agent={agent}
     choices={(offer?.models[model.id] ?? []).filter(choice => choice.active && choice.candidates.length > 0)}
     listed={listed} enabled={available.includes(model.id) || isNewModel(agent, model.id) && USE_NEW_MODELS}
-    fresh={listed && isNewModel(agent, model.id)} onChange={onChange} />;
+    fresh={fresh(model.id)} onChange={onChange} />;
   const hasRows = listed || visible.some(model => offer?.models[model.id]?.some(choice => choice.active && choice.candidates.some(value => value !== null)));
 
   return <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-2 border-t border-line pt-4">
@@ -139,7 +140,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId }
       {t('agentModels.initialModel')}
       <NativeSelect id={focusId} className="min-w-0" value={offer?.model?.initial ?? unset} disabled={!available.length}
         aria-describedby={!available.length ? `${id}-no-choices` : undefined}
-        onChange={event => onChange({ ...agent, initialModel: event.target.value, ...(catalog && { models: snapshotModels(agent, catalog.list) }) })}>
+        onChange={event => onChange({ ...agent, initialModel: event.target.value, ...(catalog && !agent.models && { models: snapshotModels(agent, catalog.list) }) })}>
         {!available.length && <option value={unset}>{t('agentModels.noModels')}</option>}
         {available.map(model => <option key={model ?? unset} value={model ?? unset}>{model ?? t('agentModels.automatic')}</option>)}
       </NativeSelect>

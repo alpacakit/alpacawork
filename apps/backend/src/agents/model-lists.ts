@@ -1,32 +1,72 @@
-import { randomUUID } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
-import { settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
-import { BUNDLED_AGENT_MODELS, agentModelListsSchema, modelListFor, modelListKey, retainModelList, type AgentModelList,
+import { followsModelList, settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
+import { agentModelListsSchema, modelListFor, retainModelList, type AgentModelList,
   type AgentModelLists, type ListedModel } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { platform, resolveExecutable } from '@alpacawork/core';
+import { agentEnvironment } from '../runs/env.js';
 import { probe, type InspectionEnvironment } from './probe.js';
 
 const cachePath = (root: string) => join(root, META_DIRECTORY, 'agent-model-lists.json');
-const disk = new Map<string, { version: string; lists: AgentModelLists }>();
-export function readModelLists(root: string): AgentModelLists {
-  const previous = disk.get(root);
-  try {
-    const stat = statSync(cachePath(root), { bigint: true });
-    const version = `${stat.ino}:${stat.mtimeNs}:${stat.size}`;
-    if (previous?.version === version) return previous.lists;
-    const lists = agentModelListsSchema.parse(JSON.parse(readFileSync(cachePath(root), 'utf8')));
-    disk.set(root, { version, lists });
-    return lists;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT' && !previous)
-      console.error('Cannot read agent model lists', error);
-    return previous?.lists ?? BUNDLED_AGENT_MODELS;
+type ModelListState = {
+  environment: InspectionEnvironment;
+  lists: AgentModelLists;
+  reading?: Promise<void>;
+  updating?: Promise<void>;
+  changed?: () => void;
+  stop: AbortController;
+};
+const states = new Map<string, ModelListState>();
+const defaultEnvironment = (root: string) => ({ cwd: root, env: process.env });
+export function modelListSourceKey(adapter: BuiltinAdapterId, setting: AgentSetting, environment: InspectionEnvironment): string {
+  const childEnv = modelListEnvironment(adapter, setting, environment);
+  const identity = [adapter, setting.command ?? AGENT_ADAPTERS[adapter].command, environment.cwd,
+    Object.entries(childEnv).sort(([left], [right]) => left.localeCompare(right))];
+  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+function modelListState(root: string): ModelListState {
+  let state = states.get(root);
+  if (!state) {
+    state = { environment: defaultEnvironment(root), lists: {}, stop: new AbortController() };
+    states.set(root, state);
   }
+  return state;
+}
+export function initializeModelLists(root: string, environment = defaultEnvironment(root), changed?: () => void): Promise<void> {
+  const state = modelListState(root);
+  if (state.reading) return state.reading;
+  state.environment = environment;
+  state.changed = changed;
+  state.reading = readFile(cachePath(root), 'utf8').then(contents => {
+    state.lists = Object.fromEntries(Object.entries(agentModelListsSchema.parse(JSON.parse(contents)))
+      .filter(([, list]) => list.fetchedAt !== null));
+  }).catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Cannot read agent model lists', error);
+  });
+  return state.reading;
+}
+export async function releaseModelLists(root: string) {
+  const state = states.get(root);
+  if (!state) return;
+  state.stop.abort();
+  try { await state.updating; } finally { states.delete(root); }
+}
+
+export const modelListSnapshot = (root: string) => modelListState(root).lists;
+
+/** Project discovered lists for the currently configured profiles. Bundled lists are selected by the contract. */
+export function modelListsForAgents(root: string, agents: Record<string, AgentSetting>): AgentModelLists {
+  const { lists, environment } = modelListState(root);
+  return Object.fromEntries(Object.entries(agents).flatMap(([profile, setting]) => {
+    const adapter = settingAdapter(profile, setting);
+    if (!adapter || !followsModelList(adapter, setting)) return [];
+    const list = lists[modelListSourceKey(adapter, setting, environment)];
+    return list ? [[profile, list]] : [];
+  }));
 }
 
 const discovery = z.object({
@@ -35,7 +75,7 @@ const discovery = z.object({
   status: z.string().optional(),
 });
 type Remote = z.infer<typeof discovery>;
-type SourceList = { models: ListedModel[]; recommendedModel?: string };
+type SourceList = { models: ListedModel[]; recommendedModel?: string | null };
 const remoteModel = (id: string, input: Remote, recommended: string | null, alias?: string): ListedModel => {
   const values = input.reasoning_options?.find(option => option.type === 'effort')?.values;
   return { id: alias ?? id, name: input.name, aliases: alias ? [id] : [],
@@ -104,8 +144,15 @@ const cli = {
   grok: { args: ['models'], parse: parseGrok },
 } satisfies Partial<Record<BuiltinAdapterId, { args: string[]; parse: (text: string) => SourceList }>>;
 const signedOut = /not (?:authenticated|logged in|signed in)|sign[- ]in required|login required/i;
+const modelListEnvironmentNames = (adapter: BuiltinAdapterId, setting: AgentSetting) => {
+  const descriptor = AGENT_ADAPTERS[adapter];
+  return [...descriptor.fixedEnv, ...(setting.env ?? descriptor.defaultEnv)];
+};
+function modelListEnvironment(adapter: BuiltinAdapterId, setting: AgentSetting, { env }: InspectionEnvironment) {
+  return agentEnvironment(env, platform.commands.path(env), undefined, modelListEnvironmentNames(adapter, setting));
+}
 async function readCli(adapter: keyof typeof cli, setting: AgentSetting, environment: InspectionEnvironment, signal: AbortSignal) {
-  const descriptor = AGENT_ADAPTERS[adapter], names = [...descriptor.fixedEnv, ...(setting.env ?? descriptor.defaultEnv)];
+  const descriptor = AGENT_ADAPTERS[adapter], names = modelListEnvironmentNames(adapter, setting);
   const command = resolveExecutable(descriptor.command!, setting.command, platform.commands.path(environment.env), environment.cwd);
   if (descriptor.auth) {
     const auth = await probe([command, ...descriptor.auth.args], environment, names, signal);
@@ -126,77 +173,113 @@ function mergeSources(sources: SourceList[]): SourceList | undefined {
     ...model, options: Object.assign({}, ...supplemental.slice().reverse().map(source => source.get(model.id)?.options), model.options),
   })) };
 }
-const remoteProviders = z.record(z.string(), z.object({ models: z.record(z.string(), z.unknown()) }));
-type Providers = z.infer<typeof remoteProviders>;
+const providerModelsSchema = z.object({ models: z.record(z.string(), z.unknown()) });
+const providerAdapters = Object.entries(AGENT_ADAPTERS).flatMap(([id, adapter]) =>
+  adapter.modelDiscovery ? [[id as BuiltinAdapterId, adapter.modelDiscovery.provider] as const] : []);
+type Providers = Partial<Record<BuiltinAdapterId, SourceList>>;
 let remoteCache: { etag: string | null; providers: Providers } | undefined;
-async function fetchProviders(signal: AbortSignal): Promise<Providers | undefined> {
-  try {
-    const headers = remoteCache?.etag ? { 'If-None-Match': remoteCache.etag } : undefined;
-    const response = await fetch('https://models.dev/api.json', { headers, signal });
-    if (response.status === 304) return remoteCache?.providers;
-    if (!response.ok) return;
-    const providers = remoteProviders.parse(await response.json());
-    remoteCache = { etag: response.headers.get('etag'), providers };
-    return providers;
-  } catch { return undefined; }
+let remoteRequest: Promise<Providers | undefined> | undefined;
+function fetchProviders(signal: AbortSignal): Promise<Providers | undefined> {
+  if (remoteRequest) return remoteRequest;
+  remoteRequest = (async () => {
+    try {
+      const headers = remoteCache?.etag ? { 'If-None-Match': remoteCache.etag } : undefined;
+      const response = await fetch('https://models.dev/api.json', { headers, signal });
+      if (response.status === 304) return remoteCache?.providers;
+      if (!response.ok) return;
+      const raw = z.record(z.string(), z.unknown()).parse(await response.json());
+      const providers = Object.fromEntries(providerAdapters.flatMap(([adapter, provider]) => {
+        const result = providerModelsSchema.safeParse(raw[provider]);
+        if (!result.success) return [];
+        const records = Object.fromEntries(Object.entries(result.data.models).flatMap(([id, value]) => {
+          const parsed = discovery.safeParse(value);
+          return parsed.success ? [[id, parsed.data]] : [];
+        }));
+        const list = providerModels(adapter, records);
+        return list.models.length ? [[adapter, list]] : [];
+      }));
+      remoteCache = { etag: response.headers.get('etag'), providers };
+      return providers;
+    } catch { return undefined; }
+  })().finally(() => { remoteRequest = undefined; });
+  return remoteRequest;
 }
 
-const updating = new Map<string, Promise<AgentModelLists>>();
-/** Only the server calls this. Readers see either the previous complete file or the new complete file. */
-export function refreshModelLists(root: string, agents: Record<string, AgentSetting>,
-  environment: InspectionEnvironment = { cwd: root, env: process.env }): Promise<AgentModelLists> {
-  const active = updating.get(root);
-  if (active) return active;
-  const refresh = (async () => {
-    const previous = readModelLists(root), next = { ...previous };
-    const targets = new Map<string, { profile: string; adapter: BuiltinAdapterId; setting: AgentSetting }>();
-    for (const [profile, setting] of Object.entries(agents)) {
-      const adapter = settingAdapter(profile, setting);
-      if (!adapter || !AGENT_ADAPTERS[adapter].modelDiscovery || setting.params !== undefined) continue;
-      const key = modelListKey(profile, adapter, setting.command);
-      if (!targets.has(key)) targets.set(key, { profile, adapter, setting });
-    }
-    if (!targets.size) return previous;
-    const signal = AbortSignal.timeout(12_000);
-    const providers = fetchProviders(signal);
-    await Promise.all([...targets].map(async ([key, { profile, adapter, setting }]) => {
-      const descriptor = AGENT_ADAPTERS[adapter].modelDiscovery!;
-      const sources: AgentModelList['sources'] = {};
-      const found = await Promise.all(descriptor.sources.map(async source => {
-        try {
-          if (source === 'cli' && Object.hasOwn(cli, adapter)) {
-            const result = await readCli(adapter as keyof typeof cli, setting, environment, signal);
-            sources[source] = result.status;
-            return result.list;
-          }
-          const raw = (await providers)?.[descriptor.provider]?.models;
-          if (raw) {
-            const records = Object.fromEntries(Object.entries(raw).flatMap(([id, value]) => {
-              const parsed = discovery.safeParse(value);
-              return parsed.success ? [[id, parsed.data]] : [];
-            }));
-            const list = providerModels(adapter, records);
-            if (list.models.length) { sources[source] = 'ok'; return list; }
-          }
-        } catch { /* Keep the last useful list when a source cannot be read. */ }
-        sources[source] = 'unavailable';
-      }));
-      const primary = found[0];
-      const old = modelListFor(previous, profile, adapter, setting.command)!;
-      const supplementalFailed = found.slice(1).some(source => !source);
-      // A partial update must not remove option values whose source was unavailable.
-      const combined = primary && !supplementalFailed ? mergeSources(found as SourceList[]) : undefined;
-      next[key] = retainModelList(old, sources, combined && {
-        models: combined.models, recommendedModel: combined.recommendedModel ?? descriptor.recommendedModel,
-      });
+function listContent(list: AgentModelList | undefined) {
+  return list && JSON.stringify([list.models, list.recommendedModel, list.sources]);
+}
+function diskLists(lists: AgentModelLists) {
+  return Object.fromEntries(Object.entries(lists).filter(([, list]) => list.fetchedAt !== null));
+}
+
+/** Refresh each source once. Readers retain the current in-memory snapshot until the entire update is published. */
+export async function refreshModelLists(root: string, agents: Record<string, AgentSetting>,
+  environment?: InspectionEnvironment, currentAgents = () => agents): Promise<AgentModelLists> {
+  await initializeModelLists(root, environment);
+  const state = modelListState(root);
+  state.updating ??= updateModelLists(root, state, agents, currentAgents).finally(() => { state.updating = undefined; });
+  await state.updating;
+  return modelListsForAgents(root, currentAgents());
+}
+
+function discoveryTargets(agents: Record<string, AgentSetting>, environment: InspectionEnvironment) {
+  const targets = new Map<string, { adapter: BuiltinAdapterId; setting: AgentSetting }>();
+  for (const [profile, setting] of Object.entries(agents)) {
+    const adapter = settingAdapter(profile, setting);
+    if (adapter && followsModelList(adapter, setting))
+      targets.set(modelListSourceKey(adapter, setting, environment), { adapter, setting });
+  }
+  return targets;
+}
+
+async function updateModelLists(root: string, state: ModelListState, agents: Record<string, AgentSetting>,
+  currentAgents: () => Record<string, AgentSetting>) {
+  const { lists: previous, environment } = state;
+  const targets = discoveryTargets(agents, environment);
+  const signal = AbortSignal.any([state.stop.signal, AbortSignal.timeout(12_000)]);
+  const providers = targets.size ? fetchProviders(signal) : undefined;
+  const entries = await Promise.all([...targets].map(async ([key, { adapter, setting }]) => {
+    const descriptor = AGENT_ADAPTERS[adapter].modelDiscovery!;
+    const sources: AgentModelList['sources'] = Object.fromEntries(descriptor.sources.map(source => [source, 'unavailable']));
+    const found = await Promise.all(descriptor.sources.map(async source => {
+      try {
+        if (source === 'cli' && Object.hasOwn(cli, adapter)) {
+          const result = await readCli(adapter as keyof typeof cli, setting, environment, signal);
+          sources[source] = result.status;
+          return result.list;
+        }
+        const list = (await providers)?.[adapter];
+        if (list) { sources[source] = 'ok'; return list; }
+      } catch { /* Keep the last useful list when a source cannot be read. */ }
+      sources[source] = 'unavailable';
     }));
+    const old = modelListFor(previous, key, adapter)!;
+    const bundled = modelListFor({}, key, adapter)!;
+    const primary = found[0];
+    const combined = primary && mergeSources([
+      primary, ...found.slice(1).map(list => list ?? old),
+    ]);
+    const next = retainModelList(old, sources, combined && {
+      models: combined.models, recommendedModel: combined.recommendedModel ?? bundled.recommendedModel,
+    });
+    return [key, listContent(previous[key]) === listContent(next) ? previous[key]! : next] as const;
+  }));
+  if (state.stop.signal.aborted) return;
+  const active = discoveryTargets(currentAgents(), environment);
+  const acquired = Object.fromEntries(entries);
+  const next = Object.fromEntries([...active.keys()].flatMap(key => {
+    const list = acquired[key] ?? previous[key];
+    return list ? [[key, list]] : [];
+  }));
+  if (JSON.stringify(diskLists(previous)) !== JSON.stringify(diskLists(next))) {
     const temporary = `${cachePath(root)}.${randomUUID()}.tmp`;
     try {
-      await writeFile(temporary, JSON.stringify(agentModelListsSchema.parse(next)), { flag: 'wx', mode: 0o600 });
+      await writeFile(temporary, JSON.stringify(diskLists(next)), { flag: 'wx', mode: 0o600 });
       await rename(temporary, cachePath(root));
     } finally { await rm(temporary, { force: true }); }
-    return next;
-  })().finally(() => updating.delete(root));
-  updating.set(root, refresh);
-  return refresh;
+  }
+  if (Object.keys(previous).length !== Object.keys(next).length || Object.entries(next).some(([key, value]) => previous[key] !== value)) {
+    state.lists = next;
+    state.changed?.();
+  }
 }

@@ -7,7 +7,6 @@ import { AGENT_ADAPTERS, LAUNCH_MODES, builtinAdapterIdSchema, defaultParamKeys,
 import { isParamName } from './agent-variables.js';
 import { InvalidLaunchOptions, optionReferences, parseLaunchOptions, type LaunchOptions } from './launch-options.js';
 import type { AgentModelList } from './agent-model-list.js';
-import { BUNDLED_AGENT_MODELS } from './bundled-agent-models.js';
 import { agentEnvironmentNamesSchema } from './agent-environment.js';
 
 const issue = (ctx: z.RefinementCtx, path: (string | number)[], message: string) =>
@@ -36,7 +35,7 @@ export function parseParamValues(input: string): string[] {
 export const ABSOLUTE_COMMAND_MESSAGE = 'Command must be an absolute executable path without arguments';
 const modelSettingSchema = z.object({
   use: z.boolean().optional(), off: z.array(candidateSchema).optional(),
-}).catchall(z.union([selectedValueSchema, z.boolean(), z.array(candidateSchema)]));
+}).catchall(selectedValueSchema).transform((model): ModelSetting => model);
 export type ModelSetting = { use?: boolean; off?: string[]; [key: string]: string | boolean | string[] | null | undefined };
 export const agentSettingShapeSchema = z.object({
   adapter: builtinAdapterIdSchema.optional(), enabled: z.boolean().optional(), params: paramsSchema.optional(),
@@ -55,6 +54,10 @@ export type AgentSetting = WrittenAgentSetting;
 export type ResolvedAgentSetting = AgentSetting & Required<Pick<AgentSetting, 'env' | 'options'>>;
 export function settingAdapter(profile: string, setting: Pick<WrittenAgentSetting, 'adapter'>): BuiltinAdapterId | null {
   return setting.adapter ?? (Object.hasOwn(AGENT_ADAPTERS, profile) ? profile as BuiltinAdapterId : null);
+}
+
+export function followsModelList(adapter: BuiltinAdapterId, setting: Pick<WrittenAgentSetting, 'params'>): boolean {
+  return AGENT_ADAPTERS[adapter].modelDiscovery !== undefined && setting.params === undefined;
 }
 
 function readOptions(options: Record<LaunchMode, string>) {
@@ -80,11 +83,10 @@ function canOmitParam(params: NonNullable<AgentSetting['params']>, refs: ReturnT
 /** Resolve defaults for a shape-checked setting. Contextual errors remain available to the editor. */
 export function resolveAgentSetting(id: BuiltinAdapterId, input: WrittenAgentSetting): ResolvedAgentSetting {
   const adapter = AGENT_ADAPTERS[id];
-  const defaults = adapter.modelDiscovery
-    ? Object.fromEntries(defaultParamKeys(id).map(key => [key, [] as string[]]))
-    : adapter.defaultParams;
-  const params = adapter.modelDiscovery && input.params === undefined ? undefined : Object.fromEntries(Object.entries({ ...defaults, ...input.params })
-    .map(([key, values]) => [key, [...values]]));
+  const written = { ...adapter.defaultParams, ...input.params };
+  const keys = new Set([...defaultParamKeys(id), ...Object.keys(written)]);
+  const params = followsModelList(id, input) ? undefined : Object.fromEntries([...keys]
+    .filter(key => Object.hasOwn(written, key)).map(key => [key, [...written[key]!]]));
   const options = input.options ? { ...input.options } : { base: optionsBase(id), ...adapter.options };
   const without = Object.fromEntries(Object.entries(input.without ?? {}).map(([model, keys]) => [model, [...keys]]));
   return { ...input, params, options, ...(params !== undefined || input.without !== undefined ? { without } : {}), env: [...(input.env ?? adapter.defaultEnv)] };
@@ -102,7 +104,7 @@ export function agentSettingOverrides(id: BuiltinAdapterId, setting: ResolvedAge
   const overrides = Object.fromEntries(Object.entries(params ?? {}).filter(([key, values]) =>
     !Object.hasOwn(adapter.defaultParams, key) || !sameSettingValues(values, adapter.defaultParams[key])));
   return { ...identity, ...(enabled === false ? { enabled } : {}),
-    ...(Object.keys(overrides).length || (adapter.modelDiscovery && params !== undefined) ? { params: overrides } : {}),
+    ...(Object.keys(overrides).length || (adapter.modelDiscovery && !followsModelList(id, setting)) ? { params: overrides } : {}),
     ...(!sameSettingValues(env, adapter.defaultEnv) ? { env } : {}),
     ...(Object.keys(without ?? {}).length ? { without } : {}),
     ...(options.start !== adapter.options.start || options.resume !== adapter.options.resume ? { options } : {}) };
@@ -113,8 +115,8 @@ function validateSetting(id: BuiltinAdapterId, setting: ResolvedAgentSetting,
   const adapter = AGENT_ADAPTERS[id];
   const refs = readOptions(setting.options);
   const params = setting.params ?? {};
-  const listed = setting.params === undefined;
-  const keys = listed ? defaultParamKeys(id) : Object.keys(params);
+  const listed = followsModelList(id, setting);
+  const keys = [...new Set([...defaultParamKeys(id), ...Object.keys(params)])];
   if (listed && setting.without !== undefined) add(['without'], 'Listed models define their own options');
   if (!listed && setting.initialModel !== undefined && !params.model?.includes(setting.initialModel))
     add(['initialModel'], 'Unknown model candidate');
@@ -124,7 +126,6 @@ function validateSetting(id: BuiltinAdapterId, setting: ResolvedAgentSetting,
     for (const [key, value] of Object.entries(choices)) {
       if (key === 'use' || key === 'off') continue;
       if (key === 'model' || !keys.includes(key)) add(['models', model, key], 'Unknown model option');
-      else if (typeof value !== 'string' && value !== null) add(['models', model, key], 'Invalid option candidate');
       else if (!listed && !params[key]?.includes(typeof value === 'string' ? value : '-') && !(value === null && params[key]?.length === 0))
         add(['models', model, key], 'Unknown option candidate');
     }
@@ -144,7 +145,7 @@ function validateSetting(id: BuiltinAdapterId, setting: ResolvedAgentSetting,
   }
   for (const name of refs.required) {
     const values = params[name];
-    if (values && (values.length === 0 || values[0] === '-'))
+    if (!listed && (!values?.length || values[0] === '-'))
       add(['params', name], 'Required reference needs a nonempty default and cannot start with -');
   }
   for (const model of Object.keys(setting.context ?? {}))
@@ -195,7 +196,7 @@ export type CompiledAgentSetting = {
   references: { all: Set<string>; required: Set<string> };
 };
 /** Detached validated copy; changing a caller's draft cannot mutate a compiled setting. */
-export function compileAgentSetting(profile: string, input: unknown, modelList?: AgentModelList): CompiledAgentSetting {
+export function compileAgentSetting(profile: string, input: unknown, modelList: AgentModelList | undefined): CompiledAgentSetting {
   const setting = agentSettingSchemaFor(profile).parse(input);
   const adapter = settingAdapter(profile, setting)!;
   const source = setting.options;
@@ -205,5 +206,5 @@ export function compileAgentSetting(profile: string, input: unknown, modelList?:
     const refs = optionReferences(ast);
     refs.all.forEach(name => references.all.add(name)); refs.required.forEach(name => references.required.add(name));
   }
-  return { adapter, setting, options, references, modelList: modelList ?? BUNDLED_AGENT_MODELS[adapter] };
+  return { adapter, setting, options, references, modelList };
 }

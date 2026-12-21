@@ -1,5 +1,5 @@
 import { completeAiStack, type AiStackPrefix } from '@alpacawork/contract';
-import { InvalidAgentSelection, coordinatorStartValues, offeredChoices, resolveOfferedSelection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { InvalidAgentSelection, coordinatorStartValues, editOfferedSelection, offeredChoices, resolveOfferedSelection, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft, type AgentsDraft } from './agent-settings-draft';
 
 /**
@@ -82,8 +82,12 @@ export function startValues(agent: AgentDraft): Values {
   try { return offer ? resolveOfferedSelection(offer).values : {}; }
   catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
 }
-/** Sets one choice of a row. The others stay, those the chosen model leaves out too, as the contract keeps them. */
-export const withRowValue = (row: StackRowDraft, key: string, value: string | null): StackRowDraft => ({ ...row, values: { ...row.values, [key]: value } });
+/** Keep the row's other choices while the chosen model still offers them. */
+export function withRowValue(row: StackRowDraft, key: string, value: string | null, agent?: AgentDraft): StackRowDraft {
+  const offer = agent && agentOffer(agent);
+  const update = { [key]: value };
+  return { ...row, values: offer ? editOfferedSelection(offer, row.values, update) : { ...row.values, ...update } };
+}
 export const withRowAgent = (agent: AgentDraft, row: StackRowDraft,
   start: (agent: AgentDraft) => Values = startValues): StackRowDraft => ({ ...row, agent: agent.name, values: start(agent) });
 /** Where the input's AI starts on `agent`: the contract's one rule (`coordinatorStartValues`), read from the agent's card. */

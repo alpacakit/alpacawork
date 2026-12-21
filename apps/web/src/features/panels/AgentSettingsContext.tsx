@@ -20,8 +20,7 @@ export type ReportedContext = ServerSettings['reportedContext'];
  * be cleared.
  */
 export function contextModelKeys(agent: AgentDraft): string[] {
-  const adapter = draftAdapter(agent);
-  const catalog = adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.manualParams
+  const catalog = agent.listed
     ? agentOffer(agent)?.model?.candidates.map(model => model ?? '-') : undefined;
   const listed = catalog ?? (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
   const candidates = listed.length ? [...listed.filter(value => value !== '-'), ...listed.includes('-') ? ['-'] : []] : ['-'];

@@ -12,6 +12,36 @@ import { agentDraftIssueText } from './agent-settings-issues';
 import { duplicateAgentDraft, validateAgentsDraft, type AgentDraft } from './agent-settings-draft';
 import { rulesUsingAgent } from './agent-model-draft';
 
+function useAgentRuleUsage(root: string | undefined, agent: string) {
+  const rules = useQuery({
+    queryKey: ['agent-model-rule-usage', root],
+    enabled: root !== undefined,
+    queryFn: ({ signal }) => api.request(commandRoute('model/rules/list'), modelRulesReadResultSchema, signal),
+  });
+  const count = rulesUsingAgent(rules.data?.rows ?? [], agent);
+  return { count, rules };
+}
+
+export function RemoveCustomAgentDialog({ name, root, onCancel, onRemove }: {
+  name: string; root?: string; onCancel: () => void; onRemove: () => void;
+}) {
+  const { t } = useTranslation('panels');
+  const { count, rules } = useAgentRuleUsage(root, name);
+  return <Dialog open onOpenChange={open => { if (!open) onCancel(); }}>
+    <DialogContent>
+      <DialogHeading title={t('agentSettings.remove', { name })} description={t('agentModels.removeNote')} />
+      <DialogBody>
+        {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}
+        {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>{t('agentModels.cancel')}</Button>
+        <Button type="button" variant="outline" className="text-error" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function DuplicateAgentDialog({ agent, names, root, nextId, onCancel, onAdd }: {
   agent: AgentDraft; names: readonly string[]; root?: string; nextId: () => string;
   onCancel: () => void; onAdd: (agent: AgentDraft) => void;
@@ -24,12 +54,7 @@ export function DuplicateAgentDialog({ agent, names, root, nextId, onCancel, onA
     for (let number = 2; names.includes(candidate); number++) candidate = `${stem}-${number}`;
     return candidate;
   });
-  const rules = useQuery({
-    queryKey: ['agent-duplicate-model-rules', root],
-    enabled: root !== undefined,
-    queryFn: ({ signal }) => api.request(commandRoute('model/rules/list'), modelRulesReadResultSchema, signal),
-  });
-  const count = rulesUsingAgent(rules.data?.rows ?? [], agent.name);
+  const { count, rules } = useAgentRuleUsage(root, agent.name);
   const [copyId] = useState(nextId);
   const copy = duplicateAgentDraft(agent, name, copyId);
   const issue = copy && validateAgentsDraft({ source: '{}', agents: [copy] })[0];

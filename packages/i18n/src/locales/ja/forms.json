@@ -6,6 +6,8 @@
     "none": "なし",
     "problem": {
       "invalid_value": "{{row}}の前の値 {{previous}} は今は選べません。選び直してください",
+      "no_models": "この AI で使えるモデルがありません。",
+      "required_option": "{{row}} は必須ですが、選べる値がありません。",
       "null_required": "{{row}}は今は「なし」にできません。値を選んでください",
       "removed": "{{row}}（前の値 {{previous}}）は設定から消えたため、この会話は続けられません。{{next}}",
       "unused": "{{row}}（前の値 {{previous}}）は今の起動オプションで使われないため、この会話は続けられません。{{next}}"

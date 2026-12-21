@@ -35,8 +35,8 @@ export function launchSelection(offer: SelectionOffer, changes: Readonly<Record<
   catch (error) {
     if (!(error instanceof InvalidAgentSelection)) throw error;
     const choices = offeredChoices(offer, chosen.model).filter(choice => choice.key === error.key);
-    return { choices, shown: {}, problems: [...problems, { key: error.key, previous: null,
-      candidates: error.candidates, reason: "null_required", recovery: "select_value" }] };
+    return { choices, shown: {}, problems: [...problems, { key: error.key, previous: typeof error.value === "string" ? error.value : null,
+      candidates: error.candidates, reason: error.reason, recovery: "select_value" }] };
   }
   const open = new Set(problems.map(problem => problem.key));
   const choices = resolved.choices.filter(choice => choice.active || open.has(choice.key));

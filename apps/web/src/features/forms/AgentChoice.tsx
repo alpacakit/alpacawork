@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { editOfferedSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
+import { useMemo, useState } from "react";
+import { compileAgentSetting, enabledAgents, settingAdapter } from "@alpacawork/contract/agent-settings";
+import { modelListFor } from "@alpacawork/contract";
 import { shallow } from "zustand/shallow";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useWorkspaceInfo } from "@/data/queries";
+import { useServerSettings, useWorkspaceInfo } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import { FieldError } from "@/components/ui/field";
 import { modelLabel } from "@/domain/agent-label";
@@ -21,7 +24,13 @@ const UNSPECIFIED = "", UNSETTLED = " ";
  * server keeps what the placement starts with.
  */
 export function useAgentChoice(initial?: { profile: string; selected: Values }) {
-  const offers = agentOffers(useWorkspaceInfo((info) => info.profiles));
+  const profiles = useWorkspaceInfo((info) => info.profiles);
+  const { data: settings } = useServerSettings();
+  const offers = useMemo(() => agentOffers(!settings || settings.error ? profiles
+    : enabledAgents(settings.agents).map(([key, setting]) => {
+      const adapter = settingAdapter(key, setting)!;
+      return { key, offer: selectionOffer(compileAgentSetting(key, setting, modelListFor(settings.modelLists ?? {}, key, adapter))) };
+    })), [profiles, settings]);
   const [opening] = useState(() => ({ profile: initial?.profile ?? offers[0]?.key ?? "", changes: initial?.selected ?? {} }));
   const [profile, setProfile] = useState(opening.profile);
   const [changes, setChanges] = useState<Values>(opening.changes);
@@ -30,7 +39,7 @@ export function useAgentChoice(initial?: { profile: string; selected: Values }) 
   const view = offer ? launchSelection(offer.offer, changes) : { choices: [], shown: {}, problems: [] };
   const chooseProfile = (key: string, overrides: Values = {}) => { setProfile(key); setChanges(overrides); };
   // A change the settings stop offering stays to choose again (launchSelection), even when another row changes.
-  const setSelected = (update: Values) => setChanges(before => Object.hasOwn(update, "model") && update.model !== view.shown.model ? update : { ...before, ...update });
+  const setSelected = (update: Values) => setChanges(before => offer ? editOfferedSelection(offer.offer, before, update) : { ...before, ...update });
   return { profiles: offers, profile, choices: view.choices, selected: view.shown, problems: view.problems, ready: selectionReady(view),
     setSelected, chooseProfile };
 }

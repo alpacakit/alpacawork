@@ -1,3 +1,4 @@
+import { modelListFor } from '@alpacawork/contract';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, chmodSync, readFileSync } from 'node:fs';
@@ -129,7 +130,7 @@ test('agent launch flags control skill discovery; --settings is refused', async 
   const f = fixture(t); f.skill(join(f.config, 'skills/one'), 'one'); f.skill(join(f.codex, 'skills/one'), 'one');
   // Catalog discovery receives the effective argv of the admitted launch.
   const launch = (agent: 'claude' | 'codex') => {
-    const compiled = compileAgentSetting(agent, defaultAgentSetting(agent));
+    const compiled = compileAgentSetting(agent, defaultAgentSetting(agent), modelListFor({}, agent, agent));
     const start = prepareCoordinatorLaunch(compiled, { mode: 'start', path: '/synthetic' }).launch;
     const resume = prepareCoordinatorLaunch(compiled, { mode: 'resume', path: '/synthetic', previous: { adapter: agent, values: {} } }).launch;
     const argv = (launch: typeof start) => resolveLaunchArgv(launch.argv, launch.values, { session: 'synthetic-session', result: 'catalog-result' });
@@ -281,7 +282,7 @@ test('adapter skills accept contract-prepared Codex fast and verbosity without w
   const admission: Parameters<typeof prepareCoordinatorLaunch>[1] = mode === 'start'
    ? { mode, path: '/synthetic', explicit: { fast: 'fast' } }
    : { mode, path: '/synthetic', explicit: { fast: 'fast' }, previous: { adapter: 'codex', values: {} } };
-  const launch = prepareCoordinatorLaunch(compileAgentSetting('codex', setting), admission).launch;
+  const launch = prepareCoordinatorLaunch(compileAgentSetting('codex', setting, modelListFor({}, 'codex', 'codex')), admission).launch;
   assert.ok(launch.argv.includes('service_tier={fast}'));
   assert.ok(launch.argv.includes('model_verbosity={verbosity}'));
   const input = { ...f.input('codex', resolveLaunchArgv(launch.argv, launch.values, { result: 'catalog-result', session: 'session' })), adapter: 'codex' as const, session: mode === 'resume' ? 'session' : null };

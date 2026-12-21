@@ -104,6 +104,8 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { MODEL_LISTS_CHANGED_EVENT } from '@alpacawork/contract';
+import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
 import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
@@ -128,7 +130,7 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
-  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean;
+  agentInspection?: import('../agents/availability.js').InspectionEnvironment; installBuiltinAutomations?: boolean; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
 
 async function body(request: Request, limit: number, checkSource?: (source: string) => void): Promise<RawValueMap> {
@@ -331,6 +333,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseRecords = keepControlTables(root, task => task === null || projection?.keepsTaskRecords(task) === true);
   const startupCleanup: (() => void | Promise<void>)[] = [];
   try {
+  startupCleanup.push(() => releaseModelLists(root));
+  let notifyModelLists = () => {};
+  await initializeModelLists(root, options.agentInspection, () => notifyModelLists());
   let migrationVerifying = isMigrationVerifying(root);
   const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
   const walRestored = migrationVerifying ? false : restoreControlWal(root);
@@ -736,7 +741,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       return settings.ok ? { agents: settings.config.agents, rows: readControl(db => defaultAiStack(db, settings.config)) } : null;
     } });
   /** One SSE event. A subscriber that has stopped reading is dropped rather than buffered without bound. */
-  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT, data: string, id?: string): boolean {
+  function publish(subscriber: Subscriber, event: 'index' | 'patch' | typeof DESKTOP_PUSH_EVENT | typeof MODEL_LISTS_CHANGED_EVENT, data: string, id?: string): boolean {
     try {
       if (!subscriber.destroyed() && subscriber.backlog() <= 4 * 1024 * 1024) {
         subscriber.write((id ? `id: ${id}\n` : '') + `event: ${event}\ndata: ${data}\n\n`);
@@ -747,6 +752,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
   }
+  notifyModelLists = () => {
+    if (lifecycle.state === 'accepting')
+      for (const subscriber of streams) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, 'null');
+  };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
     if (personRevisions[kind] === revision) return;
@@ -1419,9 +1428,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let starting = true;
   let modelRefreshTimer: ReturnType<typeof setInterval> | undefined;
   function refreshModels() {
-    void refreshConfiguredModelLists(root, context.agentInspection).then(() => {
-      if (lifecycle.state === 'accepting') context.changed?.();
-    }).catch(error => console.error('Cannot refresh agent model lists', error));
+    void refreshConfiguredModelLists(root, context.agentInspection).catch(error => console.error('Cannot refresh agent model lists', error));
   }
   let startupRecoveryDone = false;
   let writableServicesStarted = false;
@@ -1445,8 +1452,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (writableServicesStarted) return;
     writableServicesStarted = true;
     runStartupRecovery();
-    refreshModels();
-    modelRefreshTimer = setInterval(refreshModels, 86_400_000);
+    if (options.scheduleModelRefresh !== false) {
+      refreshModels();
+      modelRefreshTimer = setInterval(refreshModels, 86_400_000);
+    }
     updates = monitorUpdates(root, {
       accepting: () => lifecycle.state === 'accepting',
       awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
@@ -1497,6 +1506,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await updates?.close();
       clearInterval(timer);
       clearInterval(modelRefreshTimer);
+      await releaseModelLists(root);
       automationEngine?.close();
       await context.bundleReviews?.close();
       await context.bundleRuntime?.close();

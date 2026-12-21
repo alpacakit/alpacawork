@@ -3,7 +3,7 @@ import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:
 import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseDocument } from 'yaml';
-import { agentModelListsSchema, compileAgentSetting, modelListFor, selectionOffer, type AgentModelLists,
+import { compileAgentSetting, modelListFor, selectionOffer, type AgentModelLists,
   type ModelSetting, type WrittenAgentSetting } from '@alpacawork/contract';
 
 // Candidate defaults from the release before the discovered lists.
@@ -30,8 +30,8 @@ export function planAgentModelLists(source: string, catalogs: AgentModelLists) {
     const alreadyListed = previous.initialModel !== undefined || previous.models !== undefined;
     if (alreadyListed) continue;
     const params: Record<string, string[]> = { ...former[adapter], ...previous.params };
-    const before = selectionOffer(compileAgentSetting(name, { ...previous, params }));
-    const list = modelListFor(catalogs, name, adapter, previous.command)!;
+    const before = selectionOffer(compileAgentSetting(name, { ...previous, params }, undefined));
+    const list = modelListFor(catalogs, name, adapter)!;
     const initialModel = before.model?.initial ?? undefined;
     const byModel = new Map(list.models.map(model => [model.id, model]));
     const oldModels = new Set(before.model?.candidates.filter(value => value !== null));
@@ -81,11 +81,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     throw new Error('Usage: node scripts/data-patches/agent-model-lists.ts /absolute/workspace [--apply]');
   const file = join(root, 'config.yaml');
   const original = readFileSync(file, 'utf8');
-  let catalogs: AgentModelLists = {};
-  try {
-    catalogs = agentModelListsSchema.parse(JSON.parse(readFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), 'utf8')));
-  } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  const { yaml, changes } = planAgentModelLists(original, catalogs);
+  const { yaml, changes } = planAgentModelLists(original, {});
   if (apply && changes.length) {
     const temporary = `${file}.${randomUUID()}.tmp`;
     try {

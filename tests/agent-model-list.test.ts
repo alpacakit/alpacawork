@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, duplicateListedAgent, selectionOffer,
+import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, agentSettingShapeSchema, duplicateListedAgent, selectionOffer,
   InvalidAgentSelection, SelectionRequired, resolveOfferedSelection, retainModelList, removedModelSettings,
   type AgentModelList } from '@alpacawork/contract';
 
@@ -56,7 +56,7 @@ test('duplicating uses the same options and defaults and copies only applicable 
     context: { preferred: { window: 10000 }, fixed: { window: 20000 }, '-': { window: 30000 } },
   }, fakeList);
   const written = duplicateListedAgent(original);
-  const copy = compileAgentSetting('codex-custom', written);
+  const copy = compileAgentSetting('codex-custom', written, undefined);
   assert.deepEqual(copy.setting.context, { preferred: { window: 10000 }, '-': { window: 30000 } });
   assert.deepEqual(original.setting.context?.fixed, { window: 20000 });
   assert.deepEqual(written.params?.model, ['alternate', 'preferred']);
@@ -72,4 +72,21 @@ test('duplicating uses the same options and defaults and copies only applicable 
   assert.equal(agentSettingSchemaFor('codex').safeParse({ context: { vanished: { window: 10000 } } }).success, true);
   assert.equal(agentSettingSchemaFor('codex').safeParse({ without: {} }).success, false);
   assert.equal(agentSettingSchemaFor('codex').safeParse({ params: {}, models: { vanished: {} } }).success, false);
+});
+
+test('launch options without a model use options from the configured initial model', () => {
+  const selected = offer({ initialModel: 'preferred', options: {
+    base: 'b'.repeat(64), start: '[-c model_reasoning_effort={effort}] [-c service_tier={fast}] -o {result}',
+    resume: '[-c model_reasoning_effort={effort}] [-c service_tier={fast}] -o {result} {session}',
+  } });
+  assert.equal(selected.model, undefined);
+  assert.deepEqual(resolveOfferedSelection(selected).values, { effort: 'medium', fast: null });
+  assert.deepEqual(selected.models['-']?.find(choice => choice.key === 'fast')?.candidates, [null, 'fast', 'ultrafast']);
+});
+
+test('manual options only write the params the user provided and initial values must be scalar', () => {
+  const input = { params: { effort: ['high'] } };
+  assert.deepEqual(agentSettingOverrides('claude', agentSettingSchemaFor('claude').parse(input)), input);
+  for (const effort of [true, ['high']])
+    assert.equal(agentSettingShapeSchema.safeParse({ models: { opus: { effort } } }).success, false);
 });

@@ -1,5 +1,8 @@
 {
   "agentModels": {
+    "removeNote": "Esta IA deixará de estar disponível após salvar.",
+    "removeRules_one": "Esta IA será ignorada em {{count}} regra de modelos.",
+    "removeRules_other": "Esta IA será ignorada em {{count}} regras de modelos.",
     "speed": "Velocidade",
     "initial": "Inicial",
     "initialOption": "{{option}} inicial",

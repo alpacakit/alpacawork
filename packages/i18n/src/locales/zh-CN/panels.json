@@ -1,5 +1,8 @@
 {
   "agentModels": {
+    "removeNote": "保存后，此 AI 将无法使用。",
+    "removeRules_one": "此 AI 将在 {{count}} 条模型规则中被跳过。",
+    "removeRules_other": "此 AI 将在 {{count}} 条模型规则中被跳过。",
     "speed": "速度",
     "initial": "初始",
     "initialOption": "初始{{option}}",

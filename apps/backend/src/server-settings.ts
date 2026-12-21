@@ -9,13 +9,13 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, settingAdapter, modelListFor, removedModelSettings, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, settingAdapter, followsModelList, removedModelSettings, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings, readAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
-import { readModelLists, refreshModelLists } from './agents/model-lists.js';
+import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -46,24 +46,31 @@ function roots(root: string, config: ReturnType<typeof parseAgentsSettings>) {
 }
 
 /** The screen's hash is the digest of config.yaml's bytes, so any change to the file refuses a stale save. */
-function view(bytes: Buffer, root: string): ServerSettings {
+type SettingsReceipt = Omit<ServerSettings, 'modelLists'>;
+function view(bytes: Buffer, root: string): SettingsReceipt {
   const text = decode(bytes);
-  const config = { ...parseAgentsSettings(text), modelLists: readModelLists(root) };
+  const config = parseAgentsSettings(text);
   const block = agentsBlock(text);
   const agentsText = text.slice(block.start, block.end);
-  return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents, modelLists: config.modelLists,
+  return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
     ...(!platform.run.supportsCommandTimeout && { commandTimeoutUnavailable: true }),
     ...roots(root, config), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
 }
+function withModelLists(root: string, receipt: SettingsReceipt): ServerSettings {
+  return { ...receipt, modelLists: modelListsForAgents(root, receipt.agents) };
+}
 export async function readServerSettings(root: string): Promise<ServerSettings> {
+  return withModelLists(root, readSettingsReceipt(root));
+}
+function readSettingsReceipt(root: string): SettingsReceipt {
   let writer: FileWriter | undefined;
   try {
     new FileJournal(root).assertAvailable(CONFIG_FILE);
     writer = new FileWriter(root);
     return view(requireConfigBytes(writer), root);
   } catch (error) {
-    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, modelLists: readModelLists(root), aiStack: [], coordinatorAiStack: [],
+    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, aiStack: [], coordinatorAiStack: [],
       modelRoots: { tasks: emptyStamp, coordinator: emptyStamp }, catalog: adapterCatalog(), error: errorBody(error).error };
   } finally { writer?.close(); }
 }
@@ -78,17 +85,17 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
   const edit = input.edit;
   const key = [input.expectedConfigHash, input.agents, edit, actor];
   const journal = new FileJournal(root);
-  const replay = journal.replayConfig<ServerSettings>(opId, key);
+  const replay = journal.replayConfig<SettingsReceipt>(opId, key);
   if (replay) {
     requirePublished(replay);
-    return replay.body;
+    return withModelLists(root, replay.body);
   }
   journal.assertAvailable(CONFIG_FILE);
   const agentsText = input.agents.endsWith('\n') ? input.agents : `${input.agents}\n`;
   let writer: FileWriter | undefined;
   try {
     writer = new FileWriter(root);
-    return await writer.locked(async () => {
+    const receipt = await writer.locked(async () => {
       const beforeBytes = writer!.read(CONFIG_FILE) ?? Buffer.alloc(0);
       // A config.yaml the screen cannot read is refused as such, before any staleness.
       const before = decode(beforeBytes);
@@ -110,13 +117,13 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       const block = agentsBlock(base);
       let edited = base.slice(0, block.start) + agentsText + base.slice(block.end);
       const parsed = parseAgentsSettings(edited);
-      const lists = readModelLists(root);
+      const lists = modelListsForAgents(root, parsed.agents);
       const draft = parseConfig(edited).document;
       let pruned = false;
       for (const [profile, setting] of Object.entries(parsed.agents)) {
-        if (setting.params !== undefined || !setting.models) continue;
-        const adapter = settingAdapter(profile, setting)!;
-        const list = modelListFor(lists, profile, adapter, setting.command);
+        const adapter = settingAdapter(profile, setting);
+        if (!adapter || !followsModelList(adapter, setting) || !setting.models) continue;
+        const list = lists[profile];
         for (const removal of removedModelSettings(list, setting.models, AGENT_ADAPTERS[adapter].modelDiscovery!.sources)) {
           const path = ['agents', profile, 'models', removal.model];
           if (removal.off === undefined) draft.deleteIn(path);
@@ -144,6 +151,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       requirePublished(outcome);
       return outcome.body;
     });
+    return withModelLists(root, receipt);
   } catch (error) {
     if (error instanceof Problem) throw error;
     throw new Problem(PROBLEM_CODE.ioFailure, 'Cannot confirm the settings were saved; reload and check the saved content', undefined,
@@ -160,8 +168,8 @@ function absoluteCommand(command: string): string {
 }
 
 /** Fresh host observations for the explicit inspection command. */
-export async function inspectServerSettings(root: string, input: { adapter?: BuiltinAdapterId; command?: string } = {}, environment?: InspectionEnvironment): Promise<ServerSettings> {
-  const settings = await readServerSettings(root);
+export async function inspectServerSettings(root: string, input: { adapter?: BuiltinAdapterId; command?: string } = {}, environment?: InspectionEnvironment): Promise<ServerInspection> {
+  const settings = readSettingsReceipt(root);
   const observations = input.adapter ? {} : await inspectAgents(settings.agents, environment);
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,
     agentSettingSchemaFor(input.adapter).parse({ command: absoluteCommand(input.command) }), environment, true) : undefined;
@@ -169,7 +177,10 @@ export async function inspectServerSettings(root: string, input: { adapter?: Bui
 }
 
 export async function refreshConfiguredModelLists(root: string, environment?: InspectionEnvironment) {
-  const settings = readAgentsSettings(root);
-  if (!settings.ok) throw settings.error;
-  return refreshModelLists(root, settings.config.agents, environment);
+  const configured = () => {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    return settings.config.agents;
+  };
+  return refreshModelLists(root, configured(), environment, configured);
 }

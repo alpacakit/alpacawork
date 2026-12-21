@@ -15,7 +15,7 @@ import { AGENT_ADAPTERS, builtinAdapterIdSchema } from '@alpacawork/contract/age
 import { stringify } from 'yaml';
 import { commandPrefix, launchCommand } from './agents/availability.js';
 import type { DetectedSetupAgent } from './installation/setup-ai.js';
-import { readModelLists } from './agents/model-lists.js';
+import { modelListSnapshot, modelListsForAgents } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 
 export const AGENTS_TEMPLATE = stringify({ agents: { claude: {}, codex: {} } });
@@ -40,7 +40,7 @@ export type AgentsSettings = z.infer<typeof settingsSchema> & {
 export function compileProfile(config: AgentsSettings, key: string) {
   const setting = config.agents[key];
   const adapter = setting && settingAdapter(key, setting);
-  return compileAgentSetting(key, setting, adapter && config.modelLists ? modelListFor(config.modelLists, key, adapter, setting.command) : undefined);
+  return compileAgentSetting(key, setting, adapter ? modelListFor(config.modelLists ?? {}, key, adapter) : undefined);
 }
 export function agentProfile(config: AgentsSettings, key: string) {
   return { key, offer: selectionOffer(compileProfile(config, key)) };
@@ -75,15 +75,17 @@ export function parseAgentsSettings(text: string): AgentsSettings {
  * The last text parsed and its settings. Serve reads config.yaml for each project's tree, each routing and each settle;
  * the file is small to read, while parsing and checking it costs more than the rest of a quiet project's read.
  */
-let lastParsed: { text: string; config: AgentsSettings } | undefined;
+let lastParsed: { root: string; text: string; lists: AgentModelLists; config: AgentsSettings } | undefined;
 export function readAgentsSettings(root: string): AgentsSettingsResult {
   let writer: FileWriter | undefined;
   try {
     writer = new FileWriter(root);
     const text = new TextDecoder('utf-8', { fatal: true }).decode(requireConfigBytes(writer));
-    if (lastParsed?.text !== text) lastParsed = { text, config: parseAgentsSettings(text) };
-    const modelLists = readModelLists(root);
-    if (lastParsed.config.modelLists !== modelLists) lastParsed.config = { ...lastParsed.config, modelLists };
+    const lists = modelListSnapshot(root);
+    if (lastParsed?.root !== root || lastParsed.text !== text || lastParsed.lists !== lists) {
+      const config = lastParsed?.text === text ? lastParsed.config : parseAgentsSettings(text);
+      lastParsed = { root, text, lists, config: { ...config, modelLists: modelListsForAgents(root, config.agents) } };
+    }
     return { ok: true, config: lastParsed.config };
   } catch (error) {
     return { ok: false, error: error instanceof Problem && error.code === PROBLEM_CODE.invalidSettings ? error : invalid(error) };
