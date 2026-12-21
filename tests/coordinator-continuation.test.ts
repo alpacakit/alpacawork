@@ -379,5 +379,6 @@ test('a leading skill command precedes the role and language instructions in a n
   assert.match(start, /^\/skill:preview Reply in Japanese\.\nYou are the workspace coordinator\./);
   assert.equal(start.split('/skill:preview').length, 2);
   assert.equal(coordinatorInputText(input, 'pi'), '/skill:preview Reply in Japanese.\nUse preview to check the layout.');
+  assert.equal(coordinatorInputText({ ...input, body: { ...input.body, offset: 1 } }, 'pi'), `Reply in Japanese.\n${text}`);
   assert.throws(() => assertSkillInvocations('pi', '/skill:one /skill:two', ['one', 'two']), { reason: { kind: 'one_skill_command_per_message' } });
 });

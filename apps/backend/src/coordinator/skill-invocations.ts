@@ -23,7 +23,7 @@ export function renderCoordinatorSkills(adapter: string, inputs: readonly Prompt
   const provider = skillProvider(adapter);
   let command = '';
   const texts = inputs.map(({ text, body }) => {
-    if (!body?.skills.length) return text;
+    if (!body?.skills.length || text.slice(body.offset, body.offset + body.text.length) !== body.text) return text;
     const names = new Set(body.skills);
     const rewritten = body.text.replace(/\S+/gu, word => {
       const skill = parseSkillToken(word, names, body.invocation);

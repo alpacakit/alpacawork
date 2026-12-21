@@ -466,6 +466,30 @@ test('coordinator fallback renders the selected skills for each replacement with
   assert.equal(started.state, 'running');
 });
 
+test('a queued coordinator replacement with no recorded predecessor moves with its saved prompt', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  const rows = ['claude', 'codex', 'plain'].map(agent => ({ agent, values: {} }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config, { coordinator: rows }, { aliasDuplicateObjects: false });
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const codex = coordinatorLaunchSnapshot(settings.config, 'codex', 'start', h.path);
+  assert.ok(codex.ok);
+  const conversation = new CoordinatorConversation(h.root), conversationId = conversation.read().id;
+  const requestId = randomUUID(), prompt = 'Saved coordinator prompt';
+  conversation.ask({ id: requestId, conversationId, text: prompt, attachments: [] });
+  const first = h.store.coordinatorHead(conversationId)!;
+  const replacement = h.store.write(tx => {
+    tx.update({ ...first, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() });
+    return tx.createCoordinatorRun({ requestId, conversationId, attempt: 1, firstRunId: first.id,
+      agent: 'codex', resumes: null, session: null, cwd: first.cwd, launch: codex.launch, message: first.message }, prompt);
+  });
+  holdAi(h, 'codex');
+  await h.tick();
+  assert.equal(h.store.runtimeGet(replacement.id)?.agent, 'plain');
+  assert.equal(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt, prompt);
+});
+
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {
   const h = await setup(t);
   h.pauseProjection();

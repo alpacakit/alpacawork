@@ -130,9 +130,8 @@ function localPath(base: string, home: string, path: string): string {
 }
 async function grok({ home, cwd, env, files, roots }: Context): Promise<Discovery> {
   const config = resolve(cwd, env.GROK_HOME || join(home, '.grok'));
-  for (const folder of [config, '/etc/grok'])
-    for (const name of ['managed_config.toml', 'requirements.toml'])
-      if (await files.kind(join(folder, name))) throw new CatalogUnavailable('managed');
+  for (const path of platform.paths.managedAgentConfigPaths('grok', env))
+    if (await files.kind(join(config, basename(path))) || await files.kind(path)) throw new CatalogUnavailable('managed');
   const user = await tomlSettings(files, join(config, 'config.toml'));
   const saved = await tomlSettings(files, join(config, 'trusted_folders.toml'));
   const trusted = roots.chain.map(folder => saved.folders?.[folder]?.trusted).find(value => typeof value === 'boolean') === true;
@@ -241,9 +240,8 @@ async function opencode({ cwd, home, env, files }: Context): Promise<Discovery> 
   }
   const global = resolve(cwd, env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
   const projects = directories.map(dir => join(dir, '.opencode'));
-  const managed = process.platform === 'darwin' ? '/Library/Application Support/opencode'
-    : process.platform === 'win32' ? join(env.ProgramData ?? 'C:/ProgramData', 'opencode') : '/etc/opencode';
-  if (await files.kind(managed)) throw new CatalogUnavailable('managed');
+  for (const path of platform.paths.managedAgentConfigPaths('opencode', env))
+    if (await files.kind(path)) throw new CatalogUnavailable('managed');
   for (const dir of [global, ...projects])
     if ((await files.children(join(dir, 'plugins'))).length) throw new CatalogUnavailable('plugins');
   // Higher-priority sources go first, including the last entry of each explicit skills array.
@@ -257,6 +255,7 @@ async function opencode({ cwd, home, env, files }: Context): Promise<Discovery> 
     ...['.agents', '.claude'].flatMap(vendor => [...directories, home].map(dir => join(dir, vendor, 'skills'))),
   ];
   return { locations: [...new Set(paths)].map(path => ({
+    // OpenCode's documented discovery walks six directories below each source root.
     read: files => manifestDefinitions(files, path, { depth: 6, markdown: 'root' },
       ({ description }, id) => ({ name: id, description: description ?? '' })),
   })) };
