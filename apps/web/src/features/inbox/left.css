@@ -584,7 +584,8 @@ html[data-page-inbox-chat-held] [data-inbox] {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: 0 0 0 var(--inbox-hair) currentColor, 0 0 0 3px color-mix(in oklab, currentColor 18%, transparent);
+  border: var(--inbox-hair) solid currentColor;
+  outline: 3px solid color-mix(in oklab, currentColor 18%, transparent);
   color: var(--working);
   pointer-events: none;
   opacity: 0;
