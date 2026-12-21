@@ -976,7 +976,7 @@
     "workInUseChecks": "检查项的候选顺序：{{names}}",
     "workInUseOverrides": "设有覆盖的项目：{{names}}",
     "workInUseTasks": "已分配 AI 的任务：{{names}}",
-    "noLaunchCandidates": "{{place}} 没有可用的 AI。请检查 AI 优先顺序、固定顺序和排除条件（如果回退到“默认”，也请一并检查）。",
+    "noLaunchCandidates": "{{place}}没有可用的 AI。请检查 AI 优先顺序、固定顺序和排除条件（如果回退到“默认”，也请一并检查）。",
     "issueAt": "无法保存{{place}}。{{message}}",
     "kept": "草稿已保留。",
     "reloadRow": "仅放弃冲突行的更改并重新加载该行",

@@ -954,7 +954,7 @@
     "local": "Overridden",
     "inherit": "Same as “{{name}}”",
     "quotedName": "“{{name}}”",
-    "continuation": "If none of these models are available, try {{names}} in that order.",
+    "continuation": "If none of these models are available, the candidates of {{names}} are used next.",
     "override": "Set custom order",
     "revert": "Revert to “{{name}}”",
     "clear": "Clear this order",

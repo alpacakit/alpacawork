@@ -976,7 +976,7 @@
     "workInUseChecks": "チェックの候補順: {{names}}",
     "workInUseOverrides": "上書きしているプロジェクト: {{names}}",
     "workInUseTasks": "担当のあるタスク: {{names}}",
-    "noLaunchCandidates": "{{place}} で使える AI がありません。AI の優先順・固定順・除外条件（引き継ぎ先のデフォルトを含む）を見直してください。",
+    "noLaunchCandidates": "{{place}}で使える AI がありません。AI の優先順・固定順・除外条件（引き継ぎ先のデフォルトを含む）を見直してください。",
     "issueAt": "{{place}}を保存できません。{{message}}",
     "kept": "下書きは保持されています。",
     "reloadRow": "競合した行だけ変更を破棄して再読み込み",
