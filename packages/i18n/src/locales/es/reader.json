@@ -10,6 +10,7 @@
     "conversationNone": "Sin traspaso ni compactación"
   },
   "deliverable": {
+    "afterReport": "Añadido tras el informe",
     "beforeTurns": "Entregables anteriores a estos turnos ({{n}})",
     "history": "Historial de versiones",
     "older": "Mostrar versiones anteriores",

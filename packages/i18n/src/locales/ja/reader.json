@@ -10,6 +10,7 @@
     "conversationNone": "引き継ぎ・圧縮なし"
   },
   "deliverable": {
+    "afterReport": "報告後に追加",
     "beforeTurns": "それ以前の成果物 ({{n}})",
     "history": "版の履歴",
     "older": "さらに前の版を表示",

@@ -14,9 +14,12 @@ export type TurnVersion = {
 /** A deliverable as one turn left it: the last version added in that turn, and how many versions it added. */
 export type TurnDeliverable = { item: DeliverableSummary; version: TurnVersion; added: number };
 
-/** A turn that added versions, newest first, with the History heading when that turn is loaded. */
+/**
+ * A turn that added versions, newest first, with the History heading when that turn is loaded. `number` is null for the
+ * versions added after the newest turn's report: they belong to the turn that has not started yet.
+ */
 export type DeliverableTurn = {
-  number: number;
+  number: number | null;
   /** The turn still being worked: its versions are not reported yet. */
   live: boolean;
   boundary: TurnBoundary | null;
@@ -25,12 +28,17 @@ export type DeliverableTurn = {
 
 export type DeliverableTurnIndex = { turns: DeliverableTurn[]; earlier: DeliverableSummary[] };
 
+/** After the newest turn's report, before the next turn starts. */
+const AFTER_REPORT = 0;
+
 /**
  * The one rule that places each version in a turn:
  * - a version the server marked belongs to that turn;
  * - an unmarked version belongs to the turn of the next marked version (it was added on the way to that report);
- * - an unmarked version after the last marked one belongs to the turn after the newest loaded turn's start
- *   (the live turn while one is worked, or the next turn after a report); one older than that start belongs to no turn.
+ * - an unmarked version after the last marked one was added after its turn's report, so it belongs to the next turn:
+ *   in the live turn's time, or in the turn just before it, to the live turn; in the newest turn's time once that turn
+ *   is reported, to "after the report" (`number: null`) until the next turn starts;
+ * - any older unmarked version after the last marked one belongs to no turn (what was imported from the old format).
  * A deliverable none of whose versions has a turn goes to `earlier`.
  */
 export function deliverableTurns(
@@ -38,8 +46,16 @@ export function deliverableTurns(
   versionsOf: (id: string) => readonly TurnVersion[] | undefined,
   turns: readonly TurnBoundary[],
 ): DeliverableTurnIndex {
-  const newest = turns[0] ?? null;
-  const pendingNumber = newest ? (newest.live ? newest.number : newest.number + 1) : null;
+  // Only the newest turn, and the one a live turn follows, can still be waiting for the turn after them.
+  const [newest, previous] = turns;
+  const nextTurnOf = (at: string): number | null => {
+    const time = Date.parse(at);
+    const within = (turn: TurnBoundary | undefined) =>
+      !!turn && Date.parse(turn.from) <= time && (turn.to === null || time < Date.parse(turn.to));
+    if (within(newest)) return newest!.live ? newest!.number : AFTER_REPORT;
+    if (newest?.live && within(previous)) return newest.number;
+    return null;
+  };
   const byTurn = new Map<number, Map<string, TurnDeliverable>>();
   const earlier: DeliverableSummary[] = [];
   for (const item of items) {
@@ -48,7 +64,7 @@ export function deliverableTurns(
     let carry: number | null = null;
     for (const version of versions) {
       if (version.turn) carry = version.turn.number;
-      const number = carry ?? (pendingNumber !== null && newest && version.created_at >= newest.from ? pendingNumber : null);
+      const number = carry ?? nextTurnOf(version.created_at);
       if (number === null) continue;
       placed = true;
       let rows = byTurn.get(number);
@@ -60,11 +76,12 @@ export function deliverableTurns(
     if (!placed) earlier.push(item);
   }
   const boundaries = new Map(turns.map(turn => [turn.number, turn]));
-  const ordered = [...byTurn].sort(([a], [b]) => b - a).map(([number, rows]): DeliverableTurn => {
-    const boundary = boundaries.get(number) ?? null;
+  // "After the report" (0) comes before every turn.
+  const ordered = [...byTurn].sort(([a], [b]) => (a === AFTER_REPORT ? -1 : b === AFTER_REPORT ? 1 : b - a)).map(([number, rows]): DeliverableTurn => {
+    const boundary = number === AFTER_REPORT ? null : boundaries.get(number) ?? null;
     return {
-      number,
-      live: number === pendingNumber && !!newest?.live,
+      number: number === AFTER_REPORT ? null : number,
+      live: !!boundary?.live,
       boundary,
       rows: [...rows.values()].sort((a, b) => b.version.created_at.localeCompare(a.version.created_at)),
     };

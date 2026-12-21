@@ -20,11 +20,11 @@ function TurnGroup({ turn, cap, row }: { turn: DeliverableTurn; cap: number; row
   const rest = turn.rows.slice(cap);
   const title = turn.boundary?.title || (turn.boundary && !turn.live ? t("reader:turns.checklist.turnView.noReport") : "");
   return (
-    <div data-deliverable-turn={turn.number}>
+    <div data-deliverable-turn={turn.number ?? "after-report"}>
       {/* The same head as a turn's checks, with the report on one line: the rows under it carry what changed. */}
       <div className={`${TURN_SUMMARY_ROW} pb-1`}>
         <TurnRowHead
-          number={turn.number}
+          number={turn.number ?? t("reader:deliverable.afterReport")}
           live={turn.live}
           at={turn.boundary?.from ?? turn.rows[0]?.version.created_at ?? null}
           title={title}
@@ -53,7 +53,8 @@ function TurnGroup({ turn, cap, row }: { turn: DeliverableTurn; cap: number; row
 
 /**
  * The deliverables by the turn that added their versions, as the checks are listed by turn: the newest such turn in
- * view, the older ones under "earlier turns", and deliverables no turn added under one line at the end.
+ * view (or what was added after the newest report), the older ones under "earlier turns", and at their end the
+ * deliverables no turn added.
  */
 export function DeliverableTurnList({ taskId, index, row, phone }: {
   taskId: string;
@@ -66,27 +67,29 @@ export function DeliverableTurnList({ taskId, index, row, phone }: {
   const turnList = (turns: readonly DeliverableTurn[], cap: number) => (
     <ul data-turn-index-list className="m-0 list-none p-0">
       {turns.map(turn => (
-        <li key={turn.number} className="py-1">
+        <li key={turn.number ?? "after-report"} className="py-1">
           <TurnGroup turn={turn} cap={cap} row={row} />
         </li>
       ))}
     </ul>
   );
+  // Like the checks' earlier items, the deliverables no turn added close the earlier turns, or stand alone without them.
+  const before = index.earlier.length > 0 && (
+    <div data-deliverable-earlier>
+      <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns", { n: index.earlier.length })}>
+        <ul className="m-0 flex list-none flex-col p-0">{index.earlier.map(item => row({ item }))}</ul>
+      </WidgetDisclosure>
+    </div>
+  );
   return (
     <div data-deliverable-turns data-deliverable-turns-task={taskId} className="@container/turns">
       {newest && turnList([newest], phone ? ROWS_NEWEST_PHONE : ROWS_NEWEST)}
-      {older.length > 0 && (
+      {older.length > 0 ? (
         <WidgetDisclosure key={taskId} data-turn-older-toggle label={t("turns.checklist.turnView.olderTurns", { n: older.length })}>
           {turnList(older, ROWS_OLDER)}
+          {before}
         </WidgetDisclosure>
-      )}
-      {index.earlier.length > 0 && (
-        <div data-deliverable-earlier>
-          <WidgetDisclosure key={taskId} label={t("deliverable.beforeTurns", { n: index.earlier.length })}>
-            <ul className="m-0 flex list-none flex-col p-0">{index.earlier.map(item => row({ item }))}</ul>
-          </WidgetDisclosure>
-        </div>
-      )}
+      ) : before}
     </div>
   );
 }

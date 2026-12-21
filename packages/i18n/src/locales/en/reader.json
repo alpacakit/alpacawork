@@ -10,6 +10,7 @@
     "conversationNone": "No handover or compaction"
   },
   "deliverable": {
+    "afterReport": "Added after the report",
     "beforeTurns": "Deliverables before these turns ({{n}})",
     "history": "Version history",
     "older": "Show earlier versions",

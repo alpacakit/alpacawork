@@ -10,6 +10,7 @@
     "conversationNone": "未接续或压缩"
   },
   "deliverable": {
+    "afterReport": "报告后添加",
     "beforeTurns": "更早的成果物 ({{n}})",
     "history": "版本历史",
     "older": "显示更早的版本",

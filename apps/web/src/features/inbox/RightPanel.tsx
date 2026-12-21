@@ -722,6 +722,11 @@ function useOverviewTab(taskId: string, matches: (ref: TabRef) => boolean) {
   return !!value;
 }
 
+/** Whether a tab shows this version of the deliverable; a tab that follows the latest shows the latest version. */
+function openAtVersion(open: ReadonlySet<string>, item: DeliverableSummary, version: number | null) {
+  return open.has(`${item.id}@${version ?? ""}`) || (version === item.latest && open.has(`${item.id}@`));
+}
+
 /** The signature changes only when this kind's open items change. */
 function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklist"): ReadonlySet<string> {
   const desk = useContext(DeskTabsContext);
@@ -729,7 +734,8 @@ function useOpenTabKeys(taskId: string, kind: "file" | "deliverable" | "checklis
   const key = desk ?? taskId;
   const signature = store((state) => JSON.stringify(state.tasks[key]?.open.flatMap(({ ref }) => {
     if (ref.kind !== kind || tabOwner(key, ref) !== taskId) return [];
-    const item = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? ref.deliverableId : ref.itemId;
+    // A deliverable is open at a version: `D1@10`, or `D1@` when the tab follows the latest.
+    const item = ref.kind === "file" ? ref.path : ref.kind === "deliverable" ? `${ref.deliverableId}@${ref.version ?? ""}` : ref.itemId;
     return item ? [item] : [];
   }) ?? []));
   return useMemo(() => signature === "[]" ? EMPTY_STRING_SET : new Set<string>(JSON.parse(signature)), [signature]);
@@ -1081,7 +1087,7 @@ function ArtifactsWidgetCard({
           key={item.key}
           taskId={taskId}
           item={item.item}
-          inTab={openDeliverables.has(item.item.id)}
+          inTab={openAtVersion(openDeliverables, item.item, item.item.latest)}
           fresh={isFresh}
         />
       );
@@ -1109,7 +1115,7 @@ function ArtifactsWidgetCard({
       taskId={taskId}
       item={entry.item}
       version={entry.version}
-      inTab={openDeliverables.has(entry.item.id)}
+      inTab={openAtVersion(openDeliverables, entry.item, entry.version?.number ?? entry.item.latest)}
       fresh={arrived(card.key, entry.item.id)}
     />
   );

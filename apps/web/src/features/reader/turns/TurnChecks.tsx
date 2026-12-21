@@ -727,7 +727,8 @@ export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md
  * report's title. Checks and deliverables both start their turn rows with it, so a turn reads the same in each.
  */
 export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2 }: {
-  number: number;
+  /** The turn's tag, or the words that stand in its place for what belongs to no numbered turn yet. */
+  number: number | string;
   live: boolean;
   at: string | null;
   title: string;
@@ -739,7 +740,7 @@ export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2 
   return (
     <>
       <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <TurnTag n={number} />
+        {typeof number === "number" ? <TurnTag n={number} /> : <span data-turn-head-words className="font-medium text-soft">{number}</span>}
         {live && (
           <span className="inline-flex items-center gap-1 font-medium text-working">
             <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
