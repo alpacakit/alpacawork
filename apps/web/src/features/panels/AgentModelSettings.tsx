@@ -36,7 +36,7 @@ function ModelOption({ row, full, update, id }: {
         const locked = active && row.candidates.length === 1;
         return <Button key={value} type="button" variant="ghost" aria-pressed={active}
           aria-disabled={locked || undefined} title={locked ? t('agentModels.keepChoice') : undefined}
-          className="border border-transparent !px-2.25 text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised !rounded-(--app-radius-sm) narrow:!px-2"
+          className="border border-transparent !px-2.25 text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised !rounded-(--app-radius-sm) narrow:!px-1.5"
           onClick={() => { if (!locked) update(value, true); }}>{value}</Button>;
       })}
     </div>
@@ -86,7 +86,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
       </DisclosureSummary>
     </details> : <div className={listed ? modelRow : `col-span-full ${modelRow}`}>{rowFace}</div>}
     {expandable && <DisclosureBody open={open} className="col-span-full min-w-0">
-      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 ps-16 pe-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2.5 narrow:px-2.5">
+      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 ps-16 pe-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2.5 narrow:px-1.5">
         {choices.map(row => {
           const original = full.find(choice => choice.key === row.key);
           return original && <ModelOption key={row.key} id={`${id}-${row.key}`} row={row} full={original}
