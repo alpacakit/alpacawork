@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   modelExpirySchema,
+  modelOrderKey,
   modelWorkOrderStages,
   modelRuleEditSchema,
   modelRuleKeySchema,
@@ -17,7 +18,7 @@ import {
   type ModelRuleOrder,
   type ModelRuleRow,
 } from '@alpacawork/contract';
-import { readStack, stackIssues, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { readStack, stackIssues, syncAiStacks, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -71,7 +72,7 @@ export function draftOf(key: ModelOrderKey, base?: ModelRuleView, version = base
   };
 }
 
-export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, scopes: Scope[]) {
+export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, scopes: Scope[], agents: AgentDraft[]) {
   const table = new Map<string, Draft>();
   for (const row of rows) {
     const { key } = row;
@@ -96,19 +97,42 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
     const row = table.get(id(key));
     return row && 'order' in row ? row : draftOf(key);
   };
-  const resolve = (key: ModelOrderKey, chain = scopes, skipSelf = false) => {
+  const defaultKey = modelOrderKey(null);
+  const automaticRows = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents).aiStack;
+  const stages = (key: ModelOrderKey) => {
     const parent = key.work ? definition(key.work)?.definition.parent : null;
-    const stages = key.coordinator ? [key] :
+    return key.coordinator ? [key, defaultKey] :
       modelWorkOrderStages(key.project, key.work, key.target, parent ?? null).map(stage => stage.key);
-    for (const stage of stages)
-      for (const project of key.coordinator ? [null] : chain) {
-        const match = { ...stage, project };
-        if (skipSelf && id(match) === id(key)) continue;
-        const found = orders.find(row => id(row.key) === id(match));
-        if (found) return found;
-      }
   };
-  return { read, resolve, definition, hasSiblingName, path, works, orders, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
+  const find = (stage: ModelOrderKey, skip?: ModelOrderKey) => {
+    for (const project of stage.coordinator ? [null] : scopes) {
+      const match = { ...stage, project };
+      if (skip && id(match) === id(skip)) continue;
+      const found = orders.find(row => id(row.key) === id(match));
+      if (found) return rootOrder(match) && !match.coordinator && !found.fixed && !found.rows.length
+        ? { ...found, rows: automaticRows } : found;
+      if (id(match) === id(defaultKey)) return { ...draftOf(defaultKey), rows: automaticRows };
+    }
+  };
+  const resolve = (key: ModelOrderKey, skipSelf = false) => {
+    for (const stage of key.coordinator ? [key] : stages(key)) {
+      const found = find(stage, skipSelf ? key : undefined);
+      if (found) return found;
+    }
+  };
+  const continuation = (key: ModelOrderKey, active?: OrderDraft) => {
+    const next: ModelOrderKey[] = [];
+    if (active?.fixed) return next;
+    const sequence = stages(key);
+    const current = active && sequence.findIndex(stage => id({ ...stage, project: active.key.project }) === id(active.key));
+    for (const stage of sequence.slice((current ?? 0) + 1)) {
+      const found = find(stage);
+      if (found) next.push(found.key);
+      if (found?.fixed) break;
+    }
+    return next;
+  };
+  return { read, resolve, continuation, definition, hasSiblingName, path, works, orders, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
 }
 
 export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion): OrderDraft {

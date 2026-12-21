@@ -32,12 +32,14 @@ export type EditorContext = {
   scopes: Scope[];
   name: (scope: Scope) => string;
   orderSource: (key: ModelOrderKey) => string;
+  inheritedFrom: (key: ModelOrderKey, source: ModelOrderKey) => string;
   agents: AgentDraft[];
   change: (...rows: Draft[]) => void;
   dirty: boolean;
 };
 export const summary = (rows: StackRowDraft[]) =>
   rows.map((row) => [row.values.model || row.agent, row.values.effort, row.values.fast].filter(Boolean).join(' ')).join(' → ');
+const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidate }) => candidate);
 
 function ModelDisclosureSummary({ children }: { children: ReactNode }) {
   return <DisclosureSummary className="gap-2 py-2 narrow:min-h-11">
@@ -236,21 +238,21 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
 
 export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  const { table, agents, change, name, orderSource } = context;
+  const { table, agents, change, name, orderSource, inheritedFrom } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
   const local = active && id(active.key) === id(rule);
-  const inherited = local ? table.resolve(rule, context.scopes, true) : active;
+  const inherited = local ? table.resolve(rule, true) : active;
   const kind = rule.coordinator ? 'coordinator' : 'tasks';
   const common = rootOrder(rule);
   const shared = kind === 'coordinator' ? table.resolve(modelOrderKey(null)) : undefined;
   const rows =
-    common && !shared?.rows.length && !shared?.fixed
-      ? syncAiStacks({ aiStack: row.rows, coordinatorAiStack: row.rows }, agents, { tasks: row.fixed, coordinator: row.fixed })[
-          kind === 'tasks' ? 'aiStack' : 'coordinatorAiStack'
-        ]
-      : row.rows;
+    rule.coordinator && !shared?.order.prefix.length
+      ? syncAiStacks({ aiStack: row.rows, coordinatorAiStack: row.rows }, agents,
+          { tasks: row.fixed, coordinator: row.fixed }).coordinatorAiStack
+      : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
+  const continuation = table.continuation(rule, active);
   const clear = () => change({ ...(draftOf(rule, row.base, null)), order: clearedOrder });
   const copy = () => {
     const source = inherited ?? draftOf(rule);
@@ -262,6 +264,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
       state: 'normal',
       until: '',
       reviewer: [],
+      rows: pinRows(source.rows),
       order: { ...source.order, preferTo: [] },
     });
   };
@@ -281,8 +284,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
       {!local && !common && (rule.project || inherited || row.order.cleared) ? (
         <>
           <div className="text-sm text-muted">
-            {inherited ? t('models.inherit', { name: inherited.key.work === rule.work
-              ? name(inherited.key.project) : orderSource(inherited.key) }) : t('models.default')}
+            {inherited ? t('models.inherit', { name: inheritedFrom(rule, inherited.key) }) : t('models.default')}
           </div>
           {inherited?.rows.map((candidate, index) => (
             <div className="flex gap-3 border-b border-line py-1 text-sm" key={candidate.id}>
@@ -313,11 +315,6 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
             agents={agents}
             onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
           />
-          {shared && !row.fixed && shared.rows.length > 0 && (
-            <div className="text-sm text-muted">
-              {t('models.default')} · {summary(shared.rows)}
-            </div>
-          )}
           {rows.length > visible.length && (
             <span className="text-sm text-muted">
               {t('models.disabled', {
@@ -332,7 +329,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
             <input type="checkbox" checked={row.fixed} onChange={(event) => change({
               ...row,
               fixed: event.target.checked,
-              rows: event.target.checked ? rows.map(({ automatic: _, ...candidate }) => candidate) : row.rows,
+              rows: event.target.checked ? pinRows(rows) : row.rows,
             })} />{' '}
             {t('models.fixedHint')}
           </label>
@@ -342,6 +339,10 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
           <Advanced row={row} context={context} />
         </>
       )}
+      {!!continuation.length && <p className="text-sm text-muted">
+        {t('models.continuation', { names: continuation.map(key => t('models.quotedName', { name: orderSource(key) })).join(' → ') })}
+        {shared?.order.prefix.length && shared.rows.length ? <span className="block">{summary(shared.rows)}</span> : null}
+      </p>}
     </div>
   );
 }

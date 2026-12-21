@@ -136,7 +136,7 @@ async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
   render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Edit model order for Default" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit model order for “Default”" })).toBeTruthy());
 }
 
 test("work_in_use refusal names the work and reference across all 5 locales, keeps drafts, and lets the user clear and re-save", async () => {
@@ -164,7 +164,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit row Build" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit row “Build”" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete this row" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -174,7 +174,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
     expect(text).toContain("Build");
     expect(text).toContain("Projects with overrides: Alpha");
     expect(text).toContain("Tasks with an assigned AI: T15");
-    expect(text).toContain("Your drafts have been kept.");
+    expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your drafts have been kept."));
   });
 
   // All 5 locales interpolate the work type and reference without leaking keys.
@@ -188,8 +188,8 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await act(async () => { await activateLocale("en"); });
 
   // The user was navigated to Alpha where Build remains visible so its override can be cleared while keeping the Global deletion draft.
-  await waitFor(() => expect(screen.getByRole("button", { name: /Clear this order|Revert to Global/ })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: /Clear this order|Revert to Global/ }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Revert to “Global”" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Revert to “Global”" }));
   expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));
   const reasons = screen.getAllByRole("textbox", { name: /›/ });
@@ -228,7 +228,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit model order for Coordinator AI" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" }));
   const fixedCheckbox = screen.getByRole("checkbox", { name: /Fixed order/ });
   fireEvent.click(fixedCheckbox);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
@@ -260,8 +260,8 @@ test("the model order controls show availability and mark only the order being e
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  const defaultHeading = screen.getByRole("button", { name: "Edit model order for Default" });
-  const coordinatorHeading = screen.getByRole("button", { name: "Edit model order for Coordinator AI" });
+  const defaultHeading = screen.getByRole("button", { name: "Edit model order for “Default”" });
+  const coordinatorHeading = screen.getByRole("button", { name: "Edit model order for “Coordinator AI”" });
   expect(defaultHeading.textContent).toContain("opus high");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 
@@ -341,5 +341,5 @@ test("a sibling name already in use is explained before adding, or on refusal if
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
   expect((await screen.findByRole("alert")).textContent).toContain("already uses this name");
   expect(onSet).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("button", { name: "Edit row Analysis" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Edit row “Analysis”" })).toBeTruthy();
 });

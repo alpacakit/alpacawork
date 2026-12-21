@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -56,6 +56,8 @@ import type { StackKind } from './AiStack';
 import { activeStackRows } from './ai-stack-draft';
 
 type Target = ModelOrderKey['target'];
+type CheckTarget = Extract<Target, { kind: 'check' }>;
+type FolderTarget = Extract<Target, { kind: 'folder' }>;
 type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['editor']>;
 type SaveFailure =
   | { kind: 'message'; text: string }
@@ -89,37 +91,42 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   </div>;
 }
 
-function ModelRow({ title, description, order, leading, status, depth = 0, edit }: {
+function ModelRow({ title, description, order, toggle, tag, status, depth = 0, edit, children }: {
   title: string;
   description?: string;
   order: ReactNode;
-  leading?: ReactNode;
+  toggle?: ReactNode;
+  tag?: string;
   status?: string;
   depth?: number;
   edit?: { label: string; open: boolean; toggle: () => void };
+  children?: ReactNode;
 }) {
   const label = <>
-    <span className="flex items-start gap-1.5 font-semibold">
+    <span className="flex flex-wrap items-baseline gap-x-1.5 font-semibold">
       <span className="min-w-0 wrap-anywhere">{title}</span>
+      {tag && <span className="text-xs font-normal text-muted">{tag}</span>}
       {edit && <Icon name="edit" className="mt-0.5 size-4 flex-none text-muted" />}
     </span>
     {description && <span className="mt-1 block text-sm font-normal text-muted">{description}</span>}
     {status && <span className="block text-xs font-normal text-muted">{status}</span>}
   </>;
   return (
-    <div className="grid min-w-0 items-start gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,44cqi)_minmax(0,1fr)]">
-      <div className={`flex min-w-0 items-start gap-1 ${depth === 2 ? '@md/model-table:ms-5 @md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' :
-        depth === 1 ? '@md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' : ''}`}>
-        <span className="w-8 flex-none narrow:w-11">{leading}</span>
-        <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={title}>
-          {edit
-            ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
-                aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-            : <span className="block px-2 py-2">{label}</span>}
-        </h3>
+    <section className="ms-(--model-indent) min-w-0" style={{ '--model-indent': `${depth * 0.85}rem` } as CSSProperties}>
+      <div className="grid min-w-0 items-start gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,calc(44cqi-var(--model-indent)))_minmax(0,1fr)]">
+        <div className="flex min-w-0 items-start">
+          <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={tag ? undefined : title}>
+            {edit
+              ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+                  aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
+              : <span className="block px-2 py-2">{label}</span>}
+          </h3>
+          {toggle}
+        </div>
+        {order}
       </div>
-      {order}
-    </div>
+      {children && <div className="grid min-w-0 gap-3 px-2 pb-3">{children}</div>}
+    </section>
   );
 }
 
@@ -141,7 +148,7 @@ function ModelOrderButton({ label, open, onClick, agent, value, notes }: {
           {agent && <AgentMark name={agent} className="mt-0.5 size-4 flex-none" />}
           <span className={`min-w-0 font-medium ${open ? 'wrap-anywhere' : 'truncate'}`}>{value}</span>
         </span>
-        {!!notes.length && <span className={`text-xs text-muted ${open ? 'wrap-anywhere' : 'truncate'}`}>
+        {!!notes.length && <span className={`text-xs text-muted wrap-anywhere ${open ? '' : '@md/model-table:truncate'}`}>
           {notes.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
@@ -210,18 +217,15 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const scopes: Scope[] = [];
   for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
   scopes.push(null);
-  const table = useMemo(() => modelTable(query.data?.rows ?? [], drafts, scopes), [query.data, drafts, scope, projects]);
+  const table = useMemo(() => modelTable(query.data?.rows ?? [], drafts, scopes, agents), [query.data, drafts, scope, projects, agents]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
-  const targetLabel = (value: Target) =>
-    !value
-      ? t('models.all')
-      : value.kind === 'folder'
-        ? t('models.folder') + ' · ' + value.folder
-        : editor?.targets.find((entry) => same(entry.target, value))?.text ?? value.folder + ' / ' + value.check;
+  const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
+  const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
+  const quote = (value: string) => t('models.quotedName', { name: value });
   const rulePlace = (key: ModelRuleKey) => {
     const label = key.work ? table.path(key.work) : key.kind === 'order' && key.coordinator
       ? t('agentSettings.coordinatorStack.title') : t('models.default');
-    return [name(key.project), label, key.kind === 'order' && key.target ? targetLabel(key.target) : undefined]
+    return [name(key.project), label, key.kind === 'order' && key.target ? orderTargetName(key.target) : undefined]
       .filter(Boolean).join(' › ');
   };
   const save = useSaveModelRoots();
@@ -269,8 +273,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     updateDrafts(next);
     if (!conflict) fail(undefined);
   };
-  const orderSource = (key: ModelOrderKey) => key.work ? table.path(key.work) : t('models.default');
-  const context = { table, scopes, agents, name, orderSource, change, dirty };
+  const orderSource = (key: ModelOrderKey) => key.target ? orderTargetName(key.target)
+    : key.work ? table.definition(key.work)?.definition.name ?? key.work : t('models.default');
+  const inheritedFrom = (key: ModelOrderKey, source: ModelOrderKey) =>
+    source.work === key.work && same(source.target, key.target) ? name(source.project) : orderSource(source);
+  const context = { table, scopes, agents, name, orderSource, inheritedFrom, change, dirty };
   const openOrder = (key: ModelOrderKey) => {
     expand(section === sectionOf(key) && same(target, key.target) && !definitionOpen ? '' : sectionOf(key));
     select(key.target);
@@ -416,8 +423,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const status = table.isDraft(key) ? t('models.draft')
       : scope && current && id(current.key) === id(key) ? t('models.local')
       : current && id(current.key) !== id(key)
-        ? t('models.inherit', { name: current.key.work === key.work && same(current.key.target, key.target)
-          ? name(current.key.project) : current.key.target ? targetLabel(current.key.target) : orderSource(current.key) })
+        ? t('models.inherit', { name: inheritedFrom(key, current.key) })
         : undefined;
     const unavailable = current?.base?.unavailable.length;
     const deadline = current?.state !== 'normal' && current?.until
@@ -437,10 +443,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const stack = (key: ModelOrderKey, title: string, description: string) => {
     const open = section === sectionOf(key);
     return (
-      <section className="min-w-0 border-b border-line">
-        <ModelRow title={title} description={description} order={orderButton(key, title)} />
-        {open && <div className="grid min-w-0 gap-3 px-2 pb-3"><ModelRuleEditor rule={key} context={context} /></div>}
-      </section>
+      <div className="min-w-0 border-b border-line">
+        <ModelRow title={title} description={description} order={orderButton(key, title)}>
+          {open && <ModelRuleEditor rule={key} context={context} />}
+        </ModelRow>
+      </div>
     );
   };
   const counts = new Map<Scope, number>();
@@ -504,7 +511,14 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
     }
     if (active && target) targets.set(JSON.stringify(target), target);
-    const checks = [...targets.values()].sort((a, b) => a.folder.localeCompare(b.folder) || b.kind.localeCompare(a.kind));
+    const groups = new Map<string, { category?: FolderTarget; checks: CheckTarget[] }>();
+    for (const item of targets.values()) {
+      const group = groups.get(item.folder) ?? { checks: [] };
+      if (item.kind === 'folder') group.category = item;
+      else group.checks.push(item);
+      groups.set(item.folder, group);
+    }
+    const depth = row.definition.parent ? 1 : 0;
     const expanded = !folded.has(work) || !!queryText;
     const rowDirty = table.isDraft(row.key) || table.isDraft(order);
     const definitionName = row.definition.name || t('models.name');
@@ -512,47 +526,55 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       const key = modelOrderKey(scope, work, item);
       const available = editor.targets.filter(({ target }) => !targets.has(JSON.stringify(target)));
       return (
-        <div className="grid min-w-0 gap-3 px-2 py-3">
+        <>
           <ModelRuleEditor key={id(key)} rule={key} context={context} />
           {!item && !!available.length && (
             <NativeSelect className="w-full min-w-0" aria-label={t('models.addTarget')} value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.addTarget')}</option>
-              {available.map(({ target }, index) => <option key={index} value={index}>{targetLabel(target)}</option>)}
+              {available.map(({ target }, index) => <option key={index} value={index}>
+                {target.kind === 'folder' ? target.folder : [target.folder, target.check, checkText(target)].filter(Boolean).join(' › ')}
+              </option>)}
             </NativeSelect>
           )}
-        </div>
+        </>
       );
+    };
+    const targetRow = (item: NonNullable<Target>, level: number) => {
+      const title = orderTargetName(item);
+      return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.folder' : 'models.check')} depth={level}
+        description={item.kind === 'check' ? checkText(item) : undefined}
+        order={orderButton(modelOrderKey(scope, work, item), title)}>
+        {active && !definitionOpen && same(target, item) && editOrder(item)}
+      </ModelRow>;
     };
     return (
       <li key={work} className="min-w-0 border-b border-line last:border-b-0">
-        <section className="min-w-0">
-          <ModelRow title={definitionName} description={row.definition.description}
-            depth={row.definition.parent ? 1 : 0} order={orderButton(order, definitionName)}
-            status={row.definition.deleted ? t('models.deleting') : rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
-            edit={own ? {
-              label: t('models.editRow', { name: definitionName }),
-              open: active && definitionOpen,
-              toggle: () => {
-                expand(active && definitionOpen ? '' : sectionOf(order));
-                select(null);
-                showDefinition(true);
-              },
-            } : undefined}
-            leading={(children.length > 0 || checks.length > 0) && (
-              <Button type="button" size="bar" variant="quiet" className="flex-none"
-                aria-expanded={expanded} aria-controls={`model-children-${work}`}
-                aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
-                onClick={() => {
-                  const next = new Set(folded);
-                  if (expanded) next.add(work); else next.delete(work);
-                  fold(next);
-                }} disabled={!!queryText}>
-                <Icon name={expanded ? 'down' : 'right'} className="size-4" />
-              </Button>
-            )} />
+        <ModelRow title={definitionName} description={row.definition.description} depth={depth} order={orderButton(order, definitionName)}
+          status={row.definition.deleted ? t('models.deleting') : rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
+          edit={own ? {
+            label: t('models.editRow', { name: definitionName }),
+            open: active && definitionOpen,
+            toggle: () => {
+              expand(active && definitionOpen ? '' : sectionOf(order));
+              select(null);
+              showDefinition(true);
+            },
+          } : undefined}
+          toggle={(children.length > 0 || groups.size > 0) && (
+            <Button type="button" size="bar" variant="quiet" className="flex-none"
+              aria-expanded={expanded} aria-controls={`model-children-${work}`}
+              aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
+              onClick={() => {
+                const next = new Set(folded);
+                if (expanded) next.add(work); else next.delete(work);
+                fold(next);
+              }} disabled={!!queryText}>
+              <Icon name={expanded ? 'down' : 'right'} className="size-4" />
+            </Button>
+          )}>
           {active && definitionOpen && own && (
-            <div data-rule={id(row.key)} className="grid min-w-0 gap-3 px-2 pb-3">
+            <div data-rule={id(row.key)} className="grid min-w-0 gap-3">
               <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={duplicateName(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
@@ -575,17 +597,20 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             </div>
           )}
           {active && !definitionOpen && !target && editOrder(null)}
-        </section>
-        <div id={`model-children-${work}`} hidden={!expanded}
-          className="ms-3 border-s border-line ps-2 sm:ms-5 sm:ps-3 @md/model-table:ms-0 @md/model-table:border-s-0 @md/model-table:ps-0">
-          {!!checks.length && (
+        </ModelRow>
+        <div id={`model-children-${work}`} hidden={!expanded}>
+          {!!groups.size && (
             <ul className="list-none p-0">
-              {checks.map(item => {
-                const title = targetLabel(item);
-                return <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
-                  <ModelRow title={title} depth={row.definition.parent ? 2 : 1}
-                    order={orderButton(modelOrderKey(scope, work, item), title)} />
-                  {active && !definitionOpen && same(target, item) && editOrder(item)}
+              {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map(folder => {
+                const { category, checks } = groups.get(folder)!;
+                return <li key={folder} className="min-w-0 border-t border-line">
+                  {category ? targetRow(category, depth + 1) :
+                    <ModelRow title={folder} tag={t('models.folder')} order={null} depth={depth + 1} />}
+                  {!!checks.length && <ul className="list-none p-0">
+                    {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
+                      {targetRow(item, depth + 2)}
+                    </li>)}
+                  </ul>}
                 </li>;
               })}
             </ul>
@@ -609,7 +634,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       case 'work_parent_changed': return t('models.changedParent');
       case 'no_launch_candidates': {
         const key = refusal.key ?? fallbackKey;
-        return t('models.noLaunchCandidates', { place: key ? rulePlace(key) : name(scope) });
+        return t('models.noLaunchCandidates', { place: quote(key ? rulePlace(key) : name(scope)) });
       }
       case 'work_in_use': {
         const work = table.path(refusal.work);
@@ -722,7 +747,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               issues={
                 (failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
                   <FieldError className="mt-0">
-                    {failureText} {t('models.kept')}
+                    {failureText}
                     {failure?.kind === 'allocation' && (
                       <Button variant="ref" className="ms-1.5" onClick={async () => {
                         const latest = await query.refetch();
@@ -760,12 +785,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                     {attempted &&
                       issues.map(({ key, field }) => (
                         <div key={id(key)}>
-                          {rulePlace(key)} · {t('models.' + field)}
+                          {t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
                           <Button variant="ref" className="ms-1.5" onClick={() => visit(key, field)}>
                             {t('agentSettings.aiStack.showRow')}
                           </Button>
                         </div>
                       ))}
+                    <p>{t('models.kept')}</p>
                   </FieldError>
                 )
               }
