@@ -260,6 +260,8 @@ function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
   });
 }
 
+const hasSelectableRestoreItem = (plan: ComputedPlan) => plan.items.some(item => item.auto.status === 'ready');
+
 export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
   const row = historyRow(db, Number(seq));
   const entry = mapEntry(row);
@@ -268,8 +270,8 @@ export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanRea
     throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq });
   }
   const capabilities = {
-    canUndo: computePlan(db, { seq: entry.seq, mode: 'undo' }).items.length > 0,
-    canRestorePoint: computePlan(db, { seq: entry.seq, mode: 'point' }).items.length > 0,
+    canUndo: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'undo' })),
+    canRestorePoint: hasSelectableRestoreItem(computePlan(db, { seq: entry.seq, mode: 'point' })),
   };
   if (kind === 'git') {
     let git: HistoryGit | undefined;

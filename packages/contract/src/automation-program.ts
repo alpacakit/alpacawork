@@ -1520,7 +1520,7 @@ export const automationProgramInputs = {
     input: jsonInput,
     timeoutMs: z.number().finite().positive().optional(),
   }),
-  // New and saved versions require a change reason.
+  // Change reasons are optional for people and required for AI and program callers.
   new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest, reason: changeReason }),
   save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason }),
   pull: selection.extend({ version: digestSchema.optional() }),
