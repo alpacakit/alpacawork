@@ -10,8 +10,9 @@ import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
-  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable,
-  bundleVersion, bundleVersionView, listedBundleVersions, systemChangeReason, type BundleAutomation,
+  AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication,
+  bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView,
+  listedBundleVersions, resolveAutomationEditApproval, systemChangeReason, type BundleAutomation,
 } from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,
@@ -706,7 +707,8 @@ function bundleBaseView(a: BundleAutomation, row: DbRow, savedAt: string, read: 
   if (a.enabled && awaitingEnable) attention.push({ kind: 'awaiting_enable', at: savedAt });
   if (row.stopped) attention.push({ kind: 'stopping', at: String(row.stopped) });
   return {
-    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash, enabled: a.enabled, disabledReason,
+    id: a.id, project: a.project, name: a.name, builtin: a.builtin, hash: a.hash,
+    enabled: a.enabled, disabledReason,
     awaitingEnable, everEnabled: Boolean(row.ever_enabled), nextAt: a.enabled ? a.nextAt : null,
     hook: { exists: Boolean(row.hook_exists) }, pendingSignal: json<AutomationProgramView['pendingSignal']>(row.waiting, null), attention,
     stats: read.workspaceTotals(a.project) ? rowStats(row) : null,
@@ -741,13 +743,16 @@ export function bundleAutomationView(db: DatabaseSync, root: string, a: BundleAu
   const run = rows.find(row => row.number === state.last_run_number);
   const failedRun = rows.find(row => row.number === failedNumber);
   const failure = details.get(runKey(a.uuid, failedNumber));
+  const lastEnabledDigest = typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null;
+  const editApproval = resolveAutomationEditApproval(db, a);
   return {
-    ...base, latest, live,
-    lastEnabledDigest: typeof state.last_enabled_digest === 'string' ? state.last_enabled_digest : null,
+    ...base, editApproval, latest, live,
+    lastEnabledDigest,
+    editStatus: bundleEditApplication(db, a, editApproval, latest, live, lastEnabledDigest),
     needsBeforeEnable: bundleNeedsBeforeEnable({
       latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
-      review: latest.review,
       missingDestinations: latest.missingDestinations,
+      addsAccess: bundleAddsAccess(live ? bundleAccessFromFacts(live.facts) : null, bundleAccessFromFacts(latest.facts)),
     }),
     day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
     lastRun: run ? { ...lastRunSummary(run, details), event: { kind: run.trigger_kind as AutomationRunSummary['event']['kind'],
@@ -771,7 +776,7 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
   const byOwner = new Map(lastRuns.map(row => [row.automation_id, row]));
   return automations.map(a => {
     const saved = versions.get(a.uuid)!;
-    const latest = saved.get(a.latest)!, live = a.live ? saved.get(a.live)!.view : null;
+    const latest = saved.get(a.latest)!, liveEntry = a.live ? saved.get(a.live)! : null, live = liveEntry?.view ?? null;
     const { when, timezone } = live ?? latest.view;
     const day = days.get(a.uuid)!;
     const state = states.get(a.uuid)!;
@@ -780,8 +785,10 @@ export function bundleListEntries(db: DatabaseSync, root: string, automations: B
     return { ...bundleBaseView(a, state, latest.savedAt, read), latest: latest.view, live,
       needsBeforeEnable: bundleNeedsBeforeEnable({
         latestEverEnabled: Boolean(state.latest_ever_enabled) || a.live === a.latest,
-        review: latest.review,
         missingDestinations,
+        addsAccess: bundleAddsAccess(liveEntry
+          ? { coordinator: liveEntry.coordinator, destinations: liveEntry.destinations }
+          : null, { coordinator: latest.coordinator, destinations: latest.destinations }),
       }),
       day: { ...day, arrivals: when.event === 'signal' ? day.arrivals : 0 },
       week: { operations: weekOperations(actions.get(a.uuid), weekDay(timezone, now)) },

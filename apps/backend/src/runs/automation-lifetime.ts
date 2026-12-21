@@ -90,7 +90,7 @@ export function abortOrphanedAutomationRuns(store: RunStore): RunId[] {
 /** True when any unfinished automation Run needs prompt settling (expired while queued or awaiting recovery). */
 export function hasDueAutomationRun(store: RunStore, nowMs = Date.now()): boolean {
   // Fast SQL check avoids parsing unfinished Task/Coordinator rows on every periodic server tick when no automation Run is open.
-  // Check `$.role = 'automation'` so saved runs, unsaved previews, and pre-enable review Runs are all covered.
+  // Check `$.role = 'automation'` so saved runs and unsaved previews are all covered.
   const hasAny = store.connection.prepare(
     `SELECT 1 FROM runs WHERE state IN (${UNFINISHED_SQL}) AND json_extract(record,'$.role') = 'automation' LIMIT 1`,
   ).get();

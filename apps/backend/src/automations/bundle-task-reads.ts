@@ -527,10 +527,6 @@ function readSdkRunCore(
     }
 
     if (isAutomationRun(requested)) {
-      // Only `agent` and `coordinator` runs are readable here (pre-enable `review` is never exposed).
-      if (requested.automation.kind !== 'agent' && requested.automation.kind !== 'coordinator') {
-        throw new AlpacaworkError('not_found', 'runs.get', 'Run does not exist');
-      }
       const { projectId } = requested.automation;
       if (projectId === null) {
         scope.authorizeProject(null, null);

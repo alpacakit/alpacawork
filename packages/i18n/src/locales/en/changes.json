@@ -3,7 +3,8 @@
   "openItemHistory": "Change history for this item",
   "join": ", ",
   "scope": {
-    "allProjects": "All projects"
+    "allProjects": "All projects",
+    "global": "Global"
   },
   "tabs": {
     "backToTimeline": "Back to changes",
@@ -14,7 +15,8 @@
     "automation": "Automation",
     "project-policy": "Project policy",
     "git": "Git",
-    "model-rule": "Model rules"
+    "model-rule": "Model rules",
+    "automation-approval": "Automation review policy"
   },
   "action": {
     "created": "Created",
@@ -68,7 +70,8 @@
     "modelState": "Duration",
     "modelExpiry": "Active until",
     "modelTrial": "Trial reviewer",
-    "modelReturnVersion": "Return version"
+    "modelReturnVersion": "Return version",
+    "editApproval": "New version review"
   },
   "actor": {
     "unknown": "Unknown",
@@ -149,7 +152,8 @@
       "ai_unavailable": "Stopped because AI was unavailable",
       "builtin_install": "Added a built-in automation",
       "builtin_update": "Updated a built-in automation to a new version",
-      "builtin_enable": "Enabled a built-in automation"
+      "builtin_enable": "Enabled a built-in automation",
+      "auto_apply_edit": "Applied automatically without review"
     },
     "reasonEmpty": "No change reason recorded",
     "reasonRestricted": "Change reason hidden due to access restrictions",
@@ -161,7 +165,8 @@
     "openCheck": "Open check",
     "openAutomation": "Open automation",
     "openProjectPolicy": "Open project settings",
-    "openDeliverable": "Open deliverable"
+    "openDeliverable": "Open deliverable",
+    "openGeneralSettings": "Open general settings"
   },
   "diff": {
     "field": "Field",

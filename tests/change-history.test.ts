@@ -14,7 +14,7 @@ import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-
 import { writeCatalog, getCheck } from '@alpacawork/backend/test-dist/control/check-catalog.js';
 import {
   bundleLifecycle, bundleVersionSummaries, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
-  saveBundleAutomation, systemChangeReason, updateBundleReview,
+  saveBundleAutomation, systemChangeReason,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { maintenance } from '@alpacawork/backend/test-dist/maintenance.js';
@@ -320,9 +320,7 @@ test('automation point restore reuses the saved version and preserves the live v
   const created = store.write(db => createBundleAutomation(db, project, 'Nightly triage', v1, human, t0, 'Synthetic setup'));
   const id = created.automation.id;
   store.write(db => {
-    const automation = readBundleAutomation(db, id);
-    updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: 'Reviewed', reasonKind: null, model: null, at: t1, acknowledged: null });
-    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled', acknowledge: true }, 'Synthetic enable', human, new Date('2026-12-19T04:00:00.000Z'));
+    bundleLifecycle(db, root, readBundleAutomation(db, id), { kind: 'enabled' }, 'Synthetic enable', human, new Date('2026-12-19T04:00:00.000Z'));
   });
   // Enabling is visible and cannot be restored as a live switch.
   const enabledEntry = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
@@ -336,9 +334,9 @@ test('automation point restore reuses the saved version and preserves the live v
   const runs = () => store.read(db => db.prepare('SELECT * FROM automation_runs WHERE automation_id=?').all(activated.uuid));
   const originalRuns = runs();
 
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v2, human, t2, 'Synthetic save'));
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, id), v2, human, new Date(t2), 'Synthetic save'));
   const boundary = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
-  store.write(db => saveBundleAutomation(db, readBundleAutomation(db, id), v3, human, t2, 'Synthetic save'));
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, id), v3, human, new Date(t2), 'Synthetic save'));
   const original = store.read(db => bundleVersionSummaries(db, created.automation.uuid));
   assert.deepEqual(original.map(({ digest, number, savedAt }) => ({ digest, number, savedAt })), [
     { digest: v2.digest, number: 3, savedAt: t2 },
@@ -366,7 +364,7 @@ test('automation point restore reuses the saved version and preserves the live v
   assert.equal(restored.activationRevision, activated.activationRevision);
   assert.equal(restored.nextAt, activated.nextAt);
   assert.deepEqual(runs(), originalRuns);
-  assert.equal(store.write(db => saveBundleAutomation(db, restored, v2, human, new Date().toISOString(), 'Synthetic save')).automation.revision,
+  assert.equal(store.write(db => saveBundleAutomation(db, root, restored, v2, human, new Date(), 'Synthetic save')).automation.revision,
     restored.revision);
   assert.deepEqual(store.read(db => bundleVersionSummaries(db, created.automation.uuid)), original);
   const operation = store.read(db => db.prepare(`SELECT kind,digest FROM automation_changes
@@ -468,7 +466,11 @@ export async function run() { return { summary: 'ok' }; }
   await maintenance(root, 'migrate');
   const store = new ControlStore(root);
   t.after(() => store.close());
-  assert.deepEqual(store.read(snapshot), original);
+  const migrated = store.read(snapshot);
+  assert.equal((migrated.settings[0] as Record<string, unknown>).edit_approval, null);
+  for (const row of migrated.settings) delete (row as Record<string, unknown>).edit_approval;
+  for (const row of original.versions) delete (row as Record<string, unknown>).review;
+  assert.deepEqual(migrated, original);
   assert.deepEqual(store.read(db => db.prepare('PRAGMA foreign_key_check').all()), []);
 
   const third = '2026-12-19T03:00:00.000Z';

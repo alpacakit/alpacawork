@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
+import { automationApprovalPolicySchema, automationEditStatusSchema, automationEventKindSchema, automationEventReferenceSchema, automationProgramErrorSchema, type AutomationListEntry, type AutomationTrialPreview } from "@alpacawork/contract/automation-program";
 
 /**
  * What the server hands the screen about automations, as the screen reads it. An automation is a program an AI wrote:
@@ -43,17 +43,6 @@ export const factsSchema = z.object({
 });
 export type Facts = z.infer<typeof factsSchema>;
 
-/** An AI's look at a version after it was saved: whether it found something to fix, and where. */
-export const reviewSchema = z.object({
-  state: z.enum(["ok", "fix", "unavailable", "running"]),
-  findings: z.array(z.object({ level: z.enum(["must", "note"]), file: z.string(), line: z.number().nullable(), title: z.string().optional(), text: z.string(),
-    /** A finding about something the program does outside alpacawork: its kind, and the part it uses for it. */
-    outsideEffect: z.enum(["file", "network", "process", "other"]).optional(), outsidePart: z.string().optional() })),
-  summary: z.string(), model: z.string().nullable(), at: at.nullable(),
-  acknowledged: z.object({ by: z.string(), at }).nullable(),
-});
-export type Review = z.infer<typeof reviewSchema>;
-
 /** One operation the program asked of alpacawork through its SDK (made a task, asked an AI, sent…). */
 export const operationSchema = z.object({
   name: z.string(), target: z.string().nullable(), input: json, replaced: z.boolean(), result: json.nullable(), code: z.string().nullable(),
@@ -74,7 +63,7 @@ export type Preview = Omit<AutomationTrialPreview, "intents"> & {
   intents: (Operation & { request: boolean | null })[];
 };
 
-/** One version of an automation: its files, the facts and words made from them, the AI's look, the last showing. */
+/** One version of an automation: its files, the facts and words made from them, and the last showing. */
 export const versionSchema = z.object({
   digest: z.string(), contractVersion: z.number(), savedAt: at,
   /** Who saved it, and from what: a person, or the coordinator asked in these words (`request`). */
@@ -83,7 +72,7 @@ export const versionSchema = z.object({
   facts: factsSchema, docs: z.object({ run: docSchema, condition: docSchema.nullable() }),
   /** The `node:` parts it uses, and what it does that does not go through alpacawork (files, the network, other programs). */
   parts: z.array(z.string()), missingDestinations: z.array(z.string()).optional(), direct: z.array(z.object({ kind: z.enum(["file", "network", "process", "other"]), text: z.string() })).nullable(),
-  review: reviewSchema, preview: z.object({ intents: z.array(operationSchema) }).nullable(),
+  preview: z.object({ intents: z.array(operationSchema) }).nullable(),
 });
 export type Version = z.infer<typeof versionSchema>;
 
@@ -141,7 +130,12 @@ export const weekSchema = z.object({ matched: z.number(), started: z.number(), d
   skippedBy: z.array(z.object({ reason: z.string(), count: z.number() })), busiestDay: z.number(), operations: z.array(z.enum(["notify", "tasks.comment"])) });
 
 export const automationSchema = z.object({
-  id: z.string(), project: z.string().nullable(), name: z.string(), enabled: z.boolean(), deleted: z.boolean().optional(),
+  id: z.string(), project: z.string().nullable(), name: z.string(),
+  /** Resolved edit approval setting and inheritance details. */
+  editApproval: automationApprovalPolicySchema,
+  /** How the latest saved version stands relative to the live version. */
+  editStatus: automationEditStatusSchema,
+  enabled: z.boolean(), deleted: z.boolean().optional(),
   /** Why it is off when it went off by itself (failures one after another, the SDK changed…): a kind with words. */
   disabledReason: z.string().nullable(),
   builtin: z.string().nullable(),
@@ -154,7 +148,7 @@ export const automationSchema = z.object({
   awaitingEnable: z.boolean(),
   /** Whether it was ever on (a draft never was). */
   everEnabled: z.boolean(),
-  /** Whether turning the latest version on requires the before-on band (unenabled version, pending/unacknowledged review, or missing destinations). */
+  /** Whether turning the latest version on requires the before-on band (unenabled version, missing destinations, or added access). */
   needsBeforeEnable: z.boolean(),
   hook: z.object({ exists: z.boolean() }),
   pendingSignal: z.object({ count: z.number(), firstAt: at, lastAt: at }).nullable(),

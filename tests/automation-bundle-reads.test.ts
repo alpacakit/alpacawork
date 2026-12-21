@@ -13,7 +13,7 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, systemChangeReason, updateBundleReview, type BundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, systemChangeReason, type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
@@ -58,7 +58,7 @@ test('enabling names the same missing destinations shown before enabling', async
   assert.equal(automations.find(row => row.id === draft.id)?.latest.hasDestinations, true);
   await assert.rejects(
     async () => bundleCommands['automation/enable'].run(root, {
-      automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true, reason: 'Synthetic enable',
+      automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic enable',
     }, context),
     error => {
       const result = errorBody(error).error;
@@ -83,9 +83,7 @@ test('the overview summarizes an earlier failure and leaves its payload to the r
   const result = { status: 503, body: 'Synthetic response', detail: nested(65) };
   const { id, number } = await write(db => {
     const draft = create(db, 'Synthetic delivery');
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: now.toISOString(), acknowledged: null });
-    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, 'Synthetic setup', human, now);
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
     const failedAt = '2026-01-08T12:00:01.000Z';
     const failed = admit(db, a, 'failure', failedAt);
     db.prepare(`INSERT INTO automation_operations(id,project_task_id,automation_id,run_number,ordinal,name,at,local_day,workspace_day,outcome)
@@ -129,7 +127,7 @@ test('shared automation reads show only execution evidence from the caller’s p
       ` }]);
       const reason = systemChangeReason('synthetic_setup');
       const draft = createBundleAutomation(db, owner, name, version, { kind: 'system' }, at, reason).automation;
-      return bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, reason, { kind: 'system' }, start);
+      return bundleLifecycle(db, root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, start);
     }
     const a = create(null, 'Shared task automation', "{ event: 'task.state_changed', where: { to: 'done' } }");
     const record = (taskId: string, number: number, state: 'done' | 'failed') => {
@@ -205,9 +203,7 @@ test('weekly counts use local days and count runs independently of trials and fo
   const { root, write, create } = await fixture(t);
   const week = await write(db => {
     const draft = create(db, 'Weekly signal totals');
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
-    const a = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
     const start = (number: number, date: string) =>
       db.prepare('UPDATE automation_runs SET run_started_at=? WHERE automation_id=? AND number=?')
         .run(when(date).toISOString(), a.uuid, number);
@@ -323,9 +319,7 @@ test('automation stats aggregate live runs, agent.run tokens, and descendant tas
   }]);
   const a = await bundleNowWrite(root, db => {
     const draft = createBundleAutomation(db, project, 'Stats target', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
-    updateBundleReview(db, draft, draft.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
-      at: '2025-12-31T00:00:00.000Z', acknowledged: null });
-    const live = bundleLifecycle(db, root, draft, { kind: 'enabled', acknowledge: true }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
+    const live = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, when('2025-12-31T00:00:00Z'));
 
     // 1. Live done run (5s own duration) + live agent.run (100 in + 50 out = 150 tokens) + trial/preview agent.run (ignored)
     const run1 = admit(db, live, 'live-1', '2026-01-08T01:00:00Z');

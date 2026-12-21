@@ -4,6 +4,7 @@ import { automationEventSource } from "@alpacawork/contract/automation-program";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -23,7 +24,7 @@ import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import type { Task } from "@/data/types";
-import { useWriteDisabled } from "@/data/queries";
+import { useProjects, useWriteDisabled } from "@/data/queries";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeReaderStep } from "@/state/history-step";
 import { readerOpenedByPress, useViewStore } from "@/state/view-store";
@@ -35,12 +36,13 @@ import { automationAttention, failureRecovery } from "./attention";
 import { keepFocusInside, StandingGrip, useSheetControl } from "@/features/reader/TaskSheet";
 import { COLUMN } from "@/features/reader/reading-column";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
-import { useAutomationAct, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
+import { useAutomationAct, useAutomationBusy, useAutomationRuns, useAutomationVersions, useMadeTasksByAutomation, useShownAutomation, useVersionFiles } from "./data";
 import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } from "./open";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
-import { ReviewSummary } from "./ReviewSummary";
+import { approvalChoices, type AutomationApprovalSettingInput } from "./approval-data";
+import { problemText } from "@/features/forms/problem-text";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { tokenText } from "@/domain/tokens";
 import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
@@ -58,7 +60,7 @@ import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
 import { markTool, useRowTool, useTaskActionSlot } from "@/features/coordinator/task-action-slot";
 import { AutomationMark, AutomationScopeTile, BuiltinMark, REF_TOUCH } from "./AutomationMark";
-import { AutomationToggle, missingDestination, needsBefore, reviewToRead } from "./AutomationToggle";
+import { addsAccess, AutomationToggle, missingDestination, needsBefore } from "./AutomationToggle";
 import { RunDays } from "./RunDays";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { openItemChangeHistory } from "@/features/change-history/open";
@@ -172,7 +174,8 @@ function Opened({ automation, pane, setPane, phone, inTab, onDeleted }: {
           action={{ label: t("ui:coordinatorCard.ai.settings"), run: () => openSettings("ai") }} />}
         {beforeOn ? <BeforeOnBand automation={automation} onBack={reading ? () => setReading(null) : undefined} />
           : automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />}
-        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)} onDeleted={onDeleted} />
+        <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
+          onDeleted={onDeleted} />
       </>}
     </div>
     {trying && <TryDialog key={automation.latest.digest} automation={automation} onClose={() => setTrying(false)}
@@ -298,7 +301,12 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
   const writeDisabled = useWriteDisabled();
+  const busy = useAutomationBusy(automation.id);
   const latest = automation.latest;
+  const [always, setAlways] = useState(false);
+  useEffect(() => { setAlways(false); }, [automation.id, latest.digest, automation.editApproval.setting, automation.editApproval.effective]);
+  const status = automation.editStatus;
+  const approvalReason = status.state === "awaiting" ? status.reason : null;
   const needsBand = needsBefore(latest, live);
   const [reason, setReason] = useState("");
   const [discarding, setDiscarding] = useState(false);
@@ -306,26 +314,33 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   const [diff, setDiff] = useState(false);
   const enable = () => {
     if (needsBand) { onRead(); return; }
-    act.mutate({ act: "enable", automation, reason: changeReasonText(reason) });
+    act.mutate({ act: always ? "enable-without-review" : "enable", automation, reason: changeReasonText(reason) });
   };
   const closeDiscard = () => {
-    if (act.isPending) return;
+    if (busy) return;
     setDiscarding(false);
     setDiscardReason("");
     act.reset();
   };
   return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
-    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || act.isPending} onClick={enable}>{t("band.switchVersion")}</Button>}>
+    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || busy} onClick={enable}>{t("band.switchVersion")}</Button>}>
     {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
     <p dir="auto" className="m-0 mb-2 text-sm">{wordChanges(live.docs.run.summary, latest.docs.run.summary).map((part, at) =>
       part.kind === "del" ? <del key={at} data-automation-differs className="text-muted">{part.text}</del>
         : part.kind === "add" ? <mark key={at} data-automation-differs className="rounded-xs bg-new/15 text-ink">{part.text}</mark>
         : part.text)}</p>
     {!needsBand && <ChangeReasonField id={`automation-switch-reason-${automation.id}`} className="mb-2 max-w-xl"
-      value={reason} onChange={setReason} disabled={writeDisabled || act.isPending} />}
+      value={reason} onChange={setReason} disabled={writeDisabled || busy} />}
+    {addsAccess(latest, live) &&
+      <p data-automation-why className="m-0 mb-2 text-sm text-muted">{t("approval.permissionRequired")}</p>}
+    {approvalReason === "manual" && !needsBand && <label data-automation-always className="mb-2 flex items-center gap-2 text-sm narrow:min-h-11">
+      <input type="checkbox" checked={always} disabled={writeDisabled || busy}
+        onChange={event => setAlways(event.target.checked)} />
+      {t("approval.alwaysSkip")}
+    </label>}
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="outline" data-automation-diff aria-expanded={diff} className={BAND_BUTTON} onClick={() => setDiff(!diff)}>{t("band.diff")}</Button>
-      <Button variant="ghost" data-automation-discard className={BAND_BUTTON} disabled={writeDisabled || act.isPending}
+      <Button variant="ghost" data-automation-discard className={BAND_BUTTON} disabled={writeDisabled || busy}
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
       {discarding && <Dialog open onOpenChange={open => { if (!open) closeDiscard(); }}>
         <DialogContent data-automation-discard-confirm>
@@ -333,10 +348,10 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
           <DialogBody>
             <p className="m-0">{t("discard.body")}</p>
             <ChangeReasonField id={`automation-discard-reason-${automation.id}`} className="mt-type-block"
-              value={discardReason} onChange={setDiscardReason} disabled={act.isPending} />
+              value={discardReason} onChange={setDiscardReason} disabled={busy} />
             <DialogFooter>
-              <Button variant="outline" className={BAND_BUTTON} disabled={act.isPending} onClick={closeDiscard}>{t("cancel")}</Button>
-              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={act.isPending}
+              <Button variant="outline" className={BAND_BUTTON} disabled={busy} onClick={closeDiscard}>{t("cancel")}</Button>
+              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={busy}
                 onClick={() => { act.mutate({ act: "discard", automation, reason: changeReasonText(discardReason) }, { onSuccess: () => { setDiscarding(false); setDiscardReason(""); } }); }}>{t("discard.do")}</Button>
             </DialogFooter>
           </DialogBody>
@@ -375,13 +390,14 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (asked) box.current?.scrollIntoView({ block: "nearest" }); }, [asked]);
   const act = useAutomationAct();
+  const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
-  const latest = automation.latest, review = latest.review;
-  const toRead = reviewToRead(latest), missing = missingDestination(latest);
+  const latest = automation.latest;
+  const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
-  const held = writeDisabled || act.isPending || review.state === "running" || missing;
+  const held = writeDisabled || busy || missing;
   const intents = latest.preview?.intents ?? [];
-  const block = missing ? t("band.destinationsMissing") : review.state === "running" ? t("review.running") : null;
+  const block = missing ? t("band.destinationsMissing") : null;
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);
   const [diff, setDiff] = useState(false);
@@ -390,11 +406,11 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const canDiff = Boolean(diffBase && diffBase !== latest.digest);
   const enable = <div className={entering > 0 ? "narrow:hidden" : undefined}>
     <ChangeReasonField id={`automation-before-reason-${automation.id}`} className="mb-2 max-w-xl"
-      value={reason} onChange={setReason} disabled={writeDisabled || act.isPending || review.state === "running"} />
+      value={reason} onChange={setReason} disabled={writeDisabled || busy} />
     {block && <p id={`enable-block-${automation.id}`} className="m-0 mb-1 text-sm text-muted">{block}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button data-automation-band-act className={BAND_BUTTON} disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
-        onClick={() => { act.mutate({ act: "enable", automation, acknowledge: toRead, reason: changeReasonText(reason) }); }}>{t(toRead && !missing ? "band.acknowledgeOn" : "band.turnOn")}</Button>
+        onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
       {canDiff && <Button variant="outline" data-automation-diff aria-expanded={diff} className={BAND_BUTTON} onClick={() => setDiff(!diff)}>{t("band.diff")}</Button>}
     </div>
   </div>;
@@ -402,7 +418,6 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     action={onBack && <Button variant="outline" data-automation-band-back className={BAND_BUTTON} onClick={onBack}>{t("cancel")}</Button>}>
     <SummaryGrid stackOnNarrow className="my-2 text-sm">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
-      {(!missing || review.findings.some(finding => finding.level === "must")) && review.state !== "running" && <Fact name={t("band.review")}><ReviewSummary review={review} /></Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       <DirectEffects version={latest} />
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}
@@ -412,7 +427,9 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   </BandFrame></div>;
 }
 
-function AboutPane({ automation, destinationsAbove, onDeleted }: { automation: Automation; destinationsAbove: boolean; onDeleted?: () => void }) {
+function AboutPane({ automation, destinationsAbove, onDeleted }: {
+  automation: Automation; destinationsAbove: boolean; onDeleted?: () => void;
+}) {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
@@ -480,6 +497,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: { automation: A
         </Fact>)}
       </SummaryGrid>
     </section>
+    <EditApprovalSection automation={automation} />
     <MadeTasksSection automationId={automation.id} />
     <ProgramSpecs docs={docs} />
     <div className="mt-4 border-t border-rule pt-3">
@@ -517,6 +535,48 @@ function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
       </dd>
     </div>
   </dl>;
+}
+
+function EditApprovalSection({ automation }: { automation: Automation }) {
+  const { t } = useTranslation("automations");
+  const projects = useProjects();
+  const saved: AutomationApprovalSettingInput = automation.editApproval.setting ?? "inherit";
+  const choices = approvalChoices(t, automation.editApproval.inherited, projects);
+  const labelOf = (value: AutomationApprovalSettingInput) => choices.find(([key]) => key === value)?.[1] ?? value;
+  const act = useAutomationAct({ errorToast: false });
+  const busy = useAutomationBusy(automation.id);
+  const writeDisabled = useWriteDisabled();
+  const [pending, setPending] = useState<AutomationApprovalSettingInput | null>(null);
+  const id = `automation-approval-${automation.id}`;
+  return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
+    className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-rule pt-3">
+    <label htmlFor={id} className="text-sm">{t("approval.rowLabel")}</label>
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || busy} className="min-w-0 max-w-full text-sm narrow:min-h-11"
+      onChange={event => {
+        const next = event.target.value as AutomationApprovalSettingInput;
+        if (next === saved) return;
+        act.reset();
+        setPending(next);
+      }}>
+      {choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </NativeSelect>
+    {pending && (
+      <ChangeReasonDialog
+        title={t("approval.dialogTitle", { id: automation.id, name: automation.name })}
+        description={<p className="m-0 text-sm text-muted">{labelOf(saved)} → {labelOf(pending)}</p>}
+        confirmLabel={t("approval.dialogConfirm")}
+        cancelLabel={t("cancel")}
+        pending={act.isPending}
+        error={act.error ? problemText(act.error) : undefined}
+        dialogData={{ "data-automation-approval-confirm": pending }}
+        confirmData={{ "data-automation-approval-confirm-yes": "" }}
+        onCancel={() => { act.reset(); setPending(null); }}
+        onConfirm={reason => act.mutate({ act: "approval", automation, approval: pending, reason }, {
+          onSuccess: () => setPending(null),
+        })}
+      />
+    )}
+  </section>;
 }
 
 function MadeTasksSection({ automationId }: { automationId: string }) {
@@ -693,10 +753,7 @@ function CodePane({ automation }: { automation: Automation }) {
   </div>;
 }
 
-/** The operations read from code, plus kinds of direct effect the review alone identified. */
+/** The direct operations read from the automation program. */
 function outsideEffects(version: Version): { kind: string; text: string }[] {
-  const effects = version.direct ?? [];
-  const otherKinds = new Set(version.review.findings.flatMap(finding =>
-    finding.level === "must" && finding.outsideEffect ? [finding.outsideEffect] : []));
-  return [...effects, ...[...otherKinds].filter(kind => !effects.some(effect => effect.kind === kind)).map(kind => ({ kind, text: "" }))];
+  return version.direct ?? [];
 }

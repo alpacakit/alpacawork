@@ -3,7 +3,7 @@ import { projectIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'project-policy', 'model-rule', 'git']);
+export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 
 const sequence = z.number().int().positive();
@@ -44,7 +44,7 @@ export const historyListSchema = z.object({
 
 export const historyValueSchema = z.object({
   label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
+    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),
@@ -65,6 +65,8 @@ export const historyGitSchema = z.object({
 export const historyDetailSchema = z.object({
   entry: historyEntrySchema,
   changes: z.array(historyValueSchema),
+  canUndo: z.boolean(),
+  canRestorePoint: z.boolean(),
   liveVersion: z.string().nullable().optional(),
   affectedProjects: z.array(z.string()).optional(),
   git: historyGitSchema.optional(),

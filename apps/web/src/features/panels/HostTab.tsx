@@ -202,7 +202,6 @@ const runName = (
   : isAutomationRun(run) ? formatAutomationRunTitle(run.title, {
       preview: t("host.automationPreview"),
       previewFor: id => t("host.automationPreviewOf", { id }),
-      reviewFor: id => t("host.automationReviewOf", { id }),
     })
   : run.title;
 /** A Run's second line: who runs it and its heaviest command; a worker is named so two Runs of one Task can be told apart. */

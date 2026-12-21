@@ -16,7 +16,6 @@ export const version = (extra: Partial<Version> = {}): Version => ({
     ai: [{ name: "worker", agent: "claude", model: "opus", effort: "high", purpose: null, use: "task", costHint: null }], outside: [] },
   docs: { run: doc("Counts the waiting tasks and asks for one summary task"), condition: null },
   parts: [], direct: [],
-  review: { state: "ok", findings: [], summary: "", model: "sonnet", at: "2026-11-27T05:01:00.000Z", acknowledged: null },
   preview: null, ...extra,
 });
 
@@ -25,7 +24,10 @@ export const automation = (extra: Partial<Automation> = {}): Automation => {
   const latest = extra.latest ?? version();
   const live = extra.live === undefined ? latest : extra.live;
   return {
-    id: "A2", project: "P1", name: "Morning", builtin: null, enabled: true, disabledReason: null, hash: "h".repeat(64),
+    id: "A2", project: "P1", name: "Morning", builtin: null,
+    editApproval: { setting: null, effective: "manual", source: { kind: "global" }, inherited: { value: "manual", source: { kind: "global" } } },
+    editStatus: { state: "applied", by: "person" },
+    enabled: true, disabledReason: null, hash: "h".repeat(64),
     latest, live, lastEnabledDigest: live?.digest ?? null, awaitingEnable: false, everEnabled: true, needsBeforeEnable: false, hook: { exists: false }, pendingSignal: null, lastRun: null, next: [],
     attention: [], day: { arrivals: 0, done: 0, failed: 0, skipped: 0, tasks: 0 }, week: { matched: 0, started: 0, done: 0, failed: 0, stopped: 0, skipped: 0, skippedBy: [], busiestDay: 0, operations: [] }, stats: { calls: 0, durationMs: 0, tokens: 0 }, ...extra,
   };

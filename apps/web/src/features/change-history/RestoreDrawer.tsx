@@ -22,6 +22,7 @@ import {
   fieldLabel,
   formatDiffValue,
   formatVersionNumber,
+  historyEntryTitle,
   kindLabel,
   restoreItemEffect,
   targetOpenIcon,
@@ -140,7 +141,7 @@ export function RestoreDrawer({
     request.mode === "point" ? t("restore.titlePoint") : t("restore.titleUndo");
   const subtitle = anchorEntry
     ? t(request.mode === "point" ? "restore.subtitlePoint" : "restore.subtitleUndo", {
-        title: anchorEntry.title,
+        title: historyEntryTitle(anchorEntry, t, projectNames),
         time: formatLogTime(new Date(anchorEntry.at).toISOString(), i18n.language),
       })
     : null;
@@ -439,7 +440,7 @@ function RestoreItemRow({
         <label className={cn("pt-0.5 flex-none", selectable ? "cursor-pointer" : "cursor-default")}>
           <input
             type="checkbox"
-            aria-label={item.entry.title}
+            aria-label={historyEntryTitle(item.entry, t, projectNames)}
             checked={selectable && checked}
             disabled={!selectable}
             onChange={onToggle}
@@ -453,7 +454,7 @@ function RestoreItemRow({
           >
             <div className="flex flex-wrap items-center gap-1.5">
               <Tag>{kindLabel(t, item.entry.target.kind)}</Tag>
-              <span className="font-medium text-ink [overflow-wrap:anywhere]">{item.entry.title}</span>
+              <span className="font-medium text-ink [overflow-wrap:anywhere]">{historyEntryTitle(item.entry, t, projectNames)}</span>
               {effectTag && <Tag data-restore-effect-tag={effect}>{effectTag}</Tag>}
               {!selectable && (
                 <Tag data-restore-status-tag={item.status}>
