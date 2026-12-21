@@ -374,4 +374,4 @@ SDK がサーバーへ送る実行元の印は、alpacawork が実行環境へ�
 | コーディネーター | `config.uses.coordinator: true` が必要。[`coordinator.getContext`](../reference/context.md#coordinatorgetcontext) と [`coordinator.run`](../reference/context.md#coordinatorrun)（`run` のみ、`limits.tasksPerRun` の残りが必要）あり | 設定不要。`coordinator.getContext` のみ（読み取り専用） |
 | 自動化が作ったタスクの絞り込み（`tasks.list`） | `createdByThis: true`（ほかに `createdToday` あり） | `automationId`（`createdByThis`・`createdToday` はなし） |
 | 書く操作の `urgent`・`opId` | `urgent` あり、`opId` なし | `urgent` なし、第 2 引数に `opId` あり |
-| 片方にしかない操作 | [`agent.run`](../reference/context.md#agentrun)・[`coordinator.run`](../reference/context.md#coordinatorrun)・`folder.*`・`destinations.*`・`automation.*`・`z` | `tasks.answer`・`automations.*`・`sendHook` |
+| 片方にしかない操作 | [`agent.run`](../reference/context.md#agentrun)・[`coordinator.run`](../reference/context.md#coordinatorrun)・`folder.*`・`destinations.*`・`automation.*`（[`automation.runs.get`](../reference/context.md#automationrunsget)・[`automation.runs.list`](../reference/context.md#automationrunslist) はこの自動化の実行だけ）・`z` | `tasks.answer`・`automations.*`・`sendHook` |

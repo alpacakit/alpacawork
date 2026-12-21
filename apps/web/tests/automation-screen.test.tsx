@@ -65,7 +65,10 @@ test("a failed run keeps its explanation in the overview and fetches its content
   const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
     reasonText: null, httpStatus: 503, destinationFailed: true }] };
   seedAutomations(data, listOf([one]), { [one.id]: [failed] });
-  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, event: null });
+  const reportLink = "https://github.com/alpacakit/alpacawork/issues/749";
+  const title = 'a `b` <img src="https://evil.invalid/p.png"> [evil](https://evil.invalid/x) https://evil.invalid/y /abs/path **bold**';
+  const report = ["新着 Issue 1 件", `- [#749](${reportLink}) \`\`${title}\`\``].join("\n");
+  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report }, event: null });
   opened(one.id);
   windowOn(data, one.id);
   expect(text("[data-automation-failure-reason]")).toContain("503");
@@ -75,10 +78,18 @@ test("a failed run keeps its explanation in the overview and fetches its content
   expect(reads()).toHaveLength(0);
   const expand = document.querySelector("[data-automation-run-open]")!;
   fireEvent.click(expand);
-  await waitFor(() => expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report"));
+  await waitFor(() => expect(text("[data-automation-run-detail]")).toContain("新着 Issue 1 件"));
+  const detailReport = document.querySelector<HTMLElement>("[data-automation-run-detail] [data-run-report-body]")!;
+  const reportLinks = [...detailReport.querySelectorAll("a")];
+  expect(reportLinks).toHaveLength(1);
+  expect(reportLinks[0]!.getAttribute("href")).toBe(reportLink);
+  expect(reportLinks[0]!.getAttribute("target")).toBe("_blank");
+  expect(reportLinks[0]!.getAttribute("rel")).toContain("noopener");
+  expect(detailReport.querySelector("code")?.textContent).toBe(title);
+  expect(detailReport.querySelector("strong, img, button")).toBeNull();
   fireEvent.click(expand);
   fireEvent.click(expand);
-  expect(text("[data-automation-run-detail]")).toContain("Synthetic delivery report");
+  expect(text("[data-automation-run-detail]")).toContain("新着 Issue 1 件");
   expect(reads()).toHaveLength(1);
 });
 

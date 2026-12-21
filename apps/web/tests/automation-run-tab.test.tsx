@@ -159,8 +159,7 @@ test("presentRunDetail separates condition and run agent.run by runStartedAt and
   expect(presented.showDidNothing).toBe(false);
 });
 
-test("presentRunDetail avoids repeating headline failure text in window drawer while preserving source location", () => {
-  const errMsg = "Cannot read properties of undefined";
+test("presentRunDetail avoids repeating headline failure text in window drawer while preserving source location", () => {  const errMsg = "Cannot read properties of undefined";
   const base = run(2, {
     automationId: "A8",
     at: "2026-12-15T01:00:00Z",
@@ -210,4 +209,50 @@ test("presentRunDetail avoids repeating headline failure text in window drawer w
   expect(presentRunDetail(timeoutRun, "Stopped because the time limit was reached").errorBanner).toEqual({
     message: "Stopped because the time limit was reached",
   });
+});
+
+test("the run stage renders a report with only the fixed Issue link clickable and untrusted titles literal", async () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const reportLink = "https://github.com/alpacakit/alpacawork/issues/749";
+  const title = 'a `b` <img src="https://evil.invalid/p.png"> [evil](https://evil.invalid/x) https://evil.invalid/y /abs/path **bold**';
+  const report = ["新着 Issue 1 件", `- [#749](${reportLink}) \`\`${title}\`\``].join("\n");
+  const current = queryClient.getQueryData<RunDetail>(["automation-run", data.info.root, "A1", 42, 1])!;
+  queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, 1], { ...current, report });
+  const view = render(
+    <TestWorkspace data={data}>
+      <AutomationRunStage taskId="T1" automationId="A1" runNumber={42} />
+    </TestWorkspace>,
+  );
+  await waitFor(() => expect(view.container.querySelector("[data-run-report-toggle]")).toBeTruthy());
+  fireEvent.click(view.container.querySelector("[data-run-report-toggle]")!);
+  const body = view.container.querySelector<HTMLElement>("[data-run-report] [data-run-report-body]")!;
+  const links = [...body.querySelectorAll("a")];
+  expect(links).toHaveLength(1);
+  expect(links[0]!.getAttribute("href")).toBe(reportLink);
+  expect(links[0]!.getAttribute("target")).toBe("_blank");
+  expect(links[0]!.getAttribute("rel")).toContain("noopener");
+  expect(body.querySelector("code")?.textContent).toBe(title);
+  expect(body.querySelector("strong")).toBeNull();
+  expect(body.querySelector("img")).toBeNull();
+  expect(body.querySelector("button")).toBeNull();
+  expect(body.textContent).toContain(title);
+  expect(links.some(link => link.getAttribute("href")?.includes("evil.invalid"))).toBe(false);
+});
+
+test("the run stage renders a zero-issue report without links, images, or path controls", async () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const current = queryClient.getQueryData<RunDetail>(["automation-run", data.info.root, "A1", 42, 1])!;
+  queryClient.setQueryData(["automation-run", data.info.root, "A1", 42, 1], { ...current, report: "新着 Issue 0 件" });
+  const view = render(
+    <TestWorkspace data={data}>
+      <AutomationRunStage taskId="T1" automationId="A1" runNumber={42} />
+    </TestWorkspace>,
+  );
+  await waitFor(() => expect(view.container.querySelector("[data-run-report-toggle]")).toBeTruthy());
+  fireEvent.click(view.container.querySelector("[data-run-report-toggle]")!);
+  const body = view.container.querySelector<HTMLElement>("[data-run-report] [data-run-report-body]")!;
+  expect(body.textContent).toContain("新着 Issue 0 件");
+  expect(body.querySelector("a, img, button, code")).toBeNull();
 });

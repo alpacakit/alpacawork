@@ -23,6 +23,8 @@
 | `preview` | `boolean` | `condition`・`run` | プレビュー実行中なら `true` |
 | `conditionData` | [`Json`](program.md#json) | `run` のみ | `condition` が返した `data`。省略時は `null` |
 | `abortSignal` | `AbortSignal` | `condition`・`run` | 中止または時間切れを通知するシグナル |
+| `automationId` | `string \| null` | `run` のみ | 実行中の自動化の ID。保存前のプレビューでは `null` |
+| `runNumber` | `number \| null` | `run` のみ | この実行の自動化内の実行番号。プレビューでは `null` |
 | `z` | `typeof z` | `condition`・`run` | `agent.run` の `schema` を定義するための Zod（Zod v4） |
 
 ### 操作オプション（`OperationOptions`・`WaitOptions`）
@@ -65,6 +67,8 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | [`destinations.get`](#destinationsget) | 送信先から HTTP GET で取得する | 可 | 可 | HTTP 応答まで（60 秒まで） |
 | [`destinations.send`](#destinationssend) | 送信先へ JSON を送信する | 不可 | 可 | HTTP 応答まで（60 秒まで） |
 | [`automation.get`](#automationget) | 当日の実行数・タスク作成数・AI 呼び出し数を取得する | 可 | 可 | 待たない |
+| [`automation.runs.get`](#automationrunsget) | この自動化の過去の実行を 1 件取得する | 不可 | 可 | 待たない |
+| [`automation.runs.list`](#automationrunslist) | この自動化の過去の実行を一覧取得する | 不可 | 可 | 待たない |
 | [`automation.disable`](#automationdisable) | この自動化を無効にする | 不可 | 可 | 待たない |
 
 あなたあての問いに答える `tasks.answer` は外部 SDK（[SDK リファレンス](../sdk/reference.md)）のみにあります。
@@ -337,6 +341,26 @@ AI の実行（Run）の状態と最後の返答を取得します。タスク�
 | --- | --- |
 | 入力 | なし（第 1 引数に `OperationOptions` を渡せる） |
 | 戻り値 | `{ today: { runs: number; tasksCreated: number; aiCalls: number } }` |
+
+### `automation.runs.get`
+
+この自動化の過去の実行を 1 件取得します。`run` のみ。外部 SDK の `automations.runs.get`・CLI の `automation run get` と同じ実行の形（`{ run, event }`）を返します。まとめられた見送り回の番号は、まとめ先の回に解決されます。
+
+| 項目 | 型・内容 |
+| --- | --- |
+| 入力 | `{ automation: string; number: number }`（`automation` はこの自動化の ID。ほかの自動化を指定すると `forbidden`。`number` は自動化内の実行番号） |
+| 戻り値 | `{ run: AutomationRun; event: AutomationEvent \| null }`（`run.state` に `running`・`waiting`・`done`・`failed`・`stopped`・`skipped`、`run.mode` に `live`・`trial`） |
+| 主なエラー | `invalid`・`forbidden`・`not_found` |
+
+### `automation.runs.list`
+
+この自動化の過去の実行を新しい順に取得します。`run` のみ。外部 SDK の `automations.runs.list`・CLI の `automation run list` と同じ一覧の形（`{ runs, nextCursor }`）を返します。この自動化の実行だけが対象で、ほかの自動化を `automation` に指定すると `forbidden` になります。
+
+| 項目 | 型・内容 |
+| --- | --- |
+| 入力 | `{ automation?: string; task?: string; under?: string; ids?: string; limit?: number; before?: number; cursor?: string }`（省略可。`automation` を省略するとこの自動化。`limit` 既定 50・最大 200） |
+| 戻り値 | `{ runs: Array<AutomationRunSummary & { automationId: string }>; nextCursor: string \| null }` |
+| 主なエラー | `invalid`・`forbidden`・`not_found` |
 
 ### `automation.disable`
 

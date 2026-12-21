@@ -247,6 +247,8 @@ export type BundleLaunch = {
   token?: string;
   server?: string;
   restoreId?: string;
+  automationId?: string;
+  runNumber?: number;
 };
 export type RunPermission = { allowed: boolean; reason?: string };
 

@@ -47,7 +47,7 @@ import {
 } from './bundle-preview.js';
 import type { BundleCallbacks } from './bundle-process.js';
 import { publicOrigin, resolveAutomationProject } from './bundle-run-scope.js';
-import { settleFolderWrite } from './bundle-runs.js';
+import { bundleRunsPage, readBundleEvent, readBundleRun, settleFolderWrite } from './bundle-runs.js';
 import { AUTOMATION_SYSTEM_REASONS, bundleLifecycle, readBundleAutomation, systemChangeReason } from './bundle-store.js';
 import {
   buildSdkTaskDetail, listSdkTasks, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
@@ -260,6 +260,14 @@ type LocalOperationName = Exclude<
   'agent.run' | 'coordinator.run' | 'destinations.get' | 'destinations.send' | 'tasks.wait' | FolderWriteOperation
 >;
 
+function ownAutomation(ctx: BundleOperationContext, id: string | undefined, operation: 'automation.runs.get' | 'automation.runs.list') {
+  if (!ctx.automation) throw new AlpacaworkError('not_found', operation, 'This automation does not exist');
+  if (id !== undefined && id !== ctx.automation.id) {
+    throw new AlpacaworkError('forbidden', operation, 'Only runs of this automation can be read');
+  }
+  return ctx.automation;
+}
+
 function localOperation(
   root: string,
   tx: ControlTx,
@@ -272,6 +280,22 @@ function localOperation(
 ): OperationResult {
   switch (name) {
     case 'automation.get': return { value: { today: todayUsage(db, ctx, record.at) } };
+    case 'automation.runs.get': {
+      const input = values as Input<'automation.runs.get'>;
+      const automation = ownAutomation(ctx, input.automation, name);
+      return { value: {
+        run: readBundleRun(db, automation, input.number, ctx.scopeProject?.id ?? null),
+        event: readBundleEvent(db, { uuid: automation.uuid, number: input.number }),
+      } };
+    }
+    case 'automation.runs.list': {
+      const input = values as Input<'automation.runs.list'>;
+      const automation = ownAutomation(ctx, input.automation, name);
+      return { value: bundleRunsPage(db, {
+        automation, task: input.task, scope: ctx.scopeProject?.id ?? null, under: input.under, ids: input.ids?.split(','),
+        limit: input.limit ?? 50, before: input.before, cursor: input.cursor,
+      }) };
+    }
     case 'folder.list': {
       const { projectId } = values as Input<'folder.list'>;
       return { value: folder.list(db, projectId), evidence: null };

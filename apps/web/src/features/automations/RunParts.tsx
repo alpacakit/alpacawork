@@ -10,6 +10,7 @@ import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
+import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
@@ -22,6 +23,18 @@ import { operationText, outcomeWord, reasonText, runLine, taskStateText, usd } f
 export function RunTasks({ run, inline }: { run: Pick<Run, "tasks">; inline?: boolean }) {
   if (!run.tasks.length) return null;
   return <>{run.tasks.map(task => <RunTask key={task.id} task={task} inline={inline} />)}</>;
+}
+
+const noReportFollow = () => {};
+
+/**
+ * A run's report as Markdown through the reader's renderer: fixed links open in a new tab, while
+ * untrusted text inside code spans stays literal and external images or HTML are not loaded or run.
+ */
+export function RunReport({ text, className }: { text: string; className?: string }) {
+  return <div data-run-report-body="" className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", className)}>
+    <MarkdownBody variant="note" text={text} task={null} onFollow={noReportFollow} literalCode />
+  </div>;
 }
 
 function RunTask({ task, inline }: { task: Run["tasks"][number]; inline?: boolean }) {
@@ -124,7 +137,7 @@ function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
       {errorBanner.message && <span className="text-error">{errorBanner.message}</span>}
       {errorBanner.file && <span className={cn("font-mono text-xs text-muted", errorBanner.message && "ms-1")}>{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}
     </Fact>}
-    {run.report && <Fact name={t("runs.report")}><p className="m-0 whitespace-pre-wrap">{run.report}</p></Fact>}
+    {run.report && <Fact name={t("runs.report")}><RunReport text={run.report} /></Fact>}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name="">
       <Button variant="ref" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>{t(output ? "runs.outputHide" : "runs.output")}</Button>
       {output && <pre className="m-0 mt-1 max-h-72 overflow-auto rounded-md bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">

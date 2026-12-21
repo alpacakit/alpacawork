@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
 import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
-import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
+import { AUTOMATION_SIGNAL_DATA_BYTES, automationRunInput, signalSenderSchema } from './automation.js';
 import { changeReasonInputSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
@@ -431,7 +431,7 @@ const inputEventRows = Object.entries(automationEvents).map(([kind, row]) => kin
 const inputEventSchemas = automationEventSchemas(inputEventRows as unknown as [AutomationEventRow, ...AutomationEventRow[]]);
 export const automationOnSchema = namedSchema('AutomationTrigger',
   eventSchemas.on.describe('Trigger event and filter configuration in config.on.'), 'input');
-export const automationEventSchema = eventSchemas.event.describe('Trigger event delivered to an automation.');
+export const automationEventSchema = namedSchema('AutomationEvent', eventSchemas.event.describe('Trigger event delivered to an automation.'));
 export const automationEventInputSchema = z.preprocess(
   value => value && typeof value === 'object' && !Array.isArray(value) ? { ...value, manual: true } : value,
   inputEventSchemas.event.describe('Hand-supplied trigger event input.'),
@@ -763,6 +763,121 @@ export const sdkCommandOutputs = {
   runGet: runGetOutputSchema,
 } as const;
 
+export const automationOperationErrorCodes = [
+  'limit', 'forbidden', 'invalid', 'not_found', 'conflict', 'temporary', 'unknown_result', 'timeout', 'aborted',
+] as const;
+const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing'])
+  .describe('Operation failure or rejection code recorded in operation records.');
+export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
+export const automationConditionResultSchema = z.strictObject({
+  run: z.boolean().describe('Whether to proceed to run().'),
+  reason: line.describe('Single-line explanation recorded in run history (up to 300 characters).'),
+  data: jsonBytes(jsonValue, 16_384).optional()
+    .describe('Optional JSON value passed to run() as conditionData (up to 16 KiB; defaults to null in run()).'),
+}).describe('Decision returned by condition().');
+export const automationRunResultSchema = z.strictObject({
+  summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
+  report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
+  notify: z.boolean().optional().describe('Whether to notify the user on completion in live runs (defaults to false; ignored in trials and previews).'),
+}).describe('Outcome returned by run().');
+const operationUsage = z.strictObject({
+  model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
+  costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
+});
+
+export const automationPreviewOperationSchema = z.strictObject({
+  name: name.describe('Operation name (for example, agent.run or tasks.create).'),
+  target: jsonRecord.nullable().describe('Target recorded for the operation, or null when it has no target.'),
+  input: jsonRecord,
+  replaced: z.boolean().describe('True when this write operation was simulated during an automation preview; false when it ran in a live or trial run.'),
+  result: jsonRecord.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
+  code: operationRecordCode.nullable().describe('Failure code when outcome is "failed", or null otherwise.'),
+  usage: operationUsage.nullable().describe('AI usage for an agent.run or coordinator.run operation, or null for other operations.'),
+  outcome: z.enum(['running', 'done', 'failed']).describe('Whether the operation is still running, completed successfully, or failed.'),
+});
+
+const programErrorCode = z.enum([...operationRecordCode.options, 'interrupted', 'program_start_failed', 'program_no_result']);
+export type AutomationProgramErrorCode = z.infer<typeof programErrorCode>;
+export const automationProgramErrorSchema = z.strictObject({
+  code: programErrorCode.nullable().describe('Failure code recorded by the runtime, or null when the error is a plain message.'),
+  message: z.string().nullable().describe('Redacted error message when code is null, or null when code is set.'),
+  file: z.string().nullable().describe('Bundle-relative source file where the error occurred, or null when unknown.'),
+  line: positive.nullable().describe('Line number in file where the error occurred, or null when unknown.'),
+}).refine(({ code, message }) => (code === null) !== (message === null), 'Return a system code or a program message')
+  .describe('Failure details recorded by the automation runtime.');
+export type AutomationProgramError = z.infer<typeof automationProgramErrorSchema>;
+export const automationProgramRunSchema = z.strictObject({
+  number: positive.describe('Run number within its automation (starting at 1).'),
+  version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
+  digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
+  activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
+  event: automationEventReferenceSchema,
+  mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
+  state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
+  phase: z.enum(['condition','run','stopping']).nullable()
+    .describe('Active phase of a running automation (condition, run, or stopping), or null when waiting or finished.'),
+  at: date.describe('ISO 8601 UTC timestamp when the run was created.'),
+  lastAt: date.describe('ISO 8601 UTC timestamp of the latest recorded activity for this run.'),
+  startedAt: date.nullable().describe('ISO 8601 UTC timestamp when execution was first claimed, or null if not started.'),
+  phaseStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the current phase started, or null if none.'),
+  runStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not.'),
+  finishedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run finished, or null while waiting or running.'),
+  count: positive.describe('Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it.'),
+  reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or null if none.'),
+  reason: z.string().nullable().describe('Human-readable reason recorded for the run outcome, or null if none.'),
+  condition: automationConditionResultSchema.omit({ data: true }).nullable()
+    .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
+  summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
+  report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
+  notify: z.boolean().describe('Whether this run requested a completion notification; always false for trials.'),
+  error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
+  operations: z.array(automationPreviewOperationSchema.extend({
+    ordinal: positive.describe('1-based order of this operation within the run.'),
+    at: date.describe('ISO 8601 UTC timestamp when the operation started.'),
+    durationMs: count.nullable().describe('Duration of the operation in milliseconds, or null while it is still running.'),
+    taskState: taskStateSchema.nullable().describe('Task state (including `held`) of the task touched by the operation, or null when not applicable.'),
+    usage: z.strictObject({
+      model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
+      costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
+      inputTokens: count.nullable().describe('Input token count, or null if not recorded.'),
+      outputTokens: count.nullable().describe('Output token count, or null if not recorded.'),
+    }).nullable().describe('AI usage recorded for this operation, or null for non-AI operations and previews.'),
+  }).describe('Operation recorded by a run, in order.')).describe('Operations executed by this run, in order.'),
+  output: z.array(z.strictObject({
+    stream: z.enum(['stdout','stderr']).describe('Captured output stream.'),
+    text: z.string().describe('Text captured from the stream.'),
+  })).describe('Captured standard output and error chunks from the run.'),
+}).describe('One run of an automation.');
+export type AutomationProgramRun = z.infer<typeof automationProgramRunSchema>;
+const automationRunTaskSchema = z.strictObject({
+  id: taskIdSchema.describe('Task ID (for example, T12).'),
+  title: z.string().describe('Current task title.'),
+  state: taskStateSchema.nullable().describe('Current task state (including `held`), or null if unavailable.'),
+});
+const runListExtras = {
+  tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by this run.'),
+  httpStatus: z.number().nullable().describe('HTTP status from a destination operation recorded as failed in this run, or null if none.'),
+};
+export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
+  .extend(runListExtras).describe('One row of automation run list: a run without its report, operations and output.');
+export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
+const runCursor = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
+export const automationProgramRunViewSchema = z.strictObject({
+  run: automationProgramRunSchema.describe('The requested automation run.'),
+  event: automationEventSchema.nullable().describe('Retained full event data when available, or null when the event was not retained; run.event is always the compact reference.'),
+}).describe('Result returned by automation/run/get.');
+export const automationProgramRunsViewSchema = z.strictObject({
+  runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema.describe('ID of the automation that owns this run.') }))
+    .describe('Matching automation runs, newest first.'),
+  nextCursor: runCursor.nullable().describe('Opaque cursor for the next page, or null when there are no more runs.'),
+}).describe('Result returned by automation/run/list.');
+export const automationRunsInput = z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
+  ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
+  .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
+    'Use before only with one automation and without a cursor');
+
 export const automationOperations = {
   'folder.list': {
     ...folderOperation, write: false, input: z.strictObject({ projectId: folderProjectId }),
@@ -1013,6 +1128,20 @@ export const automationOperations = {
       'Throws "invalid" for invalid path rules, "temporary" on live delivery if unconfigured, being updated, or retries for 429/5xx exhaust (60s total), and "unknown_result" on unconfirmed delivery. ' +
       'Preview records the request without sending (even if unconfigured) and returns preview: true with null status and body.',
   },
+  'automation.runs.get': {
+    input: automationRunInput,
+    output: automationProgramRunViewSchema,
+    phase: 'run', write: false, grant: 'self',
+    record: recordInput,
+    description: 'Read one past run of this automation, including its state and mode (live or trial). Supply this automation’s ID as automation and the run number as number. Only runs of this automation can be read; another automation is refused.',
+  },
+  'automation.runs.list': {
+    input: automationRunsInput,
+    output: automationProgramRunsViewSchema,
+    phase: 'run', write: false, grant: 'self',
+    record: recordInput,
+    description: 'List past runs of this automation newest first, with optional filters and cursor pagination. Only runs of this automation are returned; naming another automation is refused.',
+  },
   'automation.disable': {
     input: z.strictObject({}),
     output: z.strictObject({
@@ -1035,23 +1164,6 @@ export type AutomationAiCallOperation = (typeof AUTOMATION_AI_CALL_OPERATIONS)[n
 export function isAutomationAiCallOperation(name: string): name is AutomationAiCallOperation {
   return (AUTOMATION_AI_CALL_OPERATIONS as readonly string[]).includes(name);
 }
-export const automationOperationErrorCodes = [
-  'limit', 'forbidden', 'invalid', 'not_found', 'conflict', 'temporary', 'unknown_result', 'timeout', 'aborted',
-] as const;
-const operationRecordCode = z.enum([...automationOperationErrorCodes, 'ai_unavailable', 'destination_missing'])
-  .describe('Operation failure or rejection code recorded in operation records.');
-export type AutomationOperationRecordCode = z.infer<typeof operationRecordCode>;
-export const automationConditionResultSchema = z.strictObject({
-  run: z.boolean().describe('Whether to proceed to run().'),
-  reason: line.describe('Single-line explanation recorded in run history (up to 300 characters).'),
-  data: jsonBytes(jsonValue, 16_384).optional()
-    .describe('Optional JSON value passed to run() as conditionData (up to 16 KiB; defaults to null in run()).'),
-}).describe('Decision returned by condition().');
-export const automationRunResultSchema = z.strictObject({
-  summary: line.describe('Single-line summary shown in run history (up to 300 characters).'),
-  report: bytes(16_384).optional().describe('Optional detailed report body (up to 16,384 UTF-8 bytes; defaults to none).'),
-  notify: z.boolean().optional().describe('Whether to notify the user on completion in live runs (defaults to false; ignored in trials and previews).'),
-}).describe('Outcome returned by run().');
 
 export const automationDeclarationDocs = {
   AutomationEvent: 'Union of all automation trigger events.',
@@ -1101,6 +1213,7 @@ export const automationDeclarationDocs = {
         destinations: 'HTTP destination read and write operations.',
         coordinator: 'Coordinator operations.',
         automation: 'Operations on this automation itself.',
+        'automation.runs': 'Read past runs of this automation, including their state and mode.',
       },
     },
     conditionFields: {
@@ -1111,6 +1224,8 @@ export const automationDeclarationDocs = {
       conditionData: 'JSON value returned as condition().data, or null if condition() was omitted or returned no data.',
       abortSignal: 'AbortSignal triggered if the automation is stopped or exceeds limits.timeoutMinutes.',
       preview: 'True during a preview run where write operations are simulated; false otherwise.',
+      automationId: 'ID of the running automation, or null in an unsaved preview.',
+      runNumber: 'This run’s number within its automation, or null in a preview where no run number exists.',
     },
   },
   ConditionContext: 'Read and folder operations and execution metadata passed as the second argument to condition().',
@@ -1153,30 +1268,7 @@ export const automationProgramFactsSchema = z.strictObject({
   directNetwork: z.boolean(),
   coordinator: z.boolean(),
 });
-const operationUsage = z.strictObject({
-  model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
-  costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
-});
-export const automationPreviewOperationSchema = z.strictObject({
-  name: name.describe('Operation name (for example, agent.run or tasks.create).'),
-  target: jsonRecord.nullable().describe('Target recorded for the operation, or null when it has no target.'),
-  input: jsonRecord,
-  replaced: z.boolean().describe('True when this write operation was simulated during an automation preview; false when it ran in a live or trial run.'),
-  result: jsonRecord.nullable().describe('Result recorded in the operation history (a failed operation may record its last response details), or null when none was recorded. Some fields returned to the caller may be omitted or summarized here.'),
-  code: operationRecordCode.nullable().describe('Failure code when outcome is "failed", or null otherwise.'),
-  usage: operationUsage.nullable().describe('AI usage for an agent.run or coordinator.run operation, or null for other operations.'),
-  outcome: z.enum(['running', 'done', 'failed']).describe('Whether the operation is still running, completed successfully, or failed.'),
-});
-const programErrorCode = z.enum([...operationRecordCode.options, 'interrupted', 'program_start_failed', 'program_no_result']);
-export type AutomationProgramErrorCode = z.infer<typeof programErrorCode>;
-export const automationProgramErrorSchema = z.strictObject({
-  code: programErrorCode.nullable().describe('Failure code recorded by the runtime, or null when the error is a plain message.'),
-  message: z.string().nullable().describe('Redacted error message when code is null, or null when code is set.'),
-  file: z.string().nullable().describe('Bundle-relative source file where the error occurred, or null when unknown.'),
-  line: positive.nullable().describe('Line number in file where the error occurred, or null when unknown.'),
-}).refine(({ code, message }) => (code === null) !== (message === null), 'Return a system code or a program message')
-  .describe('Failure details recorded by the automation runtime.');
-export type AutomationProgramError = z.infer<typeof automationProgramErrorSchema>;
+
 export const automationProgramOutcomeSchema = z.strictObject({
   state: z.enum(['done', 'skipped', 'stopped', 'failed']).describe('Outcome state of the run or preview.'),
   summary: z.string().nullable().describe('Short summary returned by run(), or null when none was recorded.'),
@@ -1262,61 +1354,6 @@ export function isAutomationBundlePath(path: string): boolean {
   return dot > 0 && (AUTOMATION_BUNDLE_EXTENSIONS as readonly string[]).includes(filename.slice(dot));
 }
 
-export const automationProgramRunSchema = z.strictObject({
-  number: positive.describe('Run number within its automation (starting at 1).'),
-  version: positive.describe('Run record version; pass this as expectedRunVersion to automations.runs.stop.'),
-  digest: digestSchema.describe('Digest of the saved automation version this run executes.'),
-  activationRevision: positive.nullable().describe('Activation revision that admitted this run, or null if not activated.'),
-  event: automationEventReferenceSchema,
-  mode: z.enum(['live','trial']).describe('Run mode: live for a real automatic or manual run; trial for a test run that performs the automation operations for real. A preview simulates writes without saving or sending and is not a run mode.'),
-  state: z.enum(['waiting','running','done','skipped','failed','stopped']).describe('Current lifecycle state of this run.'),
-  phase: z.enum(['condition','run','stopping']).nullable()
-    .describe('Active phase of a running automation (condition, run, or stopping), or null when waiting or finished.'),
-  at: date.describe('ISO 8601 UTC timestamp when the run was created.'),
-  lastAt: date.describe('ISO 8601 UTC timestamp of the latest recorded activity for this run.'),
-  startedAt: date.nullable().describe('ISO 8601 UTC timestamp when execution was first claimed, or null if not started.'),
-  phaseStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the current phase started, or null if none.'),
-  runStartedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run phase started after the condition passed, or null if it did not.'),
-  finishedAt: date.nullable().describe('ISO 8601 UTC timestamp when the run finished, or null while waiting or running.'),
-  count: positive.describe('Number of occurrences represented by this run; coalesced signals and folded skipped runs increase it.'),
-  reasonKind: z.string().nullable().describe('Machine-readable reason code for a skipped, stopped, or failed run, or null if none.'),
-  reason: z.string().nullable().describe('Human-readable reason recorded for the run outcome, or null if none.'),
-  condition: automationConditionResultSchema.omit({ data: true }).nullable()
-    .describe('Condition decision recorded for this run, or null when no decision was recorded.'),
-  summary: z.string().nullable().describe('Single-line summary returned by run(), or null when none was recorded.'),
-  report: z.string().nullable().describe('Detailed report text returned by run(), or null when none was recorded.'),
-  notify: z.boolean().describe('Whether this run requested a completion notification; always false for trials.'),
-  error: automationProgramErrorSchema.nullable().describe('Failure details when the run failed, or null otherwise.'),
-  operations: z.array(automationPreviewOperationSchema.extend({
-    ordinal: positive.describe('1-based order of this operation within the run.'),
-    at: date.describe('ISO 8601 UTC timestamp when the operation started.'),
-    durationMs: count.nullable().describe('Duration of the operation in milliseconds, or null while it is still running.'),
-    taskState: taskStateSchema.nullable().describe('Task state (including `held`) of the task touched by the operation, or null when not applicable.'),
-    usage: z.strictObject({
-      model: z.string().nullable().describe('Model name used for the AI call, or null if not recorded.'),
-      costUsd: z.number().nonnegative().nullable().describe('Estimated cost of the call in USD, or null if not recorded.'),
-      inputTokens: count.nullable().describe('Input token count, or null if not recorded.'),
-      outputTokens: count.nullable().describe('Output token count, or null if not recorded.'),
-    }).nullable().describe('AI usage recorded for this operation, or null for non-AI operations and previews.'),
-  }).describe('Operation recorded by a run, in order.')).describe('Operations executed by this run, in order.'),
-  output: z.array(z.strictObject({
-    stream: z.enum(['stdout','stderr']).describe('Captured output stream.'),
-    text: z.string().describe('Text captured from the stream.'),
-  })).describe('Captured standard output and error chunks from the run.'),
-}).describe('One run of an automation.');
-export type AutomationProgramRun = z.infer<typeof automationProgramRunSchema>;
-const automationRunTaskSchema = z.strictObject({
-  id: taskIdSchema.describe('Task ID (for example, T12).'),
-  title: z.string().describe('Current task title.'),
-  state: taskStateSchema.nullable().describe('Current task state (including `held`), or null if unavailable.'),
-});
-const runListExtras = {
-  tasks: z.array(automationRunTaskSchema).describe('Tasks created or requested by this run.'),
-  httpStatus: z.number().nullable().describe('HTTP status from a destination operation recorded as failed in this run, or null if none.'),
-};
-export const automationRunSummarySchema = automationProgramRunSchema.omit({ report: true, output: true, operations: true })
-  .extend(runListExtras).describe('One row of automation run list: a run without its report, operations and output.');
-export type AutomationRunSummary = z.infer<typeof automationRunSummarySchema>;
 const lastRunSchema = automationRunSummarySchema.pick({ number: true, state: true, at: true, lastAt: true, httpStatus: true })
   .extend({ tasks: z.array(automationRunTaskSchema.omit({ state: true }).describe('Task involved in the run.')).describe('Tasks involved in the last run.') })
   .describe('Summary of the latest run shown on an automation.');
@@ -1495,7 +1532,7 @@ const optionalEvent = automationProgramEventInput.shape;
 const eventChoice = <T extends z.ZodRawShape>(shape: T) => z.strictObject({ ...optionalEvent, ...shape })
   .refine(input => !('event' in input && input.event !== undefined && 'syntheticEvent' in input && input.syntheticEvent !== undefined),
     'Select an event or supply an event file');
-const runCursor = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/);
+
 export const automationProgramRunCursorSchema = z.tuple([date, positive.max(Number.MAX_SAFE_INTEGER), positive.max(Number.MAX_SAFE_INTEGER)]);
 export const automationCalendarSchema = z.strictObject({
   entries: z.array(z.strictObject({
@@ -1509,12 +1546,7 @@ export const automationProgramInputs = {
     // The month grid spans up to six weeks, including a possible daylight-saving transition.
     return duration > 0 && duration <= 43 * 86_400_000;
   }, 'Choose a calendar range of up to 43 days'),
-  runs: z.strictObject({ automation: automationIdSchema.optional(), task: taskIdSchema.optional(), under: project.optional(),
-    ids: z.string().max(16_384).regex(/^A[1-9]\d{0,8}(,A[1-9]\d{0,8})*$/).optional(),
-    limit: z.coerce.number().int().min(1).max(200).optional(),
-    before: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(), cursor: runCursor.optional() })
-    .refine(input => input.before === undefined || input.automation !== undefined && input.cursor === undefined,
-      'Use before only with one automation and without a cursor'),
+  runs: automationRunsInput,
   operate: z.strictObject({
     operation: z.enum(Object.keys(automationOperations) as [keyof typeof automationOperations, ...Array<keyof typeof automationOperations>]),
     input: jsonInput,
@@ -1567,15 +1599,7 @@ export const automationProgramInputs = {
     'Provide a URL or a delivered message'),
   destinations: z.strictObject({ under: project }),
 };
-export const automationProgramRunViewSchema = z.strictObject({
-  run: automationProgramRunSchema.describe('The requested automation run.'),
-  event: automationEventSchema.nullable().describe('Retained full event data when available, or null when the event was not retained; run.event is always the compact reference.'),
-}).describe('Result returned by automation/run/get.');
-export const automationProgramRunsViewSchema = z.strictObject({
-  runs: z.array(automationRunSummarySchema.extend({ automationId: automationIdSchema.describe('ID of the automation that owns this run.') }))
-    .describe('Matching automation runs, newest first.'),
-  nextCursor: runCursor.nullable().describe('Opaque cursor for the next page, or null when there are no more runs.'),
-}).describe('Result returned by automation/run/list.');
+
 export const automationProgramRunReceiptSchema = z.strictObject({
   automation: z.strictObject({
     id: automationIdSchema.describe('Automation ID (for example, A1).'),

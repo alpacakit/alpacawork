@@ -376,7 +376,8 @@ export class BundleRuntime {
       const entry = await materializeBundle(this.root, run.version);
       result = await runAutomationBundle({ entry, cwd, event: run.event, preview: false,
         timeoutMinutes, conditionMs: this.conditionMs(),
-        token: run.token, server: this.server, restoreId: run.identity.generation }, {
+        token: run.token, server: this.server, restoreId: run.identity.generation,
+        automationId: run.automation.id, runNumber: run.key.number }, {
         recordIdentity: identity => this.write(db => {
           const current = bundleRunRow(db, run.key);
           const attempt = parseAttempt(current?.attempt);
@@ -509,7 +510,8 @@ export class BundleRuntime {
       this.openGrant(uuid, operate, stop.signal);
       const result = await runAutomationBundle({ entry, cwd, event, preview: true, previewRun: executeRun,
         timeoutMinutes, conditionMs: this.conditionMs(),
-        token, server: this.server, restoreId: generation }, {
+        token, server: this.server, restoreId: generation,
+        ...(automation ? { automationId: automation.id } : {}) }, {
         recordIdentity: identity => this.write(db => {
           db.prepare("UPDATE automation_previews SET attempt=json_set(attempt,'$.identity',json(?)) WHERE id=?").run(JSON.stringify(identity), uuid);
         }),
