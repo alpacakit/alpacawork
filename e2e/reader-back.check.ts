@@ -130,7 +130,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     await expect(back(page)).toBeDisabled();
     const position = await back(page).boundingBox();
     const inbox = await screen(page);
-    await page.locator("[data-inbox-open-other]").click();
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     await expect(page.locator('[data-inbox-task-list="other"]')).toBeVisible();
     await sameStep(page, inbox);
     await back(page).click();

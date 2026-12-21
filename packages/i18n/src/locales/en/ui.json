@@ -577,10 +577,6 @@
     "history": "History",
     "nothingChosen": "No task selected",
     "none": "None",
-    "emptyTitle": "Select a task to view its history",
-    "others_one": "Other {{count}}",
-    "others_other": "Other {{count}}",
-    "runningFolded_one": "Expand {{count}} running",
-    "runningFolded_other": "Expand {{count}} running"
+    "emptyTitle": "Select a task to view its history"
   }
 }

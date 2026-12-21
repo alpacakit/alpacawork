@@ -76,7 +76,7 @@ test("holding a confirmation advances the reader and restores the original turn 
   await expect(taskMoves(page).locator("[data-task-done]")).toBeEnabled();
   await holdReader(page);
   await expect(reader.locator("[data-reader-task-id]")).toHaveText(second);
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await expect(page.locator('[data-section="held"]')).toContainText(/On hold\s*1/, CARRIED_OUT);
   await page.clock.setFixedTime(new Date(Date.now() + 2 * 60 * 60_000));
   // A hold sets the turn aside: the held task keeps its ball, in On hold.
@@ -105,7 +105,7 @@ test("holding a confirmation advances the reader and restores the original turn 
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, `?theme=light`);
-  await page.locator("[data-inbox-open-other]").click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const row = page.locator(`[data-row="${first}"]`);
   await expect(row).toBeVisible();
   // The title's R key opens the state form; Take off hold goes to the coordinator, which returns the hold.

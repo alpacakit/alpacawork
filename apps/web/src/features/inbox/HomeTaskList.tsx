@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { Seg } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { TextMark } from "@/components/ui/text-mark";
-import { stateWord, useTaskLook } from "@/components/ui/tone";
+import { stateWord } from "@/components/ui/tone";
 import { useConnection } from "@/data/connection";
 import { useTaskExists } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
@@ -153,17 +153,12 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   const doingShown = doingOpen && doingCount > 0;
   const showDayCounts = activeReviewDays.length > 1 || Boolean(reviewDays.earlier);
 
-  const doingSection = (
+  const doingSection = doingCount === 0 ? null : (
     <section
       data-inbox-section="doing"
-      data-doing-tray={doingCount === 0 ? "empty" : doingShown ? "open" : "folded"}
+      data-doing-tray={doingShown ? "open" : "folded"}
     >
-      {doingCount === 0 ? (
-        <div data-section="doing" data-inbox-doing-empty className="flex items-baseline gap-(--inbox-sp-1)">
-          <span>{sectionName(tt, "doing")}</span>
-          <span data-inbox-count className="tabular-nums">0</span>
-        </div>
-      ) : doingShown ? (
+      {doingShown ? (
         <div data-inbox-doing-card data-open>
           <div data-section="doing" data-inbox-doing-head className="flex items-center gap-(--inbox-sp-2)">
             <button
@@ -235,7 +230,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     <div data-inbox-mode-bar className="flex flex-none items-center">
       <Seg
         size="sm"
-        label={t("inbox.views.inbox")}
+        label={t("inbox.view.inbox")}
         value={mode}
         onChange={setListMode}
         items={[
@@ -319,7 +314,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   );
 
   return (
-    <div data-inbox-task-list={mode} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
+    <div data-inbox-task-list={mode} data-width-tier={widthTier} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
       <ListScroll
         ref={scrollRoot}
         overlaid={overlaid}
@@ -414,7 +409,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
 }) {
   const { t } = useTranslation(["ui", "people"]);
   const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
-  const look = useTaskLook(task);
   const waited = useWaitedWord(task);
   const sent = useSentMark(task);
   const parentInView = useTaskExists(!dated ? task.parent : null, true);
@@ -446,7 +440,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
         }}
         className="relative min-w-0 flex-1 cursor-pointer"
       >
-        {changed && !sent && <i data-unread aria-hidden="true" />}
+        {changed && <i data-unread aria-hidden="true" />}
         <div data-inbox-row-content className="min-w-0">
           <div data-inbox-row-top className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
             <button
@@ -457,14 +451,13 @@ const InboxTaskRow = memo(function InboxTaskRow({
               aria-describedby={`${metaId} ${timeId}`}
               className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
             >
-              <span className="sr-only">{look.word}</span>
               <SentWord task={task} />
               <span data-inbox-row-title data-quiet-title={quietTitle || undefined} dir="auto">
                 {task.title}
               </span>
             </button>
             <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
-              {sent && <SentArc task={task} say={false} inline />}
+              {sent && <SentArc task={task} say={false} />}
               <StatusTime task={task} />
             </span>
           </div>
@@ -476,7 +469,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
           >
             {isError && (
               <span data-inbox-status-word="error" className="inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium text-error">
-                <RowKindWord task={task} agentAfter />
+                <RowKindWord task={task} />
               </span>
             )}
             {isTurn && (
@@ -484,7 +477,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
                 <RowKindWord task={task} />
               </span>
             )}
-            {section === "awaited" && <AwaitedNote task={task} plain />}
+            {section === "awaited" && <AwaitedNote task={task} />}
             {isStoppedDone && (
               <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
                 {stateWord("stopped", t)}
@@ -505,8 +498,8 @@ const InboxTaskRow = memo(function InboxTaskRow({
             {section === "doing" && (
               <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
                 <ReportTime task={task} />
-                <RunningRuns task={task} stacked={false} />
-                <RowTokenSpeed task={task} compact={compactSpeed} inline={compactSpeed} />
+                <RunningRuns task={task} />
+                <RowTokenSpeed task={task} inline={compactSpeed} />
               </span>
             )}
           </div>

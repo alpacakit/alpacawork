@@ -17,7 +17,7 @@ test("a day's line in the narrowest title column keeps its name on one line and 
   await open(page, runtime, '?agent=1');
   const list = page.locator('[data-inbox-left]');
   const lines = list.locator('[data-inbox-day-line]');
-  await expect(lines.getByText('確認待ちのタスクはありません')).toBeVisible();
+  await expect(lines.first()).toBeVisible();
   await settleMotion(page, list, true);
   expect(Math.round((await list.boundingBox())!.width)).toBe(240);
   const drawn = await lines.evaluateAll(all => all.map(line => {
@@ -32,6 +32,7 @@ test("a day's line in the narrowest title column keeps its name on one line and 
     return { text: name.toString(), inside,
       nameLines: new Set([...name.getClientRects()].map(rect => Math.round(rect.top))).size };
   }));
+  expect(drawn.length).toBeGreaterThan(0);
   for (const line of drawn) {
     expect(line.inside, line.text).toBe(true);
     expect(line.nameLines, line.text).toBe(1);

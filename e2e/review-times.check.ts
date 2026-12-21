@@ -52,7 +52,7 @@ for (const width of [1440]) times(`at ${width}px an Awaiting review row says no 
   await page.reload();
   await says(page, scene, true);
 
-  await page.locator('[data-inbox-open-other]').click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   const idle = section(page, 'awaited').locator(`[data-row="${scene.idle}"]`);
   await expect(idle).toBeVisible();
   await expect(idle.locator('[data-row-report]')).toHaveCount(0);

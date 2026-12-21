@@ -39,20 +39,20 @@ test("the tutorial keeps keyboard focus when the exit confirmation is cancelled 
   await page.evaluate(() => localStorage.setItem("alpacawork.guide", JSON.stringify({
     stage: "started", at: Date.now(), seen: ["send", "send-ready", "received"], cursor: "working",
   })));
-  await open(page, runtime);
+  await open(page, runtime, "?tasks=other");
   const workingClose = page.locator('[data-guide-balloon="working"] [data-guide-close]');
   await workingClose.click();
   await expect(continueButton).toBeFocused();
   const otherTab = await page.context().newPage();
   try {
-    await open(otherTab, runtime);
-    const reviewSection = otherTab.locator('[data-section="review"] button[aria-expanded]');
-    await reviewSection.click();
-    await expect(page.locator('[data-row-section="review"]')).toHaveCount(0);
+    await open(otherTab, runtime, "?tasks=other");
+    const awaitedSection = otherTab.locator('[data-section="awaited"] button[aria-expanded]');
+    await awaitedSection.click();
+    await expect(page.locator('[data-row-section="awaited"]')).toHaveCount(0);
     await page.bringToFront();
     await page.keyboard.press("Escape");
     await expect(workingClose).toBeHidden();
-    await reviewSection.click();
+    await awaitedSection.click();
     await page.bringToFront();
     await expect(workingClose).toBeFocused();
 
@@ -125,7 +125,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "Agent's own", fromUser: false });
     await expect(welcome).toHaveCount(0);
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
-    await page.locator("[data-inbox-open-other]").click();
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     await expect.poll(() => sections(page)).toEqual(["todo"]);
     await post(page, runtime, "commands/task/new", { parent: project.id, title: "First one" });
     await expect(page.locator('[data-inbox-section="todo"] [data-row]')).toHaveCount(2);

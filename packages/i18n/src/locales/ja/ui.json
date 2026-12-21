@@ -562,8 +562,6 @@
     "history": "履歴",
     "nothingChosen": "タスクが選択されていません",
     "none": "ありません",
-    "emptyTitle": "タスクを選択すると履歴が表示されます",
-    "others_other": "その他 {{count}}",
-    "runningFolded_other": "作業中 {{count}}件を開く"
+    "emptyTitle": "タスクを選択すると履歴が表示されます"
   }
 }

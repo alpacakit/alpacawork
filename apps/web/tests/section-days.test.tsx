@@ -55,18 +55,16 @@ test("today and yesterday always stand open and what came before starts folded, 
   expect(rows()).toEqual(["T1", "T2", "T3", "T4"]);
 });
 
-test("a day with nothing waiting, and nothing waiting at all, is said in one line", () => {
+test("empty own days are omitted when only earlier tasks wait, and nothing waiting shows one quiet empty line", () => {
   vi.useFakeTimers({ toFake: ["Date"], now });
   useViewStore.setState(useViewStore.getInitialState());
   const old = taskFixture({ id: "T1", state: "waiting", userRequested: true, ball: userBall("review", "L1", new Date(on(2)).toISOString()) });
   const lines = () => [...document.querySelectorAll<HTMLElement>("[data-inbox-day-line]")].map((line) => line.textContent);
   render(<TestWorkspace data={screenData(tree({ tasks: [old], home: homeFixture([{ taskId: "T1", section: "review" }]) }))}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  expect(lines()).toEqual(["TodayNo tasks awaiting reviewMon 11/30", "YesterdayNo tasks awaiting reviewSun 11/29", "Earlier1"]);
-  // A day of none has nothing to open.
+  expect(lines()).toEqual(["Earlier1"]);
   expect(document.querySelectorAll("[data-inbox-day-line] button")).toHaveLength(1);
   cleanup();
   render(<TestWorkspace data={screenData(tree({ tasks: [taskFixture({ id: "T2", state: "todo" })], home: homeFixture([{ taskId: "T2", section: "todo" }]) }))}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   expect(document.querySelector('[data-inbox-section="review"]')?.textContent).toContain("No tasks awaiting review");
-  fireEvent.click(document.querySelector('[data-section="review"] button')!);
-  expect(document.querySelector('[data-inbox-section="review"]')?.textContent).not.toContain("No tasks awaiting review");
+  expect(document.querySelectorAll("[data-inbox-day-line]")).toHaveLength(0);
 });

@@ -392,7 +392,7 @@ test.each([false,true])('represented running work with no clock says Running, in
   } finally { phone.restore(); }
 });
 
-test.each([false, true])('stopped rows state the cause before progress and elapsed time; failed questions keep their question mark (narrow list=%s)', async narrow => {
+test.each([false, true])('stopped rows state the cause before progress and show elapsed time; failed questions keep their question word without a leading icon (narrow list=%s)', async narrow => {
   const phone=narrowScreen(narrow);
   try {
     const at=iso(now-180*minute), errorAt=iso(now-minute);
@@ -406,17 +406,18 @@ test.each([false, true])('stopped rows state the cause before progress and elaps
       await i18n.changeLanguage(language);
       const {unmount}=render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier={narrow ? "stacked" : "wide"} /></TestWorkspace>);
       const stopped=row('T1'), asked=row('T2');
-      const line=stopped.querySelector(narrow ? '[data-row-meta]' : '[data-row-end]')!;
-      expect(line.textContent).not.toContain('動いていない');
-      expect(Array.from(line.querySelectorAll('[data-row-kind], [data-row-progress], [data-row-status]'), item => item.textContent)).toEqual([
+      const meta=stopped.querySelector('[data-inbox-row-meta]')!;
+      expect(meta.textContent).not.toContain('動いていない');
+      expect(Array.from(meta.querySelectorAll('[data-row-kind], [data-row-progress]'), item => item.textContent)).toEqual([
         i18n.t('tree:status.turn.limit'),
-        narrow ? i18n.t('people:line.children',{done:0,total:1}) : i18n.t('tree:status.children',{progress:'0/1'}),
-        i18n.t('tree:status.length.hours',{count:3}),
+        i18n.t('people:line.children',{done:0,total:1}),
       ]);
-      expect(asked.querySelector('[data-icon="question"]')?.classList.contains('text-turn')).toBe(true);
+      expect(stopped.querySelector('[data-inbox-row-time] [data-row-status]')?.textContent).toBe(i18n.t('tree:status.length.hours',{count:3}));
+      expect(asked.querySelector('[data-icon="question"]')).toBeNull();
       expect(asked.querySelector('[data-icon="error"]')).toBeNull();
       expect(asked.querySelector('[data-row-status]')).toBeNull();
-      expect(asked.querySelector('[data-row-kind]')?.textContent ?? null).toBe(narrow ? i18n.t('ui:turn.question') : null);
+      expect(asked.querySelector('[data-inbox-status-word="turn"]')?.classList.contains('text-turn')).toBe(true);
+      expect(asked.querySelector('[data-row-kind]')?.textContent).toBe(i18n.t('ui:turn.question'));
       expect(stopped.closest('[data-inbox-section="review"]')).toBeTruthy();
       fireEvent.click(stopped.querySelector('[data-row-status]')!);
       const tip=document.querySelector('[data-time-tip]')!;

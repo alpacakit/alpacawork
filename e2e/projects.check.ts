@@ -63,7 +63,7 @@ const listed = async (page: Page, runtime: Runtime) =>
 const location = (runtime: Runtime, project: string): unknown =>
   parse(readFileSync(join(runtime.root, "config.yaml"), "utf8"))?.projects?.[project]?.cwd;
 const row = (page: Page, id: string) => page.locator(`li[data-row="${id}"]`);
-const turnCount = (page: Page) => page.locator('[data-section="review"] h2').innerText();
+const turnCount = (page: Page) => page.locator('[data-inbox-mode-bar] [data-seg="inbox"]').innerText();
 
 test("a second project's tasks join the list under their own IDs; the header's menu narrows it and the URL keeps it", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -91,7 +91,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   // The sample project's waits are a dot on the name, standing above its line and drawn whole.
   await expect(page.locator("h1 [data-turn-elsewhere]")).toBeVisible();
   expect(await dotDrawnWhole(page)).toBe(true);
-  await expect(page.locator('[data-section="review"] h2')).toContainText("2");
+  await expect(page.locator('[data-inbox-mode-bar] [data-seg="inbox"]')).toContainText("2");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(mob.project);
   await page.reload();
   await expect(page.locator("h1")).toHaveText("Mobile rewrite");

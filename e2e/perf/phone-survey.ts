@@ -280,7 +280,7 @@ try {
       await custom(`settings-draft-tab-${i}`,()=>tap(tabs.nth(draft)),`[...document.querySelectorAll('[role=dialog] [role=tab]')][${draft}]?.getAttribute('aria-selected')==='true' && !!document.querySelector('[data-settings-foot]')?.checkVisibility()`);
       await page.screenshot({path:join(out,`settings-${i}.png`)});
       await custom(`settings-close-${i}`,()=>page.keyboard.press('Escape'),`!document.querySelector('[role=dialog]')`);
-      await tap(page.locator('[data-inbox-open-other]'));
+      await tap(page.locator('[data-inbox-mode-bar] [data-seg="other"]'));
       const done=page.locator('[data-section=done] button'); await done.scrollIntoViewIfNeeded();await settle();
       const finishedRow = '[data-inbox-section=done] [data-row]';
       await custom(`finished-expand-${i}`,()=>tap(done),`document.querySelector('[data-section=done] button')?.getAttribute('aria-expanded')==='true' && !!document.querySelector('${finishedRow}')`);

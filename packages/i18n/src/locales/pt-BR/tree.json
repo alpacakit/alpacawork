@@ -98,7 +98,6 @@
       "weeklyLimit": "Limite semanal"
     },
     "causeUntil": "até {{when}}",
-    "children": "Subtarefas {{progress}}",
     "failure": {
       "conversationBusy": "Conversa em uso",
       "exit": "Encerrou cedo",

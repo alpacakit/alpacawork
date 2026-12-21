@@ -409,14 +409,17 @@ test("the reader can step into a task group only while it is open", async () => 
       </ListNavigationProvider>
     </TestWorkspace>,
   );
-  const previous = view.getByRole("button", { name: "Previous" }) as HTMLButtonElement;
-  const heading = view.getByText(i18n.t("tree:home.running"));
-  expect(previous.disabled).toBe(true);
-  fireEvent.click(heading);
-  expect(previous.disabled).toBe(false);
-  fireEvent.click(heading);
-  expect(previous.disabled).toBe(true);
-  view.unmount();
+  try {
+    const previous = view.getByRole("button", { name: "Previous" }) as HTMLButtonElement;
+    const heading = view.getByText(i18n.t("tree:home.running"));
+    expect(previous.disabled).toBe(true);
+    fireEvent.click(heading);
+    expect(previous.disabled).toBe(false);
+    fireEvent.click(heading);
+    expect(previous.disabled).toBe(true);
+  } finally {
+    view.unmount();
+  }
 });
 
 test("opening a patch or a gallery in History leaves the reader in control", async () => {

@@ -96,7 +96,6 @@
       "weeklyLimit": "Weekly limit"
     },
     "causeUntil": "until {{when}}",
-    "children": "Subtasks {{progress}}",
     "failure": {
       "conversationBusy": "Conversation busy",
       "exit": "Ended early",

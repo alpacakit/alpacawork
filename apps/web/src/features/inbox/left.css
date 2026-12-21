@@ -395,34 +395,31 @@ html[data-page-inbox-chat-held] [data-inbox] {
   background: var(--inbox-press);
 }
 
-/* In progress: quiet hairline-framed live telemetry strip when folded; unfolds into a recessed tray with 0px shift. */
-[data-inbox-doing-empty] {
-  min-height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-row-pad);
-  align-items: center;
-  font-size: var(--inbox-fs-meta);
-  line-height: var(--inbox-lh-meta);
-  color: var(--inbox-ink-3);
+/* Keep keyboard focus rings inside controls that sit flush against the list scroll container's clipped edges. */
+:root[data-input="keyboard"] [data-inbox-task-list] :is([data-inbox-doing-toggle], [data-inbox-mode-bar] [data-seg], [data-inbox-day-line] button, [data-inbox-other-sections] [data-section] button[aria-expanded]):focus-visible {
+  outline-offset: calc(-1 * var(--inbox-ring));
 }
+
+/* In progress: quiet hairline-framed live telemetry strip when folded; unfolds into a recessed tray with 0px shift. */
 [data-inbox-doing-card] {
+  border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 45%, transparent);
-  box-shadow: inset 0 0 0 var(--inbox-hair) var(--inbox-line);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox-doing-card][data-open] {
   background: var(--inbox-fill);
 }
 [data-inbox-doing-head] {
-  min-height: var(--inbox-subbar-h);
+  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
 }
 [data-inbox-doing-toggle] {
-  min-height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-row-pad);
-  border-radius: var(--inbox-r-md);
+  min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
+  padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
+  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
 }
 [data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
-  border-radius: var(--inbox-r-md) var(--inbox-r-md) 0 0;
+  border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
   padding-inline-end: var(--inbox-sp-1);
 }
 [data-inbox-doing-title] {
@@ -432,13 +429,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   color: var(--inbox-ink-2);
 }
 [data-inbox-doing-speed] {
-  padding-inline-end: var(--inbox-row-pad);
+  padding-inline-end: calc(var(--inbox-row-pad) - var(--inbox-hair));
 }
-/* Concentric tray inset: sp-1 (4px) padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail title alignment. */
+/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail title alignment. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
   border-top: var(--inbox-hair) solid var(--inbox-line);
-  padding: var(--inbox-sp-1);
+  padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
@@ -446,8 +443,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* Shared Seg mode switcher directly above the list it controls, aligned flush to the outer edge & inner text rail. */
 [data-inbox-mode-bar] {
-  margin-block-start: var(--inbox-sp-4);
   margin-block-end: var(--inbox-sp-4);
+}
+[data-inbox-section="doing"] + [data-inbox-mode-bar] {
+  margin-block-start: var(--inbox-sp-4);
 }
 [data-inbox-section="doing"][data-doing-tray="open"] + [data-inbox-mode-bar] {
   margin-block-start: var(--inbox-sp-5);
@@ -609,6 +608,10 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   margin-block-start: var(--inbox-sp-0);
   color: var(--inbox-ink-3);
 }
+/* Line-2 TimeTip triggers expand downward into row bottom padding, never upward into line 1's title. */
+[data-inbox-row-meta] button::before {
+  inset-block: calc(-1 * var(--inbox-hair)) calc(-1 * var(--inbox-row-py));
+}
 [data-inbox] [data-inbox-task-list] [data-inbox-row-id] {
   min-inline-size: 0;
   color: inherit;
@@ -699,7 +702,9 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   padding-inline: var(--inbox-row-pad);
 }
 [data-inbox="sheet"] [data-inbox-doing-head],
-[data-inbox="sheet"] [data-inbox-doing-toggle],
+[data-inbox="sheet"] [data-inbox-doing-toggle] {
+  min-height: calc(var(--inbox-bar-h) - 2 * var(--inbox-hair));
+}
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section] button[aria-expanded],
 [data-inbox="sheet"] [data-inbox-day-line] button {
   min-height: var(--inbox-bar-h);

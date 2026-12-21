@@ -50,7 +50,7 @@ function InboxListRow({ row }: { row: number }) {
  * The waiting-first home task list placeholder: folded In progress telemetry bar,
  * shared Seg mode switcher, then the day heading and single-rail two-line rows.
  */
-function InboxListFace({ stacked: _stacked }: { stacked: boolean }) {
+function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
@@ -279,9 +279,8 @@ const SHAPES = {
   </div>,
   // The app bar's project name.
   title: () => <Bar className="h-5 w-32 narrow:w-24" />,
-  // The inbox home task list: desktop single-line rows and narrow/phone stacked two-line rows.
-  inboxList: () => <InboxListFace stacked={false} />,
-  inboxListStacked: () => <InboxListFace stacked />,
+  // The waiting-first inbox task list (unified two-line rows across desktop and phone).
+  inboxList: () => <InboxListFace />,
   // Overview panel widget blocks (desktop right panel and phone inline details).
   overviewPrimary: () => <OverviewWidgetFace primary />,
   overviewSecondary: () => <OverviewWidgetFace primary={false} />,

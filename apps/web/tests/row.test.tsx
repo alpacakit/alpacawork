@@ -144,12 +144,12 @@ test("a review and a question are both your turn's colour, told apart by their i
 
 test("a parent's row says the server's summary of its children; the wait below it is its own row in Waiting for you, once (J2)", () => {
   const { container } = list();
-  expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
+  expect(head(container, "T11").querySelector("[data-inbox-row-id]")?.textContent).toContain("T11");
   expect(container.querySelectorAll('[data-row="T11"]')).toHaveLength(1);
   expect(container.querySelector('[data-row="T11"][data-row-section="review"]')).toBeTruthy();
   cleanup();
   render(<TestWorkspace data={data()}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
-  expect(document.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/1");
+  expect(document.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 0, total: 1 }));
 });
 
 test("a Working row whose own Run does not run stands for the work below: running while a child runs, else queued", () => {
@@ -219,14 +219,14 @@ test("a home child owns a row of its own; the title opens the detail", () => {
     dto({ id: "T11", parentId: "T1", path: "tasks/T11", title: "Child at work", state: "doing" })],
     home: homeFixture([{ taskId: "T11", section: "doing" }, { taskId: "T1", section: "todo" }]) })));
 
-  expect(head(container, "T11").querySelector("[data-read]")?.textContent).toContain("T11");
+  expect(head(container, "T11").querySelector("[data-inbox-row-id]")?.textContent).toContain("T11");
   fireEvent.click(container.querySelector('[data-read="T11"]')!);
   expect(useViewStore.getState()).toMatchObject({ selected: "T11", reader: { open: true } });
 });
 
 test("a press on the row's words outside the title and its controls opens the detail too", () => {
   const { container } = list();
-  fireEvent.click(head(container, "T11").querySelector("[data-row-end]")!);
+  fireEvent.click(head(container, "T11").querySelector("[data-inbox-row-meta]")!);
   expect(useViewStore.getState()).toMatchObject({ selected: "T11", reader: { open: true } });
 });
 
@@ -237,7 +237,7 @@ test("Not started stays open and lists only the rows the server lists, a parent 
     dto({ id: "T12", parentId: "T1", path: "tasks/T12", state: "todo" })],
     home: homeFixture([{ taskId: "T1", section: "todo", summary: { done: 0, total: 2 } }]) }))}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
   expect(container.querySelector('[data-section="todo"]')?.textContent).toContain("Not started1");
-  expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("0/2");
+  expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 0, total: 2 }));
   expect(container.querySelector('[data-row="T11"], [data-row="T12"]')).toBeNull();
   await act(async () => { await i18n.changeLanguage("en"); });
 });
@@ -268,7 +268,7 @@ test("an unread row has a dot at its start, in the one colour for not yet read; 
   expect(document.querySelector('[data-row="T3"] [data-unread]')).toBeNull();
 });
 
-test("a stopped run of what you asked for uses the error icon in Errors, and its brief says why your turn came", () => {
+test("a stopped run of what you asked for shows the error status word without a leading icon, and its brief says why your turn came", () => {
   const stopped = taskFixture({ id: "T2", path: "tasks/T2", title: "Stopped", userRequested: true, state: "error",
     ball: userBall("failed", "F1", at), log: [logEntry({ id: "L1", userRequested: true })] });
   const placement = { id: "P2", taskId: "T2", agentId: "A-P2", profileKey: "codex", responsible: true, active: true, revision: 1,
@@ -278,7 +278,8 @@ test("a stopped run of what you asked for uses the error icon in Errors, and its
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   const row = container.querySelector<HTMLElement>('[data-inbox-section="review"] [data-row="T2"]')!;
   expect(row).not.toBeNull();
-  expect(row.querySelector('[data-row-label] [data-icon="error"]')).toBeTruthy();
+  expect(row.querySelector('[data-row-label] [data-icon="error"]')).toBeNull();
+  expect(row.querySelector('[data-inbox-status-word="error"]')?.getAttribute("class")).toContain("text-error");
   expect(row.querySelector("[data-asks-too]")).toBeNull();
   expect(row.querySelector("[data-card-lead]")).toBeNull();
   const task = data.tasks.find((each) => each.id === "T2")!;
@@ -337,8 +338,8 @@ test("automation-created rows show a play-marked badge in the row's trailing met
   }));
 
   const wide = render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const wideAuto = wide.container.querySelector('[data-row="T2"] [data-row-end] [data-made-by="A12"]')!;
-  const wideTrial = wide.container.querySelector('[data-row="T3"] [data-row-end] [data-made-by="A18"][data-made-by-trial]')!;
+  const wideAuto = wide.container.querySelector('[data-row="T2"] [data-inbox-row-meta] [data-made-by="A12"]')!;
+  const wideTrial = wide.container.querySelector('[data-row="T3"] [data-inbox-row-meta] [data-made-by="A18"][data-made-by-trial]')!;
   expect(wideAuto).toBeTruthy();
   expect(wideAuto.querySelector('[data-icon="play"]')).toBeTruthy();
   expect(wideTrial).toBeTruthy();
@@ -348,7 +349,7 @@ test("automation-created rows show a play-marked badge in the row's trailing met
   wide.unmount();
 
   const stacked = render(<TestWorkspace data={screenful}><HomeTaskList mode="inbox" widthTier="stacked" /></TestWorkspace>);
-  expect(stacked.container.querySelector('[data-row="T2"] [data-row-meta] [data-made-by="A12"]')).toBeTruthy();
-  expect(stacked.container.querySelector('[data-row="T3"] [data-row-meta] [data-made-by="A18"][data-made-by-trial]')).toBeTruthy();
+  expect(stacked.container.querySelector('[data-row="T2"] [data-inbox-row-meta] [data-made-by="A12"]')).toBeTruthy();
+  expect(stacked.container.querySelector('[data-row="T3"] [data-inbox-row-meta] [data-made-by="A18"][data-made-by-trial]')).toBeTruthy();
   expect(stacked.container.querySelector('[data-row="T4"] [data-made-by]')).toBeNull();
 });

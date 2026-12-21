@@ -19,7 +19,6 @@ import { usePageSentinel } from "@/data/page-sentinel";
 import type { Task, WorkspaceInfo } from "@/data/types";
 import { pageRow } from "@/data/read-model";
 import { homeTaskSection, pathTo, type TaskIndex, type TaskSection } from "@/domain/tasks";
-import { SECTION_MARK } from "./SectionHead";
 import { PageReadFailure, type PageRead, type ReadView } from "./PageReadFailure";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import type { TFunction } from "i18next";
@@ -124,10 +123,6 @@ function usePageTasks(data: InfiniteData<TaskProjectedPageDTO> | undefined, asse
     return rows;
   }, [data, display]);
 }
-
-/** A section's colour, on the small square before its name (system.md: the name itself is in ink), so every name starts on one line. */
-export const TASK_SECTION_MARK = { review: SECTION_MARK.review, awaited: SECTION_MARK.muted, held: SECTION_MARK.muted,
-  doing: SECTION_MARK.working, todo: SECTION_MARK.todo, done: SECTION_MARK.done } satisfies Record<TaskSection, string>;
 
 export function sectionName(t: TFunction<"tree">, section: TaskSection) {
   return { doing: t("home.running"), review: t("home.turn"), awaited: t("home.awaited"), held: t("home.held"), todo: t("home.todo"), done: t("home.finished") }[section];

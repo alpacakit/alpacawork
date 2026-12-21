@@ -13,7 +13,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 // The time and title on a task row are separate presses.
 test("a row's time opens its words, and the title still opens the task", async ({ page, runtime }) => {
   await open(page, runtime);
-  await page.locator("[data-inbox-open-other]").tap();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').tap();
   const time = page.locator('[data-row="T117"] button[data-row-status="since"]');
   await expect(time).toBeVisible();
   const list = await page.evaluate(() => location.pathname + location.search);

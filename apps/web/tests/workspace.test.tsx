@@ -474,7 +474,7 @@ test("before the first snapshot on a phone width the stacked list, foot capsule 
     history.replaceState(null, "", "/?task=T1");
     mount();
     await waitFor(() => expect(document.querySelector('[data-skeleton="sheetReader"]')).toBeTruthy(), { timeout: 2000 });
-    expect(document.querySelector('[data-skeleton="inboxListStacked"]')).toBeTruthy();
+    expect(document.querySelector('[data-skeleton="inboxList"]')).toBeTruthy();
     expect(document.querySelector('[data-inbox-coordinator-skeleton="phone"]')).toBeTruthy();
     expect(document.querySelector("[data-coordinator-card]")).toBeNull();
     expect(document.querySelector("[data-inbox-task-list]")).toBeNull();

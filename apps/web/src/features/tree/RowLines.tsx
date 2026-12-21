@@ -3,8 +3,7 @@ import { CapStrut } from "@/components/ui/text-mark";
 import { TONE } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 
-/** The line of a row's metadata: its words on one baseline, a step apart, in the small type with figures of one width. A
- * heading that sets figures over the rows' columns (HeadingRunLine) takes the same line. */
+/** The line of a row's metadata: its words on one baseline, a step apart, in the small type with figures of one width. */
 export const ROW_META_LINE = "flex min-w-0 items-baseline gap-2 text-xs tabular-nums";
 
 /** Two (or three, with `detail`) lines of a list row: its metadata and marks, its title, and an optional detail line under the title. The metadata and detail may contain their own controls. */

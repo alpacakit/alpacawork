@@ -592,12 +592,6 @@
     "history": "Historial",
     "nothingChosen": "No hay ninguna tarea seleccionada",
     "none": "Ninguna",
-    "emptyTitle": "Selecciona una tarea para ver su historial",
-    "others_many": "Otros {{count}}",
-    "others_one": "Otro {{count}}",
-    "others_other": "Otros {{count}}",
-    "runningFolded_many": "Mostrar {{count}} en curso",
-    "runningFolded_one": "Mostrar {{count}} en curso",
-    "runningFolded_other": "Mostrar {{count}} en curso"
+    "emptyTitle": "Selecciona una tarea para ver su historial"
   }
 }

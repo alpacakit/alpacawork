@@ -94,8 +94,8 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
         await settleMotion(page, undefined, true);
       }
       // The left column starts on inbox (showing `asking`) and switches deterministically between inbox and other.
-      await page.locator(list === 'other' ? '[data-inbox-open-other]' : '[data-face="inbox"]').click();
-      await page.getByRole('button', { name: new RegExp(device === 'phone' ? title : `^${id} ${title}`) }).first().click();
+      await page.locator(list === 'other' ? '[data-inbox-mode-bar] [data-seg="other"]' : '[data-face="inbox"]').click();
+      await page.getByRole('button', { name: new RegExp(title) }).first().click();
       await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(id);
       await settleMotion(page, undefined, true);
     };
@@ -168,7 +168,7 @@ for (const [device, viewport] of [['pc', { width: 1440, height: 900 }]] as ['pc'
     await page.keyboard.press('Escape');
     // Put away, the input's editor is off the page; it keeps its caret.
     await expect(field(page)).toHaveCount(0);
-    await page.getByRole('button', { name: new RegExp(`^${second} Insert second`) }).first().click();
+    await page.getByRole('button', { name: /Insert second/ }).first().click();
     await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(second);
     // It comes up with the caret right after the label put in.
     await reader(page).locator('header').getByRole('button', { name: `${second} を入力欄に入れる` }).click();
@@ -221,8 +221,8 @@ test.describe('project in view', () => {
     await page.locator(`[data-project-row] [title="${project}"]`).click();
     await expect.poll(() => written(page)).toBe(`[${project}] `);
     await foldConversation(page);
-    await page.locator('[data-inbox-open-other]').click();
-    await page.getByRole('button', { name: new RegExp(`^${task} Recipient in project`) }).first().click();
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
+    await page.getByRole('button', { name: /Recipient in project/ }).first().click();
     await expect(reader(page).locator('header [data-reader-task-id]')).toHaveText(task);
     await openCoordinator(page);
     await expect.poll(() => written(page)).toBe(`[${project}] `);

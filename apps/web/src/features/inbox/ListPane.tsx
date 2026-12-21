@@ -21,7 +21,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
 
   const fade = overlaid ? "start" : "both";
   let content: ReactNode;
-  if (!ready) return <RegionSkeleton shape={widthTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />;
+  if (!ready) return <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />;
   if (place === "lookup" && project) content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll className={overlaidInset}>
     <ListPlaceholder project={project} />
   </ListScroll>;
