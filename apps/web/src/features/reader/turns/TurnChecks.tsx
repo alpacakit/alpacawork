@@ -3,7 +3,7 @@ import type { CheckStatus, TaskChecklistView } from "@alpacawork/contract";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
-import { TextMark } from "@/components/ui/text-mark";
+import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { runModelLabel } from "@/domain/agent-label";
 import { WidgetDisclosure } from "@/features/inbox/WidgetDisclosure";
 import { AgentLabel } from "@/features/people/AgentLabel";
@@ -191,13 +191,15 @@ function CheckItemRow({
         onClick={onSelect}
         className="group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       >
-        <span className={`flex items-center self-center ${CHECK_TONE[status]}`}>
-          {status === "ok" || status === "ng"
-            ? <VerdictSquare kind={status} size="sm" />
-            : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
+        <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
+          <CapCentred className="min-h-[18px]">
+            {status === "ok" || status === "ng"
+              ? <VerdictSquare kind={status} size="sm" />
+              : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
+          </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
