@@ -10,7 +10,7 @@ import type { Mapping } from '@tiptap/pm/transform';
 import { resolveReference } from '@/domain/tasks';
 import type { Task, TaskDetail } from '@/data/types';
 import { isOtherAnswer, type Choice, type Question } from '@/domain/questions';
-import { skillAttrs } from '@/data/skill-catalog';
+import { skillAttrs, type Skill } from '@/data/skill-catalog';
 export { skillAttrs, type Skill } from '@/data/skill-catalog';
 
 const taskAttrs = z.object({ id: taskIdSchema, title: z.string() });
@@ -195,7 +195,7 @@ export const choiceAnswer = (task: Pick<TaskDetail, 'id' | 'hash' | 'responsible
  * The words a message carries. A skill is called by `mark`: the catalog of the agent the message goes to, when it says
  * (skillMark); else the mark the chip was chosen with.
  */
-export function serialize(doc: Document, mark: (name: string) => '/' | '$' | undefined = () => undefined): string {
+export function serialize(doc: Document, mark: (name: string) => Skill['invocation'] | undefined = () => undefined): string {
   return doc.content.map(block => {
     let text = '', task: string | null = null;
     const badge = (label: string) => { if (text && !/\s$/.test(text)) text += ' '; text += label + ' '; };

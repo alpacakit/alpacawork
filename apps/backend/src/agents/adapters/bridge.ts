@@ -10,7 +10,6 @@ import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, resultFile, scanOutput } from './output.js';
-import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 
@@ -80,7 +79,6 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
     input: bridgeInput, acceptsLiveInput: id === 'codex' || id === 'copilot' || id === 'pi',
     activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
-    skillCatalogContext: input => catalogContext(id, input),
     earlySession(invocation, folder) {
       try {
         let session: string | null = null;

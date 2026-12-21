@@ -181,3 +181,15 @@ test("a press held still is long when let go; moved, cancelled, or let go sooner
   expect(fireEvent.contextMenu(button)).toBe(true);
   vi.useRealTimers();
 });
+
+test("a Pi skill keeps its name and full invocation in the message and through copy and paste", () => {
+  const parts = splitMessage("Use /skill:preview", new Set(["preview"]));
+  const clip = piecesClip(messagePieces(parts));
+  expect(readPieces(transfer({ "text/plain": clip.plain, "text/html": clip.html! }))).toEqual([
+    { kind: "text", text: "Use " },
+    { kind: "skill", invocation: "/skill:", name: "preview" },
+  ]);
+  const claude = messagePieces(splitMessage("Use /skill:preview", new Set(["skill:preview"])));
+  const namespaced = piecesClip(claude);
+  expect(readPieces(transfer({ "text/plain": namespaced.plain, "text/html": namespaced.html! }))).toEqual(claude);
+});

@@ -13,9 +13,10 @@ import { optionsBase } from '@alpacawork/contract/agent-adapters';
 import { resolveAgentLaunchArgv } from '@alpacawork/contract/agent-launch';
 import { stringify } from 'yaml';
 import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { automaticCoordinatorReset, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
+import { automaticCoordinatorReset, coordinatorInputText, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
+import { assertSkillInvocations } from "@alpacawork/backend/test-dist/coordinator/skill-invocations.js";
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -367,4 +368,17 @@ test('prepareCoordinatorStart skips oversized earlier messages without dropping 
   const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }]);
   assert.ok(withLatestOversized);
   assert.match(withLatestOversized, /<earlier-user-messages>\n"old-1"\n"old-2"\n<\/earlier-user-messages>/);
+});
+
+test('a leading skill command precedes the role and language instructions in a new turn', t => {
+  const fixture = historyFixture(t);
+  const { id } = fixture.history([]);
+  const text = 'Use /skill:preview to check the layout.';
+  const command = assertSkillInvocations('pi', text, ['preview']);
+  const input = { language: 'Reply in Japanese.', text };
+  const start = prepareCoordinatorStart(fixture.db, id, 1, [input], undefined, command)!;
+  assert.match(start, /^\/skill:preview Reply in Japanese\.\nYou are the workspace coordinator\./);
+  assert.equal(start.split(command).length, 2);
+  assert.equal(coordinatorInputText(input, command), '/skill:preview Reply in Japanese.\nUse preview to check the layout.');
+  assert.throws(() => assertSkillInvocations('pi', '/skill:one /skill:two', ['one', 'two']), /one skill per message/);
 });

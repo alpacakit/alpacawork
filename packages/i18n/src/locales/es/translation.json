@@ -307,6 +307,7 @@
       "logical_parent_cannot_read": "No se pudo leer el nivel superior lógico",
       "logical_parent_cycle": "La relación entre tareas superiores y subtareas forma un bucle",
       "logical_task_depth_exceeds_32_levels": "La jerarquía de tareas supera el límite de 32 niveles",
+      "one_skill_command_per_message": "Elige una skill por mensaje para este agente.",
       "managed_skills_version": "La skill {{skill}} requiere la versión {{expectedVersion}}. Ejecuta esto en el PC donde se ejecuta el servidor de alpacawork y vuelve a enviar después de actualizar: {{command}}",
       "member_needs_expected_responsible_revision": "Un miembro necesita --expected-responsible-revision",
       "message_already_sent_again": "El mensaje ya se reenvió",

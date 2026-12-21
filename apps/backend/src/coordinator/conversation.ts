@@ -222,9 +222,9 @@ export class CoordinatorConversation {
     if (next.row === null) throw next.error;
     const { launch, continued } = next, agent = next.row.agent;
     const captured = { text: input.text, language: coordinatorReplyLanguage(this.root) };
-    const text = coordinatorInputText(captured);
+    const command = assertSkillInvocations(launch.adapter, input.body, input.message.skills ?? []);
+    const text = coordinatorInputText(captured, command);
     if (input.message.skills?.length) {
-      assertSkillInvocations(launch.adapter, input.body, input.message.skills);
       assertManagedSkillsVersion(input.message.skills);
     }
     const session = continued ? continued.session : assignedSession(launch, agent);
@@ -234,7 +234,7 @@ export class CoordinatorConversation {
       deliveryState: admittedDelivery(!!continued, session, active), coordinatorInput: captured,
       aiStack: [next.row, ...next.following] });
     // Validate that the input can still start if the current session ends before it reaches the head of the queue.
-    if (!prepareCoordinatorStart(db, conversation.id, coordinatorTurnNumber(db, input.id), [captured]))
+    if (!prepareCoordinatorStart(db, conversation.id, coordinatorTurnNumber(db, input.id), [captured], undefined, command))
       throw new Problem(PROBLEM_CODE.tooLarge, 'Coordinator message is too large', undefined, { reason: { kind: 'coordinator_message_too_large' } });
     tx.createCoordinatorRun({ conversationId: conversation.id, requestId: input.id, agent, resumes: continued?.id ?? null,
       session, cwd: coordinatorCwd(this.root), launch, message: input.message }, text);

@@ -8,7 +8,8 @@ import { Problem } from '@alpacawork/core';
 import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
-import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
+import { usesLeadingSkillCommand } from '../coordinator/skill-invocations.js';
+import { coordinatorInput, coordinatorSkillCommand, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
 import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent, unresumableLaunchReason, type LaunchChangeReason } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
@@ -204,14 +205,16 @@ function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: Co
   if (!db.prepare('SELECT 1 FROM coordinator_conversations WHERE id=? AND cleared_at IS NULL').get(run.conversationId)) return;
   const input = coordinatorInput(db, run.requestId);
   const otherInputs = deliveredMessages(db, run.id).filter(id => id !== run.requestId).map(id => coordinatorInput(db, id));
-  const prompt = prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
-    [input, ...otherInputs], { run: run.id, cause });
-  if (prompt === undefined) return;
-  const [ai] = ais;
-  if (!ai) return;
-  const { attempt, row, launch, session } = ai;
-  return tx.createCoordinatorRun({ requestId: run.requestId, attempt, firstRunId: run.firstRunId ?? run.id,
-    agent: row.agent, resumes: null, session, cwd: run.cwd, launch, conversationId: run.conversationId, message: run.message }, prompt).id;
+  for (const { attempt, row, launch, session } of ais) {
+    const leading = usesLeadingSkillCommand(run.launch.adapter) || usesLeadingSkillCommand(launch.adapter);
+    const command = leading ? coordinatorSkillCommand(db, launch.adapter, run) : '';
+    if (command === null) continue;
+    const prompt = prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
+      [input, ...otherInputs], { run: run.id, cause }, command);
+    if (prompt === undefined) continue;
+    return tx.createCoordinatorRun({ requestId: run.requestId, attempt, firstRunId: run.firstRunId ?? run.id,
+      agent: row.agent, resumes: null, session, cwd: run.cwd, launch, conversationId: run.conversationId, message: run.message }, prompt).id;
+  }
 }
 
 /**
@@ -238,6 +241,12 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
   for (const { attempt, row, launch, session } of startableAis(config, candidate, laterRows(rows, own, holds, true))) {
     // The conversation it would have gone on in stays with the held AI: the new one is given what was said there. A
     // coordinator's replacement already starts anew.
+    if (isCoordinatorRun(candidate) && candidate.message.skills?.length &&
+        (usesLeadingSkillCommand(candidate.launch.adapter) || usesLeadingSkillCommand(launch.adapter))) {
+      const expected = coordinatorSkillCommand(db, launch.adapter, candidate);
+      const current = coordinatorSkillCommand(db, candidate.launch.adapter, candidate);
+      if (expected === null || expected !== current) continue;
+    }
     const changedReason: LaunchChangeReason | undefined = isTaskRun(candidate) && candidate.resumes
       ? previous ? unresumableLaunchReason({ agent: previous.agent, values: previous.launch.values },
         { agent: row.agent, values: launch.values }) : 'another_ai'

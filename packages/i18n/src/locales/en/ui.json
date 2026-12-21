@@ -331,6 +331,7 @@
     "remove": "Remove",
     "shrink": "Make input shorter",
     "skillReasons": {
+      "headless": "This agent cannot invoke skills by name from the input",
       "launch": "Skill lists are not supported for this launch profile",
       "limit": "The skill list exceeds the read limit",
       "managed": "Organization skill settings cannot be verified",
