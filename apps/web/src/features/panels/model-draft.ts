@@ -101,8 +101,8 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
   const automaticRows = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents).aiStack;
   const stages = (key: ModelOrderKey) => {
     const parent = key.work ? definition(key.work)?.definition.parent : null;
-    return key.coordinator ? [key, defaultKey] :
-      modelWorkOrderStages(key.project, key.work, key.target, parent ?? null).map(stage => stage.key);
+    const workStages = modelWorkOrderStages(key.project, key.work, key.target, parent ?? null).map(stage => stage.key);
+    return key.coordinator ? [key, ...workStages] : workStages;
   };
   const find = (stage: ModelOrderKey, skip?: ModelOrderKey) => {
     for (const project of stage.coordinator ? [null] : scopes) {
