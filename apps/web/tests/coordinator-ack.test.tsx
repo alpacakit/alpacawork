@@ -23,7 +23,7 @@ const root = '/fixture', cid = 'ack-conversation';
 const turn = (id: string, status: CoordinatorTurn['status']): FixtureTurn => ({ id, status, ask: id, at: '2026-10-31T15:00:00Z',
   attachments: [], waiting: status === 'queued' || status === 'sending', answer: null, answeredAt: null, error: null, result: null, seen: false });
 const work = turn('working', 'running'), queued = turn('waiting', 'queued');
-const conversation = (turns = [work, queued], cancelled: string[] = [], id = cid) => served({ id, nextLaunch: { agent: 'fake', values: {} }, ...SERVED, busy: true, turns, cancelled, admitted: {} });
+const conversation = (turns = [work, queued], cancelled: string[] = [], id = cid, takesInput = false) => served({ id, nextLaunch: { agent: 'fake', values: {} }, ...SERVED, takesInput, busy: true, turns, cancelled, admitted: {} });
 const response = (value: unknown) => new Response(snapshotJson(value));
 /** A send's, withdrawal's or send-now's answer: the snapshot and where that message now is. */
 const answer = (value: ReturnType<typeof conversation>, id: string, status?: Parameters<typeof messageJson>[2]) => new Response(messageJson(value, id, status));
@@ -53,6 +53,7 @@ beforeEach(async () => { useToasts.setState({ toasts: [] }); await i18n.changeLa
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useOutbox.setState({ live: new Set() }); setConversationState({ conversation: null }); });
 
 test('send-now replaces its button immediately and admits one POST in the same event', async () => {
+  setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const pending = deferred<Response>(); const fetcher = vi.fn(() => pending.promise); vi.stubGlobal('fetch', fetcher); mount();
   const button = screen.getByRole('button', { name: 'Send now' });
   act(() => { button.click(); button.click(); });
@@ -60,7 +61,7 @@ test('send-now replaces its button immediately and admits one POST in the same e
   expect(screen.getByText('Sending…')).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(false);
   expect(fetcher).toHaveBeenCalledTimes(1);
-  await act(async () => { pending.resolve(response(conversation([work, { ...queued, joinRequested: true }]))); });
+  await act(async () => { pending.resolve(response(conversation([work, { ...queued, joinRequested: true }], [], cid, true))); });
 });
 
 test('clear replaces the confirmed button and admits one POST in the same event', async () => {
@@ -98,24 +99,25 @@ test('ask and withdraw release only their own live attempt', () => {
 });
 
 test.each([
-  [{ closing: false, deliveryError: true, sending: false, requested: true, server: true, running: true }, 'cancel'],
-  [{ closing: false, deliveryError: true, sending: false, requested: false, server: true, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: 'unknown', sending: false, requested: true, server: true, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: 'unknown', sending: true, requested: true, server: true, running: true }, 'handing'],
-  [{ closing: true, withdrawal: 'live', sending: true, requested: true, server: true, running: true }, 'closing'],
-  [{ closing: false, withdrawal: 'live', sending: true, requested: true, server: true, running: true }, 'withdrawing'],
-  [{ closing: false, withdrawal: undefined, sending: true, requested: true, server: true, running: true }, 'handing'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: true, server: true, running: true }, 'requested'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, running: true }, 'send-now'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: false, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, running: false }, 'cancel'],
+  [{ closing: false, deliveryError: true, sending: false, requested: true, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, deliveryError: true, sending: false, requested: false, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: 'unknown', sending: false, requested: true, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: 'unknown', sending: true, requested: true, server: true, takesInput: true }, 'handing'],
+  [{ closing: true, withdrawal: 'live', sending: true, requested: true, server: true, takesInput: true }, 'closing'],
+  [{ closing: false, withdrawal: 'live', sending: true, requested: true, server: true, takesInput: true }, 'withdrawing'],
+  [{ closing: false, withdrawal: undefined, sending: true, requested: true, server: true, takesInput: true }, 'handing'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: true, server: true, takesInput: true }, 'requested'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, takesInput: true }, 'send-now'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: false, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, takesInput: false }, 'cancel'],
 ] as const)('row control precedence %j → %s', (input, expected) => { expect(rowControl(input)).toBe(expected); });
 
 for (const end of ['running', 'cancelled', 'changed', 'requested'] as const) test(`send-now failure is silent when a read proves ${end}`, async () => {
   const failure = vi.spyOn(notify, 'error');
+  setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const after = end === 'changed' ? { ...conversation([]), id: 'new-conversation' }
-    : end === 'cancelled' ? conversation([work], [queued.id])
-    : conversation([work, { ...queued, ...(end === 'requested' ? { joinRequested: true as const } : { status: 'running' as const, waiting: false }) }]);
+    : end === 'cancelled' ? conversation([work], [queued.id], cid, true)
+    : conversation([work, { ...queued, ...(end === 'requested' ? { joinRequested: true as const } : { status: 'running' as const, waiting: false }) }], [], cid, true);
   const fetcher = vi.fn((url: string, init?: RequestInit) => Promise.resolve(url.endsWith('/send-now') ? new Response('', { status: 503 }) : new Response(servedJson(url, init, after))));
   vi.stubGlobal('fetch', fetcher); mount(); fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   // Not in the read, the message's own status is asked too.
@@ -126,7 +128,8 @@ for (const end of ['running', 'cancelled', 'changed', 'requested'] as const) tes
 
 test('a lost send-now restores the original operation and emits one notification after one check', async () => {
   const failure = vi.spyOn(notify, 'error');
-  const fetcher = vi.fn((url: string) => Promise.resolve(url.endsWith('/send-now') ? new Response('', { status: 503 }) : response(conversation())));
+  setConversationState({ conversation: conversation([work, queued], [], cid, true) });
+  const fetcher = vi.fn((url: string) => Promise.resolve(url.endsWith('/send-now') ? new Response('', { status: 503 }) : response(conversation([work, queued], [], cid, true))));
   vi.stubGlobal('fetch', fetcher); mount();
   const send = screen.getByRole('button', { name: 'Send now' }); act(() => { send.click(); send.click(); });
   await waitFor(() => expect(failure).toHaveBeenCalledTimes(1));
@@ -135,14 +138,15 @@ test('a lost send-now restores the original operation and emits one notification
 });
 
 test('a superseded answer keeps its optimistic acknowledgement through the recovery read', async () => {
+  setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const post = deferred<Response>(), check = deferred<Response>(); let reads = 0;
-  const fetcher = vi.fn((url: string) => url.endsWith('/send-now') ? post.promise : ++reads === 1 ? Promise.resolve(response(conversation())) : check.promise);
+  const fetcher = vi.fn((url: string) => url.endsWith('/send-now') ? post.promise : ++reads === 1 ? Promise.resolve(response(conversation([work, queued], [], cid, true))) : check.promise);
   vi.stubGlobal('fetch', fetcher); mount(); fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   await act(() => useConversation.getState().refresh());
-  await act(async () => { post.resolve(response(conversation([work, { ...queued, joinRequested: true }]))); });
+  await act(async () => { post.resolve(response(conversation([work, { ...queued, joinRequested: true }], [], cid, true))); });
   await waitFor(() => expect(reads).toBe(2));
   expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull(); expect(screen.getByText('Sending…')).toBeTruthy();
-  await act(async () => { check.resolve(response(conversation([work, { ...queued, joinRequested: true }]))); });
+  await act(async () => { check.resolve(response(conversation([work, { ...queued, joinRequested: true }], [], cid, true))); });
 });
 
 test('real input checking can be withdrawn before its asynchronous file preflight returns', async () => {
@@ -269,8 +273,9 @@ test.each([false, true])('deliveryError shows only the close icon (requested=%s)
 });
 
 test('a requested row can be withdrawn through the same close icon', async () => {
+  setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const removing = deferred<Response>();
-  const fetcher = vi.fn((url: string, init?: RequestInit) => url.endsWith('/withdraw') ? removing.promise : Promise.resolve(new Response(servedJson(url, init, conversation([work, { ...queued, joinRequested: true }])))));
+  const fetcher = vi.fn((url: string, init?: RequestInit) => url.endsWith('/withdraw') ? removing.promise : Promise.resolve(new Response(servedJson(url, init, conversation([work, { ...queued, joinRequested: true }], [], cid, true)))));
   vi.stubGlobal('fetch', fetcher); mount();
   fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   await waitFor(() => expect(useConversation.getState().conversation?.turns.at(-1)?.joinRequested).toBe(true));
@@ -279,7 +284,7 @@ test('a requested row can be withdrawn through the same close icon', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.getByText('Cancelling…')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
-  await act(async () => { removing.resolve(answer(conversation([work], [queued.id]), queued.id)); });
+  await act(async () => { removing.resolve(answer(conversation([work], [queued.id], cid, true), queued.id)); });
   expect(document.querySelector(`[data-coordinator-waiting="${queued.id}"]`)).toBeNull();
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/coordinator/messages/send-now', '/api/coordinator/messages/withdraw']);
 });
@@ -287,8 +292,9 @@ test('a requested row can be withdrawn through the same close icon', async () =>
 for (const action of ['send-now', 'clear'] as const) for (const read of ['same', 'changed', 'lost'] as const)
 test(`${action} reports its own outcome after one ${read} check`, async () => {
   await i18n.changeLanguage('ja');
+  if (action === 'send-now') setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const fetcher = vi.fn((url: string) => Promise.resolve(url === '/api/coordinator'
-    ? read === 'lost' ? new Response('', { status: 503 }) : response(read === 'changed' ? { ...conversation([]), id: 'after-clear' } : conversation())
+    ? read === 'lost' ? new Response('', { status: 503 }) : response(read === 'changed' ? { ...conversation([]), id: 'after-clear' } : conversation(undefined, [], cid, action === 'send-now'))
     : new Response('', { status: 503 })));
   vi.stubGlobal('fetch', fetcher);
   if (action === 'clear') {
@@ -306,8 +312,9 @@ test(`${action} reports its own outcome after one ${read} check`, async () => {
 });
 
 test.each(['send-now', 'withdraw', 'clear'] as const)('keyboard focus stays at %s through replacement and failure', async action => {
+  if (action === 'send-now') setConversationState({ conversation: conversation([work, queued], [], cid, true) });
   const pending = deferred<Response>();
-  const fetcher = vi.fn((url: string) => url === '/api/coordinator' ? Promise.resolve(response(conversation())) : pending.promise);
+  const fetcher = vi.fn((url: string) => url === '/api/coordinator' ? Promise.resolve(response(conversation(undefined, [], cid, action === 'send-now'))) : pending.promise);
   vi.stubGlobal('fetch', fetcher);
   if (action === 'clear') render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>); else mount();
   const selector = action === 'clear' ? '[data-coordinator-clear]' : action === 'withdraw' ? '[data-coordinator-withdraw]' : '[data-coordinator-send-now]';
@@ -405,7 +412,7 @@ for (const read of ['queued', 'absent', 'lost'] as const)
 test(`withdrawal uses the common recovery rule (${read})`, async () => {
   await i18n.changeLanguage('ja');
   const fetcher = vi.fn((url: string, init?: RequestInit) => Promise.resolve(url.endsWith('/withdraw') || read === 'lost' ? new Response('', { status: 503 })
-    : new Response(servedJson(url, init, conversation(read === 'absent' ? [work] : [work, queued])))));
+    : new Response(servedJson(url, init, conversation(read === 'absent' ? [work] : [work, queued], [], cid, read === 'queued')))));
   vi.stubGlobal('fetch', fetcher);
   if (read === 'queued') render(<TestWorkspace><TestCoordinatorCard /></TestWorkspace>); else mount();
   fireEvent.click(screen.getByRole('button', { name: '取り消す' }));
@@ -427,12 +434,12 @@ test(`withdrawal uses the common recovery rule (${read})`, async () => {
 
 for (const nextSending of [false, true]) test.each(['send-now', 'withdraw'] as const)(`%s success moves focus to the next operable queue control (next sending=${nextSending})`, async action => {
   const remaining = [{ ...queued, id: 'next', ...nextSending ? { status: 'sending' as const } : {} }, ...nextSending ? [{ ...queued, id: 'last' }] : []];
-  setConversationState({ conversation: conversation([work, queued, ...remaining]) });
+  setConversationState({ conversation: conversation([work, queued, ...remaining], [], cid, action === 'send-now') });
   const pending = deferred<Response>(); vi.stubGlobal('fetch', vi.fn(() => pending.promise)); mount();
   const first = document.querySelector<HTMLElement>(`[data-coordinator-waiting="${queued.id}"]`)!;
   const control = first.querySelector<HTMLButtonElement>(action === 'withdraw' ? '[data-coordinator-withdraw]' : '[data-coordinator-send-now]')!;
   control.focus(); fireEvent.click(control, { detail: 0 });
-  await act(async () => { pending.resolve(answer(conversation([work, ...remaining], action === 'withdraw' ? [queued.id] : []), queued.id, action === 'withdraw' ? 'withdrawn' : 'running')); });
+  await act(async () => { pending.resolve(answer(conversation([work, ...remaining], action === 'withdraw' ? [queued.id] : [], cid, action === 'send-now'), queued.id, action === 'withdraw' ? 'withdrawn' : 'running')); });
   expect(document.activeElement).not.toBe(document.body);
   expect(document.activeElement?.closest('[data-coordinator-waiting]')?.getAttribute('data-coordinator-waiting')).toBe(nextSending ? 'last' : 'next');
 });

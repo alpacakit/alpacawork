@@ -8,7 +8,7 @@ import type { Waiting } from '../src/features/coordinator/CoordinatorQueue';
 
 let count = 1;
 vi.mock('../src/features/coordinator/CoordinatorQueue', () => ({
-  useWaiting: () => ({ count, waiting: [], local: [], running: true } satisfies Waiting),
+  useWaiting: () => ({ count, waiting: [], local: [] } satisfies Waiting),
   WaitingRows: () => <ol aria-label="Waiting rows" />,
 }));
 beforeEach(() => { count = 1; setConversationState({ expanded: false }); });

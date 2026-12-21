@@ -80,6 +80,15 @@ function shown(db: DatabaseSync, tx: RunTransaction, conversation: Conversation,
   return run;
 }
 /**
+ * The working Run in this conversation that can take a waiting message now, or null when there is none: a working
+ * Run whose adapter accepts live input, with no pending reset. `sendNow` and the snapshot's `takesInput` both read it.
+ */
+function takingInputRun(db: DatabaseSync, conversation: Conversation, active = activeCoordinatorRuns(db, conversation.id)): CoordinatorRunRecord | null {
+  const working = active.find(run => run.state === 'running');
+  return working && runtimeAdapter(working.launch.adapter)?.acceptsLiveInput === true && !pendingCoordinatorReset(db, conversation.id)
+    ? working : null;
+}
+/**
  * What the coordinator is given for a message: its words, the automation its badge names, what a press meant, the
  * questions the words answer, the files.
  */
@@ -115,7 +124,7 @@ export class CoordinatorConversation {
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues,
       ...(next.row.agent !== next.launch.adapter && { adapter: next.launch.adapter }) } : null,
       context: run ? readRunActivityView(this.root, run, settings)?.context ?? null : null,
-      autoReset: conversationBoundaryPolicy(settings) };
+      autoReset: conversationBoundaryPolicy(settings), takesInput: takingInputRun(db, conversation, active) !== null };
   }
   /** Only this small projection is sampled for stdout changes. */
   work(): ControlIndexDTO['coordinatorWork'] {
@@ -326,8 +335,7 @@ export class CoordinatorConversation {
         // Asking again, as when the HTTP answer was lost, changes nothing.
         if (run?.state === 'joined' || run?.state === 'queued' && run.joinRequested) return;
         if (run?.state !== 'queued') throw new Problem(PROBLEM_CODE.conflict, 'Message has already left the queue', undefined, { reason: { kind: 'message_has_already_left_queue' } });
-        const working = activeCoordinatorRuns(db, conversation.id).find(item => item.state === 'running');
-        if (!working || !runtimeAdapter(working.launch.adapter)?.acceptsLiveInput || pendingCoordinatorReset(db, conversation.id))
+        if (!takingInputRun(db, conversation))
           throw new Problem(PROBLEM_CODE.conflict, 'Message cannot reach the working agent; it remains queued', undefined,
             { reason: { kind: 'message_cannot_reach_working_agent_it_remains_queued' } });
         tx.setJoinRequested(run.id);

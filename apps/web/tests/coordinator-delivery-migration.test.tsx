@@ -22,7 +22,7 @@ import { TestWorkspace } from './fixtures';
 import { activateEditor } from './editor-helper';
 
 const root = '/fixture', cid = 'migration-delivery', key = draftKey(root, 'coordinator', cid);
-const snapshot = (turns: any[] = [], busy = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy, admitted: {}, cancelled: [], turns });
+const snapshot = (turns: any[] = [], busy = false, takesInput = false) => served({ id: cid, nextLaunch: { agent: 'claude', values: {} }, ...SERVED, takesInput, busy, admitted: {}, cancelled: [], turns });
 const turn = (input: any, extra = {}) => ({ ...input.skills?.length ? { skills: input.skills } : {}, id: input.id, at: '2026-10-16T00:00:00Z', ask: input.text, attachments: [],
   status: 'succeeded', waiting: false, answer: 'Done', seen: true, answeredAt: '2026-10-16T00:00:01Z', error: null, result: { writes: [], refused: [], automations: [] }, ...extra });
 const reply = (value: unknown, status = 200) => new Response(snapshotJson(value), { status });
@@ -125,14 +125,14 @@ test('an unknown send survives remount and resends the exact ID and payload befo
 test('failed send now preserves the exact message in the thread for retry', async () => {
   const first = turn({ id: 'work', text: 'At work' }, { status: 'running', answer: null, answeredAt: null });
   const next = turn({ id: 'next', text: 'Keep these exact words after failure' }, { status: 'queued', waiting: true, answer: null, answeredAt: null });
-  const current = snapshot([first, next], true);
+  const current = snapshot([first, next], true, true);
 
   let attempts = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (String(url) === '/api/coordinator/messages/send-now') {
       expect(JSON.parse(String(init?.body))).toEqual({ conversationId: cid, id: 'next' });
       if (++attempts === 1) throw new Error('lost send-now');
-      return new Response(messageJson(snapshot([first, { ...next, status: 'joined', waiting: false, into: first.id }], true), 'next'));
+      return new Response(messageJson(snapshot([first, { ...next, status: 'joined', waiting: false, into: first.id }], true, true), 'next'));
     }
     if (String(url) === '/api/coordinator') return reply(current);
     return reply({ status: 'unavailable', skills: [] });

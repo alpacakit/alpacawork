@@ -20,11 +20,11 @@ export function deliveryOf(turn: SentTurn, local: LocalTurn | undefined, facts: 
   const outcome: LocalTurn | undefined = local ?? (withdrawing
     ? { ...turn, root, conversationId: withdrawing.fixed.conversationId, ...outgoingDisplay(withdrawing, isLive(key, withdrawing.last, live)) }
     : turn.status === 'sending' ? { ...turn, root, conversationId, stage: 'sending', last: 'ask', refusal: null } : undefined);
-  const running = shown.thread.some(each => each.status === 'running');
+  const takesInput = shown.takesInput;
   const control = rowControl({ closing: shown.closing, withdrawal: withdrawing ? isLive(key, 'withdraw', live) ? 'live' : 'unknown' : undefined,
     // On its way to start at once (posted, or admitted and not yet at work) nothing is offered to take back, either side of
     // admission: one "Sending…". One that will wait behind work keeps its × throughout, as its "Waiting in line" does.
-    sending: outcome?.stage === 'sending' && !shown.localWaiting.some(each => each.id === turn.id) || turn.status === 'sending' || !local && turn.status === 'queued' && !turn.waiting, deliveryError: !!turn.deliveryError, requested: !!turn.joinRequested || shown.pressed.get(turn.id) === 'send-now', server: !local && !outcome, running });
+    sending: outcome?.stage === 'sending' && !shown.localWaiting.some(each => each.id === turn.id) || turn.status === 'sending' || !local && turn.status === 'queued' && !turn.waiting, deliveryError: !!turn.deliveryError, requested: !!turn.joinRequested || shown.pressed.get(turn.id) === 'send-now', server: !local && !outcome, takesInput });
   return { outcome, withdrawing, control };
 }
 export type Delivery = ReturnType<typeof deliveryOf>;
