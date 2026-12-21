@@ -285,7 +285,7 @@ test("reload after a row ID conflict keeps new parents, children, and the reason
   });
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
-  const add = () => screen.getByRole("button", { name: "+ Add row", exact: true });
+  const add = () => screen.getByRole("button", { name: "+ Add row" });
   const name = () => screen.getByRole("textbox", { name: "Row name" });
   fireEvent.click(add());
   fireEvent.change(name(), { target: { value: "Publish" } });
@@ -293,10 +293,10 @@ test("reload after a row ID conflict keeps new parents, children, and the reason
   fireEvent.click(screen.getByRole("button", { name: "Add a row inside" }));
   const names = screen.getAllByRole("textbox", { name: "Row name" });
   fireEvent.change(names.at(-1)!, { target: { value: "Release notes" } });
-  fireEvent.click(screen.getAllByRole("button", { name: "+ Add row", exact: true }).at(-1)!);
+  fireEvent.click(screen.getAllByRole("button", { name: "+ Add row" }).at(-1)!);
   const reason = screen.getByRole("textbox", { name: "Change reason (required)" });
   fireEvent.change(reason, { target: { value: "Add a publication workflow" } });
-  const save = screen.getByRole("button", { name: "Save", exact: true }) as HTMLButtonElement;
+  const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
   fireEvent.click(save);
   expect((await screen.findByRole("alert")).textContent).toContain("Reload the settings before saving again.");
   expect(save.disabled).toBe(true);
