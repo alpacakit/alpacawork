@@ -14,7 +14,7 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
-import { call, callerWorkspace, post, run } from './coordinator-caller.fixture.ts';
+import { askUser, call, callerWorkspace, claudeConversation, post, run } from './coordinator-caller.fixture.ts';
 import { entry, task, time } from './helpers/fake-records.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
@@ -252,7 +252,7 @@ test('message result lookup uses indexes for both disjoint canonical authors',as
   const w=callerWorkspace(t),screen=w.screenRun({words:'Index result source',session:'indexed'});
   const original=DatabaseSync.prototype.prepare,plans:string[][]=[];
   t.mock.method(DatabaseSync.prototype,'prepare',function(this:DatabaseSync,sql:string){
-    if(sql.startsWith('SELECT id,request_id,task FROM (')){
+    if(sql.startsWith('SELECT id,request_id,task,words FROM (')){
       const explain=original.call(this,'EXPLAIN QUERY PLAN '+sql);plans.push(explain.all(JSON.stringify([screen.requestId]),JSON.stringify([screen.requestId])).map(row=>String(row.detail)));
     }
     return original.call(this,sql);
@@ -321,4 +321,74 @@ test('an outside conversation relaying one thing said with several quoted writes
   assert.deepEqual(outsideDialogues(relayed, [Date.parse(time(13)), Date.parse(time(17))]).map(({ messageId, words }) => [messageId, words]),
     [['L1', 'Fix it'], ['L8', 'Fix it'], ['L9', 'And the title'], ['L10', 'And the title'], ['L12', 'Shorter'], ['L14', 'Shorter'],
       ['L16', 'Shorter'], ['L17', 'Again'], ['L18', 'Again']]);
+});
+
+test('outsideDialogues suppresses duplicate Dialogues when a quoted answer owns the same user words', () => {
+  const said = (conversationId: string, quote?: string) => ({ actor: { kind: 'main' as const,
+    provider: 'claude' as const, conversationId, ...(quote === undefined ? {} : { quote }) } });
+  const answered = task('T1', { log: [
+    // A quoted answer alone displays its own quote and must not emit a separate Dialogue.
+    entry('A1', 1, { kind: 'answered', questionId: 'Q1', ...said('C1', '1-Option A') }),
+    // A following write relaying the same words must not emit a Dialogue either.
+    entry('U1', 2, { kind: 'body_updated', ...said('C1', '1-Option A') }),
+    // A preceding write relaying the same words has its provisional Dialogue retracted once answered arrives.
+    entry('U2', 3, { kind: 'body_updated', ...said('C1', '2-Option B') }),
+    entry('A2', 4, { kind: 'answered', questionId: 'Q2', ...said('C1', '2-Option B') }),
+    // Separate utterances separated by another record keep the earlier Dialogue.
+    entry('U3', 5, { kind: 'body_updated', ...said('C1', '1-Option A') }),
+    entry('R1', 6, { kind: 'reported', title: 'Next question' }),
+    entry('A3', 7, { kind: 'answered', questionId: 'Q3', ...said('C1', '1-Option A') }),
+    // An unquoted answer does not carry the user's words, so an earlier quoted write keeps its Dialogue.
+    entry('U4', 8, { kind: 'body_updated', ...said('C1', '3-Option C') }),
+    entry('A4', 9, { kind: 'answered', questionId: 'Q4', ...said('C1') }),
+  ] });
+  assert.deepEqual(outsideDialogues(answered).map(({ messageId, words }) => [messageId, words]),
+    [['U3', '1-Option A'], ['U4', '3-Option C']]);
+});
+
+test('answering a question via screen Run token or outside coordinator quote does not duplicate History entries', async t => {
+  const w = callerWorkspace(t);
+  const first = await askUser(w.root, w.project, 'claude');
+  const second = await askUser(w.root, w.project, 'claude');
+  const head = w.screenRun({ words: '1-Option A', session: null,
+    answers: [{ task: first.task, question: first.question }] });
+  const url = await w.start();
+  await w.startScreenRun(url, head);
+
+  // Screen coordinator with only ALPACAWORK_COORDINATOR_TOKEN (no provider session env), omitting --source-request
+  // and explicitly linking the message via coordinator message set.
+  const screenReplyFile = w.file('screen-answer.txt', '1-Option A');
+  await call(url, ['task', 'answer', '--task', first.task, '--question', first.question,
+    '--instruction-file', screenReplyFile], head.env);
+  await call(url, ['coordinator', 'message', 'set', '--message', head.requestId, '--tasks', first.task], head.env);
+  w.end(head, 'succeeded', 'Answered the question.');
+
+  const firstHistory = await (await fetch(new URL(`/api/task/history?task=${first.task}&mode=latest`, url))).json();
+  const screenDialogue = firstHistory.events.find((e: { kind: string; id: string }) => e.kind === 'dialogue' && e.id === head.requestId);
+  const screenAnswer = firstHistory.events.find((e: { kind: string; answers?: string }) => e.kind === 'answer' && e.answers === first.question);
+  assert.ok(screenDialogue, 'screen dialogue is recorded');
+  assert.ok(screenAnswer, 'screen answer is recorded');
+  assert.equal(screenAnswer.author?.kind, 'main');
+  assert.equal(screenAnswer.message, head.requestId);
+  assert.equal(screenDialogue.turn?.key, head.requestId);
+  assert.equal(screenDialogue.turn?.part, 'ask');
+  assert.equal(screenAnswer.turn?.key, head.requestId, 'screen dialogue and answer share one turn so History folds them');
+
+  // Outside coordinator quoting the user's answer across an update and task answer.
+  const outsideEnv = claudeConversation('outside-answer-session');
+  const taskBefore = await call(url, ['task', 'get', '--task', second.task], outsideEnv);
+  const valuesFile = w.file('outside-values.json', JSON.stringify({ notes: 'Recorded preference' }));
+  await call(url, ['task', 'update', '--task', second.task, '--values-file', valuesFile,
+    '--expected-task-hash', taskBefore.task.hash, '--quote', '1-Option B'], outsideEnv);
+  const outsideReplyFile = w.file('outside-answer.txt', '1-Option B');
+  await call(url, ['task', 'answer', '--task', second.task, '--question', second.question,
+    '--instruction-file', outsideReplyFile, '--quote', '1-Option B'], outsideEnv);
+
+  const secondHistory = await (await fetch(new URL(`/api/task/history?task=${second.task}&mode=latest`, url))).json();
+  const outsideDialoguesFound = secondHistory.events.filter((e: { kind: string }) => e.kind === 'dialogue');
+  const outsideAnswers = secondHistory.events.filter((e: { kind: string; answers?: string }) => e.kind === 'answer' && e.answers === second.question);
+  assert.equal(outsideDialoguesFound.length, 0, 'quoted outside answer must not also emit a dialogue row');
+  assert.equal(outsideAnswers.length, 1);
+  assert.equal(outsideAnswers[0].author?.kind, 'main');
+  assert.equal(outsideAnswers[0].quote, '1-Option B');
 });

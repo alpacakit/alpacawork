@@ -164,12 +164,13 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
  * Run's records that say nothing, such as its start, do not end it. Where the records cannot tell, the same instant
  * included, the words show again rather than hide something said: only the same words with nothing heard between them
  * are taken as one. A Request's author is part of that Request, not a Dialogue of its own: a Request alone shows no
- * Dialogue, yet keeps the words it shares with the writes around it one thing said.
+ * Dialogue, yet keeps the words it shares with the writes around it one thing said. An Answer's row displays its own
+ * quote, so a quoted Answer neither emits a Dialogue nor leaves one from earlier writes relaying the same words.
  */
 export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: readonly number[] = []): Dialogue[] {
   const said: Dialogue[] = [];
-  /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, and when it was last relayed. */
-  let relayed = null as { conversation: string; words: string | null; shown: boolean; at: number } | null;
+  /** The thing said that the latest records relay: the conversation relaying it, its words, whether it is shown, whether this relay pushed a provisional Dialogue, and when it was last relayed. */
+  let relayed = null as { conversation: string; words: string | null; shown: boolean; emitted: boolean; at: number } | null;
   for (const entry of task.meta.log) {
     const actor = entry.actor, at = Date.parse(entry.at);
     const relays = actor.kind === 'main' && actor.message == null ? actor : null;
@@ -178,10 +179,17 @@ export function outsideDialogues(task: Pick<ControlTask, 'id' | 'meta'>, heard: 
     if (!relays) continue;
     const conversation = `${relays.provider}:${relays.conversationId}`, words = relays.quote ?? null;
     if (relayed?.conversation !== conversation || words !== null && relayed.words !== words)
-      relayed = { conversation, words, shown: false, at };
+      relayed = { conversation, words, shown: false, emitted: false, at };
     relayed.at = at;
-    if (words === null || relayed.shown || isRequestLog(entry.kind)) continue;
+    if (words === null) continue;
+    if (entry.kind === 'answered') {
+      if (relayed.emitted) { said.pop(); relayed.emitted = false; }
+      relayed.shown = true;
+      continue;
+    }
+    if (relayed.shown || isRequestLog(entry.kind)) continue;
     relayed.shown = true;
+    relayed.emitted = true;
     said.push({ taskId: task.id, messageId: entry.id, at: entry.at, words, answer: null });
   }
   return said;
