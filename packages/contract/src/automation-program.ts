@@ -1471,8 +1471,9 @@ export const automationProgramInputs = {
     input: jsonInput,
     timeoutMs: z.number().finite().positive().optional(),
   }),
-  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest, reason: changeReason }),
-  save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason }),
+  // Existing save reservations can be resumed with their original input. New saves require a reason.
+  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest, reason: changeReason.optional() }),
+  save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason.optional() }),
   pull: selection.extend({ version: digestSchema.optional() }),
   review: versionReference,
   enable: expected.extend({ acknowledgeReview: z.boolean().optional(), reason: changeReason }),

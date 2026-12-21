@@ -4,11 +4,12 @@ import { validateHeaderName, validateHeaderValue } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
+import { changeReasonSchema } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
 import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationEvents, automationTrialExpiredDetailSchema, type AutomationProgramView } from '@alpacawork/contract/automation-program';
-import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { ControlStore, controlChanges, readOperationSlot, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
 import { sourceMessage } from '../coordinator/messages.js';
 import type { Context, ServerCommand } from '../entries.js';
@@ -101,23 +102,28 @@ async function saved(root: string, input: CommandInput<'automation/new'> | Comma
   const operation = isNew ? 'automation/new' : 'automation/save';
   const fingerprint = createHash('sha256').update(JSON.stringify([input, by])).digest('hex');
   const request = bundleNowWrite(root, db => {
-    const previous = db.prepare(`SELECT r.*,a.external_id FROM automation_save_requests r JOIN automations a
-      ON a.id=r.automation_id WHERE r.op_id=?`).get(opId);
-    if (previous) {
-      if (previous.fingerprint !== fingerprint) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
-      return { automation: readBundleAutomation(db, String(previous.external_id)), digest: String(previous.digest) };
-    }
-    if (db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(opId, opId))
+    const { automation: previous, receipt, file } = readOperationSlot(db, opId);
+    if (file || receipt && (!previous || receipt.operation !== operation || receipt.fingerprint !== fingerprint) ||
+        previous && previous.fingerprint !== fingerprint) {
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
+    }
+    if (previous) {
+      if (receipt) return { kind: 'receipt', body: JSON.parse(String(receipt.response_json)) } as const;
+      const target = db.prepare('SELECT external_id FROM automations WHERE id=?').get(String(previous.automation_id));
+      if (!target) throw new Error('Automation save reservation has no automation');
+      return { kind: 'review', automation: readBundleAutomation(db, String(target.external_id)), digest: String(previous.digest) } as const;
+    }
+    const reason = parseInput(changeReasonSchema, input.reason);
     const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
     const result = isNew
-      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, input.reason,
+      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason,
         messageFor(db, context, input.sourceRequest, null))
       : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
-        input.reason, messageFor(db, context, input.sourceRequest, input.automation));
+        reason, messageFor(db, context, input.sourceRequest, input.automation));
     db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
-    return { ...result, digest: bundle.digest };
+    return { kind: 'review', automation: result.automation, digest: bundle.digest } as const;
   });
+  if (request.kind === 'receipt') return request.body;
   await reviewed(context).ensure(request.automation, request.digest);
   const control = new ControlStore(root);
   try {

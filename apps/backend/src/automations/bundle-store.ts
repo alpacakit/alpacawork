@@ -265,14 +265,10 @@ function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: 
 }
 
 function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
-  const changed = !before || before.name !== after.name || before.latest !== after.latest ||
-    before.live !== after.live || before.deleted !== after.deleted;
   const at = Date.parse(source.at);
-  const reasonId = changed ? recordBundleReason(db, source, at) : null;
   recordChange(db, after, source.kind, source.actor, source.at, source.message, source.acknowledgement);
-  if (reasonId === null) return null;
   return recordAutomationHistory(db, {
-    before, after, at, actor: source.actor, action: historyActions[source.kind], reasonId,
+    before, after, at, actor: source.actor, action: historyActions[source.kind], reasonId: () => recordBundleReason(db, source, at),
   });
 }
 
