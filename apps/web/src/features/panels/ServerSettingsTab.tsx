@@ -130,7 +130,7 @@ export function ServerDraftProvider({ show, children }: {
     submit: async valid => {
       if (!baseline || hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const agents = serverAgentsYaml(valid);
+      const agents = serverAgentsYaml(valid, loaded?.modelLists);
       if (!agents.ok) {
         form.setError('agents', { type: 'validate', message: t('agentSettings.errors.invalidValue') });
         return false;

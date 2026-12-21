@@ -1,4 +1,5 @@
 /** Target configuration contract. Stage 1 prepares it; stage 3 replaces the old server-settings DSL. */
+import { modelPricingSchema } from './model-pricing.js';
 import { modelContextSchema } from './agent-context.js';
 import { z } from 'zod';
 import { selectedValueSchema } from '@alpacawork/raw/values';
@@ -41,6 +42,7 @@ export const agentSettingShapeSchema = z.object({
   adapter: builtinAdapterIdSchema.optional(), enabled: z.boolean().optional(), params: paramsSchema.optional(),
   initialModel: candidateSchema.optional(),
   models: z.record(candidateSchema, modelSettingSchema).optional(),
+  pricing: z.record(candidateSchema, modelPricingSchema).optional(),
   without: z.record(z.string(), z.array(paramNameSchema)).optional(),
   /** A model's context window as a person writes it, by model candidate (or `-` for none chosen). */
   context: z.record(z.string(), modelContextSchema).optional(),

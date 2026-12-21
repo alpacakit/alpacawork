@@ -10,11 +10,11 @@ import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises'
 import { parse, stringify } from 'yaml';
 import { BUNDLED_AGENT_MODELS, resolveOfferedSelection, selectionOffer, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
+import { releaseVercelPricing } from '@alpacawork/backend/test-dist/agents/vercel-pricing.js';
 import { compileProfile, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { initializeModelLists, modelListSourceKey, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
 
 type Agents = Record<string, AgentSetting>;
-const google = { google: { models: { alpha: {}, beta: {}, gamma: {} } } };
 const ids = (lists: AgentModelLists, profile = 'agy') => lists[profile]?.models.map(model => model.id);
 const fixtureTime = '2026-12-21T00:00:00.000Z';
 const modelTest = (name: string, fn: (t: TestContext) => Promise<void>) =>
@@ -39,11 +39,15 @@ async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?:
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'agent-discovery-')));
   mkdirSync(join(root, META_DIRECTORY));
   const file = (name: string) => join(root, name);
-  const path = file(join(META_DIRECTORY, 'agent-model-lists.json'));
+  const path = file(join(META_DIRECTORY, 'agent-cli-model-lists.json'));
   const released: string[] = [];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    data: [{ id: 'openai/gpt-6.2-sol', pricing: { input: '0.000002' } }],
+  }));
   t.after(async () => {
     for (const gate of released) writeFileSync(gate, '');
     await releaseModelLists(root);
+    await releaseVercelPricing(root);
     rmSync(root, { recursive: true, force: true });
   });
   const config = (next: Agents) => writeFileSync(file('config.yaml'), stringify({ agents: next }));
@@ -64,7 +68,7 @@ async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?:
     // A replacement link can point at this same script while each executable keeps its own queue.
     writeFileSync(run, `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
-if (process.argv[2] === 'login') process.exit(existsSync(${JSON.stringify(file(`${name}.signed-out`))}) ? 1 : 0);
+if (['auth', 'login'].includes(process.argv[2])) process.exit(existsSync(${JSON.stringify(file(`${name}.signed-out`))}) ? 1 : 0);
 const queue = ${JSON.stringify(queue)}, log = ${JSON.stringify(log)};
 const steps = readFileSync(queue, 'utf8').trimEnd().split('\\n').map(line => JSON.parse(line));
 const i = existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\\n').length : 0;
@@ -99,61 +103,18 @@ const agyRows = (...models: string[]) => models.map(id => `${id}\t${id}\n`).join
 const codexRows = (...models: string[]) => JSON.stringify({ models: models.map(slug => ({
   slug, visibility: 'list', default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'medium' }],
 })) });
-const mockGoogle = (t: TestContext) => t.mock.method(globalThis, 'fetch', async () => Response.json(google));
-
-modelTest('a 304 reuses the matching provider response after a successful download', async t => {
-  const ws = await workspace(t);
-  const cli = ws.executable('agy');
-  const headers: (string | null)[] = [];
-  t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, { headers: requestHeaders }: RequestInit = {}) => {
-    headers.push(new Headers(requestHeaders).get('If-None-Match'));
-    return headers.length === 2
-      ? Response.json(google, { headers: { ETag: '"fixture"' } })
-      : new Response(null, { status: 304 });
-  });
-
-  cli.response(agyRows('alpha'));
-  assert.equal((await ws.refresh()).agy?.fetchedAt, null);
-  cli.response(agyRows('alpha'));
-  const first = (await ws.refresh()).agy!;
-  assert.ok(first.fetchedAt);
-  cli.response(agyRows('beta'));
-  const reused = (await ws.refresh()).agy!;
-  assert.equal(reused.sources['models.dev'], 'ok');
-  assert.deepEqual(reused.models.map(({ id }) => id), ['beta']);
-  assert.deepEqual(headers, [null, null, '"fixture"']);
-});
-
-modelTest('a failed supplemental source preserves the complete last list and its launch default', async t => {
-  const agents = { agy: { initialModel: 'beta', models: { alpha: { use: false }, beta: {}, gamma: {} } } };
-  const ws = await workspace(t, agents);
-  const cli = ws.executable('agy');
-  let available = true;
-  t.mock.method(globalThis, 'fetch', async () => available ? Response.json(google) : new Response(null, { status: 503 }));
-  cli.response(agyRows('alpha', 'beta', 'gamma'));
-  const before = (await ws.refresh()).agy!;
-  available = false;
-  cli.response(agyRows('alpha'));
-  assert.deepEqual((await ws.refresh()).agy, { ...before, sources: { cli: 'ok', 'models.dev': 'unavailable' } });
-  const settings = readAgentsSettings(ws.root);
-  assert.ok(settings.ok);
-  assert.equal(resolveOfferedSelection(selectionOffer(compileProfile(settings.config, 'agy'))).values.model, 'beta');
-});
-
 modelTest('a signed-out command leaves the last signed-in list usable', async t => {
   const ws = await workspace(t, { codex: {} });
   const cli = ws.executable('codex');
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ openai: { models: { alpha: {} } } }));
   cli.response(codexRows('alpha'));
   const before = (await ws.refresh()).codex!;
   cli.signOut();
-  assert.deepEqual((await ws.refresh()).codex, { ...before, sources: { cli: 'signed_out', 'models.dev': 'ok' } });
+  assert.deepEqual((await ws.refresh()).codex, { ...before, status: 'signed_out' });
   assert.equal(cli.calls(), 1);
 });
 
 modelTest('a first failed discovery uses bundled models without writing them to disk', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   ws.executable('agy').response('', { status: 1 });
   const list = (await ws.refresh()).agy!;
   assert.deepEqual(list.models, BUNDLED_AGENT_MODELS.agy?.models);
@@ -165,19 +126,16 @@ modelTest('a first failed discovery uses bundled models without writing them to 
 modelTest('PATH and absolute spellings acquire the same executable once', async t => {
   const ws = await workspace(t);
   const cli = ws.executable('agy');
-  const fetch = mockGoogle(t);
   cli.response(agyRows('alpha'));
   ws.config({ agy: {}, alias: { adapter: 'agy', command: cli.run } });
   const lists = await ws.refresh();
   assert.deepEqual(ids(lists), ['alpha']);
   assert.deepEqual(lists.alias, lists.agy);
   assert.equal(cli.calls(), 1);
-  assert.equal(fetch.mock.callCount(), 1);
 });
 
 modelTest('switching executables during a refresh acquires the new target on the first request', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const a = ws.executable('agy-a'), b = ws.executable('agy-b');
   const doneA = a.response(agyRows('alpha'), { held: true });
   ws.config({ agy: { command: a.run } });
@@ -195,7 +153,6 @@ modelTest('switching executables during a refresh acquires the new target on the
 
 modelTest('a temporarily missing executable retains its list and last successful time', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   cli.response(agyRows('alpha'));
   const before = (await ws.refresh()).agy!;
@@ -203,12 +160,11 @@ modelTest('a temporarily missing executable retains its list and last successful
   const missing = (await ws.refresh()).agy!;
   assert.deepEqual(missing.models, before.models);
   assert.equal(missing.fetchedAt, before.fetchedAt);
-  assert.equal(missing.sources.cli, 'unavailable');
+  assert.equal(missing.status, 'unavailable');
 });
 
 modelTest('a late member of a batch cannot roll back an already refreshed target', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const a = ws.executable('agy'), b = ws.executable('other');
   a.response(agyRows('alpha'));
   const doneB = b.response(agyRows('gamma'), { held: true });
@@ -227,7 +183,6 @@ modelTest('a late member of a batch cannot roll back an already refreshed target
 
 modelTest('overlapping requests for one executable join the running discovery', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   const done = cli.response(agyRows('alpha'), { held: true });
   const first = ws.refresh();
@@ -254,7 +209,6 @@ function controlledDeadlines(t: TestContext) {
 modelTest('a slow resolver that joins a later refresh returns by its own deadline', async t => {
   let notices = 0;
   const ws = await workspace(t, { agy: {} }, () => { notices++; });
-  mockGoogle(t);
   const cli = ws.executable('agy');
   cli.response(agyRows('alpha'));
   const before = await ws.refresh();
@@ -300,7 +254,6 @@ modelTest('a slow resolver that joins a later refresh returns by its own deadlin
 
 modelTest('a timed-out command leaves its previous list and cannot block other refreshes or reads', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const a = ws.executable('agy'), b = ws.executable('other');
   a.response(agyRows('alpha'));
   const before = (await ws.refresh()).agy!;
@@ -315,35 +268,13 @@ modelTest('a timed-out command leaves its previous list and cannot block other r
   await until(() => ids(ws.listed(), 'other')?.[0] === 'beta');
   assert.deepEqual(ws.listed().agy, before);
   timers[1]!.abort();
-  assert.deepEqual((await held).agy, { ...before, sources: { ...before.sources, cli: 'unavailable' } });
+  assert.deepEqual((await held).agy, { ...before, status: 'unavailable' });
   await later;
-});
-
-modelTest('the initial model stays available after the executable returns during a provider outage', async t => {
-  const ws = await workspace(t, { agy: { initialModel: 'beta', models: { alpha: { use: false }, beta: {} } } });
-  const cli = ws.executable('agy');
-  let available = true;
-  t.mock.method(globalThis, 'fetch', async () => available ? Response.json(google) : new Response(null, { status: 503 }));
-  cli.response(agyRows('alpha', 'beta'));
-  const before = (await ws.refresh()).agy!;
-  const hidden = ws.file('hidden');
-  renameSync(cli.run, hidden);
-  await ws.refresh();
-
-  renameSync(hidden, cli.run);
-  available = false;
-  cli.response(agyRows('alpha'));
-  const after = (await ws.refresh()).agy!;
-  assert.deepEqual(after, { ...before, sources: { cli: 'ok', 'models.dev': 'unavailable' } });
-  const settings = readAgentsSettings(ws.root);
-  assert.ok(settings.ok);
-  assert.equal(resolveOfferedSelection(selectionOffer(compileProfile(settings.config, 'agy'))).values.model, 'beta');
 });
 
 modelTest('different adapters, working directories and forwarded environments have independent results', async t => {
   const ws = await workspace(t);
   const cli = ws.executable('agy');
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...google, openai: { models: { beta: {} } } }));
   const responses = { byEnvironment: agyRows('gamma'), codex: codexRows('beta') };
   for (let i = 0; i < 3; i++) cli.response(agyRows('alpha'), responses);
   ws.config({ agy: {}, environment: { adapter: 'agy', env: ['FIXTURE_FLAVOR'] }, codex: { command: cli.run } });
@@ -361,7 +292,6 @@ modelTest('different adapters, working directories and forwarded environments ha
 
 modelTest('deleting one alias in flight still delivers the list to the remaining alias', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   ws.config({ agy: {}, alias: { adapter: 'agy', command: cli.run } });
   const done = cli.response(agyRows('alpha'), { held: true });
@@ -377,7 +307,6 @@ modelTest('deleting one alias in flight still delivers the list to the remaining
 });
 
 modelTest('an older success or failure cannot overwrite a newer success for the same setting', async t => {
-  mockGoogle(t);
   for (const status of [0, 1]) {
     const ws = await workspace(t);
     const a = ws.executable('a'), b = ws.executable('b');
@@ -398,7 +327,6 @@ modelTest('an older success or failure cannot overwrite a newer success for the 
 
 modelTest('a newer failure keeps its status and prevents an older success from replacing the list', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   cli.response(agyRows('alpha'));
   await ws.refresh();
@@ -408,14 +336,13 @@ modelTest('a newer failure keeps its status and prevents an older success from r
   renameSync(cli.run, ws.file('missing'));
   const failed = await ws.refresh();
   assert.deepEqual(ids(failed), ['alpha']);
-  assert.equal(failed.agy?.sources.cli, 'unavailable');
+  assert.equal(failed.agy?.status, 'unavailable');
   done();
   assert.deepEqual(await older, failed);
 });
 
 modelTest('a ready target is visible before another target in the same update finishes', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const a = ws.executable('agy'), b = ws.executable('other');
   a.response(agyRows('alpha'));
   await ws.refresh();
@@ -429,68 +356,48 @@ modelTest('a ready target is visible before another target in the same update fi
   assert.deepEqual(ids(await batch), ['gamma']);
 });
 
-modelTest('a provider download has a deadline independent of the first trial that shares it', async t => {
-  const ws = await workspace(t);
-  const a = ws.executable('agy'), b = ws.executable('other');
-  const timers = controlledDeadlines(t);
-  const response = deferred<Response>();
-  const transport = t.mock.method(globalThis, 'fetch', (_url: RequestInfo | URL, { signal }: RequestInit = {}) => {
-    assert.ok(signal);
-    signal.addEventListener('abort', () => response.reject(signal.reason), { once: true });
-    return response.promise;
-  });
-  t.after(() => response.resolve(new Response(null, { status: 503 })));
-  a.response(agyRows('alpha'));
-  const first = ws.refresh();
-  await until(() => transport.mock.callCount() === 1);
-  b.response(agyRows('beta'));
-  ws.config({ agy: {}, other: { adapter: 'agy', command: b.run } });
-  const later = ws.refresh();
-  await until(() => b.calls() === 1);
-  timers[1]!.abort();
-  assert.equal((await first).agy?.fetchedAt, null);
-  response.resolve(Response.json(google));
-  assert.deepEqual(ids(await later, 'other'), ['beta']);
-  assert.equal(transport.mock.callCount(), 1);
-});
-
 modelTest('a malformed row in any source preserves the previous list', async t => {
   const ws = await workspace(t, { agy: {}, claude: {}, grok: {} });
   const agy = ws.executable('agy');
   const grok = ws.executable('grok');
-  ws.executable('claude');
-  let anthropic: unknown = { models: { opus: { family: 'claude-opus' }, sonnet: { family: 'claude-sonnet' } } };
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...google, anthropic, xai: { models: { alpha: {} } } }));
-  const grokHeader = 'Default model: alpha\n\nAvailable models:\n';
+  const claude = ws.executable('claude');
+  const grokHeader = 'You are logged in with grok.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n';
+  claude.response('CLI diagnostic\n' + JSON.stringify({ type: 'control_response', response: {
+    request_id: 'catalog', response: { models: [
+      { value: 'default', resolvedModel: 'claude-opus-5-5' },
+      { value: 'opus', resolvedModel: 'claude-opus-5-5', supportedEffortLevels: ['low', 'medium', 'high'] },
+    ] },
+  } }));
   agy.response(agyRows('alpha', 'beta'));
-  grok.response(grokHeader + '  * alpha (default)\n  - beta\n');
+  grok.response(grokHeader + '  * grok-4.7 (default)\n  - grok-4.5\n');
   const before = await ws.refresh();
-  assert.deepEqual(ids(before, 'grok'), ['alpha', 'beta']);
-  assert.deepEqual(ids(before, 'claude'), ['opus', 'sonnet']);
+  assert.deepEqual(ids(before, 'grok'), ['grok-4.7', 'grok-4.5']);
+  assert.deepEqual(before.grok?.models[1]?.options.effort?.values, ['low', 'medium', 'high', 'xhigh']);
+  assert.deepEqual(before.claude?.models, [{
+    id: 'opus', aliases: ['claude-opus-5-5'], options: { effort: { values: ['low', 'medium', 'high'], recommended: 'medium' } },
+  }]);
   agy.response(agyRows('alpha') + 'broken row\n');
   grok.response(grokHeader + '  * alpha (default)\n  - ???\n');
-  anthropic = { models: { opus: { family: 42 }, sonnet: { family: 'claude-sonnet' } } };
+  claude.response('broken response');
   const failed = await ws.refresh();
   for (const profile of ['agy', 'claude', 'grok']) {
     assert.deepEqual(failed[profile]?.models, before[profile]?.models);
     assert.equal(failed[profile]?.fetchedAt, before[profile]?.fetchedAt);
-    assert.equal(failed[profile]?.sources[profile === 'claude' ? 'models.dev' : 'cli'], 'unavailable');
+    assert.equal(failed[profile]?.status, 'unavailable');
   }
 });
 
 modelTest('a successful command with no model rows keeps the previous list', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   cli.response(agyRows('alpha'));
   const before = (await ws.refresh()).agy!;
   cli.response('');
-  assert.deepEqual((await ws.refresh()).agy, { ...before, sources: { cli: 'unavailable', 'models.dev': 'ok' } });
+  assert.deepEqual((await ws.refresh()).agy, { ...before, status: 'unavailable' });
 });
 
 modelTest('a failed cache replacement preserves the live list and the next success repairs the cache', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const cli = ws.executable('agy');
   const rename = fs.rename;
   let fail = true;
@@ -523,7 +430,6 @@ modelTest('a failed cache replacement preserves the live list and the next succe
 modelTest('an unchanged successful list records the new fetch time without another notice', async t => {
   let notices = 0;
   const ws = await workspace(t, { agy: {} }, () => { notices++; });
-  mockGoogle(t);
   const cli = ws.executable('agy');
   t.mock.timers.enable({ apis: ['Date'], now: new Date(fixtureTime) });
   cli.response(agyRows('alpha'));
@@ -539,17 +445,15 @@ modelTest('an unchanged successful list records the new fetch time without anoth
 
 modelTest('removing listed agents or making them manual skips discovery and drops unreferenced caches', async t => {
   const ws = await workspace(t);
-  const fetch = mockGoogle(t);
   const cli = ws.executable('agy');
   const agents = { agy: {} };
   for (const next of [{ agy: { params: {} } }, {}]) {
     ws.config(agents);
     cli.response(agyRows('alpha'));
     assert.deepEqual(ids(await ws.refresh()), ['alpha']);
-    const requests = fetch.mock.callCount(), calls = cli.calls();
+    const calls = cli.calls();
     ws.config(next);
     assert.deepEqual(await ws.refresh(), {});
-    assert.equal(fetch.mock.callCount(), requests);
     assert.equal(cli.calls(), calls);
   }
   await releaseModelLists(ws.root);
@@ -558,7 +462,6 @@ modelTest('removing listed agents or making them manual skips discovery and drop
 
 modelTest('settings read the current list while executable resolution, acquisition and the cache rename are held', async t => {
   const ws = await workspace(t);
-  mockGoogle(t);
   const a = ws.executable('agy'), b = ws.executable('other');
   const rename = fs.rename, realpath = fs.realpath;
   const timers = controlledDeadlines(t);
@@ -618,7 +521,7 @@ modelTest('settings read the current list while executable resolution, acquisiti
     await resolving.promise;
     timers[timer + 1]!.abort();
     const retained = (await expired).other!;
-    assert.deepEqual(retained, { ...acquired, sources: { cli: 'unavailable', 'models.dev': 'unavailable' } });
+    assert.deepEqual(retained, { ...acquired, status: 'unavailable' });
     assert.equal(b.calls(), 1);
   } finally {
     finishResolve.resolve();

@@ -10,6 +10,8 @@
     "automatic": "Sem especificar",
     "use": "Usar {{model}}",
     "new": "Novo",
+    "newEnabled_one": "{{count}} modelo adicionado à lista foi ativado. Desative-o se não quiser usá-lo.",
+    "newEnabled_other": "{{count}} modelos adicionados à lista foram ativados. Desative os que você não quiser usar.",
     "refresh": "Atualizar",
     "retry": "Tentar novamente",
     "edit": "Editar",

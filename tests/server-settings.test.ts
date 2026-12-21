@@ -240,7 +240,8 @@ test('every config offer admits its initial values and every combination of acti
     initialModel: 'alpha',
     models: { alpha: { off: ['high'] }, beta: {}, gamma: {}, delta: { use: false }, epsilon: {} },
   };
-  const noValidEffort = { adapter: 'codex' as const, options: options('', '--effort {effort}'), models: { gamma: {} } };
+  const disabled = { alpha: { use: false }, beta: { use: false }, delta: { use: false }, epsilon: { use: false } };
+  const noValidEffort = { adapter: 'codex' as const, options: options('', '--effort {effort}'), models: disabled };
   const agents = {
     codex,
     'no-valid-effort': noValidEffort,
@@ -265,9 +266,9 @@ test('every config offer admits its initial values and every combination of acti
       { id: 'epsilon', aliases: [], options: { effort: { values: ['high'], recommended: 'high' },
         fast: { values: ['-', 'fast'], recommended: 'fast' } } },
     ],
-    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
   };
-  writeFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), JSON.stringify({
+  writeFileSync(join(root, '.alpacawork', 'agent-cli-model-lists.json'), JSON.stringify({
     [modelListSourceKey('codex', codex, environment)]: list,
   }));
   await initializeModelLists(root, environment);
@@ -315,7 +316,16 @@ test('every config offer admits its initial values and every combination of acti
   }
 });
 
+function stubPricing(t: import('node:test').TestContext) {
+  const transport = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === 'https://ai-gateway.vercel.sh/v1/models'
+      ? Promise.resolve(Response.json({ data: [{ id: 'openai/gpt-6.2-sol', pricing: { input: '0.000002' } }] }))
+      : transport(url, init));
+}
+
 test('config refresh-models returns the same choices as config get', async t => {
+  stubPricing(t);
   const { root } = setup(t, 'agents:\n  pi: {}\n  claude: {}\n');
   // The only listed profile has no executable in the isolated PATH.
   const server = await startServer(root, 0, { scheduleModelRefresh: false, agentInspection: { cwd: root, env: { PATH: root, HOME: root } } });
@@ -363,6 +373,7 @@ test('a real stale settings save carries the settings-specific reason and reread
 });
 
 test('saving after an executable change or a failed refresh keeps unavailable model settings', async t => {
+  stubPricing(t);
   const { root } = setup(t);
   const { initializeModelLists, modelListSourceKey, releaseModelLists } =
     await import('@alpacawork/backend/test-dist/agents/model-lists.js');
@@ -374,9 +385,9 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
   const key = modelListSourceKey('codex', agents.codex, environment);
   const originalList = {
     models: [{ id: 'alpha', aliases: [], options: {} }],
-    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+    recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
   };
-  const cache = join(root, '.alpacawork', 'agent-model-lists.json');
+  const cache = join(root, '.alpacawork', 'agent-cli-model-lists.json');
   writeFileSync(cache, JSON.stringify({ [key]: originalList }));
   await initializeModelLists(root, environment);
   try {
@@ -398,12 +409,14 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
     assert.deepEqual(parse(file(root)).agents.codex, switched);
 
     const failed = await refreshConfiguredModelLists(root, environment);
-    assert.equal(failed.modelLists.codex?.sources.cli, 'unavailable');
+    assert.equal(failed.modelLists.codex?.status, 'unavailable');
     await save(root, {
       config: rest({ parallel: 4 }), expectedConfigHash: changed.hash, agents: changed.agentsText,
     });
     assert.deepEqual(parse(file(root)).agents.codex, switched);
   } finally {
+    const { releaseVercelPricing } = await import('@alpacawork/backend/test-dist/agents/vercel-pricing.js');
+    await releaseVercelPricing(root);
     await releaseModelLists(root);
   }
 });

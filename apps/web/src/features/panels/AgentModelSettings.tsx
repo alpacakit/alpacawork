@@ -8,7 +8,6 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { StatusDot } from '@/components/ui/status-dot';
 import { Tag } from '@/components/ui/tag';
-import { USE_NEW_MODELS } from '@alpacawork/contract';
 import type { AgentChoice } from '@alpacawork/contract/agent-selection';
 import { useChoiceText } from '@/features/forms/choice-text';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
@@ -115,18 +114,17 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
   const configured = offer?.models ?? {};
   const models = catalog?.list.models.map(model => model.id) ?? Object.keys(configured).filter(model => model !== unset);
   const fresh = (model: string) => listed && isNewModel({ ...agent, models: savedAgent?.models }, model);
-  const enabled = (model: string) => Object.hasOwn(configured, model) || isNewModel(agent, model) && USE_NEW_MODELS;
+  const enabled = (model: string) => Object.hasOwn(configured, model);
+  const freshCount = models.filter(fresh).length;
   const visible = models.filter(model => enabled(model) || fresh(model));
   const unused = listed ? models.filter(model => !visible.includes(model)) : [];
   const removed = agent.initialModel && agent.initialModel !== unset && catalog && !models.includes(agent.initialModel);
   const canDuplicate = available.some(value => value !== null);
-  const acquired = catalog && catalog.sources.every(source => catalog.list.sources[source] === 'ok');
-  const failed = refresh?.failed || catalog && Object.keys(catalog.list.sources).length > 0 && !acquired;
+  const status = catalog?.list.status;
+  const failed = refresh?.failed || status === 'unavailable' || status === 'signed_out';
   const fetchedAt = catalog?.list.fetchedAt;
   const date = fetchedAt ? new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(fetchedAt)) : null;
-  const source = catalog?.sources[0] === 'cli'
-    ? savedAgent?.command?.split(/[/\\]/).at(-1) ?? catalog.command
-    : catalog?.sources[0];
+  const source = savedAgent?.command?.split(/[/\\]/).at(-1) ?? catalog?.command;
   const state = refresh?.busy ? t('agentModels.refreshing') : failed ? date ? t('agentModels.stale', { date }) : t('agentModels.unavailable')
     : date && source ? <><StatusDot /><span>{source}</span><time dateTime={fetchedAt ?? undefined}>{date}</time></> : t('agentModels.bundled');
 
@@ -164,6 +162,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
     {removed && <Message tone="caution" size="line" title={offer?.model?.initial
       ? t('agentModels.removedFallback', { old: agent.initialModel, model: offer.model.initial })
       : t('agentModels.removed', { old: agent.initialModel })} />}
+    {freshCount > 0 && <p className="text-sm text-muted">{t('agentModels.newEnabled', { count: freshCount })}</p>}
     {hasRows && <div data-fold-surface className="rounded-md border border-line">
       {visible.map(render)}
       {!!unused.length && <>

@@ -34,7 +34,7 @@ export function readServerAgents(source: string, modelLists?: AgentModelLists): 
   if (boundary.length) return { ok: false, issues: boundary.map(issue => ({ field: 'yaml', message: issue.message })) };
   return readAgentsDraft(source, 'agents', modelLists);
 }
-export function serverAgentsYaml(draft: Pick<z.infer<typeof serverAgentDraftSchema>, 'agents'>): DraftResult<string> {
+export function serverAgentsYaml(draft: Pick<z.infer<typeof serverAgentDraftSchema>, 'agents'>, modelLists?: AgentModelLists): DraftResult<string> {
   if (!draft.agents.ok) return draft.agents;
-  return writeAgentsDraft(draft.agents.value);
+  return writeAgentsDraft(draft.agents.value, modelLists);
 }

@@ -30,8 +30,6 @@ export type AdapterDescription = {
   id: BuiltinAdapterId;
   defaultParams: Readonly<Record<string, readonly string[]>>;
   modelDiscovery?: {
-    sources: readonly ('cli' | 'models.dev')[];
-    provider: string;
     keys: readonly string[];
     recommendedEffort: string | null;
   };
@@ -82,7 +80,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       sonnet: { window: 1_000_000 }, haiku: { window: 1_000_000 },
     },
     auth: { args: ['auth', 'status'], ready: 0, signedOut: 1, nextAction: 'claude auth login' },
-    defaultParams: {}, modelDiscovery: { sources: ['models.dev'], provider: 'anthropic', keys: ['model', 'effort'], recommendedEffort: 'medium' },
+    defaultParams: {}, modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
     prefix: ['claude'], fixedEnv: ['CLAUDE_CONFIG_DIR'], defaultEnv: ['ANTHROPIC_API_KEY'],
     system: { start: ['session'], resume: ['session'] },
     // The agent's own subagents run outside alpacawork's placements, so the defaults leave them out.
@@ -95,7 +93,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   codex: bridge('codex', {}, '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access -o {result}',
   '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access resume -o {result} -- {session}',
   'https://learn.chatgpt.com/docs/cli/reference', ['OPENAI_API_KEY'], ['CODEX_HOME'],
-  { modelDiscovery: { sources: ['cli', 'models.dev'], provider: 'openai', keys: ['model', 'effort', 'fast'], recommendedEffort: 'high' },
+  { modelDiscovery: { keys: ['model', 'effort', 'fast'], recommendedEffort: 'high' },
     auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
     compaction: { instructions: false, needsModel: false },
     // The usable context windows in Codex 0.177.3, after reserved headroom (`modelContextWindow`).
@@ -106,10 +104,10 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   // Grok 4.7 defaults to high; leave room for the CLI's configured effort.
   grok: bridge('grok', {},
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
-    { modelDiscovery: { sources: ['cli', 'models.dev'], provider: 'xai', keys: ['model', 'effort'], recommendedEffort: null },
+    { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: null },
       limits: true, compaction: { instructions: false, needsModel: false } }),
   agy: bridge('agy', {}, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
-  { modelDiscovery: { sources: ['cli', 'models.dev'], provider: 'google', keys: ['model', 'effort'], recommendedEffort: 'medium' },
+  { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
     limits: true, compaction: { instructions: false, needsModel: false },
     contextDefaults: { 'gemini-4-neon': { window: 512_000 }, 'gemini-helium': { window: 512_000 } } }),
   // Leave model and reasoning effort to the SDK so account and organization settings apply.

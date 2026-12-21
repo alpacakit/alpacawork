@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
@@ -10,9 +10,11 @@ import { agentModelListSchema, listedModelSchema, modelListFor, type AgentModelL
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { hasCode, platform } from '@alpacawork/core';
 import { agentEnvironment } from '../runs/env.js';
+import { writeCatalogCache } from './catalog-cache.js';
+import { refreshVercelPricing } from './vercel-pricing.js';
 import { probe, type InspectionEnvironment } from './probe.js';
 
-const cachePath = (root: string) => join(root, META_DIRECTORY, 'agent-model-lists.json');
+const cachePath = (root: string) => join(root, META_DIRECTORY, 'agent-cli-model-lists.json');
 const DISCOVERY_TIMEOUT_MS = 12_000;
 const discoveredModels = listedModelSchema.array().min(1);
 const diskListSchema = z.record(z.string(), agentModelListSchema.extend({
@@ -27,7 +29,7 @@ type ModelListSource = {
   names: readonly string[];
 };
 type ModelListResult = {
-  sources: AgentModelList['sources'];
+  status: NonNullable<AgentModelList['status']>;
   acquired?: Pick<AgentModelList, 'models' | 'recommendedModel'> & { fetchedAt: string };
 };
 type Trial = { number: number; keys: Set<string>; done: Promise<void> };
@@ -132,32 +134,7 @@ export function modelListsForAgents(root: string, agents: Record<string, AgentSe
   }));
 }
 
-const discovery = z.object({
-  family: z.string().min(1).optional(), release_date: z.string().optional(),
-  reasoning_options: z.array(z.object({ type: z.string().min(1), values: z.array(z.string().min(1).nullable()) })).optional(),
-  status: z.string().optional(),
-});
-type Remote = z.infer<typeof discovery>;
 type SourceList = { models: ListedModel[]; recommendedModel?: string | null };
-const remoteModel = (id: string, input: Remote, recommended: string | null, alias?: string): ListedModel => {
-  const values = input.reasoning_options?.find(option => option.type === 'effort')?.values;
-  return { id: alias ?? id, aliases: alias ? [id] : [],
-    options: values?.length ? { effort: { values, recommended } } : {} };
-};
-function providerModels(adapter: BuiltinAdapterId, models: Record<string, Remote>): SourceList {
-  const discovery = AGENT_ADAPTERS[adapter].modelDiscovery!;
-  if (adapter !== 'claude') return { models: Object.entries(models).map(([id, model]) => remoteModel(id, model, discovery.recommendedEffort)) };
-  const latest = new Map<string, [string, Remote]>();
-  for (const [id, model] of Object.entries(models)) {
-    if (!model.family?.startsWith('claude-') || model.status === 'deprecated') continue;
-    const alias = model.family.slice('claude-'.length);
-    const previous = latest.get(alias);
-    if (!previous || (previous[1].release_date ?? '') < (model.release_date ?? '')) latest.set(alias, [id, model]);
-  }
-  return { models: [...latest].sort(([left], [right]) => left.localeCompare(right))
-    .map(([alias, [id, model]]) => remoteModel(id, model, discovery.recommendedEffort, alias)) };
-}
-
 const codexOutput = z.object({
   models: z.array(z.object({
     slug: z.string().min(1), visibility: z.string().min(1), default_reasoning_level: z.string().min(1).nullable(),
@@ -200,8 +177,9 @@ function parseAgy(text: string): SourceList {
 function parseGrok(text: string): SourceList {
   let recommendedModel: string | undefined;
   const models: ListedModel[] = [];
+  const bundled = new Map(modelListFor({}, '', 'grok')!.models.map(model => [model.id, model.options]));
   for (const line of text.split(/\r?\n/)) {
-    if (!line.trim() || line.trim() === 'Available models:') continue;
+    if (!line.trim() || line.trim() === 'Available models:' || /^You are logged in with [\w. -]+\.$/.test(line)) continue;
     const defaultLine = /^Default model: ([\w.-]+)\s*$/.exec(line);
     if (defaultLine) {
       recommendedModel = defaultLine[1];
@@ -209,73 +187,73 @@ function parseGrok(text: string): SourceList {
     }
     const row = /^ +[*-] ([\w.-]+)(?: \(default\))?\s*$/.exec(line);
     if (!row) throw new Error('Invalid Grok model row');
-    models.push({ id: row[1]!, aliases: [], options: {} });
+    const id = row[1]!;
+    models.push({ id, aliases: [], options: bundled.get(id) ?? {} });
   }
   return { models, recommendedModel };
 }
 
-const cli = {
+const claudeInitialize = z.object({
+  response: z.object({
+    request_id: z.literal('catalog'),
+    response: z.object({
+      models: z.array(z.object({
+        value: z.string().min(1),
+        resolvedModel: z.string().min(1).optional(),
+        supportedEffortLevels: z.array(z.string().min(1)).optional(),
+      })),
+    }),
+  }),
+});
+function parseClaude(text: string): SourceList {
+  for (const line of text.trim().split(/\r?\n/)) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(line); }
+    catch { continue; }
+    const response = claudeInitialize.safeParse(parsed);
+    if (!response.success) continue;
+    return { models: response.data.response.response.models.filter(model => model.value !== 'default').map(model => {
+      const options: ListedModel['options'] = {};
+      if (model.supportedEffortLevels?.length) options.effort = {
+        values: model.supportedEffortLevels, recommended: AGENT_ADAPTERS.claude.modelDiscovery!.recommendedEffort,
+      };
+      const alias = model.resolvedModel;
+      return { id: model.value, aliases: alias && alias !== model.value ? [alias] : [], options };
+    }) };
+  }
+  return { models: [] };
+}
+const claudeInput = JSON.stringify({ type: 'control_request', request_id: 'catalog', request: { subtype: 'initialize' } }) + '\n';
+
+const cli: Partial<Record<BuiltinAdapterId, { args: string[]; parse: (text: string) => SourceList; input?: string }>> = {
+  claude: {
+    args: ['--bare', '--strict-mcp-config', '--no-session-persistence', '--verbose', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json'],
+    input: claudeInput, parse: parseClaude,
+  },
   codex: { args: ['debug', 'models'], parse: parseCodex },
   agy: { args: ['models'], parse: parseAgy },
   grok: { args: ['models'], parse: parseGrok },
-} satisfies Partial<Record<BuiltinAdapterId, { args: string[]; parse: (text: string) => SourceList }>>;
+};
 const signedOut = /not (?:authenticated|logged in|signed in)|sign[- ]in required|login required/i;
 const modelListEnvironmentNames = (adapter: BuiltinAdapterId, setting: AgentSetting) => {
   const descriptor = AGENT_ADAPTERS[adapter];
   return [...descriptor.fixedEnv, ...(setting.env ?? descriptor.defaultEnv)];
 };
-async function readCli(adapter: keyof typeof cli, command: string, { environment, names }: ModelListSource, signal: AbortSignal) {
+async function readCli(adapter: BuiltinAdapterId, invocation: NonNullable<typeof cli[BuiltinAdapterId]>, command: string, { environment, names }: ModelListSource, signal: AbortSignal) {
   const descriptor = AGENT_ADAPTERS[adapter];
   if (descriptor.auth) {
     const auth = await probe([command, ...descriptor.auth.args], environment, names, signal);
     if (!auth.failed && auth.status === descriptor.auth.signedOut) return { status: 'signed_out' } as const;
     if (auth.failed || auth.status !== descriptor.auth.ready) return { status: 'unavailable' } as const;
   }
-  const output = await probe([command, ...cli[adapter].args], environment, names, signal, { limit: 4 * 1024 * 1024, captureStderr: true });
+  const output = await probe([command, ...invocation.args], environment, names, signal, { input: invocation.input ?? null, limit: 4 * 1024 * 1024, captureStderr: true });
   if (signedOut.test(output.stdout) || signedOut.test(output.stderr ?? '')) return { status: 'signed_out' } as const;
   if (output.failed || output.status !== 0) return { status: 'unavailable' } as const;
-  const list = cli[adapter].parse(output.stdout);
+  const list = invocation.parse(output.stdout);
   return discoveredModels.safeParse(list.models).success
     ? { status: 'ok', list } as const : { status: 'unavailable' } as const;
 }
-function mergeSources(sources: SourceList[]): SourceList | undefined {
-  const [primary, ...remaining] = sources;
-  if (!primary) return;
-  const supplemental = remaining.map(source => new Map(source.models.map(model => [model.id, model])));
-  return { recommendedModel: primary.recommendedModel, models: primary.models.map(model => ({
-    ...model, options: Object.assign({}, ...supplemental.slice().reverse().map(source => source.get(model.id)?.options), model.options),
-  })) };
-}
-const providerModelsSchema = z.object({ models: z.record(z.string().min(1), discovery) });
-const providerAdapters = Object.entries(AGENT_ADAPTERS).flatMap(([id, adapter]) =>
-  adapter.modelDiscovery ? [[id as BuiltinAdapterId, adapter.modelDiscovery.provider] as const] : []);
-type Providers = Partial<Record<BuiltinAdapterId, SourceList>>;
-let remoteCache: { etag: string | null; providers: Providers } | undefined;
-let remoteRequest: Promise<Providers | undefined> | undefined;
-function fetchProviders(): Promise<Providers | undefined> {
-  if (remoteRequest) return remoteRequest;
-  remoteRequest = (async () => {
-    try {
-      const cached = remoteCache;
-      const headers = cached?.etag ? { 'If-None-Match': cached.etag } : undefined;
-      const response = await fetch('https://models.dev/api.json', { headers, signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS) });
-      if (response.status === 304) return cached?.etag ? cached.providers : undefined;
-      if (!response.ok) return;
-      const raw = z.record(z.string(), z.unknown()).parse(await response.json());
-      const providers = Object.fromEntries(providerAdapters.flatMap(([adapter, provider]) => {
-        const result = providerModelsSchema.safeParse(raw[provider]);
-        if (!result.success) return [];
-        const list = providerModels(adapter, result.data.models);
-        return discoveredModels.safeParse(list.models).success ? [[adapter, list]] : [];
-      }));
-      remoteCache = { etag: response.headers.get('etag'), providers };
-      return providers;
-    } catch { return undefined; }
-  })().finally(() => { remoteRequest = undefined; });
-  return remoteRequest;
-}
-
-/** Stop waiting at the deadline even when the underlying system call or shared download cannot be cancelled. */
+/** Stop waiting at the deadline even when the underlying operation cannot be cancelled. */
 async function untilAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T | undefined> {
   if (signal.aborted) return;
   let cancel!: () => void;
@@ -287,46 +265,24 @@ async function untilAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promi
 
 async function acquireModelList(source: ModelListSource, command: string | undefined, signal: AbortSignal): Promise<ModelListResult> {
   const { adapter } = source;
-  const descriptor = AGENT_ADAPTERS[adapter].modelDiscovery!;
-  const sources: AgentModelList['sources'] = Object.fromEntries(descriptor.sources.map(name => [name, 'unavailable']));
-  if (!command) return { sources };
-
-  const found = await Promise.all(descriptor.sources.map(async name => {
-    try {
-      if (name === 'cli') {
-        if (!Object.hasOwn(cli, adapter)) return;
-        const result = await readCli(adapter as keyof typeof cli, command, source, signal);
-        sources[name] = result.status;
-        return result.list;
-      }
-      const list = (await untilAbort(signal, fetchProviders))?.[adapter];
-      if (list) { sources[name] = 'ok'; return list; }
-    } catch { /* An unreadable source leaves the last successful list usable. */ }
-  }));
-  const complete = found.filter(list => list !== undefined);
-  const combined = complete.length === descriptor.sources.length ? mergeSources(complete) : undefined;
-  const bundled = modelListFor({}, '', adapter)!;
-  return { sources, acquired: combined && {
-    models: combined.models, recommendedModel: combined.recommendedModel ?? bundled.recommendedModel,
-    fetchedAt: new Date().toISOString(),
-  } };
+  const unavailable = { status: 'unavailable' } as const;
+  const invocation = cli[adapter];
+  if (!command || !invocation) return unavailable;
+  try {
+    const result = await readCli(adapter, invocation, command, source, signal);
+    return { status: result.status, acquired: result.list && {
+      ...result.list,
+      recommendedModel: result.list.recommendedModel ?? modelListFor({}, '', adapter)!.recommendedModel,
+      fetchedAt: new Date().toISOString(),
+    } };
+  } catch { return unavailable; }
 }
 
 function listContent(list: AgentModelList | undefined) {
-  return list && JSON.stringify([list.models, list.recommendedModel, list.sources]);
+  return list && JSON.stringify([list.models, list.recommendedModel, list.status]);
 }
 function diskLists(lists: AgentModelLists) {
   return Object.fromEntries(Object.entries(lists).filter(([, list]) => list.fetchedAt !== null));
-}
-
-async function writeModelLists(root: string, lists: AgentModelLists) {
-  const path = cachePath(root), temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, JSON.stringify(diskLists(lists)), { flag: 'wx', mode: 0o600 });
-    await rename(temporary, path);
-  } finally {
-    await rm(temporary, { force: true });
-  }
 }
 
 function queueWrite(root: string, state: ModelListState) {
@@ -334,7 +290,7 @@ function queueWrite(root: string, state: ModelListState) {
   state.writing ??= (async () => {
     while (state.dirty) {
       state.dirty = false;
-      try { await writeModelLists(root, state.lists); }
+      try { await writeCatalogCache(cachePath(root), diskLists(state.lists)); }
       catch (error) { console.error('Cannot write agent model lists', error); }
     }
     state.writing = undefined;
@@ -342,14 +298,14 @@ function queueWrite(root: string, state: ModelListState) {
 }
 
 function applyTrial(root: string, state: ModelListState, trial: Trial, adapter: BuiltinAdapterId,
-  { sources, acquired }: ModelListResult, active: ReadonlySet<string>) {
+  { status, acquired }: ModelListResult, active: ReadonlySet<string>) {
   let lists = state.lists, changed = false, persist = false;
   for (const key of trial.keys) {
     if (!active.has(key) || trial.number <= (state.lastApplied.get(key) ?? 0)) continue;
     state.lastApplied.set(key, trial.number);
 
     const previous = state.lists[key];
-    const list = acquired ? { ...acquired, sources } : { ...modelListFor(state.lists, key, adapter)!, sources };
+    const list = acquired ? { ...acquired, status } : { ...modelListFor(state.lists, key, adapter)!, status };
     const contentChanged = listContent(previous) !== listContent(list);
     changed ||= contentChanged;
     persist ||= list.fetchedAt !== null && (acquired !== undefined || contentChanged);
@@ -409,7 +365,10 @@ export async function refreshModelLists(root: string, agents: Record<string, Age
     if (state.stop.signal.aborted) return [];
     const targets = new Map(configuredSources(agents, state.environment).map(([, source]) => [source.key, source]));
     pruneInactive(root, state, new Set(targets.keys()));
-    return Promise.allSettled([...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents)));
+    if (!targets.size) return [];
+    const trials = [...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents));
+    void refreshVercelPricing(root);
+    return Promise.allSettled(trials);
   });
   const results = await untilAbort(deadline, () => completion);
   const failed = results?.find(result => result.status === 'rejected');

@@ -4,7 +4,6 @@ import { selectedValueSchema } from '@alpacawork/core/selection';
 import { followsModelList, selectionSchema, type Selection, type CompiledAgentSetting, type WrittenAgentSetting, type ModelSetting } from './agent-settings.js';
 
 import { defaultParamKeys } from './agent-adapters.js';
-import { USE_NEW_MODELS } from './agent-model-list.js';
 
 export const agentChoiceSchema = z.object({
   key: z.string().min(1), candidates: z.array(z.string().nullable()), initial: z.string().nullable(),
@@ -68,8 +67,7 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
   const params = followsModelList(adapter, setting) ? undefined : setting.params ?? {};
   const keys = [...new Set([...defaultParamKeys(adapter), ...Object.keys(params ?? {})])];
   const activeKeys = keys.filter(key => key !== 'model' && references.all.has(key));
-  const listed = modelList?.models.filter(model => setting.models === undefined ||
-    (Object.hasOwn(setting.models, model.id) ? setting.models[model.id]!.use !== false : USE_NEW_MODELS)) ?? [];
+  const listed = modelList?.models.filter(model => setting.models?.[model.id]?.use !== false) ?? [];
   const modelValues = params ? (params.model?.map(normalizeCandidate) ?? []) : listed.map(model => normalizeCandidate(model.id));
   if (params && modelValues.length === 0 && !references.required.has('model')) modelValues.push(null);
   const recommendedModel = setting.initialModel !== undefined ? normalizeCandidate(setting.initialModel)
@@ -143,7 +141,8 @@ export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAge
     const active = choices.filter(selected => selected.active);
     const off = [...new Set(active.flatMap(selected => [...union.get(selected.key)!].filter(value =>
       !selected.candidates.includes(normalizeCandidate(value)))))];
-    return [model, { ...Object.fromEntries(active.map(selected => [selected.key, selected.initial])), ...(off.length && { off }) }];
+    return [model, { ...Object.fromEntries(active.map(selected => [selected.key, selected.initial])),
+      ...(off.length && { off }) }];
   }));
   const { context } = compiled.setting;
   const copiedContext = context && Object.fromEntries(Object.entries(context).filter(([key]) => key === '-' || modelsInUse.includes(key)));

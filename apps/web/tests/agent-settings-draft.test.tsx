@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { render } from '@testing-library/react';
 import { parse, stringify } from 'yaml';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
 import type { AgentModelLists } from '@alpacawork/contract';
+import { i18n, startI18n } from '@alpacawork/i18n';
+import { AgentModelSettings } from '../src/features/panels/AgentModelSettings';
 import { serverAgentsYaml } from '../src/features/panels/server-agent-draft';
 import { changeModel, isNewModel } from '../src/features/panels/agent-model-draft';
 import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
@@ -53,7 +56,7 @@ describe('agent form YAML boundary', () => {
   });
   const discovered: AgentModelLists = { codex: {
     models: [{ id: 'current', aliases: [], options: { effort: { values: ['medium'], recommended: 'medium' } } }],
-    recommendedModel: 'current', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+    recommendedModel: 'current', fetchedAt: '2026-12-21T00:00:00.000Z', status: 'ok',
   } };
 
   const withModels = (...ids: string[]): AgentModelLists => ({
@@ -72,10 +75,47 @@ describe('agent form YAML boundary', () => {
     const draft = value(readAgentsDraft('agents:\n  codex: { initialModel: beta }\n', 'agents', withModels('alpha', 'other')));
     draft.agents[0] = changeModel(draft.agents[0]!, 'alpha', { use: false });
     const saved = value(serverAgentsYaml({ agents: { ok: true, value: draft } }));
-    expect(parse(saved).agents.codex.models).toEqual({ alpha: { use: false }, other: {}, beta: {} });
+    expect(parse(saved).agents.codex.models).toEqual({ alpha: { use: false }, other: {} });
     const agent = value(readAgentsDraft(saved, 'agents', withModels('alpha', 'other', 'beta', 'recent'))).agents[0]!;
     expect(isNewModel(agent, 'recent')).toBe(true);
-    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['other', 'beta'] });
+    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['other', 'beta', 'recent'] });
+  });
+
+  it('acknowledges new models only for the edited profile and preserves registered prices', () => {
+    const pricing = { alpha: { standard: [{ minInputTokensInclusive: 0, input: '2.10' }] } };
+    const models = { alpha: {}, off: { use: false } };
+    const source = stringify({ agents: { codex: { models, pricing }, other: { adapter: 'codex', models }, agy: {} } },
+      { aliasDuplicateObjects: false });
+    const lists = withModels('alpha', 'off', 'recent');
+    lists.other = lists.codex!;
+    const draft = value(readAgentsDraft(source, 'agents', lists));
+    expect(isNewModel(draft.agents[0]!, 'recent')).toBe(true);
+    draft.agents[0]!.initialModel = 'recent';
+    const saved = value(writeAgentsDraft(draft));
+    const next = value(readAgentsDraft(saved, 'agents', lists));
+    expect(isNewModel(next.agents[0]!, 'recent')).toBe(false);
+    expect(isNewModel(next.agents[1]!, 'recent')).toBe(true);
+    expect(parse(saved).agents).toEqual({
+      codex: { initialModel: 'recent', models: { ...models, recent: {} }, pricing },
+      other: { adapter: 'codex', models }, agy: {},
+    });
+  });
+
+  it('registers a Grok price without making the existing models appear new', async () => {
+    await startI18n();
+    await i18n.changeLanguage('en');
+    const model = 'grok-4.7-build-fast';
+    const pricing = { [model]: { standard: [{ minInputTokensInclusive: 0, input: '2.10', output: '6.20', cacheRead: '0.50' }] } };
+    const draft = value(readAgentsDraft(stringify({ agents: { grok: { pricing } } }), 'agents'));
+    const saved = value(writeAgentsDraft(draft));
+    expect(parse(saved).agents.grok).toEqual({ pricing });
+    const agent = value(readAgentsDraft(saved, 'agents')).agents[0]!;
+    const view = render(<AgentModelSettings agent={agent} savedAgent={agent} onChange={() => {}} onEdit={() => {}} />);
+    try {
+      expect(view.getByRole('switch', { name: `Use ${model}` }).getAttribute('aria-checked')).toBe('true');
+      expect(view.queryByText('New', { exact: true })).toBeNull();
+      expect(view.queryByText(/newly listed models? (?:was|were) enabled/)).toBeNull();
+    } finally { view.unmount(); }
   });
 
   it('offers the replacement executable’s models after saving a command-only edit', () => {

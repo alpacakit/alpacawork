@@ -17,6 +17,7 @@ import { parseConfig, requireConfigBytes } from './config.js';
 import { compileProfile, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
+import { pricingForAgents } from './agents/vercel-pricing.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -88,7 +89,8 @@ function readableProfiles(bytes: Buffer): AgentsSettings['agents'] {
 
 export async function readServerSettings(root: string): Promise<ServerSettings> {
   const { receipt, readable } = readSettingsReceipt(root);
-  return withAgentChoices(root, receipt, readable);
+  const settings = withAgentChoices(root, receipt, readable);
+  return { ...settings, modelPricing: pricingForAgents(root, settings.agents, settings.modelLists) };
 }
 function readSettingsReceipt(root: string): { receipt: SettingsReceipt; readable?: AgentsSettings['agents'] } {
   let writer: FileWriter | undefined;

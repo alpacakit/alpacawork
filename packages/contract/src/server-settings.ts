@@ -1,3 +1,4 @@
+import { resolvedModelPricingSchema } from './model-pricing.js';
 import { agentModelListsSchema } from './agent-model-list.js';
 import { selectionOfferSchema } from './agent-selection.js';
 import { deepFreeze } from '@alpacawork/core/freeze';
@@ -123,6 +124,7 @@ export const serverSettingsSchema = z.object({
   coordinatorAiStack: modelOrderPrefixSchema,
   modelRoots: z.strictObject({ tasks: modelRuleStampSchema, coordinator: modelRuleStampSchema }),
   catalog: adapterCatalogSchema,
+  modelPricing: z.record(z.string(), z.record(z.string(), resolvedModelPricingSchema)).optional(),
   /** What agents have reported of their models' windows, by kind and model (agents/context-limits). */
   reportedContext: z.record(z.string(), z.record(z.string(), modelContextSchema)).optional(),
   availability: z.record(z.string(), agentAvailabilitySchema).optional(),

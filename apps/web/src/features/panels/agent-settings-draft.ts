@@ -17,6 +17,7 @@ export type AgentDraft = {
   id: string; originalName?: string; name: string; adapter?: BuiltinAdapterId; enabled?: boolean; command?: string;
   params: ParamRowDraft[]; listed?: boolean; modelLists?: AgentModelLists;
   initialModel?: WrittenAgentSetting['initialModel']; models?: WrittenAgentSetting['models']; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
+  pricing?: WrittenAgentSetting['pricing'];
   /** Each model's window and compaction point as the person writes them (empty: the agent's own report, else the shipped value). */
   context?: WrittenAgentSetting['context'];
 };
@@ -35,6 +36,7 @@ function toDraft(name: string, setting: WrittenAgentSetting, id: string, existin
     ...(setting.command === undefined ? {} : { command: setting.command }),
     listed: adapter !== null && followsModelList(adapter, setting), modelLists,
     initialModel: setting.initialModel, models: setting.models && structuredClone(setting.models),
+    pricing: setting.pricing && structuredClone(setting.pricing),
     params: Object.entries(effective.params ?? {}).map(([key, values]) => ({ id: `${id}-param-${key}`,
       originalKey: key, key, values: values.join(', '), ...(existing && Object.hasOwn(setting.params ?? {}, key) ? { written: true as const } : {}) })),
     env: effective.env?.slice(), ...(existing && setting.env !== undefined ? { envWritten: true as const } : {}), without: setting.without && structuredClone(setting.without),
@@ -209,6 +211,7 @@ function settingInput(agent: AgentDraft) {
     ...((!agent.listed) ? { params: Object.fromEntries(params) } : {}),
     ...(agent.initialModel === undefined ? {} : { initialModel: agent.initialModel }),
     ...(agent.models === undefined ? {} : { models: agent.models }),
+    ...(agent.pricing === undefined ? {} : { pricing: agent.pricing }),
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };
@@ -276,7 +279,7 @@ function syncMap(doc: Document, map: YAMLMap, entries: { key: string; originalKe
   if (map.flow && map.items.length === 0 && ordered.length > 0) map.flow = false;
   map.items = ordered;
 }
-export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
+export function writeAgentsDraft(draft: AgentsDraft, modelLists?: AgentModelLists): DraftResult<string> {
   const result = draftSettings(draft);
   if (!result.ok) return result;
   const doc: Document = parseDocument(draft.source);
@@ -286,6 +289,20 @@ export function writeAgentsDraft(draft: AgentsDraft): DraftResult<string> {
   if (!isMap(map)) return { ok: false, issues: [{ field: 'yaml', message: 'Expected an agents mapping' }] };
   const settings = Object.fromEntries(draft.agents.map(agent =>
     [agent.name, agentSettingOverrides(draftAdapter(agent)!, result.value[agent.name]!)]));
+  const previousDocument = doc.toJS();
+  const previousSettings = (draft.root ? previousDocument[draft.root] : previousDocument) as Record<string, unknown>;
+  for (const agent of draft.agents) {
+    const setting = settings[agent.name]!;
+    if (!agent.listed || !setting.models) continue;
+    const previous = agent.originalName && agentSettingSchemaFor(agent.originalName).safeParse(
+      previousSettings[agent.originalName]);
+    const adapter = draftAdapter(agent)!;
+    if (agent.name === agent.originalName && previous && previous.success &&
+      JSON.stringify(agentSettingOverrides(adapter, previous.data)) === JSON.stringify(setting)) continue;
+    const list = draftModelList(modelLists ? { ...agent, modelLists } : agent);
+    const newRows = list?.models.filter(({ id }) => !Object.hasOwn(setting.models!, id)) ?? [];
+    setting.models = { ...setting.models, ...Object.fromEntries(newRows.map(({ id }) => [id, {}])) };
+  }
   // Params need row identities for renamed keys. Synchronize them first, before the enclosing maps.
   for (const agent of draft.agents) {
     const written = settings[agent.name]!.params;
