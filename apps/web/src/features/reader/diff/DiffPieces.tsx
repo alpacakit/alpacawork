@@ -2,10 +2,10 @@ import { cn } from "@/lib/utils";
 import type { ExcerptPiece } from "./word-changes";
 
 export const DIFF_INS_CLASS =
-  "rounded-sm bg-diff-add-word px-1 py-px text-ink box-decoration-clone underline decoration-diff-add-line decoration-1 underline-offset-2 [text-decoration-skip-ink:none]";
+  "rounded-xs bg-diff-add-word px-0.5 text-ink box-decoration-clone underline decoration-done decoration-2 underline-offset-3 [text-decoration-skip-ink:none]";
 
 export const DIFF_DEL_CLASS =
-  "rounded-sm bg-diff-del-word px-1 py-px text-muted box-decoration-clone line-through decoration-diff-del-line decoration-1";
+  "rounded-xs bg-diff-del-word px-0.5 text-muted box-decoration-clone line-through decoration-error";
 
 /** One piece of an inline word diff: shared text as written, additions underlined on green, removals struck through on red. */
 export function DiffPiece({ piece, adjacent = false }: { piece: ExcerptPiece; adjacent?: boolean }) {

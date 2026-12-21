@@ -22,15 +22,19 @@ export type Line = {
 export type Band = { kind: "band"; id: string; content: ReactNode; onClick?: () => void };
 
 const SIGN = { add: "+", del: "−", change: "~" } as const;
-const GROUND = { add: "bg-diff-add", del: "bg-diff-del", change: "bg-row-hover" } as const;
+const GROUND = { add: "bg-diff-add", del: "bg-diff-del" } as const;
 /** A changed row's number and +/−, a step deeper than its letters' ground, so a run of changes reads down the edge. */
-const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number", change: "bg-row-picked" } as const;
+const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
 const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
 const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
 const NUMBER = "select-none pe-2 text-end font-mono text-aside tabular-nums";
 const BAND_BASE = "col-span-full min-w-0 border-y border-rule bg-well py-1 text-xs text-aside first:border-t-0";
 const BAND_LINE = `${BAND_BASE} px-(--pad)`;
 const BAND_SIDE = `${BAND_BASE} px-4 narrow:px-3`;
+const BAND_INTERACTIVE = cn(
+  BAND_LINE,
+  "group flex w-full cursor-pointer items-center gap-1.5 bg-side py-1.5 text-left text-muted transition-colors last:border-b-0 hover:bg-hover hover:text-ink active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-10",
+);
 
 export type DiffSigns = "gutter" | "patch";
 
@@ -69,7 +73,7 @@ export function LineRows({
   // keep at the left (--pad), so a line's number lines up under the title; the others are a number and its room apart.
   return <div ref={frame} data-line-rows="" style={{ "--digits": `${String(widest).length}ch`,
     "--wide": `${numbers(columns)}${signFor(columns)} 1fr`, "--narrow": `${numbers(narrowColumns)}${signFor(narrowColumns)} 1fr` } as CSSProperties}
-    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
+    className={cn("grid grid-cols-(--wide) font-mono text-sm [--pad:--spacing(4)] [--row-py:0px] narrow:grid-cols-(--narrow) narrow:[--pad:--spacing(3)]", !wrap && "w-max min-w-full", className)}>
     {rows.map(row => {
       if (row.kind === "band") {
         return row.onClick ? (
@@ -79,7 +83,7 @@ export function LineRows({
             data-line-band=""
             data-line-band-id={row.id}
             onClick={row.onClick}
-            className="group col-span-full flex w-full min-w-0 cursor-pointer items-center gap-1.5 border-y border-rule bg-side px-(--pad) py-1.5 text-left text-xs text-muted transition-colors first:border-t-0 last:border-b-0 hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10"
+            className={BAND_INTERACTIVE}
           >
             {row.content}
           </button>
@@ -88,7 +92,6 @@ export function LineRows({
         );
       }
       const { tone } = row;
-      const rowTone = tone === "add" || tone === "del" || tone === "change" ? tone : undefined;
       const diffTone = tone === "add" || tone === "del" ? tone : undefined;
       const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
       return <div
@@ -99,16 +102,16 @@ export function LineRows({
         data-diff-flagged={row.flag}
         className={cn(
           "col-span-full grid min-h-[1lh] grid-cols-subgrid",
-          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : rowTone && GROUND[rowTone],
-          row.focusable && "focus:outline-none focus-visible:outline-2 focus-visible:outline-ink focus-visible:-outline-offset-2",
+          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
+          row.focusable && "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink",
         )}
       >
         {tone !== "raw" && <>
-          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, rowTone && EDGE[rowTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
-          {gutter && <span aria-hidden="true" className={cn("select-none text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", rowTone && EDGE[rowTone],
+          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, "py-(--row-py)", diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
+          {gutter && <span aria-hidden="true" className={cn("select-none py-(--row-py) text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
             signColour)}>{tone && SIGN[tone]}</span>}
         </>}
-        <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
+        <span className={cn("min-w-0 py-(--row-py) pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}>
           {patch && diffTone && <span className={signColour}>{diffTone === "del" ? "-" : "+"}</span>}
           {/* An empty grid cell contributes no line break to a selection. */}

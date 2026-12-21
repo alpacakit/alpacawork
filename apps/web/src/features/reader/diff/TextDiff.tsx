@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { LineRows, type Band, type Line } from "../viewer/LineRows";
 import { DIFF_DEL_CLASS, DIFF_INS_CLASS, DiffPieces } from "./DiffPieces";
@@ -102,12 +103,13 @@ export function TextDiff({
           )}
         </div>
         {canFold && (
-          <button
+          <Button
             type="button"
+            variant="outline"
             data-text-diff-whole-toggle=""
             aria-expanded={!folded}
             onClick={() => setWholeExpanded((current) => !current)}
-            className="group mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-line bg-lit px-2.5 py-1 text-left text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10"
+            className="group mt-2 min-h-7 py-1 text-xs text-muted hover:text-ink active:bg-press narrow:min-h-10"
           >
             <Icon
               name={folded ? "unfold" : "fold"}
@@ -118,7 +120,7 @@ export function TextDiff({
                 ? t("diff.showMoreLines", { count: remaining })
                 : t("diff.collapseLines")}
             </span>
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -189,7 +191,7 @@ export function TextDiff({
         signs="gutter"
         maxNumber={model.maxLineNumber}
         hideNumbersOnNarrow={!compact}
-        className="font-sans text-sm text-ink [--pad:--spacing(3)] narrow:[--pad:--spacing(2.5)] [&>[data-line]>*]:py-0.5"
+        className="font-sans text-sm text-ink [--pad:--spacing(3)] [--row-py:--spacing(0.5)] narrow:[--pad:--spacing(2.5)]"
       />
     </div>
   );

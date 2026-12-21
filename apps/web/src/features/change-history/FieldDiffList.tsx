@@ -1,6 +1,7 @@
 import type { HistoryValue } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
@@ -152,6 +153,22 @@ function FieldDiffRow({
       ? { "data-change-diff-row": change.label }
       : { "data-restore-diff-row": change.label };
 
+  const fullToggle = canToggleFull ? (
+    <Button
+      type="button"
+      variant="outline"
+      data-text-diff-full-toggle=""
+      aria-pressed={isShowingFull}
+      onClick={toggleFull}
+      className="min-h-7 shrink-0 gap-1 py-0.5 text-xs text-muted hover:text-ink active:bg-press narrow:min-h-8"
+    >
+      <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
+      <span>
+        {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
+      </span>
+    </Button>
+  ) : null;
+
   if (model.kind === "lines") {
     return (
       <div {...rowAttr} className="min-w-0">
@@ -170,20 +187,7 @@ function FieldDiffRow({
               />
             </span>
           </span>
-          {canToggleFull && (
-            <button
-              type="button"
-              data-text-diff-full-toggle=""
-              aria-pressed={isShowingFull}
-              onClick={toggleFull}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-line bg-lit px-2 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
-            >
-              <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
-              <span>
-                {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
-              </span>
-            </button>
-          )}
+          {fullToggle}
         </div>
         <TextDiff
           model={model}
@@ -222,20 +226,7 @@ function FieldDiffRow({
             </span>
           )}
         </span>
-        {canToggleFull && (
-          <button
-            type="button"
-            data-text-diff-full-toggle=""
-            aria-pressed={isShowingFull}
-            onClick={toggleFull}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-line bg-side px-2 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
-          >
-            <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
-            <span>
-              {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
-            </span>
-          </button>
-        )}
+        {fullToggle}
       </div>
       <TextDiff
         model={model}
