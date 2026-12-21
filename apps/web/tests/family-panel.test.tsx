@@ -137,17 +137,18 @@ test("a branch with only finished children has its fold mark, and opening it rea
   await vi.waitFor(() => expect(within(panel()).queryByRole("status") ?? within(panel()).queryByRole("alert")).not.toBeNull());
 });
 
-test("a task has the same mark in the list as in the task tree: idle work waits, a stop for the user is an error", () => {
+test("a task reflects the same status in the icon-free list and in the task tree: idle work waits, a stop for the user is an error", () => {
   const tasks = [dto({ id: "T1", title: "Root work" }), dto({ id: "T2", title: "Held child", parentId: "T1", state: "held" }),
     dto({ id: "T3", title: "Stopped child", parentId: "T1" })];
   const data = () => screenData(tree({ tasks, balls: { T3: userBall("limit", "Llimit", at, { count: 1 }) },
     home: homeFixture([{ taskId: "T1", section: "awaited" }, { taskId: "T3", section: "error" }]) }));
   const listData = data();
   const list = render(<TestWorkspace data={listData}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  const listed = (id: string) => document.querySelector(`[data-row="${id}"] [data-row-label] [data-icon]`)?.getAttribute("data-icon");
-  expect(listed("T3")).toBe("error");
+  expect(document.querySelector('[data-row="T3"] [data-inbox-status-word="error"]')).toBeTruthy();
+  expect(document.querySelector('[data-row="T3"] [data-row-label] [data-icon="error"]')).toBeNull();
   list.rerender(<TestWorkspace data={listData}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>);
-  expect(listed("T1")).toBe("pause");
+  expect(document.querySelector('[data-inbox-section="awaited"] [data-row="T1"]')).toBeTruthy();
+  expect(document.querySelector('[data-row="T1"] [data-row-label] [data-icon="pause"]')).toBeNull();
   list.unmount();
   renderTree(data(), "T1", "T1");
   const inTree = (id: string) => document.querySelector(`[data-family-row="${id}"] [data-icon]:not([data-icon="right"])`)?.getAttribute("data-icon");

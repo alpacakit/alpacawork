@@ -299,16 +299,24 @@ test("the first deliverable list and review reads reflect a newer full index rec
     ...index, rev: index.rev + 1, requiredPv: { ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) } },
   }));
   await act(async () => {
-    listCalls()[0]!.answer([]);
+    listCalls()[0]!.answer({ items: [], heads: [] });
     reviewCalls()[0]!.answer({ id: "D1", items: [] });
   });
   await waitFor(() => expect(calls).toHaveLength(4));
   await act(async () => {
-    listCalls()[1]!.answer([row]);
+    listCalls()[1]!.answer({ items: [{ ...row, turnVersions: [] }], heads: [] });
     reviewCalls()[1]!.answer({ id: "D1", items: [{ task: "T1", item: "C1", text: "Updated review", verdicts: [verdict] }] });
   });
   await view.findByText("Updated list entry");
   await view.findByText("Updated review");
+  await act(async () => receiveFullIndex(queryClient, {
+    ...index, rev: index.rev + 2, requiredPv: {
+      ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) },
+      history: { ...index.requiredPv.history, T1: projectionVersionSchema.parse(2) },
+    },
+  }));
+  expect(listCalls()).toHaveLength(2);
+  expect(reviewCalls()).toHaveLength(2);
   view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
   view.rerender(<TestWorkspace data={data}><ReviewPanel /></TestWorkspace>);
   await view.findByText("Updated review");

@@ -593,12 +593,6 @@
     "history": "Histórico",
     "nothingChosen": "Nenhuma tarefa selecionada",
     "none": "Nenhuma",
-    "emptyTitle": "Selecione uma tarefa para ver o histórico",
-    "others_many": "Outros {{count}}",
-    "others_one": "Outro {{count}}",
-    "others_other": "Outros {{count}}",
-    "runningFolded_many": "Expandir {{count}} em andamento",
-    "runningFolded_one": "Expandir {{count}} em andamento",
-    "runningFolded_other": "Expandir {{count}} em andamento"
+    "emptyTitle": "Selecione uma tarefa para ver o histórico"
   }
 }

@@ -236,9 +236,6 @@ export function* turnBoundarySteps(events: readonly HistoryEvent[], causes?: Cau
   return { boundaries, parts, turnOf,
     /** The turn of what a Run wrote (by a time) or did (in the end). */
     ofRun: (run: RunId, at?: string) => turnOf(undefined, run, at)?.turn.key,
-    atTime: (at: string) => atTime(at)?.key,
-    /** The turn a record was written in: by the Run written at that time, else by its time. */
-    recordTurn: (run: RunId | undefined, at: string) =>
-      (run ? turnOf(undefined, run, at)?.turn : undefined) ?? atTime(at) };
+    atTime: (at: string) => atTime(at)?.key };
 }
 export type HistoryTurnBoundaries = ReturnType<typeof historyTurnBoundaries>;

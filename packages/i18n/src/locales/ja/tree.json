@@ -95,7 +95,6 @@
       "weeklyLimit": "週の上限"
     },
     "causeUntil": "〜{{when}}",
-    "children": "子{{progress}}",
     "failure": {
       "conversationBusy": "会話が使用中",
       "exit": "途中で終了",

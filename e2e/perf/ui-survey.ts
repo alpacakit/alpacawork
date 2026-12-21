@@ -107,7 +107,7 @@ try {
       const rows = page.locator('[data-inbox-line-open]'), reader = page.locator('[data-reader-content]'), listScroll = page.locator('[data-inbox-list-scroll]');
       // Rows stand under the other tasks: open them first when `--only` skipped that window.
       const open = async () => {
-        if (!await rows.nth(3).count()) { await press(page.locator('[data-inbox-open-other]')); await page.waitForTimeout(1500); }
+        if (!await rows.nth(3).count()) { await press(page.locator('[data-inbox-mode-bar] [data-seg="other"]')); await page.waitForTimeout(1500); }
         await press(rows.nth(3)); await page.waitForTimeout(2500);
       };
 
@@ -118,8 +118,8 @@ try {
         await page.waitForTimeout(1500);
         // The list: loading, the other tasks, a section folded and opened, a scroll. Every round loads the start address: the
         // URL keeps the task the last round left open, and the list opens that task's section, under the other tasks.
-        await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-open-other]').count() > 0);
-        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-open-other]')), async () => await page.locator('[data-inbox-task-list="other"]').count() > 0);
+        await run(`load-${round}`, 3000, () => page.goto(start, { waitUntil: 'domcontentloaded' }), async () => await page.locator('[data-inbox-mode-bar] [data-seg="other"]').count() > 0);
+        await run(`open-other-${round}`, 900, () => press(page.locator('[data-inbox-mode-bar] [data-seg="other"]')), async () => await page.locator('[data-inbox-task-list="other"]').count() > 0);
         const fold = page.locator('[data-inbox-section] button[aria-expanded]').first();
         await run(`fold-close-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'false');
         await run(`fold-open-${round}`, 900, () => press(fold), async () => await fold.getAttribute('aria-expanded') === 'true');

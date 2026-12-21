@@ -65,7 +65,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
         <ReadingFootContext value={readingFoot}><PhoneReader /></ReadingFootContext>
       </> : waited ? <>
         <BarRoom />
-        <RegionSkeleton shape={listTier === "stacked" ? "inboxListStacked" : "inboxList"} className="flex min-h-0 flex-1 flex-col" />
+        <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />
         {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>

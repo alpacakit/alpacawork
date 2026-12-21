@@ -1,4 +1,4 @@
-import { prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
+import { appendVersion, prepareVersion, type VersionInput } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
 import type { DeliverableMutation } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/wo
 import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
+import { deliverableVersionSources, itemChangesSincePreviousTurn, taskTurnVersions } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
 import { classifyPair, effectiveStatus } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
@@ -34,6 +35,40 @@ function fixture(t: TestContext) {
     ? { ...input, ...prepareVersion(root, input) } : input);
   return { store, task: String(row.external_id), internal: String(row.id), run: Number(row.run), write };
 }
+
+test('reads one representative per turn and marks changes against the previous turn’s last stored snapshot', async t => {
+  const { store, task, write } = fixture(t);
+  const { id } = (await write({ kind: 'declare', task, name: 'Draft' })).body;
+  const at = (n: number) => new Date(Date.UTC(2026, 10, 1, n)).toISOString();
+  const append = (n: number, input: VersionInput) => {
+    const prepared = prepareVersion(store.root, input);
+    const db = store.connection;
+    db.exec('BEGIN');
+    try {
+      appendVersion(db, id, prepared, null, at(n), () => assert.fail('Unexpected cross-task source'));
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  };
+  append(1, { parts: [file('old', 'original'), file('same', 'carried'), { ...file('screen', 'image'), path: 'screen.png' }] });
+  append(2, { parts: [file('old', 'approved')] });
+  append(3, { parts: [file('old', 'updated'), { kind: 'pr', role: 'whole', label: 'pr', ref: 'https://example.invalid/pull/1' }] });
+  append(4, { parts: [file('new', 'added')] });
+  const head = (number: number) => ({ number, from: at(number), live: false, headings: [] });
+  const current = readDeliverable(store, human, id, 4);
+  store.read(db => {
+    const versions = deliverableVersionSources(db, [id]);
+    const turns = new Map(versions.map(version => [version.key, head(version.number <= 2 ? 1 : 3)]));
+    const rows = taskTurnVersions(db, versions, turns).get(id)!;
+    assert.deepEqual(rows.map(row => [row.turn, row.number]), [[3, 4], [1, 2]]);
+    assert.deepEqual(rows.map(row => [row.thumbnail, row.thumbnail_version ?? row.number]), [['screen', 1], ['screen', 1]]);
+    assert.deepEqual(itemChangesSincePreviousTurn(db, current.parts, 4, head(3), versions, turns),
+      { turn: 1, base: 2, changed: ['old'], added: ['new'] });
+    assert.equal(itemChangesSincePreviousTurn(db, current.parts, 2, head(1), versions, turns), undefined);
+  });
+});
 
 test('classifies compared parts, summarizes changes, finds earlier parts by version and filters unchanged pairs', async t => {
   const { store, task, write } = fixture(t);

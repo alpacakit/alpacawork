@@ -11,7 +11,7 @@ import { bundleCommands, operateProblem } from './automations/bundle-commands.js
 import { requestSdkTask, resolveExternalTaskAi, stopSdkTask } from './automations/automation-task.js';
 import { listExternalSdkTasks, readExternalSdkRun, readExternalSdkTask } from './automations/bundle-task-reads.js';
 import type { UiLocale } from '@alpacawork/core/ui-language';
-import type { DeliverableVersionTurn } from '@alpacawork/contract';
+import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
@@ -76,7 +76,6 @@ import { authorize, canReadHistoryScope, canReadModelRule, commandAction, decide
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
-export type DeliverableTurnInput = { number: number; runId: string | null; at: string };
 
 export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
@@ -124,8 +123,10 @@ export interface Context {
   /** A person's CLI working directory (its real path, `X-Alpacawork-Cwd`; null when not sent), for the cwd rule (`projectAtCwd`). */
   cwd?: string | null;
   /** Server-only: the History turn each deliverable version was added in, from the published History. */
-  versionTurns?: (task: string, versions: readonly DeliverableTurnInput[]) => Promise<ReadonlyMap<number, DeliverableVersionTurn>>;
+  versionTurns?: (task: string, versions: readonly DeliverableTurnInput[]) => Promise<ReadonlyMap<number, DeliverableOverviewTurn>>;
 }
+
+export type DeliverableTurnInput = { key: number; created_at: string; run_id: number | null };
 
 /**
  * Largest JSON body the receiver reads for an Entry. The definition binds it to its

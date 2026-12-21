@@ -215,7 +215,8 @@
   margin-top: var(--inbox-sp-2);
 }
 
-[data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer, [data-turn-check-earlier] ul) {
+[data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer, [data-turn-check-earlier] ul),
+[data-inbox] [data-widget-right] [data-deliverable-turns] [data-turn-index-list] {
   margin-inline: calc(var(--inbox-row-inset) * -1);
 }
 

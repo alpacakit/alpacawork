@@ -563,8 +563,6 @@
     "history": "历史",
     "nothingChosen": "未选择任务",
     "none": "无",
-    "emptyTitle": "选择任务以查看历史记录",
-    "others_other": "其他 {{count}}",
-    "runningFolded_other": "展开 {{count}} 个进行中任务"
+    "emptyTitle": "选择任务以查看历史记录"
   }
 }

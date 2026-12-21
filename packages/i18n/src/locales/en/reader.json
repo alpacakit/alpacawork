@@ -10,6 +10,8 @@
     "conversationNone": "No handover or compaction"
   },
   "deliverable": {
+    "afterReport": "Added after the report",
+    "beforeTurns": "Deliverables before these turns ({{n}})",
     "history": "Version history",
     "older": "Show earlier versions",
     "import": "Imported on migration",
@@ -74,7 +76,12 @@
     "restartPromptReason": "Reason for restarting: ",
     "allVersions": "All",
     "verdictOnly": "With verdicts",
-    "hourBucket": "{{hour}}:00",
+    "intermediateVersions_one": "{{count}} intermediate version",
+    "intermediateVersions_other": "{{count}} intermediate versions",
+    "itemTurnBase": "Compared with version {{version}} of turn {{turn}}",
+    "itemTurnCounts": "Changed {{changed}} · New {{added}}",
+    "itemChanged": "Changed",
+    "itemAdded": "New",
     "viewingPastVerdict": "Viewing past verdict (#{{n}} {{what}})",
     "viewingPastState": "Viewing an earlier state ({{state}})",
     "latestVerdict": "Latest: #{{n}} {{what}}",

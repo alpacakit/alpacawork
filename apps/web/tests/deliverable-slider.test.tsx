@@ -345,23 +345,22 @@ describe("deliverable media slider", () => {
     await waitFor(() => expect(currentSrc()).toContain("/api/deliverables/D1/versions/2/parts/clip"));
   });
 
-  test("DeliverableItemList keeps unchanged options searchable and marked", () => {
+  test("DeliverableItemList keeps unchanged options searchable without previous-turn marks when no base exists", () => {
     const onPick = vi.fn();
     const { container } = render(
       <DeliverableItemList
         layout="sidebar"
-        options={[{ label: "changed", mark: "changed" }]}
-        unchangedOptions={[{ label: "same", mark: null }, { label: "returned", mark: "same" }]}
+        options={[{ label: "changed" }]}
+        unchangedOptions={[{ label: "same" }, { label: "returned" }]}
         selected="same"
         onPick={onPick}
       />,
     );
     const rows = () => [...container.querySelectorAll<HTMLButtonElement>("[data-deliverable-item]")];
     expect(rows()).toHaveLength(3);
-    expect(rows()[0]!.querySelector('[aria-hidden="true"]')).not.toBeNull();
     expect(rows()[1]!.getAttribute("aria-pressed")).toBe("true");
-    expect(rows()[1]!.querySelector('[aria-hidden="true"]')).toBeNull();
-    expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" }).querySelector('[aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('[data-deliverable-turn-mark]')).toBeNull();
+    expect(within(container.querySelector('[data-deliverable-item-group="unchanged"]')!).getByRole("button", { name: "returned" })).not.toBeNull();
 
     fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "RETURNED" } });
     expect(rows()).toHaveLength(1);
@@ -370,6 +369,41 @@ describe("deliverable media slider", () => {
 
     fireEvent.change(container.querySelector("[data-deliverable-item-search]")!, { target: { value: "missing" } });
     expect(container.querySelector("[data-deliverable-item-empty]")).not.toBeNull();
+  });
+
+  test("the item list follows the selected comparison and shows previous-turn changes only in whole view", async () => {
+    const calls = mockDeliverableTransport();
+    const { container } = render(
+      <TestWorkspace>
+        <DeliverableStage target={{ kind: "deliverable", id: "D1", version: 2, mode: "whole" }} />
+      </TestWorkspace>,
+    );
+    const request = (predicate: (url: string) => boolean) => waitFor(() => {
+      const call = calls.find(entry => entry.url.includes("deliverable/get") && predicate(entry.url));
+      expect(call).toBeDefined();
+      return call!;
+    });
+    const frame = await request(url => url.includes("version=2"));
+    await act(async () => frame.answer({ ...FRAME_D1_V2, itemChanges: { base: 1, turn: 3, changed: [], added: ["phone"] } }));
+    const list = () => container.querySelector('[data-deliverable-items="sidebar"]');
+    const row = (label: string) => list()?.querySelector(`[data-deliverable-item="${label}"]`);
+    await waitFor(() => expect(row("phone")?.querySelector('[data-deliverable-turn-mark="added"]')).toBeTruthy());
+    expect(list()?.querySelector("[data-deliverable-turn-diff]")).toBeTruthy();
+
+    fireEvent.click(container.querySelector('[data-deliverable-modes] [data-seg="compare"]')!);
+    const compare = await request(url => url.includes("from=1") && url.includes("to=2"));
+    const removed = { label: "old", role: "whole", kind: "file", path: "old.png", ref: null };
+    await act(async () => compare.answer({ ...COMPARE_D1_1_2,
+      summary: { changed: 1, added: 0, removed: 1, unchanged: 0 },
+      parts: [...COMPARE_D1_1_2.parts, { label: "old", status: "removed", from: removed, to: null, diff: null }],
+    }));
+    await waitFor(() => expect(row("old")?.querySelector('[data-part-mark="removed"]')).toBeTruthy());
+    expect(row("phone")?.querySelector('[data-part-mark="changed"]')).toBeTruthy();
+    expect(list()?.querySelector("[data-deliverable-turn-diff]")).toBeNull();
+    expect(list()?.querySelector("[data-deliverable-turn-mark]")).toBeNull();
+
+    fireEvent.click(container.querySelector('[data-deliverable-modes] [data-seg="change"]')!);
+    await waitFor(() => expect(list()).toBeNull());
   });
 
   test("wide DeliverableStage searches the item list, selects the last item, and moves with arrow keys", async () => {

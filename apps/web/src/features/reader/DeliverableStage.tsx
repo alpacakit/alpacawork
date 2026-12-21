@@ -715,7 +715,9 @@ function VersionMeta({
       <time className="cap-box text-xs tabular-nums text-soft" dateTime={current.created_at}>
         {formatLogTime(current.created_at, i18n.language)}
       </time>
-      {current.turn && <TurnTag n={current.turn.number} />}
+      {current.turn && (current.turn.number === null
+        ? <span className="text-soft">{t("deliverable.afterReport")}</span>
+        : <TurnTag n={current.turn.number} />)}
     </div>
   );
 }
@@ -829,6 +831,7 @@ function DeliverableStageContent({
     ignoreZero: true,
   });
   const showWideItems = showPartStrip && wideItems;
+  const itemChanges = mode === "whole" ? data.itemChanges : undefined;
   return (
     <div ref={bodyFrame} data-deliverable-items-layout={showPartStrip ? (wideItems ? "wide" : "compact") : undefined} className="min-w-0">
       {metadata && current && (
@@ -844,11 +847,11 @@ function DeliverableStageContent({
         </div>
       )}
       {showPartStrip && !wideItems && (
-        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
       )}
       <div className={cn("min-w-0", showWideItems && "grid grid-cols-[minmax(11.5rem,13.5rem)_minmax(0,1fr)] items-start gap-(--inbox-sp-4)")}>
         {showWideItems && (
-          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} selected={selected} onPick={onPickPart} />
+          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
         )}
         <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (

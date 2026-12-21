@@ -83,7 +83,7 @@ const PART_MARK_CLASS: Record<PairMark, string> = {
 
 /** The small dot that carries a comparison part's status in the strip, headings, counts and tags. */
 export function PartMark({ mark }: { mark: PairMark }) {
-  return <span aria-hidden="true" className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
+  return <span aria-hidden="true" data-part-mark={mark} className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
 }
 
 function PairTagView({ tag }: { tag: PairTag }) {
@@ -300,7 +300,7 @@ export function DeliverablePartView({
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
-  const url = deliverablePartPath(id, version, part.label);
+  const url = deliverablePartPath(id, kind === "image" ? part.bound_version ?? version : version, part.label);
   const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);

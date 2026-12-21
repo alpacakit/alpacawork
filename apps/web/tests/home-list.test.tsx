@@ -42,7 +42,7 @@ test("each row is in the section the server lists it in, in its order, with the 
   expect(rowsIn(container, "doing")).toEqual(["T2"]);
 
   expect(container.querySelector('[data-row="T3"]')).toBeNull();
-  expect(heading(container, "review")).toBe("Awaiting review4");
+  expect(container.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toBe("Awaiting review4");
   cleanup();
   const other = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>).container;
   expect(rowsIn(other, "todo")).toEqual(["T5", "T4"]);
@@ -53,10 +53,10 @@ test("a row's summary is the server's: its children finished of all", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true })],
     home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 1, total: 3 } }]) }));
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
-  expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe("1/3");
+  expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
 });
 
-test("the In progress heading counts agents by logo when open and by marks when folded", () => {
+test("the In progress heading counts agents by logo both when open and when folded", () => {
   const profiles = ["claude", "claude-chrome", "claude", "codex", "codex"];
   const ids = profiles.map((_, i) => `T${i + 1}`);
   const data = screenData(tree({
@@ -77,10 +77,11 @@ test("the In progress heading counts agents by logo when open and by marks when 
   expect.soft(counts()).toEqual(expected);
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
   expect(rowsIn(container, "doing")).toEqual([]);
-  expect(container.querySelectorAll("[data-inbox-running-mark]")).toHaveLength(5);
+  expect(counts()).toEqual(expected);
+  expect(container.querySelector('[data-section="doing"] [data-folded-speed]')).toBeTruthy();
 });
 
-test("the folded In progress heading marks only the agents working on the shown project's rows", () => {
+test("the folded In progress heading counts only the agents working on the shown project's rows", () => {
   const data = screenData(tree({ tasks: [project({ id: "P300", title: "Other" }),
     dto({ id: "T1", state: "doing", userRequested: true }),
     taskFixture({ id: "T7", parentId: "P300", projectId: "P300", state: "doing", userRequested: true }),
@@ -91,10 +92,12 @@ test("the folded In progress heading marks only the agents working on the shown 
   useViewStore.setState({ project: "P300" });
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   fireEvent.click(container.querySelector('[data-section="doing"] button')!);
-  const marks = () => container.querySelectorAll("[data-inbox-running-mark]").length;
-  expect(marks()).toBe(2);
+  const totalAgents = () => [...container.querySelectorAll('[data-section="doing"] [data-agent]')].reduce(
+    (sum, mark) => sum + Number(mark.textContent || "1"), 0,
+  );
+  expect(totalAgents()).toBe(2);
   act(() => useViewStore.setState({ project: "P100" }));
-  expect(marks()).toBe(0);
+  expect(totalAgents()).toBe(0);
 });
 
 test("home rows omit the request caption on phone and computer", () => {
@@ -156,15 +159,15 @@ test("the reader shows the ball's reason and the actions available for that turn
   expect(document.querySelector("[data-turn-reason]")).toBeNull();
 });
 
-test.each([false, true])("a Waiting row takes the pause look and the section's word, and is otherwise an ordinary row (phone=%s)", narrow => {
+test.each([false, true])("a Waiting row sits under Waiting without a leading icon and says no reason when nothing under it waits on you (phone=%s)", narrow => {
   const phone = narrowScreen(narrow);
   try {
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }), dto({ id: "T2", parentId: "T1", state: "todo" })],
       home: homeFixture([{ taskId: "T1", section: "awaited", summary: { done: 0, total: 1 } }]) }));
     const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier={narrow ? "stacked" : "wide"} /></TestWorkspace>);
-    const row = container.querySelector('[data-row="T1"]')!;
-    expect(row.querySelector('[data-icon="pause"]')?.getAttribute("class")).toContain("text-muted");
-    expect(saysState(row, i18n.t("tree:home.awaited"))).toBe(true);
+    const row = container.querySelector('[data-inbox-section="awaited"] [data-row="T1"]')!;
+    expect(row).toBeTruthy();
+    expect(row.querySelector('[data-icon="pause"]')).toBeNull();
     // It says its children's count as any row does; with nothing under it you act on, it says no reason.
     expect(row.querySelector("[data-row-progress]")).not.toBeNull();
     expect(row.querySelector("[data-row-awaited]")).toBeNull();
@@ -204,17 +207,13 @@ test("a Waiting row says a review of yours before one not yours, and counts only
   const badge = container.querySelector<HTMLElement>('[data-row="T3"] [data-row-awaited]')!;
   expect(badge.dataset.rowAwaited).toBe("review");
   expect(badge.textContent).toBe(i18n.t("ui:state.waitingReview"));
-  // Its words and their mark are in the badge's one colour.
-  const classes = (element: Element) => element.getAttribute("class")!.split(" ");
-  expect(classes(badge)).toContain("text-turn-badge-words");
-  expect(classes(badge.querySelector("svg")!)).toContain("text-turn-badge-words");
-  expect(classes(badge.querySelector("svg")!)).not.toContain("text-turn");
+  expect(badge.querySelector("svg")).toBeNull();
   fireEvent.click(badge);
   expect([...document.querySelectorAll<HTMLElement>("[data-time-tip] [data-order-task]")].map(each => each.dataset.orderTask))
     .toEqual(["T32", "T31"]);
 });
 
-test("a Waiting row whose first reason is an error says it in the badge's grey, its mark still red", () => {
+test("a Waiting row whose first reason is an error highlights the reason word in error red without an icon", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T4", state: "doing", userRequested: true }),
     taskFixture({ id: "T41", parentId: "T4", state: "doing", ball: userBall("limit", "K41", at, { count: 2 }) })],
   home: homeFixture([{ taskId: "T4", section: "awaited" }]) }));
@@ -222,11 +221,11 @@ test("a Waiting row whose first reason is an error says it in the badge's grey, 
   const badge = container.querySelector<HTMLElement>('[data-row="T4"] [data-row-awaited]')!;
   expect(badge.dataset.rowAwaited).toBe("error");
   expect(badge.textContent).toBe(i18n.t("ui:state.error"));
-  expect(badge.getAttribute("class")!.split(" ")).toContain("text-badge-words");
-  expect(badge.querySelector("svg")!.getAttribute("class")!.split(" ")).toContain("text-error");
+  expect(badge.getAttribute("class")!.split(" ")).toContain("text-error");
+  expect(badge.querySelector("svg")).toBeNull();
 });
 
-test.each([false, true])("a row in Error takes the error look even while its Task's state is Working (phone=%s)", narrow => {
+test.each([false, true])("a row in Error takes the error word styling in the waiting canvas even while its Task's state is Working (phone=%s)", narrow => {
   const phone = narrowScreen(narrow);
   try {
     const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing", userRequested: true }),
@@ -234,35 +233,37 @@ test.each([false, true])("a row in Error takes the error look even while its Tas
     home: homeFixture([{ taskId: "T11", section: "error" }]) }));
     const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" overlaid={narrow} widthTier={narrow ? "stacked" : "wide"} /></TestWorkspace>);
     expect(container.querySelector('[data-section="error"]')).toBeNull();
-    expect(container.querySelectorAll('[data-section="review"]')).toHaveLength(1);
-    const icon = container.querySelector('[data-row="T11"] [data-icon="error"]');
-    expect(icon?.getAttribute("class")).toContain("text-error");
-    expect(saysState(container.querySelector('[data-row="T11"]')!, i18n.t("ui:state.error"))).toBe(true);
+    const row = container.querySelector('[data-inbox-section="review"] [data-row="T11"]')!;
+    expect(row).toBeTruthy();
+    expect(row.querySelector('[data-icon="error"]')).toBeNull();
+    const statusWord = row.querySelector('[data-inbox-status-word="error"]');
+    expect(statusWord?.getAttribute("class")).toContain("text-error");
+    expect(statusWord?.textContent).toBe(i18n.t("tree:status.turn.limit"));
   } finally { phone.restore(); }
 });
 
-test("a saved narrow desktop list column draws stacked rows on its first pass without a wide-to-stacked redraw", () => {
+test("a saved narrow desktop list column derives its width tier on the first pass without a wide-to-stacked redraw", () => {
   const data = screenData(tree({ tasks: [taskFixture({ id: "T1", state: "doing", userRequested: true })],
     home: homeFixture([{ taskId: "T1", section: "doing" }]) }));
   const Resize = globalThis.ResizeObserver;
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
   try {
-    for (const [saved, paneWidth, stacked] of [[360, 344, true], [500, 484, false]] as const) {
+    for (const [saved, paneWidth, tier] of [[360, 344, "stacked"], [500, 484, "wide"]] as const) {
       localStorage.setItem("alpacawork.inbox.leftWidth", String(saved));
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
         { width: paneWidth, height: 600, top: 0, left: 0, right: paneWidth, bottom: 600, x: 0, y: 0, toJSON() {} } as DOMRect,
       );
-      const seen: boolean[] = [];
+      const seen: string[] = [];
       const { unmount } = render(
         <TestWorkspace data={data}>
           <Profiler id="column" onRender={() => {
-            const row = document.querySelector('[data-row="T1"]');
-            if (row) seen.push(row.hasAttribute("data-inbox-stacked-row"));
+            const list = document.querySelector<HTMLElement>("[data-inbox-task-list]");
+            if (list?.dataset.widthTier) seen.push(list.dataset.widthTier);
           }}><LeftColumn ready coordinatorReady={false} /></Profiler>
         </TestWorkspace>,
       );
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((each) => each === stacked)).toBe(true);
+      expect(seen.every((each) => each === tier)).toBe(true);
       unmount();
     }
   } finally {

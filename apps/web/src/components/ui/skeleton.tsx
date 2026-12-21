@@ -29,81 +29,63 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
 
-/** One row of the modern inbox task list: single-line on wide/compact panes, two-line grid matching RowLines when stacked. */
-function InboxListRow({ row, stacked }: { row: number; stacked: boolean }) {
-  if (stacked) {
-    return (
-      <li className="grid min-w-0 grid-cols-[var(--spacing-list-lead)_auto_minmax(0,1fr)] items-center py-(--inbox-sp-1) pr-(--inbox-row-inset)">
-        <span className="col-start-2 row-start-1 flex pr-2">
-          <Bar className="size-list-icon flex-none rounded-full" />
-        </span>
-        <div className="col-start-3 row-start-1 flex h-4 min-w-0 items-center gap-2">
-          <Bar className="h-3 w-10 flex-none" />
-          <Bar className="h-3 w-12 flex-none" />
-          <Bar className="ms-auto h-3 w-10 flex-none" />
-        </div>
-        <div className="col-start-3 row-start-2 mt-1 flex h-5 min-w-0 items-center">
-          <Bar className={cn("h-4", length(row))} />
-        </div>
-      </li>
-    );
-  }
+/** One row of the icon-free, single-rail inbox task list: flush-left two-line title and aligned micro-grid metadata. */
+function InboxListRow({ row }: { row: number }) {
   return (
-    <li className="flex h-(--inbox-list-row-h) items-center gap-(--inbox-sp-1) pr-(--inbox-row-inset) pl-list-lead">
-      <Bar className="size-list-icon flex-none rounded-full" />
-      <Bar className="h-3 w-(--inbox-id-min) flex-none" />
-      <Bar className={cn("h-3.5", length(row))} />
-      <Bar className="ms-auto h-3 w-11 flex-none" />
+    <li className="min-w-0 px-(--inbox-row-pad) py-(--inbox-row-py)">
+      <div className="flex h-5 items-center gap-(--inbox-sp-3)">
+        <Bar className={cn("h-3.5", length(row))} />
+        <Bar className="ms-auto h-3 w-10 flex-none" />
+      </div>
+      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-(--inbox-sp-2)">
+        <div className="w-(--inbox-col-status) flex-none"><Bar className="h-3 w-12" /></div>
+        <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
+        <Bar className="h-3 w-16 flex-none" />
+      </div>
     </li>
   );
 }
 
-/** Section heading inside the inbox list: colored-square slot in the mark margin, title + count on the text line. */
-function InboxSectionSkeleton({ width, running = false }: { width: string; running?: boolean }) {
-  return (
-    <div className="relative flex min-h-(--inbox-row-h) items-center gap-(--inbox-sp-2) pr-(--inbox-row-inset) pl-list-text">
-      <Bar className="absolute left-list-mark size-2 -translate-x-1/2 rounded-xs" />
-      <Bar className={cn("h-3.5", width)} />
-      <Bar className="h-3 w-4" />
-      {running && (
-        <div className="ml-auto flex items-center gap-(--inbox-sp-1)">
-          <Bar className="size-(--inbox-mark) rounded-[var(--inbox-r-mark)]" />
-          <Bar className="size-(--inbox-mark) rounded-[var(--inbox-r-mark)]" />
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
- * The home task list as HomeTaskList lays it out: collapsed In progress heading, expanded Waiting for you section
- * with its day line and borderless rows (single-line or stacked), followed by the Others footer link.
+ * The waiting-first home task list placeholder: folded In progress telemetry bar,
+ * shared Seg mode switcher, then the day heading and single-rail two-line rows.
  */
-function InboxListFace({ stacked }: { stacked: boolean }) {
+function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
         <section data-inbox-section="doing">
-          <InboxSectionSkeleton width="w-14" running />
+          <div data-inbox-doing-card>
+            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-3) px-[calc(var(--inbox-row-pad)-var(--inbox-hair))]">
+              <div className="flex items-center gap-(--inbox-sp-1)">
+                <Bar className="h-3.5 w-14" />
+                <Bar className="h-3 w-4" />
+              </div>
+              <div className="flex items-center gap-(--inbox-sp-3)">
+                <Bar className="h-3 w-8" />
+                <div className="flex items-center gap-(--inbox-sp-2)">
+                  <Bar className="h-3 w-12" />
+                  <Bar className="h-3 w-(--inbox-col-bars)" />
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
+        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-1)">
+          <Bar className="h-(--inbox-ctrl-sm-h) w-22 rounded-(--inbox-r-sm)" />
+          <Bar className="h-(--inbox-ctrl-sm-h) w-24 rounded-(--inbox-r-sm)" />
+        </div>
         <section data-inbox-section="review">
-          <InboxSectionSkeleton width="w-16" />
-          <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2) pl-list-text">
+          <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">
             <Bar className="h-3 w-10" />
-            <Bar className="h-3 w-3.5" />
             <Bar className="ms-auto h-3 w-14" />
           </div>
-          <ul className="m-0 list-none p-0">
+          <ul data-inbox-rows="review" className="m-0 flex list-none flex-col p-0">
             {[0, 1, 2, 3].map((row) => (
-              <InboxListRow key={row} row={row} stacked={stacked} />
+              <InboxListRow key={row} row={row} />
             ))}
           </ul>
         </section>
-        <div data-inbox-other-footer>
-          <div className="flex h-(--inbox-row-h) items-center">
-            <Bar className="h-3.5 w-16" />
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -300,9 +282,8 @@ const SHAPES = {
   </div>,
   // The app bar's project name.
   title: () => <Bar className="h-5 w-32 narrow:w-24" />,
-  // The inbox home task list: desktop single-line rows and narrow/phone stacked two-line rows.
-  inboxList: () => <InboxListFace stacked={false} />,
-  inboxListStacked: () => <InboxListFace stacked />,
+  // The waiting-first inbox task list (unified two-line rows across desktop and phone).
+  inboxList: () => <InboxListFace />,
   // Overview panel widget blocks (desktop right panel and phone inline details).
   overviewPrimary: () => <OverviewWidgetFace primary />,
   overviewSecondary: () => <OverviewWidgetFace primary={false} />,

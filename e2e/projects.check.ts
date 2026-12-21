@@ -85,7 +85,7 @@ const listed = async (page: Page, runtime: Runtime) =>
 const location = (runtime: Runtime, project: string): unknown =>
   parse(readFileSync(join(runtime.root, "config.yaml"), "utf8"))?.projects?.[project]?.cwd;
 const row = (page: Page, id: string) => page.locator(`li[data-row="${id}"]`);
-const turnCount = (page: Page) => page.locator('[data-section="review"] h2').innerText();
+const turnCount = (page: Page) => page.locator('[data-inbox-mode-bar] [data-seg="inbox"]').innerText();
 
 test("a second project's tasks join the list under their own IDs; the header's menu narrows it and the URL keeps it", async ({ page, runtime, browser }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -129,7 +129,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(sampleRow).toHaveAttribute("data-inbox-tip", new RegExp(`${SAMPLE_PROJECT.id}\\) · 3 unread to review$`));
   await expect.poll(() => countDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot="unread"]`)).toBe(true);
   await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-dot="unread"]`)).toBeVisible();
-  await expect(page.locator('[data-section="review"] h2')).toContainText("2");
+  await expect(page.locator('[data-inbox-mode-bar] [data-seg="inbox"]')).toContainText("2");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(mob.project);
   await page.reload();
   await expect(page.locator("h1")).toHaveText("Mobile rewrite");

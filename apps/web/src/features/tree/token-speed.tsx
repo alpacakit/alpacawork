@@ -6,7 +6,7 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type HTMLAttributes, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -19,7 +19,6 @@ import type { Task } from "@/data/types";
 import { useWorkspaceSelector, useWorkspaceStore, type WorkspaceData } from "@/data/workspace-store";
 import { runningRunsSaid } from "@/domain/row-status";
 import { cn } from "@/lib/utils";
-import { ROW_META_LINE } from "./RowLines";
 
 /** The one second clock the speed cells share, in Unix seconds as the ledgers count; it runs only while a cell shows on a visible page. */
 let second = Math.floor(Date.now() / 1000);
@@ -178,9 +177,9 @@ function readRowShown(task: Task, data: WorkspaceData, now: number): RowShown | 
 /** A number in ink while output is counted now, and a step quieter while the latest rate is held or at 0: on the light
  * ground the soft grey, which keeps 7:1, as a faded ink there falls under it. */
 const rateInk = ({ rate, live }: { rate: number; live: boolean }) => !rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55";
-/** A number in its fixed slot, right-aligned. */
+/** A number in its right-aligned slot (width set by caller grid track, with a 7-step minimum floor). */
 function RateNumber({ rate, live, className }: { rate: number; live: boolean; className?: string }) {
-  return <span className={cn("inline-block w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
+  return <span className={cn("inline-block min-w-7 flex-none text-right tabular-nums", rateInk({ rate, live }), className)}>{formatRate(rate)}</span>;
 }
 
 /** The bars' slot, also the heading's unit's: 12 bars of 3px with 1px between. */
@@ -205,63 +204,59 @@ function rowTip(t: (key: string, options?: Record<string, unknown>) => string, r
   return t("speed.rowTip", { rate: formatRate(row.rate), mean: formatRate(mean) });
 }
 
-/**
- * A speed among a line's words: its number in five figures' room, the unit after it. A two-line row says its own with
- * it and the heading over such rows their total (strong, as a heading's total is), so the numbers stand in one column.
- */
-function InlineRate({ rate, live, title, strong }: { rate: number; live: boolean; title: string; strong?: boolean }) {
+/** A compact inline speed readout (number + unit) used on narrow In progress rows. */
+function InlineRate({ rate, live, title }: { rate: number; live: boolean; title: string }) {
   const { t } = useTranslation("tree");
-  return <span data-token-speed title={title} className="inline-block min-w-[5ch] text-right tabular-nums">
-    <span className={cn(strong && "font-medium", rateInk({ rate, live }))}>{formatRate(rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
+  return <span data-token-speed title={title} className="inline-block min-w-(--inbox-col-rate-compact) flex-none text-right tabular-nums">
+    <span className={rateInk({ rate, live })}>{formatRate(rate)}</span><span className="text-micro text-muted">{t("speed.perSecond")}</span>
   </span>;
 }
 
-/**
- * One cell of the speed column, in every row and heading alike, so the numbers stand in one column: pr-2
- * before the time, a step more (pr-3) with the number alone, where no bars stand between.
- */
-export function SpeedLane({ width, className, children }: { width: number; className?: string; children?: ReactNode }) {
-  return <div data-speed-lane style={{ width }} className={cn("flex flex-none justify-end pr-2 text-xs", className)}>{children}</div>;
-}
-
-/**
- * A working row's speed: in the column beside the minute's bars, or inline with its time and agents.
- */
-export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?: boolean; inline?: boolean }) {
+/** A working row's speed: aligned rate + minute bars on wide lists, or compact inline rate on narrow lists. */
+export function RowTokenSpeed({ task, inline }: { task: Task; inline?: boolean }) {
   const { t } = useTranslation("tree");
   const row = useSpeedSnapshot((data, now) => readRowShown(task, data, now), sameRowShown);
   if (!row) return null;
   if (inline) return <InlineRate rate={row.rate} live={row.live} title={rowTip(t, row)} />;
-  return <span data-token-speed title={rowTip(t, row)} className={cn("flex items-baseline whitespace-nowrap", compact ? "gap-1" : "gap-2")}>
-    <RateNumber rate={row.rate} live={row.live} />
-    {!compact && <MinuteBars bars={row.bars} scale={row.scale} />}
+  return <span data-token-speed title={rowTip(t, row)} className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap tabular-nums">
+    <RateNumber rate={row.rate} live={row.live} className="min-w-(--inbox-col-rate)" />
+    <span className="inline-flex w-(--inbox-col-bars) flex-none items-end">
+      <MinuteBars bars={row.bars} scale={row.scale} />
+    </span>
   </span>;
 }
 
-type TotalShown = { rate: number; live: boolean };
+type TotalShown = { rate: number; live: boolean; bars: readonly number[]; scale: number };
 function sameTotalShown(a: TotalShown | null, b: TotalShown | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.rate === b.rate && a.live === b.live;
+  if (a.rate !== b.rate || a.live !== b.live || a.scale !== b.scale || a.bars.length !== b.bars.length) return false;
+  for (let i = 0; i < a.bars.length; i++) if (a.bars[i] !== b.bars[i]) return false;
+  return true;
 }
 /**
- * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always
- * add up; live while any of its rows is.
+ * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet) and the summed
+ * last-minute waveform across all running rows, so folded and expanded views share one live reading.
  */
 function readTotalShown(tops: readonly Task[], data: WorkspaceData, now: number): TotalShown | null {
   let rate = 0, live = false, measured = false;
+  const bars = Array<number>(OUTPUT_BARS).fill(0);
   for (const task of tops) {
     const speed = rowSpeed(task, data, now);
-    if (speed) { measured = true; rate += shown(speed.rate); live ||= speed.live; }
-    else if (runningRunsSaid(task)) measured = true;
+    if (speed) {
+      measured = true;
+      rate += shown(speed.rate);
+      live ||= speed.live;
+      for (let i = 0; i < OUTPUT_BARS; i++) bars[i]! += speed.bars[i] ?? 0;
+    } else if (runningRunsSaid(task)) {
+      measured = true;
+    }
   }
-  return measured ? { rate, live } : null;
-}
-function hasTotalMeasured(tops: readonly Task[], data: WorkspaceData, now: number): boolean {
-  for (const task of tops) {
-    if (runningRunsSaid(task) || rowSpeed(task, data, now)) return true;
-  }
-  return false;
+  if (!measured) return null;
+  const rounded = bars.map(shown);
+  let peak = 50;
+  for (const bar of rounded) peak = Math.max(peak, bar);
+  return { rate, live, bars: rounded, scale: Math.round(peak) };
 }
 
 /**
@@ -279,84 +274,58 @@ function SpeedHelp({ bars }: { bars: boolean }) {
 }
 
 /**
- * The In progress heading's total in the speed column, with the unit that names the column below and the column's help
- * after it, so the help reads as the speed's and not as one more AI's mark; its number stands over the rows' numbers and
- * the unit where their bars do. Beside a narrow list the number alone (HeadingSpeedUnit says the rest).
+ * The In progress heading's total output speed, sharing the exact same rate and bar tracks as expanded rows:
+ * - Expanded (`folded = false`): aligned total rate over rows' numbers, with unit and help beside it (short unit on narrow lists).
+ * - Folded (`folded = true`): total rate, unit, and summed 60-second waveform bars with no nested button so the whole bar toggles.
  */
-export function HeadingTokenSpeed({ tops, compact }: { tops: readonly Task[]; compact: boolean }) {
+export function HeadingTokenSpeed({ tops, compact, folded = false }: {
+  tops: readonly Task[];
+  compact: boolean;
+  folded?: boolean;
+}) {
   const { t } = useTranslation("tree");
-  useLayoutEffect(() => { scaleTasks = tops; }, [tops]);
+  useLayoutEffect(() => {
+    if (!folded) scaleTasks = tops;
+  }, [tops, folded]);
   const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
   if (!total) return null;
-  return <span data-token-speed className={cn("flex items-baseline whitespace-nowrap font-normal", compact ? "gap-1" : "gap-2")}>
-    <span title={t("speed.totalTip", { count: tops.length })} className="contents">
-      <RateNumber rate={total.rate} live={total.live} className="font-medium" />
+  const tip = t("speed.totalTip", { count: tops.length });
+  if (folded) {
+    return <span data-token-speed data-folded-speed title={tip} className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap text-xs font-normal tabular-nums">
+      <span className={cn("inline-flex flex-none items-baseline justify-end", compact ? "min-w-(--inbox-col-rate-compact) gap-0.5" : "min-w-(--inbox-col-rate) gap-(--inbox-sp-1)")}>
+        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
+        <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>
+      </span>
+      <span data-inbox-folded-bars className="inline-flex w-(--inbox-col-bars) flex-none items-end">
+        <MinuteBars bars={total.bars} scale={total.scale} />
+      </span>
+    </span>;
+  }
+  if (compact) {
+    return <span data-token-speed className="flex flex-none items-baseline gap-0.5 whitespace-nowrap text-xs font-normal tabular-nums">
+      <span title={tip} className="inline-flex min-w-(--inbox-col-rate-compact) flex-none items-baseline justify-end">
+        <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
+        <span className="text-micro text-muted">{t("speed.perSecond")}</span>
+      </span>
+      <SpeedHelp bars={false} />
+    </span>;
+  }
+  return <span data-token-speed className="flex flex-none items-baseline gap-(--inbox-sp-2) whitespace-nowrap text-xs font-normal tabular-nums">
+    <span title={tip} className="contents">
+      <RateNumber rate={total.rate} live={total.live} className="min-w-(--inbox-col-rate) font-medium" />
     </span>
-    {!compact && <span style={{ width: BARS_WIDTH }} className="flex flex-none items-baseline gap-1 text-micro text-muted">
-      <span title={t("speed.totalTip", { count: tops.length })}>{t("speed.unit")}</span>
+    <span className="flex w-(--inbox-col-bars) flex-none items-baseline gap-(--inbox-sp-1) text-micro text-muted">
+      <span title={tip}>{t("speed.unit")}</span>
       <SpeedHelp bars />
-    </span>}
+    </span>
   </span>;
 }
 
-/**
- * Beside a narrow list the speed column holds the numbers alone; the heading's short unit and the help stand in its
- * empty time column (RowTimeRoom), so no row keeps room for them.
- */
-export function HeadingSpeedUnit({ tops }: { tops: readonly Task[] }) {
-  const { t } = useTranslation("tree");
-  if (!useSpeedSnapshot((data, now) => hasTotalMeasured(tops, data, now), Object.is)) return null;
-  // The help's strut takes the unit's size, so the mark centres on the unit's capitals.
-  return <span className="flex items-baseline gap-0.5 text-micro">
-    <span title={t("speed.totalTip", { count: tops.length })} className="text-muted">{t("speed.perSecond")}</span>
-    <SpeedHelp bars={false} />
-  </span>;
-}
-
-/**
- * The agents that run and, where the line also says it, their speed after them, as one group of a line: a working
- * row's own (RowStatus) and, over two-line rows, the heading's of all its rows.
- */
-export function RunFigures({ tasks, speed, className, ...rest }: { tasks: readonly Task[]; speed?: ReactNode; className?: string }
+/** The agents currently running on a working row and its descendants. */
+export function RunFigures({ tasks, className, ...rest }: { tasks: readonly Task[]; className?: string }
   & Record<`data-${string}`, string | number>) {
   return <span {...rest} className={cn("flex min-w-0 shrink items-baseline gap-1.5 whitespace-nowrap", className)}>
     <AgentCounts tasks={tasks} />
-    {speed}
-  </span>;
-}
-
-/**
- * The In progress heading's figures over two-line rows, which say their agents, speed and time in one line: the
- * heading's line is the rows' line (ROW_META_LINE) with the rows' own parts, its agents and total (RunFigures) before
- * the room of the rows' times (TimeRoom), so each stands over the rows' column. The line ends where the rows' lines
- * end (left.css). The speed's help stands in the time's room, after the unit it explains.
- */
-export function HeadingRunLine({ tops }: { tops: readonly Task[] }) {
-  const { t } = useTranslation("tree");
-  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
-  return <span data-heading-run-line className={cn(ROW_META_LINE, "shrink whitespace-nowrap font-normal text-muted")}>
-    <RunFigures tasks={tops} speed={total && <InlineRate rate={total.rate} live={total.live} title={t("speed.totalTip", { count: tops.length })} strong />} />
-    {/* At the unit's size, as beside the heading's other forms. */}
-    <TimeRoom align="start">{total && <span className="flex items-baseline text-micro"><SpeedHelp bars={false} /></span>}</TimeRoom>
-  </span>;
-}
-
-/**
- * The time column of In progress rows and their heading: as wide as the widest working time it says in the reader's
- * language and font (hours of three figures, minutes of two; it never turns into days), so the agents and the speed
- * before it stand in one column whatever each row's time says. The time stands at its end; `start` puts what the
- * heading holds there (the speed's help) at its start; with nothing in it, it only keeps the room.
- */
-export function TimeRoom({ align = "end", className, children, ...rest }: { align?: "end" | "start"; className?: string; children?: ReactNode }
-  & Pick<HTMLAttributes<HTMLSpanElement>, "id"> & Record<`data-${string}`, string | boolean>) {
-  const { t } = useTranslation("tree");
-  // The widest times hold the room as the slot's own ::before and ::after, so they are no words of the row's; in the
-  // rows' weight, so the heading's bold line measures them as the rows do.
-  return <span {...rest} data-room-hours={t("status.length.hours", { count: 999 })} data-room-minutes={t("status.length.minutes", { count: 59 })}
-    className={cn("inline-grid whitespace-nowrap font-normal tabular-nums", align === "end" ? "justify-items-end" : "justify-items-start",
-      "before:invisible before:col-start-1 before:row-start-1 before:content-[attr(data-room-hours)]",
-      "after:invisible after:col-start-1 after:row-start-1 after:content-[attr(data-room-minutes)]", className)}>
-    {children && <span className="col-start-1 row-start-1 flex items-baseline">{children}</span>}
   </span>;
 }
 /** The most kinds of AI a row names; the rest are one "+count" of their agents. */

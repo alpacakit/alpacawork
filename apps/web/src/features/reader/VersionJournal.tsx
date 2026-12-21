@@ -2,66 +2,37 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
-import { DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Seg } from "@/components/ui/tabs";
-import { calendarDays, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
-import { TurnTag } from "./turns/TurnTag";
+import { useFeedClock } from "./feed-context";
+import { TurnRowHead } from "./turns/TurnRowHead";
+import { TurnWordsScope } from "./turns/task-facts";
+import { versionJournalGroups, type VersionGroupRows } from "./version-journal-groups";
 import { VerdictSquare } from "./VerdictSquare";
 
 export type { HistoryFilter };
-
-const HOUR_SPLIT_THRESHOLD = 8;
-
-type HourGroup = {
-  key: string;
-  hour: number;
-  rows: HistoryRow[];
-  ok: number;
-  ng: number;
-};
-
-function groupDayByHour(dayKey: string, rows: HistoryRow[]): HourGroup[] {
-  const byHour = new Map<number, HistoryRow[]>();
-  for (const row of rows) {
-    const h = new Date(row.created_at).getHours();
-    const list = byHour.get(h);
-    if (list) list.push(row);
-    else byHour.set(h, [row]);
-  }
-  return [...byHour.entries()].map(([hour, list]) => {
-    const { ok, ng } = countVerdicts(list);
-    return { key: `${dayKey}:${hour}`, hour, rows: list, ok, ng };
-  });
-}
-
-function countVerdicts(rows: readonly HistoryRow[]) {
-  let ok = 0;
-  let ng = 0;
-  for (const r of rows) {
-    ok += r.verdict_counts.ok;
-    ng += r.verdict_counts.ng;
-  }
-  return { ok, ng };
-}
 
 function VersionRow({
   id,
   row,
   selected,
   onSelect,
+  showTime,
 }: {
   id: string;
   row: HistoryRow;
   selected: boolean;
+  showTime?: boolean;
   onSelect: (n: number) => void;
 }) {
   const { t } = useTranslation("reader");
-  const { ok: okCount, ng: ngCount } = countVerdicts([row]);
+  const clock = useFeedClock(true);
+  const { ok: okCount, ng: ngCount } = row.verdict_counts;
   return (
     <li>
       <button
@@ -70,46 +41,97 @@ function VersionRow({
         data-version-row={row.number}
         aria-pressed={selected}
         onClick={() => onSelect(row.number)}
-        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 px-(--inbox-sp-2) py-1.5 text-left text-xs"
+        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs"
       >
-        <span className="col-span-3 flex items-baseline gap-1.5 whitespace-nowrap">
-          <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
-          <time className="tabular-nums text-soft" dateTime={row.created_at}>{formatClock(row.created_at)}</time>
-          {row.turn && <TurnTag n={row.turn.number} className="ms-auto" />}
-        </span>
         <span className="grid h-8 w-10 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
           {row.thumbnail ? (
             <img
               alt=""
               loading="lazy"
               className="size-full object-cover"
-              src={deliverablePartPath(id, row.number, row.thumbnail)}
+              src={deliverablePartPath(id, row.thumbnail_version ?? row.number, row.thumbnail)}
             />
           ) : (
             <Icon name="file" className="size-3.5" />
           )}
         </span>
-        <span className="min-w-0">
-          {row.change && <span className="line-clamp-2 text-muted" title={row.change}>{row.change}</span>}
-        </span>
-        {(ngCount > 0 || okCount > 0) && (
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            {ngCount > 0 && (
-              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
-                <VerdictSquare kind="ng" />
-                {ngCount > 1 && <span>{ngCount}</span>}
-              </span>
-            )}
-            {okCount > 0 && (
-              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
-                <VerdictSquare kind="ok" />
-                {okCount > 1 && <span>{okCount}</span>}
+        <span className="grid min-w-0 gap-0.5">
+          <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 tabular-nums">
+            <b className="whitespace-nowrap font-semibold text-ink">{t("deliverable.version", { n: row.number })}</b>
+            {(ngCount > 0 || okCount > 0) && (
+              <span data-version-verdicts="" className="flex flex-wrap items-center gap-1.5">
+                {ngCount > 0 && (
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+                    <VerdictSquare kind="ng" />
+                    {ngCount > 1 && <span>{ngCount}</span>}
+                  </span>
+                )}
+                {okCount > 0 && (
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
+                    <VerdictSquare kind="ok" />
+                    {okCount > 1 && <span>{okCount}</span>}
+                  </span>
+                )}
               </span>
             )}
           </span>
-        )}
+          {showTime && <time className="tabular-nums text-soft" dateTime={row.created_at}>{clock(row.created_at)}</time>}
+          {row.change && <span className="line-clamp-2 break-words text-muted" title={row.change}>{row.change}</span>}
+        </span>
       </button>
     </li>
+  );
+}
+
+function VersionGroup({ id, group, selected, onSelect }: {
+  id: string;
+  group: VersionGroupRows;
+  selected: number;
+  onSelect: (n: number) => void;
+}) {
+  const { t } = useTranslation("reader");
+  const [latest, ...earlier] = group;
+  const turn = latest.turn;
+  const [expanded, setExpanded] = useState<boolean>();
+  const open = expanded ?? earlier.some(row => row.number === selected);
+
+  return (
+    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} className="border-b border-line p-(--inbox-sp-2) last:border-b-0">
+      {turn && (
+        <div className="px-(--inbox-sp-2) pb-1">
+          <TurnRowHead
+            number={turn.number ?? t("deliverable.afterReport")}
+            live={turn.number !== null && turn.live}
+            at={turn.number === null ? latest.created_at : turn.from}
+            title=""
+            stackTime
+          />
+        </div>
+      )}
+      <ol className="m-0 list-none p-0">
+        <VersionRow id={id} row={latest} selected={selected === latest.number} showTime={!turn} onSelect={onSelect} />
+      </ol>
+      {earlier.length > 0 && (
+        <>
+          <Button
+            type="button"
+            variant="quiet"
+            aria-expanded={open}
+            data-version-intermediate=""
+            onClick={() => setExpanded(!open)}
+            className="w-full justify-between text-xs text-muted narrow:min-h-11"
+          >
+            {t("deliverable.intermediateVersions", { count: earlier.length })}
+            <DisclosureChevron open={open} />
+          </Button>
+          <DisclosureBody open={open} release>
+            <ol className="m-0 list-none border-s border-line ps-(--inbox-sp-2)">
+              {earlier.map(row => <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} showTime onSelect={onSelect} />)}
+            </ol>
+          </DisclosureBody>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -130,16 +152,10 @@ export function VersionJournal({
   onSelect: (n: number) => void;
   layout?: "rail" | "inline";
 }) {
-  const { t, i18n } = useTranslation("reader");
+  const { t } = useTranslation("reader");
   const history = useDeliverableHistory(id, task, filter);
 
-  const [openDay, setOpenDay] = useState<string>();
-  const [openHour, setOpenHour] = useState<string>();
-
-  const rows = useMemo(() => history.data?.pages.flat() ?? [], [history.data]);
-  const days = useMemo(() => calendarDays(rows, row => Date.parse(row.created_at)), [rows]);
-
-  const activeDay = openDay ?? days.find(d => d.rows.some(r => r.number === selected))?.key ?? days[0]?.key;
+  const groups = useMemo(() => versionJournalGroups(history.data?.pages.flat() ?? []), [history.data]);
 
   return (
     <aside
@@ -163,11 +179,7 @@ export function VersionJournal({
             ["verdict", t("deliverable.verdictOnly")],
           ]}
           value={filter}
-          onChange={next => {
-            onFilterChange(next);
-            setOpenDay(undefined);
-            setOpenHour(undefined);
-          }}
+          onChange={onFilterChange}
         />
       </div>
 
@@ -178,7 +190,7 @@ export function VersionJournal({
           className="px-(--inbox-sp-3) py-(--inbox-sp-2)"
         />
       )}
-      {!history.isPending && !history.error && rows.length === 0 && (
+      {!history.isPending && !history.error && groups.length === 0 && (
         <Message
           tone="empty"
           size="line"
@@ -188,76 +200,17 @@ export function VersionJournal({
       )}
 
       <div className="flex-1">
-        {days.map(day => {
-          const dayCounts = countVerdicts(day.rows);
-          const dayExpanded = filter === "verdict" || activeDay === day.key;
-          const useHours = filter === "all" && day.rows.length > HOUR_SPLIT_THRESHOLD;
-          const hours = useHours ? groupDayByHour(day.key, day.rows) : [];
-          const activeHour = openHour ?? hours.find(h => h.rows.some(r => r.number === selected))?.key ?? hours[0]?.key;
-
-          return (
-            <div key={day.key} className="border-b border-line last:border-b-0">
-              <button
-                type="button"
-                aria-expanded={dayExpanded}
-                onClick={() => setOpenDay(dayExpanded ? "" : day.key)}
-                className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-(--inbox-sp-2) px-(--inbox-sp-3) text-left text-xs font-semibold text-ink transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
-              >
-                <span className="truncate">{formatCalendarDate(day.at, Date.now(), i18n.language)}</span>
-                <span className="flex shrink-0 items-center gap-1.5 font-normal tabular-nums text-muted">
-                  {dayCounts.ng > 0 && <span className="text-(--sent-back)">NG {dayCounts.ng}</span>}
-                  {dayCounts.ok > 0 && <span className="text-done">OK {dayCounts.ok}</span>}
-                  <span>{day.rows.at(-1)!.number}–{day.rows[0]!.number}</span>
-                  <DisclosureChevron open={dayExpanded} />
-                </span>
-              </button>
-
-              {dayExpanded && !useHours && (
-                <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2) pt-0">
-                  {day.rows.map(row => (
-                    <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
-                  ))}
-                </ol>
-              )}
-
-              {dayExpanded && useHours && (
-                <div className="pb-(--inbox-sp-1)">
-                  {hours.map(bucket => {
-                    const hourExpanded = activeHour === bucket.key;
-                    return (
-                      <div key={bucket.key} className="border-t border-line">
-                        <button
-                          type="button"
-                          data-hour-bucket={bucket.hour}
-                          aria-expanded={hourExpanded}
-                          onClick={() => setOpenHour(hourExpanded ? "" : bucket.key)}
-                          className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-(--inbox-sp-2) bg-(--inbox-fill) px-(--inbox-sp-3) text-left text-xs text-soft transition-colors duration-(--inbox-dur) ease-(--inbox-ease-out) hover:bg-hover narrow:min-h-11"
-                        >
-                          <span className="font-medium tabular-nums">
-                            {t("deliverable.hourBucket", { hour: bucket.hour })}
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-muted">
-                            {bucket.ng > 0 && <span className="text-(--sent-back)">NG {bucket.ng}</span>}
-                            {bucket.ok > 0 && <span className="text-done">OK {bucket.ok}</span>}
-                            <span>{bucket.rows.at(-1)!.number}–{bucket.rows[0]!.number}</span>
-                            <DisclosureChevron open={hourExpanded} />
-                          </span>
-                        </button>
-                        {hourExpanded && (
-                          <ol className="m-0 list-none space-y-(--inbox-sp-0) p-(--inbox-sp-2)">
-                            {bucket.rows.map(row => (
-                              <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />
-                            ))}
-                          </ol>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        <TurnWordsScope>
+          {groups.map(group => (
+            <VersionGroup
+              key={filter + ":" + (group[0].turn ? group[0].turn.number ?? "after-report" : "version-" + group[0].number)}
+              id={id}
+              group={group}
+              selected={selected}
+              onSelect={onSelect}
+            />
+          ))}
+        </TurnWordsScope>
       </div>
 
       {history.hasNextPage && (

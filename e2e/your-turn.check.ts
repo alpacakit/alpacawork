@@ -25,9 +25,9 @@ for (const width of [1440]) test(`a failed question keeps the question mark, wor
   await expect(inbox.locator(`[data-row="${failed.id}"][data-row-section="error"]`)).toBeVisible();
   await expect(page.locator(`[data-row="${failed.id}"][data-row-section="review"]`)).toHaveCount(0);
   const askedRow = page.locator(`[data-row="${asking.id}"]`);
-  await expect(askedRow.locator('[data-icon="question"]')).toHaveClass(/text-turn/);
-  await expect(askedRow.locator('[data-icon="error"]')).toHaveCount(0);
-  await expect(askedRow.locator('[data-row-kind]')).toHaveCount(0);
+  await expect(askedRow.locator('[data-inbox-status-word="turn"]')).toHaveClass(/text-turn/);
+  await expect(askedRow.locator('[data-row-kind="question"]')).toBeVisible();
+  await expect(askedRow.locator('[data-icon="question"], [data-icon="error"]')).toHaveCount(0);
   const index = await (await page.request.get(`${runtime.origin}/api/workspace/live`)).json();
   expect(index.counts.home.root.error).toBe(baseline.counts.home.root.error + 1);
   expect(index.counts.home.root.review).toBe(baseline.counts.home.root.review + 1);
@@ -69,7 +69,7 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     const inboxButton = page.locator('header [data-face="inbox"]');
     const badge = inboxButton.locator('[data-inbox-view-count]');
     const scroller = page.locator('[data-inbox-list-scroll]').first();
-    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+    await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
     await expect(badge).toHaveText('19');
     await expect(inboxButton).toHaveAttribute('aria-label', /19 unread to review/);
     const atTop = (await inboxButton.boundingBox())!;
@@ -101,7 +101,7 @@ test('inbox badge stays on the header button across scroll and views, and pressi
     expect(Math.abs((await inboxButton.boundingBox())!.x - atTop.x)).toBeLessThanOrEqual(1);
     await inboxButton.click();
     await settleMotion(page);
-    await expect(page.locator('[data-inbox-section="review"] [data-section]')).toBeVisible();
+    await expect(page.locator('[data-inbox-section="review"] [data-row]').first()).toBeVisible();
 
     if (phone) {
       await page.locator('[data-read]').first().click();

@@ -11,7 +11,7 @@ test('diagnostics keep their original rows while acquired Family facts survive a
   const index = (state: any) => state.queries.find((query: any) => query.key[0] === 'index').state.data;
   expect(initial.workspace.tasks).toHaveLength(9);
   expect(ids(initial.workspace.tasks)).toEqual(ids(index(initial).tasks));
-  await page.locator('[data-inbox-open-other]').click();
+  await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
   await page.getByRole('button', { name: /^T11 / }).first().click();
   const family = page.locator('[data-inbox-widget="family"] [data-family-panel]');
   await expect(family.locator('[data-family-row="T115"]')).toBeVisible();

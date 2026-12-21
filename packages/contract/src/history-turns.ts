@@ -28,7 +28,7 @@ export const eventTurnSchema = z.object({ key: turnKeySchema, part: turnPartSche
 
 /** Why History may be narrowed to a turn: a result sent back or set aside (by cause), an agent chosen, the direction rewritten. */
 export const turnReasonSchema = z.string().regex(/^(?:decision|placed|trigger):[a-z_]+$/);
-const turnHeadingSchema = z.strictObject({ text: z.string(), noteTitle: z.string().optional(), answer: z.string().optional() });
+export const turnHeadingSchema = z.strictObject({ text: z.string(), noteTitle: z.string().optional(), answer: z.string().optional() });
 const turnRecordAddressSchema = z.strictObject({ key: z.string(), cursor: z.string().min(1) });
 /** A turn’s summary from the complete History, also sent with the windows that contain its records. */
 export const turnHeadSchema = z.object({

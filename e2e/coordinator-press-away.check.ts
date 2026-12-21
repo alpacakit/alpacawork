@@ -110,13 +110,13 @@ test('a tap on the task\'s report folds the conversation while it answers, and t
 });
 
 const capsule = (page: Page) => page.locator('[data-coordinator-capsule]');
-/** A point on the list below its footer, clear of rows and the composer. */
-const belowRows = (page: Page) => page.locator('[data-inbox-other-footer]').evaluate(footer => {
-  const box = footer.getBoundingClientRect();
+/** A point on the list below its rows, clear of rows and the composer. */
+const belowRows = (page: Page) => page.locator('[data-inbox-section="review"]').evaluate(section => {
+  const box = section.getBoundingClientRect();
   const point = { x: box.left + 24, y: box.bottom + 40 };
   const hit = document.elementFromPoint(point.x, point.y);
-  if (!hit || !footer.closest('[data-inbox-list-scroll]')?.contains(hit) || hit.closest('button, a, [data-row-label]')) {
-    throw new Error('no blank list surface below the footer');
+  if (!hit || !section.closest('[data-inbox-list-scroll]')?.contains(hit) || hit.closest('button, a, [data-row-label]')) {
+    throw new Error('no blank list surface below the rows');
   }
   return point;
 });
@@ -169,7 +169,7 @@ for (const phone of [false, true]) test(`folded, a tap on the list does what it 
     await page.locator(ROW).first().locator('[data-read]').press('Enter');
     await stillUp(page, draft);
     // The fixture has just one task awaiting review. Open the rest to tap a different task.
-    await page.locator('[data-inbox-open-other]').click();
+    await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     await page.locator('[data-inbox-task-list="other"] [data-read]').first().waitFor();
   }
 

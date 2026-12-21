@@ -16,7 +16,8 @@
 /* The reports stand in a box of their own with a diff or a file over them (Reader), so not a direct child. */
 .reader-reading .reader-content { @variant narrow { padding-top: calc(var(--reader-header-h, 0px) + 0.5rem); } }
 
-[data-turn-check-index] [data-turn-index-list] > li + li,
+/* A turn row's line above it, the same in the checks and the deliverables. */
+:is([data-turn-check-index], [data-deliverable-turns]) [data-turn-index-list] > li + li,
 .turn-index-footer {
   border-top: 1px solid var(--color-rule);
 }
