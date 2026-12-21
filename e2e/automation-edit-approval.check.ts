@@ -131,12 +131,13 @@ test("the version diff keeps its heading steady and the change reason reachable 
   await page.locator(`[data-automation-open="${created.id}"]`).click();
   const band = page.locator('[data-automation-band="awaiting"]');
   const head = band.locator("[data-automation-band-head]");
+  const headingHeight = () => head.evaluate((element: HTMLElement) => element.offsetHeight);
   await expect(head).toBeVisible();
-  const before = await head.evaluate(element => element.offsetHeight);
+  const before = await headingHeight();
   const diff = band.locator("[data-automation-diff]");
   await diff.click();
   await expect(band.locator('[data-automation-source-diff] [data-line="add"]').first()).toBeVisible();
-  expect(await head.evaluate(element => element.offsetHeight)).toBe(before);
+  expect(await headingHeight()).toBe(before);
 
   const reason = band.locator("[data-change-reason-input]");
   await reason.evaluate(element => element.scrollIntoView({ block: "start" }));
