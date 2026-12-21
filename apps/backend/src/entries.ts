@@ -15,6 +15,7 @@ import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { controlTaskHead } from './control/task-dto.js';
 /** Server implementations of shared commands and the local CLI’s workspace administration. */
 import type { DatabaseSync } from 'node:sqlite';
@@ -195,6 +196,8 @@ export function requireRoot(context: Context, intent: 'inspect' | 'existing' = '
  */
 export function requireLocal(context: Context, action: { name: 'admin' | 'release' }, root: () => string): Caller {
   const env: Readonly<Record<string, string | undefined>> = context.cli?.env ?? {};
+  if (COORDINATOR_RUN_TOKEN_ENV in env)
+    throw new Problem(PROBLEM_CODE.forbidden, 'Screen coordinators cannot use local management commands');
   if (env.ALPACAWORK_PROGRAM_TOKEN !== undefined)
     throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs cannot use local management commands');
   const claim: CallerClaim = localCaller.claimsRun(env)

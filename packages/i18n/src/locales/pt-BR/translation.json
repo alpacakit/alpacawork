@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "Esta mensagem do coordenador não está na conversa especificada",
       "coordinator_message_too_large": "A mensagem do coordenador é grande demais",
       "coordinator_request_not_delivered": "Esta mensagem não chegou à execução atual do coordenador.",
-      "coordinator_run_changed": "A execução do coordenador mudou enquanto esta operação aguardava. Leia novamente o estado atual e tente outra vez.",
       "coordinator_run_does_not_exist": "Execução do coordenador não encontrada",
       "coordinator_run_not_running": "Esta execução do coordenador não está em andamento.",
       "coordinator_seen_ids_must_be_completed_answers": "Somente mensagens desta conversa com resposta concluída podem ser marcadas como lidas",

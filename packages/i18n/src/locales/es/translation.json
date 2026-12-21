@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "Este mensaje del coordinador no está en la conversación indicada",
       "coordinator_message_too_large": "El mensaje del coordinador es demasiado grande",
       "coordinator_request_not_delivered": "Este mensaje no ha llegado a la ejecución actual del coordinador.",
-      "coordinator_run_changed": "La ejecución del coordinador cambió mientras esta operación esperaba. Vuelve a leer el estado actual y vuelve a intentarlo.",
       "coordinator_run_does_not_exist": "No se encontró la ejecución del coordinador",
       "coordinator_run_not_running": "Esta ejecución del coordinador no está en marcha.",
       "coordinator_seen_ids_must_be_completed_answers": "Solo se pueden marcar como leídos los mensajes de esta conversación cuya respuesta está completa",

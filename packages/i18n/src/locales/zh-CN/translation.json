@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "这条协调员消息不在指定的对话中",
       "coordinator_message_too_large": "协调员消息过大",
       "coordinator_request_not_delivered": "这条消息尚未送达当前的协调员运行。",
-      "coordinator_run_changed": "等待此操作期间，协调员的运行发生了变化。请重新读取当前状态后重试。",
       "coordinator_run_does_not_exist": "未找到协调员的运行",
       "coordinator_run_not_running": "此协调员运行未在进行中。",
       "coordinator_seen_ids_must_be_completed_answers": "只有此对话中回复已完成的消息才能标记为已读",

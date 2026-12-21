@@ -22,7 +22,8 @@ export type CompactionLaunch = z.infer<typeof compactionLaunchSchema>;
 export const compactionOutcomeSchema = z.object({ state: z.enum(['compacted', 'failed']), message: z.string().max(2000).nullable() }).strict();
 export type CompactionOutcome = z.infer<typeof compactionOutcomeSchema>;
 /**
- * `credential` is null for a coordinator Run: it calls alpacawork as the user's direct caller, never as a Run.
+ * `credential` holds the Task or automation Run credential. For a screen coordinator, it is null and the
+ * scheduler passes the credential in the launch environment.
  * `commandSeconds` is absent only in a launch recorded before command limits existed; every new launch writes it.
  */
 export const launchSchema = identitySchema.extend({ cwd: absolutePathSchema, invocation: invocationSchema,

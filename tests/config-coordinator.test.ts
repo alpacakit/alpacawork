@@ -20,7 +20,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     const screen = identity === 'screen' ? w.screenRun({ words: 'Change the configuration', session: conversation }) : null;
     const url = await w.start();
     if (screen) await w.startScreenRun(url, screen);
-    const env = identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation);
+    const env = screen?.env ?? (identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation));
     const before = await call(url, ['config', 'get'], env);
     const limits = { ...before.limits, parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
       automatic_per_placement: 13, attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
@@ -52,7 +52,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       assert.deepEqual([row.destination_path, row.state, row.old_digest, row.new_digest],
         ['config.yaml', 'published', before.hash, saved.hash]);
       const receipt = JSON.parse(String(row.result_json));
-      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity === 'screen' ? 'claude' : identity,
+      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity,
         conversationId: screen?.conversation ?? conversation });
       assert.ok(receipt.audit.at >= began && receipt.audit.at <= new Date().toISOString());
       assert.deepEqual(receipt.body, saved, 'the record retains what was saved');
@@ -61,16 +61,17 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       const write = ['model', 'rules', 'set', '--root', '--role', role, '--ai-stack', JSON.stringify(order),
         '--expected-version', '0', '--expected-active-version', 'null', '--reason', 'Change workspace order', '--op-id', randomUUID()];
       const result = await call(url, write, env);
-      assert.equal(result.rows[0].active.version, 1);
+      const { key, latestVersion, activeVersion } = result.rows[0];
+      assert.equal(latestVersion, 1);
       assert.deepEqual(await call(url, write, env), result, 'retry replays the same model version');
-      const { key, active } = result.rows[0];
-      const listed = await call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
-      assert.equal(listed.rows[0].active.id, active.id);
+      const get = () => call(url, ['model', 'rules', 'get', '--key', JSON.stringify(key)], env);
+      const listed = await get();
+      assert.equal(listed.rows[0].active.id, activeVersion);
       if (role === '*') {
         const restored = await call(url, ['model', 'rules', 'restore', '--root', '--to', '1', '--expected-version', '1',
-          '--expected-active-version', String(active.id), '--reason', 'Restore workspace order'], env);
-        assert.equal(restored.rows[0].active.version, 2);
-        assert.deepEqual(restored.rows[0].active.content.prefix, order);
+          '--expected-active-version', String(activeVersion), '--reason', 'Restore workspace order'], env);
+        assert.deepEqual(restored.rows, [], 'restoring the active version leaves the rule unchanged');
+        assert.equal((await get()).rows[0].active.id, activeVersion);
       }
     }
     const roots = await call(url, ['config', 'get'], env);

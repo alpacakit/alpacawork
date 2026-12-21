@@ -42,7 +42,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       const argv = ['task', 'comment', '--task', target.task, '--title', 'Immediate joined comment',
         '--expected-task-hash', target.hash, '--source-request', sourceRequest, '--op-id', randomUUID()];
       const result = spawnSync(process.execPath, [new URL('../../apps/cli/dist/cli.js', import.meta.url).pathname, ...argv],
-        { encoding: 'utf8', env: { ...process.env, [native ? 'CLAUDE_CODE_SESSION_ID' : 'CODEX_THREAD_ID']: session } });
+        { encoding: 'utf8' });
       joinedComments.push({ sourceRequest, code: result.status,
         output: JSON.parse(result.status === 0 ? result.stdout : result.stderr) });
       writeFileSync(join(workspace, 'joined-comment-result.json'), JSON.stringify(joinedComments.at(-1)));
@@ -66,7 +66,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           ...(action.result ? ['--result', action.result] : []),
           ...(action.expectedPlacementRevision ? ['--expected-placement-revision', String(action.expectedPlacementRevision)] : [])];
         const result = spawnSync(process.execPath, [new URL('../../apps/cli/dist/cli.js', import.meta.url).pathname, ...argv],
-          { encoding: 'utf8', env: { ...process.env, [native ? 'CLAUDE_CODE_SESSION_ID' : 'CODEX_THREAD_ID']: session } });
+          { encoding: 'utf8' });
         approval = { sourceRequest, code: result.status, output: JSON.parse(result.status === 0 ? result.stdout : result.stderr) };
       }
       // Let the server observe delivery receipts before process exit in normal cases.

@@ -156,7 +156,7 @@ On the server, run `alpacawork setup --mcp on` and read the permissions in the c
 - With stdio, such as Claude Desktop, add `"alpacawork": { "command": "/absolute/path/to/alpacawork", "args": ["--server", "https://<your-tailnet-host>", "mcp"] }` to `mcpServers`. On the alpacawork PC you can omit the server option to use the CLI's existing server selection.
 - When the client lets you set approvals per tool, require approval for `alpacawork_write`. It can accept results, answer as you, launch AIs, change their future launch settings and run a program to inspect it.
 
-Keep coordinator registrations scoped to the clients you use for that role. Avoid a global Claude Code or Codex registration that alpacawork's launched agents also load. If you register MCP for an alpacawork Run, use `alpacawork mcp --run` and pass `ALPACAWORK_RUN` and `ALPACAWORK_RUN_TOKEN` from that Run's environment. A coordinator registration that receives neither value uses coordinator permissions.
+Keep coordinator registrations scoped to the clients you use for that role. Avoid a global Claude Code or Codex registration that alpacawork's launched agents also load. For a Task or automation Run, use `alpacawork mcp --run` and pass `ALPACAWORK_RUN` and `ALPACAWORK_RUN_TOKEN` from its environment. A screen coordinator uses `alpacawork mcp` with its inherited launch credential. An outside coordinator can use a separate MCP registration scoped to its own client.
 
 ## What to ask first
 

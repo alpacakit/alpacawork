@@ -26,6 +26,7 @@ import type { CoordinatorAnswers } from '@alpacawork/contract/coordinator';
 import { problemSchema } from '@alpacawork/contract/problem';
 import { RUN_FILES, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -52,6 +53,11 @@ const now = () => new Date().toISOString();
 /** An outside Claude Code conversation, as its CLI names it (Codex: CODEX_THREAD_ID). */
 export const claudeConversation = (conversation: string) => ({ CLAUDE_CODE_SESSION_ID: conversation });
 export const codexConversation = (conversation: string) => ({ CODEX_THREAD_ID: conversation });
+
+/** The credential a screen Run receives at launch, for tests that hold the Run without spawning its agent. */
+export function screenCredential(root: string, id: string) {
+  return `${id}:${issueRunCredential(root, id)}`;
+}
 
 /** A write carries its own operation ID unless one is named; the contract's command table says which commands write. */
 const withOpId = (args: string[]) =>
@@ -259,7 +265,9 @@ export function callerWorkspace(t: TestContext) {
           session: input.session === null ? null : { provider: agent, id: input.session }, cwd: coordinatorCwd(root),
           launch: snapshot.launch, message: { context: null, attachments: [], intent: null, answers: input.answers } }, input.words);
       }), { running: input.running ?? true, attempt: input.running ?? true });
-      return { ...held, conversation };
+      const credential = screenCredential(root, held.id);
+      return { ...held, conversation, env: { [COORDINATOR_RUN_TOKEN_ENV]: credential },
+        headers: { Authorization: `Alpacawork-Run ${credential}` } };
     },
     journal,
     /** Import the screen Run's start; its existing Request records subsequent writes. */

@@ -21,7 +21,7 @@ export const CLI_FIXTURE_WATCHDOG_MS = Number(process.env.ALPACAWORK_CLI_FIXTURE
  */
 export function cleanCliEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const key of ['ALPACAWORK_RUN_CLI', 'ALPACAWORK_RUNTIME_LEASE_FD', 'ALPACAWORK_RUN', 'ALPACAWORK_RUN_TOKEN', 'ALPACAWORK_SERVER',
+  for (const key of ['ALPACAWORK_COORDINATOR_TOKEN', 'ALPACAWORK_RUN_CLI', 'ALPACAWORK_RUNTIME_LEASE_FD', 'ALPACAWORK_RUN', 'ALPACAWORK_RUN_TOKEN', 'ALPACAWORK_SERVER',
     'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete env[key];
   return { ...env, ...extra };
 }

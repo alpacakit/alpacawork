@@ -8,8 +8,7 @@ import { createInterface } from 'node:readline';
  * - 'Revise this result' explicitly asks this fixture to send a submitted review back through task request.
  * - Other words about a Task (the screen's, else the first Task ID in them) answer its open question to the user, if any.
  * - Anything else, the warm-up too, it only answers ({command: null}).
- * Like a coordinator Run it has no Run credential: it calls with the server alone (ALPACAWORK_SERVER), as the
- * conversation it answers in (its assigned session).
+ * Its CLI calls inherit the screen coordinator credential and server origin from the Run.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,8 +63,7 @@ const parsed = text => { try { return JSON.parse(text); } catch { return text; }
  */
 async function alpacawork(args, { write = false, input } = {}) {
   const argv = write ? [...args, '--op-id', randomUUID(), ...(message.sourceRequest ? ['--source-request', message.sourceRequest] : [])] : args;
-  const result = spawnSync(process.execPath, [cli, ...argv], { input, encoding: 'utf8',
-    env: { ...process.env, CLAUDE_CODE_SESSION_ID: session } });
+  const result = spawnSync(process.execPath, [cli, ...argv], { input, encoding: 'utf8' });
   const ok = result.status === 0, output = parsed(ok ? result.stdout : result.stderr);
   return { command: args, ok, output };
 }

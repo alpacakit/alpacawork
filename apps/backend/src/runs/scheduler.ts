@@ -11,6 +11,8 @@ import { taskBaseStateSchema, type RunId } from '@alpacawork/contract/fields';
 import { RunStore, automationDeadlineExceeded, compareRequestOrder, conversationInUse, isEnded, usesSlot, laneAhead, type RunTransaction } from '@alpacawork/runs';
 import { readAgentsSettings, type AgentsSettingsResult } from '../agents-settings.js';
 import { failedDeliveryBlocked, seatFailed, seatRunBefore } from '../control/wake.js';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+import { issueRunCredential } from '../control/credentials.js';
 import { agentEnvironment } from './env.js';
 import { processUnit } from './launch-agent.js';
 import { openRunFile } from './files.js';
@@ -372,9 +374,13 @@ export async function launch(store: RunStore, decision: SettleDecision, options:
           publishCommands(store, true);
           writeSync(logFd, JSON.stringify({ release: snapshot.release, entry: snapshot.entry, version: snapshot.version }) + '\n');
           if (!statSync(script).isFile()) throw new Error(`Manager entry is not a file: ${script}`);
+          const env = agentEnvironment(process.env, platform.commands.path(process.env), snapshot.server ?? undefined, snapshot.invocation.launch.env);
+          // Screen authority travels in the launch environment, outside the durable execution snapshot.
+          if (snapshot.credential === null)
+            env[COORDINATOR_RUN_TOKEN_ENV] = `${snapshot.runId}:${issueRunCredential(store.root, snapshot.runId)}`;
           const child = await platform.run.transferManagerLock(process.execPath, [script, store.root, item.id, snapshot.attemptId], {
             stdio: ['ignore', logFd, logFd],
-            env: { ...agentEnvironment(process.env, platform.commands.path(process.env), snapshot.server ?? undefined, snapshot.invocation.launch.env) },
+            env,
           }, item.lockFd, processUnit(store.root, item.id));
           if (child.pid === undefined) throw new Error('Manager did not receive a pid');
           child.unref(); result.launched.push(item.id);

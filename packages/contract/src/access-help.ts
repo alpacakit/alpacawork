@@ -188,7 +188,7 @@ const automationCoordinator = (projectId: string): Caller => ({
 });
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
-  screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
+  screenCoordinator: { kind: 'coordinator', source: 'screen', conversation: 'S1', runId: 'R1' },
   own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
   automationAgent: automationAgent('T1'),
   automationAgentForeign: automationAgent('T10'),
