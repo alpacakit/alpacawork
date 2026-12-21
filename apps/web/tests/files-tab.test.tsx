@@ -34,7 +34,7 @@ test("task folder files count towards the folder chip; only work/ files are list
 test("work files alone open straight onto them without an empty screen; no file says so", () => {
   sheet(["work/log.txt"]);
   expect(document.querySelector('[data-files-chip=""]')).toBeNull();
-  expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: /^Work files\s*1$/ }).getAttribute("aria-current")).toBe("true");
   expect([...document.querySelectorAll("[data-file-row]")].map(row => row.getAttribute("data-file-row"))).toEqual(["work/log.txt"]);
   cleanup();
   sheet([]);

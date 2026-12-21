@@ -352,7 +352,7 @@ function UpdateCardShell({ kind, card, sending, nested, children }: {
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-lg border border-line px-5 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
+    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-[var(--inbox-r-md,0.75rem)] border border-line px-5 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <span className={cn("grid size-9 place-items-center rounded-full [grid-area:mark] narrow:hidden", mark.className)}>
       <Icon name={mark.icon} className={cn("size-4.5", card.tone === "busy" && "animate-spin [animation-duration:1.4s]")} strokeWidth={2.25} /></span>

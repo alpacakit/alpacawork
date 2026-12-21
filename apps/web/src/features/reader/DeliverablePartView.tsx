@@ -150,7 +150,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
             >
               <div className="h-[196px] max-w-full overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--bg) narrow:h-[150px]">
                 {kind === "image" ? (
-                  <img src={url} alt={part.label} loading="lazy" className="block h-full w-auto max-w-full" />
+                  <img src={url} alt={part.label} loading="lazy" className="mx-auto block h-full w-auto max-w-full object-contain" />
                 ) : (
                   <span className="flex h-full w-[150px] items-center justify-center text-muted">
                     <Icon name="file" className="size-5" />

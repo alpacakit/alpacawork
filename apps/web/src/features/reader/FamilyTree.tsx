@@ -215,7 +215,7 @@ const FamilyRow = memo(function FamilyRow({ task, depth, here, indent, mark, fol
   // shown task stands on a tint a step deeper than the pointer's, over the branch lines (z-2), in its heavier words and
   // with "here": no ring to draw the eye from the rest. 2px between rows keeps two tinted bands apart.
   return <div data-family-row={task.id} data-family-here={here || undefined} style={{ paddingLeft: indent }}
-    className={cn("relative my-0.5 flex items-center rounded-full",
+    className={cn("relative my-0.5 flex min-w-0 flex-1 items-center rounded-full",
       here ? "z-2 bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))]" : "z-0")}>
     {foldState !== "none"
       ? <button type="button" data-family-fold aria-expanded={open} onClick={() => onToggle(task.id)} style={{ width: mark }}

@@ -1479,7 +1479,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {copy && <BodyCopy text={copy} />}
     </div>}</DisclosureBody>
     {hasFooter && (framed ? (
-      <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[5px] bg-history-tray-ground px-(--card-px)">
+      <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[calc(var(--history-card-radius)-1px)] bg-history-tray-ground px-(--card-px)">
         {footerChecks}
         {embeddedWork && <TurnWork {...embeddedWork} inTray figures={workFigures} />}
       </div>
@@ -1677,7 +1677,7 @@ const RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${POINTE
  */
 const YOUR_RECORD = `${RECORD_BOX} ${INSET} [--card-px:var(--history-inset)] ${GROUND_ROOM} bg-you-ground data-opens:hover:bg-you-hover [&[data-lit]:not(:hover)]:bg-you-hover ${LIT}`;
 /** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
-const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} border [--card-px:calc(var(--history-inset)-1px)] px-(--card-px) transition-colors`;
+const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} rounded-(--history-card-radius) border [--card-px:calc(var(--history-inset)-1px)] px-(--card-px) transition-colors`;
 /**
  * Past turn outcomes (owner reports/reviews and answered user questions) stand on a quiet cool slate card with a
  * hairline border, open and closed alike. Pointed at or lit from elsewhere, the ground goes a step deeper.
@@ -1735,7 +1735,7 @@ function RowName({ name, kindWord, pair = false, toward = null, times = 1, urgen
       {/* Taken as it is, it says so in the verdict's own word and colour, beside what it is: one word, not who pressed it,
           set apart by a dot so it is not read with the count before it ("2 times adopted"). */}
       {taken && <><span aria-hidden className="flex-none">·</span><span data-row-taken className="flex-none font-semibold text-done">{t("turns.end.adopted")}</span></>}
-      <span data-row-ends className="-my-px flex min-w-min max-w-full flex-1 items-baseline gap-x-1 narrow:my-0 narrow:gap-x-0.5">
+      <span data-row-ends className="-my-px flex min-w-0 max-w-full flex-[1_1_max-content] flex-wrap items-baseline gap-x-1 gap-y-0.5 narrow:my-0 narrow:gap-x-0.5">
         <PartyTag end={"own" in name ? name.own : name.ends[0]} pair={pair} />
         {pair && "ends" in name && <><TextMark className="narrow:mx-px"><Icon name="arrowRight" data-row-arrow className="size-3.5 narrow:size-3 text-muted" /></TextMark>
           <PartyTag end={name.ends[1]} pair /></>}
@@ -1762,11 +1762,9 @@ function PartyMark({ party }: { party: NameEnd["party"] }) {
  * Run ran (opus(high)) wherever its record or its Task's people say one (you have none). The parent is its one word
  * (there is one), a child or any other Task its ID (a Task has many children, and rows from several stand together), a
  * person their word, and the Coordinator and the open Task their role, as the work details name them. Where the line
- * is too short for all of it, only the agent's name is cut (AgentLabel), never to less than its first letters (3ch):
- * who it is and the effort stay whole. A row that names two ends has no room for two agents in a narrow column (a
- * phone, a reader beside the list: the feed under TIGHT_FEED), so there neither is drawn, rather than a sliver of
- * each; the row's label still says them. The
- * title of a Task it names is said in the tag's label; the way to that Task is under what the row says (RowWays).
+ * is too short for all of it, the party moves below the kind and a long model name can wrap. In a tight feed, a row
+ * with two parties keeps their agent names in its accessible label. Task titles are available on the tag; RowWays
+ * links to the task below the record.
  */
 function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a row names. */ pair?: boolean }) {
   const { reader: t } = useFeedWords();
@@ -1778,13 +1776,13 @@ function PartyTag({ end, pair }: { end: NameEnd; /** It is one of the two ends a
   const role = end.party === "coordinator" || end.party === "self";
   const word = kin ? t(`reportFeed.row.party.${end.party}`) : role || (!end.agent && PERSON.has(end.party)) ? t(`reportFeed.row.tag.${end.party}`) : null;
   const title = end.party === "coordinator" ? t("ui:role.coordinatorDescription") : kin ? [end.taskId, end.title].filter(Boolean).join(" ") : end.title;
-  // It narrows only as far as its agent's name is ellipsized: narrowed further, the arrow after it lay over its last
-  // words (You at 320px). On a phone it stands on the line's baseline with no 1px over and under.
-  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-min max-w-full items-baseline gap-1 whitespace-nowrap py-px narrow:gap-0.5 narrow:py-0">
-    <PartyMark party={end.party} />
-    {word && <span data-row-party className={`flex-none ${end.party === "self" ? "" : "font-semibold"}`}>{word}</span>}
-    {task && end.taskId && !kin && <span data-row-task className="flex-none font-semibold tabular-nums">{end.taskId}</span>}
-    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} className={`ms-0.5 narrow:ms-1 min-w-min grid-cols-[auto_minmax(3ch,1fr)_auto] ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
+  return <span aria-hidden data-row-end={end.party} title={title} className="party-tag inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 whitespace-nowrap py-px narrow:gap-x-0.5 narrow:py-0">
+    <span className="inline-flex items-baseline gap-1 narrow:gap-0.5">
+      <PartyMark party={end.party} />
+      {word && <span data-row-party className={end.party === "self" ? "" : "font-semibold"}>{word}</span>}
+      {task && end.taskId && !kin && <span data-row-task className="font-semibold tabular-nums">{end.taskId}</span>}
+    </span>
+    {agent && <AgentLabel data-row-agent label={agent} agent={end.by} wrap className={`whitespace-normal [&_[data-agent-effort]]:ms-0.5 ${pair ? "group-data-feed-tight/feed:hidden" : ""}`} />}
   </span>;
 }
 

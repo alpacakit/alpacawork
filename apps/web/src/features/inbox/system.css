@@ -841,16 +841,16 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
 }
-:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"],
-html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)) {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:where([data-update-card="failed"] [data-update-action])),
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-update-card="failed"] [data-update-action])):not(:where([data-inbox-center] *)) {
   background: var(--inbox-accent);
   border-color: var(--inbox-accent);
   color: var(--inbox-on-accent);
   font-weight: var(--inbox-fw-medium);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), border-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
 }
-:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:disabled):hover,
-html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-inbox-center] *)):not(:disabled):hover {
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="default"]:not(:where([data-update-card="failed"] [data-update-action])):not(:disabled):hover,
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog"]) [data-slot="button"][data-variant="default"]:not(:where([data-update-card="failed"] [data-update-action])):not(:where([data-inbox-center] *)):not(:disabled):hover {
   background: var(--inbox-accent-hover);
   border-color: var(--inbox-accent-hover);
 }
@@ -981,7 +981,7 @@ html[data-inbox-page] [data-inbox-title-tip] {
 :root[data-input="keyboard"] :is([data-inbox="columns"], [data-inbox-controls]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
 :root[data-input="keyboard"][data-inbox-page="columns"] [data-slot="popover-content"] :is(button, a):focus-visible {
   outline: var(--inbox-ring) solid var(--inbox-accent);
-  outline-offset: var(--inbox-ring);
+  outline-offset: var(--inbox-focus-offset, var(--inbox-ring));
 }
 :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible,
 :root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-accordion-jump], [data-turn-work-head]):focus-visible {

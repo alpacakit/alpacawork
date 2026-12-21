@@ -110,6 +110,7 @@ test("the check stage shows pass criteria, reason, method and the selected verdi
 
   fireEvent.click(within(stage).getByRole("button", { name: /履歴/ }));
   const older = await within(stage).findByRole("button", { name: /1回目 NG/ });
+  expect(older.textContent).not.toContain("FILE");
   fireEvent.click(older);
   read.history.mockResolvedValueOnce(history({ at: 2, status: "ng" }));
   rerender(<QueryClientProvider client={client}>

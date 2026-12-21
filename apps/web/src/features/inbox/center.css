@@ -271,7 +271,7 @@
 }
 [data-phone-panel] [data-widget-page] {
   padding-block-start: var(--inbox-sp-2);
-  padding-inline: var(--inbox-sp-3);
+  padding-inline: var(--phone-detail-inset);
 }
 
 /* Stats and context — shared across desktop tabs and the phone sheet. */
@@ -279,13 +279,13 @@
   font-size: var(--inbox-fs-body);
   line-height: var(--inbox-lh-body);
 }
-/* TaskStats, VersionJournal and DeliverableModeToggle use the shared Seg control. */
-[data-inbox] [data-deliverable-modes] [role="group"] {
+/* Reader switches use Seg. The view and history filters share its inset track. */
+[data-inbox] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] {
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-fill);
   padding: var(--inbox-sp-0);
 }
-[data-inbox] :is(:where([data-widget-page]) [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+[data-inbox] :is(:where([data-widget-page]) [data-run-stats], [data-files-folders], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
   border: 0;
   border-radius: var(--inbox-r-sm);
   background: transparent;
@@ -307,17 +307,17 @@
     font-weight: var(--inbox-fw-medium);
   }
 }
-[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
+[data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-files-folders], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
   height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox="columns"] [data-deliverable-modes] [role="group"] button {
+[data-inbox="columns"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button {
   height: calc(var(--inbox-ctrl-sm-h) - 4px);
   border-radius: calc(var(--inbox-r-sm) - 2px);
 }
-[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button {
+[data-inbox="sheet"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button {
   position: relative;
   height: calc(var(--inbox-ctrl-h) - 4px);
   padding-inline: var(--inbox-sp-2);
@@ -325,7 +325,7 @@
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-[data-inbox="sheet"] [data-deliverable-modes] [role="group"] button::after {
+[data-inbox="sheet"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button::after {
   content: "";
   position: absolute;
   inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
@@ -335,7 +335,14 @@
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
 }
-[data-inbox] :is([data-widget-page] [data-run-stats], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
+[data-inbox="columns"] [data-files-folders] [role="group"] button {
+  gap: var(--inbox-sp-1);
+  padding-inline: var(--inbox-sp-1);
+}
+[data-inbox="sheet"] [data-files-folders] [data-seg] {
+  min-height: var(--inbox-bar-h);
+}
+[data-inbox] :is([data-widget-page] [data-run-stats], [data-files-folders], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
   display: none;
 }
 [data-inbox] [data-widget-page] [data-run-stats] h3 {
@@ -370,6 +377,9 @@
   max-inline-size: none;
 }
 [data-desk-tab] [data-inbox-tab-icon] { flex: none; }
+[data-inbox="columns"] [data-desk-measuring] > [data-desk-tab] {
+  flex: none;
+}
 [data-inbox] [data-inbox-tabbar][data-desk-compact],
 [data-inbox="columns"] [data-desk-compact] > [data-desk-tab] {
   padding-inline: var(--inbox-sp-1);
@@ -379,6 +389,9 @@
 }
 [data-inbox="columns"] [data-desk-compact] > [data-desk-tab]:not([data-active]) {
   flex: none;
+}
+[data-inbox="columns"] [data-desk-compact] > [data-desk-tab][data-active] {
+  flex: 0 1 auto;
 }
 [data-desk-compact] > [data-desk-tab] [role="tab"] {
   padding-inline-end: 0;

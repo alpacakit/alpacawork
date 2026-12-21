@@ -3,6 +3,8 @@ import { deliverableFrame, deliverableGitDiff, deliverableGitDiffPath, deliverab
 import { REPORT_DIFF_SECONDS } from "@alpacawork/contract/report-diff";
 import { useTranslation } from "react-i18next";
 import { ReadFailure } from "@/components/ui/loadable";
+import { cn } from "@/lib/utils";
+import { STAGE_READING_PADDING } from "./reading-column";
 import { Message } from "@/components/ui/message";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/data/resources";
@@ -46,7 +48,7 @@ export function DeliverableGitDiff({ target, onFollow, inPanel }: {
         <h2 className="text-sm font-semibold">{heading}{reference && ` ${reference.ref}`}</h2>
         <span className="text-xs text-muted">{t("deliverable.version", { n: version })}</span>
       </header>}
-      <div ref={scroll} data-sheet-scroll="" className="min-h-0 flex-1 overflow-y-auto px-(--inbox-pad-read) py-(--inbox-sp-3)">
+      <div ref={scroll} data-sheet-scroll="" className={cn("min-h-0 flex-1 overflow-y-auto py-(--inbox-sp-3)", STAGE_READING_PADDING)}>
         {query.isError ? (
           <ReadFailure error={query.error} retry={() => query.refetch()} size="region" />
         ) : query.isPending ? (

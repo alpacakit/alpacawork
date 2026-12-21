@@ -146,8 +146,18 @@ function TokenParts({ tokens }: { tokens: TaskRunStats["tokens"] }) {
   if (!total) return null;
   return <section data-stats-token-parts className="mt-5 rounded-lg border border-rule bg-well px-3.5 py-3"><h3 className={`${HEADING} mb-2`}>{t("turns.stats.parts")}</h3>
     <div aria-hidden className="mb-2.5 flex h-1.5 gap-px overflow-hidden rounded-full bg-rule">{PARTS.map(([kind, color]) => tokens[kind] > 0 && <i key={kind} className="min-w-[3px]" style={{ flexGrow: tokens[kind], flexBasis: 0, background: color }} />)}</div>
-    <dl className="m-0 flex flex-col gap-1 text-sm">{PARTS.map(([kind, color]) => <div key={kind} className="flex items-center gap-2"><i aria-hidden className="size-2 flex-none rounded-xs" style={{ background: color }} /><dt className="min-w-0 flex-1 text-soft">{t(`turns.stats.${kind}`)}</dt>
-      <dd className="m-0 grid grid-cols-[4.25rem_3rem] text-right tabular-nums"><span className="text-ink"><Tokens value={tokens[kind]} /></span><span className="text-muted">{percentOf(tokens[kind], total)}</span></dd></div>)}</dl></section>;
+    <dl className="m-0 grid grid-cols-[minmax(0,1fr)_max-content_max-content] items-baseline gap-x-2 gap-y-1 text-sm">
+      {PARTS.map(([kind, color]) => <div key={kind} className="col-span-full grid grid-cols-subgrid items-baseline">
+        <dt className="flex min-w-0 items-baseline gap-2 text-soft">
+          <i aria-hidden className="size-2 flex-none self-center rounded-xs" style={{ background: color }} />
+          <span className="min-w-0 [word-break:auto-phrase]">{t(`turns.stats.${kind}`)}</span>
+        </dt>
+        <dd className="col-span-2 m-0 grid grid-cols-subgrid text-right tabular-nums">
+          <span className="text-ink"><Tokens value={tokens[kind]} /></span>
+          <span className="text-muted">{percentOf(tokens[kind], total)}</span>
+        </dd>
+      </div>)}
+    </dl></section>;
 }
 const percentOf = (part: number, total: number) => { const percent = part / total * 100; return part > 0 && percent < 1 ? "<1%" : `${Math.round(percent)}%`; };
 

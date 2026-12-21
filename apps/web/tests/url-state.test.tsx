@@ -1,8 +1,9 @@
 import { viewsOf,searchAnswer } from './fixtures';
 import { beforeAll,beforeEach,afterEach,expect,test,vi } from "vitest";
 import { act,cleanup,render,waitFor } from "@testing-library/react";
-import { startI18n } from "@alpacawork/i18n";
+import { i18n, startI18n } from "@alpacawork/i18n";
 import { Workbench } from "../src/features/shell/Workbench";
+import { OpenTaskTabBody } from "../src/features/inbox/TaskTabs";
 import { useViewStore } from "../src/state/view-store";
 import { useDialogStore } from "../src/state/dialog-store";
 import { draftKey,useDraftStore } from "../src/features/forms/draft-store";
@@ -196,6 +197,17 @@ test("with a document open beside the Files tab, its chips still move to their l
     await flush();
     expect([useViewStore.getState().filePath?.path, useViewStore.getState().view]).toEqual([path, "T1/notes.md"]);
   }
+});
+
+test("a confirmed missing file drops the empty viewer toolbar", async () => {
+  const { findByText, container } = render(
+    <TestWorkspace data={workspace()}>
+      <OpenTaskTabBody task="T1" project="P1" activeTab={{ kind: "file", path: "missing.txt" }} showSource={false} onShowSource={() => {}} />
+    </TestWorkspace>,
+  );
+  const message = await findByText(i18n.t("reader:viewer.missing"));
+  expect(message.closest("[data-inbox-file-scroll]")).not.toBeNull();
+  expect(container.querySelector("[data-inbox-file-bar]")).toBeNull();
 });
 
 test("a direct file image URL keeps only a picture the task holds", () => {

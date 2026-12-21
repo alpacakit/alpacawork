@@ -110,11 +110,10 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           ref={option.label === selected ? activeRowRef : undefined}
           type="button"
           variant="quiet"
-          data-stage-toggle=""
           data-deliverable-item={option.label}
           aria-pressed={option.label === selected}
           onClick={() => pick(option.label)}
-          className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal narrow:min-h-11"
+          className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 rounded-(--inbox-r-sm) px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal text-(--inbox-ink-2) hover:bg-(--inbox-hover) hover:text-(--inbox-ink) active:bg-(--inbox-press) aria-pressed:bg-(--inbox-tint) aria-pressed:font-medium aria-pressed:text-(--inbox-ink) aria-pressed:active:bg-(--inbox-tint-strong) [--inbox-focus-offset:-2px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11"
         >
           {option.mark && <PartMark mark={option.mark} />}
           <span className="min-w-0 flex-1 break-words">{option.label}</span>

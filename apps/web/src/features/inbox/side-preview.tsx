@@ -20,7 +20,7 @@ export function useTabFile(owner: string, path: string, source: boolean) {
         {media === "audio" && <audio src={original} controls className="w-full" />}
       </div>
     : doc?.kind === "pages" ? doc.pages[0]!.body({ split: false, source }) : <RegionSkeleton shape="text" />);
-  return { body, file: file?.file, canToggleSource: doc?.kind === "pages" && doc.looks.source, takes: fileTakes(target, read) };
+  return { body, failed: failure !== null, file: file?.file, canToggleSource: doc?.kind === "pages" && doc.looks.source, takes: fileTakes(target, read) };
 }
 
 export function iconForFile(name: string): IconName {

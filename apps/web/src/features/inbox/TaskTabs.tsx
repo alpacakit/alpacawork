@@ -597,15 +597,16 @@ function CenterFileViewer({
   onShowSource: (source: boolean) => void;
 }) {
   const { i18n } = useTranslation("reader");
-  const { body, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
+  const { body, failed, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
   const attachScroll = useViewerScroll(useViewerReading());
   const date = file && formatLogTime(file.at, i18n.language);
+  const hasTools = canToggleSource || takes.text !== null || !!takes.save;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div data-inbox-subbar data-inbox-file-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
+      {(!failed || showPath || date || hasTools) && <div data-inbox-subbar data-inbox-file-bar className="flex flex-none items-center justify-between gap-(--inbox-sp-3)">
         <div className="flex min-w-0 flex-1 items-center gap-(--inbox-sp-2)">
           {showPath && (
             <>
@@ -623,7 +624,7 @@ function CenterFileViewer({
           {canToggleSource && <SourceViewToggle showSource={showSource} onChange={onShowSource} variant="inbox" />}
           <HeadTakes takes={takes} words={!narrow} />
         </div>
-      </div>
+      </div>}
       <div ref={attachScroll} data-sheet-scroll data-inbox-file-scroll className="min-h-0 flex-1 overflow-auto">
         {body}
       </div>

@@ -31,6 +31,7 @@
  * reading header, not over it; a day's rows are their own stack too (isolate), so what stands raised inside a row
  * (a video's controls) passes under the divider, not over it. */
 [data-report-feed] {
+  --history-card-radius: --spacing(2);
   --day-head: 1.5rem;
   --day-over: 0px;
   --day-clear: 0px;
@@ -69,7 +70,7 @@
   min-height: 2rem;
   align-items: center;
   gap: 0.25rem 0.5rem;
-  border-radius: var(--radius-sm);
+  border-radius: calc(var(--history-card-radius) - 2px);
   padding: 0.25rem;
   text-align: left;
   @variant narrow { min-height: 2.75rem; }

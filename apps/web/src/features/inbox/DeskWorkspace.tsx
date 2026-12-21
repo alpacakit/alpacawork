@@ -157,19 +157,17 @@ function useCompactDeskTabs(ref: RefObject<HTMLDivElement | null>) {
     let available = 0;
     const fit = () => {
       if (!available) return;
-      // Measure the expanded labels before applying the compact row's spacing.
+      // Measure the expanded tabs at their natural widths, including fixed tabs and the selected tab's close button.
       bar.removeAttribute("data-desk-compact");
-      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      bar.setAttribute("data-desk-measuring", "");
       const children = Array.from(bar.querySelectorAll<HTMLElement>(`:scope > ${sizedPart}`));
-      let preferred = Math.max(0, children.length - 1) * gap;
-      for (const tab of children) {
-        const name = tab.querySelector<HTMLElement>("[data-inbox-tab-name]");
-        let width = tab.getBoundingClientRect().width;
-        if (name) width += name.scrollWidth - name.clientWidth;
-        const limit = parseFloat(getComputedStyle(tab).maxWidth);
-        preferred += Number.isFinite(limit) ? Math.min(width, limit) : width;
-      }
-      bar.toggleAttribute("data-desk-compact", preferred > available + 1);
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const preferred = children.reduce(
+        (width, tab) => width + tab.getBoundingClientRect().width,
+        Math.max(0, children.length - 1) * gap,
+      );
+      bar.removeAttribute("data-desk-measuring");
+      bar.toggleAttribute("data-desk-compact", preferred > available);
     };
     const resize = new ResizeObserver(([box]) => {
       available = box?.contentRect.width ?? 0;

@@ -1638,10 +1638,6 @@ test("a row's head says who sent it and on which model, in the same place closed
   await waitFor(() => expect(head(report).getAttribute("aria-expanded")).toBe("true"));
   expect(within(report).getByRole("button", { name: "Copy" })).not.toBeNull();
   expect(tag(report).querySelector("[data-row-agent]")?.textContent).toContain("high");
-  // An agent's name is never cut to less than its first letters; one end alone keeps its agent at any width.
-  const agent = tag(report).querySelector<HTMLElement>("[data-row-agent]")!;
-  expect(agent.className).toContain("minmax(3ch,1fr)");
-  expect(agent.className).not.toContain("group-data-feed-tight/feed:hidden");
   // Whether the column is too narrow for two ends' agents is said once, on the feed (no query of its width by each row).
   const feed = document.querySelector<HTMLElement>("[data-report-feed]")!;
   expect(feed.className).toContain("group/feed");
@@ -1649,10 +1645,7 @@ test("a row's head says who sent it and on which model, in the same place closed
   expect(feed.hasAttribute("data-feed-tight")).toBe(true);
   // The owner's line is the grey as light as your colour and the Coordinator's, not the ink.
   expect(report.className).toContain("[--tint:var(--muted)]");
-  // The agent's name alone gives way where the line is short; who it is and the effort are never cut.
-  expect(tag(report).querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
-  expect(tag(report).querySelector("[data-row-party]")?.className).toContain("flex-none");
-  expect(tag(report).querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
+
 });
 
 test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {
