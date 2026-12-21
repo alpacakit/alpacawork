@@ -54,6 +54,8 @@ if (branch) {
     const body = request.split('\n').find(line => line.startsWith('{'));
     if (body) { try { plan = JSON.parse(body); } catch {} }
   }
+  // A resumed turn told to stop on the limit again, as a provider that lifted its limit later than it said.
+  if (resumeCheck && existsSync(join(root, 'limit-again'))) plan = { ...plan, weeklyLimit: true };
   const format = arg('--format'), session = arg('--session') ?? arg('--session-id') ?? arg('--resume') ?? (args.includes('resume') ? args.at(-1) : undefined) ?? plan.session ?? `fake-${process.pid}`;
   const result = arg('--result') ?? arg('-o');
   // Primary-only controls keep a fallback on the original prompt from repeating this agent's process setup.

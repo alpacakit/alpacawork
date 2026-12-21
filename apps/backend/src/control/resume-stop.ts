@@ -11,11 +11,10 @@ import { TaskRepository } from './task-store.js';
 import { runtimeAdapter } from '../agents/registry.js';
 
 type Stop = { target: ResumeTarget; source: RunRecord };
-type EligibleStop = Stop & { identity: ResumeIdentity; releaseAt: string | null; scope: string };
+type EligibleStop = Stop & { identity: ResumeIdentity; scope: string };
 
 export function resumeProblem(reason: ResumeReason): Problem {
-  const code = reason === 'invalid_time' ? PROBLEM_CODE.invalidInput : PROBLEM_CODE.conflict;
-  return new Problem(code, 'Cannot resume this stopped conversation', { resumeReason: reason, preserveDraft: true });
+  return new Problem(PROBLEM_CODE.conflict, 'Cannot resume this stopped conversation', { resumeReason: reason, preserveDraft: true });
 }
 
 export function resumeReasonOf(problem: Problem): ResumeReason | null {
@@ -40,15 +39,24 @@ export function initialResumeInput(db: DatabaseSync, attempt: string) {
   return db.prepare('SELECT state FROM run_inputs WHERE attempt_id=? AND initial=1').get(attempt)?.state ?? null;
 }
 
+/** A log entry that changes where a Task stands for a resume: a move, archive, restore or delete, a hold, unhold or stop. */
+const SCOPE_EVENT_SQL = `(kind IN ('moved','archived','restored','deleted') OR json_extract(entry,'$.stage.action') IN ('hold','unhold','stop'))`;
+
 /** Hold/unhold remains visible to this fence even if the Task returns to the same state. */
 export function resumeScope(root: string, db: DatabaseSync, task: string): string | null {
   const ancestry = new TaskRepository(root, db).ancestry(task);
   if (ancestry.some(item => item.meta.lifecycle !== 'active' || item.meta.hold ||
     item.meta.baseState === 'stopped' || item.meta.baseState === 'done')) return null;
   const latest = db.prepare(`SELECT l.id FROM task_log l WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?)
-    AND (kind IN ('moved','archived','restored','deleted') OR json_extract(entry,'$.stage.action') IN ('hold','unhold','stop'))
-    ORDER BY l.ordinal DESC LIMIT 1`);
+    AND ${SCOPE_EVENT_SQL} ORDER BY l.ordinal DESC LIMIT 1`);
   return JSON.stringify(ancestry.map(each => [each.id, latest.get(each.id)?.id ?? null]));
+}
+
+/** Whether the Task or one above it was held, stopped or moved after the stop was logged: a person took a hand since. */
+function scopeChangedSince(root: string, db: DatabaseSync, task: string, failureLogId: string): boolean {
+  const after = db.prepare(`SELECT 1 FROM task_log l WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?)
+    AND ${SCOPE_EVENT_SQL} AND l.rowid>(SELECT rowid FROM task_log WHERE id=?) LIMIT 1`);
+  return new TaskRepository(root, db).ancestry(task).some(each => after.get(each.id, failureLogId));
 }
 
 export function stopHead(tx: Pick<RunTransaction, 'conversationHead'>, stop: Stop | null): RunRecord | null {
@@ -81,16 +89,17 @@ export function resumeEligibility(root: string, db: DatabaseSync, stop: Stop): E
       .get(stop.source.task, DELIVERY_STATE.recorded_unconfirmed)) return 'inputs_unresolved';
   const scope = resumeScope(root, db, stop.source.task);
   if (scope === null) return 'scope_changed';
-  const releaseAt = evidence.limit.resetsAt;
-  return { ...stop, identity, releaseAt: releaseAt ? new Date(releaseAt).toISOString() : null, scope };
+  return { ...stop, identity, scope };
 }
 
-/** A reservation admits only an eligible stop whose Task kept the scope the reservation was saved with. */
-export function reservationRefusal(db: DatabaseSync, reservation: string, eligible: EligibleStop | ResumeReason | null): ResumeReason | null {
+/**
+ * The server continues a stop by itself only as the person would with the same AI (an eligible stop), and only while
+ * no one has held, stopped or moved the Task since it stopped.
+ */
+export function autoResumeRefusal(root: string, db: DatabaseSync, eligible: EligibleStop | ResumeReason | null, target: ResumeTarget): ResumeReason | null {
   if (!eligible) return 'stop_changed';
   if (typeof eligible === 'string') return eligible;
-  const saved = db.prepare('SELECT scope FROM resume_reservations WHERE id=?').get(reservation)?.scope;
-  return saved === eligible.scope ? null : 'scope_changed';
+  return scopeChangedSince(root, db, eligible.source.task, target.failureLogId) ? 'scope_changed' : null;
 }
 
 export function strictResume(db: DatabaseSync, requestId: string): ResumeIdentity | null {
@@ -118,7 +127,3 @@ export function strictResumeValid(root: string, db: DatabaseSync, tx: RunTransac
     isDeepStrictEqual(run.session, source.session);
 }
 
-export function skipAcceptedResume(db: DatabaseSync, requestId: string, reason: ResumeReason): void {
-  db.prepare("UPDATE resume_reservations SET state='skipped',reason=? WHERE accepted_request=? AND state='accepted'")
-    .run(reason, requestId);
-}

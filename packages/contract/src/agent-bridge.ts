@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { tokenCountersSchema } from './run-contract.js';
 import type { UsageObservation } from './usage-observations.js';
 import type { RunFailure } from './run-failure.js';
-import type { ResumeIdentity, TimedLimit } from './resume-reservation.js';
+import type { ResumeIdentity, TimedLimit } from './resume-continuation.js';
 import type { ContextUpdate } from './agent-context.js';
 import { RUN_STEP_FULL_TEXT_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, runStepLineSchema, runStepTextSchema } from './work-contract.js';
 import { clipRunText, runTextCodePoints } from './work-preview.js';

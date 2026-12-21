@@ -26,7 +26,8 @@ import { runtimeAdapter } from '../agents/registry.js';
 import { recordCompaction, settleCompaction } from './compactions.js';
 import { isDeepStrictEqual } from 'node:util';
 import { queuedStart } from './execution-control.js';
-import { initialResumeInput, skipAcceptedResume } from '../control/resume-stop.js';
+import { initialResumeInput } from '../control/resume-stop.js';
+import { autoResumeAt } from '../control/auto-resume.js';
 const importFormat = protocolFingerprint();
 
 /**
@@ -242,7 +243,6 @@ export class RunEventImporter {
       const same = event.payload.stage === 'spawn' || isDeepStrictEqual(event.payload.identity, launch.resumeIdentity);
       const allow = same && run.state === 'running' && !row.diagnostic && queuedStart(this.store, tx, run).kind === 'go';
       db.prepare(`UPDATE run_attempts SET ${column}=? WHERE attempt_id=?`).run(Number(allow), attempt);
-      if (!allow) skipAcceptedResume(db, run.requestId, same ? 'scope_changed' : 'identity_unverified');
     } else if (event.type === 'spawn_intent') {
       if (!row.claimed || row.spawn_intent || launch.resumeIdentity && row.resume_spawn !== 1) throw new Error('Invalid spawn intent');
       db.prepare('UPDATE run_attempts SET spawn_intent=1 WHERE attempt_id=?').run(attempt);
@@ -275,10 +275,7 @@ export class RunEventImporter {
       let outcome = { state: observation.outcome.state, reason: observation.outcome.reason } as Outcome;
       if (isTaskRun(run) && launch.resumeIdentity) {
         const input = initialResumeInput(db, attempt);
-        if (input !== 'taken') {
-          skipAcceptedResume(db, run.requestId, run.stop_requested && input !== 'uncertain' ? 'scope_changed' : 'start_unconfirmed');
-          if (input === 'attempted' || input === 'uncertain') outcome = { state: 'needs_review', reason: null };
-        }
+        if (input === 'attempted' || input === 'uncertain') outcome = { state: 'needs_review', reason: null };
       }
       // Spelled out: the tests' non-strict program reads the protocol's nullable exit fields as optional.
       const exit = observation.exit && { code: observation.exit.code, signal: observation.exit.signal };
@@ -291,8 +288,11 @@ export class RunEventImporter {
       recordEnd(db, tx, run, end, event.occurredAt, answer, next);
       if (isCoordinatorRun(run) && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
         reserveAutomaticCoordinatorReset(db, this.store.root, run, event.occurredAt);
-      db.prepare('UPDATE run_attempts SET completed_digest=?,resume_evidence=? WHERE attempt_id=?')
-        .run(digest, observation.resumeEvidence ? JSON.stringify(observation.resumeEvidence) : null, attempt);
+      // A Task Run stopped on a timed limit is continued by the server once the limit lifts (`acceptDueResume`).
+      const evidence = observation.resumeEvidence, resumeAt = evidence && isTaskRun(run) && outcome.state === 'failed'
+        ? autoResumeAt(db, run.id, evidence.limit, event.occurredAt) : null;
+      db.prepare('UPDATE run_attempts SET completed_digest=?,resume_evidence=?,resume_due_at=? WHERE attempt_id=?')
+        .run(digest, evidence ? JSON.stringify(evidence) : null, resumeAt, attempt);
     }
   }
 }

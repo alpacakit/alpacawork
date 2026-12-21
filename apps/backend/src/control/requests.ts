@@ -41,7 +41,7 @@ import { initialPlacementValues } from './placement-launch-values.js';
 import { fixedRequestAiPlan, requestAiPlan } from './request-ai.js';
 import { modelPickInputs } from './model-rules.js';
 import { deliverable, isServerRequest, seatFactsOf, seatSettings, seatSourceOf } from './wake.js';
-import { checkStop, currentResumeStop, reservationRefusal, resumeEligibility, resumeProblem } from './resume-stop.js';
+import { autoResumeRefusal, checkStop, currentResumeStop, resumeEligibility, resumeProblem } from './resume-stop.js';
 
 /** Single authoritative rule: a placement whose head Run needs review or hit conversation_busy blocks new requests. */
 export function conversationRequiresReview(head: Pick<ReadRunRecord, 'state' | 'reason'> | null | undefined): boolean {
@@ -61,8 +61,10 @@ export type RequestContext = {
 } & (
   | { purpose: 'instruction'; actor: TaskActor; actorRunId?: string; answersQuestion?: {
       id: string; title: string; state: 'answered' | 'withdrawn'; asked: AskedLog; decision: AnswerDecisionOptions };
-    reasons?: DecisionOptions & PlacementOptions; reservation?: string }
-  | { purpose: 'return_continuation'; returnIds: readonly string[] });
+    reasons?: DecisionOptions & PlacementOptions }
+  | { purpose: 'return_continuation'; returnIds: readonly string[] }
+  // The server continuing the seat's stop on a usage limit by itself, once the limit has lifted.
+  | { purpose: 'resume_continuation' });
 function reject(code: ProblemCode, message: string, reason: ProblemReason,
   taskHash: string | null, revision: number | null, headId: string | null): never {
   throw new Problem(code, message, { currentTaskHash: taskHash, currentPlacementRevision: revision, currentHeadRunId: headId, preserveDraft: true }, { reason });
@@ -150,9 +152,10 @@ function readRequestModelPick(db: DatabaseSync, id: string) {
   return typeof value === 'string' ? requestModelPickSchema.parse(JSON.parse(value)) : undefined;
 }
 /** Who a Request is recorded as from: the actor, or for a seat going on by itself, its own placement. */
+/** A seat going on by itself (with returns, or past a usage limit) is written by that seat. */
 function authorOf(context: RequestContext, targetPlacementId: string | undefined): TaskActor {
-  if (context.purpose !== 'return_continuation') return context.actor;
-  if (targetPlacementId === undefined || !context.returnIds.length)
+  if (context.purpose === 'instruction') return context.actor;
+  if (targetPlacementId === undefined || context.purpose === 'return_continuation' && !context.returnIds.length)
     throw new Problem(PROBLEM_CODE.forbidden, 'Return continuation requires a destination and returns', undefined,
       { reason: { kind: 'return_continuation_requires_destination_and_returns' } });
   return { kind: 'placement', placementId: targetPlacementId };
@@ -167,16 +170,16 @@ export class RequestService {
   requestIn(input: RequestInput, context: RequestContext, connection?: DatabaseSync): AdmissionReceipt {
     if (!requestBodyFits(input.body))
       throw new Problem(PROBLEM_CODE.tooLarge, 'Request text exceeds 160 KiB', undefined, { reason: { kind: 'request_text_exceeds_160_kib' } });
-    requestInputSchema.refine(value => context.purpose !== 'return_continuation' ||
+    requestInputSchema.refine(value => context.purpose === 'instruction' ||
       value.title === undefined && value.description === undefined,
-      { path: ['title'], message: 'A return continuation has no Task note' }).parse(input);
+      { path: ['title'], message: 'A seat\'s own continuation has no Task note' }).parse(input);
     const cwd = input.cwd === undefined ? undefined : launchDirectory(this.root, input.cwd);
     // Whoever may instruct the placement chooses what its next Run starts with; automatic returns do not.
-    if (input.selected !== undefined && context.purpose === 'return_continuation')
+    if (input.selected !== undefined && context.purpose !== 'instruction')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Launch choices come with an instruction or a send-back', undefined,
         { reason: { kind: 'launch_choices_come_with_instruction_or_send_back_field_left_out_keeps_conversation_s_value' } });
     const author = authorOf(context, input.targetPlacementId);
-    const fromPlacement = context.purpose !== 'return_continuation' && context.actor.kind === 'placement';
+    const fromPlacement = context.purpose === 'instruction' && context.actor.kind === 'placement';
     if (fromPlacement && context.actorRunId === undefined) throw noCallerRun();
     const writer = new FileWriter(this.root), control = connection ? null : new ControlStore(this.root);
     let store: RunStore | undefined;
@@ -196,8 +199,8 @@ export class RequestService {
         const requestsById = new Map(runSnapshot.requests.map(request => [request.id, request]));
         const target = requestResumeTarget(db, input, author);
         const saved = store.write(tx => {
-          const callerRun = context.purpose === 'return_continuation' || context.actorRunId === undefined
-            ? null : tx.get(context.actorRunId);
+          const callerRun = context.purpose === 'instruction' && context.actorRunId !== undefined
+            ? tx.get(context.actorRunId) : null;
           if (fromPlacement && !callerRun) throw noCallerRun();
           const previous = tx.getRequest(input.requestId);
           if (previous) {
@@ -226,8 +229,10 @@ export class RequestService {
           if (!placement) reject(PROBLEM_CODE.responsibleMissing, 'Task needs a responsible placement', { kind: 'task_needs_responsible_placement' }, task.hash, null, null);
           if (!placement.active || placement.taskId !== task.id)
             reject(PROBLEM_CODE.conflict, 'Target is not a current placement of the Task', { kind: 'target_not_current_placement_task' }, task.hash, placement.revision, null);
-          const reservation = context.purpose === 'instruction' ? context.reservation : undefined;
-          if (target && (!placement.responsible || input.mode === 'new' || input.compact || context.purpose !== 'instruction' || context.answersQuestion))
+          const automatic = context.purpose === 'resume_continuation';
+          if (automatic && !target) throw new Error('An automatic continuation names the stop it continues');
+          if (target && (!placement.responsible || input.mode === 'new' || input.compact || context.purpose === 'return_continuation' ||
+            context.purpose === 'instruction' && context.answersQuestion))
             throw resumeProblem('stop_changed');
           const stop = target ? currentResumeStop(task, tx) : null;
           const eligible = stop ? resumeEligibility(this.root, db, stop) : null;
@@ -245,7 +250,7 @@ export class RequestService {
           }
           // Read receipt facts before a person's retry resolves unknown inputs in this transaction.
           const rotation = placement.responsible ? rotationForRequest({ store: store!, runs: tx }, task.id, placement.id) : null;
-          const resolvesUnknown = !fixed && context.purpose !== 'return_continuation' && placement.responsible && speaksForUser(context.actor);
+          const resolvesUnknown = !fixed && context.purpose === 'instruction' && placement.responsible && speaksForUser(context.actor);
           assertRotationResolved(rotation, resolvesUnknown, input.mode);
           const lifecycle = new ReturnLifecycle(db, tx, snapshot.tasks, project, undefined, this.root);
           // On the user's behalf, what the responsible may not have taken goes again, ending the queued Runs it rode in,
@@ -253,8 +258,8 @@ export class RequestService {
           if (resolvesUnknown) lifecycle.resendUnconfirmed(task.id, placement.id);
           const runs = tx.conversationRuns(placement.id);
           const head = tx.conversationHead(placement.id);
-          // Every resume admission is decided here, against the head this Request continues; a reservation maps the refusal.
-          const refused = target && (checkStop(db, head, stop, target) ?? (reservation ? reservationRefusal(db, reservation, eligible) : null));
+          // Every resume admission is decided here, against the head this Request continues.
+          const refused = target && (checkStop(db, head, stop, target) ?? (automatic ? autoResumeRefusal(this.root, db, eligible, target) : null));
           if (refused) throw resumeProblem(refused);
           const refuse: (code: ProblemCode, message: string, reason: ProblemReason) => never = (code, message, reason) =>
             reject(code, message, reason, task.hash, placement.revision, head?.id ?? null);
@@ -308,7 +313,7 @@ export class RequestService {
           if (mode === 'continue' && !head)
             refuse(PROBLEM_CODE.notResumable, 'There is no conversation to continue', { kind: 'there_no_conversation_continue' });
           // A placement's Request and a seat's own continuation are automatic: they count toward the placement's limit.
-          if (fromPlacement || context.purpose === 'return_continuation') {
+          if (fromPlacement || context.purpose !== 'instruction') {
             const ancestry = [task, ...new TaskTree(snapshot.tasks).ancestors(task.id)].map(item => item.id);
             if (automaticLimitReached(runSnapshot.requests, placement.id, ancestry, limits.automatic_per_placement))
               refuse(PROBLEM_CODE.automaticLimit, 'Automatic requests reached the placement limit', { kind: 'automatic_requests_reached_placement_limit' });
@@ -366,9 +371,6 @@ export class RequestService {
           tx.insertRequest(request);
           if (target) db.prepare('INSERT INTO resume_acceptances(failure_log_id,request_id,source_run_no,scope) VALUES(?,?,?,?)')
             .run(target.failureLogId, request.id, runNumber(target.runId), fixed?.scope ?? null);
-          db.prepare(`UPDATE resume_reservations SET state='skipped', reason=?
-            WHERE task_id=? AND state='pending' AND id IS NOT ?`)
-            .run(target ? 'already_accepted' : 'scope_changed', task.id, reservation ?? null);
           if (input.review !== undefined) {
             if (placement.responsible || !callerRun || callerRun.role !== 'owner' || callerRun.task !== task.id)
               throw new Problem(PROBLEM_CODE.forbidden, 'The task owner assigns review items to a member');

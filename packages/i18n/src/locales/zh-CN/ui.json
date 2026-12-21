@@ -347,6 +347,11 @@
     "viewing": "正在查看"
   },
   "loading": "正在加载",
+  "resume": {
+    "autoResumed": "自动继续",
+    "exhausted": "已自动继续 {{tries}} 次，每次都再次因上限停止。如需继续，请点“用同一 AI 继续”。",
+    "scheduled": "将于 {{when}} 自动用同一 AI 继续。"
+  },
   "role": {
     "coordinator": "协调员",
     "coordinatorDescription": "代你协调各个智能体"

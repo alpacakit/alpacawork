@@ -6,7 +6,7 @@ import { runAvailabilitySchema } from './run-failure.js';
 import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
 import { absolutePathSchema } from './paths.js';
-import { resumeEvidenceSchema, resumeIdentitySchema } from './resume-reservation.js';
+import { resumeEvidenceSchema, resumeIdentitySchema } from './resume-continuation.js';
 
 export const PROTOCOL = 1;
 export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024,

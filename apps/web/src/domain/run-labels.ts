@@ -14,7 +14,7 @@ export const runCauseKey = {
   usage_limit: "usageLimit",
   agent_unavailable: "agentUnavailable",
 } as const satisfies Record<CauseKind, string>;
-/** A cause that lifts with time on the same AI: a stop on it can be continued later. */
+/** A cause that lifts with time on the same AI: a stop on it may continue by itself once it lifts. */
 export const isUsageLimit = (cause: CauseKind) =>
   cause === "weekly_limit" || cause === "session_limit" || cause === "model_limit" || cause === "usage_limit";
 /**

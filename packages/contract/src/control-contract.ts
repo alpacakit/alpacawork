@@ -1,4 +1,4 @@
-import { resumeTargetSchema } from './resume-reservation.js';
+import { resumeTargetSchema } from './resume-continuation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
@@ -327,7 +327,7 @@ export function taskGetRunOf(run: ControlRunDTO): TaskGetRunDTO {
   return { ...run, activity };
 }
 
-export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation']);
+export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation', 'resume_continuation']);
 export const requestModeSchema = z.enum(['continue', 'new']);
 export const deliveryStateSchema = z.enum(['queued', 'waiting_for_run', 'waiting_for_session', 'recorded_unconfirmed', 'aborted']);
 export const DELIVERY_STATE = deliveryStateSchema.enum;
@@ -342,8 +342,6 @@ export const controlRequestSchema = z.object({
   recipientRole: runRoleSchema.nullable(),
   mode: requestModeSchema, body: z.string().min(1),
   submittedAt: z.iso.datetime({ offset: true }), deliveryState: deliveryStateSchema,
-  /** A reservation to continue a stopped turn made this Request when it fell due; its body is not a person's words. */
-  reserved: z.literal(true).optional(),
 }).strict();
 /** Status of each Task's latest final owner Run; fetch its text by Run ID when opened. */
 export const controlReplySchema = z.object({

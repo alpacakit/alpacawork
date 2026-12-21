@@ -1,4 +1,4 @@
-import { hasDueResume } from '../control/resume-reservations.js';
+import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';

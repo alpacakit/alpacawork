@@ -260,8 +260,9 @@ export type RequestAuthor = 'user' | 'coordinator' | 'above' | 'owner' | 'alpaca
  * actor. A placement writes to an owner from a task above (its parent, or an ancestor answering a question), and to a
  * member as that task's owner.
  */
+/** A seat's own continuation (any purpose but an instruction) is sent by alpacawork. */
 export const requestAuthor = (purpose: string, actor: import('@alpacawork/raw').TaskActor['kind'], toOwner: boolean): RequestAuthor =>
-  purpose === 'return_continuation' ? 'alpacawork' : actor === 'human' ? 'user' : actor === 'main' ? 'coordinator'
+  purpose !== 'instruction' ? 'alpacawork' : actor === 'human' ? 'user' : actor === 'main' ? 'coordinator'
     : actor === 'automation' ? 'automation' : toOwner ? 'above' : 'owner';
 const AUTHOR_LINE: Record<RequestAuthor, string> = {
   user: 'Written by the user.',

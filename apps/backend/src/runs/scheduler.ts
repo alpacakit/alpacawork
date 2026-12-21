@@ -29,8 +29,7 @@ import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
 import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
 import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
-import { acceptDueResume } from '../control/resume-reservations.js';
-import { initialResumeInput, skipAcceptedResume } from '../control/resume-stop.js';
+import { acceptDueResume } from '../control/auto-resume.js';
 
 /**
  * Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task
@@ -153,8 +152,6 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       continue;
     }
     if (observed?.completed_digest || observed?.diagnostic) continue;
-    if (isTaskRun(run) && attempt?.resumeIdentity && initialResumeInput(store.connection, attempt.attemptId) !== 'taken')
-      skipAcceptedResume(store.connection, run.requestId, 'start_unconfirmed');
     tx.update({ ...run, state: 'needs_review', reason: 'manager_lost' });
     result.lost.push(run.id);
   }
@@ -204,7 +201,6 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       if (start.kind === 'reject') {
         result.skipped.push({ run: run.id, reason: start.code });
         if (start.invalidateRequest) {
-          skipAcceptedResume(store.connection, run.requestId, 'scope_changed');
           tx.invalidateRequest(run);
           runs = tx.forSettle();
         }
@@ -224,7 +220,6 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     }
     if (!isAutomationRun(run) && run.attempt !== undefined && (!Object.hasOwn(settings.config.agents, run.agent) ||
         settings.config.agents[run.agent]?.enabled === false)) {
-      if (isTaskRun(run)) skipAcceptedResume(store.connection, run.requestId, 'scope_changed');
       tx.update({ ...run, state: 'cancelled', reason: 'scope_invalidated', ended_at: new Date().toISOString() });
       runs = tx.forSettle();
       continue;
@@ -356,7 +351,6 @@ function failUnlaunched(store: RunStore, tx: RunTransaction, id: RunId, attempt:
   if (run?.state !== 'running') return;
   tx.update({ ...run, ...(reason === 'launch' ? { state: 'failed' as const, reason } : { state: 'cancelled' as const, reason }),
     ended_at: new Date().toISOString() });
-  if (isTaskRun(run)) skipAcceptedResume(store.connection, run.requestId, reason === 'launch' ? 'start_unconfirmed' : 'scope_changed');
   releaseReserved(store.connection, attempt, { evidence: 'manager_spawn_failed_before_transfer' });
   settleCompaction(store.connection, attempt, null, new Date().toISOString());
   const fault = cause instanceof Error ? { message: cause.message, code: 'code' in cause ? String(cause.code) : null }

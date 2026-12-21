@@ -1,4 +1,4 @@
-import { resumeTargetSchema } from './resume-reservation.js';
+import { resumeTargetSchema } from './resume-continuation.js';
 /**
  * Browser-safe: the screen's coordinator conversation as serve shows it, and a message the screen sends to it. Serve
  * builds the one, the screen parses it; the screen builds the other, serve parses it.

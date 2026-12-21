@@ -1,4 +1,4 @@
-import { resumeTargetSchema } from './resume-reservation.js';
+import { resumeTargetSchema } from './resume-continuation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema } from './checklists.js';
 import { aiStackPrefixSchema } from './ai-stack.js';
