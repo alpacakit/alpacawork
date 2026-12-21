@@ -29,14 +29,14 @@ function ModelOption({ row, full, update, id }: {
   const noChoices = row.candidates.length < 2;
   const reasons = row.candidates.length === 1 ? t('agentModels.singleChoice') : undefined;
   return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
-    <span id={id} className="text-sm text-muted">{keyName}</span>
-    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-md border border-line bg-(--inbox-ground) p-0.5 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:row-start-2">
+    <span id={id} className="min-w-12.5 text-sm text-muted">{keyName}</span>
+    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-(--app-radius-md) border border-line bg-(--inbox-ground) p-0.5 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:row-start-2">
       {full.candidates.filter(value => value !== null).map(value => {
         const active = row.candidates.includes(value);
         const locked = active && row.candidates.length === 1;
         return <Button key={value} type="button" variant="ghost" aria-pressed={active}
           aria-disabled={locked || undefined} title={locked ? t('agentModels.keepChoice') : undefined}
-          className="border border-transparent text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised narrow:px-1"
+          className="border border-transparent !px-2.25 text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised !rounded-(--app-radius-sm) narrow:!px-2"
           onClick={() => { if (!locked) update(value, true); }}>{value}</Button>;
       })}
     </div>
@@ -86,7 +86,7 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
       </DisclosureSummary>
     </details> : <div className={listed ? modelRow : `col-span-full ${modelRow}`}>{rowFace}</div>}
     {expandable && <DisclosureBody open={open} className="col-span-full min-w-0">
-      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-3 gap-y-2 px-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2">
+      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 ps-16 pe-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2.5 narrow:px-2.5">
         {choices.map(row => {
           const original = full.find(choice => choice.key === row.key);
           return original && <ModelOption key={row.key} id={`${id}-${row.key}`} row={row} full={original}
