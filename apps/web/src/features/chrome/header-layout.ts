@@ -55,11 +55,24 @@ export interface HeaderLayoutInput {
   project: HeaderProjectMetric;
 }
 
+export interface HeaderPopupHandle {
+  /** Whether a DOM node sits inside this popup's rendered surface (including heading controls in portals). */
+  contains: (node: Node | null) => boolean;
+  /** Logical header action name represented by a focused element inside this popup. */
+  actionFor: (target: Element) => string;
+  close: () => void;
+  focusFirst?: () => boolean;
+}
+
 export interface HeaderLayout {
   mode: HeaderMode;
   showHistoryInline: boolean;
-  showStatusInline: boolean;
+  showOfflineInline: boolean;
+  /** Number of inline limit rings shown (`0` hides `LimitsMenu`; `1` shows the primary ring; `2` shows up to two). */
+  limitsRingCount: 0 | 1 | 2;
   showSearchInline: boolean;
+  /** Whether the desktop `⌘ K` hint fits inside the expanded `<SearchField>` without cramping input or hiding actions. */
+  showSearchShortcut: boolean;
   showSecondaryViewsInline: boolean;
   showInboxInline: boolean;
   showOverflowMenu: boolean;
@@ -156,30 +169,52 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
 };
 
 const SECONDARY_VIEW_COUNT = 3;
-/** Minimum search input width preserved before hiding right-side header accessories during search. */
-const SEARCH_INPUT_MIN = 124;
-/** Fixed horizontal chrome inside `<SearchField>` (`px-2` 16 + borders 2 + search icon 16 + `gap-2` 8). */
-const SEARCH_FIELD_CHROME = 42;
-/** Extra width inside `<SearchField>` when the desktop `⌘ K` hint is visible (`> 280px` stage width). */
-const SEARCH_SHORTCUT_WIDTH = 34;
-const SEARCH_SHORTCUT_HIDE_AT = 280;
+
+/** Shared horizontal geometry for `<SearchField>` inside the search header; layout math and CSS both read these constants. */
+export const SEARCH_FIELD_SPEC = {
+  /** Minimum search `<input>` width preserved before dropping right-side header accessories. */
+  inputMinWidth: 120,
+  paddingX: 8,
+  gap: 8,
+  iconSize: 16,
+  borderWidth: 1,
+  /** Reserved horizontal room inside `<SearchField>` for the desktop `⌘ K` hint (`gap + chip` with font slack). */
+  shortcutReserveWidth: 40,
+} as const;
+
+const SEARCH_FIELD_CHROME =
+  SEARCH_FIELD_SPEC.borderWidth * 2
+  + SEARCH_FIELD_SPEC.paddingX * 2
+  + SEARCH_FIELD_SPEC.iconSize
+  + SEARCH_FIELD_SPEC.gap;
 
 function historyWidth(spec: HeaderSpec): number {
   return spec.historyTarget * 2 + spec.historyGap;
 }
 
-function baseLimitsWidth(limits: HeaderLimitsMetric, spec: HeaderSpec): number {
+function fullLimitsRingCount(limits: HeaderLimitsMetric): 0 | 1 | 2 {
   if (limits.kind === "none") return 0;
+  if (limits.kind === "stopped") return 1;
+  if (limits.count <= 0) return 0;
+  return limits.count >= 2 ? 2 : 1;
+}
+
+function limitsWidthForCount(count: 0 | 1 | 2, spec: HeaderSpec): number {
+  if (count === 0) return 0;
   const oneRing = Math.max(spec.limitsMinWidth, spec.usageRingSize + spec.limitsPad * 2);
-  if (limits.kind === "stopped" || limits.count < 2) return oneRing;
+  if (count === 1) return oneRing;
   return Math.max(spec.limitsMinWidth, spec.usageRingSize * 2 + spec.clusterGap + spec.limitsPad * 2);
 }
 
-function statusWidth(offline: boolean, limits: HeaderLimitsMetric, spec: HeaderSpec): number {
-  const lim = baseLimitsWidth(limits, spec);
-  const off = offline ? spec.offlineWidth : 0;
+function statusClusterWidth(showOffline: boolean, limitsRings: 0 | 1 | 2, spec: HeaderSpec): number {
+  const lim = limitsWidthForCount(limitsRings, spec);
+  const off = showOffline ? spec.offlineWidth : 0;
   if (off > 0 && lim > 0) return off + spec.clusterGap + lim;
   return off + lim;
+}
+
+function statusWidth(offline: boolean, limits: HeaderLimitsMetric, spec: HeaderSpec): number {
+  return statusClusterWidth(offline, fullLimitsRingCount(limits), spec);
 }
 
 function projectMarkOnlyWidth(surface: HeaderSurface): number {
@@ -282,32 +317,65 @@ function chooseStoppedForm(
   return { form, width: stoppedTextChrome + input.limits.widths[form] };
 }
 
+function searchActionsTotalWidth(
+  showHistory: boolean,
+  showOffline: boolean,
+  limitsRings: 0 | 1 | 2,
+  showInbox: boolean,
+  spec: HeaderSpec,
+): number {
+  const parts: number[] = [];
+  if (showHistory) parts.push(historyWidth(spec));
+  const status = statusClusterWidth(showOffline, limitsRings, spec);
+  if (status > 0) parts.push(status);
+  if (showInbox) parts.push(spec.controlSize);
+  if (parts.length === 0) return 0;
+  return spec.sectionGap + parts.reduce((sum, part) => sum + part, 0) + (parts.length - 1) * spec.actionsGap;
+}
+
 /**
- * Single-row layout while search is expanded: keep the search input comfortably editable (`>= 120px`) while retaining
- * the right-anchored inbox tray first, then status marks, then history buttons as room allows.
+ * Single-row layout while search is expanded: keep the search input comfortably editable (`>= inputMinWidth`) while
+ * retaining the right-anchored inbox tray first, then the primary limits ring entry (including stopped limits), then
+ * offline mark, second limits ring, history buttons, and finally the desktop `⌘ K` hint only from remaining surplus.
  */
 function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
-  const shortcutShown = input.surface === "desktop" && input.width > SEARCH_SHORTCUT_HIDE_AT;
-  const searchFieldMin = SEARCH_INPUT_MIN + SEARCH_FIELD_CHROME + (shortcutShown ? SEARCH_SHORTCUT_WIDTH : 0)
-    + spec.sectionGap + spec.controlSize;
-  let used = 0;
-  const reserve = (partWidth: number): boolean => {
-    if (partWidth <= 0) return true;
-    const extra = used === 0 ? spec.sectionGap + partWidth : spec.actionsGap + partWidth;
-    if (input.width - (used + extra) < searchFieldMin) return false;
-    used += extra;
-    return true;
+  const baseSearchMin =
+    SEARCH_FIELD_SPEC.inputMinWidth + SEARCH_FIELD_CHROME + spec.sectionGap + spec.controlSize;
+  const fits = (
+    showHistory: boolean,
+    showOffline: boolean,
+    limitsRings: 0 | 1 | 2,
+    showInbox: boolean,
+    showShortcut: boolean,
+  ) => {
+    const right = searchActionsTotalWidth(showHistory, showOffline, limitsRings, showInbox, spec);
+    const shortcut = showShortcut ? SEARCH_FIELD_SPEC.shortcutReserveWidth : 0;
+    return input.width - right >= baseSearchMin + shortcut;
   };
-  const showInboxInline = reserve(spec.controlSize);
-  const status = statusWidth(input.offline, input.limits, spec);
-  const showStatusInline = showInboxInline && reserve(status);
-  const showHistoryInline = input.hasHistory && showInboxInline && reserve(historyWidth(spec));
+
+  const fullRings = fullLimitsRingCount(input.limits);
+  const showInboxInline = fits(false, false, 0, true, false);
+  let limitsRingCount: 0 | 1 | 2 = 0;
+  if (showInboxInline && fullRings >= 1 && fits(false, false, 1, true, false)) {
+    limitsRingCount = 1;
+  }
+  const showOfflineInline =
+    showInboxInline && input.offline && fits(false, true, limitsRingCount, true, false);
+  if (limitsRingCount === 1 && fullRings === 2 && fits(false, showOfflineInline, 2, true, false)) {
+    limitsRingCount = 2;
+  }
+  const showHistoryInline =
+    showInboxInline && input.hasHistory && fits(true, showOfflineInline, limitsRingCount, true, false);
+  const showSearchShortcut =
+    input.surface === "desktop" && fits(showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
 
   return {
     mode: "full",
     showHistoryInline,
-    showStatusInline,
+    showOfflineInline,
+    limitsRingCount,
     showSearchInline: false,
+    showSearchShortcut,
     showSecondaryViewsInline: false,
     showInboxInline,
     showOverflowMenu: false,
@@ -341,8 +409,10 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   return {
     mode,
     showHistoryInline: input.hasHistory && (!isDesktop || mode !== "fold-all"),
-    showStatusInline: true,
+    showOfflineInline: input.offline,
+    limitsRingCount: fullLimitsRingCount(input.limits),
     showSearchInline: isDesktop && (mode === "full" || mode === "fold-views"),
+    showSearchShortcut: false,
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
     showOverflowMenu: isDesktop && mode !== "full",
@@ -356,8 +426,10 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
   return (
     a.mode === b.mode
     && a.showHistoryInline === b.showHistoryInline
-    && a.showStatusInline === b.showStatusInline
+    && a.showOfflineInline === b.showOfflineInline
+    && a.limitsRingCount === b.limitsRingCount
     && a.showSearchInline === b.showSearchInline
+    && a.showSearchShortcut === b.showSearchShortcut
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
     && a.showInboxInline === b.showInboxInline
     && a.showOverflowMenu === b.showOverflowMenu
@@ -394,6 +466,9 @@ function buildHeaderVars(surface: HeaderSurface): CSSProperties {
     "--project-menu-size": `${spec.projectMenuSize}px`,
     "--project-menu-sep": `${spec.projectMenuSep}px`,
     "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
+    "--inbox-search-pad": `${SEARCH_FIELD_SPEC.paddingX}px`,
+    "--inbox-search-gap": `${SEARCH_FIELD_SPEC.gap}px`,
+    "--inbox-search-icon": `${SEARCH_FIELD_SPEC.iconSize}px`,
   } as CSSProperties;
 }
 

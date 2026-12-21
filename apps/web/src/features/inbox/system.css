@@ -872,7 +872,6 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="in
 }
 [data-inbox-search] label {
   height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-sp-3);
 }
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);

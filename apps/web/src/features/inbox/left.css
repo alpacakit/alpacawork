@@ -447,7 +447,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
-/* Single-row search header: `resolveHeaderLayout` drops lower-priority right accessories before the input can cramp. */
+/* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
 [data-inbox-search-field] {
   flex: 1 1 0%;
   min-inline-size: 0;
@@ -455,6 +455,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox-search-field] > label {
   height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-search-pad);
+  gap: var(--inbox-search-gap);
+}
+[data-inbox-search-field] > label > svg {
+  width: var(--inbox-search-icon);
+  height: var(--inbox-search-icon);
 }
 [data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
   display: none;
@@ -470,11 +476,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 [data-inbox-search] [data-search-input]::-webkit-search-cancel-button {
   appearance: none;
-}
-@container inbox-left-stage (max-width: 280px) {
-  [data-inbox-search] [data-search-shortcut] {
-    display: none;
-  }
 }
 
 /* ── The task list ──

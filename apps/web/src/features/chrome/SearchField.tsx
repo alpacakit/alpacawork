@@ -20,10 +20,11 @@ function useSearchWords(scope: SearchScope = "auto") {
     : { label: t("toolbar.searchLabel"), placeholder: t("toolbar.searchPlaceholder") };
 }
 
-export function SearchField({ className, scope = "auto", compact = false }: {
+export function SearchField({ className, scope = "auto", compact = false, showShortcut = true }: {
   className?: string;
   scope?: SearchScope;
   compact?: boolean;
+  showShortcut?: boolean;
 }) {
   const { label, placeholder } = useSearchWords(scope);
   const face = useViewStore(faceOf);
@@ -78,7 +79,7 @@ export function SearchField({ className, scope = "auto", compact = false }: {
         aria-label={label}
         className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
       />
-      {!compact && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
+      {!compact && showShortcut && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
     </label>
   );
 }

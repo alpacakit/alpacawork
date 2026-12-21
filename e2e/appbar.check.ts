@@ -234,7 +234,7 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectFits(`left column at ${width}px offline with two limit rings`);
     await expectSingleRow(`single-row height offline at ${width}px`);
   }
-  for (const width of [520, 300, 240]) {
+  for (const width of [520, 300, 260, 240]) {
     await setWidth(width);
     if (width === 520) {
       await expect(header).toHaveAttribute("data-header-mode", "full");
@@ -248,8 +248,11 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expect(searchHeader).toBeVisible();
     await expectFits(`search header at ${width}px offline with two limit rings`, "[data-inbox-search]");
     await expectSingleRow(`search header single-row at ${width}px`, "[data-inbox-search]");
-    if (width >= 300) await expect(searchHeader.locator('[data-face="inbox"]')).toBeVisible();
+    if (width >= 260) await expect(searchHeader.locator('[data-face="inbox"]')).toBeVisible();
     else await expect(searchHeader.locator('[data-face="inbox"]')).toHaveCount(0);
+    if (width >= 520) await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(2);
+    else if (width >= 300) await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
+    else await expect(searchHeader.locator("[data-limits-trigger]")).toHaveCount(0);
     const input = searchHeader.locator("[data-search-input]");
     const box = await input.boundingBox();
     expect(box, `search input at ${width}px`).not.toBeNull();
@@ -260,6 +263,28 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     else await expect(overflowTrigger).toBeFocused();
   }
   await page.context().setOffline(false);
+
+  // Narrowing while the limits popup is open during search keeps focus on the popup at 300px (1-ring entry survives)
+  // and hands focus back into the search header (never document.body) when the limits trigger unmounts at 260px.
+  await setWidth(520);
+  await expect(header).toHaveAttribute("data-header-mode", "full");
+  await header.locator("[data-search-toggle]").click();
+  const searchHeader = page.locator("[data-inbox-search]");
+  await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(2);
+  await searchHeader.locator("[data-limits-trigger]").click();
+  const limitsSettings = page.locator("[data-limits-settings]");
+  await expect(limitsSettings).toBeVisible();
+  await limitsSettings.focus();
+  await expect(limitsSettings).toBeFocused();
+  await setWidth(300);
+  await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
+  await expect(limitsSettings).toBeFocused();
+  await setWidth(260);
+  await expect(searchHeader.locator("[data-limits-trigger]")).toHaveCount(0);
+  await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
+  await expect(searchHeader.locator("[data-search-input]")).toBeFocused();
+  await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
+  await expect(header).toBeVisible();
 });
 
 test("with every agent stopped, the header stays single-row across desktop and phone widths and exposes full reset details", async ({ page, runtime, browser }) => {
@@ -365,6 +390,26 @@ test("with every agent stopped, the header stays single-row across desktop and p
     await expect(phoneDialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
     await phone.keyboard.press("Escape");
     await expect(phoneDialog).toHaveCount(0);
+
+    // Phone 320px during search with all agents stopped still keeps the limits ring entry and >= 120px typing room.
+    await phone.setViewportSize({ width: 320, height: 900 });
+    await phone.locator("[data-project-trigger]").click();
+    await phone.locator("[data-bar-menu-search]").click();
+    const phoneSearch = phone.locator("[data-inbox-search]");
+    await expect(phoneSearch).toBeVisible();
+    await expectHeaderFits(phone, "phone 320px stopped search", "[data-inbox-search]");
+    await expectSingleRow(phone, "phone 320px stopped search single-row", "[data-inbox-search]");
+    await expect(phoneSearch.locator("[data-limits-trigger]")).toBeVisible();
+    await expect(phoneSearch.locator('[data-face="inbox"]')).toBeVisible();
+    const phoneSearchInput = await phoneSearch.locator("[data-search-input]").boundingBox();
+    expect(phoneSearchInput, "phone 320px stopped search input").not.toBeNull();
+    expect(phoneSearchInput!.width, "phone 320px stopped search input").toBeGreaterThanOrEqual(120);
+    await phoneSearch.locator("[data-limits-trigger]").click();
+    await expect(phoneDialog.locator("[data-limit-window]").first()).toContainText(/Resets /);
+    await phone.keyboard.press("Escape");
+    await expect(phoneDialog).toHaveCount(0);
+    await phone.getByRole("search").getByRole("button", { name: "Close search" }).click();
+    await expect(phone.locator("[data-inbox-left-head]")).toBeVisible();
   } finally {
     await phoneContext.close();
   }

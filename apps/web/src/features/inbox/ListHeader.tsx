@@ -10,6 +10,7 @@ import {
   resolveHeaderLayout,
   type HeaderLayout,
   type HeaderLimitsMetric,
+  type HeaderPopupHandle,
   type HeaderStoppedForm,
   type HeaderSurface,
 } from "@/features/chrome/header-layout";
@@ -33,28 +34,33 @@ import { inboxTip } from "./ui/tooltip";
 
 const identityWidth = (width: number) => width;
 
-export interface HeaderOverflowHandle {
-  close: () => void;
-  contains: (node: Node | null) => boolean;
-  focusFirst: () => boolean;
-}
-
 export interface HeaderTrailingControls {
-  registerOverflow: (handle: HeaderOverflowHandle | null) => void;
+  registerPopup: (id: string, handle: HeaderPopupHandle | null) => void;
 }
 
-type FocusedHeaderAction = { action: string; fromOverflow: boolean };
+type FocusedHeaderAction = { action: string; popupId: string | null };
+
+function findContainingPopup(
+  popups: ReadonlyMap<string, HeaderPopupHandle>,
+  node: Node | null,
+): [string, HeaderPopupHandle] | null {
+  if (!node) return null;
+  for (const entry of popups) {
+    if (entry[1].contains(node)) return entry;
+  }
+  return null;
+}
 
 /**
  * Keeps keyboard focus continuous across responsive header fold/unfold transitions: when a width change unmounts
- * the focused overflow item or inline control, focus moves to the same logical action in its new place (or to a safe
- * header control) instead of dropping to `document.body`.
+ * a focused header control or any header-owned popup (`⋯`, limits, offline), focus moves to the same logical action
+ * in its new place (or to a safe visible control in the header) instead of dropping to `document.body`.
  */
 function useHeaderFocusContinuity(
   headerRef: RefObject<HTMLElement | null>,
   layout: HeaderLayout,
   searchOpen: boolean,
-  overflowRef: RefObject<HeaderOverflowHandle | null>,
+  popupsRef: RefObject<Map<string, HeaderPopupHandle>>,
 ) {
   const lastActionRef = useRef<FocusedHeaderAction | null>(null);
   const prevLayoutRef = useRef(layout);
@@ -69,12 +75,12 @@ function useHeaderFocusContinuity(
       if (!target) return;
       if (header.contains(target)) {
         const action = target.closest<HTMLElement>("[data-header-action]")?.dataset.headerAction;
-        lastActionRef.current = action ? { action, fromOverflow: false } : null;
+        lastActionRef.current = action ? { action, popupId: null } : null;
         return;
       }
-      if (overflowRef.current?.contains(target)) {
-        const action = target.closest<HTMLElement>("[data-header-overflow-action]")?.dataset.headerOverflowAction;
-        lastActionRef.current = action ? { action, fromOverflow: true } : null;
+      const popupHit = findContainingPopup(popupsRef.current, target);
+      if (popupHit) {
+        lastActionRef.current = { action: popupHit[1].actionFor(target), popupId: popupHit[0] };
         return;
       }
       lastActionRef.current = null;
@@ -82,7 +88,7 @@ function useHeaderFocusContinuity(
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target instanceof Node ? event.target : null;
       if (!target) return;
-      if (header.contains(target) || overflowRef.current?.contains(target)) return;
+      if (header.contains(target) || findContainingPopup(popupsRef.current, target)) return;
       lastActionRef.current = null;
     };
     doc.addEventListener("focusin", onFocusIn, true);
@@ -91,7 +97,7 @@ function useHeaderFocusContinuity(
       doc.removeEventListener("focusin", onFocusIn, true);
       doc.removeEventListener("pointerdown", onPointerDown, true);
     };
-  }, [headerRef, overflowRef]);
+  }, [headerRef, popupsRef]);
 
   useLayoutEffect(() => {
     const layoutChanged = !headerLayoutEqual(prevLayoutRef.current, layout);
@@ -108,41 +114,44 @@ function useHeaderFocusContinuity(
     const active = doc.activeElement;
     if (active && active !== doc.body && active.isConnected) return;
 
+    const sourcePopup = focused.popupId ? popupsRef.current.get(focused.popupId) : undefined;
+
     const inlineSame = header.querySelector<HTMLElement>(`[data-header-action="${focused.action}"]:not(:disabled)`);
     if (inlineSame) {
-      if (focused.fromOverflow) overflowRef.current?.close();
+      if (focused.popupId) sourcePopup?.close();
       inlineSame.focus({ preventScroll: true });
-      lastActionRef.current = { action: focused.action, fromOverflow: false };
+      lastActionRef.current = { action: focused.action, popupId: null };
       return;
     }
 
-    if (!focused.fromOverflow) {
+    if (!focused.popupId) {
       const overflowTrigger = header.querySelector<HTMLElement>('[data-header-action="overflow"]:not(:disabled)');
       if (overflowTrigger) {
         overflowTrigger.focus({ preventScroll: true });
-        lastActionRef.current = { action: "overflow", fromOverflow: false };
+        lastActionRef.current = { action: "overflow", popupId: null };
         return;
       }
     }
 
-    if (focused.fromOverflow && overflowRef.current?.focusFirst()) {
+    if (sourcePopup?.focusFirst?.()) {
       return;
     }
 
-    if (focused.fromOverflow) overflowRef.current?.close();
+    if (focused.popupId) sourcePopup?.close();
     const fallback =
       (searchOpen ? header.querySelector<HTMLElement>("[data-search-input]:not(:disabled)") : null)
+      ?? (searchOpen ? header.querySelector<HTMLElement>('[data-header-action="search-close"]:not(:disabled)') : null)
       ?? (focused.action === "overflow" ? header.querySelector<HTMLElement>('[data-header-action="analysis"]:not(:disabled)') : null)
       ?? header.querySelector<HTMLElement>('[data-header-action="inbox"]:not(:disabled)')
       ?? header.querySelector<HTMLElement>("button:not(:disabled)");
     if (fallback) {
       fallback.focus({ preventScroll: true });
       const nextAction = fallback.dataset.headerAction;
-      lastActionRef.current = nextAction ? { action: nextAction, fromOverflow: false } : null;
+      lastActionRef.current = nextAction ? { action: nextAction, popupId: null } : null;
     } else {
       lastActionRef.current = null;
     }
-  }, [headerRef, layout, searchOpen, overflowRef]);
+  }, [headerRef, layout, searchOpen, popupsRef]);
 }
 
 export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onProjectOpen, menuOpen, menuTriggerRef, scope = "tasks" }: {
@@ -166,11 +175,20 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const projectData = useProjectHeaderData();
   const limitsData = useBarLimitsData();
   const header = useRef<HTMLElement>(null);
-  const overflowRef = useRef<HeaderOverflowHandle | null>(null);
-  const registerOverflow = useCallback((handle: HeaderOverflowHandle | null) => {
-    overflowRef.current = handle;
+  const popupsRef = useRef<Map<string, HeaderPopupHandle>>(new Map());
+  const registerPopup = useCallback((id: string, handle: HeaderPopupHandle | null) => {
+    if (handle) popupsRef.current.set(id, handle);
+    else popupsRef.current.delete(id);
   }, []);
-  const trailingControls = useMemo<HeaderTrailingControls>(() => ({ registerOverflow }), [registerOverflow]);
+  const registerLimitsPopup = useCallback(
+    (handle: HeaderPopupHandle | null) => registerPopup("limits", handle),
+    [registerPopup],
+  );
+  const registerOfflinePopup = useCallback(
+    (handle: HeaderPopupHandle | null) => registerPopup("offline", handle),
+    [registerPopup],
+  );
+  const trailingControls = useMemo<HeaderTrailingControls>(() => ({ registerPopup }), [registerPopup]);
 
   const fullLabelRef = useRef<HTMLSpanElement>(null);
   const shortLabelRef = useRef<HTMLSpanElement>(null);
@@ -229,7 +247,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
     },
   );
 
-  useHeaderFocusContinuity(header, layout, open, overflowRef);
+  useHeaderFocusContinuity(header, layout, open, popupsRef);
 
   useEffect(() => {
     if (open) header.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
@@ -239,7 +257,8 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const trailingContent = showTrailing
     ? (typeof trailing === "function" ? trailing(layout, trailingControls) : trailing)
     : null;
-  const showStatus = layout.showStatusInline && (offline || ready);
+  const showLimits = ready && layout.limitsRingCount > 0;
+  const showStatus = layout.showOfflineInline || showLimits;
   const showActions = layout.showHistoryInline || showStatus || Boolean(trailingContent);
 
   return (
@@ -254,8 +273,10 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       className="relative flex flex-none items-center"
       onBlur={open ? (event) => {
         const row = event.currentTarget;
-        if (row.contains(event.relatedTarget as Node | null)) return;
-        if (row.querySelector('[data-limits-trigger][aria-expanded="true"]')) return;
+        const next = event.relatedTarget as Node | null;
+        if (row.contains(next)) return;
+        if (findContainingPopup(popupsRef.current, next)) return;
+        if (row.querySelector('[data-header-action][aria-expanded="true"]')) return;
         if (!row.querySelector<HTMLInputElement>("[data-search-input]")?.value) dismissSearch(scope);
       } : undefined}
     >
@@ -292,10 +313,11 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       )}
       {open ? (
         <div data-inbox-search-field className="flex items-center">
-          <SearchField scope={scope} className="min-w-0 flex-1" />
+          <SearchField scope={scope} showShortcut={layout.showSearchShortcut} className="min-w-0 flex-1" />
           <button
             type="button"
             data-inbox-icon-button
+            data-header-action="search-close"
             onClick={() => dismissSearch(scope, { restoreFocus: true })}
             aria-label={t("ui:inbox.searchClose")}
             className="flex flex-none cursor-pointer items-center justify-center"
@@ -337,8 +359,14 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           {layout.showHistoryInline && <HistoryButtons />}
           {showStatus && (
             <div data-inbox-header-status className="flex items-center">
-              {offline && <OfflineMark />}
-              {ready && <LimitsMenu stoppedForm={layout.stoppedForm} />}
+              {layout.showOfflineInline && <OfflineMark onPopupHandle={registerOfflinePopup} />}
+              {showLimits && (
+                <LimitsMenu
+                  stoppedForm={layout.stoppedForm}
+                  maxRings={layout.limitsRingCount as 1 | 2}
+                  onPopupHandle={registerLimitsPopup}
+                />
+              )}
             </div>
           )}
           {trailingContent && <div data-inbox-header-trailing>{trailingContent}</div>}

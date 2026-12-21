@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
-import { HEADER_STOPPED_FORMS, type HeaderStoppedForm } from "./header-layout";
+import { HEADER_STOPPED_FORMS, type HeaderPopupHandle, type HeaderStoppedForm } from "./header-layout";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -140,16 +140,38 @@ function BarAgent({ limit }: { limit: BarLimit }) {
  * time beside the ring only when the header layout Owner (`stoppedForm`) grants surplus room; otherwise the full time
  * stays in `aria-label` and opens in the popup. Nothing shows until some agent's limits are known.
  */
-export function LimitsMenu({ stoppedForm }: { stoppedForm?: HeaderStoppedForm | null }) {
+export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
+  stoppedForm?: HeaderStoppedForm | null;
+  maxRings?: 1 | 2;
+  onPopupHandle?: (handle: HeaderPopupHandle | null) => void;
+}) {
   const { t, i18n } = useTranslation("chrome");
   const { data, agents, shown, bar, stoppedLabels, now } = useBarLimitsData();
   // A refresh asks every agent again now: no model is called, so it costs no tokens, only a second or two.
   const { refresh, refreshing } = useRefreshAgentLimits();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!onPopupHandle) return;
+    onPopupHandle({
+      contains: (node) => {
+        if (!node) return false;
+        const dialog = menuRef.current?.closest('[role="dialog"]') ?? headingRef.current?.closest('[role="dialog"]');
+        return Boolean(dialog?.contains(node) || menuRef.current?.contains(node) || headingRef.current?.contains(node));
+      },
+      actionFor: () => "limits",
+      close: () => setOpen(false),
+    });
+    return () => onPopupHandle(null);
+  }, [onPopupHandle]);
+
   if (!shown || !data) return null;
   const resolvedForm = stoppedForm === undefined ? "full" : stoppedForm;
   const stoppedLabel = stoppedLabels && resolvedForm ? stoppedLabels[resolvedForm] : null;
+  const visibleBar = maxRings === 1 ? [shown] : maxRings === 2 ? bar.slice(0, 2) : bar;
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
@@ -163,14 +185,14 @@ export function LimitsMenu({ stoppedForm }: { stoppedForm?: HeaderStoppedForm | 
       className={cn("relative w-auto min-w-0 gap-1 px-1 narrow:w-auto narrow:min-w-9", stoppedLabel && "gap-1.5 pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
-      {bar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
+      {visibleBar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
       {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
     </Button>
     {/* The heading's line is as high as its button, so the box is shorter over it: the title stands as far from the top
         edge as from the side. The button's box is wider than its mark, so it is pulled out to end the mark where the
         percents under it end (a phone's sheet closes with × beside it, and keeps it in). */}
     {open && <Popup open onOpenChange={setOpen} label={t("limits.title")} align="end" className="w-lg p-4 pt-3" anchorRef={trigger}
-      heading={<span className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
+      heading={<span ref={headingRef} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 narrow:grid-cols-[minmax(0,1fr)_auto] narrow:gap-y-0.5 narrow:py-1.5">
         <span>{t("limits.title")}</span>
         <span aria-live="polite"
           className="text-right text-xs font-normal text-muted empty:sr-only narrow:col-start-1 narrow:row-start-2 narrow:text-left">{status}</span>
@@ -184,7 +206,7 @@ export function LimitsMenu({ stoppedForm }: { stoppedForm?: HeaderStoppedForm | 
             onClick={() => { setOpen(false); openSettings("models", "tasksAi"); }} className={cn(HEAD_MARK, "-mr-2 text-muted hover:text-ink narrow:mr-1")}>
             <Icon name="settings" className="size-3.5" /></Button>
         </span></span>}>
-      <div data-limits-menu lang={i18n.language}>
+      <div ref={menuRef} data-limits-menu lang={i18n.language}>
         <div aria-hidden className={cn(LIMIT_COLUMNS, "pb-2 text-xs text-soft narrow:hidden")}>
           <span className="pl-2">{t("limits.columns.window")}</span>
           <span>{t("limits.columns.usage")}</span>

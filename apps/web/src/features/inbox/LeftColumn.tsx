@@ -8,7 +8,7 @@ import { analysisViewSurface } from "@/features/analysis/lazy";
 import { useAutomationsAttention } from "@/features/automations/home-data";
 import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
-import type { HeaderLayout } from "@/features/chrome/header-layout";
+import type { HeaderLayout, HeaderPopupHandle } from "@/features/chrome/header-layout";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
 import { openSearchAndFocus } from "@/features/chrome/search-ref";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
@@ -26,7 +26,7 @@ import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-heig
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { CountBadge, InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
-import { ListHeader, ListSearchButton, type HeaderOverflowHandle, type HeaderTrailingControls } from "./ListHeader";
+import { ListHeader, ListSearchButton, type HeaderTrailingControls } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
@@ -45,7 +45,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
   const chatHeight = useChatHeightStyle();
   const renderTrailing = useCallback(
     (layout: HeaderLayout, controls: HeaderTrailingControls) => (
-      <DesktopHeaderTrailing ready={ready} layout={layout} registerOverflow={controls.registerOverflow} />
+      <DesktopHeaderTrailing ready={ready} layout={layout} registerPopup={controls.registerPopup} />
     ),
     [ready],
   );
@@ -168,9 +168,9 @@ const OVERFLOW_VIEW_SURFACES = [analysisViewSurface, automationsFaceSurface, cha
  * Progressive desktop overflow menu (`⋯`): hosts only the actions folded off the single-row header by `resolveHeaderLayout`,
  * never duplicating controls that remain inline. Uses the shared `Popup`, `menuRow`, and `Icon` primitives.
  */
-const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerOverflow }: {
+const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPopup }: {
   layout: HeaderLayout;
-  registerOverflow: (handle: HeaderOverflowHandle | null) => void;
+  registerPopup: (id: string, handle: HeaderPopupHandle | null) => void;
 }) {
   const { t } = useTranslation(["ui", "chrome", "reader"]);
   const [open, setOpen] = useState(false);
@@ -191,9 +191,15 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerOv
   }, [open, canShow]);
 
   useLayoutEffect(() => {
-    registerOverflow({
+    registerPopup("overflow", {
       close: () => setOpen(false),
-      contains: (node) => Boolean(node && menuRef.current?.contains(node)),
+      contains: (node) => {
+        if (!node) return false;
+        const dialog = menuRef.current?.closest('[role="dialog"]');
+        return Boolean(dialog?.contains(node) || menuRef.current?.contains(node));
+      },
+      actionFor: (target) =>
+        target.closest<HTMLElement>("[data-header-overflow-action]")?.dataset.headerOverflowAction ?? "overflow",
       focusFirst: () => {
         const first = menuRef.current?.querySelector<HTMLElement>("[data-header-overflow-action]:not(:disabled)");
         if (!first) return false;
@@ -201,8 +207,8 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerOv
         return true;
       },
     });
-    return () => registerOverflow(null);
-  }, [registerOverflow]);
+    return () => registerPopup("overflow", null);
+  }, [registerPopup]);
 
   if (!canShow) return null;
 
@@ -341,10 +347,10 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerOv
   );
 });
 
-const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layout, registerOverflow }: {
+const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layout, registerPopup }: {
   ready: boolean;
   layout: HeaderLayout;
-  registerOverflow: (handle: HeaderOverflowHandle | null) => void;
+  registerPopup: (id: string, handle: HeaderPopupHandle | null) => void;
 }) {
   const showViewsGroup = layout.showSecondaryViewsInline || layout.showInboxInline;
   const skeletonCount = (layout.showSecondaryViewsInline ? 3 : 0) + (layout.showInboxInline ? 1 : 0);
@@ -352,7 +358,7 @@ const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layou
     <>
       {layout.showSearchInline && DESKTOP_SEARCH_BUTTON}
       {ready ? (
-        <HeaderOverflowMenu layout={layout} registerOverflow={registerOverflow} />
+        <HeaderOverflowMenu layout={layout} registerPopup={registerPopup} />
       ) : (
         layout.showOverflowMenu && (
           <span aria-hidden="true" className="animate-placeholder flex size-(--inbox-ctrl-h) flex-none items-center justify-center">

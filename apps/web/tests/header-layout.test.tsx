@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   HEADER_SPECS,
+  SEARCH_FIELD_SPEC,
   headerLayoutVars,
   resolveHeaderLayout,
   type HeaderLayoutInput,
@@ -55,12 +56,16 @@ test("headerLayoutVars exports the exact dimensions owned by HEADER_SPECS", () =
   expect(desktopVars["--inbox-header-gap"]).toBe(`${HEADER_SPECS.desktop.sectionGap}px`);
   expect(desktopVars["--inbox-header-cluster-gap"]).toBe(`${HEADER_SPECS.desktop.clusterGap}px`);
   expect(desktopVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.desktop.offlineWidth}px`);
+  expect(desktopVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
+  expect(desktopVars["--inbox-search-gap"]).toBe(`${SEARCH_FIELD_SPEC.gap}px`);
+  expect(desktopVars["--inbox-search-icon"]).toBe(`${SEARCH_FIELD_SPEC.iconSize}px`);
 
   const phoneVars = headerLayoutVars("phone") as Record<string, string>;
   expect(phoneVars["--inbox-bar-h"]).toBe(`${HEADER_SPECS.phone.barHeight}px`);
   expect(phoneVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.phone.controlSize}px`);
   expect(phoneVars["--inbox-history-target"]).toBe(`${HEADER_SPECS.phone.historyTarget}px`);
   expect(phoneVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.phone.offlineWidth}px`);
+  expect(phoneVars["--inbox-search-pad"]).toBe(`${SEARCH_FIELD_SPEC.paddingX}px`);
 });
 
 test("wide desktop columns keep every control inline without an overflow trigger", () => {
@@ -211,8 +216,8 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
   expect(phone320Stopped.projectStage).toBe(2);
 });
 
-test("search open stays single-row, keeps inbox directly visible whenever typing room allows, and drops lower-priority items first", () => {
-  // Desktop 520px (content 504px): keeps inbox, status, and history inline
+test("search open stays single-row, keeps inbox and primary limits entry visible whenever typing room allows, and drops lower-priority items first", () => {
+  // Desktop 520px (content 504px): keeps inbox, both rings, offline, history, and ⌘K hint inline
   const wideSearch = desktop(504, {
     searchOpen: true,
     hasHistory: true,
@@ -220,12 +225,14 @@ test("search open stays single-row, keeps inbox directly visible whenever typing
     limits: { kind: "rings", count: 2 },
   });
   expect(wideSearch.showInboxInline).toBe(true);
-  expect(wideSearch.showStatusInline).toBe(true);
+  expect(wideSearch.limitsRingCount).toBe(2);
+  expect(wideSearch.showOfflineInline).toBe(true);
   expect(wideSearch.showHistoryInline).toBe(true);
+  expect(wideSearch.showSearchShortcut).toBe(true);
   expect(wideSearch.showOverflowMenu).toBe(false);
   expect(wideSearch.stoppedForm).toBeNull();
 
-  // Desktop 300px (content 284px): keeps inbox directly visible while dropping status and history
+  // Desktop 300px (content 284px): keeps inbox and 1 primary limit ring (dropping ⌘K, 2nd ring, offline, and history)
   const midSearch = desktop(284, {
     searchOpen: true,
     hasHistory: true,
@@ -233,8 +240,21 @@ test("search open stays single-row, keeps inbox directly visible whenever typing
     limits: { kind: "rings", count: 2 },
   });
   expect(midSearch.showInboxInline).toBe(true);
-  expect(midSearch.showStatusInline).toBe(false);
+  expect(midSearch.limitsRingCount).toBe(1);
+  expect(midSearch.showOfflineInline).toBe(false);
   expect(midSearch.showHistoryInline).toBe(false);
+  expect(midSearch.showSearchShortcut).toBe(false);
+
+  // Desktop 260px (content 244px): keeps inbox while hiding limits and ⌘K so input keeps >= 120px typing room
+  const col260Search = desktop(244, {
+    searchOpen: true,
+    hasHistory: true,
+    limits: { kind: "rings", count: 2 },
+  });
+  expect(col260Search.showInboxInline).toBe(true);
+  expect(col260Search.limitsRingCount).toBe(0);
+  expect(col260Search.showHistoryInline).toBe(false);
+  expect(col260Search.showSearchShortcut).toBe(false);
 
   // Desktop 240px (content 224px): hides inbox so the search input keeps >= 120px typing room on one row
   const narrowSearch = desktop(224, {
@@ -243,12 +263,14 @@ test("search open stays single-row, keeps inbox directly visible whenever typing
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
   });
   expect(narrowSearch.showInboxInline).toBe(false);
-  expect(narrowSearch.showStatusInline).toBe(false);
+  expect(narrowSearch.limitsRingCount).toBe(0);
+  expect(narrowSearch.showOfflineInline).toBe(false);
   expect(narrowSearch.showHistoryInline).toBe(false);
+  expect(narrowSearch.showSearchShortcut).toBe(false);
   expect(narrowSearch.showOverflowMenu).toBe(false);
   expect(narrowSearch.stoppedForm).toBeNull();
 
-  // Phone 390px (content 366px): keeps inbox and status inline during search
+  // Phone 390px (content 366px): keeps inbox and both limit rings inline during search
   const phone390Search = resolveHeaderLayout({
     width: 366,
     surface: "phone",
@@ -259,10 +281,11 @@ test("search open stays single-row, keeps inbox directly visible whenever typing
     project: ACCOUNT_PROJECT,
   });
   expect(phone390Search.showInboxInline).toBe(true);
-  expect(phone390Search.showStatusInline).toBe(true);
+  expect(phone390Search.limitsRingCount).toBe(2);
   expect(phone390Search.showHistoryInline).toBe(false);
+  expect(phone390Search.showSearchShortcut).toBe(false);
 
-  // Phone 320px (content 296px): keeps inbox inline while dropping status to protect input width
+  // Phone 320px (content 296px): keeps inbox and 1 primary limit ring (both normal 2-ring and stopped) while protecting >= 120px input
   const phone320Search = resolveHeaderLayout({
     width: 296,
     surface: "phone",
@@ -273,6 +296,20 @@ test("search open stays single-row, keeps inbox directly visible whenever typing
     project: ACCOUNT_PROJECT,
   });
   expect(phone320Search.showInboxInline).toBe(true);
-  expect(phone320Search.showStatusInline).toBe(false);
+  expect(phone320Search.limitsRingCount).toBe(1);
   expect(phone320Search.showHistoryInline).toBe(false);
+  expect(phone320Search.showSearchShortcut).toBe(false);
+
+  const phone320StoppedSearch = resolveHeaderLayout({
+    width: 296,
+    surface: "phone",
+    searchOpen: true,
+    hasHistory: true,
+    offline: false,
+    limits: { kind: "stopped", widths: STOPPED_WIDTHS },
+    project: ACCOUNT_PROJECT,
+  });
+  expect(phone320StoppedSearch.showInboxInline).toBe(true);
+  expect(phone320StoppedSearch.limitsRingCount).toBe(1);
+  expect(phone320StoppedSearch.stoppedForm).toBeNull();
 });
