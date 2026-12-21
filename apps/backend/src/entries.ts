@@ -71,7 +71,7 @@ import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { resolveCaller, type CallerClaim } from './control/credentials.js';
-import { authorize, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import { authorize, canReadHistoryScope, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -959,7 +959,8 @@ export const taskCommands = {
       const project = key?.project ?? input.project;
       if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
       const rules = modelRules(root, db);
-      return rules.get(rules.commandKey({ ...input, key }), input.version, undefined, input.history === 'all');
+      return rules.get(rules.commandKey({ ...input, key }), input.version, undefined, input.history === 'all',
+        scope => canReadHistoryScope(db, caller, scope));
     }),
   },
   'model/rules/preview': {
@@ -991,7 +992,9 @@ export const taskCommands = {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      const result = rules.set(rules.commandEdits(input), operationId(context));
+      const result = rules.set(rules.commandEdits(input), {
+        changeId: operationId(context), actor: requireActor(context), reason: input.changes ? input.reason : undefined,
+      });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),
@@ -1000,7 +1003,9 @@ export const taskCommands = {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      const result = rules.restore({ ...input, key: rules.commandKey(input) }, operationId(context));
+      const result = rules.restore({ ...input, key: rules.commandKey(input) }, {
+        changeId: operationId(context), actor: requireActor(context),
+      });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),

@@ -99,6 +99,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(setup.locator("[data-setup-next]")).toBeDisabled();
     await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
     await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
+    await setup.locator('[data-setup-panel="agents"]').getByRole("textbox").fill("Use the available agent");
     await expect(setup.locator("[data-setup-next]")).toBeEnabled();
     const consent = setup.locator("[data-setup-consent] input");
     if (await consent.count()) await expect(consent).toBeChecked();
@@ -225,8 +226,9 @@ test("agent rows and navigation keep their place when a setup status wraps", asy
   for (const name of ["claude-work", "codex-work"]) {
     await expect(panel.getByRole("switch", { name })).toBeVisible();
   }
-  await expect(next).toBeEnabled();
   expect(await capture("ready")).toEqual(pending);
+  await panel.getByRole("textbox").fill("利用できる AI を優先する");
+  await expect(next).toBeEnabled();
 });
 
 test("setup switches stay aligned and rows stay still when on and off labels differ in width", async ({ page, runtime }) => {
@@ -350,6 +352,7 @@ test("agent choices can be made while setup waits for the usage data decision", 
     await grok.click();
     await expect(agents.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect(grok).toBeChecked();
+    await agents.getByRole("textbox").fill("Use the available agent");
     await expect(agents.getByRole("checkbox")).toHaveCount(0);
     await expect(next).toBeDisabled();
   } finally {

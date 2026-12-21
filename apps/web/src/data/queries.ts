@@ -8,7 +8,7 @@ import { sendDirectIntent } from "./direct-write";
 import { bindIntentTransport, intentKey } from "./write-intent";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
-import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, modelRuleOrderSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
+import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettingsSchema, type ModelRuleEdit, type ServerSettings } from "@alpacawork/contract";
 import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
@@ -822,19 +822,8 @@ export function useSaveServerSettings(meta?: WriteOptions) {
   } });
 }
 
-export type RootSettingsEdit = { changes: ModelRuleEdit[] };
+export type RootSettingsEdit = { changes: ModelRuleEdit[]; reason?: string };
 export type RootSettingsResult = ReturnType<typeof modelRulesResultSchema.parse>;
-
-export function applyModelRootSettings(settings: ServerSettings, { rows }: RootSettingsResult): ServerSettings {
-  const next = { ...settings, modelRoots: { ...settings.modelRoots } };
-  for (const { key, active, latestVersion, activeVersion } of rows) {
-    if (key.kind !== 'order' || key.project !== null || key.work !== null) continue;
-    const kind = key.role === 'coordinator' ? 'coordinator' : 'tasks';
-    next[kind === 'coordinator' ? 'coordinatorAiStack' : 'aiStack'] = active ? modelRuleOrderSchema.parse(active.content).prefix : [];
-    next.modelRoots[kind] = { latestVersion, activeVersion };
-  }
-  return next;
-}
 
 export function useSaveModelRoots() {
   const client = useQueryClient();
@@ -845,7 +834,7 @@ export function useSaveModelRoots() {
     const result = await api.request(commandRoute('model/rules/set'), modelRulesResultSchema, undefined, edit, opId, access);
     const { queryKey } = resources.serverSettings(root);
     await client.cancelQueries({ queryKey });
-    client.setQueryData<ServerSettings>(queryKey, previous => previous && applyModelRootSettings(previous, result));
+    await client.invalidateQueries({ queryKey });
     void client.invalidateQueries({ queryKey: resources.agentLimits(root).queryKey });
     return result;
   } });

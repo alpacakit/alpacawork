@@ -39,7 +39,7 @@ export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before =
     const stamp = loaded.modelRoots[kind];
     return [{
       key: { kind: 'order', project: null, role: kind === 'tasks' ? '*' : 'coordinator', work: null, target: null },
-      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix, reason: 'Update the workspace AI order',
+      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix,
     }];
   });
 }

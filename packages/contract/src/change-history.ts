@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { projectIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
+import { changeReasonSchema, historyReasonSchema } from './change-reason.js';
+
+export { changeReasonSchema, historyReasonSchema };
 
 export const changeHistoryKindSchema = z.enum(['check', 'automation', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
@@ -60,14 +63,6 @@ export const historyGitSchema = z.object({
   part: z.string().optional(),
   branch: z.string().optional(),
 });
-
-export const changeReasonSchema = z.string().trim().min(1).max(1000);
-
-export const historyReasonSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('recorded'), source: z.enum(['user', 'system']), text: z.string() }),
-  z.object({ status: z.literal('missing') }),
-  z.object({ status: z.literal('restricted') }),
-]);
 
 export const historyDetailSchema = z.object({
   entry: historyEntrySchema,

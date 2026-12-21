@@ -18,7 +18,8 @@ import { resources } from "@/data/resources";
 import { useTelemetry } from "@/features/telemetry/data";
 import { TelemetryDetailsLink } from "@/features/telemetry/TelemetryDetailsLink";
 import { readServerAgents } from "@/features/panels/server-agent-draft";
-import { setupSave } from "./save";
+import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
+import { setupDraft, setupSave } from "./save";
 import { serverSettingsFailureNotice, useServerSettingsWrites } from "@/features/panels/server-settings-write";
 import { ApiError } from "@/data/client";
 import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
@@ -81,7 +82,11 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const [consent, setConsent] = useState(true);
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
-  const canContinue = agentsReady && !!consentState && !busy;
+  const [reason, setReason] = useState("");
+  const draft = useMemo(() => agentsReady && loaded && drafts ? setupDraft(loaded, drafts, rows, on, first) : null,
+    [agentsReady, loaded, drafts, rows, on, first]);
+  const needsReason = !!draft?.changes.length && !writes.unconfirmed;
+  const canContinue = agentsReady && !!consentState && !busy && (!needsReason || !!changeReasonText(reason));
   const firstHintId = useId();
 
   const fail = (at: NonNullable<Failure>["at"], error: unknown) => {
@@ -96,7 +101,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     if (!canContinue) return;
     setBusy(true); setFailure(null);
     try {
-      if (drafts && loaded) {
+      if (draft && loaded?.hash) {
         if (writes.unconfirmed) {
           const checked = await writes.check({ retainCheckFailure(error) {
             fail('agents', error);
@@ -106,7 +111,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
           await settings.refetch();
           return;
         }
-        const result = await writes.save(loaded as typeof loaded & { hash: string }, setupSave(loaded as typeof loaded & { hash: string }, drafts, rows, on, first));
+        const result = await writes.save(loaded, setupSave(draft, loaded.hash, changeReasonText(reason)));
         if (result.failed.length) {
           const { error } = result.failed[0]!;
           const notice = serverSettingsFailureNotice(result, panels);
@@ -139,6 +144,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     ? row.configured && (chosen[row.name] ?? defaults[row.name] ?? configuredOn(row.name))
     : on[row.name]).map(row => row.name);
   const signed = rows.some(canWork);
+  const reserveReason = !agentsReady && firstChoices.length > 0 && !loaded?.aiStack.length;
   return <div data-setup-panel="agents">
     <span role="status" className="sr-only">{!agentsReady && t("agents.checking")}</span>
     <ul className={agentList}>
@@ -164,6 +170,10 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
       {!usable.length && <Message tone="caution" size="line" className="mt-4" data-setup-no-agent
         title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
     </>}
+    {(needsReason || reserveReason) && <div className={reserveReason ? "invisible" : undefined}>
+      <ChangeReasonField className="mb-2" label={panels("models.order") + " · " + panels("models.reason")}
+        value={reason} onChange={setReason} disabled={busy || reserveReason} />
+    </div>}
     {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
     <StepButtons back={onBack && { onClick: onBack, disabled: busy }} failure={failure?.at === "agents" ? <FailureLine text={failure.notice ?? t("agents.failed.save")} detail={failure.detail} />
       : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} /> : null}

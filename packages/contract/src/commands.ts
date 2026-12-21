@@ -269,7 +269,7 @@ const ruleKeyOptions = [
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
   number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
-  text('reason', 'One line on why the rule changed'),
+  text('reason', 'Why the rule changed (up to 1,000 characters)'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
@@ -900,7 +900,7 @@ const definitions = {
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
-    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, update reasons, agents or models'),
+    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
   'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
     [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row'), text('history', 'Include version history (all)')], { output: modelRulesReadResultSchema }),
@@ -919,7 +919,7 @@ const definitions = {
       text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
     { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
-      'Omitted content options keep the base version’s values. Use --changes on its own for a batch.') }),
+      'Omitted content options keep the base version’s values. For a batch, pass --changes with one --reason or give each edit its own reason.') }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
