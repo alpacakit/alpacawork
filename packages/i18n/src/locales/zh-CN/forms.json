@@ -96,6 +96,7 @@
     "choiceUnavailable": "所选的智能体或启动配置已不可用。此表单已关闭。",
     "decide": "指派",
     "effort": "推理强度",
+    "fast": "速度",
     "legend": "此任务的负责人",
     "model": "模型",
     "newPerson": "新智能体",

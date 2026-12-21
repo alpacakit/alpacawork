@@ -96,6 +96,7 @@
     "choiceUnavailable": "選んだエージェントまたは起動設定は、もう使えません。この欄を閉じました。",
     "decide": "設定",
     "effort": "effort",
+    "fast": "fast",
     "legend": "このタスクの責任者",
     "model": "モデル",
     "newPerson": "新しいエージェント",

@@ -96,6 +96,7 @@
     "choiceUnavailable": "The selected agent or launch profile is no longer available. This form was closed.",
     "decide": "Assign",
     "effort": "Effort",
+    "fast": "Speed",
     "legend": "Owner of this task",
     "model": "Model",
     "newPerson": "New agent",

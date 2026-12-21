@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { i18n } from "@alpacawork/i18n";
 import type { SelectionProblem } from "@alpacawork/contract/agent-selection";
 
-const row = (key: string) => key === "model" ? i18n.t("forms:responsibleForm.model") : key === "effort" ? i18n.t("forms:responsibleForm.effort") : key;
+const row = (key: string) => key === "model" ? i18n.t("forms:responsibleForm.model") : key === "effort" ? i18n.t("forms:responsibleForm.effort") : key === "fast" ? i18n.t("forms:responsibleForm.fast") : key;
 const value = (choice: string | null) => choice ?? i18n.t("forms:agentPicker.none");
 /**
  * One previous value to choose again, in full (why, and the value): a launch choice and a refusal's reason
