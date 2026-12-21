@@ -66,29 +66,34 @@ const numberedDeliverableTurn = z.strictObject({
   live: z.boolean(),
 });
 /** A numbered turn's start, live state and candidate headings for the overview. */
-export const deliverableTurnHead = numberedDeliverableTurn.extend({
+const deliverableTurnHead = numberedDeliverableTurn.extend({
   headings: z.array(turnHeadingSchema),
 });
 /** A version written after the last numbered turn's report waits here until another turn opens. */
 const afterReport = z.strictObject({ number: z.null() });
-export const deliverableOverviewTurn = z.union([deliverableTurnHead, afterReport]);
-export type DeliverableOverviewTurn = z.infer<typeof deliverableOverviewTurn>;
+export type DeliverableOverviewTurn = z.infer<typeof deliverableTurnHead> | z.infer<typeof afterReport>;
 const deliverableVersionTurn = z.union([numberedDeliverableTurn, afterReport]);
 const verdictCounts = z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
-export const deliverableTurnVersion = z.object({
+const versionPreview = z.object({
   number: positive, created_at: z.string(), change: z.string().nullable(),
-  thumbnail: label.nullable(), verdict_counts: verdictCounts, turn: deliverableOverviewTurn,
+  thumbnail: label.nullable(), thumbnail_version: positive.optional(), verdict_counts: verdictCounts,
 });
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   primary_path: z.string().nullable().optional(),
   verdict_summary: verdictCounts.optional(),
   change: z.string().nullable(), thumbnail: label.nullable(), for_item: positive.nullable(), dropped_at: z.string().nullable(), drop_reason: z.string().nullable(), labels: z.array(label),
-  parts: z.array(z.object({ label, description: z.string() })),
-  turnVersions: z.array(deliverableTurnVersion).optional() });
+  parts: z.array(z.object({ label, description: z.string() })) });
+const deliverableTurnVersion = versionPreview.omit({ verdict_counts: true }).extend({
+  turn: positive.nullable(), ng: positive.optional(),
+});
+export const deliverableOverview = z.object({
+  items: z.array(deliverableSummary.extend({ turnVersions: z.array(deliverableTurnVersion) })),
+  heads: z.array(deliverableTurnHead),
+});
 const event = z.looseObject({ seq: positive });
 const verdictEvent = z.looseObject({ seq: positive, role: z.enum(['subject', 'evidence']),
   final: z.boolean(), inEffect: z.boolean() });
-const history = deliverableTurnVersion.extend({ source: z.string(), run_id: z.string().nullable(),
+const history = versionPreview.extend({ source: z.string(), run_id: z.string().nullable(),
   turn: deliverableVersionTurn.nullable() });
 export const deliverableItemChanges = z.object({
   base: positive, turn: positive,
@@ -177,4 +182,4 @@ export const checkItemHistory = z.object({
   now: checkItemStanding,
   asOf: checkItemStanding.nullable(),
 });
-export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory]);
+export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory, deliverableOverview]);

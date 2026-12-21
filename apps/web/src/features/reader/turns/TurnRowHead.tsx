@@ -1,4 +1,5 @@
 import { useFeedClock, useFeedWords } from "../feed-context";
+import { cn } from "@/lib/utils";
 import { TurnTag } from "./TurnTag";
 
 export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
@@ -7,7 +8,7 @@ export const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md
  * The heading shared by turn rows in lists and version history: the turn's tag, the live mark, the time the turn began, and the
  * report's title. Checks and deliverables both start their turn rows with it, so a turn reads the same in each.
  */
-export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2 }: {
+export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2, stackTime = false }: {
   /** The turn's tag, or the words that stand in its place for what belongs to no numbered turn yet. */
   number: number | string;
   live: boolean;
@@ -16,20 +17,24 @@ export function TurnRowHead({ number, live, at, title, quiet = false, lines = 2 
   /** The title stands in for a missing report. */
   quiet?: boolean;
   lines?: 1 | 2;
+  stackTime?: boolean;
 }) {
   const { reader: t } = useFeedWords();
   const clock = useFeedClock(true);
   return (
     <>
-      <span data-turn-summary-meta className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        {typeof number === "number" ? <TurnTag n={number} /> : <span data-turn-head-words className="font-medium text-soft">{number}</span>}
+      <span data-turn-summary-meta className={cn("w-full min-w-0 items-center gap-x-2 gap-y-0.5 text-xs",
+        stackTime ? "grid grid-cols-[auto_minmax(0,1fr)] justify-items-start" : "flex flex-wrap")}>
+        {typeof number === "number" ? <TurnTag n={number} /> : (
+          <span data-turn-head-words className="font-medium text-soft" title={stackTime ? number : undefined}>{number}</span>
+        )}
         {live && (
           <span className="inline-flex items-center gap-1 font-medium text-working">
             <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-working" />
-            {t("turns.checklist.turnView.currentTurn")}
+            <span className={stackTime ? "truncate" : undefined}>{t("turns.checklist.turnView.currentTurn")}</span>
           </span>
         )}
-        {at && <time dateTime={at} className="ms-auto whitespace-nowrap text-soft tabular-nums">{clock(at)}</time>}
+        {at && <time dateTime={at} className={cn("whitespace-nowrap text-soft tabular-nums", stackTime ? "col-span-full" : "ms-auto")}>{clock(at)}</time>}
       </span>
       {title && (
         <span className={`${lines === 1 ? "line-clamp-1" : "line-clamp-2"} w-full break-words text-sm ${quiet ? "text-soft" : "font-medium text-ink"}`}>{title}</span>

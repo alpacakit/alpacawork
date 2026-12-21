@@ -18,6 +18,7 @@ export type DeliverablePartLike = {
   role: "whole" | "change";
   kind: string;
   ordinal?: number;
+  bound_version?: number;
   path?: string | null;
   source_label?: string | null;
   area_x?: number | null;
@@ -574,7 +575,7 @@ export function resolveDeliverableMediaSlides<P extends DeliverablePartLike>({
     target.push({
       key,
       path: part.path ?? part.label,
-      src: deliverablePartPath(id, ver, part.label),
+      src: deliverablePartPath(id, isImagePart(part) ? part.bound_version ?? ver : ver, part.label),
       alt: altFor(ver, caption),
       ...(annotations && annotations.length > 0 ? { annotations } : {}),
     });

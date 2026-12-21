@@ -10,7 +10,7 @@ const item = (id: string, turnVersions: TurnVersion[]): DeliverableSummary => ({
 const head = (number: number | null): TurnVersion["turn"] =>
   number === null ? { number } : { number, from: "2026-12-01T00:00Z", live: false, headings: [] };
 const version = (number: number, created_at: string, turn: number | null): TurnVersion => ({
-  number, created_at, change: null, thumbnail: null, turn: head(turn), verdict_counts: { ok: 0, ng: 0 },
+  number, created_at, change: null, thumbnail: null, turn: head(turn),
 });
 
 it("shows server-assigned representatives by descending turn and date, with unassigned deliverables at the end", () => {
@@ -29,7 +29,7 @@ it("shows server-assigned representatives by descending turn and date, with unas
 
 it("keeps the newest row and its intermediate versions together even across pages, leaving unassigned versions separate", () => {
   const rows = [version(7, "", null), version(6, "", null), version(5, "", 2), version(4, "", 2), version(3, "", 2), version(2, "", 1), version(1, "", 1)]
-    .map(row => ({ ...row, source: "person", run_id: null }));
+    .map(row => ({ ...row, verdict_counts: { ok: 0, ng: 0 }, source: "person", run_id: null }));
   const unassigned = [2, 1].map(number => ({ ...rows.find(row => row.number === number)!, turn: null }));
   const history = versionJournalGroups([...rows.slice(0, 5), ...unassigned]);
   expect(history.map(group => group.map(row => row.number))).toEqual([[7, 6], [5, 4, 3], [2], [1]]);

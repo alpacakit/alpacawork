@@ -1,5 +1,6 @@
 import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
+import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { prepareVersion } from './control/deliverable-versions.js';
 import { readCheckItemHistory, readDeliverableChecks } from './control/deliverable-checks-read.js';
@@ -65,11 +66,15 @@ export const deliverableCommands = {
         const task = reportedTask(input, caller);
         const items = listDeliverables(store, caller, task, input);
         const publicItems = items.map(item => ({ ...item, id: 'D' + item.id }));
-        if (!input.turns || !context.versionTurns || !items.length) return publicItems;
+        if (!input.turns) return publicItems;
+        if (!items.length || !context.versionTurns) return { items: publicItems.map(item => ({ ...item, turnVersions: [] })), heads: [] };
         const versions = store.read(db => deliverableVersionSources(db, items.map(item => item.id)));
         const turns = await context.versionTurns(task, versions);
         const byDeliverable = store.read(db => taskTurnVersions(db, versions, turns));
-        return publicItems.map((item, index) => ({ ...item, turnVersions: byDeliverable.get(items[index]!.id) ?? [] }));
+        const heads = new Map<number, Exclude<DeliverableOverviewTurn, { number: null }>>();
+        for (const turn of turns.values()) if (turn.number !== null) heads.set(turn.number, turn);
+        return { items: publicItems.map((item, index) => ({ ...item, turnVersions: byDeliverable.get(items[index]!.id) ?? [] })),
+          heads: [...heads.values()] };
       }
       const id = numberOf(input.id);
       if (input.checks) return readDeliverableChecks(store, caller, id, input.all);

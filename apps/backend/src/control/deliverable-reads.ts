@@ -13,7 +13,7 @@ import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
 import { checklistVersionResults, eventsOf, foldChecklist, type ChecklistVersionResult } from './checklist-events.js';
 import { readDeliverableFile } from './deliverable-blobs.js';
-import { deliverableCheckCount, partBoundVersions } from './deliverable-checks-read.js';
+import { deliverableCheckCount, partBoundVersionReader, partBoundVersions } from './deliverable-checks-read.js';
 import { classifyPair, comparedRole, earlierOf, effectiveStatus } from './deliverable-compare.js';
 import { commitDiffInRegisteredRepositories } from './deliverable-git-diff.js';
 import { filePartFromRow, filePartPullRequest, filePartReportDiff, type FilePartPullRequestCache, type FilePartReportDiffCache } from './deliverable-git-history.js';
@@ -284,16 +284,25 @@ export function listDeliverableVersions(store: ControlStore, caller: Caller, id:
 
 function versionPreviews(db: DatabaseSync, ids: number[], foldOf = itemFolds(db)) {
   const counts = verdictCounts(db, ids, foldOf);
-  const thumbnails = new Map<number, string>();
-  const parts = db.prepare(`SELECT vp.version_id,vp.label,p.path,p.kind FROM version_parts vp
+  const thumbnails = new Map<number, { thumbnail: string; thumbnail_version?: number }>();
+  const previewVersions = new Map<string, number>();
+  const firstBinding = partBoundVersionReader(db);
+  const parts = db.prepare(`SELECT vp.version_id,v.number,v.deliverable_id,vp.part_id,vp.label,p.path,p.kind FROM version_parts vp
+    JOIN deliverable_versions v ON v.id=vp.version_id
     JOIN deliverable_parts p ON p.id=vp.part_id
-    WHERE vp.version_id IN (SELECT value FROM json_each(?)) AND vp.role='whole'
+    WHERE vp.version_id IN (SELECT value FROM json_each(?)) AND vp.role='whole' AND p.kind='file'
     ORDER BY vp.version_id,vp.ordinal`).all(JSON.stringify(ids));
   for (const part of parts) {
     const key = Number(part.version_id);
-    if (!thumbnails.has(key) && isThumbnailPart(part)) thumbnails.set(key, String(part.label));
+    if (thumbnails.has(key) || !isThumbnailPart(part)) continue;
+    const label = String(part.label), number = Number(part.number), id = Number(part.deliverable_id);
+    // Carried parts share their first binding's URL with the image viewer.
+    const group = `${part.deliverable_id}:${part.part_id}:${label}`;
+    const origin = previewVersions.get(group) ?? firstBinding(id, label, part.part_id!) ?? number;
+    previewVersions.set(group, origin);
+    thumbnails.set(key, { thumbnail: label, ...(origin !== number && { thumbnail_version: origin }) });
   }
-  return new Map(ids.map(id => [id, { thumbnail: thumbnails.get(id) ?? null,
+  return new Map(ids.map(id => [id, { ...(thumbnails.get(id) ?? { thumbnail: null }),
     verdict_counts: counts.get(id) ?? { ok: 0, ng: 0 } }]));
 }
 
@@ -308,6 +317,21 @@ export function deliverableVersionSources(db: DatabaseSync, ids: number[]) {
     }));
 }
 
+/** Only versions with a writer can carry projected turn metadata. */
+export function taskVersionTurnSources(db: DatabaseSync, tasks: readonly string[] | null) {
+  const owners = new Map<string, { key: number; created_at: string; run_id: number }[]>();
+  if (tasks?.length === 0) return owners;
+  const rows = db.prepare(`SELECT t.external_id AS task, v.id, v.run_id, v.created_at
+    FROM deliverable_versions v JOIN deliverables d ON d.id=v.deliverable_id JOIN tasks t ON t.id=d.task_id
+    WHERE v.run_id IS NOT NULL ${tasks ? 'AND t.external_id IN (SELECT value FROM json_each(?))' : ''}`);
+  for (const row of rows.iterate(...(tasks ? [JSON.stringify(tasks)] : []))) {
+    const task = String(row.task), versions = owners.get(task) ?? [];
+    versions.push({ key: Number(row.id), created_at: String(row.created_at), run_id: Number(row.run_id) });
+    owners.set(task, versions);
+  }
+  return owners;
+}
+
 export function taskTurnVersions(db: DatabaseSync, rows: ReturnType<typeof deliverableVersionSources>,
   turns: ReadonlyMap<number, DeliverableOverviewTurn>) {
   const seen = new Map<number, Set<number | null>>();
@@ -318,15 +342,16 @@ export function taskTurnVersions(db: DatabaseSync, rows: ReturnType<typeof deliv
     if (used.has(turn.number)) return [];
     used.add(turn.number);
     seen.set(id, used);
-    return [{ key, id, number, created_at, change, turn }];
+    return [{ key, id, number, created_at, change, turn: turn.number }];
   });
   if (!versions.length) return new Map<number, never[]>();
   const previews = versionPreviews(db, versions.map(row => row.key));
-  type Summary = Omit<(typeof versions)[number], 'key' | 'id'> & NonNullable<ReturnType<typeof previews.get>>;
+  type Summary = Omit<(typeof versions)[number], 'key' | 'id'> & { thumbnail: string | null; thumbnail_version?: number; ng?: number };
   const byDeliverable = new Map<number, Summary[]>();
   for (const { key, id, ...version } of versions) {
     const list = byDeliverable.get(id) ?? [];
-    list.push({ ...version, ...previews.get(key)! });
+    const { verdict_counts: { ng }, ...preview } = previews.get(key)!;
+    list.push({ ...version, ...preview, ...(ng > 0 && { ng }) });
     byDeliverable.set(id, list);
   }
   return byDeliverable;

@@ -8,7 +8,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ChangeKey, ChangeSeq, ReadPointMarks } from '@alpacawork/db';
 export type { ChangeSeq } from '@alpacawork/db';
 import type { ControlTask } from '@alpacawork/raw';
-import type { Ball, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
+import type { Ball, DeliverableOverviewTurn, FieldCatalog, ReadRunRecord, RunId, RunResultState, UsageTotal, RunActivityView } from '@alpacawork/contract';
 import type { ControlIndexDTO, ControlRunDTO, ControlTreeDTO, IndexPatchDTO, PlacementDTO, ProjectionVersion,
   RequiredPvDTO, TaskViewRowDTO } from '@alpacawork/contract/control';
 import type { CoordinatorRunRecord, DeepReadonly } from '@alpacawork/contract/run';
@@ -410,9 +410,13 @@ export interface PublishedFrame extends ProjectedSummaryReader {
   hasC9Mark?(task: TaskId): boolean;
   readonly aggregate: ScreenAggregate;
   readonly requiredPv: RequiredPvDTO;
+  /** Turn answers for the writer versions covered by this frame. A null value is an unassigned version. */
+  readonly deliverableTurns?: { get(task: TaskId): VersionTurnAnswers | undefined };
   /** What this frame changed from the previous one; null for the first frame of a generation or a resynchronization. */
   readonly patch: IndexPatchDTO | null;
 }
+
+export type VersionTurnAnswers = ReadonlyMap<number, DeliverableOverviewTurn | null>;
 
 /**
  * The Tasks return routing goes over, made by a catch-up from the same change as the frame it published: the seat

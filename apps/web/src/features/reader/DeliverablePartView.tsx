@@ -300,7 +300,7 @@ export function DeliverablePartView({
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
-  const url = deliverablePartPath(id, version, part.label);
+  const url = deliverablePartPath(id, kind === "image" ? part.bound_version ?? version : version, part.label);
   const usesFileLines = full && rendersAsLineRows(part, showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);

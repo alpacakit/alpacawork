@@ -52,7 +52,7 @@ test('reads one representative per turn and marks changes against the previous t
       throw error;
     }
   };
-  append(1, { parts: [file('old', 'original'), file('same', 'carried')] });
+  append(1, { parts: [file('old', 'original'), file('same', 'carried'), { ...file('screen', 'image'), path: 'screen.png' }] });
   append(2, { parts: [file('old', 'approved')] });
   append(3, { parts: [file('old', 'updated'), { kind: 'pr', role: 'whole', label: 'pr', ref: 'https://example.invalid/pull/1' }] });
   append(4, { parts: [file('new', 'added')] });
@@ -62,7 +62,8 @@ test('reads one representative per turn and marks changes against the previous t
     const versions = deliverableVersionSources(db, [id]);
     const turns = new Map(versions.map(version => [version.key, head(version.number <= 2 ? 1 : 3)]));
     const rows = taskTurnVersions(db, versions, turns).get(id)!;
-    assert.deepEqual(rows.map(row => [row.turn.number, row.number]), [[3, 4], [1, 2]]);
+    assert.deepEqual(rows.map(row => [row.turn, row.number]), [[3, 4], [1, 2]]);
+    assert.deepEqual(rows.map(row => [row.thumbnail, row.thumbnail_version ?? row.number]), [['screen', 1], ['screen', 1]]);
     assert.deepEqual(itemChangesSincePreviousTurn(db, current.parts, 4, head(3), versions, turns),
       { turn: 1, base: 2, changed: ['old'], added: ['new'] });
     assert.equal(itemChangesSincePreviousTurn(db, current.parts, 2, head(1), versions, turns), undefined);

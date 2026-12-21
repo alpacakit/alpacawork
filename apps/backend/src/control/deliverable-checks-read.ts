@@ -70,16 +70,25 @@ export type TaskChecklistVerdictVersion = {
   name: string;
 };
 
-/** Earliest version number of this deliverable where each part_id was bound under the same label. */
+/** Earliest version of a deliverable that exposes the same stored part under the same label. */
+export function partBoundVersionReader(db: DatabaseSync) {
+  const query = db.prepare(`SELECT v.number AS n FROM deliverable_versions v
+    JOIN version_parts vp ON vp.version_id=v.id
+    WHERE v.deliverable_id=? AND vp.label=? AND vp.part_id=?
+    ORDER BY v.number LIMIT 1`);
+  return (deliverableId: number, label: string, partId: SQLOutputValue) => {
+    const row = query.get(deliverableId, label, partId);
+    return row ? Number(row.n) : undefined;
+  };
+}
+
 export function partBoundVersions(db: DatabaseSync, deliverableId: number, parts: readonly Record<string, SQLOutputValue>[]) {
-  if (!parts.length) return new Map<string, number>();
-  const query = db.prepare(`SELECT MIN(v.number) AS n FROM version_parts vp
-    JOIN deliverable_versions v ON v.id=vp.version_id
-    WHERE v.deliverable_id=? AND vp.part_id=? AND vp.label=?`);
   const bound = new Map<string, number>();
+  if (!parts.length) return bound;
+  const read = partBoundVersionReader(db);
   for (const part of parts) {
-    const row = query.get(deliverableId, part.part_id!, part.label!);
-    if (row && row.n !== null) bound.set(String(part.label), Number(row.n));
+    const label = String(part.label), version = read(deliverableId, label, part.part_id!);
+    if (version !== undefined) bound.set(label, version);
   }
   return bound;
 }

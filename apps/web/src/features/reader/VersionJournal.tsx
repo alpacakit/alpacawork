@@ -49,7 +49,7 @@ function VersionRow({
               alt=""
               loading="lazy"
               className="size-full object-cover"
-              src={deliverablePartPath(id, row.number, row.thumbnail)}
+              src={deliverablePartPath(id, row.thumbnail_version ?? row.number, row.thumbnail)}
             />
           ) : (
             <Icon name="file" className="size-3.5" />
@@ -104,6 +104,7 @@ function VersionGroup({ id, group, selected, onSelect }: {
             live={turn.number !== null && turn.live}
             at={turn.number === null ? latest.created_at : turn.from}
             title=""
+            stackTime
           />
         </div>
       )}

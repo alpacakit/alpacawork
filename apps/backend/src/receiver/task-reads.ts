@@ -14,7 +14,7 @@ import { controlTaskView } from '../control/task-dto.js';
 import { PROJECT_VALUES } from '../control/task-values-store.js';
 import { historyBundle, type HistoryBundle } from './workspace-records.js';
 import { runPresentationParts } from './projection-contract.js';
-import type { PublishedFrame, RecordsReader, TaskBundle } from './projection-contract.js';
+import type { PublishedFrame, RecordsReader, TaskBundle, VersionTurnAnswers } from './projection-contract.js';
 import { observeRecords, readsUnchanged, type ObservedRead } from './observed-reads.js';
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
@@ -24,7 +24,7 @@ import { turnCauseSteps, turnRunChangeSteps, type TurnCauses } from './history-t
 import { advanceTurnRuns, turnRecordSteps, type HistoryTurnRecords } from './history-turn-records.js';
 import { rememberRequestRun, requestRecipient } from './history-request-run.js';
 import { runStatsVersionSteps } from './history-run-stats.js';
-import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnInputs, turnSummary } from './history-turn-work.js';
+import { isLiveTurnJobRun, isWorkingTurnJobRun, liveTurnWork, readTurnWork, turnHeadLabels, turnInputs, turnSummary } from './history-turn-work.js';
 import { finishRecords, finishRecordsAsync, type RecordWork } from './record-work.js';
 import type { RunTallyCache } from './history-turn-tallies.js';
 import { requestHeading, TURN_INDEX_PAGE_SIZE, TURNS_READ_MAX, type TaskTurnIndex, type TaskTurns, type TurnHead, type TurnWork } from '@alpacawork/contract';
@@ -845,25 +845,40 @@ export class ProjectedHistory {
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 
-  /** Start with the writer's History turn; its report closes that slot for new versions. */
   async versionTurns(frame: PublishedFrame, id: string, versions: readonly DeliverableTurnInput[]): Promise<ReadonlyMap<number, DeliverableOverviewTurn>> {
+    const published = frame.deliverableTurns?.get(id);
+    const answers = published && versions.every(version => version.run_id === null || published.has(version.key))
+      ? published : await finishRecordsAsync(this.versionTurnSteps(frame, id, versions));
     const result = new Map<number, DeliverableOverviewTurn>();
+    for (const { key } of versions) {
+      const turn = answers.get(key);
+      if (turn) result.set(key, turn);
+    }
+    return result;
+  }
+
+  /** Start with the writer's History turn; its report closes that slot for new versions. */
+  *versionTurnSteps(frame: PublishedFrame, id: string, versions: readonly DeliverableTurnInput[]): RecordWork<VersionTurnAnswers> {
+    const result = new Map<number, DeliverableOverviewTurn | null>();
     if (!versions.some(version => version.run_id !== null) || isProject(frame, id)) return result;
-    const order = await finishRecordsAsync(this.turnSteps(frame, id));
+    const order = yield* this.turnSteps(frame, id);
     const boundaries = order.boundaries.boundaries;
     const heads = new Map<number, DeliverableOverviewTurn>();
     for (const { key, created_at: at, run_id } of versions) {
+      yield;
       if (run_id === null) continue;
       const run = runIdOf(run_id);
-      if (!order.causes.runs.has(run)) continue;
-      const source = order.boundaries.turnOf(undefined, run, at)?.turn;
-      if (!source) continue;
+      const source = order.causes.runs.has(run) ? order.boundaries.turnOf(undefined, run, at)?.turn : undefined;
+      if (!source) {
+        result.set(key, null);
+        continue;
+      }
       const index = source.result && Date.parse(at) > Date.parse(source.result.at) ? source.order + 1 : source.order;
       let head = heads.get(index);
       if (!head) {
         const boundary = boundaries[index];
         if (boundary) {
-          const { number, from, live, waiting, result, ask } = this.turn(order, id, boundary.key)!.head;
+          const { number, from, live, waiting, result, ask } = turnHeadLabels(order.records, boundary);
           head = { number, from, live, headings: [waiting?.heading, result?.heading, ask].filter(heading => heading !== undefined) };
         } else head = { number: null };
         heads.set(index, head);

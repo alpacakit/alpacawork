@@ -1,14 +1,12 @@
 import { useMemo } from "react";
-import type { z } from "zod";
-import type { deliverableSummary } from "@alpacawork/contract";
 import { useReaderIndex, useReaderTask, useTaskDetail } from "@/data/queries";
 import { baseName, isReaderFile, type FileShelves, type TaskFile } from "@/domain/task-files";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { useTaskDeliverables } from "@/features/reader/deliverable-data";
+import { useTaskDeliverables, type DeliverableSummary } from "@/features/reader/deliverable-data";
 import { relatedListsOf } from "@/features/reader/related-lists";
 import { useFileShelves } from "@/features/reader/files/file-shelves";
 
-export type DeliverableSummary = z.infer<typeof deliverableSummary>;
+export type { DeliverableSummary };
 
 export type SideDeliverable = {
   file: TaskFile;

@@ -1583,7 +1583,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
   const thumbnail = version ? version.thumbnail : item.thumbnail;
   const hasThumb = number !== null && !!thumbnail;
   const badge = deliverableTypeBadge(item.primary_path);
-  const ng = version ? version.verdict_counts.ng : item.verdict_summary?.ng ?? 0;
+  const ng = (version ? version.ng : item.verdict_summary?.ng) ?? 0;
   const change = version ? version.change : item.change;
   const at = version ? null : item.updated_at;
 
@@ -1605,7 +1605,7 @@ const DeliverableEntityRow = memo(function DeliverableEntityRow({
               alt=""
               loading="lazy"
               className="size-full object-cover"
-              src={deliverablePartPath(item.id, number!, thumbnail!)}
+              src={deliverablePartPath(item.id, version?.thumbnail_version ?? number!, thumbnail!)}
             />
           ) : (
             <span className="font-mono">{badge}</span>
