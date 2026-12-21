@@ -22,11 +22,11 @@ export function createModelRowMigrationScene(root: string) {
       for (const sql of migration.sql) db.exec(sql);
       record.run(migration.hash, migration.folderMillis, migration.name, at);
     }
-    const task = db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,'active','todo',0,1,?,?)`);
-    task.run('workspace', 'project', 1, null, null, 'Workspace', at, at);
-    task.run('project', 'project', 2, 'workspace', null, 'Synthetic project', at, at);
-    task.run('build', 'task', 3, 'project', 'project', 'Build an example', at, at);
+    const task = db.prepare(`INSERT INTO tasks(id,kind,number,parent_id,project_task_id,title,settings,lifecycle,base_state,hold,revision,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,'active','todo',0,1,?,?)`);
+    task.run('workspace', 'project', 1, null, null, 'Workspace', '{"color":"#596f8a"}', at, at);
+    task.run('project', 'project', 2, 'workspace', null, 'Synthetic project', '{"color":"#55785d"}', at, at);
+    task.run('build', 'task', 3, 'project', 'project', 'Build an example', null, at, at);
     db.prepare('UPDATE task_sequence SET next_number=4').run();
 
     const version = db.prepare(`INSERT INTO model_rule_versions

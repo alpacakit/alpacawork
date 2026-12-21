@@ -503,7 +503,7 @@ test('the CLI creates a work row and order together, renames the row, and restor
   assert.ok(request.outcome.request.runId);
   const receiptStore = new ControlStore(w.root, { busyTimeoutMs: 1000 }, true);
   try {
-    const receipt = receiptStore.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(request.outcome.request.id);
+    const receipt = receiptStore.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(request.outcome.request.requestId);
     assert.deepEqual(requestModelPickSchema.parse(JSON.parse(String(receipt?.model_pick))).key, preview.key);
   } finally { receiptStore.close(); }
   assert.equal((await cli('get', '--root', '--role', 'coordinator')).rows[0].key.coordinator, true);
