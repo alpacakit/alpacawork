@@ -9,26 +9,11 @@ import { useGlobalShortcuts } from "../src/features/chrome/use-shortcuts";
 import { useViewStore } from "../src/state/view-store";
 import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
+import { showObservedImages } from "./image-viewport-fixture";
 
 beforeAll(() => {
   // These tests resolve files without a layout engine. The browser check covers loading as they scroll into view.
-  vi.stubGlobal("IntersectionObserver", class extends IntersectionObserver {
-    constructor(private notify: IntersectionObserverCallback) { super(notify); }
-    override observe(target: Element) {
-      if (!(target instanceof HTMLImageElement)) return;
-      const rect = target.getBoundingClientRect();
-      const entry: IntersectionObserverEntry = {
-        target,
-        time: performance.now(),
-        boundingClientRect: rect,
-        intersectionRect: rect,
-        intersectionRatio: 1,
-        isIntersecting: true,
-        rootBounds: null,
-      };
-      this.notify([entry], this);
-    }
-  });
+  showObservedImages();
   return startI18n();
 });
 afterAll(() => vi.unstubAllGlobals());

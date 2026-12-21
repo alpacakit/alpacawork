@@ -1,7 +1,7 @@
 import { snapshotJson, SERVED } from './conversation-fixture';
 import { serverPatch } from './receipt-fixture';
 import { setConversationState } from './conversation-fixture';
-import { beforeAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
+import { beforeAll, afterAll, afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { Profiler, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -28,6 +28,7 @@ import { markdownMediumId } from "../src/domain/markdown";
 import { turnResources } from "../src/data/turns";
 import { historyCursor, type TurnWork } from "@alpacawork/contract";
 import { automationInputNote } from "@alpacawork/contract/automation";
+import { showObservedImages } from "./image-viewport-fixture";
 /** Where a jump in the column goes: the row it brings into view (the glide itself is scroll-report's). */
 const jump = vi.hoisted(() => ({ to: (_target: HTMLElement, _block?: string) => {} }));
 /** Steps as the server lists them once the lead's row is opened. */
@@ -41,7 +42,11 @@ vi.mock("../src/features/reader/scroll-report", () => ({
   scrollReport: (target: HTMLElement, block: string, landed?: () => void) => { jump.to(target, block); landed?.(); },
 }));
 
-beforeAll(() => startI18n());
+beforeAll(() => {
+  showObservedImages();
+  return startI18n();
+});
+afterAll(() => vi.unstubAllGlobals());
 afterEach(cleanup);
 
 /** T1's responsible, idle: a report it writes is a card on the column's rail. */
@@ -550,7 +555,7 @@ test("a child's report image resolves against the child's Task and opens the mod
   useViewStore.setState({ ...useViewStore.getInitialState() });
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const image = await waitFor(() => screen.getByRole("img", { name: "Child image" }));
-  expect(image.getAttribute("src")).toContain("T2");
+  expect(image.getAttribute("src")).toBe("/api/tasks/T2/file?path=child%20image.png&v=rev1");
   fireEvent.click(image.closest("button")!);
   expect(await screen.findByRole("dialog", { name: "Child image" })).toBeTruthy();
 });

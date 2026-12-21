@@ -1,5 +1,5 @@
 import { setConversationState, snapshotJson, SERVED } from './conversation-fixture';
-import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { startI18n, i18n } from '@alpacawork/i18n';
 import { ReportFeed } from '../src/features/reader/ReportFeed';
@@ -11,6 +11,7 @@ import { useConversation } from '../src/features/coordinator/coordinator';
 import { useDraftStore } from '../src/features/forms/draft-store';
 import { answersIn, documentSchema } from '../src/features/coordinator/editor/document';
 import { at, decideItem, dto, historyFixture, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall } from './fixtures';
+import { showObservedImages } from './image-viewport-fixture';
 
 // A choice's drawing stands where it was written; drawing it is mermaid.test's.
 vi.mock('../src/lib/mermaid', () => ({ renderMermaid: vi.fn(() => new Promise(() => {})) }));
@@ -19,7 +20,12 @@ vi.mock('../src/lib/mermaid-theme', async () => {
   return { diagramPalette: () => palette('light') };
 });
 
-beforeAll(async () => { await startI18n(); await i18n.changeLanguage('en'); });
+beforeAll(async () => {
+  showObservedImages();
+  await startI18n();
+  await i18n.changeLanguage('en');
+});
+afterAll(() => vi.unstubAllGlobals());
 afterEach(() => { cleanup(); queryClient.clear(); setConversationState(useConversation.getInitialState()); });
 
 /** T1's own question to the user; the server sends only a Task's own human questions (userQuestions). */
@@ -43,7 +49,7 @@ test('the Task’s own human question appears without History, and answers its o
   render(feed().node);
   expect(within(card()).getByText('Where to save?')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Wrong' })).toBeNull();
-  expect(card().querySelector('img')?.getAttribute('src')).toContain('/api/tasks/T1/file?path=proof.png');
+  expect(within(card()).getByRole('img', { name: 'Original file' }).getAttribute('src')).toContain('/api/tasks/T1/file?path=proof.png');
   fireEvent.click(within(card()).getByRole('button', { name: 'Keep' }));
   await waitFor(() => {
     const draft = Object.values(useDraftStore.getState().entries).find(entry => entry.values.doc?.includes('1-Keep'));

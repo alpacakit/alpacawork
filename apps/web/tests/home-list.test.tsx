@@ -1,6 +1,6 @@
 import { Profiler } from "react";
 import { afterEach,beforeAll,beforeEach,expect,onTestFinished,test,vi } from "vitest";
-import { act,cleanup,fireEvent,render } from "@testing-library/react";
+import { act,cleanup,fireEvent,render,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
@@ -10,6 +10,7 @@ import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { Reader } from "../src/features/reader/Reader";
+import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
 import { problemResponse } from "./problem";
@@ -262,7 +263,6 @@ test("the reader shows the ball's reason and the actions available for that turn
     [userBall("limit", "K1", at, { count: 3 }), i18n.t("ui:turn.reason.limit", { count: 3 }), [i18n.t("ui:turn.continue")]],
     [userBall("failed", "F1", at), i18n.t("ui:turn.reason.failed"), [i18n.t("ui:turn.retry"), i18n.t("ui:turn.switch"), i18n.t("ui:turn.stop")]],
     [userBall("unconfirmed", "U1", at), i18n.t("ui:turn.reason.unconfirmed"), []],
-    [userBall("blocked", "B1", at, { code: "no_profile" }), i18n.t("ui:turn.reason.noProfile"), []],
   ] as const) {
     const data = screenData(tree({ tasks: [taskFixture({ state: "doing", userRequested: true, ball })],
       home: homeFixture([{ taskId: "T1", section: "review" }]) }));
@@ -280,6 +280,20 @@ test("the reader shows the ball's reason and the actions available for that turn
   useViewStore.getState().openTask("T1", { reader: true });
   render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   expect(document.querySelector("[data-turn-reason]")).toBeNull();
+});
+
+test("the reader explains missing task AI and opens the task AI settings", () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => problemResponse("not_found"));
+  onTestFinished(() => useDialogStore.setState(useDialogStore.getInitialState()));
+  const ball = userBall("blocked", "B1", at, { code: "no_profile" });
+  const data = screenData(tree({ tasks: [taskFixture({ state: "doing", userRequested: true, ball })],
+    home: homeFixture([{ taskId: "T1", section: "review" }]) }));
+  useViewStore.getState().openTask("T1", { reader: true });
+  const { container } = render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
+  const title = within(container.querySelector<HTMLElement>("[data-head-title]")!);
+  expect(title.getByText(i18n.t("ui:turn.reason.noProfile"))).toBeTruthy();
+  fireEvent.click(title.getByRole("button", { name: i18n.t("ui:turn.taskSettings") }));
+  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "tasksAi" });
 });
 
 test.each([false, true])("a Waiting row sits under Waiting without a leading icon and says no reason when nothing under it waits on you (phone=%s)", narrow => {
