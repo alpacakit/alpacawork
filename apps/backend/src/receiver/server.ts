@@ -1,3 +1,4 @@
+import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
@@ -1554,7 +1555,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() ||
+        hasDueAutomationRun(runStore(), now) || hasDueResume(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {

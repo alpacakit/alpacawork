@@ -302,8 +302,8 @@ export class RunStore {
           const request = transaction.getRequest(run.requestId);
           if (!request || run.state !== 'queued') throw new Error('Only admitted queued work can be invalidated');
           transaction.update({ ...run, state: 'cancelled', reason: 'scope_invalidated', ended_at: new Date().toISOString() });
-          // Its carried input never went out. Existing delivery reconciliation releases it for a fresh wake.
-          // An ordinary accepted Request, in contrast, still owes its caller a closing result.
+          // A continuation owes no one a result: delivery reconciliation releases the returns it carried for a fresh
+          // wake. An ordinary accepted Request, in contrast, still owes its caller a closing result.
           if (isSeatContinuation(request.purpose)) transaction.updateRequest(request.id, DELIVERY_STATE.aborted);
         },
         setJoinRequested: runId => {

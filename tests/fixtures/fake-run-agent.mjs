@@ -29,7 +29,23 @@ if (branch) {
 } else {
   let plan = {};
   const lines = createInterface({ input: process.stdin });
-  const instruction = await new Promise(done => lines.once('line', line => done(JSON.parse(line))));
+  const resumeCheck = existsSync(join(root, 'check-resume')) && arg('--resume');
+  const model = 'claude-sonnet-4-6';
+  if (resumeCheck) save({ ready: true, session: resumeCheck });
+  const instruction = await new Promise(done => {
+    lines.on('line', async line => {
+      const input = JSON.parse(line);
+      if (resumeCheck && input.type === 'control_request') {
+        if (input.request.subtype === 'get_context_usage') {
+          while (!existsSync(join(root, 'resume-model'))) await delay(20);
+          process.stdout.write(`${JSON.stringify({ type: 'control_response', response: { subtype: 'success',
+            request_id: input.request_id, response: { model: readFileSync(join(root, 'resume-model'), 'utf8') } } })}\n`);
+        }
+        return;
+      }
+      done(input);
+    });
+  });
   const prompt = instruction.message?.content ?? instruction.text;
   try { plan = JSON.parse(prompt); } catch {
     // Formal Task requests contain the synthetic plan as the request body's own JSON line.
@@ -38,6 +54,8 @@ if (branch) {
     const body = request.split('\n').find(line => line.startsWith('{'));
     if (body) { try { plan = JSON.parse(body); } catch {} }
   }
+  // A resumed turn told to stop on the limit again, as a provider that lifted its limit later than it said.
+  if (resumeCheck && existsSync(join(root, 'limit-again'))) plan = { ...plan, weeklyLimit: true };
   const format = arg('--format'), session = arg('--session') ?? arg('--session-id') ?? arg('--resume') ?? (args.includes('resume') ? args.at(-1) : undefined) ?? plan.session ?? `fake-${process.pid}`;
   const result = arg('--result') ?? arg('-o');
   // Primary-only controls keep a fallback on the original prompt from repeating this agent's process setup.
@@ -45,7 +63,8 @@ if (branch) {
   const detached = Boolean(plan.claudeDetached && format === 'claude');
   if (processGroup) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'child', '--leader', String(leader), '--stubborn', plan.stubborn ? 'yes' : 'no'], { stdio: 'ignore' });
   if (detached) spawn(process.execPath, [import.meta.filename, '--root', root, '--branch', 'detached'], { detached: true, stdio: 'ignore' }).unref();
-  save({ ready: true, env: process.env, prompt, cwd: process.cwd() });
+  save({ ready: true, env: process.env, prompt, cwd: process.cwd(), session });
+  if (resumeCheck && existsSync(join(root, 'lose-resume-receipt'))) process.exit(1);
   const emit = value => {
     const bytes = Buffer.from(JSON.stringify(value) + '\n');
     if (plan.invalidUtf8 && value.type === 'result') bytes[bytes.indexOf('"result":"') + 10] = 0xff;
@@ -64,7 +83,7 @@ if (branch) {
     for (const context of plan.contexts ?? []) emit({ type: 'context.updated', context });
   }
   if (format === 'claude') {
-    emit({ type: 'system', subtype: 'init', session_id: session });
+    emit({ type: 'system', subtype: 'init', session_id: session, model });
     emit({ type: 'command_lifecycle', state: 'started', command_uuid: instruction.uuid });
     if (plan.activity) emit({ type: 'assistant', parent_tool_use_id: null, timestamp: new Date().toISOString(), message: { content: [
       { type: 'tool_use', id: 'fake-tool', name: 'Bash', input: { command: plan.activityCommand ?? 'private' } }] } });
