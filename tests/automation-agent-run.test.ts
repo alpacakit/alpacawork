@@ -287,6 +287,7 @@ test('agent.run AI can read within its project, is refused outside its project a
     under: reviewFixture.project,
     name: 'Review Run probe',
     files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify({ on: scheduled, limits: { perDay: 5 } })};\n/** Do nothing. */\nexport function run() { return { summary: 'ok' }; }\n` }],
+    reason: 'Synthetic setup',
   }));
   await waitFor(async () => {
     const view = automationProgramViewResultSchema.parse(await reviewFixture.getAuto('get', { automation: saved.automation.id }));
@@ -858,6 +859,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
         }
       `,
     }],
+    reason: 'Synthetic setup',
   }));
   const namedDefaultRow = created.automation.latest.facts.ai.find(row => row.name === 'default');
   assert.ok(namedDefaultRow, `expected user alias "default" row, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
@@ -876,7 +878,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   assert.equal(listedRow?.latest.hasAi, true);
 
   await f.postAuto('enable', {
-    automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true,
+    automation: created.automation.id, expectedHash: created.automation.hash, acknowledgeReview: true, reason: 'Synthetic setup',
   });
   const settled = await f.finished(created.automation.id, await f.runNow(created.automation.id, 'fail-reason'));
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));

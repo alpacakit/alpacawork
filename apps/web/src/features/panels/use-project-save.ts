@@ -10,7 +10,7 @@ import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { useServerForm } from "@/features/forms/server-form";
-import { draftAfterResend, draftValues, projectChange, projectDraftSchema, saveProject, schemaChanged, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { draftAfterResend, draftValues, projectChange, projectDraftSchema, projectPolicyChanged, saveProject, schemaChanged, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
 import { settingsWrites } from "./settings-writes";
 
 export type Project = WorkspaceInfo["projects"][number];
@@ -35,6 +35,7 @@ export function useProjectSave(project: Project) {
   // The fields the project's Tasks use (field get at the project): its own values (summary, policy) are not among them.
   const tasksSchema = useTaskSchema(project.id);
   const [base, setBase] = useState<Base | null>(null);
+  const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
   const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), body => ({ path: 'task/update', response: 'task', body }));
   const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), body => ({ path: 'task/update', response: 'task', body }));
@@ -45,7 +46,8 @@ export function useProjectSave(project: Project) {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
       const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
-      const change = projectChange(was, sent);
+      if (projectPolicyChanged(was, sent) && !reason.trim()) return false;
+      const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
       if (sent.cwd !== was.cwd) {
@@ -85,12 +87,14 @@ export function useProjectSave(project: Project) {
       if (placeFailure) {
         // What the Task took stays saved; the location says why it was not.
         keep(saved, valid);
+        if (projectPolicyChanged(was, sent)) setReason("");
         form.setError("cwd", { type: "server", message: t("project.locationNotSaved") });
         if (retryOf(placeFailure.error) !== "fix") throw placeFailure.error;
         return false;
       }
       setBase(saved);
       form.reset(saved.draft);
+      setReason("");
     },
   });
   const capture = useAnswerGuard(form);
@@ -124,18 +128,24 @@ export function useProjectSave(project: Project) {
   const reread = async () => {
     if (base === null) return;
     const answer = capture(), typed = form.getValues();
-    let next = base;
+    let next = base, reasonSaved = false;
     const checked = writes.unconfirmed ? await writes.check(form, (sent, task) => {
       next = { hash: task.hash, draft: draftAfterResend(next.draft, sent) };
+      if (sent.values && "project_policy" in sent.values) reasonSaved = true;
     }) : undefined;
     if (checked === "retained" || !answer.sameOpening()) return;
     writes.clear(form);
-    if (checked === "complete") { keep(next, typed); return; }
+    if (checked === "complete") {
+      keep(next, typed);
+      if (reasonSaved) setReason("");
+      return;
+    }
     // The draft starts again from both reads: the Task and the fields its Tasks use (a refused schema write moved them).
     await Promise.all([query.refetch(), tasksSchema.refetch()]);
     if (!answer.sameOpening()) return;
+    setReason("");
     setBase(null);
   };
   const { pending, busy, unproven, unconfirmed, blocked } = writes;
-  return { form, base, task, query, tasksSchema, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked };
+  return { form, base, task, query, tasksSchema, pending, busy, writeDisabled, reread, unproven, unconfirmed, blocked, reason, setReason };
 }

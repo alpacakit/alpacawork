@@ -3,7 +3,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
-  matchingModelKeys, modelEffortLevels, restoredModelContent, selectionOffer,
+  matchingModelKeys, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, selectionOffer,
   modelRuleEditSchema, modelRuleKeySchema, modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -14,6 +14,7 @@ import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import type { AgentsSettings } from '../agents-settings.js';
 import { aiLaunchIdentity, completeRootRows, expandRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
+import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
 import { projectsAbove } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
@@ -36,6 +37,8 @@ const readKey = (row: SqlRow): ModelRuleKey => modelRuleKeySchema.parse(row.kind
   : { kind: row.kind, project: row.project, role: row.role, work: row.work === '*' ? null : row.work,
     target: row.target === null ? null : JSON.parse(String(row.target)) });
 const keyId = (key: ModelRuleKey) => JSON.stringify(keyOf(key));
+const versionColumns = `id, kind, project, role, work, target, version, content, state, expires_at,
+  return_version, trial, origin, change_id, created_at`;
 const keyWhere = `kind=? AND coalesce(project, '')=coalesce(?, '') AND coalesce(role, '')=coalesce(?, '')
   AND coalesce(work, '')=coalesce(?, '') AND coalesce(target, '')=coalesce(?, '')`;
 const EMPTY_ORDER: ModelRuleOrder = { prefix: [], exclude: [], preferTo: [] };
@@ -58,7 +61,7 @@ function decodeVersion(row: SqlRow): ModelRuleVersion {
     state: row.state as ModelRuleState, expiresAt: nullableText(row.expires_at),
     returnVersion: row.return_version === null ? null : Number(row.return_version),
     trial: row.trial === null ? null : modelRuleTrialSchema.parse(JSON.parse(String(row.trial))),
-    origin: row.origin as ModelRuleOrigin, reason: String(row.reason), changeId: String(row.change_id), createdAt: String(row.created_at),
+    origin: row.origin as ModelRuleOrigin, changeId: String(row.change_id), createdAt: String(row.created_at),
   };
 }
 
@@ -121,6 +124,7 @@ type SolveInput = {
 };
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
+type RuleWrite = { changeId?: string; actor?: unknown };
 type RulePatch = Partial<ModelRuleOrder & ModelRulePolicy>;
 type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { prefix: AiStackPrefix }>, 'prefix'> & { patch: RulePatch });
 type ViewCache = {
@@ -145,8 +149,8 @@ export class ModelRules {
 
   private find(key: ModelRuleKey, version?: number): ModelRuleVersion | null {
     const row = version === undefined
-      ? this.db.prepare(`SELECT * FROM model_rule_versions WHERE ${keyWhere} ORDER BY version DESC LIMIT 1`).get(...keyOf(key))
-      : this.db.prepare(`SELECT * FROM model_rule_versions WHERE ${keyWhere} AND version=?`).get(...keyOf(key), version);
+      ? this.db.prepare(`SELECT ${versionColumns} FROM model_rule_versions WHERE ${keyWhere} ORDER BY version DESC LIMIT 1`).get(...keyOf(key))
+      : this.db.prepare(`SELECT ${versionColumns} FROM model_rule_versions WHERE ${keyWhere} AND version=?`).get(...keyOf(key), version);
     return row ? decodeVersion(row) : null;
   }
 
@@ -155,7 +159,7 @@ export class ModelRules {
   }
 
   private latestIn(project: string | null): ModelRuleVersion[] {
-    const rows = this.db.prepare(`SELECT r.* FROM model_rule_versions r
+    const rows = this.db.prepare(`SELECT ${versionColumns} FROM model_rule_versions r
       WHERE r.project IS ? AND r.id = (SELECT newer.id FROM model_rule_versions newer
         WHERE newer.kind=r.kind AND coalesce(newer.project,'')=coalesce(r.project,'') AND coalesce(newer.role,'')=coalesce(r.role,'')
           AND coalesce(newer.work,'')=coalesce(r.work,'') AND coalesce(newer.target,'')=coalesce(r.target,'')
@@ -242,7 +246,7 @@ export class ModelRules {
   commandEdits(input: ModelRuleSetInput): RuleEdit[] {
     const { changes, content, aiStack, preferTo, exclude, works, efforts, ...options } = input;
     if (changes) {
-      if (Object.entries(input).some(([key, value]) => key !== 'changes' && value !== undefined))
+      if (Object.entries(input).some(([key, value]) => key !== 'changes' && key !== 'reason' && value !== undefined))
         throw invalid('Pass a model rule batch on its own');
       return changes;
     }
@@ -523,18 +527,32 @@ export class ModelRules {
     return { ...view, availability };
   }
 
-  get(key: ModelRuleKey, number?: number, path = process.env.PATH ?? '', history = false) {
+  get(key: ModelRuleKey, number?: number, path = process.env.PATH ?? '', history = false,
+    canRead: CanReadHistory = () => false) {
+    const detail = (snapshot: ModelRuleVersion) => {
+      const entry = this.db.prepare('SELECT reason_id FROM change_history WHERE after_model_version_id=?').get(snapshot.id);
+      if (entry) {
+        return { ...snapshot, reason: readStoredChangeReason(this.db, Number(entry.reason_id), canRead) };
+      }
+      if (!canRead({ kind: 'model-rule', targetId: JSON.stringify(snapshot.key), project: snapshot.key.project }))
+        return { ...snapshot, reason: { status: 'restricted' as const } };
+      const legacy = this.db.prepare('SELECT reason FROM model_rule_versions WHERE id=?').get(snapshot.id);
+      if (typeof legacy?.reason !== 'string') throw new Error('Missing model rule history');
+      const source = snapshot.origin === 'automatic' ? 'system' as const : 'user' as const;
+      return { ...snapshot, reason: { status: 'recorded' as const, source, text: legacy.reason } };
+    };
     const latest = this.find(key);
     const version = number === undefined ? undefined : this.find(key, number);
     if (version === null) throw new Problem(PROBLEM_CODE.notFound, 'Model rule version does not exist');
     const row = this.rowView(key, latest, undefined, version);
-    return { rows: [this.inspect(row, path, aiHolds(this.db, Date.parse(this.now)))], ...version && { version }, ...history && {
-      history: this.db.prepare(`SELECT * FROM model_rule_versions WHERE ${keyWhere} ORDER BY version DESC`)
-        .all(...keyOf(key)).map(decodeVersion),
+    return { rows: [this.inspect(row, path, aiHolds(this.db, Date.parse(this.now)))], ...version && { version: detail(version) }, ...history && {
+      history: this.db.prepare(`SELECT ${versionColumns} FROM model_rule_versions WHERE ${keyWhere} ORDER BY version DESC`)
+        .all(...keyOf(key)).map(row => detail(decodeVersion(row))),
     } };
   }
 
-  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, path = process.env.PATH ?? '') {
+  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, canRead: (key: ModelRuleKey) => boolean,
+    path = process.env.PATH ?? '') {
     if (project !== undefined) catalogProjects(this.db, project);
     const scopes = project ? this.chain(project) : editor ? [null] : allCatalogProjects(this.db).map(scope => scope.id);
     const cache: ViewCache = { policies: new Map(), catalogs: new Map() };
@@ -543,7 +561,7 @@ export class ModelRules {
     const rows = scopes.flatMap(scope => this.latestIn(scope)).filter(({ key }) =>
       (kind === undefined || key.kind === kind) &&
       (role === undefined || key.kind === 'order' && key.role === role) &&
-      (work === undefined || key.kind === 'order' && (key.work ?? '*') === work))
+      (work === undefined || key.kind === 'order' && (key.work ?? '*') === work) && canRead(key))
       .map(row => this.rowView(row.key, row, cache))
       .filter(row => query === undefined || this.searchTerms(row).some(term => term.toLowerCase().includes(query)))
       .map(row => this.inspect(row, path, holds))
@@ -580,12 +598,11 @@ export class ModelRules {
     const version = view.active ?? view.latest;
     if (!version) return [];
     const { key } = view;
-    const terms = [version.reason, view.latest?.reason ?? ''];
     if (key.kind === 'policy') {
       const { works, efforts } = policyOf(version);
-      return [...terms, ...works, ...efforts.flatMap(entry => [entry.agent, entry.model])];
+      return [...works, ...efforts.flatMap(entry => [entry.agent, entry.model])];
     }
-    terms.push(key.work ?? '*', key.target?.folder ?? '', key.target?.kind === 'check' ? key.target.check : '');
+    const terms = [key.work ?? '*', key.target?.folder ?? '', key.target?.kind === 'check' ? key.target.check : ''];
     for (const row of explicitRows(orderOf(version).prefix)) terms.push(row.agent, row.values?.model ?? '');
     for (const row of selection?.record.candidates ?? []) terms.push(row.agent, row.effective.model ?? '');
     return terms;
@@ -600,10 +617,11 @@ export class ModelRules {
     if (!this.db.isTransaction) throw new Error('Model rule edits require the control write transaction');
     const latest = this.find(edit.key);
     const active = this.effective(latest);
-    if ((latest?.version ?? 0) !== edit.expectedVersion || (active?.id ?? null) !== edit.expectedActiveVersion)
-      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', this.rowView(edit.key, latest).view);
+    const reference = { key: edit.key, latestVersion: latest?.version ?? 0, activeVersion: active?.id ?? null };
+    if (reference.latestVersion !== edit.expectedVersion || reference.activeVersion !== edit.expectedActiveVersion)
+      throw new Problem(PROBLEM_CODE.conflict, 'The model rule changed; reload before saving', reference);
     if (active && active.state !== 'normal' && !edit.replaceTemporary)
-      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', this.rowView(edit.key, latest).view);
+      throw new Problem(PROBLEM_CODE.conflict, 'Confirm replacement of the active temporary version', reference);
     return latest;
   }
 
@@ -665,11 +683,14 @@ export class ModelRules {
       content = order;
     }
     const state: ModelRuleState = edit.trial ? 'trial' : until ? 'temporary' : 'normal';
+    if (!latest && 'cleared' in content) return null;
+    if (latest && latest.state === state && latest.expiresAt === until &&
+        isDeepStrictEqual(latest.trial, edit.trial ?? null) && isDeepStrictEqual(latest.content, content)) return null;
     const { lastInsertRowid } = this.db.prepare(`INSERT INTO model_rule_versions
-      (kind, project, role, work, target, version, content, state, expires_at, return_version, trial, origin, reason, change_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...keyOf(key), (latest?.version ?? 0) + 1,
+      (kind, project, role, work, target, version, content, state, expires_at, return_version, trial, origin, change_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...keyOf(key), (latest?.version ?? 0) + 1,
       JSON.stringify(content), state, until, until ? normal?.version ?? null : null, edit.trial ? JSON.stringify(edit.trial) : null,
-      edit.origin ?? 'user', edit.reason, changeId, this.now);
+      edit.origin ?? 'user', changeId, this.now);
     return Number(lastInsertRowid);
   }
 
@@ -695,10 +716,10 @@ export class ModelRules {
     }
   }
 
-  private checkSaved(edit: RuleEdit, previous: ModelRuleVersion | null, inserted: number, cache: ViewCache) {
+  private checkSaved(edit: RuleEdit, previous: ModelRuleVersion | null, inserted: number | null, cache: ViewCache) {
     const { key } = edit;
     const latest = this.find(key);
-    if (latest?.id !== inserted) throw new Error('Inserted model rule did not become the latest version');
+    if (inserted !== null && latest?.id !== inserted) throw new Error('Inserted model rule did not become the latest version');
     const { view: row, selection } = this.rowView(key, latest, cache);
     if (key.kind === 'policy') {
       const policy = policyOf(row.active);
@@ -727,7 +748,8 @@ export class ModelRules {
     return row;
   }
 
-  set(changes: RuleEdit[], changeId: string = randomUUID()) {
+  set(changes: RuleEdit[], { changeId = randomUUID(), actor, reason }: RuleWrite & { reason?: string } = {}) {
+    if (!hasModelRuleReasons({ changes, reason })) throw invalid('Provide one change reason or a reason for each rule');
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const latest = changes.map(edit => this.assertWritable(edit));
@@ -742,20 +764,39 @@ export class ModelRules {
     const inserted = each((edit, index) => this.insert(edit, latest[index]!, changeId));
     const cache: ViewCache = { policies: new Map(), catalogs: new Map() };
     const rows = each((edit, index) => this.checkSaved(edit, latest[index]!, inserted[index]!, cache));
+    const at = Date.parse(this.now);
+    const operation = startChangeOperation(this.db, { at, actor, kind: 'model-rule' });
+    let sharedId: number | undefined;
+    for (const [index, afterVersionId] of inserted.entries()) {
+      if (afterVersionId === null) continue;
+      const edit = changes[index]!;
+      const { key, active } = rows[index]!;
+      const previous = latest[index];
+      const reasonId = sharedId ?? operation.addReason({ source: 'user', text: reason ?? edit.reason });
+      if (reason !== undefined) sharedId = reasonId;
+      recordModelRuleHistory(this.db, {
+        at, actor, project: key.project, targetId: JSON.stringify(key),
+        title: key.kind === 'policy' ? 'Policy' : [key.role, key.work, key.target?.folder,
+          key.target?.kind === 'check' && key.target.check].filter(Boolean).join(' · '),
+        action: 'to' in edit ? 'restored' : !active ? 'removed' : previous ? 'updated' : 'created',
+        beforeVersionId: previous?.id ?? null, afterVersionId, reasonId,
+      });
+    }
+    const saved = rows.filter((_, index) => inserted[index] !== null);
     const hidden = new Map<string, ModelRuleKey>();
-    for (const { key, active } of rows) {
+    for (const { key, active } of saved) {
       if (!active || key.kind !== 'order' || key.project === null) continue;
       for (const project of this.chain(key.project).slice(1)) {
         const parent = { ...key, project };
         if (this.effective(this.find(parent))) hidden.set(keyId(parent), parent);
       }
     }
-    return { rows, hidden: [...hidden.values()], changeId };
+    return modelRulesResultSchema.parse({ rows: saved, hidden: [...hidden.values()], changeId });
   }
 
   restore(input: Pick<ModelRuleEdit, 'key' | 'expectedActiveVersion' | 'expectedVersion' | 'reason' | 'replaceTemporary'> & { to: number },
-    changeId: string = randomUUID()) {
-    const { rows } = this.set([input], changeId);
+    write: RuleWrite = {}) {
+    const { rows, changeId } = this.set([input], write);
     return { rows, changeId };
   }
 }

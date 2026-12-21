@@ -987,6 +987,7 @@
     "user": "User",
     "approved": "Approved",
     "automatic": "Automatic",
+    "separateReasons": "Enter a reason for each row",
     "reason": "Change reason (required)",
     "retry": "Reload settings",
     "saveBlocked": "Could not start saving. Check any previous save or browser storage, then try again.",

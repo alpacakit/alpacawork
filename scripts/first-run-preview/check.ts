@@ -37,6 +37,8 @@ export async function checkJourney(url: string, root: string, language: string, 
     await expect(agents.locator('[data-setup-agent="claude"] [role=switch]')).toHaveCount(0);
     const consent = agents.locator('[data-setup-consent] input');
     await expect(consent).toBeChecked();
+    const reason = agents.getByRole('textbox');
+    if (await reason.isVisible()) await reason.fill(en ? 'Prefer the signed-in agent' : 'ログイン済みの AI を優先する');
     await agents.locator('[data-setup-next]').click();
     // 3 Skills: the two recommended are ticked, the add-ons are not; the button names how many it installs.
     const skills = setup.locator('[data-setup-panel="skills"]');

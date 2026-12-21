@@ -13,7 +13,8 @@
     "check": "チェック",
     "automation": "自動化",
     "project-policy": "プロジェクト方針",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "モデル表"
   },
   "action": {
     "created": "作成",
@@ -61,7 +62,13 @@
     "howText": "確認手順",
     "code": "コード",
     "savedVersion": "保存版",
-    "liveVersion": "稼働版"
+    "liveVersion": "稼働版",
+    "modelOrder": "AI の優先順",
+    "modelPolicy": "詳細設定",
+    "modelState": "適用期間",
+    "modelExpiry": "有効期限",
+    "modelTrial": "試行の点検役",
+    "modelReturnVersion": "復帰先の版"
   },
   "actor": {
     "unknown": "不明",
@@ -109,9 +116,14 @@
     "loadMore": "さらに古い履歴を読み込む",
     "loadingMore": "読み込み中..."
   },
+  "reason": {
+    "label": "変更理由（必須）",
+    "placeholder": "変更する理由を入力",
+    "required": "変更理由を入力してください。"
+  },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、プロジェクト方針、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、プロジェクト方針、モデル表、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "検索語や種類・日付の絞り込みを解除して確認してください。"
   },
@@ -124,6 +136,22 @@
     "affectedProjects": "影響するプロジェクト: {{projects}}",
     "gitNote": "実ファイルの履歴と切り戻しは Git で管理されます。アプリの復元では Git コミットを変更しません。",
     "relatedTitle_other": "同じタスクの関連変更（{{count}}件）",
+    "reason": "変更理由",
+    "systemReason": "システムが設定を更新しました",
+    "systemReasons": {
+      "consecutive_failures": "実行が連続で失敗したため停止",
+      "program_contract_changed": "自動化の実行仕様が変わったため停止",
+      "program_disabled": "自動化プログラムが停止を指定",
+      "ai_unavailable": "AI を利用できないため停止",
+      "builtin_install": "標準の自動化を追加",
+      "builtin_update": "標準の自動化を新版に更新",
+      "builtin_enable": "標準の自動化を有効化"
+    },
+    "reasonEmpty": "変更理由の記録なし",
+    "reasonRestricted": "閲覧制限のため変更理由を表示できません",
+    "sameOperationTitle": "同じ操作で変更した履歴",
+    "appliesTo": "適用先",
+    "openModelSettings": "モデル設定を開く",
     "restoreUndo": "この変更を取り消す…",
     "restorePoint": "これより後の変更を戻す…",
     "openCheck": "チェックを開く",

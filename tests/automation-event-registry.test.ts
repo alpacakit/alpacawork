@@ -39,10 +39,10 @@ test('one event row supplies the task reader, validation, preview candidates and
   ` }]);
   const active = bundleNowWrite(flow.root, db => {
     const now = new Date();
-    const { automation } = createBundleAutomation(db, flow.project, 'Read completions', version, human, now.toISOString());
+    const { automation } = createBundleAutomation(db, flow.project, 'Read completions', version, human, now.toISOString(), 'Synthetic setup');
     updateBundleReview(db, automation, version.digest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null,
       at: now.toISOString(), acknowledged: null });
-    return bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, human, now);
+    return bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, 'Synthetic setup', human, now);
   });
   assert.ok(active.eventAfter !== null);
   const seat = await flow.work(await flow.task('Finish this task'));

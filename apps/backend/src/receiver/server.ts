@@ -61,9 +61,9 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema, modelRulesResultSchema } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal, readOperationSlot } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -119,7 +119,7 @@ import { ReturnRouter } from '../control/return-router.js';
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets, UNSAVED_SETTINGS } from './person-state.js';
 import { FirstRunSkills } from '../installation/first-run-skills.js';
 import { resolveCaller, type CallerClaim } from '../control/credentials.js';
-import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
+import { authorize, canReadModelRule, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
 import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
@@ -167,6 +167,21 @@ const automationReceipt = z.looseObject({
 /** What a saved Task command response names: a Task, a plan's Tasks, or a stop's Runs. */
 const receiptNames = z.object({ task: z.object({ id: z.string() }).optional(), tasks: z.array(z.object({ id: z.string() })).optional(),
   cancelled: z.array(z.string()).optional(), stop_requested: z.array(z.string()).optional() });
+function isModelWrite(operation: string): boolean {
+  return operation === 'model/rules/set' || operation === 'model/rules/restore';
+}
+
+/** Older receipts stored entire model versions. Only currently visible references leave this boundary. */
+function modelWriteReceipt(db: DatabaseSync, caller: Caller, saved: unknown) {
+  authorize(db, caller, { name: 'model.rules.write' }, { task: null, quote: null });
+  const result = modelRulesResultSchema.parse(saved);
+  return {
+    rows: result.rows.filter(row => canReadModelRule(db, caller, row.key)),
+    ...(result.hidden && { hidden: result.hidden.filter(key => canReadModelRule(db, caller, key)) }),
+    changeId: result.changeId,
+  };
+}
+
 /** The Tasks a saved command response is about, read on `db`: the Tasks it names and those of the Runs it names. */
 function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   const names = receiptNames.safeParse(body);
@@ -773,8 +788,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     return scope.caller ??= identify(root, scope.claim);
   };
   /** Whether an operation ID already saved a command's or a file's write. */
-  const operationRecorded = (id: string) =>
-    readControl(db => !!db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(id, id));
+  const operationRecorded = (id: string) => readControl(db => {
+    const { receipt, file, automation } = readOperationSlot(db, id);
+    return !!receipt || file || !!automation;
+  });
   api.use('/api/*', clientContract());
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -920,7 +937,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const read = (tasks: readonly string[]) => {
           for (const { action, task } of operationReadActions(tasks)) authorize(db, caller, action, { task, quote: null });
         };
-        const row = db.prepare('SELECT operation,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+        const { receipt: row, automation: saveReservation } = readOperationSlot(db, opId);
         const file = db.prepare(`SELECT o.state,o.result_json,t.external_id AS task FROM file_operations o
           LEFT JOIN tasks t ON t.id = o.task_uuid WHERE o.op_id=?`).get(opId);
         const fileTasks = file?.task === null || file?.task === undefined ? [] : [String(file.task)];
@@ -931,9 +948,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
             const receipt = body as { id: number };
             read([deliverableOwner(db, receipt.id)]);
             body = publicReceipt(receipt);
+          } else if (isModelWrite(String(row.operation))) {
+            body = modelWriteReceipt(db, caller, body);
           } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== savedAutomation.data.automation.project)
+            if (readScope !== null && savedAutomation.data.automation.project !== null && readScope !== savedAutomation.data.automation.project)
               throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
             if (caller.kind !== 'human') {
               const { automation, saved, ...fields } = savedAutomation.data;
@@ -949,11 +968,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return { state: 'committed', status: Number(row.status), body };
         }
         if (!file) {
-          const pending = db.prepare(`SELECT p.external_id AS project FROM automation_save_requests r
-            JOIN automations a ON a.id=r.automation_id JOIN tasks p ON p.id=a.project_task_id WHERE r.op_id=?`).get(opId);
-          if (pending) {
+          if (saveReservation) {
+            const pending = db.prepare(`SELECT p.external_id AS project FROM automations a
+              LEFT JOIN tasks p ON p.id=a.project_task_id WHERE a.id=?`).get(String(saveReservation.automation_id));
+            if (!pending) throw new Error('Automation save reservation has no automation');
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== pending.project)
+            if (readScope !== null && pending.project !== null && readScope !== pending.project)
               throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
             return { state: 'committed_pending_delivery',
               message: 'Retry the original write with the same input, operation ID and restore ID.' };
@@ -1139,13 +1159,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
                   }
                   throw error;
                 }
-              }, implementation?.automationIngress || caller.kind === 'program' ? () => {
+              }, implementation?.automationIngress || caller.kind === 'program' || isModelWrite(operation) ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              const body = receipt.status < 400 && isModelWrite(operation)
+                ? readControl(db => modelWriteReceipt(db, authorized!.current, receipt.body)) : receipt.body;
+              return c.json(receipt.status >= 400 ? body : links(body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
           const result = await route.handler(values as never, requestContext as never);

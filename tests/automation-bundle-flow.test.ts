@@ -106,11 +106,11 @@ async function fixture(t: TestContext, ai = false, options?: Partial<Pick<Server
     assert.ok(result && typeof result === 'object' && 'automation' in result);
     return automationProgramViewSchema.parse(result.automation);
   }
-  const create = (name: string, files: AutomationBundle) => edit('new', { name, under: flow.project, files });
+  const create = (name: string, files: AutomationBundle) => edit('new', { name, under: flow.project, files, reason: 'Synthetic setup' });
   const enable = (draft: AutomationProgramView) =>
-    edit('enable', { automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true });
+    edit('enable', { automation: draft.id, expectedHash: draft.hash, acknowledgeReview: true, reason: 'Synthetic setup' });
   const save = (draft: AutomationProgramView, files: AutomationBundle) =>
-    edit('save', { automation: draft.id, expectedHash: draft.hash, files });
+    edit('save', { automation: draft.id, expectedHash: draft.hash, files, reason: 'Synthetic setup' });
   const runs = async (automation: string) => automationProgramRunsViewSchema.parse(await request('run/list', undefined, { automation })).runs;
   const runNow = async (automation: string) => automationProgramRunReceiptSchema.parse(await request('run/now', { automation })).run;
   async function complete(title: string) {
@@ -203,7 +203,7 @@ test('the calendar shows the active schedule and past runs, then hides them when
     { ...entry, at: next.toISOString(), state: 'scheduled' },
   ], truncated: false });
 
-  await f.edit('disable', { automation: clock.id });
+  await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
   assert.deepEqual(await calendar(), { entries: [], truncated: false });
 });
 
@@ -283,7 +283,7 @@ test('a state-change event is dispatched once across save, off and on, and resta
   assert.equal(afterSave.length, 2);
   assert.deepEqual(afterSave.map(run => run.summary), ['First version', 'First version']);
   assert.equal(afterSave[1]?.event.ref, beforeSave[0]?.event.ref);
-  const disabled = await f.edit('disable', { automation: draft.id });
+  const disabled = await f.edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
   await f.complete('Completed while automation was off');
   const active = await f.enable(disabled);
   await f.complete('Completed during second activation');
@@ -423,6 +423,15 @@ test('turning an automation off after three failures keeps the last failure in i
   const failure = view.automation.attention.find(item => item.kind === 'failed');
   assert.equal(failure?.run, 3);
   assert.equal(failure?.reason, 'The backup is unusually small');
+  const stoppedReason = () => f.store(({ connection: db }) => ({
+    ...db.prepare(`SELECT h.action,r.source,r.body FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+      WHERE h.kind='automation' AND h.target_id=? AND h.action='deactivated' ORDER BY h.seq DESC LIMIT 1`).get(automation.id)!,
+  }));
+  assert.deepEqual(stoppedReason(), { action: 'deactivated', source: 'system', body: 'consecutive_failures' });
+  await f.request('enable', {
+    automation: automation.id, expectedHash: view.automation.hash, acknowledgeReview: true, reason: 'Recheck the backup',
+  });
+  assert.deepEqual(stoppedReason(), { action: 'deactivated', source: 'system', body: 'consecutive_failures' });
 });
 
 test('trial candidates send one example and previews show only the chosen input', { timeout: 20_000 }, async t => {
@@ -512,7 +521,7 @@ test('trial candidates send one example and previews show only the chosen input'
   const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: signal.id, number: String(receipt.number) }));
   assert.equal(detail.run.report, 'Full report for history');
   assert.equal(detail.event?.ref, opened.candidates[0]!.ref);
-  const disabled = await f.edit('disable', { automation: signal.id });
+  const disabled = await f.edit('disable', { automation: signal.id, reason: 'Synthetic disable' });
   const changed = await f.save(disabled, summaryBundle({ ...schedule, on: { event: 'signal' } }, 'Updated'));
   assert.notEqual(changed.latest.digest, input.version);
   assert.equal((await f.send('preview', { ...input, syntheticEvent })).status, 409);
@@ -641,7 +650,7 @@ test('needsBeforeEnable and typed review refusal stay consistent across list and
   assert.equal(draft.latest.review.state, 'fix');
   assert.equal(draft.needsBeforeEnable, true);
   assert.equal((await listEntry(draft.id))?.needsBeforeEnable, true);
-  const rejected = await f.send('enable', { automation: draft.id, expectedHash: draft.hash });
+  const rejected = await f.send('enable', { automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic enable' });
   assert.equal(rejected.status, 409);
   const rejectedBody = await rejected.json() as { error?: { reason?: { kind?: string } } };
   assert.equal(rejectedBody.error?.reason?.kind, 'automation_review_unacknowledged');
@@ -651,26 +660,26 @@ test('needsBeforeEnable and typed review refusal stay consistent across list and
   assert.equal(enabled.needsBeforeEnable, false);
   assert.ok(enabled.latest.review.acknowledged);
 
-  const disabled = await f.edit('disable', { automation: enabled.id });
+  const disabled = await f.edit('disable', { automation: enabled.id, reason: 'Synthetic disable' });
   assert.equal(disabled.enabled, false);
   assert.equal(disabled.needsBeforeEnable, false);
   assert.equal((await listEntry(disabled.id))?.needsBeforeEnable, false);
 
-  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash });
+  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash, reason: 'Synthetic enable' });
   assert.equal(reenabled.enabled, true);
   assert.deepEqual(reenabled.latest.review.acknowledged, enabled.latest.review.acknowledged);
 
   const updated = await f.save(reenabled, summaryBundle(schedule, 'Ran v2'));
   assert.equal(updated.needsBeforeEnable, true);
   assert.equal((await listEntry(updated.id))?.needsBeforeEnable, true);
-  const rejectedUpdate = await f.send('enable', { automation: updated.id, expectedHash: updated.hash });
+  const rejectedUpdate = await f.send('enable', { automation: updated.id, expectedHash: updated.hash, reason: 'Synthetic enable' });
   assert.equal(rejectedUpdate.status, 409);
 
   // Even when a newer version has an ok review, pausing and re-enabling still requires confirmation before switching to the never-enabled version.
   const okFixture = await fixture(t);
   const v1 = await okFixture.enable(await okFixture.create('Ok versioned report', summaryBundle(schedule, 'v1')));
   const v2Saved = await okFixture.save(v1, summaryBundle(schedule, 'v2'));
-  const pausedWithNewer = await okFixture.edit('disable', { automation: v2Saved.id });
+  const pausedWithNewer = await okFixture.edit('disable', { automation: v2Saved.id, reason: 'Synthetic disable' });
   assert.equal(pausedWithNewer.needsBeforeEnable, true);
   assert.equal(pausedWithNewer.awaitingEnable, true);
   assert.equal(pausedWithNewer.lastEnabledDigest, v1.latest.digest);

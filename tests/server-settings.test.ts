@@ -141,7 +141,7 @@ test('a project\'s name, values and fields are its Task\'s; config.yaml and its 
   const task = (await commands.create({ parentId: nested.id, userRequested: null, tasks: [{ title: 'Work' }] })).tasks[0];
   assert.equal(readSchema(root, task.id).from, null, 'no project has fields of its own: the default schema');
   const saved = (await commands.update({ id: project, title: 'Launch Room', values: { project_policy: 'Ship it' },
-    expectedTaskHash: await hash(project) })).task;
+    reason: 'Set project policy for test', expectedTaskHash: await hash(project) })).task;
   // One save carries the title record and the values record.
   assert.deepEqual([saved.title, saved.values, saved.version], ['Launch Room', { project_policy: 'Ship it' }, 2]);
   assert.deepEqual(currentTaskLog(root,project).slice(1).map(entry => entry.kind), ['retitled', 'body_updated']);

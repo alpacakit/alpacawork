@@ -5,7 +5,7 @@ import { historyListInputSchema, historyRestoreApplySchema, historyRestoreInputS
 import { ControlStore } from '@alpacawork/db';
 import { parseInput } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
-import { authorize, type Caller } from '../control/authorize.js';
+import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
 import { applyChangeRestore, listChangeHistory, planChangeRestore, readChangeHistory } from '../control/change-history.js';
 import { operationFingerprint, withControlTransaction } from '../control/task-transition.js';
 import type { Mutate } from './lifecycle.js';
@@ -33,11 +33,11 @@ export function installChangeHistoryRoutes(api: Hono, options: {
 }) {
   const authorizeScreen = (db: DatabaseSync, caller: Caller) =>
     authorize(db, caller, SCREEN, { task: null, quote: null });
-  const readForScreen = <T,>(request: Request, work: (db: DatabaseSync) => T) => {
+  const readForScreen = <T,>(request: Request, work: (db: DatabaseSync, caller: Caller) => T) => {
     const caller = options.caller(request);
     return options.read(db => {
       authorizeScreen(db, caller);
-      return work(db);
+      return work(db, caller);
     });
   };
 
@@ -46,7 +46,8 @@ export function installChangeHistoryRoutes(api: Hono, options: {
     return c.json(result, 200, headers);
   });
   api.get(`${prefix}/:seq`, c => {
-    const result = readForScreen(c.req.raw, db => readChangeHistory(db, parseInput(sequence, c.req.param('seq'))));
+    const result = readForScreen(c.req.raw, (db, caller) => readChangeHistory(db,
+      parseInput(sequence, c.req.param('seq')), scope => canReadHistoryScope(db, caller, scope)));
     return c.json(result, 200, headers);
   });
   api.post(`${prefix}/restore-plan`, async c => {
