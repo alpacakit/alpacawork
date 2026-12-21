@@ -1,3 +1,4 @@
+import { agentModelListsSchema } from './agent-model-list.js';
 import { deepFreeze } from '@alpacawork/core/freeze';
 import { modelContextSchema } from './agent-context.js';
 import { modelOrderPrefixSchema } from './ai-stack.js';
@@ -108,6 +109,7 @@ export const serverSettingsSchema = z.object({
   agentsText: z.string(),
   /** Effective values at the time of the read or save. */
   agents: agentsSchema,
+  modelLists: agentModelListsSchema,
   /** The two roots' explicit rows and the stamps required to save each one. */
   aiStack: modelOrderPrefixSchema,
   coordinatorAiStack: modelOrderPrefixSchema,

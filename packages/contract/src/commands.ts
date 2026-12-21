@@ -1,3 +1,4 @@
+import { agentModelListsSchema } from './agent-model-list.js';
 import { resumeStatusInput, resumeStatusSchema } from './resume-continuation.js';
 import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
   modelRulesDeleteInput, modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
@@ -189,7 +190,8 @@ const COMPACTION_REFUSALS = 'Copilot on Auto model selection cannot compact, nor
 const agentsHelp = 'agents: enabled profiles fill both AI stacks after their configured rows. The standard order is Claude, Codex, Antigravity, Grok, Copilot, then Pi Agent. ' +
   'Each can set adapter (for another name), enabled, ' +
   'command (an absolute executable path without arguments; omit for server PATH, unavailable for bundled runtimes), ' +
-  'params (candidate lists by key, first choice first; a leading - offers leaving the option out), ' +
+  'initialModel and models (per-model use, off and initial option values), ' +
+  'or params (manual candidate lists by key; a leading - offers leaving the option out). Supported adapters without params follow the model list. ' +
   'env (additional variable names), without (model-specific keys to omit), and options. Omitted settings use the defaults of this version. ' +
   'Use [] for an empty candidate or environment list, and {} for an empty without map.';
 
@@ -934,7 +936,8 @@ const definitions = {
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective values, and catalog gives adapter defaults.') }),
+      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives discovered models, and catalog describes adapters.') }),
+  'config/models/refresh': command('run', 'Refresh model lists for configured agents', emptyInput, [], { output: agentModelListsSchema }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
     { output: serverSettingsSchema, help: help(
@@ -945,7 +948,7 @@ const definitions = {
     text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
-    'The agents block is saved as written. Delete a setting to follow the defaults in future updates.',
+    'Saved choices are checked independently of list availability. Obsolete model and off entries are removed only after successful discovery.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
   'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
     { output: personalSettingsResponseSchema, help: help(settingsHelp) }),

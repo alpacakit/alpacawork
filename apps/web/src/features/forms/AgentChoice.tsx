@@ -30,7 +30,7 @@ export function useAgentChoice(initial?: { profile: string; selected: Values }) 
   const view = offer ? launchSelection(offer.offer, changes) : { choices: [], shown: {}, problems: [] };
   const chooseProfile = (key: string, overrides: Values = {}) => { setProfile(key); setChanges(overrides); };
   // A change the settings stop offering stays to choose again (launchSelection), even when another row changes.
-  const setSelected = (update: Values) => setChanges(before => ({ ...before, ...update }));
+  const setSelected = (update: Values) => setChanges(before => Object.hasOwn(update, "model") && update.model !== view.shown.model ? update : { ...before, ...update });
   return { profiles: offers, profile, choices: view.choices, selected: view.shown, problems: view.problems, ready: selectionReady(view),
     setSelected, chooseProfile };
 }

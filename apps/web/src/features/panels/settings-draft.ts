@@ -14,7 +14,7 @@ import { markRead } from "@/state/read-store";
 export type ServerDraft = z.infer<typeof serverAgentDraftSchema>;
 
 export function serverConfigDraft(settings: ServerSettings) {
-  return { limits: { ...settings.limits }, agents: readServerAgents(settings.agentsText) };
+  return { limits: { ...settings.limits }, agents: readServerAgents(settings.agentsText, settings.modelLists) };
 }
 
 export function serverDraft(settings: ServerSettings, previous?: ServerDraft): ServerDraft {

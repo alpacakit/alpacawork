@@ -41,7 +41,7 @@ import { initializeInstallation } from './installation/setup.js';
 import { InstallationStore } from './installation/store.js';
 import { bindCliOptions, textParameter } from '@alpacawork/cli-kit';
 import { defaultParentAt, projectAtCwd, writeProjectLocation } from './control/project-settings.js';
-import { inspectServerSettings, readServerSettings, saveServerSettings } from './server-settings.js';
+import { inspectServerSettings, readServerSettings, refreshConfiguredModelLists, saveServerSettings } from './server-settings.js';
 import { PROBLEM_CODE, Problem, parseInput } from '@alpacawork/core';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { ControlStore } from '@alpacawork/db';
@@ -1025,6 +1025,14 @@ export const taskCommands = {
   },
   'config/get': {
     run: root => readServerSettings(root),
+  },
+  'config/models/refresh': {
+    act: () => ({ action: { name: 'config.inspect' }, task: null }),
+    run: async (root, _input, context) => {
+      const lists = await refreshConfiguredModelLists(root, context.agentInspection);
+      context.changed?.();
+      return lists;
+    },
   },
   'config/inspect': {
     act: () => ({ action: { name: 'config.inspect' }, task: null }),

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
+import { type AiRow } from '@alpacawork/contract';
 import type { CoordinatorContext } from '@alpacawork/contract/automation-program';
 import { contextPercent, conversationBoundary, type ContextView, type ConversationBoundaryPolicy } from '@alpacawork/contract/agent-context';
 import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
@@ -7,7 +7,7 @@ import { coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunR
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { conversationInUse, currentRequestRun, type RunTransaction } from '@alpacawork/runs';
-import { assignedSession, coordinatorLaunchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
+import { assignedSession, compileProfile, coordinatorLaunchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { aiLaunchIdentity, sameAiLaunch } from '../ai-stack.js';
 import { z } from 'zod';
 import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
@@ -42,7 +42,7 @@ function sameCoordinatorSessionAi(left: CoordinatorAi, right: CoordinatorAi): bo
 }
 
 function configuredAi(config: AgentsSettings, row: AiRow): CoordinatorAi {
-  return { agent: row.agent, launch: { adapter: compileAgentSetting(row.agent, config.agents[row.agent]).adapter, values: row.values } };
+  return { agent: row.agent, launch: { adapter: compileProfile(config, row.agent).adapter, values: row.values } };
 }
 
 function resetReason(config: AgentsSettings, rows: readonly AiRow[], head: CoordinatorRunRecord,

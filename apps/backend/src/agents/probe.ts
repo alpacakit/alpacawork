@@ -7,7 +7,7 @@ import { agentEnvironment } from '../runs/env.js';
 import { appRoot, externalGroupEntry } from '../app-paths.js';
 
 export type InspectionEnvironment = { cwd: string; env: Readonly<Record<string, string | undefined>>; bridge?: readonly string[] };
-export type Probe = { status: number | null; stdout: string; failed: boolean };
+export type Probe = { status: number | null; stdout: string; stderr?: string; failed: boolean };
 
 /** The bundled bridge (`alpacawork-agent <id>`), or the agent's own executable. */
 export function probeArgv(id: BuiltinAdapterId, command: string | null, environment: InspectionEnvironment): string[] {
@@ -15,7 +15,8 @@ export function probeArgv(id: BuiltinAdapterId, command: string | null, environm
 }
 
 export function probe(argv: readonly string[], environment: InspectionEnvironment, names: readonly string[], signal: AbortSignal,
-  { input = null, limit = 64 * 1024, acceptLine }: { input?: string | null; limit?: number; acceptLine?: (line: string) => boolean } = {}): Promise<Probe> {
+  { input = null, limit = 64 * 1024, acceptLine, captureStderr = false }:
+    { input?: string | null; limit?: number; acceptLine?: (line: string) => boolean; captureStderr?: boolean } = {}): Promise<Probe> {
   if (signal.aborted) return Promise.resolve({ status: null, stdout: '', failed: true });
   return new Promise(resolve => {
     let launched: ReturnType<typeof platform.run.spawnGroup>;
@@ -28,8 +29,8 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
       return;
     }
     const { child, group } = launched;
-    let stdout = '', size = 0, failed = false, tail = '';
-    const decoder = new StringDecoder('utf8');
+    let stdout = '', stderr = '', size = 0, failed = false, tail = '';
+    const decoder = new StringDecoder('utf8'), stderrDecoder = captureStderr ? new StringDecoder('utf8') : undefined;
     const stop = () => { if (group) platform.run.forceStop(group); };
     const abort = () => { failed = true; stop(); };
     signal.addEventListener('abort', abort, { once: true });
@@ -44,7 +45,7 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
           tail = lines.pop()!;
           for (const line of lines) if (line && !acceptLine(line)) abort();
         }
-      }
+      } else if (stderrDecoder) stderr += stderrDecoder.write(data);
     });
     if (input !== null) { child.stdin!.on('error', () => { failed = true; }); child.stdin!.end(input); }
     child.once('error', () => { failed = true; });
@@ -53,7 +54,7 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
       const remaining = decoder.end();
       if (acceptLine && tail + remaining && !acceptLine(tail + remaining)) failed = true;
       stop();
-      resolve({ status, stdout: stdout + remaining, failed: failed || exitSignal !== null });
+      resolve({ status, stdout: stdout + remaining, ...(stderrDecoder && { stderr: stderr + stderrDecoder.end() }), failed: failed || exitSignal !== null });
     });
   });
 }

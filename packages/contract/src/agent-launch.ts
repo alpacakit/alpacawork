@@ -10,7 +10,7 @@ import { AGENT_ADAPTERS, LAUNCH_MODES, type BuiltinAdapterId } from './agent-ada
 import { launchArgumentValuesSchema, selectionSchema, type CompiledAgentSetting, type Selection } from './agent-settings.js';
 import { appliedLaunchValues, optionReferences, prepareLaunchOptions, resolveLaunchArgv } from './launch-options.js';
 import type { SystemVariableName } from './agent-variables.js';
-import { effectiveAgentValues, resolveAgentSelection, selectionOffer, SelectionRequired, type AgentChoice, type ResolvedAgentSelection,
+import { effectiveAgentValues, resolveAgentSelection, resolveOfferedSelection, selectionOffer, SelectionRequired, type AgentChoice, type ResolvedAgentSelection,
   type SelectionProblem } from './agent-selection.js';
 import { agentEnvironmentNamesSchema } from './agent-environment.js';
 export const launchModeSchema = z.enum(LAUNCH_MODES);
@@ -86,8 +86,7 @@ function resolveAdmission(compiled: CompiledAgentSetting, input: LaunchAdmission
     // A new starting row replaces current choices. Keep removed keys visible to selection validation.
     base = base === undefined ? admission.previous.values : {
       ...admission.previous.values,
-      ...Object.fromEntries(selectionOffer(compiled).choices.map(choice => [choice.key, choice.initial])),
-      ...base,
+      ...resolveOfferedSelection(selectionOffer(compiled), admission.explicit, base).values,
     };
   }
   const resolved = resolveAgentSelection(compiled, admission.explicit, base);
@@ -123,7 +122,7 @@ export function prepareAgentLaunch(compiled: CompiledAgentSetting, admission: La
     for (const key of optionReferences(compiled.options.resume).all)
       if (launch.values[key] === null) applied.add(key);
     const previousEffective = valid.admission.previous.applied ??
-      effectiveAgentValues(compiled.setting, valid.admission.previous.values);
+      effectiveAgentValues(selectionOffer(compiled), valid.admission.previous.values);
     const carried = carriedAgentLaunchValues(valid.resolved.values, { values: valid.admission.previous.values, applied: previousEffective });
     assertResumeSelections(previousEffective, valid.resolved, applied, carried);
   }

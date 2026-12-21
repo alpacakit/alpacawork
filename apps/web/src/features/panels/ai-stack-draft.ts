@@ -39,7 +39,7 @@ export function readStack(rows: Readonly<AiStackPrefix> | undefined, previous: r
 function savedValues(agents: readonly AgentDraft[], row: StackRowDraft): Values {
   const agent = agents.find(each => each.name === row.agent), offer = agent?.enabled !== false && agent ? agentOffer(agent) : null;
   if (!offer) return { ...row.values };
-  const keys = new Set(offer.choices.map(choice => choice.key));
+  const keys = new Set(offeredChoices(offer, row.values.model).map(choice => choice.key));
   return Object.fromEntries(Object.entries(row.values).filter(([key]) => keys.has(key)));
 }
 /** Only explicit rows are written to the model matrix. */
@@ -54,8 +54,11 @@ const refuses = (offer: SelectionOffer, values: Readonly<Values>): boolean => {
   catch (error) { if (error instanceof InvalidAgentSelection) return true; throw error; }
 };
 /** The row's values the contract refuses (a value its agent no longer offers, or a row it no longer has), by key. */
-const refusedKeys = (offer: SelectionOffer, values: Readonly<Values>): string[] =>
-  Object.entries(values).filter(([key, value]) => refuses(offer, { [key]: value })).map(([key]) => key);
+const refusedKeys = (offer: SelectionOffer, values: Readonly<Values>): string[] => {
+  const model = Object.hasOwn(values, 'model') ? { model: values.model! } : {};
+  const validModel = refuses(offer, model) ? {} : model;
+  return Object.entries(values).filter(([key, value]) => refuses(offer, { ...validModel, [key]: value })).map(([key]) => key);
+};
 
 /**
  * One choice a row shows: those its model uses that have something to choose, and any whose value the contract refuses
@@ -66,7 +69,7 @@ export function rowChoices(agent: AgentDraft, values: Readonly<Values>): RowChoi
   const offer = agentOffer(agent);
   if (!offer) return [];
   const refused = new Set(refusedKeys(offer, values));
-  const model = offer.choices.find(choice => choice.key === 'model');
+  const model = offer.model;
   const chosen = refused.has('model') || !model ? null : Object.hasOwn(values, 'model') ? values.model! : model.initial;
   return offeredChoices(offer, chosen)
     .filter(choice => refused.has(choice.key) || choice.active && choice.candidates.some(value => value !== null))
@@ -76,7 +79,8 @@ export function rowChoices(agent: AgentDraft, values: Readonly<Values>): RowChoi
 /** Where a new row of `agent`, or a row switched to it, starts: every value the contract starts a launch of it on. */
 export function startValues(agent: AgentDraft): Values {
   const offer = agentOffer(agent);
-  return offer ? resolveOfferedSelection(offer).values : {};
+  try { return offer ? resolveOfferedSelection(offer).values : {}; }
+  catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
 }
 /** Sets one choice of a row. The others stay, those the chosen model leaves out too, as the contract keeps them. */
 export const withRowValue = (row: StackRowDraft, key: string, value: string | null): StackRowDraft => ({ ...row, values: { ...row.values, [key]: value } });
@@ -85,7 +89,8 @@ export const withRowAgent = (agent: AgentDraft, row: StackRowDraft,
 /** Where the input's AI starts on `agent`: the contract's one rule (`coordinatorStartValues`), read from the agent's card. */
 export function coordinatorStart(agent: AgentDraft): Values {
   const offer = agentOffer(agent);
-  return offer ? coordinatorStartValues(offer) : {};
+  try { return offer ? coordinatorStartValues(offer) : {}; }
+  catch (error) { if (error instanceof InvalidAgentSelection) return {}; throw error; }
 }
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
 function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],

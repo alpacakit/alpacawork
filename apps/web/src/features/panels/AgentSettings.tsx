@@ -121,7 +121,8 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
     {expanded && <div id={`${id}-body`} className="mt-5 space-y-5">
       {adapter && <p><a href={AGENT_ADAPTERS[adapter].referenceUrl} target="_blank" rel="noopener noreferrer" className="inline-link text-sm">{t('agentSettings.reference', { adapter })}</a></p>}
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
-      <ParamRows agent={agent} onChange={onChange} issues={issues} nextId={nextId} />
+      {(!adapter || !AGENT_ADAPTERS[adapter].modelDiscovery || agent.manualParams) &&
+        <ParamRows agent={agent} onChange={onChange} issues={issues} nextId={nextId} />}
       <AgentContextRows agent={agent} onChange={onChange} issues={issues} reported={reportedContext} />
       {version.changed && <FieldHint>{t('agentSettings.defaultsChanged')}</FieldHint>}
       <AgentSettingsOptions agent={agent} onChange={onChange} issues={issues} base={version.base} />

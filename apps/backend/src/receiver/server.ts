@@ -104,7 +104,7 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
-import { readServerSettings } from '../server-settings.js';
+import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
 import { readControlEnvironment } from '../control/tree.js';
@@ -1417,6 +1417,12 @@ export async function startServer(root: string, port: number, options: ServerOpt
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
+  let modelRefreshTimer: ReturnType<typeof setInterval> | undefined;
+  function refreshModels() {
+    void refreshConfiguredModelLists(root, context.agentInspection).then(() => {
+      if (lifecycle.state === 'accepting') context.changed?.();
+    }).catch(error => console.error('Cannot refresh agent model lists', error));
+  }
   let startupRecoveryDone = false;
   let writableServicesStarted = false;
   let serverBaseUrl = '';
@@ -1439,6 +1445,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     if (writableServicesStarted) return;
     writableServicesStarted = true;
     runStartupRecovery();
+    refreshModels();
+    modelRefreshTimer = setInterval(refreshModels, 86_400_000);
     updates = monitorUpdates(root, {
       accepting: () => lifecycle.state === 'accepting',
       awayIn: () => presence.updateAwayIn(settingsReadable ? latestSettings : null),
@@ -1488,6 +1496,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await firstRunSkills.close();
       await updates?.close();
       clearInterval(timer);
+      clearInterval(modelRefreshTimer);
       automationEngine?.close();
       await context.bundleReviews?.close();
       await context.bundleRuntime?.close();

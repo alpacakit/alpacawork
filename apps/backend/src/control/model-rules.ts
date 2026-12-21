@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
-  AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
-  modelWorkOrderStages, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, selectionOffer,
+  AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber,
+  modelWorkOrderStages, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, offeredChoices, selectionOffer,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -11,7 +11,7 @@ import {
   type ModelRowKey, type ModelRuleVersion, type ModelRuleView, type ModelWorkKey, type PlacementModelPick, type RequestModelPick, type Selection,
 } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
-import type { AgentsSettings } from '../agents-settings.js';
+import { compileProfile, type AgentsSettings } from '../agents-settings.js';
 import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
 import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation } from './change-history-record.js';
@@ -509,7 +509,7 @@ export class ModelRules {
   private launchChoices(agent: string) {
     const setting = Object.hasOwn(this.config.agents, agent) ? this.config.agents[agent] : undefined;
     const agents = Object.entries(this.config.agents).filter(([, config]) => config.enabled !== false).map(([name]) => name);
-    const choices = setting && setting.enabled !== false ? selectionOffer(compileAgentSetting(agent, setting)).choices : [];
+    const choices = setting && setting.enabled !== false ? offeredChoices(selectionOffer(compileProfile(this.config, agent))) : [];
     return { agent, agents, choices };
   }
 

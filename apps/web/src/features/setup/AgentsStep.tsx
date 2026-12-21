@@ -55,7 +55,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const writes = useServerSettingsWrites(root, "setup");
   const loaded = settings.data && !settings.data.error && settings.data.hash ? settings.data : undefined;
   const drafts = useMemo(() => {
-    const read = loaded ? readServerAgents(loaded.agentsText) : null;
+    const read = loaded ? readServerAgents(loaded.agentsText, loaded.modelLists) : null;
     return read?.ok ? read.value : null;
   }, [loaded]);
   const checking = status.isPending || status.isFetching;

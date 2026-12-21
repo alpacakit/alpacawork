@@ -5,12 +5,12 @@ import { automationOriginSchema } from '@alpacawork/raw/automation';
 import { aiStackPrefixSchema } from './ai-stack.js';
 import { contextUsageSchema, contextViewSchema } from './agent-context.js';
 import { selectFields } from './project-fields.js';
-import { agentSettingShapeSchema, selectionSchema } from './agent-settings.js';
+import { selectionSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runErrorCauseSchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
 import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
-import { launchChoicesSchema } from './agent-selection.js';
+import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
 import { absolutePathSchema } from './paths.js';
@@ -385,8 +385,7 @@ export const controlTreeSchema = z.object({
     words: z.string(), answer: z.string().nullable(), answerFiles: answerFilesSchema.optional() }).strict()),
   /** When the user asked for each Task they asked for (its mark's utterance, else its mark's record). */
   requestedByUser: z.record(taskIdSchema, z.object({ at: z.iso.datetime({ offset: true }) }).strict()),
-  profiles: z.array(z.object({ key: z.string().min(1), choices: launchChoicesSchema,
-    without: agentSettingShapeSchema.shape.without.unwrap() }).strict()),
+  profiles: z.array(z.strictObject({ key: z.string().min(1), offer: selectionOfferSchema })),
   /** The workspace's fields (task-schema fieldCatalog: the defaults with the stored definitions over them). */
   fieldCatalog: z.array(fieldDefShape),
   /** Each project Task's fields in order as its Tasks use them, and the project they come from (null: the default). */

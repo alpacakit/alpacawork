@@ -1,3 +1,4 @@
+import { BUNDLED_AGENT_MODELS } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
 
 /** A name of no known kind takes one of these, the same one every time. */
@@ -47,7 +48,7 @@ export function modelAgent(model: string, agents: Agents | undefined): { name: s
   if (configured) return configured;
   // A kind's own models and families identify a bare name even when another kind offers the same model.
   for (const kind of BUILTIN_ADAPTER_IDS)
-    if (AGENT_ADAPTERS[kind].defaultParams.model?.includes(bare) || Object.hasOwn(AGENT_ADAPTERS[kind].contextDefaults, bare))
+    if (BUNDLED_AGENT_MODELS[kind]?.models.some(model => model.id === bare || model.aliases.includes(bare)) || Object.hasOwn(AGENT_ADAPTERS[kind].contextDefaults, bare))
       return { name: kind, kind };
   const family = MODEL_FAMILIES.find(([pattern]) => pattern.test(bare))?.[1];
   return family ? { name: family, kind: family } : offering(bare);

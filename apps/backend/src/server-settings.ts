@@ -9,11 +9,13 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, settingAdapter, modelListFor, removedModelSettings, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
-import { parseAgentsSettings } from './agents-settings.js';
+import { parseAgentsSettings, readAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
+import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
+import { readModelLists, refreshModelLists } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -46,10 +48,10 @@ function roots(root: string, config: ReturnType<typeof parseAgentsSettings>) {
 /** The screen's hash is the digest of config.yaml's bytes, so any change to the file refuses a stale save. */
 function view(bytes: Buffer, root: string): ServerSettings {
   const text = decode(bytes);
-  const config = parseAgentsSettings(text);
+  const config = { ...parseAgentsSettings(text), modelLists: readModelLists(root) };
   const block = agentsBlock(text);
   const agentsText = text.slice(block.start, block.end);
-  return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents,
+  return { hash: digest(bytes), limits: config.limits, agentsText, agents: config.agents, modelLists: config.modelLists,
     ...(!platform.run.supportsCommandTimeout && { commandTimeoutUnavailable: true }),
     ...roots(root, config), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
@@ -61,7 +63,7 @@ export async function readServerSettings(root: string): Promise<ServerSettings> 
     writer = new FileWriter(root);
     return view(requireConfigBytes(writer), root);
   } catch (error) {
-    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, aiStack: [], coordinatorAiStack: [],
+    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, modelLists: readModelLists(root), aiStack: [], coordinatorAiStack: [],
       modelRoots: { tasks: emptyStamp, coordinator: emptyStamp }, catalog: adapterCatalog(), error: errorBody(error).error };
   } finally { writer?.close(); }
 }
@@ -106,7 +108,25 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       // The agents block goes in as typed, even when serializing the other edits.
       const base = rewrite ? document.toString({ lineWidth: 0 }) : before;
       const block = agentsBlock(base);
-      const output = Buffer.from(base.slice(0, block.start) + agentsText + base.slice(block.end));
+      let edited = base.slice(0, block.start) + agentsText + base.slice(block.end);
+      const parsed = parseAgentsSettings(edited);
+      const lists = readModelLists(root);
+      const draft = parseConfig(edited).document;
+      let pruned = false;
+      for (const [profile, setting] of Object.entries(parsed.agents)) {
+        if (setting.params !== undefined || !setting.models) continue;
+        const adapter = settingAdapter(profile, setting)!;
+        const list = modelListFor(lists, profile, adapter, setting.command);
+        for (const removal of removedModelSettings(list, setting.models, AGENT_ADAPTERS[adapter].modelDiscovery!.sources)) {
+          const path = ['agents', profile, 'models', removal.model];
+          if (removal.off === undefined) draft.deleteIn(path);
+          else if (!removal.off.length) draft.deleteIn([...path, 'off']);
+          else draft.setIn([...path, 'off'], removal.off);
+          pruned = true;
+        }
+      }
+      if (pruned) edited = draft.toString({ lineWidth: 0 });
+      const output = Buffer.from(edited);
       const saved = view(output, root);
       // An unchanged file still answers this operation once, by a receipt that changes nothing else.
       if (output.equals(Buffer.from(before))) {
@@ -146,4 +166,10 @@ export async function inspectServerSettings(root: string, input: { adapter?: Bui
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,
     agentSettingSchemaFor(input.adapter).parse({ command: absoluteCommand(input.command) }), environment, true) : undefined;
   return { ...settings, ...observations, ...(inspected ? { inspected } : {}) };
+}
+
+export async function refreshConfiguredModelLists(root: string, environment?: InspectionEnvironment) {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  return refreshModelLists(root, settings.config.agents, environment);
 }

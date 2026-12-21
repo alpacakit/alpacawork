@@ -57,7 +57,7 @@ export function projectPlacements(root: string, placed: ReturnType<PlacementStor
 
 /** Workspace facts exist independently of any listed project. */
 export function readControlEnvironment(root: string, settings = readAgentsSettings(root)): Pick<ControlTreeDTO, 'root' | 'profiles' | 'attachmentBytes' | 'errors' | 'writable'> {
-  const profiles = settings.ok ? defaultAgentOrder(enabledAgents(settings.config.agents), ([key]) => key).map(([key, agent]) => agentProfile(key, agent)) : [];
+  const profiles = settings.ok ? defaultAgentOrder(enabledAgents(settings.config.agents), ([key]) => key).map(([key]) => agentProfile(settings.config, key)) : [];
   if (settings.ok) {
     const first = readControl(root, db => defaultAiStack(db, settings.config)[0]?.agent);
     const index = profiles.findIndex(profile => profile.key === first);

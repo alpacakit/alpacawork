@@ -5,6 +5,7 @@ import { agentSettingsSchema, agentSettingSchemaFor, agentSettingShapeSchema, ag
   type WrittenAgentSetting } from '@alpacawork/contract/agent-settings';
 import { completeOptionReferences, missingOptionParams, parseLaunchOptions, optionReferences, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
 import { selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { modelListFor, type AgentModelLists } from '@alpacawork/contract';
 import { ZodError } from 'zod';
 import { agentDraftIssueDependsOnUnreadableParam } from './agent-settings-issues';
 
@@ -14,7 +15,8 @@ export type ParamRowDraft = { id: string; originalKey?: string; key: string; val
 export type AgentOptionsDraft = { base?: string; start: string; resume: string };
 export type AgentDraft = {
   id: string; originalName?: string; name: string; adapter?: BuiltinAdapterId; enabled?: boolean; command?: string;
-  params: ParamRowDraft[]; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
+  params: ParamRowDraft[]; manualParams?: true; modelLists?: AgentModelLists;
+  initialModel?: WrittenAgentSetting['initialModel']; models?: WrittenAgentSetting['models']; env?: string[]; envWritten?: true; without?: WrittenAgentSetting['without']; options?: AgentOptionsDraft;
   /** Each model's window and compaction point as the person writes them (empty: the agent's own report, else the shipped value). */
   context?: WrittenAgentSetting['context'];
 };
@@ -26,11 +28,13 @@ export type AgentDraftIssue = {
 };
 export type DraftResult<T> = { ok: true; value: T } | { ok: false; issues: AgentDraftIssue[] };
 
-function toDraft(name: string, setting: WrittenAgentSetting, id: string, existing: boolean): AgentDraft {
+function toDraft(name: string, setting: WrittenAgentSetting, id: string, existing: boolean, modelLists?: AgentModelLists): AgentDraft {
   const adapter = settingAdapter(name, setting);
   const effective = adapter === null ? setting : resolveAgentSetting(adapter, setting);
   return { id, ...(existing ? { originalName: name } : {}), name, adapter: setting.adapter, enabled: setting.enabled,
     ...(setting.command === undefined ? {} : { command: setting.command }),
+    ...(setting.params !== undefined ? { manualParams: true as const } : {}), modelLists,
+    initialModel: setting.initialModel, models: setting.models && structuredClone(setting.models),
     params: Object.entries(effective.params ?? {}).map(([key, values]) => ({ id: `${id}-param-${key}`,
       originalKey: key, key, values: values.join(', '), ...(existing && Object.hasOwn(setting.params ?? {}, key) ? { written: true as const } : {}) })),
     env: effective.env?.slice(), ...(existing && setting.env !== undefined ? { envWritten: true as const } : {}), without: setting.without && structuredClone(setting.without),
@@ -79,7 +83,9 @@ export function editDraftParam(row: ParamRowDraft, change: Partial<Pick<ParamRow
  */
 export function agentOffer(agent: AgentDraft): SelectionOffer | null {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
-  return read.success ? selectionOffer(compileAgentSetting(agent.name, read.data)) : null;
+  const adapter = draftAdapter(agent);
+  const list = adapter && agent.modelLists ? modelListFor(agent.modelLists, agent.name, adapter, agent.command) : undefined;
+  return read.success ? selectionOffer(compileAgentSetting(agent.name, read.data, list)) : null;
 }
 export function editDraftEnv(agent: AgentDraft, env: string[]): AgentDraft {
   const { envWritten: _written, ...rest } = agent;
@@ -97,6 +103,8 @@ export function resetDraftEnv(agent: AgentDraft): AgentDraft {
 }
 /** Automatically discovered rows get deterministic identities, distinct from existing rows. */
 export function updateDraftOptions(agent: AgentDraft, options: AgentOptionsDraft): AgentDraft {
+  const adapter = draftAdapter(agent);
+  if (adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.manualParams) return { ...agent, options };
   const params = Object.fromEntries(agent.params.map(row => [row.key, true]));
   const additions = missingOptionParams(params, options.start, options.resume);
   const ids = new Set(agent.params.map(row => row.id));
@@ -142,7 +150,7 @@ function fieldIssue(agent: AgentDraft, path: PropertyKey[], message: string, cod
     ...(field === 'env' && typeof key === 'number' ? { index: key } : typeof index === 'number' ? { index } : {}) };
 }
 /** `root` selects the API's agents: block; the mapping form is also useful for isolated components. */
-export function readAgentsDraft(source: string, root?: 'agents'): DraftResult<AgentsDraft> {
+export function readAgentsDraft(source: string, root?: 'agents', modelLists?: AgentModelLists): DraftResult<AgentsDraft> {
   const doc = parseDocument(source);
   if (doc.errors.length) return { ok: false, issues: doc.errors.map(error => ({ field: 'yaml', message: error.message })) };
   let data: unknown;
@@ -155,7 +163,7 @@ export function readAgentsDraft(source: string, root?: 'agents'): DraftResult<Ag
   for (const [name, input] of Object.entries(data)) {
     const setting = agentSettingShapeSchema.safeParse(input);
     if (!setting.success) return { ok: false, issues: setting.error.issues.map(issue => ({ field: 'yaml', message: `${name}: ${issue.message}` })) };
-    agents.push(toDraft(name, setting.data, `agent-${name}`, true));
+    agents.push(toDraft(name, setting.data, `agent-${name}`, true, modelLists));
   }
   return { ok: true, value: { source, agents, ...(root ? { root } : {}) } };
 }
@@ -181,7 +189,9 @@ function settingInput(agent: AgentDraft) {
   }
   const input = { ...(agent.adapter === undefined ? {} : { adapter: agent.adapter }),
     ...(agent.enabled === undefined ? {} : { enabled: agent.enabled }),
-    ...(agent.command === undefined ? {} : { command: agent.command }), params: Object.fromEntries(params),
+    ...(agent.command === undefined ? {} : { command: agent.command }),
+    ...((agent.manualParams || params.length) ? { params: Object.fromEntries(params) } : {}),
+    initialModel: agent.initialModel, models: agent.models,
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
     ...(agent.options === undefined ? {} : { options: agent.options }) };

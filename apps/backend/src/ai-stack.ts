@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { InvalidAgentSelection, SelectionRequired, compileAgentSetting, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
+import { InvalidAgentSelection, SelectionRequired, completeAiStack, coordinatorStartValues, effectiveAgentValues, resolveAgentSelection, selectionOffer,
   type AiRow, type AiStackPrefix, type Selection } from '@alpacawork/contract';
-import { type AgentsSettings } from './agents-settings.js';
+import { compileProfile, type AgentsSettings } from './agents-settings.js';
 
 export type AiPrefixRow = Exclude<AiStackPrefix[number], 'stop'>;
 type ResolveOptions = { rows: readonly AiPrefixRow[]; coordinator?: boolean };
@@ -10,10 +10,9 @@ type ResolveOptions = { rows: readonly AiPrefixRow[]; coordinator?: boolean };
 export function resolveAiRow(config: AgentsSettings, row: AiPrefixRow, options: ResolveOptions): AiRow {
   const setting = Object.hasOwn(config.agents, row.agent) ? config.agents[row.agent] : undefined;
   if (!setting) throw new InvalidAiRow(`Agent ${row.agent} is not configured`);
-  const compiled = compileAgentSetting(row.agent, setting);
+  const compiled = compileProfile(config, row.agent);
   const offer = selectionOffer(compiled);
-  const initial: Selection = options.coordinator ? coordinatorStartValues(offer) : {};
-  const modelChoice = offer.choices.find(choice => choice.key === 'model');
+  const modelChoice = offer.model;
   const agentRows = options.rows.filter(candidate => {
     if (candidate.agent !== row.agent) return false;
     try {
@@ -30,7 +29,7 @@ export function resolveAiRow(config: AgentsSettings, row: AiPrefixRow, options: 
   const sameModel = agentRows.filter(candidate => (candidate.values?.model === undefined ? defaultModel : candidate.values.model) === model);
   const inherited: Selection = Object.assign({}, ...sameModel.reverse().map(candidate => candidate.values));
   const modelValue: Selection = model === undefined ? {} : { model };
-  const initialForModel = initial.model === model ? initial : modelValue;
+  const initialForModel = options.coordinator ? coordinatorStartValues(offer, modelValue) : modelValue;
   const values = { ...initialForModel, ...inherited, ...row.values };
   return { agent: row.agent, values: resolveAgentSelection(compiled, values).values };
 }
@@ -46,7 +45,7 @@ type AiLaunchIdentity = { agent: string; effective: Selection };
 
 export function aiLaunchIdentity(config: AgentsSettings, row: AiRow): AiLaunchIdentity {
   const setting = Object.hasOwn(config.agents, row.agent) ? config.agents[row.agent] : undefined;
-  return { agent: row.agent, effective: effectiveAgentValues(setting ?? {}, row.values) };
+  return { agent: row.agent, effective: setting ? effectiveAgentValues(selectionOffer(compileProfile(config, row.agent)), row.values) : row.values };
 }
 
 export function sameAiLaunch(left: AiLaunchIdentity, right: AiLaunchIdentity): boolean {

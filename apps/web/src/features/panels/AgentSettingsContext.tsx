@@ -6,7 +6,7 @@ import type { ServerSettings } from '@alpacawork/contract';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SettingRow } from '@/components/settings/SettingRow';
-import { draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
+import { agentOffer, draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 
 /* Hallmark · component: per-model context windows · genre: modern-minimal · theme: the app's own tokens (settings rows) */
@@ -20,7 +20,10 @@ export type ReportedContext = ServerSettings['reportedContext'];
  * be cleared.
  */
 export function contextModelKeys(agent: AgentDraft): string[] {
-  const listed = (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const adapter = draftAdapter(agent);
+  const catalog = adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.manualParams
+    ? agentOffer(agent)?.model?.candidates.map(model => model ?? '-') : undefined;
+  const listed = catalog ?? (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
   const candidates = listed.length ? [...listed.filter(value => value !== '-'), ...listed.includes('-') ? ['-'] : []] : ['-'];
   return [...candidates, ...Object.keys(agent.context ?? {}).filter(model => !candidates.includes(model))];
 }

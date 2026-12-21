@@ -142,7 +142,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
   const server = useServerSettings();
-  const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText), [server.data]);
+  const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
   const disabled = useWriteDisabled();
   const [scope, setScope] = useState<Scope>(null);
