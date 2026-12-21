@@ -30,7 +30,7 @@ function ModelOption({ row, full, update, id }: {
   const reasons = row.candidates.length === 1 ? t('agentModels.singleChoice') : undefined;
   return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
     <span id={id} className="text-sm text-muted">{keyName}</span>
-    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-md border border-line bg-bg p-0.5 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:row-start-2">
+    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-md border border-line bg-(--inbox-ground) p-0.5 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:row-start-2">
       {full.candidates.filter(value => value !== null).map(value => {
         const active = row.candidates.includes(value);
         const locked = active && row.candidates.length === 1;
