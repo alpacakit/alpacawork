@@ -238,24 +238,37 @@ export function RowTokenSpeed({ task, compact, inline }: { task: Task; compact?:
   </span>;
 }
 
-type TotalShown = { rate: number; live: boolean };
+type TotalShown = { rate: number; live: boolean; bars: readonly number[]; scale: number };
 function sameTotalShown(a: TotalShown | null, b: TotalShown | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.rate === b.rate && a.live === b.live;
+  if (a.rate !== b.rate || a.live !== b.live || a.scale !== b.scale || a.bars.length !== b.bars.length) return false;
+  for (let i = 0; i < a.bars.length; i++) if (a.bars[i] !== b.bars[i]) return false;
+  return true;
 }
 /**
- * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet), so the two always
- * add up; live while any of its rows is.
+ * The section's total: the sum of the numbers its rows show (0 for a working row not measured yet) and the summed
+ * last-minute waveform across all running rows, so folded and expanded views share one live reading.
  */
 function readTotalShown(tops: readonly Task[], data: WorkspaceData, now: number): TotalShown | null {
   let rate = 0, live = false, measured = false;
+  const bars = Array<number>(OUTPUT_BARS).fill(0);
   for (const task of tops) {
     const speed = rowSpeed(task, data, now);
-    if (speed) { measured = true; rate += shown(speed.rate); live ||= speed.live; }
-    else if (runningRunsSaid(task)) measured = true;
+    if (speed) {
+      measured = true;
+      rate += shown(speed.rate);
+      live ||= speed.live;
+      for (let i = 0; i < OUTPUT_BARS; i++) bars[i]! += speed.bars[i] ?? 0;
+    } else if (runningRunsSaid(task)) {
+      measured = true;
+    }
   }
-  return measured ? { rate, live } : null;
+  if (!measured) return null;
+  const rounded = bars.map(shown);
+  let peak = 50;
+  for (const bar of rounded) peak = Math.max(peak, bar);
+  return { rate, live, bars: rounded, scale: Math.round(peak) };
 }
 function hasTotalMeasured(tops: readonly Task[], data: WorkspaceData, now: number): boolean {
   for (const task of tops) {
@@ -276,6 +289,25 @@ function SpeedHelp({ bars }: { bars: boolean }) {
     {bars && <p className="m-0 mt-1">{t("speed.helpBars")}</p>}
     <p className="m-0 mt-2 border-t border-rule pt-2">{t("speed.helpZero")}</p>
   </HelpTip></CapCentred>;
+}
+
+/**
+ * Folded In progress bar's live telemetry: total output rate + unit and the summed 60-second waveform bars.
+ * Carries no nested interactive button so the entire folded bar acts as one single disclosure control.
+ */
+export function HeadingFoldedSpeed({ tops, compact }: { tops: readonly Task[]; compact: boolean }) {
+  const { t } = useTranslation("tree");
+  const total = useSpeedSnapshot((data, now) => readTotalShown(tops, data, now), sameTotalShown);
+  if (!total) return null;
+  return <span data-token-speed data-folded-speed title={t("speed.totalTip", { count: tops.length })} className="flex flex-none items-baseline gap-2 whitespace-nowrap text-xs font-normal tabular-nums">
+    <span className="flex items-baseline gap-1">
+      <span className={cn("font-medium", rateInk(total))}>{formatRate(total.rate)}</span>
+      <span className="text-micro text-muted">{compact ? t("speed.perSecond") : t("speed.unit")}</span>
+    </span>
+    <span data-inbox-folded-bars className="inline-flex flex-none items-end">
+      <MinuteBars bars={total.bars} scale={total.scale} />
+    </span>
+  </span>;
 }
 
 /**

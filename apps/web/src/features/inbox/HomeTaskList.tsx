@@ -2,16 +2,16 @@ import { isFinished } from "@alpacawork/contract/branch";
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
-import { TabLabel, TabMarker } from "@/components/ui/tabs";
+import { Seg } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
-import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { TextMark } from "@/components/ui/text-mark";
 import { stateWord, useTaskLook } from "@/components/ui/tone";
 import { useConnection } from "@/data/connection";
 import { useTaskExists } from "@/data/queries";
 import { useOfflineShown } from "@/data/reach";
 import { isDatedRead } from "@/data/read-model";
 import type { Task } from "@/data/types";
-import type { TaskIndex, TaskSection } from "@/domain/tasks";
+import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
 import { useSentMark } from "@/features/coordinator/sent-mark";
@@ -48,6 +48,7 @@ import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import {
   HeadingAgents,
+  HeadingFoldedSpeed,
   HeadingSpeedUnit,
   HeadingTokenSpeed,
   RowTokenSpeed,
@@ -56,8 +57,6 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
-import { inboxTip } from "./ui/tooltip";
-import { useRunning } from "./use-running";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -80,11 +79,10 @@ export function useListWidthTier(
 }
 
 /**
- * Waiting-first, icon-free task list for desktop and phone:
- * - Top collapsible In progress disclosure strip (borderless quiet line when folded; recessed tray only when expanded).
- * - Consistent two-tab mode switcher directly above the list it controls (Waiting for you | Others), reusing TabMarker.
- * - Inbox mode: open, day-grouped canvas of only the tasks waiting for the user.
- * - Other mode: clean icon-free collapsible sections reusing SectionHead.
+ * Waiting-first, icon-free, single-rail task list for desktop and phone:
+ * - Top collapsible In progress live telemetry bar (agents + tok/s + 60s waveform when folded; unfolds cleanly into a tray).
+ * - Shared Seg mode switcher directly above the list it controls (Waiting for you | Others).
+ * - Zero horizontal section indentation: every heading, day divider, and task row aligns on one flush-left rail.
  */
 export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   mode: TaskList;
@@ -166,7 +164,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           <span data-inbox-count className="tabular-nums">0</span>
         </div>
       ) : doingShown ? (
-        <div data-inbox-doing-card>
+        <div data-inbox-doing-card data-open>
           <div data-section="doing" data-inbox-doing-head className="flex items-center gap-(--inbox-sp-2)">
             <button
               type="button"
@@ -202,25 +200,32 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           </div>
         </div>
       ) : (
-        <div data-section="doing" data-inbox-doing-head className="flex items-center">
-          <button
-            type="button"
-            data-inbox-doing-toggle
-            aria-expanded={false}
-            onClick={() => toggleSection("doing")}
-            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-(--inbox-sp-2) text-left"
-          >
-            <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
-              <span data-inbox-doing-title className="truncate">{sectionName(tt, "doing")}</span>
-              <span data-inbox-count className="flex-none tabular-nums">{doingCount}</span>
-              <TextMark>
-                <span data-inbox-chevron className="block size-(--inbox-sp-3)">
-                  <Icon name="right" className="block size-full" />
+        <div data-inbox-doing-card>
+          <div data-section="doing" data-inbox-doing-head className="flex items-center">
+            <button
+              type="button"
+              data-inbox-doing-toggle
+              aria-expanded={false}
+              onClick={() => toggleSection("doing")}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-(--inbox-sp-3) text-left"
+            >
+              <span className="flex min-w-0 items-baseline gap-(--inbox-sp-1)">
+                <span data-inbox-doing-title className="truncate">{sectionName(tt, "doing")}</span>
+                <span data-inbox-count className="flex-none tabular-nums">{doingCount}</span>
+                <TextMark>
+                  <span data-inbox-chevron className="block size-(--inbox-sp-3)">
+                    <Icon name="right" className="block size-full" />
+                  </span>
+                </TextMark>
+              </span>
+              {workingTops.length > 0 && (
+                <span data-inbox-doing-summary className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
+                  <HeadingAgents tops={workingTops} />
+                  <HeadingFoldedSpeed tops={workingTops} compact={compactSpeed} />
                 </span>
-              </TextMark>
-            </span>
-            <RunningMarks tops={workingTops} index={index} count={doingCount} />
-          </button>
+              )}
+            </button>
+          </div>
         </div>
       )}
     </section>
@@ -228,39 +233,17 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 
   const modeTabs = (
     <div data-inbox-mode-bar className="flex flex-none items-center">
-      <div
-        data-inbox-mode-tabs
-        role="tablist"
-        aria-label={t("inbox.views.inbox")}
-        className="relative flex min-w-0 items-center gap-(--inbox-sp-1)"
-      >
-        <TabMarker current='[role="tab"][aria-selected="true"]' />
-        <button
-          type="button"
-          role="tab"
-          aria-selected={!other}
-          data-inbox-tab="inbox"
-          data-active={!other || undefined}
-          onClick={() => setListMode("inbox")}
-          className="relative z-1 inline-flex cursor-pointer items-center gap-(--inbox-sp-1)"
-        >
-          <TabLabel>{sectionName(tt, "review")}</TabLabel>
-          <span data-inbox-count className="tabular-nums">{waitingCount}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={other}
-          data-inbox-tab="other"
-          data-inbox-open-other
-          data-active={other || undefined}
-          onClick={() => setListMode("other")}
-          className="relative z-1 inline-flex cursor-pointer items-center gap-(--inbox-sp-1)"
-        >
-          <TabLabel>{t("inbox.otherHeading")}</TabLabel>
-          <span data-inbox-count className="tabular-nums">{otherCount}</span>
-        </button>
-      </div>
+      <Seg
+        size="sm"
+        label={t("inbox.views.inbox")}
+        value={mode}
+        onChange={setListMode}
+        items={[
+          ["inbox", sectionName(tt, "review"), waitingCount],
+          ["other", t("inbox.otherHeading"), otherCount],
+        ]}
+        className="gap-(--inbox-sp-1)"
+      />
     </div>
   );
 
@@ -365,34 +348,7 @@ function ListPull({ scroll, sheet }: { scroll: RefObject<HTMLDivElement | null>;
 }
 
 /**
- * The folded In progress strip's live activity indicator: one small mark per active agent.
- * Sits inside the full-row toggle button; hovering a mark names its task.
- */
-function RunningMarks({ tops, index, count }: { tops: readonly Task[]; index: TaskIndex; count: number }) {
-  const { t } = useTranslation("ui");
-  const running = useRunning(tops, index);
-  if (running.length === 0) return null;
-  return (
-    <CapCentred
-      aria-hidden="true"
-      data-inbox-running-marks
-      {...inboxTip(t("inbox.runningFolded", { count }))}
-    >
-      {running.slice(0, 12).map(({ run, task }) => (
-        <span
-          key={run.id}
-          data-inbox-running-mark={run.state === "queued" ? "queued" : "running"}
-          {...inboxTip(`${run.taskId} ${task?.title ?? ""}`)}
-          className={cn("flex-none", run.state !== "queued" && "motion-safe:animate-pulse")}
-        />
-      ))}
-      {running.length > 12 && <span data-inbox-count className="tabular-nums">+{running.length - 12}</span>}
-    </CapCentred>
-  );
-}
-
-/**
- * A day's heading on the waiting canvas, aligned to Axis 0.
+ * A day's heading on the waiting canvas, flush-left on the shared rail with a quiet editorial hairline shelf.
  * The Earlier fold shares the exact same trailing-chevron grammar as SectionHead and In progress.
  */
 function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold?: { open: boolean; onToggle: () => void } }) {
@@ -404,7 +360,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
     </>
   );
   return (
-    <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">
+    <div data-inbox-day-line data-day-fold={fold ? "true" : undefined} className="flex items-center gap-(--inbox-sp-2)">
       {fold ? (
         <button
           type="button"
@@ -436,20 +392,10 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
   );
 }
 
-/** Leading gutter cell of a row: fixed width so unread / pending marks never shift the title axis. */
-function RowGutter({ task, unread }: { task: Task; unread: boolean }) {
-  const sent = useSentMark(task);
-  return (
-    <span data-inbox-row-gutter aria-hidden="true" className="flex items-center justify-center">
-      {sent ? <SentArc task={task} say={false} inline /> : unread ? <i data-unread /> : null}
-    </span>
-  );
-}
-
 /**
  * Unified two-line editorial task row across desktop and phone:
- * - No leading status icon.
- * - Fixed left gutter creates crisp 12px indentation under headings and holds the unread dot or pending arc.
+ * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
+ * - Unread dot sits quietly inside the row's left padding with 0px title shift; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
  * - Line 2: aligned semantic status word (only colored text on the row), quiet ID, subtle project swatch + name, and live work figures.
  */
@@ -470,6 +416,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
   const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
   const look = useTaskLook(task);
   const waited = useWaitedWord(task);
+  const sent = useSentMark(task);
   const parentInView = useTaskExists(!dated ? task.parent : null, true);
   const metaId = useId();
   const timeId = useId();
@@ -497,9 +444,9 @@ const InboxTaskRow = memo(function InboxTaskRow({
             openListedTask(task.id);
           }
         }}
-        className="grid min-w-0 flex-1 cursor-pointer items-start"
+        className="relative min-w-0 flex-1 cursor-pointer"
       >
-        <RowGutter task={task} unread={changed} />
+        {changed && !sent && <i data-unread aria-hidden="true" />}
         <div data-inbox-row-content className="min-w-0">
           <div data-inbox-row-top className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
             <button
@@ -516,7 +463,8 @@ const InboxTaskRow = memo(function InboxTaskRow({
                 {task.title}
               </span>
             </button>
-            <span id={timeId} data-inbox-row-time className="relative z-1 flex-none text-xs tabular-nums">
+            <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
+              {sent && <SentArc task={task} say={false} inline />}
               <StatusTime task={task} />
             </span>
           </div>
@@ -524,15 +472,15 @@ const InboxTaskRow = memo(function InboxTaskRow({
           <div
             id={metaId}
             data-inbox-row-meta
-            className="flex min-w-0 flex-wrap items-baseline gap-x-(--inbox-sp-2) gap-y-(--inbox-sp-0) text-xs"
+            className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-2) text-xs"
           >
             {isError && (
-              <span data-inbox-status-word="error" className="inline-flex min-w-0 shrink-[0.1] items-baseline gap-(--inbox-sp-1) font-medium text-error">
+              <span data-inbox-status-word="error" className="inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium text-error">
                 <RowKindWord task={task} agentAfter />
               </span>
             )}
             {isTurn && (
-              <span data-inbox-status-word="turn" className="inline-flex min-w-0 shrink-[0.1] items-baseline gap-(--inbox-sp-1) font-medium text-turn">
+              <span data-inbox-status-word="turn" className="inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium text-turn">
                 <RowKindWord task={task} />
               </span>
             )}

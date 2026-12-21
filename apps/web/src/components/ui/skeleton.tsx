@@ -29,48 +29,48 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
 
-/** One row of the icon-free inbox task list: fixed left gutter + two-line title and metadata. */
+/** One row of the icon-free, single-rail inbox task list: flush-left two-line title and metadata. */
 function InboxListRow({ row }: { row: number }) {
   return (
-    <li className="grid min-w-0 grid-cols-[var(--inbox-row-gutter)_minmax(0,1fr)] items-start py-(--inbox-sp-2) pr-(--inbox-row-inset)">
-      <div className="col-start-2 min-w-0">
-        <div className="flex h-5 items-center gap-(--inbox-sp-3)">
-          <Bar className={cn("h-3.5", length(row))} />
-          <Bar className="ms-auto h-3 w-10 flex-none" />
-        </div>
-        <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-2.5">
-          <Bar className="h-3 w-12 flex-none" />
-          <Bar className="h-3 w-9 flex-none" />
-          <Bar className="h-3 w-16 flex-none" />
-        </div>
+    <li className="min-w-0 px-(--inbox-row-pad) py-(--inbox-row-py)">
+      <div className="flex h-5 items-center gap-(--inbox-sp-3)">
+        <Bar className={cn("h-3.5", length(row))} />
+        <Bar className="ms-auto h-3 w-10 flex-none" />
+      </div>
+      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-2.5">
+        <Bar className="h-3 w-12 flex-none" />
+        <Bar className="h-3 w-9 flex-none" />
+        <Bar className="h-3 w-16 flex-none" />
       </div>
     </li>
   );
 }
 
 /**
- * The waiting-first home task list placeholder: top mode bar, collapsed In progress tray,
- * then the day heading and two-line icon-free rows.
+ * The waiting-first home task list placeholder: folded In progress telemetry bar,
+ * shared Seg mode switcher, then the day heading and single-rail two-line rows.
  */
 function InboxListFace({ stacked: _stacked }: { stacked: boolean }) {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
         <section data-inbox-section="doing">
-          <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-2) px-(--inbox-sp-2)">
-            <div className="flex items-center gap-(--inbox-sp-1)">
-              <Bar className="h-3.5 w-14" />
-              <Bar className="h-3 w-4" />
-            </div>
-            <div className="flex items-center gap-(--inbox-sp-1)">
-              <Bar className="size-(--inbox-dot) rounded-(--inbox-r-mark)" />
-              <Bar className="size-(--inbox-dot) rounded-(--inbox-r-mark)" />
+          <div data-inbox-doing-card>
+            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-2) px-(--inbox-row-pad)">
+              <div className="flex items-center gap-(--inbox-sp-1)">
+                <Bar className="h-3.5 w-14" />
+                <Bar className="h-3 w-4" />
+              </div>
+              <div className="flex items-center gap-(--inbox-sp-2)">
+                <Bar className="h-3 w-8" />
+                <Bar className="h-3 w-12" />
+              </div>
             </div>
           </div>
         </section>
-        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-2) px-(--inbox-sp-2)">
-          <Bar className="h-(--inbox-ctrl-sm-h) w-20 rounded-(--inbox-r-sm)" />
-          <Bar className="h-(--inbox-ctrl-sm-h) w-16 rounded-(--inbox-r-sm)" />
+        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-2)">
+          <Bar className="h-(--inbox-ctrl-sm-h) w-22 rounded-(--inbox-r-sm)" />
+          <Bar className="h-(--inbox-ctrl-sm-h) w-24 rounded-(--inbox-r-sm)" />
         </div>
         <section data-inbox-section="review">
           <div data-inbox-day-line className="flex items-center gap-(--inbox-sp-2)">

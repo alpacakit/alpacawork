@@ -335,14 +335,16 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 
 /* ── The task list ──
-   Waiting-first, icon-free editorial hierarchy with two crisp vertical axes:
-   - Axis 0 (--inbox-axis-head): In progress disclosure, mode tabs, day headings, and Other section headings
-   - Axis 1 (--inbox-row-gutter): every task row's title and aligned semantic metadata (12px inset under headings) */
+   Waiting-first, icon-free, single-rail editorial hierarchy (zero section indentation):
+   - Outer box edge (0px): In progress strip/card, active Seg pill, hovered/selected row pill, composer box
+   - Single inner text rail (--inbox-row-pad = 12px): In progress title, Seg label, day/section headers, and every task title & line-2 status word */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-sp-3);
-  --inbox-axis-head: var(--inbox-sp-2);
-  --inbox-row-gutter: var(--inbox-sp-5);
+  --inbox-row-pad: var(--inbox-sp-3);
+  --inbox-row-py: var(--inbox-sp-2);
+  --inbox-row-title-lh: var(--inbox-lh-body);
+  --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
@@ -364,7 +366,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --pane-fade-top: var(--bar-h, 0px);
 }
 
-/* Quiet counts and disclosure chevrons shared across In progress, days, tabs, and Other sections. */
+/* Quiet counts and disclosure chevrons shared across In progress, days, and Other sections. */
 [data-inbox-count] {
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
@@ -393,21 +395,35 @@ html[data-page-inbox-chat-held] [data-inbox] {
   background: var(--inbox-press);
 }
 
-/* In progress: quiet borderless one-line disclosure when folded; recessed tray only when expanded. */
+/* In progress: quiet hairline-framed live telemetry strip when folded; unfolds into a recessed tray with 0px shift. */
 [data-inbox-doing-empty] {
   min-height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-axis-head) var(--inbox-row-inset);
+  padding-inline: var(--inbox-row-pad);
   align-items: center;
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   color: var(--inbox-ink-3);
+}
+[data-inbox-doing-card] {
+  border-radius: var(--inbox-r-md);
+  background: color-mix(in oklab, var(--inbox-fill) 45%, transparent);
+  box-shadow: inset 0 0 0 var(--inbox-hair) var(--inbox-line);
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
+}
+[data-inbox-doing-card][data-open] {
+  background: var(--inbox-fill);
 }
 [data-inbox-doing-head] {
   min-height: var(--inbox-subbar-h);
 }
 [data-inbox-doing-toggle] {
   min-height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-axis-head) var(--inbox-row-inset);
+  padding-inline: var(--inbox-row-pad);
+  border-radius: var(--inbox-r-md);
+}
+[data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
+  border-radius: var(--inbox-r-md) var(--inbox-r-md) 0 0;
+  padding-inline-end: var(--inbox-sp-1);
 }
 [data-inbox-doing-title] {
   font-size: var(--inbox-fs-ui);
@@ -415,36 +431,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
   font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink-2);
 }
-[data-inbox-doing-card] {
-  border-radius: var(--inbox-r-md);
-  background: var(--inbox-fill);
-  box-shadow: inset 0 0 0 var(--inbox-hair) var(--inbox-line);
-}
-[data-inbox-doing-card] [data-inbox-doing-toggle] {
-  border-radius: var(--inbox-r-md) var(--inbox-r-md) 0 0;
-  padding-inline-end: var(--inbox-sp-1);
-}
 [data-inbox-doing-speed] {
-  padding-inline-end: var(--inbox-row-inset);
+  padding-inline-end: var(--inbox-row-pad);
 }
-[data-inbox-running-marks] > :last-child {
-  align-items: center;
-  gap: var(--inbox-sp-1);
-}
-[data-inbox-running-mark] {
-  width: var(--inbox-dot);
-  height: var(--inbox-dot);
-  border-radius: var(--inbox-r-mark);
-}
-[data-inbox-running-mark="running"] {
-  background: var(--working);
-}
-[data-inbox-running-mark="queued"] {
-  border: var(--inbox-hair) solid var(--working);
-}
-/* Concentric tray inset: sp-1 (4px) padding + sp-4 (16px) row gutter = sp-5 (20px) exact title alignment. */
+/* Concentric tray inset: sp-1 (4px) padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail title alignment. */
 [data-inbox-doing-body] {
-  --inbox-row-gutter: var(--inbox-sp-4);
+  --inbox-row-pad: var(--inbox-sp-2);
   border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: var(--inbox-sp-1);
 }
@@ -452,29 +444,37 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: var(--inbox-r-sm);
 }
 
-/* Unified two-tab mode switcher directly above the list it controls (reuses TabMarker + [data-inbox-tab]). */
+/* Shared Seg mode switcher directly above the list it controls, aligned flush to the outer edge & inner text rail. */
 [data-inbox-mode-bar] {
   margin-block-start: var(--inbox-sp-4);
-  margin-block-end: var(--inbox-sp-3);
+  margin-block-end: var(--inbox-sp-4);
 }
 [data-inbox-section="doing"][data-doing-tray="open"] + [data-inbox-mode-bar] {
   margin-block-start: var(--inbox-sp-5);
 }
-[data-inbox-mode-tabs] [data-inbox-tab][data-active] {
-  font-weight: var(--inbox-fw-strong);
+[data-inbox-mode-bar] [data-seg] {
+  padding-inline: var(--inbox-row-pad);
+  border-radius: var(--inbox-r-sm);
+  font-size: var(--inbox-fs-ui);
+  line-height: var(--inbox-lh-ui);
 }
-[data-inbox-mode-tabs] [data-inbox-tab][data-active] [data-inbox-count] {
+[data-inbox-mode-bar] [data-tab-marker] {
+  border-radius: var(--inbox-r-sm);
+  background: var(--inbox-tint);
+}
+[data-inbox-mode-bar] [data-seg][aria-current="true"] [data-seg-count] {
   color: var(--inbox-ink-2);
 }
 
 [data-inbox-empty-review] {
-  padding: var(--inbox-sp-3) var(--inbox-row-inset) var(--inbox-sp-3) var(--inbox-axis-head);
+  padding: var(--inbox-sp-3) var(--inbox-row-pad);
 }
 
-/* Day headings on the open waiting canvas, aligned to Axis 0. */
+/* Day headings on the waiting canvas: flush-left on the single rail with a quiet editorial hairline shelf. */
 [data-inbox-day-line] {
-  min-height: var(--inbox-chip-h);
-  padding-inline: var(--inbox-axis-head) var(--inbox-row-inset);
+  margin-inline: var(--inbox-row-pad);
+  padding-block: 0 var(--inbox-sp-1);
+  border-bottom: var(--inbox-hair) solid var(--inbox-shelf-line);
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   font-weight: var(--inbox-fw-regular);
@@ -488,62 +488,79 @@ html[data-page-inbox-chat-held] [data-inbox] {
   margin-block-start: var(--inbox-sp-1);
 }
 ul[data-inbox-rows] + [data-inbox-day-line] {
-  margin-block-start: var(--inbox-sp-5);
+  margin-block-start: var(--inbox-sp-6);
 }
 [data-inbox-day-line] + [data-inbox-day-line] {
-  margin-block-start: var(--inbox-sp-2);
+  margin-block-start: var(--inbox-sp-3);
 }
 [data-inbox-day-name] {
   color: var(--inbox-ink-2);
-  font-weight: var(--inbox-fw-strong);
+  font-weight: var(--inbox-fw-medium);
 }
 [data-inbox-day-date] {
   font-feature-settings: "halt";
 }
-[data-inbox-day-line]:has(> button) {
-  padding-inline-start: 0;
+[data-inbox-day-line][data-day-fold] {
+  margin-inline: 0;
+  padding-block: 0;
+  border-bottom: 0;
 }
 [data-inbox-day-line] button {
-  min-height: var(--inbox-chip-h);
-  padding-inline: var(--inbox-axis-head);
+  min-height: var(--inbox-ctrl-sm-h);
+  padding-inline: var(--inbox-row-pad);
 }
 
-/* Other mode: clean typographic collapsible headings reusing SectionHead (no rule, no colored square). */
+/* Other mode: single-rail typographic collapsible sections reusing SectionHead with matching quiet hairline shelf. */
 [data-inbox-other-sections] > [data-inbox-section] + [data-inbox-section] {
-  margin-block-start: var(--inbox-sp-5);
+  margin-block-start: var(--inbox-sp-6);
 }
 [data-inbox-other-sections] [data-section] {
+  position: relative;
   border-bottom: 0;
+}
+[data-inbox-other-sections] [data-section]::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: var(--inbox-row-pad);
+  border-bottom: var(--inbox-hair) solid var(--inbox-shelf-line);
+  pointer-events: none;
 }
 [data-inbox-other-sections] [data-section] > div {
   position: static;
-  min-height: var(--inbox-row-h);
-  padding-inline-start: 0;
-  padding-inline-end: var(--inbox-row-inset);
+  min-height: var(--inbox-ctrl-sm-h);
+  padding-inline: 0 var(--inbox-row-pad);
+  padding-block-end: var(--inbox-sp-0);
 }
 [data-inbox-task-list] [data-inbox-other-sections] [data-section] h2 {
   padding-inline-end: 0;
   align-items: center;
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  font-weight: var(--inbox-fw-medium);
   color: var(--inbox-ink-2);
 }
 [data-inbox-other-sections] [data-section] button[aria-expanded] {
   min-height: var(--inbox-ctrl-sm-h);
-  padding-inline: var(--inbox-axis-head);
+  padding-inline: var(--inbox-row-pad);
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
   color: inherit;
 }
 [data-inbox-other-sections] [data-section] + ul[data-inbox-rows] {
   margin-block-start: var(--inbox-sp-1);
 }
 [data-inbox-shelved-list] {
-  margin-block-start: var(--inbox-sp-5);
-  padding-inline: var(--inbox-axis-head) var(--inbox-row-inset);
+  margin-block-start: var(--inbox-sp-6);
+  padding-inline: var(--inbox-row-pad);
 }
 [data-inbox-shelved-list] [data-shelved] {
   width: auto;
   padding-inline: 0;
 }
 
-/* Unified two-line editorial task rows. */
+/* Unified two-line editorial task rows — zero section indentation, flush with headings. */
 [data-inbox-task-list] ul[data-inbox-rows] {
   gap: var(--inbox-sp-0);
 }
@@ -553,20 +570,20 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   border-radius: var(--inbox-r-md);
 }
 [data-inbox-task-list] li[data-row] > [data-row-label] {
-  grid-template-columns: var(--inbox-row-gutter) minmax(0, 1fr);
-  padding-block: var(--inbox-sp-2);
-  padding-inline-end: var(--inbox-row-inset);
+  padding-block: var(--inbox-row-py);
+  padding-inline: var(--inbox-row-pad);
   border-radius: inherit;
 }
-[data-inbox-row-gutter] {
-  height: var(--inbox-lh-body);
-}
-[data-inbox-row-gutter] [data-unread] {
+[data-inbox-task-list] li[data-row] > [data-row-label] > [data-unread] {
+  position: absolute;
+  inset-inline-start: calc((var(--inbox-row-pad) - var(--inbox-dot)) / 2);
+  inset-block-start: calc(var(--inbox-row-py) + (var(--inbox-row-title-lh) - var(--inbox-dot)) / 2);
   display: block;
   width: var(--inbox-dot);
   height: var(--inbox-dot);
   border-radius: var(--inbox-r-full);
   background: var(--inbox-accent);
+  pointer-events: none;
 }
 [data-inbox-task-list] [data-inbox-row-title] {
   font-size: var(--inbox-fs-body);
@@ -601,6 +618,13 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 [data-inbox-task-list] [data-picked] [data-inbox-row-time] [data-row-status]:not(.text-working) {
   color: var(--inbox-ink-2);
+}
+
+/* Below 340px (small phones / ultra-narrow columns), keep folded In progress clean by hiding only the waveform bars. */
+@container inbox-left-stage (inline-size < 340px) {
+  [data-inbox-folded-bars] {
+    display: none;
+  }
 }
 
 /* Below 312px (where 32px controls crowd the project name), tighten trailing controls while keeping row-text alignment. */
@@ -667,31 +691,18 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   --inbox-list-row-h: var(--inbox-bar-h);
   --inbox-chip-h: var(--inbox-subbar-h);
   --inbox-ctrl-sm-h: var(--inbox-subbar-h);
+  --inbox-row-py: calc(var(--inbox-sp-2) + var(--inbox-sp-0));
+  --inbox-row-title-lh: var(--inbox-lh-read);
 }
-[data-inbox="sheet"] [data-inbox-mode-tabs] [data-inbox-tab] {
-  position: relative;
+[data-inbox="sheet"] [data-inbox-mode-bar] [data-seg] {
   height: var(--inbox-subbar-h);
-  padding-inline: var(--inbox-axis-head);
-}
-[data-inbox="sheet"] [data-inbox-mode-tabs] [data-inbox-tab]::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block: calc((var(--inbox-bar-h) - var(--inbox-subbar-h)) / -2);
+  padding-inline: var(--inbox-row-pad);
 }
 [data-inbox="sheet"] [data-inbox-doing-head],
-[data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-head],
 [data-inbox="sheet"] [data-inbox-doing-toggle],
-[data-inbox="sheet"] [data-inbox-doing-card] [data-inbox-doing-toggle],
 [data-inbox="sheet"] [data-inbox-other-sections] [data-section] button[aria-expanded],
 [data-inbox="sheet"] [data-inbox-day-line] button {
   min-height: var(--inbox-bar-h);
-}
-[data-inbox="sheet"] [data-inbox-task-list] li[data-row] > [data-row-label] {
-  padding-block: calc(var(--inbox-sp-2) + var(--inbox-sp-0));
-}
-[data-inbox="sheet"] [data-inbox-row-gutter] {
-  height: var(--inbox-lh-read);
 }
 [data-inbox="sheet"] [data-inbox-task-list] [data-inbox-row-title] {
   font-size: var(--inbox-fs-read);
