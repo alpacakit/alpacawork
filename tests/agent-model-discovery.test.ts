@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'yaml';
 import { BUNDLED_AGENT_MODELS, resolveOfferedSelection, selectionOffer, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
@@ -251,6 +251,53 @@ function controlledDeadlines(t: TestContext) {
   return timers;
 }
 
+modelTest('a slow resolver that joins a later refresh returns by its own deadline', async t => {
+  let notices = 0;
+  const ws = await workspace(t, { agy: {} }, () => { notices++; });
+  mockGoogle(t);
+  const cli = ws.executable('agy');
+  cli.response(agyRows('alpha'));
+  const before = await ws.refresh();
+  const finishCli = cli.response(agyRows('beta'), { held: true });
+  const deadlines = controlledDeadlines(t);
+  const resolving = deferred<void>(), finishResolve = deferred<void>();
+  let resolveCalls = 0, firstReturned = false, laterReturned = false;
+  const stub = t.mock.method(fs, 'realpath', async path => {
+    if (path === cli.run && ++resolveCalls === 1) {
+      resolving.resolve();
+      await finishResolve.promise;
+    }
+    return realpathSync(path);
+  });
+  syncBuiltinESMExports();
+  try {
+    const first = ws.refresh().then(lists => { firstReturned = true; return lists; });
+    await resolving.promise;
+    const later = ws.refresh().then(lists => { laterReturned = true; return lists; });
+    await until(() => cli.calls() === 2);
+    finishResolve.resolve();
+    await tick();
+    assert.equal(firstReturned, false);
+    deadlines[0]!.abort();
+    await tick();
+    assert.equal(firstReturned, true);
+    assert.deepEqual(await first, before);
+    assert.equal(laterReturned, false);
+    assert.equal(notices, 1);
+    finishCli();
+    assert.deepEqual(ids(await later), ['beta']);
+    assert.deepEqual(ids(ws.listed()), ['beta']);
+    assert.equal(notices, 2);
+    assert.equal(cli.calls(), 2);
+  } finally {
+    finishResolve.resolve();
+    finishCli();
+    await releaseModelLists(ws.root);
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 modelTest('a timed-out command leaves its previous list and cannot block other refreshes or reads', async t => {
   const ws = await workspace(t);
   mockGoogle(t);
@@ -267,7 +314,7 @@ modelTest('a timed-out command leaves its previous list and cannot block other r
   const later = ws.refresh();
   await until(() => ids(ws.listed(), 'other')?.[0] === 'beta');
   assert.deepEqual(ws.listed().agy, before);
-  timers[0]!.abort();
+  timers[1]!.abort();
   assert.deepEqual((await held).agy, { ...before, sources: { ...before.sources, cli: 'unavailable' } });
   await later;
 });
@@ -400,7 +447,7 @@ modelTest('a provider download has a deadline independent of the first trial tha
   ws.config({ agy: {}, other: { adapter: 'agy', command: b.run } });
   const later = ws.refresh();
   await until(() => b.calls() === 1);
-  timers[0]!.abort();
+  timers[1]!.abort();
   assert.equal((await first).agy?.fetchedAt, null);
   response.resolve(Response.json(google));
   assert.deepEqual(ids(await later, 'other'), ['beta']);
@@ -569,7 +616,7 @@ modelTest('settings read the current list while executable resolution, acquisiti
     const timer = timers.length;
     const expired = ws.refresh();
     await resolving.promise;
-    timers[timer]!.abort();
+    timers[timer + 1]!.abort();
     const retained = (await expired).other!;
     assert.deepEqual(retained, { ...acquired, sources: { cli: 'unavailable', 'models.dev': 'unavailable' } });
     assert.equal(b.calls(), 1);

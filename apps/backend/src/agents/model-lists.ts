@@ -400,16 +400,19 @@ function startOrJoinTrial(root: string, state: ModelListState, source: ModelList
   return trial.done;
 }
 
-/** Each target commits as soon as its attempt settles. The response waits for this request's targets. */
+/** Each target commits as soon as its attempt settles, even after the caller's wait expires. */
 export async function refreshModelLists(root: string, agents: Record<string, AgentSetting>,
   environment?: InspectionEnvironment, currentAgents = () => agents): Promise<AgentModelLists> {
   const state = modelListState(root);
-  await initializeModelLists(root, environment);
-  if (state.stop.signal.aborted) return {};
-  const targets = new Map(configuredSources(agents, state.environment).map(([, source]) => [source.key, source]));
-  pruneInactive(root, state, new Set(targets.keys()));
-  const results = await Promise.allSettled([...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents)));
-  const failed = results.find(result => result.status === 'rejected');
+  const deadline = AbortSignal.any([state.stop.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)]);
+  const completion = initializeModelLists(root, environment).then(async () => {
+    if (state.stop.signal.aborted) return [];
+    const targets = new Map(configuredSources(agents, state.environment).map(([, source]) => [source.key, source]));
+    pruneInactive(root, state, new Set(targets.keys()));
+    return Promise.allSettled([...targets.values()].map(target => startOrJoinTrial(root, state, target, currentAgents)));
+  });
+  const results = await untilAbort(deadline, () => completion);
+  const failed = results?.find(result => result.status === 'rejected');
   if (failed) throw failed.reason;
   return state.stop.signal.aborted ? {} : modelListsForAgents(root, currentAgents());
 }

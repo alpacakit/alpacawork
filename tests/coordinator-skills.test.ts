@@ -308,7 +308,7 @@ test('default bridge profiles discover the skills their headless commands can ca
   f.skill(join(f.home, '.grok/skills/hidden'), 'grok-hidden', 'Grok automatic only', 'user-invocable: false\n');
   f.skill(join(f.home, '.pi/agent/skills/group/one'), 'manual', 'Pi explicit only', 'disable-model-invocation: true\n');
   const catalog = (adapter: 'agy' | 'grok' | 'pi' | 'copilot' | 'opencode') => {
-    const built = compileAgentSetting(adapter, defaultAgentSetting(adapter));
+    const built = compileAgentSetting(adapter, defaultAgentSetting(adapter), modelListFor({}, adapter, adapter));
     const { launch } = prepareCoordinatorLaunch(built, { mode: 'start', path: '/synthetic' });
     const argv = resolveAgentLaunchArgv(launch, { session: 'catalog-session', result: 'catalog-result' });
     return coordinatorSkills({ ...f.input(adapter, argv), adapter });

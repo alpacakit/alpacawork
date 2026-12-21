@@ -146,12 +146,17 @@ export function effectiveAgentValues(offer: SelectionOffer, values: Selection): 
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, inactive.has(key) ? null : value]));
 }
 
+/** The offer used by admission after checking that this profile can accept a launch. */
+export function requestSelectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
+  if (compiled.setting.enabled === false) throw new AgentUnavailable();
+  return selectionOffer(compiled);
+}
+
 /** Explicit commands → conversation's previous values → defaults for newly introduced keys.
  * A removed/unused old key requires a new conversation; never silently discard it.
  */
 export function resolveAgentSelection(compiled: CompiledAgentSetting, explicit: Selection = {}, previous: Selection = {}): ResolvedAgentSelection {
-  if (compiled.setting.enabled === false) throw new AgentUnavailable();
-  return resolveOfferedSelection(selectionOffer(compiled), explicit, previous);
+  return resolveOfferedSelection(requestSelectionOffer(compiled), explicit, previous);
 }
 /** The same rule on an offer alone (an enabled agent's, as the screen receives it). */
 export function resolveOfferedSelection(offer: SelectionOffer, explicit: Selection = {}, previous: Selection = {}): ResolvedAgentSelection {

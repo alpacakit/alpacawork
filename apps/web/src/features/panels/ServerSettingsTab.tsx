@@ -2,7 +2,7 @@ import { useSettingsFrame } from "./SettingsFrame";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { /* DEFAULT_JEV_SETTINGS, */ agentModelListsSchema, DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, type ServerSettings } from "@alpacawork/contract";
+import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -302,8 +302,8 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
   const refreshLists = async () => {
     setRefresh({ busy: true, failed: false });
     try {
-      const modelLists = await api.runWithin(commandRoute('config/refresh-models'), agentModelListsSchema, {}, 15_000);
-      queryClient.setQueryData<ServerSettings>(resources.serverSettings(root).queryKey, current => current && { ...current, modelLists });
+      const choices = await api.runWithin(commandRoute('config/refresh-models'), serverAgentChoicesSchema, {}, 15_000);
+      queryClient.setQueryData<ServerSettings>(resources.serverSettings(root).queryKey, current => current && { ...current, ...choices });
       setRefresh({ busy: false, failed: false });
     } catch {
       setRefresh({ busy: false, failed: true });

@@ -9,8 +9,9 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { BUNDLED_AGENT_MODELS, DEFAULT_LIMITS, DEFAULT_SCHEMA, serverSettingsSchema, type Limits } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, DEFAULT_LIMITS, DEFAULT_SCHEMA, serverAgentChoicesSchema, serverSettingsSchema, type Limits } from '@alpacawork/contract';
 import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
+import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/recovery';
 import { Problem, errorBody, parseInput } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { readAgentsSettings, validateAgentSelection } from '@alpacawork/backend/test-dist/agents-settings.js';
@@ -142,7 +143,7 @@ test('a project\'s name, values and fields are its Task\'s; config.yaml and its 
   const task = (await commands.create({ parentId: nested.id, userRequested: null, tasks: [{ title: 'Work' }] })).tasks[0];
   assert.equal(readSchema(root, task.id).from, null, 'no project has fields of its own: the default schema');
   const saved = (await commands.update({ id: project, title: 'Launch Room', values: { project_policy: 'Ship it' },
-    reason: 'Set project policy for test', expectedTaskHash: await hash(project) })).task;
+    reason: () => 'Set project policy for test', expectedTaskHash: await hash(project) })).task;
   // One save carries the title record and the values record.
   assert.deepEqual([saved.title, saved.values, saved.version], ['Launch Room', { project_policy: 'Ship it' }, 2]);
   assert.deepEqual(currentTaskLog(root,project).slice(1).map(entry => entry.kind), ['retitled', 'body_updated']);
@@ -185,7 +186,8 @@ test('nothing changed writes nothing; a broken block or a stale hash writes noth
 });
 
 test('HTTP reads and saves the server settings against the config.yaml hash', async t => {
-  const { root } = setup(t, CONFIG.replace('  claude:', '  claude: {}\n  claude-manual:'));
+  const { root } = setup(t, CONFIG.replace('  claude:', '  claude: {}\n  claude-manual:') +
+    '  codex: { enabled: false }\n');
   const server = await startServer(root, 0, { scheduleModelRefresh: false });
   try {
     const got = serverSettingsSchema.parse(await (await fetch(new URL('/api/commands/config/get', server.url))).json());
@@ -195,10 +197,12 @@ test('HTTP reads and saves the server settings against the config.yaml hash', as
     for (const key of ['aiStack', 'coordinatorAiStack']) {
       assert.equal(await post(got.hash!, { [key]: [{ agent: 'claude', values: { model: 'unoffered' } }] }), 400);
     }
-    assert.deepEqual(got.modelLists, { claude: BUNDLED_AGENT_MODELS.claude });
+    assert.deepEqual(got.modelLists, { claude: BUNDLED_AGENT_MODELS.claude, codex: BUNDLED_AGENT_MODELS.codex });
     assert.equal(got.modelLists.claude?.fetchedAt, null);
     const settings = readAgentsSettings(root);
     assert.ok(settings.ok);
+    assert.equal(Object.hasOwn(got.offers, 'codex'), false);
+    assert.throws(() => validateAgentSelection(settings.config, 'codex', {}), { reason: { kind: 'agent_unavailable' } });
     for (const [key, { model, models }] of Object.entries(got.offers)) {
       assert.ok(model?.candidates.length);
       for (const candidate of model.candidates) {
@@ -230,14 +234,37 @@ test('HTTP reads and saves the server settings against the config.yaml hash', as
   } finally { await server.close(); }
 });
 
-test('config get keeps choices for valid profiles when another profile is malformed', async t => {
+test('config get keeps readable lists but omits offers when the config cannot admit a request', async t => {
   const { root } = setup(t, 'agents:\n  claude: {}\n  codex: { command: relative }\n');
+  assert.equal(readAgentsSettings(root).ok, false);
   const settings = await readServerSettings(root);
   assert.equal(settings.hash, null);
   assert.ok(settings.error);
   assert.deepEqual(settings.modelLists, { claude: BUNDLED_AGENT_MODELS.claude });
-  assert.deepEqual(Object.keys(settings.offers), ['claude']);
-  assert.ok(settings.offers.claude?.model?.candidates.includes('opus'));
+  assert.deepEqual(settings.offers, {});
+});
+
+test('config refresh-models returns the same choices as config get, including a profile without a model', async t => {
+  const { root } = setup(t, 'agents:\n  pi: {}\n  claude: {}\n');
+  // The only listed profile has no executable in the isolated PATH.
+  const server = await startServer(root, 0, { scheduleModelRefresh: false, agentInspection: { cwd: root, env: { PATH: root, HOME: root } } });
+  try {
+    const { restoreId } = recoveryIdentitySchema.parse(await (await fetch(new URL('/api/runtime/recovery', server.url))).json());
+    const response = await fetch(new URL('/api/commands/config/refresh-models', server.url), { method: 'POST',
+      headers: { 'content-type': 'application/json', [RESTORE_HEADER]: restoreId }, body: '{}' });
+    assert.equal(response.status, 200);
+    const refreshed = serverAgentChoicesSchema.parse(await response.json());
+    const { modelLists, offers } = serverSettingsSchema.parse(await (await fetch(new URL('/api/commands/config/get', server.url))).json());
+    assert.deepEqual(refreshed, { modelLists, offers });
+    assert.equal(modelLists.claude?.fetchedAt, null);
+    assert.ok(offers.claude?.model?.candidates.includes('opus'));
+    const pi = offers.pi!;
+    assert.deepEqual(pi.model?.candidates, [null]);
+    assert.ok(pi.models['-']?.find(choice => choice.key === 'effort')?.candidates.includes('high'));
+    const settings = readAgentsSettings(root);
+    assert.ok(settings.ok);
+    assert.doesNotThrow(() => validateAgentSelection(settings.config, 'pi', { effort: 'high' }));
+  } finally { await server.close(); }
 });
 
 test('side settings failures keep the missing file or YAML position as machine facts', async t => {
@@ -306,7 +333,7 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
     assert.deepEqual(parse(file(root)).agents.codex, switched);
 
     const failed = await refreshConfiguredModelLists(root, environment);
-    assert.equal(failed.codex?.sources.cli, 'unavailable');
+    assert.equal(failed.modelLists.codex?.sources.cli, 'unavailable');
     await save(root, {
       config: rest({ parallel: 4 }), expectedConfigHash: changed.hash, agents: changed.agentsText,
     });

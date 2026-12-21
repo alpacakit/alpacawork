@@ -101,6 +101,12 @@ export const agentInspectionInput = z.object({
     ctx.addIssue({ code: 'custom', path: ['command'], message: 'This adapter uses a bundled runtime and does not accept command' });
 });
 
+export const serverAgentChoicesSchema = z.strictObject({
+  modelLists: agentModelListsSchema,
+  offers: z.record(z.string(), selectionOfferSchema),
+});
+export type ServerAgentChoices = z.infer<typeof serverAgentChoicesSchema>;
+
 /** config.yaml's limits and agents block; `hash` is the file's, so a save refuses a file changed since this read. */
 export const serverSettingsSchema = z.object({
   // jev: jevFormSettingsSchema, // Initial release.
@@ -111,8 +117,7 @@ export const serverSettingsSchema = z.object({
   agentsText: z.string(),
   /** Effective values at the time of the read or save. */
   agents: agentsSchema,
-  modelLists: agentModelListsSchema,
-  offers: z.record(z.string(), selectionOfferSchema),
+  ...serverAgentChoicesSchema.shape,
   /** The two roots' explicit rows and the stamps required to save each one. */
   aiStack: modelOrderPrefixSchema,
   coordinatorAiStack: modelOrderPrefixSchema,

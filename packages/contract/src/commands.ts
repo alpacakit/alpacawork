@@ -1,4 +1,3 @@
-import { agentModelListsSchema } from './agent-model-list.js';
 import { resumeStatusInput, resumeStatusSchema } from './resume-continuation.js';
 import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
   modelRulesDeleteInput, modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
@@ -39,7 +38,7 @@ import { agentNameSchema, automationRunListMetaSchema, runReasonSchema, runRoleS
 import { beforeRestoreOperationSchema, unknownAfterRestoreOperationSchema } from './recovery.js';
 import { attachmentResultSchema, taskGetPlacementSchema, startOrderSchema, taskLifecycleSchema, projectShelfInfoSchema, projectShelfSchema, taskPlanResultSchema, taskWriteResultSchema, taskReportResultSchema,
   taskRequestResultSchema, taskPlacementResultSchema, taskGetRunSchema, controlRunFilesSchema, workspaceUrlSchema } from './control-contract.js';
-import { serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
+import { serverAgentChoicesSchema, serverInspectionSchema, serverSettingsSchema } from './server-settings.js';
 import {
   automationIdSchema, automationListInput,
   AUTOMATION_SIGNAL_DATA_BYTES, automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
@@ -945,9 +944,11 @@ const definitions = {
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
       'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',
-      'offers gives the choices accepted for a request, by profile, after applying its settings.') }),
+      'offers gives the selectable values for profiles that accept requests.') }),
   'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
-    output: agentModelListsSchema, help: help('Refresh the lists and return them by profile. An unavailable source keeps its last usable list.') }),
+    output: serverAgentChoicesSchema, help: help(
+      'Returns modelLists and offers in the same form as config get. An unavailable source keeps its last usable list.',
+      'When the wait expires, returns the current lists and choices while discovery continues.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
     [text('adapter', 'Adapter to inspect with --command'), text('command', 'Absolute executable path to inspect (version only)')],
     { output: serverInspectionSchema, help: help(
