@@ -148,11 +148,26 @@
     "unreadable": "No se pudo reconocer la codificación de caracteres de este archivo, así que no se muestra como tabla."
   },
   "diff": {
+    "added": "Añadido",
+    "collapseLines": "Mostrar menos",
     "copied": "Copiado",
     "deleted": "Eliminado",
+    "expandOmitted": "Mostrar líneas sin cambios",
     "line": "Línea {{line}}",
     "new": "Nuevo",
-    "renamed": "Renombrado"
+    "omittedLines_one": "{{count}} línea sin cambios",
+    "omittedLines_many": "{{count}} líneas sin cambios",
+    "omittedLines_other": "{{count}} líneas sin cambios",
+    "omittedLinesInSection_one": "{{count}} línea sin cambios ({{section}})",
+    "omittedLinesInSection_many": "{{count}} líneas sin cambios ({{section}})",
+    "omittedLinesInSection_other": "{{count}} líneas sin cambios ({{section}})",
+    "removed": "Eliminado",
+    "renamed": "Renombrado",
+    "showChangesOnly": "Solo cambios",
+    "showFull": "Mostrar texto completo",
+    "showMoreLines_one": "Mostrar {{count}} línea más",
+    "showMoreLines_many": "Mostrar {{count}} líneas más",
+    "showMoreLines_other": "Mostrar {{count}} líneas más"
   },
   "diffCard": {
     "binary": "binario",

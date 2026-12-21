@@ -1,5 +1,4 @@
 import { createPortal } from "react-dom";
-import { createTwoFilesPatch } from "diff";
 import { automationEventSource } from "@alpacawork/contract/automation-program";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -55,6 +54,8 @@ import { aiName, aiPills, builtinAbout, limitItems, reasonText, runWeight, stats
 import { ENTRY_ROW, EntryFace } from "@/features/reader/EntryFace";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
+import { DiffPieces } from "@/features/reader/diff/DiffPieces";
+import { buildFilesPatch } from "@/features/reader/diff/text-diff";
 import { ReaderCardFrame } from "@/features/reader/ReaderCardFrame";
 import { SourceCode } from "@/features/reader/CodeBlock";
 import { wordChanges } from "@/features/reader/diff/word-changes";
@@ -325,10 +326,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
   return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
     action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || busy} onClick={enable}>{t("band.switchVersion")}</Button>}>
     {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
-    <p dir="auto" className="m-0 mb-2 text-sm">{wordChanges(live.docs.run.summary, latest.docs.run.summary).map((part, at) =>
-      part.kind === "del" ? <del key={at} data-automation-differs className="text-muted">{part.text}</del>
-        : part.kind === "add" ? <mark key={at} data-automation-differs className="rounded-xs bg-new/15 text-ink">{part.text}</mark>
-        : part.text)}</p>
+    <p dir="auto" className="m-0 mb-2 text-sm"><DiffPieces pieces={wordChanges(live.docs.run.summary, latest.docs.run.summary)} /></p>
     {!needsBand && <ChangeReasonField id={`automation-switch-reason-${automation.id}`} className="mb-2 max-w-xl"
       value={reason} onChange={setReason} disabled={writeDisabled || busy} />}
     {addsAccess(latest, live) &&
@@ -371,14 +369,7 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   if (!oldFiles.data || !newFiles.data) return <PendingRegion pending shape="rows" />;
   const old = new Map(oldFiles.data.map(file => [file.path, file.text]));
   const next = new Map(newFiles.data.map(file => [file.path, file.text]));
-  const paths = new Set([...old.keys(), ...next.keys()]);
-  const diff = [...paths].flatMap(path => {
-    if (old.get(path) === next.get(path)) return [];
-    const patch = createTwoFilesPatch(old.has(path) ? `a/${path}` : "/dev/null", next.has(path) ? `b/${path}` : "/dev/null",
-      old.get(path) ?? "", next.get(path) ?? "");
-    const header = patch.indexOf("\n--- ") + 1;
-    return `diff --git a/${path} b/${path}\n${patch.slice(header)}`;
-  }).join("\n");
+  const { patch: diff } = buildFilesPatch(old, next);
   return <div data-automation-source-diff className="mt-2">
     {diff ? <DiffBlock text={diff} /> : <p className="m-0 text-sm text-muted">{t("code.noDiff")}</p>}
   </div>;

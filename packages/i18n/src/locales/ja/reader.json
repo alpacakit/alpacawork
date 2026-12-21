@@ -131,11 +131,20 @@
     "unreadable": "文字コードを判別できないため、表にしません。"
   },
   "diff": {
+    "added": "追加",
+    "collapseLines": "折りたたむ",
     "copied": "複製",
     "deleted": "削除",
+    "expandOmitted": "省略行を展開",
     "line": "{{line}}行目",
     "new": "新規",
-    "renamed": "名前を変更"
+    "omittedLines_other": "{{count}}行を省略",
+    "omittedLinesInSection_other": "{{count}}行を省略（{{section}}）",
+    "removed": "削除",
+    "renamed": "名前を変更",
+    "showChangesOnly": "変更箇所のみ",
+    "showFull": "全文を表示",
+    "showMoreLines_other": "残り{{count}}行を表示"
   },
   "diffCard": {
     "binary": "バイナリ",

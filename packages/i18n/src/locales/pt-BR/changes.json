@@ -173,7 +173,6 @@
     "openGeneralSettings": "Abrir configurações gerais"
   },
   "diff": {
-    "field": "Campo",
     "before": "Antes",
     "after": "Depois",
     "empty": "(nenhum)",

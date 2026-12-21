@@ -165,7 +165,6 @@
     "openGeneralSettings": "打开常规设置"
   },
   "diff": {
-    "field": "字段",
     "before": "变更前",
     "after": "变更后",
     "empty": "（无）",
