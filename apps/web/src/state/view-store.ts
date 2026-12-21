@@ -83,7 +83,7 @@ export const isNarrow = () => typeof matchMedia === "function" && matchMedia(NAR
 /** Opening a file reads it in the phone resource panel. An explicit zoom within a document still uses the gallery. */
 export const fileOpeningInReader = (task: string, path: string) => fileOpening(task, path, isNarrow() ? "view" : "image");
 
-const subscribeNarrow = (onChange: () => void) => {
+export const subscribeNarrow = (onChange: () => void) => {
   const query = matchMedia(NARROW_QUERY);
   query.addEventListener("change", onChange);
   return () => query.removeEventListener("change", onChange);

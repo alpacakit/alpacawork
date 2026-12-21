@@ -14,7 +14,7 @@ import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { rememberNavigation, resumeLanding, type Resume } from "./resume";
@@ -429,7 +429,22 @@ export function useUrlBootstrap() {
     // A place noted on the step left and not yet kept is that step's, not the one shown now's, even where both show the
     // same place. The page's own steps keep it first (`stepBack`, `change`).
     const offPersonMove = onPersonMove(noteReaderPlace);
-    return () => { live = false; resume?.stop(); detach(); offPersonMove(); if (showAt === showLink) showAt = null; refresh.current = () => {}; };
+    const offLayout = subscribeNarrow(() => {
+      if (isNarrow()) return;
+      // The phone reads the address directly. On entering the desk, restore this entry as for Back or Forward.
+      navigate(() => {
+        if (!isNarrow() && !resume?.waiting()) showDesk(screenNavigation(), currentEntry()?.desk);
+      }, { write: "over" });
+    });
+    return () => {
+      live = false;
+      resume?.stop();
+      detach();
+      offPersonMove();
+      offLayout();
+      if (showAt === showLink) showAt = null;
+      refresh.current = () => {};
+    };
   }, []);
   // The opened task's view and files, as the reader reads them: once they arrive, a tab or path they do not show is repaired.
   const opened = useViewStore(storedReaderAddress);

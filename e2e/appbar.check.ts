@@ -47,7 +47,7 @@ const headerProblems = (target: Page, selector = "[data-inbox-left-head]") => ta
   return problems;
 });
 
-test("the search shortcut focuses an existing query without clearing its results", async ({ page, runtime }) => {
+test("the search shortcut and pinned rail refocus an existing query without clearing its results", async ({ page, runtime }) => {
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${runtime.origin}/?q=${encodeURIComponent("Invoice")}`);
@@ -61,6 +61,23 @@ test("the search shortcut focuses an existing query without clearing its results
     await expect(search).toHaveValue("Invoice");
     await expect(page.locator("[data-result-list]")).toBeVisible();
   }
+
+  const search = page.locator("input[data-search-input]:visible");
+  const pin = page.locator("[data-inbox-rail-pin]");
+  const railSearch = page.locator("[data-inbox-rail-foot] [data-search-toggle]");
+  await page.mouse.move(5, 300);
+  await pin.click();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(search).not.toBeFocused();
+  await railSearch.click();
+  await expect(railSearch).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Invoice");
+  await expect(page.locator("[data-result-list]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveCount(0);
+  await expect(railSearch).toBeFocused();
+  await expect(railSearch).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the settings shortcut opens the right face from a field and after another dialog", async ({ page, runtime }) => {

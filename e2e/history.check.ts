@@ -984,15 +984,24 @@ checklistPlaceTest("a phone checklist tab switches past verdicts, survives reloa
   await stage.locator('[data-check-history-row="1"]').click();
   await expect(stage.locator('[data-check-history-rail]')).toHaveCount(0);
   await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
+  await expect(page).toHaveURL(url => url.searchParams.get('view') === 'checklist:T111/C13@14');
 
   await page.reload();
   await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
+  const verdictUrl = page.url();
+  const steps = await page.evaluate(() => history.length);
   await page.setViewportSize({ width: 1000, height: 900 });
-  // Keep checking Back and Escape even if the desktop layout drops the verdict on resize.
-  const resizedStage = page.locator('[data-check-stage="T111/C13"]');
-  await expect.soft(resizedStage.locator('[data-verdict-note="ng"]')).toBeVisible();
+  const desktop = page.locator('[data-inbox="columns"]');
+  const desktopStage = desktop.locator('[data-check-stage="T111/C13"]');
+  await expect(desktop.getByRole('tab', { name: 'The long comment keeps its place', selected: true })).toBeVisible();
+  await expect(desktopStage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
+  await expect(desktopStage.locator('[data-check-history-row="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(verdictUrl);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(stage.locator('[data-verdict-note="ng"]')).toContainText('End of the first comment.');
+  await expect(stage.locator('[data-check-history-row="1"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(verdictUrl);
+  expect(await page.evaluate(() => history.length)).toBe(steps);
 
   await historyToggle.focus();
   await page.goBack();
