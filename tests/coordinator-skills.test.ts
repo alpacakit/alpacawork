@@ -313,7 +313,7 @@ test('default bridge profiles discover the skills their headless commands can ca
     const argv = resolveAgentLaunchArgv(launch, { session: 'catalog-session', result: 'catalog-result' });
     return coordinatorSkills({ ...f.input(adapter, argv), adapter });
   };
-  const choices = async (adapter: 'agy' | 'grok' | 'pi') => (await catalog(adapter)).skills
+  const choices = async (adapter: 'agy' | 'grok' | 'pi' | 'opencode') => (await catalog(adapter)).skills
     .map(({ name, description, invocation }) => [invocation + name, description]);
   assert.deepEqual(await choices('agy'), [['/common', 'Project'], ['/personal', 'One line']]);
   assert.deepEqual(await choices('grok'), [['/common', 'Personal'], ['/bundled:imagine', 'Bundled'], ['/named-skill', 'One line']]);
@@ -322,6 +322,15 @@ test('default bridge profiles discover the skills their headless commands can ca
   f.put(join(f.home, '.pi/agent/trust.json'), JSON.stringify({ [repo]: true }));
   assert.deepEqual(await choices('grok'), [['/common', 'Project'], ['/hidden', 'Gemini automatic only'], ['/repo:imagine', 'Project collision'], ['/named-skill', 'One line']]);
   assert.deepEqual(await choices('pi'), [['/skill:common', 'Project'], ['/skill:hidden', 'Gemini automatic only'], ['/skill:manual', 'Pi explicit only']]);
-  for (const adapter of ['copilot', 'opencode'] as const)
-    assert.deepEqual(await catalog(adapter), { status: 'unavailable', profile: adapter, skills: [], reason: 'headless' });
+  for (const adapter of ['agy', 'grok', 'pi'] as const) {
+    const result = await catalog(adapter);
+    assert.equal(result.status === 'ready' && result.skillLimit, 1);
+  }
+  f.skill(join(f.home, '.config/opencode/skills/common'), 'Display title', 'OpenCode global');
+  f.skill(join(f.root, '.opencode/skills/group/common'), 'Other display title', 'OpenCode ancestor beyond Git');
+  f.put(join(repo, '.opencode/skills/flat.md'), 'Plain Markdown');
+  assert.deepEqual(await choices('opencode'), [
+    ['@common', 'OpenCode ancestor beyond Git'], ['@flat', ''], ['@hidden', 'Gemini automatic only'],
+  ]);
+  assert.deepEqual(await catalog('copilot'), { status: 'unavailable', profile: 'copilot', skills: [], reason: 'invocation' });
 });

@@ -9,7 +9,9 @@ import type { CatalogInput, projectRoots } from './context.js';
 import { CatalogUnavailable, Files } from './files.js';
 import { claudeSettings, codexSettings, jsonSettings } from './settings.js';
 import { parseToml } from './toml.js';
-import { claudeDiscoveryEnv, codexDiscoveryEnv, safeCodexOverride, type CatalogLaunch } from './launch.js';
+import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
+import type { CatalogLaunch } from './launch.js';
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser';
 
 type Location = { read(files: Files): Promise<Definition[]> };
 type Discovery = {
@@ -82,6 +84,7 @@ async function codex({ home, cwd, env, files, session, roots }: Context): Promis
 const agyRoots = ['.agents', '.agent', '_agents', '_agent'];
 const agyManifest: ManifestReader = ({ name, description, attrs }, folder) =>
   description ? { name: name ?? folder, description, invocable: attrs['disable-slash-command'] !== true } : null;
+// agy 1.6.1 exposes these bundled names in the headless /skills list.
 const agyBuiltinSkills = new Set(['agy-customizations', 'antigravity_guide', 'automation', 'document_deliverables',
   'migrate-agent-settings', 'migrate-workflows', 'run-workflow']);
 async function agy({ home, cwd, files, roots }: Context): Promise<Discovery> {
@@ -105,6 +108,7 @@ async function agy({ home, cwd, files, roots }: Context): Promise<Discovery> {
 
 const grokVendors = ['.claude', '.cursor'] as const;
 const vendorDefaults = new Set(['shell', 'canvas', 'statusline']);
+// Grok 1.0.104 reserves these names in the headless slash dispatcher.
 const grokCommands = new Set(['compact', 'always-approve', 'context', 'session-info', 'feedback', 'deep-research', 'workflow', 'goal', 'loop', 'learn-traces', 'imagine']);
 type GrokScope = 'local' | 'repo' | 'user' | 'bundled';
 const grokManifest = (scope: GrokScope, vendor = false): ManifestReader => ({ name, description, attrs, body }, folder) => {
@@ -200,15 +204,72 @@ async function pi({ home, cwd, argv, env, files, roots }: Context): Promise<Disc
     throw new CatalogUnavailable('settings');
   if (settings.skills?.length || project.skills?.length) throw new CatalogUnavailable('settings');
   const paths = [
-    ...(trusted ? [join(cwd, '.pi', 'skills'), ...roots.chain.map(folder => join(folder, '.agents', 'skills'))] : []),
-    join(agent, 'skills'),
-    join(home, '.agents', 'skills'),
+    ...(trusted ? [
+      { path: join(cwd, '.pi', 'skills'), markdown: 'root' as const },
+      ...roots.chain.map(folder => ({ path: join(folder, '.agents', 'skills'), markdown: 'nested' as const })),
+    ] : []),
+    { path: join(agent, 'skills'), markdown: 'root' as const },
+    { path: join(home, '.agents', 'skills'), markdown: 'nested' as const },
   ];
-  return { locations: paths.map(path => ({
-    read: files => manifestDefinitions(files, path, {
-      depth: 32, markdown: basename(dirname(path)) === '.agents' ? 'nested' : 'root', rootManifest: true, checkFolder: checkPiIgnoreFiles,
-    }, piManifest),
+  return { locations: paths.map(({ path, markdown }) => ({
+    read: files => manifestDefinitions(files, path, { depth: 32, markdown, rootManifest: true, checkFolder: checkPiIgnoreFiles }, piManifest),
   })) };
+}
+
+function openCodeSkillPaths(raw: string | null): string[] {
+  if (raw === null) return [];
+  const errors: ParseError[] = [];
+  const config = parseJsonc(raw, errors, { allowTrailingComma: true });
+  if (errors.length || !config || typeof config !== 'object' || Array.isArray(config))
+    throw new CatalogUnavailable('settings');
+  if (config.plugins?.length || config.plugin?.length) throw new CatalogUnavailable('plugins');
+  if (config.permissions?.length || config.permission || config.policies?.length ||
+      config.experimental?.policies?.length || Object.keys(config.mcp?.servers ?? {}).length ||
+      Object.values(config.agents ?? {}).some(agent => agent && typeof agent === 'object' && 'permissions' in agent))
+    throw new CatalogUnavailable('settings');
+  const paths: unknown = config.skills ?? [];
+  if (!Array.isArray(paths) || paths.some(path => typeof path !== 'string' || path.includes('://') || /\{(?:env|file):/.test(path)))
+    throw new CatalogUnavailable('settings');
+  return paths;
+}
+
+async function opencode({ cwd, home, env, files }: Context): Promise<Discovery> {
+  const directories: string[] = [];
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    directories.push(dir);
+    if (dirname(dir) === dir) break;
+  }
+  const global = resolve(cwd, env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
+  const projects = directories.map(dir => join(dir, '.opencode'));
+  const managed = process.platform === 'darwin' ? '/Library/Application Support/opencode'
+    : process.platform === 'win32' ? join(env.ProgramData ?? 'C:/ProgramData', 'opencode') : '/etc/opencode';
+  if (await files.kind(managed)) throw new CatalogUnavailable('managed');
+  for (const dir of [global, ...projects])
+    if ((await files.children(join(dir, 'plugins'))).length) throw new CatalogUnavailable('plugins');
+  // Higher-priority sources go first, including the last entry of each explicit skills array.
+  const explicit = openCodeSkillPaths(env.OPENCODE_CONFIG_CONTENT ?? null).reverse();
+  for (const dir of [...projects, ...directories, global])
+    for (const name of ['opencode.jsonc', 'opencode.json'])
+      explicit.push(...openCodeSkillPaths(await files.text(join(dir, name))).reverse());
+  const paths = [...explicit.map(path => localPath(cwd, home, path)),
+    ...[...projects, global, ...['.agents', '.claude'].flatMap(vendor => [...directories, home].map(dir => join(dir, vendor)))]
+      .map(dir => join(dir, 'skills'))];
+  return { locations: [...new Set(paths)].map(path => ({
+    read: files => manifestDefinitions(files, path, { depth: 6, markdown: 'root' },
+      ({ description }, id) => ({ name: id, description: description ?? '' })),
+  })) };
+}
+
+/** The Codex overrides below affect presentation, model reasoning or subagents. */
+function safeCodexOverride(value: string): boolean {
+  const split = value.indexOf('=');
+  if (!['model_reasoning_effort', 'service_tier', 'model_verbosity', 'agents.enabled'].includes(value.slice(0, split))) return false;
+  try {
+    const ast = parseLaunchOptions(value.slice(split + 1));
+    const node = ast.length === 1 ? ast[0] : undefined;
+    const part = node?.kind === 'word' && node.parts.length === 1 ? node.parts[0] : undefined;
+    return part?.kind === 'literal' && /^[a-z_]+$/.test(part.value);
+  } catch { return false; }
 }
 
 const commonBridgeValues = ['--command', '--model', '-o'];
@@ -217,14 +278,14 @@ const providers = {
     invocation: '/',
     launch: { offset: 1, values: ['-m', '--model', '--effort', '--session-id', '--resume', '--input-format', '--output-format', '--permission-mode', '--permission-prompts'],
       flags: ['-p', '--print', '--verbose', '--no-session-persistence', '--dangerously-skip-permissions', '--include-partial-messages'],
-      tools: true, unsupportedEnv: claudeDiscoveryEnv },
+      tools: true, unsupportedEnv: /^CLAUDE_CODE_.*(?:SKILL|PLUGIN|SIMPLE|SAFE_MODE)$/ },
     discover: claude,
   },
   codex: {
     invocation: '$',
     launch: { offset: 2, values: [...commonBridgeValues, '-m', '-s', '--sandbox', '--output-last-message'],
       flags: ['--skip-git-repo-check', '--json', 'resume'], checked: { '-c': safeCodexOverride, '--config': safeCodexOverride },
-      finalSession: true, unsupportedEnv: codexDiscoveryEnv },
+      finalSession: true, unsupportedEnv: /^CODEX_.*(?:SKILL|PLUGIN)$/ },
     discover: codex,
   },
   agy: {
@@ -245,14 +306,15 @@ const providers = {
       flags: ['--approve', '--no-approve'], unsupportedEnv: /^PI_.*(?:SKILLS|EXTENSIONS|TRUST)/ },
     discover: pi,
   },
-  // The raw prompt APIs received the mention as plain text and did not load the named skill.
+  opencode: {
+    invocation: '@',
+    launch: { offset: 2, values: [...commonBridgeValues, '--session', '--instructions'],
+      unsupportedEnv: /^OPENCODE_(?:CONFIG$|CONFIG_DIR|DISABLE_.*(?:CONFIG|SKILLS)|PERMISSION)/ },
+    discover: opencode,
+  },
   copilot: null,
-  opencode: null,
 } satisfies Record<BuiltinAdapterId, Provider | null>;
 
-export function skillProvider(adapter: string): Provider {
-  if (!Object.hasOwn(providers, adapter)) throw new CatalogUnavailable('launch');
-  const provider = providers[adapter as BuiltinAdapterId];
-  if (!provider) throw new CatalogUnavailable('headless');
-  return provider;
+export function skillProvider(adapter: string): Provider | null | undefined {
+  return Object.hasOwn(providers, adapter) ? providers[adapter as BuiltinAdapterId] : undefined;
 }

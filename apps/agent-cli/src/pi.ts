@@ -29,12 +29,10 @@ function matchesUserMessage(input: string, observed: string): boolean {
   if (!input.startsWith(PI_SKILL_INVOCATION) || !observed.startsWith('<skill ')) return false;
   const space = input.indexOf(' ');
   const skill = parseSkillToken(space < 0 ? input : input.slice(0, space), undefined, PI_SKILL_INVOCATION);
-  if (!skill || !observed.startsWith('<skill name="' + skill.name + '" location="')) return false;
+  if (!skill || !observed.startsWith('<skill name="' + skill.name + '"')) return false;
   const args = space < 0 ? '' : input.slice(space + 1).trim();
-  const suffix = '\n</skill>' + (args ? '\n\n' + args : '');
-  const firstLine = observed.indexOf('\n');
-  return firstLine >= 0 && observed.slice(0, firstLine).endsWith('">') &&
-    observed.startsWith('References are relative to ', firstLine + 1) && observed.slice(firstLine).endsWith(suffix);
+  const suffix = observed.trimEnd();
+  return suffix.endsWith(args) && suffix.slice(0, suffix.length - args.length).trimEnd().endsWith('</skill>');
 }
 type Turn = { inputs: Input[]; executions: Execution[]; active: Execution | null };
 type Waiter = { command: string; resolve(value: Record<string, unknown>): void; reject(error: Error): void; accept?: (data: Record<string, unknown>) => void; timer: ReturnType<typeof setTimeout> };

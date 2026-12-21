@@ -342,8 +342,9 @@
     "recording": "Gravando",
     "remove": "Remover",
     "shrink": "Diminuir o campo",
+    "skillLimitReached": "Este agente aceita uma skill por mensagem. Remova a skill selecionada para escolher outra.",
     "skillReasons": {
-      "headless": "Este agente não consegue invocar skills pelo nome no campo de entrada",
+      "invocation": "Este agente não consegue invocar skills pelo nome no campo de entrada",
       "launch": "Este perfil de inicialização não oferece lista de skills",
       "limit": "A lista de skills passa do limite de leitura",
       "managed": "Não é possível verificar as configurações de skills da organização",

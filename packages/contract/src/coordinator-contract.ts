@@ -17,7 +17,7 @@ import { sha256Utf8 } from './options-base.js';
 
 /** The wire and clipboard recognize the same complete skill mentions. */
 export const PI_SKILL_INVOCATION = '/skill:';
-export const skillInvocationSchema = z.enum([PI_SKILL_INVOCATION, '/', '$']);
+export const skillInvocationSchema = z.enum([PI_SKILL_INVOCATION, '/', '$', '@']);
 export type SkillInvocation = z.infer<typeof skillInvocationSchema>;
 export const SKILL_NAME_PATTERN = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_:.-]*`;
 export const SKILL_TOKEN_PATTERN = `(?:${skillInvocationSchema.options.map(mark => mark.replace('$', '\\$')).join('|')})${SKILL_NAME_PATTERN}`;

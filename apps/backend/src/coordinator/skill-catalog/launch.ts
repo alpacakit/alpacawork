@@ -1,8 +1,5 @@
-import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { CatalogUnavailable } from './files.js';
 
-export const claudeDiscoveryEnv = /^(?:CLAUDE_CODE_.*(?:SKILL|PLUGIN|SIMPLE|SAFE_MODE))$/;
-export const codexDiscoveryEnv = /^CODEX_.*(?:SKILL|PLUGIN)$/;
 type ValueCheck = (value: string) => boolean;
 export type CatalogLaunch = {
   offset: number;
@@ -13,18 +10,6 @@ export type CatalogLaunch = {
   finalSession?: boolean;
   unsupportedEnv?: RegExp;
 };
-
-/** The Codex overrides below affect presentation, model reasoning or subagents. */
-export function safeCodexOverride(value: string): boolean {
-  const split = value.indexOf('=');
-  if (!['model_reasoning_effort', 'service_tier', 'model_verbosity', 'agents.enabled'].includes(value.slice(0, split))) return false;
-  try {
-    const ast = parseLaunchOptions(value.slice(split + 1));
-    const node = ast.length === 1 ? ast[0] : undefined;
-    const part = node?.kind === 'word' && node.parts.length === 1 ? node.parts[0] : undefined;
-    return part?.kind === 'literal' && /^[a-z_]+$/.test(part.value);
-  } catch { return false; }
-}
 
 /** Validate the admitted arguments before interpreting settings. Unknown options keep their effect unknown. */
 export function checkCatalogLaunch(launch: CatalogLaunch, argv: string[], env: NodeJS.ProcessEnv) {

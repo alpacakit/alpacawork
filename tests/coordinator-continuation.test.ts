@@ -16,7 +16,7 @@ import { coordinatorLaunchSnapshot, parseAgentsSettings } from '@alpacawork/back
 import { automaticCoordinatorReset, coordinatorInputText, coordinatorLaunchFor, coordinatorTurnNumber, prepareCoordinatorStart, readCoordinatorContext } from '@alpacawork/backend/test-dist/coordinator/continuation.js';
 import { view } from '@alpacawork/backend/test-dist/coordinator/conversation-view.js';
 import { aiHolds } from '@alpacawork/backend/test-dist/runs/ai-holds.js';
-import { assertSkillInvocations } from "@alpacawork/backend/test-dist/coordinator/skill-invocations.js";
+import { assertSkillInvocations } from '@alpacawork/backend/test-dist/coordinator/skill-invocations.js';
 
 import { reserveCoordinatorReset, startCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 
@@ -360,12 +360,12 @@ test('prepareCoordinatorStart skips oversized earlier messages without dropping 
   });
 
   // Oversized message in the middle: both older messages and the newer one stay in <earlier-user-messages>.
-  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }]);
+  const withMiddleGap = prepareCoordinatorStart(fixture.db, id, 5, [{ language: '', text: 'Current turn' }], 'claude');
   assert.ok(withMiddleGap);
   assert.match(withMiddleGap, /<earlier-user-messages>\n"old-1"\n"old-2"\n"new-1"\n<\/earlier-user-messages>/);
 
   // Oversized message as the latest prior turn (before turn 4): older messages before it still appear.
-  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }]);
+  const withLatestOversized = prepareCoordinatorStart(fixture.db, id, 4, [{ language: '', text: 'Current turn' }], 'claude');
   assert.ok(withLatestOversized);
   assert.match(withLatestOversized, /<earlier-user-messages>\n"old-1"\n"old-2"\n<\/earlier-user-messages>/);
 });
@@ -374,11 +374,10 @@ test('a leading skill command precedes the role and language instructions in a n
   const fixture = historyFixture(t);
   const { id } = fixture.history([]);
   const text = 'Use /skill:preview to check the layout.';
-  const command = assertSkillInvocations('pi', text, ['preview']);
-  const input = { language: 'Reply in Japanese.', text };
-  const start = prepareCoordinatorStart(fixture.db, id, 1, [input], undefined, command)!;
+  const input = { language: 'Reply in Japanese.', text, body: { offset: 0, text, skills: ['preview'], invocation: '/skill:' as const } };
+  const start = prepareCoordinatorStart(fixture.db, id, 1, [input], 'pi')!;
   assert.match(start, /^\/skill:preview Reply in Japanese\.\nYou are the workspace coordinator\./);
-  assert.equal(start.split(command).length, 2);
-  assert.equal(coordinatorInputText(input, command), '/skill:preview Reply in Japanese.\nUse preview to check the layout.');
-  assert.throws(() => assertSkillInvocations('pi', '/skill:one /skill:two', ['one', 'two']), /one skill per message/);
+  assert.equal(start.split('/skill:preview').length, 2);
+  assert.equal(coordinatorInputText(input, 'pi'), '/skill:preview Reply in Japanese.\nUse preview to check the layout.');
+  assert.throws(() => assertSkillInvocations('pi', '/skill:one /skill:two', ['one', 'two']), { reason: { kind: 'one_skill_command_per_message' } });
 });

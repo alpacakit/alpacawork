@@ -9,13 +9,15 @@ import { checkCatalogLaunch } from './skill-catalog/launch.js';
 import { skillProvider } from './skill-catalog/providers.js';
 
 type CatalogSkill = { name: string; description: string; invocation: SkillInvocation };
-type Catalog = { status: 'ready'; profile: string; skills: CatalogSkill[] } |
+type Catalog = { status: 'ready'; profile: string; skills: CatalogSkill[]; skillLimit?: 1 } |
   { status: 'unavailable'; profile: string; skills: []; reason: CatalogReason };
 
 export async function coordinatorSkills(input: CatalogInput & { adapter: string }): Promise<Catalog> {
   const { profile, argv, env } = input, cwd = coordinatorCwd(input.root);
   try {
     const provider = skillProvider(input.adapter);
+    if (provider === undefined) throw new CatalogUnavailable('launch');
+    if (provider === null) throw new CatalogUnavailable('invocation');
     checkCatalogLaunch(provider.launch, argv, env);
     const home = platform.user.home(env);
     if (!home || !platform.paths.isAbsolute(home)) throw new CatalogUnavailable('launch');
@@ -36,7 +38,7 @@ export async function coordinatorSkills(input: CatalogInput & { adapter: string 
     const skills = [...definitions.values()].filter(definition => definition.invocable && !ambiguous.has(definition.name))
       .sort((a, b) => a.name.localeCompare(b.name, 'en'))
       .map(({ name, commandName, description }) => ({ name: commandName ?? name, description, invocation: provider.invocation }));
-    return { status: 'ready', profile, skills };
+    return { status: 'ready', profile, skills, ...(provider.leadingCommand ? { skillLimit: 1 } : {}) };
   } catch (error) {
     return { status: 'unavailable', profile, skills: [], reason: error instanceof CatalogUnavailable ? error.reason : 'unreadable' };
   }

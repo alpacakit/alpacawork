@@ -21,7 +21,9 @@ export function candidateTaskIds(text: string): string[] {
   }
   return [...seen];
 }
-export type MessagePart = { skill?: NonNullable<ReturnType<typeof parseSkillToken>>; kind: 'text' | 'task' | 'skill' | 'answer' | 'automation'; text: string; id?: string; title?: string };
+export type MessagePart =
+  | { kind: 'skill'; text: string; skill: NonNullable<ReturnType<typeof parseSkillToken>> }
+  | { kind: 'text' | 'task' | 'answer' | 'automation'; text: string; id?: string; title?: string };
 /** Explicit sent labels use ID format; annotations stay opaque and their words never invent a title. */
 export function splitMessage(text: string, skills: ReadonlySet<string> = new Set(), tasks: ReadonlyMap<string, string> = new Map(),
   automations: ReadonlyMap<string, string> = new Map()): MessagePart[] {

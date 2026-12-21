@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { compileAgentSetting, type AiRow } from '@alpacawork/contract';
 import type { CoordinatorContext } from '@alpacawork/contract/automation-program';
 import { contextPercent, conversationBoundary, type ContextView, type ConversationBoundaryPolicy } from '@alpacawork/contract/agent-context';
-import { type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
+import { skillInvocationSchema, type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
 import { coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { languageLine, savedReplyLanguage } from '../receiver/person-state.js';
 import { coordinatorBoundary, pendingCoordinatorReset, reserveCoordinatorReset, startCoordinatorReset } from './resets.js';
 import { conversationBoundaryPolicy, readRunActivityView } from '../agents/context-limits.js';
-import { assertSkillInvocations, skillCommandArguments, withSkillCommand } from './skill-invocations.js';
+import { renderCoordinatorSkills, withSkillCommand, type SkillBody } from './skill-invocations.js';
 import { authorize, type Caller } from '../control/authorize.js';
 import { coordinatorMemoFromRow } from './memo.js';
 import { visible } from './requests.js';
@@ -120,16 +120,22 @@ export function coordinatorTurnNumber(db: DatabaseSync, request: string): number
 }
 
 /** The captured input can also be delivered to an existing invocation or included in a fallback once. */
-const capturedInput = z.object({ text: z.string(), language: z.string() }).strict();
-type CapturedInput = z.infer<typeof capturedInput>;
+const capturedInput = z.object({ text: z.string(), language: z.string(), skillBody: z.object({ offset: z.int().nonnegative(), invocation: skillInvocationSchema }).optional() }).strict();
+type CapturedInput = z.infer<typeof capturedInput> & { body?: SkillBody };
 export function coordinatorInput(db: DatabaseSync, request: string): CapturedInput {
-  const row = db.prepare('SELECT coordinator_input FROM requests WHERE id=?').get(request);
+  const row = db.prepare(`SELECT q.coordinator_input,q.body,json_extract(r.record,'$.message.skills') AS skills
+    FROM requests q JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.id=?`).get(request);
   if (typeof row?.coordinator_input !== 'string') throw new Error('Coordinator Request has no captured input');
-  return capturedInput.parse(JSON.parse(row.coordinator_input));
+  const input = capturedInput.parse(JSON.parse(row.coordinator_input));
+  if (input.skillBody === undefined) return input;
+  if (typeof row.body !== 'string' || typeof row.skills !== 'string') throw new Error('Coordinator Request has no captured skill labels');
+  const skills = z.array(z.string()).parse(JSON.parse(row.skills));
+  return { ...input, body: { ...input.skillBody, text: row.body, skills } };
 }
 
-export function coordinatorInputText(input: CapturedInput, command = ''): string {
-  return withSkillCommand([input.language, skillCommandArguments(input.text, command)].filter(Boolean).join('\n'), command);
+export function coordinatorInputText(input: CapturedInput, adapter: string): string {
+  const { texts, command } = renderCoordinatorSkills(adapter, [input]);
+  return withSkillCommand([input.language, texts[0]].filter(Boolean).join('\n'), command);
 }
 
 export function coordinatorReplyLanguage(root: string): string {
@@ -256,9 +262,10 @@ function buildCoordinatorStartPrompt(
 }
 
 export function prepareCoordinatorStart(db: DatabaseSync, conversation: string, before: number,
-  [input, ...received]: readonly [CapturedInput, ...CapturedInput[]], recovery?: { run: string; cause: string }, command = ''): string | undefined {
+  inputs: readonly [CapturedInput, ...CapturedInput[]], adapter: string, recovery?: { run: string; cause: string }): string | undefined {
+  const { texts, command } = renderCoordinatorSkills(adapter, inputs);
   return buildCoordinatorStartPrompt(db, {
-    language: input.language,
+    language: inputs[0].language,
     command,
     roleLines: [
       'You are the workspace coordinator.',
@@ -266,7 +273,7 @@ export function prepareCoordinatorStart(db: DatabaseSync, conversation: string, 
       ...(recovery ? [`The previous Run ${recovery.run} stopped because of ${recovery.cause}.`,
         'Check recorded progress before continuing. Do not repeat completed operations or retry operations whose results are unknown.'] : []),
     ],
-    current: [skillCommandArguments(input.text, command), ...received.map(input => input.text)].join('\n\n'),
+    current: texts.join('\n\n'),
     conversationId: conversation,
     beforeTurnNo: before,
   });
@@ -310,16 +317,6 @@ export function automaticCoordinatorReset(context: ContextView | null, policy: C
 }
 
 
-export function coordinatorSkillCommand(db: DatabaseSync, adapter: string, run: CoordinatorRunRecord): string | null {
-  if (!run.message.skills?.length) return '';
-  const row = db.prepare('SELECT body FROM requests WHERE id=?').get(run.requestId);
-  try { return assertSkillInvocations(adapter, String(row?.body), run.message.skills); }
-  catch (error) {
-    if (!(error instanceof Problem)) throw error;
-    return null;
-  }
-}
-
 /** Rebind an admitted turn at launch, including any reset it starts in the same transaction. */
 export function bindCoordinatorLaunch(db: DatabaseSync, tx: RunTransaction, config: AgentsSettings, run: CoordinatorRunRecord,
   runs: readonly RuntimeRunRecord[]) {
@@ -328,12 +325,10 @@ export function bindCoordinatorLaunch(db: DatabaseSync, tx: RunTransaction, conf
   if (next.kind === 'unavailable') return { kind: 'skipped' as const, reason: next.error.message };
   const session = next.continued ? next.continued.session : assignedSession(next.launch, next.row.agent);
   if (session && conversationInUse(runs, session.id)) return { kind: 'waiting' as const };
-  const command = coordinatorSkillCommand(db, next.launch.adapter, run);
-  if (command === null) return { kind: 'failed' as const };
   const current = coordinatorInput(db, run.requestId);
   const prompt = next.kind === 'start'
-    ? prepareCoordinatorStart(db, run.conversationId, turn, [current], undefined, command)
-    : coordinatorInputText(current, command);
+    ? prepareCoordinatorStart(db, run.conversationId, turn, [current], next.launch.adapter)
+    : coordinatorInputText(current, next.launch.adapter);
   if (prompt === undefined) return { kind: 'failed' as const };
   const bound = { ...run, agent: next.row.agent, launch: next.launch, resumes: next.continued?.id ?? null, session };
   tx.rebindQueued(bound, { aiStack: [next.row, ...next.following], prompt });
