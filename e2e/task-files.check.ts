@@ -1,5 +1,5 @@
 import { projectRows } from './fixture/list-rows.ts';
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Response } from "@playwright/test";
 import { taskProjectedFilesSchema } from "@alpacawork/contract/control";
@@ -39,6 +39,13 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     writeFileSync(join(folder, "files", "old.txt"), "Earlier copy");
     writeFileSync(join(folder, "images", "screen-desktop-light.png"), image);
     writeFileSync(join(folder, "images", "screen-desktop-dark.png"), image);
+    // The newest set is first; keep the loose chart ahead of the light/dark comparison.
+    const comparisonTime = new Date("2026-09-25T00:00:00Z");
+    const chartTime = new Date("2026-09-25T00:01:00Z");
+    for (const theme of ["light", "dark"]) {
+      utimesSync(join(folder, "images", `screen-desktop-${theme}.png`), comparisonTime, comparisonTime);
+    }
+    utimesSync(join(folder, "images", "chart.png"), chartTime, chartTime);
     mkdirSync(join(folder, "work"));
     writeFileSync(join(folder, "work", "log.txt"), "Work log");
     const before = taskProjectedFilesSchema.parse(await (await observed).json());
@@ -94,8 +101,15 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     await expect(viewer.getByRole("img", { name: "Screen" })).toBeVisible();
     // A link to the images folder opens its file sheet and the shared slider.
     await open(page, runtime, `?task=${encodeURIComponent(id)}&tab=files&path=${encodeURIComponent("images/")}`);
-    await reader.getByRole("button", { name: "screen-desktop-dark.png" }).click();
+    const files = page.locator('[data-widget-page="files"]');
+    const images = files.getByRole("button", { name: "images 3", exact: true });
+    await expect(images).toHaveAttribute("aria-current", "true");
+    await expect(page).toHaveURL(url => url.searchParams.get("path") === "images/");
+    await expect(reader.locator("[data-report-feed]")).toBeVisible();
+    await files.getByRole("button", { name: "screen-desktop-dark.png", exact: true }).click();
     const slider = page.locator("[data-image-slider-modal]");
+    const slide = slider.locator('[data-image-slider-current] img');
+    await expect(slide).toHaveAttribute("src", /screen-desktop-dark\.png/);
     await expect(slider.locator("[data-image-slider-count]")).toHaveText("3 of 3");
     const entries = await page.evaluate(() => history.length);
     await page.keyboard.press("ArrowLeft");
@@ -104,18 +118,23 @@ for (const viewport of [{ width: 1440, height: 900, name: "desktop" }]) {
     expect(new URL(page.url()).searchParams.get("image")).toBe("images/screen-desktop-light.png");
     // Stepping replaces the entry, so one Back leaves the slider.
     expect(await page.evaluate(() => history.length)).toBe(entries);
+    await page.goBack();
+    await expect(slider).toHaveCount(0);
+    await expect(images).toHaveAttribute("aria-current", "true");
+    await page.goForward();
+    await expect(slide).toHaveAttribute("src", /screen-desktop-light\.png/);
     seedReview(runtime.root, id, { title: "File review complete", description: "Please review the task folder" });
-    // A change made elsewhere leaves the reader, and the slider over it, where they are (only an answer given in the
-    // reader moves it). Close the slider, then open the task's reports from its row on the same connection and
-    // inspect the newly received report.
-    await expect(reader).toHaveCount(1);
+    // A report arriving from elsewhere leaves the file sheet and its slider where they are.
+    // Close the slider, then read the received report on the same connection.
+    await expect(files).toHaveCount(1);
     await expect(slider).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(slider).toHaveCount(0);
+    await expect(images).toHaveAttribute("aria-current", "true");
     await page.locator(`[data-read="${id}"]`).click();
     const feed = reader.locator("[data-report-feed]");
-    await feed.getByText(/File review complete/).click();
-    await expect(feed).toContainText("Please review the task folder");
+    await expect(feed.getByRole("button", { name: /File review complete/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(feed.getByText("Please review the task folder", { exact: true })).toBeVisible();
     if (shots) await page.screenshot({ path: join(shots, `${viewport.name}-history.png`), fullPage: true });
   });
 }

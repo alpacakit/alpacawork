@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { taskIdSchema } from "@alpacawork/contract";
 import { viewerTarget, type ViewerTarget } from "@/domain/viewer-target";
-import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
+import { heldTaskFiles, readerTask, taskDetail, taskIndex, useReadState, useReaderTask, useTask, useWorkspaceInfo } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { queryClient } from "@/data/query-client";
 import { ApiError } from "@/data/client";
@@ -172,13 +172,13 @@ function listForOpenedTask(id: string | null, home: WorkspaceInfo["home"], index
 }
 
 /**
- * A task's detail as the URL is judged on; undefined before its view and a current list of its folder's files are read.
- * A held list that the folder has moved past is not: a file written since would be dropped from the URL as missing.
+ * The URL can be repaired only from a file list qualified for projection. Restored files can be shown while the
+ * live index is confirmed, but an empty restored list cannot invalidate a link.
  */
 function detailOf(task: string | null, row: Parameters<typeof taskDetail>[0] | undefined, root: string): TaskDetail | undefined {
   const view = task && row ? taskReadState(queryClient, root, task).view : undefined;
-  const current = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.state === "current";
-  return view && current ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
+  const qualified = !!task && readState(queryClient, resources.taskFiles(root, task).queryKey).assessment.project;
+  return view && qualified ? taskDetail(row!, view, heldTaskFiles(queryClient, root, task!)) : undefined;
 }
 
 /**
@@ -451,9 +451,11 @@ export function useUrlBootstrap() {
   const openedRow = useTask(opened);
   const readable = useReaderTask(opened);
   const view = useQuery({ ...resources.taskView(root, opened ?? ""), enabled: false }).data;
-  const files = useQuery({ ...resources.taskFiles(root, opened ?? ""), enabled: false }).data;
+  const fileQuery = resources.taskFiles(root, opened ?? "");
+  const files = useQuery({ ...fileQuery, enabled: false }).data;
+  const { assessment: { project: filesQualified } } = useReadState(fileQuery.queryKey);
   useEffect(() => {
     // A task or pane can disappear after a feed update; the URL is read again, in turn with every other intent.
     navigate(refresh.current);
-  }, [openedRow, root, view, files, readable, projects]);
+  }, [openedRow, root, view, files, filesQualified, readable, projects]);
 }

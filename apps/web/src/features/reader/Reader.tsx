@@ -326,7 +326,7 @@ function ReaderSurface({
             first={first}
             initialPending={initialPending}
             unavailable={unavailable}
-            showUrlViewer={showUrlViewer}
+            ownsUrl={showUrlViewer}
             content={content}
             placing={placing}
             viewSettled={viewSettled}
@@ -367,7 +367,7 @@ function InlineReadingPosition({ content, place, placing, rebaseHeader, foldFlow
  */
 function ReadingColumn({
   task, people, detailRead, historyError, reports, offline, hidden,
-  opening, waitFrom, first, initialPending, unavailable, showUrlViewer,
+  opening, waitFrom, first, initialPending, unavailable, ownsUrl,
   content, placing, viewSettled, resetHeader, rebaseHeader, onStart,
 }: {
   task: Task;
@@ -382,7 +382,7 @@ function ReadingColumn({
   first: boolean;
   initialPending: boolean;
   unavailable: boolean;
-  showUrlViewer: boolean;
+  ownsUrl: boolean;
   content: RefObject<HTMLDivElement | null>;
   placing: RefObject<string | null>;
   viewSettled: boolean;
@@ -393,6 +393,7 @@ function ReadingColumn({
   const { t } = useTranslation("reader");
   const follow = openTaskLink;
   useHistoryShowing(task.id);
+  const ownsHistoryImage = useViewStore(state => ownsUrl && state.reader.pane === "task");
   const { detail, failure, query: view, presentation, retry: retryRead } = detailRead;
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, true, task.id, "task", null, detail?.id, viewSettled, resetHeader, onStart, placing);
   useEffect(() => {
@@ -421,7 +422,7 @@ function ReadingColumn({
         {/* One rule for every pane drawn: what is shown stays (a held view, or History before its view), and above it the
             view's state is said in one place: offline with no view held, or its last read failed, with a way to read it again. */}
         {offline && !detail ? <ReadNote kind="absent" /> : failure ? <ReadFailure error={failure} retry={retryRead} /> : null}
-        <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} ownsUrl={showUrlViewer} /></LiveReaderPeople>
+        <LiveReaderPeople id={task.id}><ReportFeed key={task.id} task={ready} people={people} onFollow={follow} waitFrom={waitFrom} first={first} ownsUrl={ownsHistoryImage} /></LiveReaderPeople>
         </>}</Loadable>}
     </div>
   </ReadRetryContext>;
