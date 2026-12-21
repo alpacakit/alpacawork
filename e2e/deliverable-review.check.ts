@@ -96,12 +96,12 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
         // The item popup's heading and count stay inside the popup's own inset, like the rows under them.
         await stage.locator('[data-open-item-sheet]').click();
         const surface = page.getByRole('dialog', { name: /項目一覧/ });
-        const inset = await surface.evaluate(node => {
-          const box = node.getBoundingClientRect();
-          const words = [...node.querySelectorAll('h2 span span')].map(part => part.getBoundingClientRect());
-          return Math.min(...words.map(part => Math.min(part.left - box.left, box.right - part.right, part.top - box.top)));
-        });
-        expect(inset).toBeGreaterThanOrEqual(8);
+        const frame = (await surface.boundingBox())!;
+        for (const words of [surface.getByText('項目一覧', { exact: true }), surface.getByText(/^\d+件$/)]) {
+          await expect(words).toBeVisible();
+          const box = (await words.boundingBox())!;
+          expect(Math.min(box.x - frame.x, frame.x + frame.width - box.x - box.width, box.y - frame.y)).toBeGreaterThanOrEqual(8);
+        }
         await page.keyboard.press('Escape');
         await expect(surface).toBeHidden();
         const pane = stage.locator('xpath=ancestor::*[@data-desk-slot][1]');
