@@ -53,7 +53,7 @@ From the CLI, read rules and versions before writing:
 
 - List rows and orders with `alpacawork model rules list` (filter with `--project <P>`, `--work <ID or path>`, `--text <query>`, `--available`; add `--deleted` to list deleted rows with their IDs).
 - Read one rule and its versions with `alpacawork model rules get`: `--root` for **Default** (add `--project <P>` for a project default override, or `--role coordinator` for **Coordinator AI**), or `--work <ID or path>` (separate nested names with `/`, such as `Parent/Child`; add `--folder <path>` or `--check <K>` for a check-category or check order, `--history all` for version history). A deleted row is addressed by its ID (`W<number>`).
-- Preview the resolved order and the first candidate that can start now with `alpacawork model rules preview` (`--task <T>` or `--project <P>`, `--work <ID or path>`, and optionally `--item <C>`; use `--role coordinator` alone for the workspace coordinator).
+- Preview the resolved order and the first candidate that can start now with `alpacawork model rules preview`: pass `--project <P>` or `--task <T>` (with `--work <ID or path>` for a work row), pass `--task <T> --work <ID or path> --item <C>` for a task checklist item added from a reusable check that belongs to a folder (`--item` requires `--task` and `--work`, not `--project`), or pass `--role coordinator` alone for the workspace coordinator.
 
 Write changes with `alpacawork model rules set` and supply `--expected-version` (`0` for a new row or order; otherwise `latestVersion` from `model rules get` — the definition's for row metadata and the order's for an order, with `--expected-active-version` when updating an order):
 
