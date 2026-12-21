@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { cn } from "@/lib/utils";
 import { useSettingsDraft } from "./settings-leave";
-import { catalogForAgent, snapshotModels } from './agent-model-draft';
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
 import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from './EnvironmentFile';
@@ -131,12 +130,7 @@ export function ServerDraftProvider({ show, children }: {
     submit: async valid => {
       if (!baseline || hash === null || writeDisabled || writes.busy) return false;
       const answer = capture();
-      const agents = serverAgentsYaml(valid.agents.ok ? { agents: { ok: true, value: {
-        ...valid.agents.value, agents: valid.agents.value.agents.map(agent => {
-          const catalog = agent.models && catalogForAgent({ ...agent, modelLists: loaded?.modelLists });
-          return catalog ? { ...agent, models: snapshotModels(agent, catalog.list) } : agent;
-        }),
-      } } } : valid);
+      const agents = serverAgentsYaml(valid, loaded?.modelLists ?? baseline.modelLists);
       if (!agents.ok) {
         form.setError('agents', { type: 'validate', message: t('agentSettings.errors.invalidValue') });
         return false;

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
+import type { AgentModelLists } from '@alpacawork/contract';
+import { serverAgentsYaml } from '../src/features/panels/server-agent-draft';
+import { changeModel, isNewModel } from '../src/features/panels/agent-model-draft';
 import { defaultAgentSetting } from '@alpacawork/contract/agent-settings';
 import { agentOptionsVersion } from '../src/features/panels/agent-options-version';
 import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { withFirstAgent } from '../src/features/panels/agent-settings-order';
-import { beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
+import { agentOffer, beginDraftOptionsEdit, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
   resetDraftEnv, resetDraftOptions, unusedParamReason,
   updateDraftOptions, isOptionalDraftParam, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 
@@ -48,6 +51,34 @@ describe('agent form YAML boundary', () => {
     expect(yaml).toContain('# server note');
     expect(yaml).toContain('# agents note');
   });
+  const discovered: AgentModelLists = { codex: {
+    models: [{ id: 'current', aliases: [], options: { effort: { values: ['medium'], recommended: 'medium' } } }],
+    recommendedModel: 'current', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
+  } };
+
+  it('records the first saved list so a later arrival is marked new without being enabled', () => {
+    const draft = readAgentsDraft('agents:\n  codex: {}\n', 'agents', discovered);
+    const saved = value(serverAgentsYaml({ agents: draft }, discovered));
+    expect(parse(saved).agents.codex.models).toEqual({ current: {} });
+    const expanded = { codex: { ...discovered.codex!, models: [...discovered.codex!.models, { id: 'recent', aliases: [], options: {} }] } };
+    const agent = value(readAgentsDraft(saved, 'agents', expanded)).agents[0]!;
+    expect(isNewModel(agent, 'recent')).toBe(true);
+    expect(agentOffer(agent)?.model?.candidates).toEqual(['current']);
+  });
+
+  it('keeps settings for missing models and values when saving a listed model edit', () => {
+    const codex = { initialModel: 'retired', models: {
+      retired: { use: false, effort: 'high', fast: 'fast', off: ['low'] },
+      current: { off: ['ultrafast'] },
+    } };
+    const draft = value(readAgentsDraft(stringify({ agents: { codex } }), 'agents', discovered));
+    const changed = changeModel(draft.agents[0]!, 'current', { effort: 'medium' });
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [changed] } } }, discovered));
+    expect(parse(saved)).toEqual({ agents: { codex: {
+      initialModel: 'retired', models: { retired: codex.models.retired, current: { off: ['ultrafast'], effort: 'medium' } },
+    } } });
+  });
+
   it('keeps written candidate lists manual while resetting the environment to follow defaults', () => {
     const source = '# workspace note\ncodex: # profile note\n  enabled: true\n  params:\n    model: [gpt-6.1-sol] # model note\n    effort: [high, low, medium, xhigh, max, ultra]\n  env: []\n';
     const draft = value(readAgentsDraft(source));

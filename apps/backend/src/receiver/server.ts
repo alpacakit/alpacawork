@@ -336,9 +336,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   try {
   startupCleanup.push(() => releaseModelLists(root));
   let notifyModelLists = () => {};
-  const agentSettings = readAgentsSettings(root);
-  await initializeModelLists(root, options.agentInspection, () => notifyModelLists(),
-    agentSettings.ok ? agentSettings.config.agents : undefined);
+  await initializeModelLists(root, options.agentInspection, () => notifyModelLists());
   let migrationVerifying = isMigrationVerifying(root);
   const bootstrap = new ControlStore(root, { busyTimeoutMs: 1000 }, migrationVerifying); bootstrap.close();
   const walRestored = migrationVerifying ? false : restoreControlWal(root);

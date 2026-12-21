@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, agentSettingShapeSchema, duplicateListedAgent, selectionOffer,
-  InvalidAgentSelection, SelectionRequired, resolveOfferedSelection, retainModelList, removedModelSettings,
+  InvalidAgentSelection, SelectionRequired, resolveOfferedSelection,
   type AgentModelList } from '@alpacawork/contract';
 
 const fakeList: AgentModelList = {
@@ -32,22 +32,32 @@ test('model-specific defaults, availability and resume are resolved in model-fir
   assert.throws(() => resolveOfferedSelection(offer({ models: {} })), InvalidAgentSelection);
 });
 
-test('new, removed and unavailable models and option changes do not rewrite saved decisions', () => {
-  const setting = { initialModel: 'preferred', models: { preferred: { effort: 'high', off: ['ultrafast'] }, alternate: {} } };
-  const sources = ['cli', 'models.dev'];
-  assert.deepEqual(offer(setting).model?.candidates, ['alternate', 'preferred']);
-  assert.equal(offer(setting, { ...fakeList, models: fakeList.models.slice(0, 1) }).model?.initial, 'alternate');
+test('a newly discovered model is offered only after it is enabled on a saved profile', () => {
+  const setting = { models: { preferred: {}, alternate: { use: false } } };
+  assert.deepEqual(offer(setting).model?.candidates, ['preferred']);
+  assert.ok(offer({}).model?.candidates.includes('fixed'));
+  assert.ok(offer({ models: { ...setting.models, fixed: { use: true } } }).model?.candidates.includes('fixed'));
+});
+
+test('a removed initial model falls back until the saved choice becomes available again', () => {
+  const setting = { initialModel: 'preferred', models: { preferred: {}, alternate: {} } };
+  const reduced = { ...fakeList, models: fakeList.models.slice(0, 1) };
+  assert.deepEqual(offer(setting, reduced).model?.candidates, ['alternate']);
+  assert.equal(offer(setting, reduced).model?.initial, 'alternate');
+  assert.equal(offer(setting).model?.initial, 'preferred');
+});
+
+test('effort and fast choices follow the list without changing the saved defaults and exclusions', () => {
+  const setting = { initialModel: 'preferred', models: { preferred: { effort: 'high', off: ['ultrafast'] } } };
   const updated = structuredClone(fakeList);
   updated.models[1]!.options.effort!.values = ['medium', 'low'];
   updated.models[1]!.options.fast!.values = ['fast'];
   assert.deepEqual(resolveOfferedSelection(offer(setting, updated)).values, { model: 'preferred', effort: 'medium', fast: null });
-  assert.deepEqual(removedModelSettings(updated, setting.models, sources), [{ model: 'preferred', off: [] }]);
-  const failed = retainModelList(fakeList, { cli: 'signed_out', 'models.dev': 'ok' });
-  assert.deepEqual(offer(setting, failed), offer(setting));
-  assert.deepEqual(removedModelSettings(failed, { vanished: { off: ['high'] } }, sources), []);
-  assert.deepEqual(removedModelSettings(fakeList, { vanished: { off: ['high'] } }, sources), [{ model: 'vanished' }]);
-  assert.deepEqual(removedModelSettings({ ...fakeList, fetchedAt: null }, { vanished: {} }, sources), []);
-  assert.equal(setting.models.preferred.effort, 'high');
+  assert.deepEqual(resolveOfferedSelection(offer(setting, updated), { effort: 'low' }).values,
+    { model: 'preferred', effort: 'low', fast: null });
+  const restored = offer(setting);
+  assert.equal(resolveOfferedSelection(restored).values.effort, 'high');
+  assert.throws(() => resolveOfferedSelection(restored, { fast: 'ultrafast' }), InvalidAgentSelection);
 });
 
 test('duplicating uses the same options and defaults and copies only applicable context', () => {

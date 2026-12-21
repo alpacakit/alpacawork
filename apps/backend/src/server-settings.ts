@@ -9,13 +9,12 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, settingAdapter, followsModelList, removedModelSettings, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings, readAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
-import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
-import { modelListsForAgents, refreshModelLists, resolveModelListSources } from './agents/model-lists.js';
+import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -115,25 +114,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       // The agents block goes in as typed, even when serializing the other edits.
       const base = rewrite ? document.toString({ lineWidth: 0 }) : before;
       const block = agentsBlock(base);
-      let edited = base.slice(0, block.start) + agentsText + base.slice(block.end);
-      const parsed = parseAgentsSettings(edited);
-      resolveModelListSources(root, parsed.agents);
-      const lists = modelListsForAgents(root, parsed.agents);
-      const draft = parseConfig(edited).document;
-      let pruned = false;
-      for (const [profile, setting] of Object.entries(parsed.agents)) {
-        const adapter = settingAdapter(profile, setting);
-        if (!adapter || !followsModelList(adapter, setting) || !setting.models) continue;
-        const list = lists[profile];
-        for (const removal of removedModelSettings(list, setting.models, AGENT_ADAPTERS[adapter].modelDiscovery!.sources)) {
-          const path = ['agents', profile, 'models', removal.model];
-          if (removal.off === undefined) draft.deleteIn(path);
-          else if (!removal.off.length) draft.deleteIn([...path, 'off']);
-          else draft.setIn([...path, 'off'], removal.off);
-          pruned = true;
-        }
-      }
-      if (pruned) edited = draft.toString({ lineWidth: 0 });
+      const edited = base.slice(0, block.start) + agentsText + base.slice(block.end);
       const output = Buffer.from(edited);
       const saved = view(output, root);
       // An unchanged file still answers this operation once, by a receipt that changes nothing else.
