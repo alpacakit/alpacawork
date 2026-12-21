@@ -517,6 +517,52 @@ export async function run(_event, context) {
   } finally { await f.close(); }
 });
 
+test('automation programs read their own past runs and cannot read another automation', async t => {
+  const f = await operationFixture(t);
+  try {
+    const other = await f.enable('Other automation', { on: scheduled, limits: { perDay: 10 } }, `
+/** Record a run. */
+export function run() { return { summary: 'other run' }; }
+`);
+    await f.finished(other, await f.runNow(other, 'other'));
+    const automation = await f.enable('Read own runs', { on: scheduled, limits: { perDay: 10 } }, `
+/** Read past run state and mode through the shared run reads. */
+export async function run(event, context) {
+  if (event.ref === 'first') return { summary: 'first run' };
+  const own = await context.automation.runs.get({ automation: context.automationId, number: 1 });
+  const page = await context.automation.runs.list({ automation: context.automationId, limit: 10 });
+  let getOther = 'none', listOther = 'none';
+  try { await context.automation.runs.get({ automation: ${JSON.stringify(other)}, number: 1 }); }
+  catch (error) { getOther = error.code; }
+  try { await context.automation.runs.list({ automation: ${JSON.stringify(other)} }); }
+  catch (error) { listOther = error.code; }
+  return { summary: JSON.stringify({
+    own: [own.run.number, own.run.state, own.run.mode],
+    listed: page.runs.map(run => [run.number, run.state, run.mode, run.automationId]),
+    automationId: context.automationId,
+    runNumber: context.runNumber,
+    getOther,
+    listOther,
+  }) };
+}
+`);
+    await f.finished(automation, await f.runNow(automation, 'first'));
+    const second = await f.finished(automation, await f.runNow(automation, 'second'));
+    assert.equal(second.run.state, 'done', second.run.summary ?? undefined);
+    const summary = JSON.parse(second.run.summary!) as {
+      own: [number, string, string]; listed: [number, string, string, string][];
+      automationId: string; runNumber: number; getOther: string; listOther: string;
+    };
+    assert.deepEqual(summary.own, [1, 'done', 'live']);
+    assert.equal(summary.automationId, automation);
+    assert.equal(summary.runNumber, 2);
+    assert.equal(summary.getOther, 'forbidden');
+    assert.equal(summary.listOther, 'forbidden');
+    assert.ok(summary.listed.some(row => row[0] === 1 && row[1] === 'done' && row[2] === 'live' && row[3] === automation));
+    assert.ok(summary.listed.every(row => row[3] === automation));
+  } finally { await f.close(); }
+});
+
 test('folder operations honor projectId scoping across project, global task, global schedule, and unsaved previews', async t => {
   const f = await operationFixture(t);
   try {

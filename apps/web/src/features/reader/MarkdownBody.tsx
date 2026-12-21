@@ -191,10 +191,12 @@ const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
 
-export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files, inHistory }: {
+export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, underTitle = false, sourceFile, report = false, variant, gallery, galleryReportKey, files, inHistory, literalCode = false }: {
   text: string; task: MarkdownTask | null; onFollow: FollowLink;
   /** Shown under the task's title (the reader's header): a first heading that only repeats the title is left out. */
   underTitle?: boolean; sourceFile?: string; report?: boolean; variant?: "note"; gallery?: ReadGallery; galleryReportKey?: string; inHistory?: boolean; files?: MarkdownFile[];
+  /** Keep inline code as literal text without local path detection or copy buttons. */
+  literalCode?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const root = useWorkspaceInfo(info => info.root);
@@ -252,7 +254,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     return true;
   }, [gallery, readBodyImages, openUrl, openViewer]);
   const galleryValue = useMemo(() => ({ open, overrides }), [open, overrides]);
-  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown inHistory={inHistory} content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
+  const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown inHistory={inHistory} content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} literalCode={literalCode} />;
   // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
   const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
     const Tag = block.ordered ? "ol" : "ul";
@@ -445,12 +447,13 @@ function TaskMarkdownMedia({ owner, path, knownFile, known, ...props }: {
  * code, or bare) go through `localTarget`: a Task-folder path opens as it opens (fileOpening: a file in the viewer), any other place
  * shows its whole path with a copy button. Other code stays literal.
  */
-const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody, inHistory }: {
+const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scope, codeRoots, onFollow, variant, galleryReportKey, mediaBlockSpace, mediaKey, endsBody, inHistory, literalCode }: {
   /** Set for an HTML block: its words are not read as Markdown; `inners` go in the folds or sections it leaves open. */
   content: InlineContent; html?: { inners: Inners }; scope: EmbedScope; codeRoots: readonly string[]; onFollow: FollowLink; variant: "note" | undefined; galleryReportKey: string | undefined; mediaBlockSpace: string | undefined; mediaKey: string;
   /** These words close the body: a frame they end with keeps no space after it. */
   endsBody?: boolean;
   inHistory?: boolean;
+  literalCode?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const { task, files, origin } = scope;
@@ -571,7 +574,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     return linkTo(href, label, mediaId);
   };
   const code = (inner: string) => {
-    const target = codeTarget(inner, scope);
+    const target = literalCode ? null : codeTarget(inner, scope);
     return target ? place(target, null) : <code className="font-[monospace] text-sm">{inner}</code>;
   };
   /**

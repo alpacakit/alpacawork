@@ -71,14 +71,18 @@ function parseCallOptions(operation: AutomationOperation, options: unknown): Cal
 function buildContext(
   phase: BundlePhase,
   operate: (phase: BundlePhase, name: AutomationOperation, input: unknown, options: CallOptions) => Promise<unknown>,
-  meta: { preview: boolean; abortSignal: AbortSignal; conditionData?: unknown },
+  meta: { preview: boolean; abortSignal: AbortSignal; conditionData?: unknown; automationId?: string; runNumber?: number },
 ) {
-  const groups: Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>> = {};
+  const groups: Record<string, unknown> = {};
   const members: Record<string, unknown> = {
     z,
     abortSignal: meta.abortSignal,
     preview: meta.preview,
-    ...(phase === 'run' ? { conditionData: meta.conditionData ?? null } : {}),
+    ...(phase === 'run' ? {
+      conditionData: meta.conditionData ?? null,
+      automationId: meta.automationId ?? null,
+      runNumber: meta.runNumber ?? null,
+    } : {}),
   };
   for (const [operation, definition] of Object.entries(automationOperations) as [AutomationOperation, (typeof automationOperations)[AutomationOperation]][]) {
     if (definition.phase !== 'both' && definition.phase !== phase) continue;
@@ -104,12 +108,25 @@ function buildContext(
       }
       return operate(phase, operation, input, options);
     };
-    const [group, method] = operation.split('.');
-    if (!group || !method) throw new Error(`Automation operations must use group.method form: ${operation}`);
-    (groups[group] ??= {})[method] = call;
+    const parts = operation.split('.');
+    const method = parts.pop();
+    if (!method || !parts.length) throw new Error(`Automation operations must use group.method form: ${operation}`);
+    let holder = groups;
+    for (const group of parts) {
+      if (typeof holder[group] !== 'object' || holder[group] === null) holder[group] = {};
+      holder = holder[group] as Record<string, unknown>;
+    }
+    holder[method] = call;
   }
+  const freezeGroups = (group: Record<string, unknown>) => {
+    for (const child of Object.values(group)) if (typeof child === 'object' && child !== null) freezeGroups(child as Record<string, unknown>);
+    Object.freeze(group);
+  };
   // Freeze only the context surface and operation groups; keep live AbortSignal and zod mutable.
-  for (const [group, groupMembers] of Object.entries(groups)) members[group] = Object.freeze(groupMembers);
+  for (const [group, groupMembers] of Object.entries(groups)) {
+    freezeGroups(groupMembers as Record<string, unknown>);
+    members[group] = groupMembers;
+  }
   return Object.freeze(members);
 }
 
@@ -178,7 +195,7 @@ async function evaluate({ launch, programStarted }: BundleWorkerInput): Promise<
 
   let condition: BundleOutcome['condition'] = null;
   let outcome: BundleOutcome;
-  const meta = { preview: launch.preview, abortSignal: controller.signal };
+  const meta = { preview: launch.preview, abortSignal: controller.signal, automationId: launch.automationId, runNumber: launch.runNumber };
   try {
     // An uncaught program error may have no stack. Mark the boundary before entering user code.
     Atomics.store(programStarted, 0, 1);

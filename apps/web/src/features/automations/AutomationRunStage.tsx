@@ -23,7 +23,7 @@ import { AutomationMark } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop, useShownAutomation, useTaskAutomationRuns } from "./data";
 import { openAutomationInFace } from "./open";
 import { presentRunDetail, type RunPresentation } from "./run-presentation";
-import { askText, fieldWords } from "./RunParts";
+import { askText, fieldWords, RunReport } from "./RunParts";
 import type { Automation, Facts, Operation, Run, RunDetail, Version } from "./shape";
 import { operationText, outcomeWord, reasonText, runLine, statsDurationText, usd } from "./words";
 
@@ -439,7 +439,7 @@ function RunActionStep({ run, presentation, facts, reportOpen, setReportOpen, ou
             <span>{t("runs.report")}</span>
           </Button>
           <DisclosureBody open={reportOpen} release>
-            <p className="m-0 mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{run.report}</p>
+            <RunReport text={run.report} className="mt-1" />
           </DisclosureBody>
         </div>
       )}

@@ -136,7 +136,7 @@ uses: {
 
 - 引数: `event`（[トリガーと event](triggers.md) の `EventFor<typeof config>`）、`aw`（[context の操作](context.md) の `RunContext<typeof config>`）
 - 実行時間上限: `config.limits.timeoutMinutes`（既定 10 分、最大 60 分）
-- 使える操作: すべての操作（[context の操作](context.md)）
+- 使える操作: すべての操作（[context の操作](context.md)）。`aw.automationId` と `aw.runNumber` で自分の自動化 ID と実行番号を読めます（プレビューではどちらも `null`）
 
 | 戻り値の項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |

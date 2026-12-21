@@ -17,7 +17,33 @@ export function reportEmbed(href: string): { path: string; kind: ReportFileKind 
   return path && kind && reportEmbeds(kind) ? { path, kind } : null;
 }
 
-const INLINE_MARKDOWN_CODE = /`[^`]+`/g;
+/** Inline code spans with CommonMark multi-backtick delimiters and space normalization. */
+export type CodeSpan = { start: number; end: number; text: string };
+export function codeSpans(line: string): CodeSpan[] {
+  const spans: CodeSpan[] = [];
+  let at = 0;
+  while (at < line.length) {
+    if (line[at] !== '`') { at++; continue; }
+    let openEnd = at;
+    while (line[openEnd] === '`') openEnd++;
+    const length = openEnd - at;
+    let scan = openEnd;
+    let close = -1;
+    while (scan < line.length) {
+      if (line[scan] !== '`') { scan++; continue; }
+      let runEnd = scan;
+      while (line[runEnd] === '`') runEnd++;
+      if (runEnd - scan === length) { close = scan; break; }
+      scan = runEnd;
+    }
+    if (close < 0) { at = openEnd; continue; }
+    let content = line.slice(openEnd, close).replace(/\r?\n/g, ' ');
+    if (content.startsWith(' ') && content.endsWith(' ') && content.trim() !== '') content = content.slice(1, -1);
+    spans.push({ start: at, end: close + length, text: content });
+    at = close + length;
+  }
+  return spans;
+}
 const ESCAPABLE = /\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/g;
 
 /** A label's escaped punctuation as it reads (CommonMark). */
@@ -132,9 +158,9 @@ export function inlineLinkSpans(line: string): InlineLinkSpan[] {
     }
   };
   let start = 0;
-  for (const code of line.matchAll(INLINE_MARKDOWN_CODE)) {
-    append(start, code.index);
-    start = code.index + code[0].length;
+  for (const code of codeSpans(line)) {
+    append(start, code.start);
+    start = code.end;
   }
   append(start, line.length);
   return links;

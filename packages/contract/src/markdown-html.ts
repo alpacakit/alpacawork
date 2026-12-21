@@ -1,4 +1,4 @@
-import { inlineLinkSpans, unescapeMarkdownText } from './report-media.js';
+import { codeSpans, inlineLinkSpans, unescapeMarkdownText } from './report-media.js';
 
 /**
  * The HTML a Markdown text may hold, as GitHub draws it: only the tags and attributes a README uses for its layout
@@ -43,7 +43,6 @@ const DROPPED = new Set(["source", "html", "body", "form", "input", "button", "l
 
 const TAG = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
 const ATTR = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const CODE_SPAN = /`[^`]+`/g;
 
 /** Whether a tag's name is one this reads as HTML (drawn, or dropped); any other stays its letters. */
 export const isHtmlTag = (name: string) => Object.hasOwn(PERMITTED, name) || SILENT.has(name) || DROPPED.has(name);
@@ -98,43 +97,53 @@ function read(text: string, markdown: boolean): { nodes: InlineNode[]; strays: [
   const element = (open: Open, innerEnd: number, end: number, closed: boolean) => claimed.push({ start: open.start, end, inner: [open.innerStart, innerEnd],
     node: children => ({ kind: "element", tag: open.tag, attrs: open.attrs, children, ...(closed ? {} : { open: true as const }) }) });
   const closeDownTo = (at: number, where: number) => { while (stack.length > at) element(stack.pop()!, where, where, true); };
-  const tokens = new RegExp(`${markdown ? `(${CODE_SPAN.source})|` : "()"}${TAG.source}`, "g");
-  for (let found = tokens.exec(text); found; found = tokens.exec(text)) {
-    const start = found.index, end = start + found[0].length;
-    if (found[1]) {
-      const code = found[1].slice(1, -1);
-      codes.push({ start, end, inner: null, node: () => ({ kind: "code", text: code }) });
+  const tokens = new RegExp(TAG.source, "g");
+  const spans = markdown ? codeSpans(text) : [];
+  let nextSpan = 0, cursor = 0;
+  while (cursor < text.length) {
+    while (nextSpan < spans.length && spans[nextSpan]!.start < cursor) nextSpan++;
+    const span = spans[nextSpan];
+    tokens.lastIndex = cursor;
+    const found = tokens.exec(text);
+    if (span && (!found || span.start < found.index)) {
+      codes.push({ start: span.start, end: span.end, inner: null, node: () => ({ kind: "code", text: span.text }) });
       claimed.push(codes.at(-1)!);
+      cursor = span.end;
+      nextSpan++;
       continue;
     }
-    const [, , closing, written = "", attributes = "", selfClosing] = found;
+    if (!found) break;
+    const start = found.index, end = start + found[0].length;
+    const [, closing, written = "", attributes = "", selfClosing] = found;
     const tag = written.toLowerCase();
     const comment = found[0].startsWith("<!--");
     // Not a tag this reads: its letters stay, and code may start inside them.
-    if (!comment && !isHtmlTag(tag)) { tokens.lastIndex = start + 1; continue; }
+    if (!comment && !isHtmlTag(tag)) { cursor = start + 1; continue; }
     const gone = (to: number) => claimed.push({ start, end: to, inner: null });
-    if (comment || DROPPED.has(tag)) { gone(end); continue; }
+    if (comment || DROPPED.has(tag)) { gone(end); cursor = end; continue; }
     if (SILENT.has(tag)) {
-      if (closing || selfClosing) { gone(end); continue; }
+      if (closing || selfClosing) { gone(end); cursor = end; continue; }
       // Its words go with it, to its closing tag or, unclosed, to the end.
       const close = new RegExp(`</${tag}\\s*>`, "ig");
       close.lastIndex = end;
       const after = close.exec(text);
       const to = after ? after.index + after[0].length : text.length;
       gone(to);
-      tokens.lastIndex = to;
+      cursor = to;
       continue;
     }
     if (closing) {
       const at = stack.map(open => open.tag).lastIndexOf(tag);
       if (at < 0) {
         gone(end);
+        cursor = end;
         if (CONTAINERS.has(tag)) strays.push([start, end]);
         continue;
       }
       // Those opened inside it and left open end where it does.
       while (stack.length > at + 1) element(stack.pop()!, start, start, true);
       element(stack.pop()!, start, end, true);
+      cursor = end;
       continue;
     }
     const implied = IMPLIED[tag];
@@ -147,6 +156,7 @@ function read(text: string, markdown: boolean): { nodes: InlineNode[]; strays: [
     const open: Open = { tag, start, innerStart: end, attrs: permittedAttrs(tag, attributes) };
     if (VOID.has(tag) || selfClosing) element(open, end, end, true);
     else stack.push(open);
+    cursor = end;
   }
   while (stack.length) element(stack.pop()!, text.length, text.length, false);
   ranges.push(...claimed);

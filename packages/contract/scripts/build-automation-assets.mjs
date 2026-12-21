@@ -47,34 +47,50 @@ function contextMembers(phase, extraFields) {
   for (const [name, operation] of Object.entries(automationOperations)) {
     if (operation.phase !== 'both' && operation.phase !== phase) continue;
     const split = name.split('.');
-    if (split.length !== 2) throw new Error('Automation operations must use group.method form: ' + name);
-    const [groupName, method] = split;
-    const input = typeName(name) + 'Input';
-    const output = typeName(name) + 'Output';
-    const indent = '    ';
-    const doc = docComment(operation.description, indent);
-    let signature;
-    if (name === 'agent.run') {
-      const base = 'Named<Omit<' + input + ', "schema">, C>';
-      signature =
-        indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<{ reply: string; runId: string }>;\n' +
-        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<{ reply: z.output<S>; runId: string }>;\n' +
-        doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
-    } else if (isNoInputAutomationOperation(name)) {
-      signature = indent + method + '(options?: OperationOptions): Promise<' + output + '>;';
-    } else if (name === 'tasks.wait') {
-      signature = indent + method + '(input: Named<' + input + ', C>, options: WaitOptions): Promise<' + output + '>;';
-    } else {
-      const optional = isInputOptional(operation.input);
-      signature = indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
+    if (split.length < 2) throw new Error('Automation operations must use group.method form: ' + name);
+    const method = split.pop();
+    let node = groups;
+    for (const group of split) {
+      let entry = node.get(group);
+      if (!entry) { entry = { children: new Map() }; node.set(group, entry); }
+      node = entry.children;
     }
-    const group = groups.get(groupName) ?? [];
-    group.push(doc + signature);
-    groups.set(groupName, group);
+    node.set(method, { name, method, operation });
   }
   const groupDocs = automationDeclarationDocs.context.groups[phase];
-  for (const [name, group] of groups) {
-    members.set(name, docComment(groupDocs[name], '  ') + '  readonly ' + name + ': {\n' + group.join('\n') + '\n  };');
+  const signature = (name, method, operation, indent) => {
+    if (operation.phase !== 'both' && operation.phase !== phase) return null;
+    const input = typeName(name) + 'Input';
+    const output = typeName(name) + 'Output';
+    const doc = docComment(operation.description, indent);
+    if (name === 'agent.run') {
+      const base = 'Named<Omit<' + input + ', "schema">, C>';
+      return doc + indent + method + '(input: ' + base + ' & { schema?: undefined }, options?: OperationOptions): Promise<{ reply: string; runId: string }>;\n' +
+        doc + indent + method + '<S extends z.ZodType>(input: ' + base + ' & { schema: S }, options?: OperationOptions): Promise<{ reply: z.output<S>; runId: string }>;\n' +
+        doc + indent + method + '(input: Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
+    }
+    if (isNoInputAutomationOperation(name)) return doc + indent + method + '(options?: OperationOptions): Promise<' + output + '>;';
+    if (name === 'tasks.wait') return doc + indent + method + '(input: Named<' + input + ', C>, options: WaitOptions): Promise<' + output + '>;';
+    const optional = isInputOptional(operation.input);
+    return doc + indent + method + '(input' + (optional ? '?' : '') + ': Named<' + input + ', C>, options?: OperationOptions): Promise<' + output + '>;';
+  };
+  const render = (node, path, indent) => [...node.entries()].map(([name, item]) => {
+    if (item.children) {
+      const key = path.concat(name).join('.');
+      const doc = groupDocs[key];
+      if (typeof doc !== 'string') throw new Error('Missing context group documentation: ' + key);
+      return docComment(doc, indent) + indent + 'readonly ' + name + ': {\n' +
+        render(item.children, path.concat(name), indent + '  ') + '\n' + indent + '};';
+    }
+    const rendered = signature(item.name, item.method, item.operation, indent);
+    return rendered === null ? null : rendered;
+  }).filter(line => line !== null).join('\n');
+  for (const [name, item] of groups) {
+    const doc = groupDocs[name];
+    if (typeof doc !== 'string') throw new Error('Missing context group documentation: ' + name);
+    const body = render(item.children, [name], '    ');
+    if (!body) continue;
+    members.set(name, docComment(doc, '  ') + '  readonly ' + name + ': {\n' + body + '\n  };');
   }
   for (const [key, [fieldType, fieldDoc]] of Object.entries(extraFields)) {
     members.set(key, docComment(fieldDoc, '  ') + '  readonly ' + key + ': ' + fieldType + ';');
@@ -142,6 +158,8 @@ function programDeclaration() {
         conditionData: ['Json', automationDeclarationDocs.context.runFields.conditionData],
         abortSignal: ['AbortSignal', automationDeclarationDocs.context.runFields.abortSignal],
         preview: ['boolean', automationDeclarationDocs.context.runFields.preview],
+        automationId: ['string | null', automationDeclarationDocs.context.runFields.automationId],
+        runNumber: ['number | null', automationDeclarationDocs.context.runFields.runNumber],
       }) + '\n}',
     docComment(automationDeclarationDocs.ConditionHandler) +
       'export type ConditionHandler<C extends Config = Config> = (event: EventFor<C>, context: ConditionContext<C>) => ConditionResult | Promise<ConditionResult>;',
