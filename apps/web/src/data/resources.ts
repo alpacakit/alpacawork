@@ -64,7 +64,8 @@ const analysisInfinite = <T,>(root: string, name: AnalysisViewName, query: strin
   staleTime: Infinity,
 });
 
-export const agentProfilesKey = (root: string) => ['agent-profiles', root] as const;
+export const agentProfilesKey = ['agent-profiles'] as const;
+export const agentProfilesFor = (root: string) => [...agentProfilesKey, root] as const;
 
 export const resources = {
   projectShelf: (root: string) => queryOptions({

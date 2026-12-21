@@ -12,7 +12,7 @@ import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettings
 import { taskRowFields, taskWriteResultSchema, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
-import { agentProfilesKey, api, indexKey, readAgentLimits, resources } from "./resources";
+import { agentProfilesFor, api, indexKey, readAgentLimits, resources } from "./resources";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
@@ -53,7 +53,7 @@ export function useWorkspaceInfo<T>(selector: (info: WorkspaceInfo) => T): T {
 export function useAgentProfiles(): WorkspaceInfo["profiles"] {
   const root = useWorkspaceInfo(info => info.root);
   const profiles = useWorkspaceInfo(info => info.profiles);
-  const { data } = useQuery<WorkspaceInfo["profiles"] | null>({ queryKey: agentProfilesKey(root), queryFn: skipToken });
+  const { data } = useQuery<WorkspaceInfo["profiles"] | null>({ queryKey: agentProfilesFor(root), queryFn: skipToken });
   return data ?? profiles;
 }
 export const useReadIds = () => useWorkspaceSelector((data) => data.readIds);
