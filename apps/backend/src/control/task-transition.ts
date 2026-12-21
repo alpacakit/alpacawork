@@ -109,7 +109,7 @@ export function operationIdUse({ store, runs }: ControlTx, id: string): { logged
  */
 export type TaskWriter = {
   save(id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues, settings?: ProjectSettings | null,
-    texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number): string;
+    texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number | null): string;
   saveBatch(changes: readonly { id: string; expectedHash: string; meta: ControlMetadata; previousLength: number }[]): void;
   insertLogs(taskUuid: string, previousLength: number, entries: readonly TaskLog[],
     texts?: ReadonlyMap<string, string>): void;
@@ -157,7 +157,7 @@ type Transition = { actor: TaskActor; taskId: string; at: string; record?: Trans
 type DocumentChange = {
   title?: string; values?: TaskValues; parentId?: string; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
   analysisSubject?: ControlMetadata['analysisSubject'] | null;
-  valueAction?: 'restored'; changeReason?: (at: string) => number;
+  valueAction?: 'restored'; changeReason?: (at: string) => number | null;
 };
 
 /** What caused a linked state change: when (a Run's start or end time, for its boundary) and whose record it was. */
@@ -168,7 +168,7 @@ type OwnerRunBoundary = { runState: 'running' | 'succeeded' | 'failed' | 'cancel
 
 /** A Task's next document in one write, with what its record changes besides the log. */
 type Change = { task: ControlTask; meta: ControlMetadata; values?: TaskValues; settings?: ProjectSettings | null;
-  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; changeReason?: (at: string) => number; replyInput?: 'request' | 'doing' };
+  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; changeReason?: (at: string) => number | null; replyInput?: 'request' | 'doing' };
 
 /**
  * One write's read point: the written branch, its ancestry and Request/return endpoints (TaskRepository.related), and the

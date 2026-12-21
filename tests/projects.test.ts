@@ -498,14 +498,14 @@ test('a project\'s policy is saved whole over the CLI however long, under projec
   const mobile = await h.newProject('Mobile', 'P1'), nested = await h.newProject('Nested', mobile.id);
   const withoutReason = join(h.base, `${randomUUID()}.json`);
   writeFileSync(withoutReason, JSON.stringify({ project_policy: 'No reason given' }));
-  const refusedUpdate = await h.cli(['task', 'update', '--task', nested.id, '--values-file', withoutReason,
+  const optionalUpdate = await h.cli(['task', 'update', '--task', nested.id, '--values-file', withoutReason,
     '--expected-task-hash', await h.hash(nested.id)]);
-  assert.deepEqual([refusedUpdate.code, refusedUpdate.body.error.code], [2, 'invalid_input']);
-  assert.deepEqual((await h.ok(['task', 'get', '--task', nested.id])).task.values ?? {}, {});
-  const refusedCreate = await h.cli(['task', 'new', '--kind', 'project', '--color', '#39659b', '--title', 'No reason project',
+  assert.equal(optionalUpdate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', nested.id])).task.values, { project_policy: 'No reason given' });
+  const optionalCreate = await h.cli(['task', 'new', '--kind', 'project', '--color', '#39659b', '--title', 'No reason project',
     '--parent', 'P1', '--values-file', withoutReason]);
-  assert.deepEqual([refusedCreate.code, refusedCreate.body.error.code], [2, 'invalid_input']);
-  assert.equal((await h.ok(['task', 'list', '--kind', 'project'])).tasks.some((row: { title: string }) => row.title === 'No reason project'), false);
+  assert.equal(optionalCreate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', optionalCreate.body.task.id])).task.values, { project_policy: 'No reason given' });
   const long = `## Purpose\n${'Keep the books right. '.repeat(1000)}`;
   assert.equal((await save(nested.id, 'Nested rules')).code, 0);
   assert.equal((await save(mobile.id, long)).code, 0);

@@ -30,7 +30,7 @@ export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
 export type BundleChange = 'created' | 'saved' | 'enabled' | 'disabled' | 'restored' | 'deleted' | 'renamed' |
   'hook_created' | 'hook_rotated' | 'hook_deleted';
-export type AutomationChangeReason = string | { readonly system: string };
+export type AutomationChangeReason = string | null | { readonly system: string };
 export const systemChangeReason = (code: string): AutomationChangeReason => ({ system: code });
 export const AUTOMATION_SYSTEM_REASONS = {
   consecutiveFailures: 'consecutive_failures',
@@ -244,7 +244,7 @@ const operationKinds = {
   enabled: 'automation/enable', disabled: 'automation/disable', deleted: 'automation/delete', restored: 'automation/restore',
 } as const;
 type SettingsChange = keyof typeof historyActions;
-type RecordedReason = { readonly reasonId: number };
+type RecordedReason = { readonly reasonId: number | null };
 type SettingsChangeSource = {
   kind: SettingsChange;
   actor: BundleReviewer;
@@ -254,14 +254,13 @@ type SettingsChangeSource = {
   reason: AutomationChangeReason | RecordedReason;
 };
 
-function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: number): number {
+function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: number): number | null {
   const kind = operationKinds[source.kind];
-  if (typeof source.reason === 'object' && 'reasonId' in source.reason) return source.reason.reasonId;
-  if (typeof source.reason === 'object') {
-    const operation = startChangeOperation(db, { at, actor: source.actor, kind });
-    return operation.addReason({ source: 'system', text: source.reason.system });
-  }
-  return saveChangeReason(db, { at, actor: source.actor, kind, reason: source.reason });
+  const { reason, actor } = source;
+  if (reason === null) return null;
+  if (typeof reason === 'string') return saveChangeReason(db, { at, actor, kind, reason });
+  if ('reasonId' in reason) return reason.reasonId;
+  return startChangeOperation(db, { at, actor, kind }).addReason({ source: 'system', text: reason.system });
 }
 
 function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
@@ -602,7 +601,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
  * Deleted automations come back stopped; removing a live or built-in automation is refused.
  */
 export function restoreBundleAutomation(db: DatabaseSync, id: string,
-  target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string, reasonId: number): number {
+  target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string, reasonId: number | null): number {
   const current = readBundleAutomation(db, id);
   if (target.deleted) {
     if (current.builtin) throw new Problem(PROBLEM_CODE.conflict, 'A built-in automation cannot be removed');

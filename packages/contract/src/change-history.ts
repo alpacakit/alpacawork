@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { projectIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
-import { changeReasonSchema, historyReasonSchema } from './change-reason.js';
+import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 
-export { changeReasonSchema, historyReasonSchema };
+
 
 export const changeHistoryKindSchema = z.enum(['check', 'automation', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
@@ -96,7 +96,7 @@ export const historyRestorePlanSchema = z.object({
 });
 
 export const historyRestoreApplySchema = historyRestoreInputSchema.extend({
-  reason: changeReasonSchema,
+  reason: changeReasonInputSchema,
   token: z.string().min(1).max(200),
   items: z.array(z.strictObject({ seq: sequence, expected: sequence })).min(1)
     .refine(items => new Set(items.map(item => item.seq)).size === items.length, 'Select each change once'),

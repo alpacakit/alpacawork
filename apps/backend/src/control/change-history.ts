@@ -1,3 +1,4 @@
+import type { Caller } from '@alpacawork/contract/command-access';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
@@ -10,7 +11,7 @@ import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation }
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
 import {
-  readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason,
+  readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason, validateChangeReason,
   type AutomationStateVersion, type CanReadHistory,
 } from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
@@ -528,15 +529,11 @@ export function planChangeRestore(db: DatabaseSync, request: HistoryRestoreInput
   };
 }
 
-function userActor(actor: string): 'human' {
-  const normalized = actor.trim().toLowerCase();
-  if (normalized === 'human' || normalized === 'person' || normalized === 'user') return 'human';
-  throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
-}
-
-export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, actor: string): HistoryRestoreResult {
+export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, caller: Caller): HistoryRestoreResult {
+  if (caller.kind !== 'human') throw new Problem(PROBLEM_CODE.forbidden, 'Only a person can restore settings');
   const parsed = parseInput(historyRestoreApplySchema, input);
-  const storedActor = userActor(actor);
+  const reason = validateChangeReason(caller, parsed.reason);
+  const storedActor = caller.kind;
   const db = tx.store.connection;
   const fresh = computePlan(db, { seq: parsed.seq, mode: parsed.mode });
   if (parsed.token !== planToken(fresh))
@@ -551,7 +548,7 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
   }
   const restored: number[] = [];
   const atIso = new Date().toISOString();
-  const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason: parsed.reason });
+  const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason });
   const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
   const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso, reasonId });
   for (const item of chosen) {

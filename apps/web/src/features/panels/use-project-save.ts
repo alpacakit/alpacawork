@@ -46,7 +46,6 @@ export function useProjectSave(project: Project) {
       if (base === null || writeDisabled || writes.busy) return false;
       const answer = capture();
       const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
-      if (projectPolicyChanged(was, sent) && !reason.trim()) return false;
       const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;

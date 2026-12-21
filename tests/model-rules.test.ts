@@ -53,13 +53,11 @@ test('model versions and their reasons commit together, with no duplicate effect
   const db = store.connection;
   const keys = [modelRootKey('*'), ruleKey(project, owner)];
   const changes = keys.map(key => ({ ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined }));
-  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { actor: 'human', reason }));
+  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { actor: 'human', caller: { kind: 'human' }, reason }));
   const effects = () => db.prepare(`SELECT h.before_model_version_id AS previous, h.after_model_version_id AS id,
     v.reason, r.id AS reasonId, r.operation_id AS operation, r.body FROM change_history h
     JOIN change_reasons r ON r.id=h.reason_id JOIN model_rule_versions v ON v.id=h.after_model_version_id ORDER BY h.seq`).all();
   const body = 'Private update rationale';
-  assert.throws(() => save(changes), { code: 'invalid_input' });
-  assert.throws(() => save(changes, '  '), { code: 'invalid_input' });
   assert.throws(() => save([{ ...changes[0]!, reason: body }], body), { code: 'invalid_input' });
   const receipt = save(changes, '  ' + body + '  ');
   assert.deepEqual(effects().map(row => row.id), receipt.rows.map(row => row.activeVersion));
@@ -95,6 +93,23 @@ test('model versions and their reasons commit together, with no duplicate effect
   assert.notEqual(first!.reasonId, second!.reasonId);
   assert.equal(first!.previous, receipt.rows[0]!.activeVersion);
   assert.deepEqual(read(keys[0]!)[0]!.reason, { status: 'recorded', source: 'user', text: body });
+});
+
+test('model rules can be saved and restored without a reason only by a human caller', t => {
+  const { model, store } = fixture(t);
+  const rules = model();
+  const key = modelRootKey('*');
+  const human = { actor: 'human', caller: { kind: 'human' } } as const;
+  const ai = { actor: 'coordinator', caller: { kind: 'coordinator', source: 'codex', conversation: 'change-order' } } as const;
+  const row = { ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined };
+  assert.throws(() => store.write(() => rules.set([row], ai)), { code: 'invalid_input' });
+  store.write(() => rules.set([row], human));
+  store.write(() => rules.set([{ ...row, ...revision(rules, key), content: { prefix: [spare], exclude: [], preferTo: [] } }], human));
+  const restore = { key, ...revision(rules, key), to: 1, reason: undefined };
+  assert.throws(() => store.write(() => rules.restore(restore, ai)), { code: 'invalid_input' });
+  store.write(() => rules.restore(restore, human));
+  assert.deepEqual(rules.get(key, undefined, undefined, true, () => true).history!.map(version => version.reason),
+    [{ status: 'missing' }, { status: 'missing' }, { status: 'missing' }]);
 });
 
 test('a parent check outranks broader child orders, and only approval of every policy source moves the work row before policy', t => {

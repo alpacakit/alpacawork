@@ -232,7 +232,9 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
   const f = await taskFlow(t);
   const long = 'Ask before pushing.\n'.repeat(2000);
   const values = { project_summary: 'Release planning', project_policy: long };
-  const refused = await f.commands.update({ id: f.project, values: { project_policy: 'No reason' },
+  const ai = new ControlTaskCommands(f.root, { kind: 'main', provider: 'codex', conversationId: 'policy-test' },
+    { kind: 'coordinator', source: 'codex', conversation: 'policy-test' });
+  const refused = await ai.update({ id: f.project, values: { project_policy: 'No reason' },
     expectedTaskHash: (await f.get(f.project)).hash }).then(() => null, (error: unknown) => error as {
       code?: string; issues?: { path: string }[] });
   assert.equal(refused?.code, 'invalid_input');
@@ -255,7 +257,7 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM change_reasons').get()!.n), 1);
     } finally { db.close(); }
   }
-  const created = await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
+  const created = await ai.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Policy project', values: { project_policy: 'Created with a policy' } }] }).then(() => null, (error: unknown) => error as { code?: string });
   assert.equal(created?.code, 'invalid_input');
   const project = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,

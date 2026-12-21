@@ -93,7 +93,6 @@ export function RestoreDrawer({
   ).length;
   const needsSelectionHint =
     request.mode === "point" && selectableItems.length > 0 && chosenItems.length === 0;
-  const reasonMissing = changeReasonText(reason) === "";
   const showReason = Boolean(plan) && selectableItems.length > 0 && !writeDisabled;
 
   const openAutomation = (entry: HistoryEntry) => {
@@ -111,7 +110,7 @@ export function RestoreDrawer({
   };
 
   const submitRestore = () => {
-    if (!plan || chosenItems.length === 0 || writeDisabled || apply.isPending || reasonMissing) return;
+    if (!plan || chosenItems.length === 0 || writeDisabled || apply.isPending) return;
     setConflictNotice(false);
     apply.mutate(
       {
@@ -350,8 +349,7 @@ export function RestoreDrawer({
                   planQuery.isFetching ||
                   chosenItems.length === 0 ||
                   writeDisabled ||
-                  apply.isPending ||
-                  reasonMissing
+                  apply.isPending
                 }
                 className="narrow:min-h-10"
                 onClick={submitRestore}

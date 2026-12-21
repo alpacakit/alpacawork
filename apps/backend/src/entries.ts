@@ -743,14 +743,14 @@ export const taskCommands = {
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
-          new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
+          new ControlTaskCommands(root, requireActor(context), caller).createIn(tx, {
             kind: input.kind, color: input.color, parentId,
             userRequested: caller.awaitReview, tasks: drafts,
             expectedParentHash: input.expectedParentHash, reason: input.reason,
           }, origin).tasks);
         return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
       }
-      const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
+      const { tasks } = await new ControlTaskCommands(root, requireActor(context), caller).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
         expectedParentHash: input.expectedParentHash, reason: input.reason });
       if (input.plan !== undefined) return { tasks };
@@ -764,7 +764,7 @@ export const taskCommands = {
     act: input => taskAct('task.update', input),
     run: async (root, input, context) => {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
-      const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
+      const { task, result } = await new ControlTaskCommands(root, requireActor(context), requireCaller(context)).update({ id: input.task,
         title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
         expectedTaskHash: input.expectedTaskHash, reason: input.reason, trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
@@ -1003,7 +1003,7 @@ export const taskCommands = {
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
       const result = rules.set(rules.commandEdits(input), {
-        changeId: operationId(context), actor: requireActor(context), reason: input.changes ? input.reason : undefined,
+        changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context), reason: input.changes ? input.reason : undefined,
       });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
@@ -1014,7 +1014,7 @@ export const taskCommands = {
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
       const result = rules.restore({ ...input, key: rules.commandKey(input) }, {
-        changeId: operationId(context), actor: requireActor(context),
+        changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context),
       });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;

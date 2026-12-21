@@ -1,5 +1,5 @@
 import { checklistStatus, deliverableId, evidenceInput, versionRef } from './deliverables.js';
-import { changeReasonSchema } from './change-reason.js';
+import { changeReasonInputSchema } from './change-reason.js';
 import { z } from 'zod';
 import { TRIGGERS } from '@alpacawork/raw/reasons';
 import { taskIdSchema } from './fields.js';
@@ -31,30 +31,30 @@ export type CheckListScope = z.output<typeof checkListScopeSchema>;
 export const checkListScopeOf = (project: string | null): CheckListScope => project === null ? 'global' : 'project';
 export const checkListInput = z.strictObject({ project, under: checkPathSchema.optional(), text: line.optional(), scope: checkListScopeSchema.optional() });
 export const checkGetInput = z.strictObject({ project, check: checkIdSchema });
-export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision, reason: changeReasonSchema });
+export const checkFolderInput = z.strictObject({ project, path: checkPathSchema, when: line, expectedRevision, reason: changeReasonInputSchema });
 /**
  * Without a check ID it registers a check, so the whole definition is needed; with one it changes what is given.
  * `source: 'instruction'` says the person's words asked for the new check, so it is not marked as an AI's own (`auto`).
  */
 export const checkSetInput = z.strictObject({ project, check: checkIdSchema.optional(),
-  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision, reason: changeReasonSchema }).superRefine((value, ctx) => {
+  ...z.object(catalog).partial().shape, source: z.enum(['instruction']).optional(), expectedRevision, reason: changeReasonInputSchema }).superRefine((value, ctx) => {
   if (value.check === undefined && Object.keys(catalog).some(key => key !== 'command' && value[key as keyof typeof catalog] === undefined))
     ctx.addIssue({ code: 'custom', message: 'Supply --path, --text, --pass, --how, --when and --source-tasks to register a check, or --check to change one' });
   if (value.check !== undefined && value.source !== undefined) ctx.addIssue({ code: 'custom', message: 'Use --source only when registering a check' });
 });
-export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision, reason: changeReasonSchema });
+export const checkDeleteInput = z.strictObject({ project, check: checkIdSchema, expectedRevision, reason: changeReasonInputSchema });
 export const checkUnfollowInput = checkDeleteInput;
 export const checkPromoteInput = z.strictObject({ project, expectedRevision, checks: z.array(checkIdSchema).min(1).max(50),
   fit: z.array(z.string().trim().max(550).regex(/^K[1-9][0-9]*@[1-9][0-9]*=\S[^\r\n]*$/u)).min(1).max(50),
   path: checkPathSchema.optional(), text: line, when: line, pass: text, how: checkMethodSchema.optional(),
-  source: z.enum(['instruction']).optional(), reason: changeReasonSchema,
+  source: z.enum(['instruction']).optional(), reason: changeReasonInputSchema,
 }).refine(value => value.checks.length >= 2, 'Supply two or more project checks that say the same');
 /**
  * Following a global check: `to` starts it, with `check` the project's own check that comes to follow it; `check` alone
  * changes how the project verifies the global check it follows.
  */
 export const checkFollowInput = z.strictObject({ project, expectedRevision, check: checkIdSchema.optional(), to: checkIdSchema.optional(),
-  howText: line.optional(), how: checkMethodSchema.optional(), command: command.optional(), reason: changeReasonSchema,
+  howText: line.optional(), how: checkMethodSchema.optional(), command: command.optional(), reason: changeReasonInputSchema,
 }).superRefine((value, ctx) => {
   if (value.check === undefined && value.to === undefined) ctx.addIssue({ code: 'custom', message: 'Supply --to, --check or both' });
   if (value.howText === undefined && value.how === undefined && value.command === undefined)

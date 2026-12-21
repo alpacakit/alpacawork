@@ -1,9 +1,10 @@
+import type { Caller } from '@alpacawork/contract/command-access';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
-  matchingModelKeys, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, selectionOffer,
+  matchingModelKeys, modelEffortLevels, restoredModelContent, modelRulesResultSchema, selectionOffer,
   modelRuleEditSchema, modelRuleKeySchema, modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -14,7 +15,7 @@ import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import type { AgentsSettings } from '../agents-settings.js';
 import { aiLaunchIdentity, completeRootRows, expandRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
-import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation } from './change-history-record.js';
+import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, validateChangeReason } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
 import { projectsAbove } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
@@ -124,7 +125,7 @@ type SolveInput = {
 };
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
-type RuleWrite = { changeId?: string; actor?: unknown };
+type RuleWrite = { changeId?: string; actor?: unknown; caller?: Caller };
 type RulePatch = Partial<ModelRuleOrder & ModelRulePolicy>;
 type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { prefix: AiStackPrefix }>, 'prefix'> & { patch: RulePatch });
 type ViewCache = {
@@ -532,7 +533,7 @@ export class ModelRules {
     const detail = (snapshot: ModelRuleVersion) => {
       const entry = this.db.prepare('SELECT reason_id FROM change_history WHERE after_model_version_id=?').get(snapshot.id);
       if (entry) {
-        return { ...snapshot, reason: readStoredChangeReason(this.db, Number(entry.reason_id), canRead) };
+        return { ...snapshot, reason: readStoredChangeReason(this.db, entry.reason_id === null ? null : Number(entry.reason_id), canRead) };
       }
       if (!canRead({ kind: 'model-rule', targetId: JSON.stringify(snapshot.key), project: snapshot.key.project }))
         return { ...snapshot, reason: { status: 'restricted' as const } };
@@ -748,8 +749,11 @@ export class ModelRules {
     return row;
   }
 
-  set(changes: RuleEdit[], { changeId = randomUUID(), actor, reason }: RuleWrite & { reason?: string } = {}) {
-    if (!hasModelRuleReasons({ changes, reason })) throw invalid('Provide one change reason or a reason for each rule');
+  set(changes: RuleEdit[], { changeId = randomUUID(), actor, caller, reason }: RuleWrite & { reason?: string } = {}) {
+    const shared = reason?.trim();
+    if (shared && changes.some(edit => edit.reason?.trim()))
+      throw invalid('Provide one change reason or reasons for individual rules');
+    const reasons = changes.map(edit => validateChangeReason(caller, shared || edit.reason));
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const latest = changes.map(edit => this.assertWritable(edit));
@@ -772,8 +776,9 @@ export class ModelRules {
       const edit = changes[index]!;
       const { key, active } = rows[index]!;
       const previous = latest[index];
-      const reasonId = sharedId ?? operation.addReason({ source: 'user', text: reason ?? edit.reason });
-      if (reason !== undefined) sharedId = reasonId;
+      const text = reasons[index] ?? null;
+      const reasonId = text === null ? null : sharedId ?? operation.addReason({ source: 'user', text });
+      if (shared && reasonId !== null) sharedId = reasonId;
       recordModelRuleHistory(this.db, {
         at, actor, project: key.project, targetId: JSON.stringify(key),
         title: key.kind === 'policy' ? 'Policy' : [key.role, key.work, key.target?.folder,

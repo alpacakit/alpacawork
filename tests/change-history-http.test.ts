@@ -6,7 +6,7 @@ import { ControlStore } from '@alpacawork/db';
 import { recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
-import { callerWorkspace } from './coordinator-caller.fixture.ts';
+import { callerWorkspace, conversationHeaders } from './coordinator-caller.fixture.ts';
 import { assignResponsible, currentTaskHash } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 
@@ -47,14 +47,15 @@ test('change history reads committed settings and protects a confirmed restore a
   const current = () => new ControlTaskStore(fixture.root).get(project).then(task => task.values.project_policy);
 
   await save('Ask for a sign-off before the release.');
-  // A policy change through the API without a reason leaves both the policy and the history untouched.
-  const missingReason = await post('commands/task/update', {
-    task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_policy: 'Unrecorded change' },
-  });
-  assert.equal(missingReason.status, 400);
+  const coordinator = conversationHeaders(randomUUID());
+  const update = { task: project, expectedTaskHash: currentTaskHash(fixture.root, project),
+    values: { project_policy: 'Ask for a sign-off before the canary and the release.' } };
+  const refused = await post('commands/task/update', update, randomUUID(), coordinator);
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).error.issues[0].path, 'reason');
   assert.equal((await list(10)).entries.length, 1, 'the first policy save and the reason-less no-op are the only entries');
   assert.equal((await new ControlTaskStore(fixture.root).get(project)).values.project_policy, 'Ask for a sign-off before the release.');
-  await save('Ask for a sign-off before the canary and the release.');
+  await ok(post('commands/task/update', update));
   const page = await list(1);
   assert.equal(page.entries.length, 1);
   const entry = page.entries[0]!;
@@ -62,6 +63,7 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal(page.nextBefore, entry.seq);
   assert.ok((await list(1, page.nextBefore!)).entries[0]!.seq < entry.seq);
   const detail = historyDetailSchema.parse(await ok(get(`${rootPath}/${entry.seq}`)));
+  assert.deepEqual(detail.reason, { status: 'missing' });
   assert.ok(detail.changes.some(change => change.before === 'Ask for a sign-off before the release.'
     && change.after === 'Ask for a sign-off before the canary and the release.'));
   assert.equal((await get(rootPath, { authorization })).status, 403);
@@ -105,12 +107,13 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal(await current(), 'Record the sign-off in the release notes.');
 
   const fresh = await plan((await list(1)).entries[0]!.seq);
-  const input = { ...fresh.request, token: fresh.token, reason: 'Restore project policy in test',
+  const input = { ...fresh.request, token: fresh.token,
     items: fresh.items.filter(item => item.status === 'ready').map(({ entry, expected }) => ({ seq: entry.seq, expected })) };
   const opId = randomUUID();
   const staleEditHash = currentTaskHash(fixture.root, project);
   const result = historyRestoreResultSchema.parse(await ok(post(`${rootPath}/restore`, input, opId)));
   assert.equal(result.restored.length, 1);
+  assert.deepEqual(historyDetailSchema.parse(await ok(get(`${rootPath}/${result.restored[0]}`))).reason, { status: 'missing' });
   assert.equal(await current(), 'Ask for a sign-off before the canary and the release.');
   assert.deepEqual(await ok(post(`${rootPath}/restore`, input, opId)), result);
   assert.deepEqual((await list(2)).entries.map(row => row.action), ['restored', 'updated']);

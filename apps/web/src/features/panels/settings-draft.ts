@@ -75,7 +75,7 @@ export function draftValues(values: Readonly<Record<string, unknown>>): Pick<Pro
 export type ProjectUpdate = { task: string; title?: string; color?: string; values?: ValuesPatch; cwd?: string | null; reason?: string; expectedTaskHash: string };
 /** A policy that only differs by surrounding whitespace clears or keeps the same stored value. */
 const policyValue = (policy?: string) => (policy?.trim() ? policy : "");
-/** Whether a draft changes the project's policy, the one value whose save must also carry a change reason. */
+/** Whether a draft changes the project's policy, which can carry a change reason. */
 export const projectPolicyChanged = (was: ProjectDraft | null | undefined, sent: Pick<ProjectDraft, "policy">) =>
   was !== null && was !== undefined && policyValue(sent.policy) !== policyValue(was.policy);
 /** What a save writes on the Task: each key only when it changed; a value emptied is cleared. */
