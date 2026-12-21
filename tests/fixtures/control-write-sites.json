@@ -645,6 +645,20 @@
   },
   {
     "file": "apps/backend/src/control/change-history-record.ts",
+    "sql": "INSERT INTO change_operations (at,actor,kind) VALUES (?,?,?)",
+    "table": "change_operations",
+    "line": 35,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-history-record.ts",
+    "sql": "INSERT INTO change_reasons (operation_id,source,body) VALUES (?,?,?)",
+    "table": "change_reasons",
+    "line": 38,
+    "status": "unobserved"
+  },
+  {
+    "file": "apps/backend/src/control/change-history-record.ts",
     "sql": "INSERT INTO automation_state_versions(target_id,automation_id,name,latest_digest,live_digest,deleted) VALUES (?,?,?,?,?,?) RETURNING id",
     "table": "automation_state_versions",
     "line": 32,
@@ -652,9 +666,9 @@
   },
   {
     "file": "apps/backend/src/control/change-history-record.ts",
-    "sql": "INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor, before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "sql": "INSERT INTO change_history(at,kind,target_id,project,title,action,actor,task,minor, before_check_seq,after_check_seq,before_version_id,after_version_id,task_version_id,git_json,source_key,reason_id,before_model_version_id,after_model_version_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "table": "change_history",
-    "line": 79,
+    "line": 113,
     "status": "unobserved"
   },
   {
@@ -820,9 +834,9 @@
   },
   {
     "file": "apps/backend/src/control/model-rules.ts",
-    "sql": "INSERT INTO model_rule_versions (kind, project, role, work, target, version, content, state, expires_at, return_version, trial, origin, reason, change_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "sql": "INSERT INTO model_rule_versions (kind, project, role, work, target, version, content, state, expires_at, return_version, trial, origin, change_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     "table": "model_rule_versions",
-    "line": 655,
+    "line": 689,
     "status": "unobserved"
   },
   {

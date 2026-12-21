@@ -32,7 +32,7 @@ function draftAt(root: string, project: string, name: string) {
   const store = new ControlStore(root);
   try { return store.write(db => {
     const at = new Date().toISOString();
-    const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(root, files), human, at);
+    const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(root, files), human, at, 'Synthetic setup');
     updateBundleReview(db, automation, automation.latest, { state: 'ok', findings: [], summary: '', reasonKind: null, model: null, at, acknowledged: null });
     return automation;
   }); }
@@ -93,9 +93,9 @@ test('HTTP hooks authenticate one automation, share retry keys with CLI, and res
     const legacy = await send(new URL(`/hooks/${draft.id}/${token}`, server.url), '{}');
     assert.equal(legacy.status, 404);
     assert.equal(await legacy.text(), missingBody);
-    const enabled = (await edit('enable', { ...version(created), acknowledgeReview: true })).automation;
+    const enabled = (await edit('enable', { ...version(created), acknowledgeReview: true, reason: 'Synthetic setup' })).automation;
     const otherHook = (await edit('hook/new', version(other))).automation;
-    await edit('enable', { ...version(otherHook), acknowledgeReview: true });
+    await edit('enable', { ...version(otherHook), acknowledgeReview: true, reason: 'Synthetic setup' });
     const otherUrl = await reveal(other.id);
     assert.notEqual(otherUrl.href, url.href);
     const wrongKey = await send(new URL(`/hooks/${randomBytes(32).toString('base64url')}`, server.url), '{}');
@@ -189,7 +189,7 @@ test('a rehearsal copy starts off, settles a pending signal, and contains no liv
   const source = new ControlStore(f.root);
   const token = source.write(db => {
     const now = new Date(), hooked = bundleHookChange(db, draft, 'create', randomBytes(32).toString('base64url'), human, now.toISOString());
-    const enabled = bundleLifecycle(db, f.root, hooked, { kind: 'enabled', acknowledge: true }, human, now);
+    const enabled = bundleLifecycle(db, f.root, hooked, { kind: 'enabled', acknowledge: true }, 'Synthetic setup', human, now);
     acceptSignal(db, enabled, null, human, randomUUID(), now, null);
     return String(db.prepare('SELECT hook_token FROM automation_secrets').get()?.hook_token);
   });
@@ -222,7 +222,7 @@ test('a rehearsal copy settles the receipt of an in-flight signal run', async t 
   try {
     source.write(db => {
       const now = new Date(), at = now.toISOString();
-      const enabled = bundleLifecycle(db, f.root, draft, { kind: 'enabled', acknowledge: true }, human, now);
+      const enabled = bundleLifecycle(db, f.root, draft, { kind: 'enabled', acknowledge: true }, 'Synthetic setup', human, now);
       acceptSignal(db, enabled, null, human, randomUUID(), now, null);
       db.prepare(`UPDATE automation_runs SET state='running',phase='run',run_started_at=?,attempt='{}'
         WHERE automation_id=?`).run(at, draft.uuid);

@@ -48,7 +48,7 @@ import {
 import type { BundleCallbacks } from './bundle-process.js';
 import { publicOrigin, resolveAutomationProject } from './bundle-run-scope.js';
 import { settleFolderWrite } from './bundle-runs.js';
-import { bundleLifecycle, readBundleAutomation } from './bundle-store.js';
+import { AUTOMATION_SYSTEM_REASONS, bundleLifecycle, readBundleAutomation, systemChangeReason } from './bundle-store.js';
 import {
   buildSdkTaskDetail, listSdkTasks, readSdkRun, readSdkTask, readSdkTaskWaitingFor,
 } from './bundle-task-reads.js';
@@ -323,7 +323,7 @@ function localOperation(
     case 'automation.disable':
       if (!record.replaced) {
         bundleLifecycle(db, root, readBundleAutomation(db, ctx.automation!.id),
-          { kind: 'disabled' }, operationActor(ctx), record.at);
+          { kind: 'disabled' }, systemChangeReason(AUTOMATION_SYSTEM_REASONS.programDisabled), operationActor(ctx), record.at);
       }
       return { value: { preview: record.replaced } };
   }

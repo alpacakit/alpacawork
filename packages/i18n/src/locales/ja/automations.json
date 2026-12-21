@@ -502,6 +502,10 @@
     "write": "JSON を手動入力",
     "writeLabel": "テストデータ（JSON）"
   },
+  "toggleDialog": {
+    "enableTitle": "{{id}}「{{name}}」を有効にしますか？",
+    "disableTitle": "{{id}}「{{name}}」を無効にしますか？"
+  },
   "weekday": {
     "0": "日",
     "1": "月",

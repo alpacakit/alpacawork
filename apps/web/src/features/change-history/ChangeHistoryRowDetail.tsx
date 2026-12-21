@@ -12,10 +12,11 @@ import { useProjects } from "@/data/queries";
 import { automationRunAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { ExternalLinkLine } from "@/features/reader/ExternalLinkLine";
-import { useDialogStore } from "@/state/dialog-store";
+import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { useChangeHistoryDetail } from "./data";
 import {
+  actionLabel,
   buildCodeDiff,
   displayGitRef,
   fieldLabel,
@@ -25,6 +26,7 @@ import {
   formatVersionNumber,
   gitStatusLabel,
   kindLabel,
+  modelRuleTargetLabel,
   targetOpenIcon,
 } from "./format";
 import { openChangeHistoryDetailTab } from "./open";
@@ -40,7 +42,7 @@ export function ChangeHistoryRowDetail({
   onSelectEntry: (seq: number) => void;
   onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => void;
 }) {
-  const { t, i18n } = useTranslation("changes");
+  const { t } = useTranslation("changes");
   const detailQuery = useChangeHistoryDetail(entry.seq, true);
   const projects = useProjects();
   const activeProject = useViewStore((state) => state.project);
@@ -71,10 +73,13 @@ export function ChangeHistoryRowDetail({
   const gitRef = git ? displayGitRef(entry, git) : null;
   const affectedNames = (detail.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
   const projectForCheck = entry.project ?? activeProject ?? projects[0]?.id ?? null;
+  // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
+  const isFolderEntry = entry.target.kind === "check" && entry.target.id.startsWith("/");
+  const isModelRule = entry.target.kind === "model-rule";
 
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
-      if (!projectForCheck) return;
+      if (!projectForCheck || isFolderEntry) return;
       openChangeHistoryDetailTab(
         checkCatalogAddress(projectForCheck, { check: entry.target.id }),
       );
@@ -88,6 +93,10 @@ export function ChangeHistoryRowDetail({
       useDialogStore.getState().openProject(entry.target.id);
       return;
     }
+    if (entry.target.kind === "model-rule") {
+      openSettings("models");
+      return;
+    }
     if (entry.target.kind === "git" && git?.deliverable) {
       openChangeHistoryDetailTab(
         deliverableAddress(git.deliverable, { version: git.version, part: git.part }),
@@ -96,9 +105,10 @@ export function ChangeHistoryRowDetail({
   };
 
   const canOpenTarget =
-    (entry.target.kind === "check" && Boolean(projectForCheck)) ||
+    (entry.target.kind === "check" && Boolean(projectForCheck) && !isFolderEntry) ||
     entry.target.kind === "automation" ||
     entry.target.kind === "project-policy" ||
+    entry.target.kind === "model-rule" ||
     (entry.target.kind === "git" && Boolean(git?.deliverable));
 
   const openTargetLabel =
@@ -108,7 +118,15 @@ export function ChangeHistoryRowDetail({
         ? t("detail.openAutomation")
         : entry.target.kind === "project-policy"
           ? t("detail.openProjectPolicy")
-          : t("detail.openDeliverable");
+          : entry.target.kind === "model-rule"
+            ? t("detail.openModelSettings")
+            : t("detail.openDeliverable");
+
+  const reason = detail.reason;
+  const reasonStatus = reason?.status ?? "missing";
+  const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
+  const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
+  const taskRelated = relatedEntries.filter((related) => !sameOperationSeqs.has(related.seq));
 
   return (
     <div
@@ -117,7 +135,7 @@ export function ChangeHistoryRowDetail({
     >
       {/* Factual metadata row: actor, target ID, live version, affected projects, Git ref/status */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
-        <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>
+        {!isModelRule && <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>}
         <span>{t("detail.actor", { actor: formatActor(entry.actor, t) })}</span>
         {entry.project && (
           <span>{t("detail.project", { project: projectNames.get(entry.project) ?? entry.project })}</span>
@@ -149,6 +167,39 @@ export function ChangeHistoryRowDetail({
         )}
       </div>
 
+      {/* The reason recorded with the confirming operation, or why there is none (Git entries have no reason). */}
+      {entry.target.kind !== "git" && (
+        <section
+          data-change-reason={reasonStatus}
+          data-change-detail-reason
+          className="rounded-md border border-line bg-bg px-3 py-2 text-xs"
+        >
+          <h4 className="m-0 mb-1 text-xs font-semibold text-muted">{t("detail.reason")}</h4>
+          {reason?.status === "recorded" ? (
+            <p data-change-reason-text className="m-0 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+              {reason.source === "system"
+                ? t(`detail.systemReasons.${reason.text}`, { defaultValue: t("detail.systemReason") })
+                : reason.text}
+            </p>
+          ) : reason?.status === "restricted" ? (
+            <p data-change-reason-restricted className="m-0 flex items-start gap-1.5 text-muted [overflow-wrap:anywhere]">
+              <Icon name="lock" className="mt-0.5 size-3.5 flex-none" />
+              <span>{t("detail.reasonRestricted")}</span>
+            </p>
+          ) : (
+            <p data-change-reason-missing className="m-0 text-muted">{t("detail.reasonEmpty")}</p>
+          )}
+        </section>
+      )}
+
+      {/* Model rule target, between the reason and the diff. */}
+      {isModelRule && detail.modelKey && (
+        <div data-change-applies-to className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
+          <span className="font-semibold text-muted">{t("detail.appliesTo")}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{modelRuleTargetLabel(t, detail.modelKey, projectNames)}</span>
+        </div>
+      )}
+
       {/* Inline before/after diff table (Git entries have no setting fields and link to Git/deliverable instead) */}
       {detail.changes.length > 0 ? (
         <DiffList changes={detail.changes} />
@@ -177,35 +228,29 @@ export function ChangeHistoryRowDetail({
         </p>
       )}
 
+      {/* Other visible changes confirmed by the same operation */}
+      {sameOperation.length > 0 && (
+        <div data-change-same-operation className="border-t border-rule/80 pt-2">
+          <p className="m-0 mb-1.5 text-xs font-medium text-muted">
+            {t("detail.sameOperationTitle")}
+          </p>
+          <RelatedEntryButtons entries={sameOperation} showAction onSelectEntry={onSelectEntry} />
+        </div>
+      )}
+
       {/* Sibling changes linked to the same task */}
-      {relatedEntries.length > 0 && (
+      {taskRelated.length > 0 && (
         <div data-change-related className="border-t border-rule/80 pt-2">
           <p className="m-0 mb-1.5 text-xs font-medium text-muted">
-            {t("detail.relatedTitle", { count: relatedEntries.length })}
+            {t("detail.relatedTitle", { count: taskRelated.length })}
           </p>
-          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-            {relatedEntries.map((related) => (
-              <li key={related.seq}>
-                <button
-                  type="button"
-                  onClick={() => onSelectEntry(related.seq)}
-                  className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm border border-line bg-bg px-2 py-1 text-xs text-ink hover:bg-hover narrow:min-h-9"
-                >
-                  <span className="flex-none text-soft tabular-nums">
-                    {formatEntryClock(related.at, i18n.language)}
-                  </span>
-                  <span className="flex-none text-muted">{kindLabel(t, related.target.kind)}</span>
-                  <span className="min-w-0 truncate">{related.title}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <RelatedEntryButtons entries={taskRelated} onSelectEntry={onSelectEntry} />
         </div>
       )}
 
       {/* Action footer */}
       <div className="flex flex-wrap items-center gap-2 border-t border-rule/80 pt-2.5">
-        {entry.target.kind !== "git" && (
+        {entry.target.kind !== "git" && !isFolderEntry && !isModelRule && (
           <Button
             type="button"
             variant="outline"
@@ -239,6 +284,39 @@ export function ChangeHistoryRowDetail({
         )}
       </div>
     </div>
+  );
+}
+
+function RelatedEntryButtons({
+  entries,
+  showAction = false,
+  onSelectEntry,
+}: {
+  entries: readonly HistoryEntry[];
+  showAction?: boolean;
+  onSelectEntry: (seq: number) => void;
+}) {
+  const { t, i18n } = useTranslation("changes");
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      {entries.map((related) => (
+        <li key={related.seq}>
+          <button
+            type="button"
+            data-change-related-entry={related.seq}
+            onClick={() => onSelectEntry(related.seq)}
+            className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm border border-line bg-bg px-2 py-1 text-xs text-ink hover:bg-hover narrow:min-h-9"
+          >
+            <span className="flex-none text-soft tabular-nums">
+              {formatEntryClock(related.at, i18n.language)}
+            </span>
+            <span className="flex-none text-muted">{kindLabel(t, related.target.kind)}</span>
+            <span className="min-w-0 truncate">{related.title}</span>
+            {showAction && <span className="flex-none text-soft">{actionLabel(t, related.action)}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

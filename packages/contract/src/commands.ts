@@ -167,6 +167,7 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
+const checkReason = text('reason', 'Why the check changes');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
 const localParts = (key: string, description: string): CommandOption =>
   ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
@@ -269,7 +270,7 @@ const ruleKeyOptions = [
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
   number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
-  text('reason', 'One line on why the rule changed'),
+  text('reason', 'Why the rule changed (up to 1,000 characters)'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
@@ -315,6 +316,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
+const automationReason = text('reason', 'Why this setting is changed');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
@@ -600,9 +602,9 @@ const definitions = {
       automationEventFile, { ...text('receipt', 'Return only the accepted run number'), apiOnly: true }],
     { output: automationProgramRunReceiptSchema.or(automationTrialReceiptSchema) }),
   'automation/new': command('write', 'Save a new automation as a draft', automationProgramInputs.new,
-    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest], { output: automationProgramSaveResultSchema }),
+    [automationName, automationUnder, { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason], { output: automationProgramSaveResultSchema }),
   'automation/save': command('write', 'Save a new version of an automation', automationProgramInputs.save,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), { ...json('files', 'Source files in the bundle'), apiOnly: true }, text('dir', 'Local source directory', { local: true }), sourceRequest, automationReason],
     { output: automationProgramSaveResultSchema }),
   'automation/pull': command('read', 'Read source files of an automation version', automationProgramInputs.pull,
     [automationId, text('version', 'Version digest, or latest when omitted'), text('dir', 'Local destination directory', { local: true })],
@@ -610,16 +612,16 @@ const definitions = {
   'automation/review': command('write', 'Review one saved automation version', automationProgramInputs.review,
     [automationId, text('version', 'Version digest')], { output: z.strictObject({ review: automationReviewResultSchema }) }),
   'automation/enable': command('write', 'Enable the latest version of an automation', automationProgramInputs.enable,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review')],
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), boolean('acknowledgeReview', 'Acknowledge the review'), automationReason],
     { output: automationProgramViewResultSchema }),
-  'automation/disable': command('write', 'Disable an automation', automationTargetInput, [automationId],
+  'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
     { output: automationProgramViewResultSchema }),
   'automation/rename': command('write', 'Change the automation display name', automationProgramInputs.rename,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationName, automationReason], { output: automationProgramViewResultSchema }),
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest')], { output: automationProgramViewResultSchema }),
-  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.version,
-    [automationId, text('expectedHash', 'Current hash returned by automation get')], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
+  'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
+    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),
@@ -673,6 +675,7 @@ const definitions = {
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
         'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
+      text('reason', 'Why the project policy changes; required when the project is created with a policy'),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
       'A Run creates below its own Task, with --parent and --expected-parent-hash; its Tasks are internal.',
@@ -688,6 +691,7 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
+    text('reason', 'Why the project policy changes; required when the policy actually changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',
@@ -900,7 +904,7 @@ const definitions = {
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
-    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, update reasons, agents or models'),
+    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
   'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
     [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row'), text('history', 'Include version history (all)')], { output: modelRulesReadResultSchema }),
@@ -919,7 +923,7 @@ const definitions = {
       text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
     { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
-      'Omitted content options keep the base version’s values. Use --changes on its own for a batch.') }),
+      'Omitted content options keep the base version’s values. For a batch, pass --changes with one --reason or give each edit its own reason.') }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
@@ -951,25 +955,25 @@ const definitions = {
       text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput,
     [text('project', 'Project ID (default: the calling Run’s project or the check’s registration for a person or coordinator)'), checkKey], { output: checkGetResultSchema }),
-  'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/folder/set': command('write', 'Create or update a folder of checks', checkFolderInput, [checkProject, checkPath, checkWhen, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'checklist/set': command('write', 'Register a check in the project, or change one', checkSetInput,
     [checkProject, text('check', 'Check ID; left out, a new check is registered'), ...checkCatalogOptions,
-      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision], { output: checkWriteResultSchema,
+      text('source', 'instruction when the user asked for the new check; left out, the user\'s check list shows an AI\'s check as registered on its own judgment'), checkRevision, checkReason], { output: checkWriteResultSchema,
       help: help('With --check, an option left out keeps its current value. A registered check is answered with similar checks and promotion candidates.') }),
-  'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+  'checklist/delete': command('write', 'Delete a check', checkDeleteInput, [checkProject, checkKey, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'checklist/promote': command('write', 'Make one global check from project checks that say the same', checkPromoteInput,
     [checkProject, list('checks', 'Source check IDs'), checkFit, checkPath, checkWhen,
       text('text', 'What to verify'), text('pass', 'Pass condition'), text('how', 'How to verify: review, self or test'),
-      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision],
+      text('source', 'instruction when the user asked for the global check; left out, the user\'s check list shows an AI\'s global check as made on its own judgment'), checkRevision, checkReason],
     { output: checkWriteResultSchema, help: help('Supply the global revision from checklist list.',
       'Choose a folder of the global checks or of a source project. Read other projects’ source revisions in the promotion candidates checklist set answers.') }),
   'checklist/follow': command('write', 'Make this project follow a global check, or change how it verifies one it follows', checkFollowInput,
     [checkProject, text('check', 'Project check ID: with --to, the check that comes to follow; alone, the following check to change'),
       text('to', 'Global check ID to follow'), text('howText', 'How this project verifies the global pass condition'),
-      text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision],
+      text('how', 'How to verify: review, self or test (person or coordinator)'), text('command', 'Project test command'), checkRevision, checkReason],
     { output: checkWriteResultSchema, help: help('Supply this project\'s revision from checklist list.') }),
   'checklist/unfollow': command('write', 'Stop following the global check in this project', checkUnfollowInput,
-    [checkProject, checkKey, checkRevision], { output: checkWriteResultSchema }),
+    [checkProject, checkKey, checkRevision, checkReason], { output: checkWriteResultSchema }),
   'deliverable/declare': command('write', 'Declare a task deliverable', declareInput,
     [checklistTask, text('name', 'Deliverable name'), deliveryNote], { output: deliverableReceipt }),
   'deliverable/add': command('write', 'Add a version or declare and add with --new', addVersionInput,

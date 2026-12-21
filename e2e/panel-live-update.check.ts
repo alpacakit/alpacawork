@@ -46,7 +46,7 @@ test('a failed History requalification offers recovery instead of an empty body'
     json: { error: { code: 'busy', message: 'History is temporarily unavailable', retry: 'later' } } }));
   const { task } = await (await page.request.get(`${runtime.origin}/api/task/view?task=P1`)).json();
   const changed = await commandPost(page.request, `${runtime.origin}/api/commands/task/update`, {
-    data: { task: 'P1', values: { project_policy: 'Project instructions changed' }, expectedTaskHash: task.hash },
+    data: { task: 'P1', values: { project_policy: 'Project instructions changed' }, reason: 'Exercise the updated project instructions', expectedTaskHash: task.hash },
   });
   expect(changed.ok(), await changed.text()).toBe(true);
   await expect(reader.locator('[data-read-failure]')).toBeVisible();

@@ -10,7 +10,7 @@ import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
-  saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+  saveBundleAutomation, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -81,8 +81,9 @@ console.log('2.1.330');
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
     const legacy = prepareAutomationVersion(flow.root, legacyFiles, now, false);
-    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), undefined, 'instruction-lessons');
-    bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, system, now);
+    const reason = systemChangeReason('synthetic_legacy');
+    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), reason, undefined, 'instruction-lessons');
+    bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, reason, system, now);
   }));
   // Disable Claude before upgrading to verify the upgraded built-in stays enabled with the non-Claude default AI.
   configure(true, false);
@@ -108,6 +109,13 @@ console.log('2.1.330');
   });
   assert.equal(version().review.state, 'ok');
   assert.equal(version().savedBy.kind, 'system');
+  const builtinReasons = () => flow.store(({ connection: db }) => db.prepare(`SELECT h.action,r.source,r.body
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN automations a ON a.external_id=h.target_id
+    WHERE h.kind='automation' AND a.builtin='instruction-lessons' ORDER BY h.seq`).all().map(row => ({ ...row })));
+  assert.deepEqual(builtinReasons().slice(-2), [
+    { action: 'updated', source: 'system', body: 'builtin_update' },
+    { action: 'activated', source: 'system', body: 'builtin_enable' },
+  ]);
   install();
   assert.equal(findGlobal().hash, active.hash);
 
@@ -144,10 +152,11 @@ console.log('2.1.330');
   assert.equal(unavailable.disabledReason, 'ai_unavailable');
   assert.equal(unavailable.enabled, false);
   assert.equal(version().config.uses?.ai, undefined);
+  assert.deepEqual(builtinReasons().at(-1), { action: 'deactivated', source: 'system', body: 'ai_unavailable' });
   flow.store(({ connection: db }) => {
     assert.deepEqual(bundleAutomationView(db, flow.root, unavailable, new Date()).attention, []);
     assert.deepEqual(automationDisableNotices(db, 'en'), []);
-    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, human, new Date()),
+    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, 'Synthetic enable', human, new Date()),
       { reason: { kind: 'automation_builtin_ai_unavailable' } });
   });
 
@@ -155,9 +164,9 @@ console.log('2.1.330');
   configure(true, false);
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, human, now);
-    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, human, now), /built-in automation/);
-    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, human, now);
+    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, 'Synthetic enable', human, now);
+    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, 'Synthetic delete', human, now), /built-in automation/);
+    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, 'Synthetic disable', human, now);
   }));
   await person.set('language', 'en', person.get().revision);
   install();
@@ -168,10 +177,10 @@ console.log('2.1.330');
   // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, human, now);
+    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now);
     const original = version();
     const files = original.files.map(file => ({ ...file, source: file.source + '\n// A user edit.\n' }));
-    saveBundleAutomation(db, findGlobal(), prepareAutomationVersion(flow.root, files), human, now.toISOString());
+    saveBundleAutomation(db, findGlobal(), prepareAutomationVersion(flow.root, files), human, now.toISOString(), 'Synthetic edit');
   }));
   const custom = findGlobal();
   await person.set('language', 'ja', person.get().revision);

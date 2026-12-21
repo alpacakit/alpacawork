@@ -13,7 +13,7 @@ const policy = 'Manage Tasks and their placements';
 
 async function nested(w: ReturnType<typeof callerWorkspace>) {
   const commands = new ControlTaskCommands(w.root, human), tasks = new ControlTaskStore(w.root);
-  await commands.update({ id: w.project, values: { project_policy: policy }, expectedTaskHash: (await tasks.get(w.project)).hash });
+  await commands.update({ id: w.project, values: { project_policy: policy }, reason: 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0]!;
   await assignResponsible(w.root, parent, 'codex');
   const child = (await commands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Managed child' }] })).tasks[0]!;
@@ -73,7 +73,7 @@ test('project creation, code location, project policy and deletion need no verif
   await call(url, ['task', 'update', '--task', w.project, '--cwd', w.root, '--expected-task-hash', project.hash], coordinator);
   project = (await call(url, ['task', 'get', '--task', w.project])).task;
   await call(url, ['task', 'update', '--task', w.project, '--values-file', w.file('policy.json', '{"project_policy":"New policy"}'),
-    '--expected-task-hash', project.hash, '--quote', 'Not present in a policy or utterance'], coordinator);
+    '--reason', 'Change project policy for test', '--expected-task-hash', project.hash, '--quote', 'Not present in a policy or utterance'], coordinator);
   const current = (await call(url, ['task', 'get', '--task', child.id])).task;
   const deleted = await call(url, ['task', 'delete', '--task', child.id, '--expected-task-hash', current.hash], coordinator);
   assert.equal(deleted.task.lifecycle, 'deleted');

@@ -502,6 +502,10 @@
     "write": "手动输入 JSON",
     "writeLabel": "试运行数据（JSON）"
   },
+  "toggleDialog": {
+    "enableTitle": "确定要开启 {{id}}“{{name}}”吗？",
+    "disableTitle": "确定要关闭 {{id}}“{{name}}”吗？"
+  },
   "weekday": {
     "0": "日",
     "1": "一",

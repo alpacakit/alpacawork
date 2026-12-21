@@ -8,6 +8,7 @@ import {
   formatDiffValue,
   formatLimitsValue,
   formatVersionNumber,
+  modelRuleTargetLabel,
   restoreItemEffect,
 } from "../src/features/change-history/format";
 import {
@@ -196,6 +197,18 @@ describe("change history grouping, folding, and pagination", () => {
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
 
+  test("shows the model changes in settings terms and retains the configured order", async () => {
+    await i18n.loadLanguages("ja");
+    const t = i18n.getFixedT("ja", "changes");
+    const policy = JSON.stringify({ works: ["公開前レビュー"], efforts: [], exclude: [] });
+    expect(formatDiffValue({ label: "modelPolicy", before: null, after: policy }, "after", t, "ja"))
+      .toBe("作業ごとの設定\n  公開前レビュー");
+
+    const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review" } }, "stop"] });
+    expect(formatDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
+      .toBe("1. codex · model=review\n固定順");
+  });
+
   test("formats limits JSON, version numbers, Git refs, and Git tab titles", () => {
     const t = i18n.getFixedT("en", "changes");
     expect(
@@ -221,6 +234,14 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(formatVersionNumber("2", t)).toBe("Version 2");
     expect(formatDiffValue({ label: "savedVersion", before: "2", after: "1" }, "before", t, "en")).toBe("Version 2");
     expect(formatDiffValue({ label: "liveVersion", before: "1", after: null }, "before", t, "en")).toBe("Version 1");
+    const projectNames = new Map([["P1", "Project Alpha"]]);
+    expect(modelRuleTargetLabel(t, { kind: "order", project: "P1", role: "review", work: "translate", target: null }, projectNames))
+      .toBe("Project Alpha › translate › Review");
+    expect(modelRuleTargetLabel(t, { kind: "policy", project: null }, projectNames)).toBe("Global › Advanced settings");
+    expect(modelRuleTargetLabel(t, {
+      kind: "order", project: null, role: "review", work: "translate",
+      target: { kind: "folder", folder: "screens/phone" },
+    }, projectNames)).toBe("Global › translate › Review › Category · screens/phone");
 
     expect(
       displayGitRef(

@@ -969,6 +969,7 @@
     "user": "用户",
     "approved": "已批准",
     "automatic": "自动",
+    "separateReasons": "逐行填写更改原因",
     "reason": "更改原因（必填）",
     "retry": "重新加载设置",
     "saveBlocked": "无法开始保存。请检查之前的保存结果或浏览器存储后重试。",

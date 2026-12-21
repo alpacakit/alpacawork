@@ -525,6 +525,10 @@
     "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
   },
+  "toggleDialog": {
+    "enableTitle": "Turn on {{id}} \"{{name}}\"?",
+    "disableTitle": "Turn off {{id}} \"{{name}}\"?"
+  },
   "weekday": {
     "0": "Sun",
     "1": "Mon",

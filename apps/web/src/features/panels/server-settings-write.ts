@@ -2,7 +2,7 @@ import type { ServerSettings } from '@alpacawork/contract';
 import type { TFunction } from 'i18next';
 import { ApiError } from '@/data/client';
 import type { WriteBasis } from '@/data/connection';
-import { applyModelRootSettings, useSaveModelRoots, useSaveServerSettings, type RootSettingsEdit, type RootSettingsResult } from '@/data/queries';
+import { useSaveModelRoots, useSaveServerSettings, type RootSettingsEdit, type RootSettingsResult } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { settingsWrites } from './settings-writes';
 
@@ -47,7 +47,7 @@ export function useServerSettingsWrites(root: string, surface: 'setup' | 'server
           const pending = intent.submit(() => edit, send);
           if (!pending) throw new ApiError('The saved operation must be checked before sending', 'unavailable', 'check');
           const result = await pending;
-          settings = 'rows' in result ? applyModelRootSettings(settings, result) : result;
+          if (!('rows' in result)) settings = result;
           saved.push(part);
         } catch (error) {
           failed.push({ part, error });

@@ -2,14 +2,17 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  PROJECT_POLICY, historyGitSchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema,
+  PROJECT_POLICY, modelRuleKeySchema, historyGitSchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema,
   type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryGit, type HistoryList, type HistoryListInput,
-  type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
+  type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryValue,
 } from '@alpacawork/contract';
 import { bundleVersionSummaries, readBundleAutomation, restoreBundleAutomation } from '../automations/bundle-store.js';
 import { appendRestoredChecks, checkRestoreCatalog } from './check-catalog.js';
 import { checkFieldsAt, checkOwner, checkSnapshotsAt, registeredCheck, type CheckFields, type CheckSnapshot, type Scope } from './check-catalog-state.js';
-import { readAutomationStateVersion, recordGitReference, type AutomationStateVersion } from './change-history-record.js';
+import {
+  readAutomationStateVersion, readStoredChangeReason, recordGitReference, saveChangeReason,
+  type AutomationStateVersion, type CanReadHistory,
+} from './change-history-record.js';
 import { readValueVersionChanges } from './task-values-store.js';
 import { ControlTaskCommands } from './task-commands.js';
 import type { ControlTx } from './task-transition.js';
@@ -37,10 +40,6 @@ function historyRow(db: DatabaseSync, seq: number): Row {
 }
 
 function versionIdValue(value: SQLOutputValue | undefined): number | null {
-  return value === null || value === undefined ? null : Number(value);
-}
-
-function checkSeqValue(value: SQLOutputValue | undefined): number | null {
   return value === null || value === undefined ? null : Number(value);
 }
 
@@ -203,10 +202,69 @@ function effectiveProjects(db: DatabaseSync, project: string): string[] {
   return rows.map(row => String(row.external_id));
 }
 
-export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail {
+function historyReasonDetails(db: DatabaseSync, row: Row, canRead: CanReadHistory) {
+  const reasonId = versionIdValue(row.reason_id);
+  const reason = readStoredChangeReason(db, reasonId, canRead);
+  if (reasonId === null) return { reason };
+  const relatedEntries = db.prepare(`SELECT h.* FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+      WHERE r.operation_id=(SELECT operation_id FROM change_reasons WHERE id=?) AND h.seq<>? ORDER BY h.seq DESC`)
+    .all(reasonId, Number(row.seq)).map(mapEntry)
+    .filter(entry => canRead({ kind: entry.target.kind, targetId: entry.target.id, project: entry.project }));
+  return { reason, ...(relatedEntries.length ? { relatedEntries } : {}) };
+}
+
+function readModelVersion(db: DatabaseSync, id: number | null) {
+  if (id === null) return null;
+  const version = db.prepare('SELECT content,state,expires_at,trial,return_version FROM model_rule_versions WHERE id=?').get(id);
+  if (!version) throw new Error(`Model rule version is missing: ${id}`);
+  return version;
+}
+
+function modelVersionText(value: SQLOutputValue | undefined): string | null {
+  return value === undefined || value === null ? null : String(value);
+}
+
+function modelChanges(db: DatabaseSync, row: Row, key: ModelRuleKey): HistoryValue[] {
+  const before = readModelVersion(db, versionIdValue(row.before_model_version_id));
+  const after = readModelVersion(db, versionIdValue(row.after_model_version_id));
+  const descriptors = [
+    [key.kind === 'order' ? 'modelOrder' : 'modelPolicy', 'content'],
+    ['modelState', 'state'],
+    ['modelExpiry', 'expires_at'],
+    ['modelTrial', 'trial'],
+    ['modelReturnVersion', 'return_version'],
+  ] satisfies Array<[HistoryValue['label'], string]>;
+  return descriptors.flatMap(([label, field]) => {
+    const left = modelVersionText(before?.[field]);
+    const right = modelVersionText(after?.[field]);
+    return left === right ? [] : [{ label, before: left, after: right }];
+  });
+}
+
+function folderChanges(db: DatabaseSync, row: Row): HistoryValue[] {
+  const get = (seq: SQLOutputValue | undefined) => {
+    if (seq == null) return null;
+    const event = db.prepare("SELECT definition FROM check_catalog_events WHERE seq=? AND kind='folder'").get(seq);
+    if (!event) throw new Error(`Check folder event is missing: ${seq}`);
+    return JSON.parse(String(event.definition)) as { path: string; when: string };
+  };
+  const before = get(row.before_check_seq);
+  const after = get(row.after_check_seq);
+  const fields = ['path', 'when'] as const;
+  return fields.flatMap(label => {
+    const left = before?.[label] ?? null;
+    const right = after?.[label] ?? null;
+    return left === right ? [] : [{ label, before: left, after: right }];
+  });
+}
+
+export function readChangeHistory(db: DatabaseSync, seq: number, canRead: CanReadHistory): HistoryDetail {
   const row = historyRow(db, Number(seq));
   const entry = mapEntry(row);
   const kind = entry.target.kind;
+  if (!canRead({ kind, targetId: entry.target.id, project: entry.project })) {
+    throw new Problem(PROBLEM_CODE.notFound, 'Change history entry does not exist', { seq });
+  }
   if (kind === 'git') {
     let git: HistoryGit | undefined;
     if (typeof row.git_json === 'string') {
@@ -214,11 +272,17 @@ export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail 
     }
     return { entry, changes: [], ...(git ? { git } : {}) };
   }
+  const reasons = historyReasonDetails(db, row, canRead);
+  if (kind === 'model-rule') {
+    const modelKey = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
+    return { entry, changes: modelChanges(db, row, modelKey), modelKey, ...reasons };
+  }
   if (kind === 'project-policy') {
     const change = policyChangeForRow(db, row);
     const changes: HistoryValue[] = change.before === change.after ? [] : [{ label: 'policy', before: change.before, after: change.after }];
-    const affectedProjects = effectiveProjects(db, entry.target.id);
-    return { entry, changes, ...(affectedProjects.length ? { affectedProjects } : {}) };
+    const affectedProjects = effectiveProjects(db, entry.target.id)
+      .filter(project => canRead({ kind, targetId: project, project }));
+    return { entry, changes, ...reasons, ...(affectedProjects.length ? { affectedProjects } : {}) };
   }
   if (kind === 'automation') {
     const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
@@ -227,14 +291,15 @@ export function readChangeHistory(db: DatabaseSync, seq: number): HistoryDetail 
     const versions = automationVersionLabels(db, current.uuid);
     const changes = automationChanges(db, current.uuid, versions, before, after, true);
     const live = versions(current.live);
-    return { entry, changes, liveVersion: live ? String(live.number) : null };
+    return { entry, changes, liveVersion: live ? String(live.number) : null, ...reasons };
   }
+  if (entry.target.id.startsWith('/')) return { entry, changes: folderChanges(db, row), ...reasons };
   const scope = checkOwner(db, entry.target.id);
-  const afterSeq = checkSeqValue(row.after_check_seq);
+  const afterSeq = versionIdValue(row.after_check_seq);
   if (!scope || afterSeq === null) throw new Error(`Check history is missing its registration: ${entry.seq}`);
   const before = row.before_check_seq === null ? null : checkFieldsAt(db, scope, entry.target.id, afterSeq - 1);
   const after = checkFieldsAt(db, scope, entry.target.id, afterSeq);
-  return { entry, changes: checkFieldsChanges(before, after) };
+  return { entry, changes: checkFieldsChanges(before, after), ...reasons };
 }
 
 // ---------------------------------------------------------------------------
@@ -348,7 +413,7 @@ type RestoreTarget = { row: Row; version: Row; side: 'before' | 'after'; latestS
 
 function planTargets(db: DatabaseSync, mode: 'undo' | 'point', targets: readonly RestoreTarget[]): Planned[] {
   const checks = checkSnapshotsAt(db, targets.flatMap(({ row, version, side }) => row.kind === 'check'
-    ? [{ entry: String(row.target_id), anchor: Number(version.after_check_seq), through: checkSeqValue(version[`${side}_check_seq`]) }]
+    ? [{ entry: String(row.target_id), anchor: Number(version.after_check_seq), through: versionIdValue(version[`${side}_check_seq`]) }]
     : []));
   const catalog = checkRestoreCatalog(db);
   const items: Planned[] = [];
@@ -377,6 +442,10 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
     if (boundaryEntry.target.kind === 'git') {
       return { request, items: [], git: [boundaryEntry] };
     }
+    if (boundaryEntry.target.kind === 'model-rule' ||
+        boundaryEntry.target.kind === 'check' && boundaryEntry.target.id.startsWith('/')) {
+      return { request, items: [], git: [] };
+    }
     const latest = latestHistoryRow(db, boundaryEntry.target.kind, boundaryEntry.target.id);
     const latestSeq = latest ? Number(latest.seq) : boundaryEntry.seq;
     const items = planTargets(db, 'undo', [{ row: boundary, version: boundary, side: 'before', latestSeq }]);
@@ -390,7 +459,8 @@ function computePlan(db: DatabaseSync, request: { seq: number; mode: 'undo' | 'p
   // the restore against changes since confirmation, including backdated entries.
   const afterRows = db.prepare(`WITH affected AS (
       SELECT DISTINCT h.kind,h.target_id FROM change_history h
-      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind<>'git'
+      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','project-policy')
+        AND (h.kind<>'check' OR substr(h.target_id,1,1)<>'/')
     )
     SELECT newest.*, (
         SELECT seq FROM change_history h WHERE h.kind=a.kind AND h.target_id=a.target_id
@@ -481,17 +551,18 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ac
   }
   const restored: number[] = [];
   const atIso = new Date().toISOString();
+  const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason: parsed.reason });
   const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
-  const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso });
+  const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso, reasonId });
   for (const item of chosen) {
     const internal = item.internal;
     if (internal.kind === 'check') {
       restored.push(checked.get(internal.entry)!);
     } else if (internal.kind === 'project-policy') {
       const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
-      restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value));
+      restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value, reasonId));
     } else {
-      restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso));
+      restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId));
     }
   }
   return { restored };

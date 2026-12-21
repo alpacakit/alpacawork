@@ -108,6 +108,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
   // The workspace keeps the timeline mounted while another tab is selected.
   const [openDays, setOpenDays] = useState<Record<string, boolean>>({});
   const [dayPages, setDayPages] = useState<Record<string, number>>({});
+  const [pendingRelatedSeq, setPendingRelatedSeq] = useState<number | null>(null);
   const [openMinorChunks, setOpenMinorChunks] = useState<Record<string, boolean>>({});
   const [restoreState, setRestoreState] = useState<{
     request: HistoryRestoreInput;
@@ -188,17 +189,37 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
     updateChangeHistory({ seq: expandedSeq === seq ? undefined : seq });
   };
 
-  const selectRelatedEntry = (seq: number) => {
-    updateChangeHistory({ seq });
+  const revealRelatedEntry = (seq: number) => {
     const targetGroup = dayGroups.find((group) => group.entries.some((entry) => entry.seq === seq));
-    if (targetGroup && !targetGroup.isToday) {
+    if (!targetGroup) return false;
+    if (!targetGroup.isToday) {
       setOpenDays((prev) => ({ ...prev, [targetGroup.dayKey]: true }));
       const index = targetGroup.entries.findIndex((entry) => entry.seq === seq);
       if (index >= 0) {
         setDayPages((prev) => ({ ...prev, [targetGroup.dayKey]: Math.floor(index / PAST_DAY_PAGE_SIZE) }));
       }
     }
+    return true;
   };
+
+  const selectRelatedEntry = (seq: number) => {
+    updateChangeHistory({ seq });
+    setPendingRelatedSeq(revealRelatedEntry(seq) ? null : seq);
+  };
+
+  // A same-operation row can sit beyond the loaded pages; read older pages until its row can be opened in place.
+  useEffect(() => {
+    if (pendingRelatedSeq === null) return;
+    if (revealRelatedEntry(pendingRelatedSeq)) {
+      setPendingRelatedSeq(null);
+      return;
+    }
+    if (listQuery.hasNextPage) {
+      if (!listQuery.isFetchingNextPage) void listQuery.fetchNextPage();
+    } else {
+      setPendingRelatedSeq(null);
+    }
+  }, [pendingRelatedSeq, dayGroups, listQuery.hasNextPage, listQuery.isFetchingNextPage]);
 
   const clearAllFilters = () => {
     typing.cancel();

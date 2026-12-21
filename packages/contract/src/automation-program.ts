@@ -3,6 +3,7 @@ import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
 import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
+import { changeReasonSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
@@ -1438,6 +1439,7 @@ export const automationProgramEventInput = z.strictObject({ event: text(256).opt
 
 const selection = z.strictObject({ automation: automationIdSchema });
 const expected = selection.extend({ expectedHash: digestSchema });
+const changeReason = changeReasonSchema.describe('Why this setting is changed.');
 const versionReference = selection.extend({ version: digestSchema });
 const sourceRequest = text(256).optional();
 const optionalEvent = automationProgramEventInput.shape;
@@ -1469,13 +1471,16 @@ export const automationProgramInputs = {
     input: jsonInput,
     timeoutMs: z.number().finite().positive().optional(),
   }),
-  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
-  save: expected.extend({ files: automationBundleSchema, sourceRequest }),
+  // Existing save reservations can be resumed with their original input. New saves require a reason.
+  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest, reason: changeReason }),
+  save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason }),
   pull: selection.extend({ version: digestSchema.optional() }),
   review: versionReference,
-  enable: expected.extend({ acknowledgeReview: z.boolean().optional() }),
-  rename: expected.extend({ name }),
-  restore: expected.extend({ version: digestSchema }),
+  enable: expected.extend({ acknowledgeReview: z.boolean().optional(), reason: changeReason }),
+  disable: z.strictObject({ automation: automationIdSchema, reason: changeReason }),
+  rename: expected.extend({ name, reason: changeReason }),
+  restore: expected.extend({ version: digestSchema, reason: changeReason }),
+  delete: expected.extend({ reason: changeReason }),
   version: expected,
   trialCandidates: versionReference,
   trialCandidateDetail: versionReference.extend({ event: text(256) }),
