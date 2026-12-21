@@ -3,8 +3,6 @@ import { projectIdSchema } from './fields.js';
 import { modelRuleKeySchema } from './model-rules.js';
 import { changeReasonInputSchema, historyReasonSchema } from './change-reason.js';
 
-
-
 export const changeHistoryKindSchema = z.enum(['check', 'automation', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 

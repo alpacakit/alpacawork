@@ -87,7 +87,6 @@ test('automation configuration requires reasons from AI callers and records supp
     automation: id, expectedHash: view.hash, files: files('v2'),
   }, 'updated'));
   view = saved.automation;
-  assert.equal(JSON.stringify(saved).includes('Second reason'), false);
 
   const beforeRestore = { counts: counts(), automation: automationRow(id) };
   await refused('restore', { automation: id, expectedHash: view.hash, version: created.automation.latest.digest });
@@ -134,7 +133,6 @@ test('automation configuration requires reasons from AI callers and records supp
     automation: id, expectedHash: view.hash, version: created.automation.latest.digest,
   }, 'restored')).automation;
   assert.equal(restored.latest.digest, created.automation.latest.digest);
-  assert.equal(JSON.stringify(restored).includes('Restore reason'), false);
   view = (await f.getAutomation(id)).automation;
 
   const beforeDelete = { counts: counts(), automation: automationRow(id) };

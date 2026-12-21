@@ -104,7 +104,7 @@ test('model rules can be saved and restored without a reason only by a human cal
   const row = { ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined };
   assert.throws(() => store.write(() => rules.set([row], ai)), { code: 'invalid_input' });
   store.write(() => rules.set([row], human));
-  store.write(() => rules.set([{ ...row, ...revision(rules, key), content: { prefix: [spare], exclude: [], preferTo: [] } }], human));
+  store.write(() => rules.set([{ ...row, ...revision(rules, key), reason: undefined, content: { prefix: [spare], exclude: [], preferTo: [] } }], human));
   const restore = { key, ...revision(rules, key), to: 1, reason: undefined };
   assert.throws(() => store.write(() => rules.restore(restore, ai)), { code: 'invalid_input' });
   store.write(() => rules.restore(restore, human));
