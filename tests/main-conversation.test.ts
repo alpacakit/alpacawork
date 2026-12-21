@@ -169,7 +169,7 @@ test('outside quote records neither grant authority nor require matching a previ
   const shown = (await call(url, ['task', 'get', '--task', h.project])).task;
   const policyFile = join(h.root, 'policy.json'); writeFileSync(policyFile, JSON.stringify({ project_policy: 'New scope' }));
   const edited = (await call(url, ['task', 'update', '--task', h.project, '--values-file', policyFile,
-    '--expected-task-hash', shown.hash], main)).task;
+    '--reason', 'Update project policy in test', '--expected-task-hash', shown.hash], main)).task;
   assert.deepEqual(edited.values, { project_policy: 'New scope' });
   assert.deepEqual(await actorOf(url, edited), mainActor);
 });

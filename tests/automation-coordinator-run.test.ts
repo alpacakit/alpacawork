@@ -36,6 +36,7 @@ test('coordinator.run runs with coordinator prompt/policy, allows the 4 writes &
     task: f.project,
     expectedTaskHash: projectGet.task.hash,
     values: { project_policy: 'Always follow project policy Z99.' },
+    reason: 'Add project policy for coordinator test',
   });
   // Create a human-authored task to serve as the trigger event's task (commentable by coordinator.run).
   const triggerTaskRes = await f.post('task/new', { parent: f.project, title: 'Trigger task from human' }) as { task: { id: string; hash: string } };

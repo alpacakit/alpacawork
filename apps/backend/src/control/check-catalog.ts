@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isDeepStrictEqual } from 'node:util';
 import { checkListScopeOf, foldSnippet, matchSnippet, type CatalogCheck, type CheckListScope, type checkGetResultSchema, type checkPromoteInput } from '@alpacawork/contract';
 import { runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -11,19 +12,20 @@ import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
-import { recordCheckHistory } from './change-history-record.js';
+import { recordCheckHistory, saveChangeReason } from './change-history-record.js';
 
 /** What promoting saves: with `to`, the one source follows that existing global check rather than making one. */
-type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass'>
+type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass' | 'reason'>
   & Partial<Pick<z.output<typeof checkPromoteInput>, 'text' | 'when' | 'pass'>> & { to?: string };
 type PromotionSource = Entry & { definition: Definition };
-export type CatalogWrite =
+/** One change to the check catalog shares one reason across every catalog event, folder and inherited check it records. */
+export type CatalogWrite = { reason: unknown } & (
   | { kind: 'folder'; path: string; when: string }
   | { kind: 'added'; definition: Definition; source?: 'instruction' }
   | { kind: 'changed'; check: string; definition: Partial<Definition> }
   | { kind: 'deleted' | 'unfollowed'; check: string }
   | { kind: 'promoted'; input: Promote }
-  | { kind: 'followed'; check?: string; to?: string; method: Partial<Method> };
+  | { kind: 'followed'; check?: string; to?: string; method: Partial<Method> });
 
 const pathParent = (path: string) => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 const pathParts = (path: string) => path.split('/').map((_part, index, parts) => parts.slice(0, index + 1).join('/'));
@@ -176,23 +178,31 @@ function checkDuplicate(definition: Pick<Definition, 'text'>, checks: readonly C
   if (duplicate) throw new Problem(PROBLEM_CODE.conflict, 'Use the existing check with the same wording', { check: catalogLine(duplicate) });
 }
 
-function catalogChange(db: DatabaseSync, actor: TaskActor, caller: Caller, atOverride?: string) {
-  const at = atOverride ?? now();
+function catalogChange(db: DatabaseSync, input: {
+  actor: TaskActor; caller: Caller; at?: string; reason: () => number;
+}) {
+  const { actor, caller } = input;
+  const at = input.at ?? now();
   const source = caller.kind === 'run' ? db.prepare('SELECT id FROM tasks WHERE external_id=?').get(caller.taskId) : null;
   const run = caller.kind === 'run' ? caller.runId : null;
   const insert = db.prepare(`INSERT INTO check_catalog_events(seq,project_task_id,entry,kind,definition,at,actor,source_task_id,run_id)
     VALUES (?,?,?,?,?,?,?,?,?)`);
   let sequence = Number(db.prepare('SELECT coalesce(max(seq),0) AS seq FROM check_catalog_events').get()!.seq);
   const state: { lastEventSeq: number; lastHistorySeq: number | null } = { lastEventSeq: 0, lastHistorySeq: null };
+  let reasonId: number | undefined;
+  const reason = () => reasonId ??= input.reason();
   return { at, run, state, append(scope: Scope, event: CatalogEvent, id?: string) {
     const seq = ++sequence, entry = id ?? 'K' + seq;
-    const previousSeq = Number(db.prepare('SELECT max(seq) AS seq FROM check_catalog_events WHERE entry=?').get(entry)?.seq ?? 0);
+    const previousSeq = Number(db.prepare('SELECT max(seq) AS seq FROM check_catalog_events WHERE entry=? AND project_task_id IS ?')
+      .get(entry, scope.uuid)?.seq ?? 0);
+    const currentReason = reason();
     insert.run(seq, scope.uuid, entry, event.kind, event.detail === null ? null : JSON.stringify(event.detail), at,
       JSON.stringify(actor), source?.id ?? null, run === null ? null : runNumber(run));
     state.lastEventSeq = seq;
-    state.lastHistorySeq = event.kind === 'folder' ? null : recordCheckHistory(db, {
+    // Folder events keep the same history shape: their catalog event carries the folder's path and when.
+    state.lastHistorySeq = recordCheckHistory(db, {
       eventSeq: seq, previousSeq: previousSeq === 0 ? null : previousSeq, entry, eventKind: event.kind,
-      scope, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null,
+      scope, at: Date.parse(at), actor, task: caller.kind === 'run' ? caller.taskId : null, reasonId: currentReason,
     });
     return entry;
   } };
@@ -294,7 +304,11 @@ function override(db: DatabaseSync, change: CatalogChange, scopes: readonly Scop
   const merged = { how: method.how ?? resolved.how, command: method.command ?? resolved.command, howText: method.howText ?? resolved.howText };
   if (merged.how !== 'test' && method.command === undefined) delete merged.command;
   validateCheckMethod(merged);
-  if (current) return change.append(project, { kind: 'overridden', detail: { ...merged, global } }, current.id);
+  if (current) {
+    if (current.method && current.method.how === merged.how && current.method.command === merged.command &&
+        current.method.howText === merged.howText) return current.id;
+    return change.append(project, { kind: 'overridden', detail: { ...merged, global } }, current.id);
+  }
   return change.append(project, { kind: 'followed', detail: { ...merged, global,
     promoted: confirmationOf(entries.get(global)!.definition!) } });
 }
@@ -361,11 +375,14 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     if (input.kind === 'changed' && scope.id === null && caller.kind === 'run')
       throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes global checks', { check: input.check });
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
-    const change = catalogChange(db, actor, caller);
+    checkRevision(db, scope, expectedRevision);
+    const at = now();
+    const change = catalogChange(db, { actor, caller, at, reason: () => saveChangeReason(db, {
+      at: Date.parse(at), actor, kind: 'check', reason: input.reason,
+    }) });
     const t = caller.kind === 'run' ? serverText(savedHistoryLocale(root)) : undefined;
     /** What a Run's change records in its Task's History. */
     let record: { title: string; description: string } | undefined;
-    checkRevision(db, scope, expectedRevision);
     let entry: string;
     let suggestions: { checks?: ReturnType<typeof listChecks>['checks']; similar?: ReturnType<typeof similarCatalogChecks>;
       promotionCandidates?: ReturnType<typeof promotionCandidates> } = {};
@@ -390,9 +407,10 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         assertFolder(visible, parent);
         if (caller.kind === 'run' && owned.has(input.path))
           throw new Problem(PROBLEM_CODE.forbidden, 'A person or the coordinator changes existing folders');
+        entry = input.path;
+        if (owned.get(input.path)?.when === input.when) break;
         if (parent) saveFolders(change, scope, parent, owned, path => visible.get(path)!.when);
         change.append(scope, { kind: 'folder', detail: { path: input.path, when: input.when } }, '/' + input.path);
-        entry = input.path;
         break;
       }
       case 'deleted': case 'unfollowed': case 'changed': {
@@ -415,6 +433,8 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
         const visible = catalogView(db, scope.id === null ? [scope] : scopes);
         assertFolder(visible.folders, definition.path);
         checkDuplicate(definition, visible.checks, target.id);
+        entry = target.id;
+        if (isDeepStrictEqual(definition, target.definition)) break;
         saveFolders(change, scope, definition.path, owned, path => visible.folders.get(path)!.when);
         entry = change.append(scope, { kind: 'changed', detail: definition }, target.id);
         // It shows what it replaced, so that the person can have it put back.
@@ -519,6 +539,7 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
   checks: readonly { entry: string; scope: Scope; snapshot: CheckSnapshot }[];
   actor: TaskActor;
   at: string;
+  reasonId: number;
 }): Map<string, number> {
   const applied = new Map<string, number>();
   if (!input.checks.length) return applied;
@@ -537,7 +558,7 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
       used.add(key);
     }
   }
-  const change = catalogChange(db, input.actor, { kind: 'human' }, input.at);
+  const change = catalogChange(db, { actor: input.actor, caller: { kind: 'human' }, at: input.at, reason: () => input.reasonId });
   for (const { entry, scope, snapshot } of input.checks) {
     change.append(scope, { kind: 'restored', detail: snapshot }, entry);
     if (change.state.lastHistorySeq === null) throw new Error('Restored check event was not indexed');
