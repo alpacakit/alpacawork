@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,18 +27,20 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
-import { AgentMark } from '@/components/ui/agent-mark';
 import { DisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PendingRegion } from '@/components/ui/loadable';
+import { Tag } from '@/components/ui/tag';
 import { SettingsActions } from '@/components/settings/SettingsActions';
+import { AgentLabel } from '@/features/people/AgentLabel';
+import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { Description, ModelRuleEditor, RowHistory, summary } from './ModelRuleEditor';
+import { candidateModelName, Description, ModelRuleEditor, RowHistory } from './ModelRuleEditor';
 import {
   id,
   issue,
@@ -91,14 +93,13 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   </div>;
 }
 
-function ModelRow({ title, description, order, toggle, tag, status, depth = 0, edit, children }: {
+function ModelRow({ title, description, order, toggle, tag, status, edit, children }: {
   title: string;
   description?: string;
   order: ReactNode;
   toggle?: ReactNode;
   tag?: string;
   status?: string;
-  depth?: number;
   edit?: { label: string; open: boolean; toggle: () => void };
   children?: ReactNode;
 }) {
@@ -112,43 +113,50 @@ function ModelRow({ title, description, order, toggle, tag, status, depth = 0, e
     {status && <span className="block text-xs font-normal text-muted">{status}</span>}
   </>;
   return (
-    <section className="ms-(--model-indent) min-w-0" style={{ '--model-indent': `${depth * 0.85}rem` } as CSSProperties}>
-      <div className="grid min-w-0 items-start gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,calc(44cqi-var(--model-indent)))_minmax(0,1fr)]">
-        <div className="flex min-w-0 items-start">
-          <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={tag ? undefined : title}>
+    <section className="min-w-0">
+      <div className="flex min-w-0 items-start rounded-sm py-1 hover:bg-hover">
+        <div className="flex w-(--model-step) shrink-0 justify-center">{toggle}</div>
+        <div className="grid min-w-0 flex-1 items-start gap-x-2 @md/model-table:grid-cols-[minmax(0,1fr)_56cqi]">
+          <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
             {edit
-              ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+              ? <button type="button" className="w-full cursor-pointer rounded-sm py-2 text-start font-normal narrow:min-h-11"
                   aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-              : <span className="block px-2 py-2">{label}</span>}
+              : <span className="block py-2">{label}</span>}
           </h3>
-          {toggle}
+          {order}
         </div>
-        {order}
       </div>
-      {children && <div className="grid min-w-0 gap-3 px-2 pb-3">{children}</div>}
+      {children && <div className="grid min-w-0 gap-3 pb-3 ps-(--model-step)">{children}</div>}
     </section>
   );
 }
 
-function ModelOrderButton({ label, open, onClick, agent, value, notes }: {
+function ModelChildren({ children, id, hidden }: { children: ReactNode; id?: string; hidden?: boolean }) {
+  return <ul id={id} hidden={hidden} className="relative ms-(--model-step) list-none divide-y divide-line border-t border-line p-0 before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s before:border-line">
+    {children}
+  </ul>;
+}
+
+function ModelOrderButton({ label, open, onClick, preview, inherited, notes }: {
   label: string;
   open: boolean;
   onClick: () => void;
-  agent?: string;
-  value: string;
+  preview?: { agent: string; model: ModelLabel };
+  inherited?: string;
   notes: { text: string; warning?: boolean }[];
 }) {
+  const { t } = useTranslation('panels');
   const description = useId();
   return (
     <button type="button"
-      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm py-2 pe-2 text-start narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0 gap-0.5">
-        <span className="flex min-w-0 items-start gap-1.5 text-sm">
-          {agent && <AgentMark name={agent} className="mt-0.5 size-4 flex-none" />}
-          <span className={`min-w-0 font-medium ${open ? 'wrap-anywhere' : 'truncate'}`}>{value}</span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+          {preview ? <AgentLabel agent={preview.agent} label={preview.model} /> : t('models.unavailable')}
+          {inherited && <Tag className="max-w-full whitespace-normal">{inherited}</Tag>}
         </span>
-        {!!notes.length && <span className={`text-xs text-muted wrap-anywhere ${open ? '' : '@md/model-table:truncate'}`}>
+        {!!notes.length && <span className="text-xs text-muted wrap-anywhere @md/model-table:truncate">
           {notes.map(({ text, warning }, index) => (
             <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
           ))}
@@ -275,9 +283,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   };
   const orderSource = (key: ModelOrderKey) => key.target ? orderTargetName(key.target)
     : key.work ? table.definition(key.work)?.definition.name ?? key.work : t('models.default');
-  const inheritedFrom = (key: ModelOrderKey, source: ModelOrderKey) =>
-    source.work === key.work && same(source.target, key.target) ? name(source.project) : orderSource(source);
-  const context = { table, scopes, agents, name, orderSource, inheritedFrom, change, dirty };
+  const context = { table, scopes, agents, name, orderSource, change, dirty };
   const openOrder = (key: ModelOrderKey) => {
     expand(section === sectionOf(key) && same(target, key.target) && !definitionOpen ? '' : sectionOf(key));
     select(key.target);
@@ -337,8 +343,12 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const first = issues[0];
     if (first && !uncertain) return visit(first.key, first.field);
     try {
-      const send = (edit: RootSettingsEdit, opId: string, basis?: import('@/data/connection').WriteBasis) =>
-        save.mutateAsync({ edit, opId, basis });
+      const send = async (edit: RootSettingsEdit, opId: string, basis?: import('@/data/connection').WriteBasis) => {
+        const result = await save.mutateAsync({ edit, opId, basis });
+        // Keep the form locked until it can edit the newly saved versions.
+        await client.invalidateQueries({ queryKey: ['model-settings', root] });
+        return result;
+      };
       const operation = uncertain
         ? intent.retrySame(send)
         : intent.submit(
@@ -357,7 +367,6 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       }
       await operation;
       discard();
-      await client.invalidateQueries({ queryKey: ['model-settings', root] });
     } catch (error) {
       if (error instanceof ApiError && modelRowAllocationConflictSchema.safeParse(error.detail).success) {
         fail({ kind: 'allocation' });
@@ -400,11 +409,14 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </Button>
     );
   if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
-  const preview = (key: ModelOrderKey): { value: string; agent?: string } => {
+  const preview = (key: ModelOrderKey): { agent: string; model: ModelLabel } | undefined => {
     const resolved = table.resolve(key);
     if (table.isDraft(key) || resolved && table.isDraft(resolved.key)) {
       const first = resolved && activeStackRows(resolved.rows, agents)[0];
-      if (first) return { value: summary([first]), agent: first.agent };
+      if (first) {
+        const model = candidateModelName(first, agents);
+        return { agent: first.agent, model: modelLabel(model.full, [model]) };
+      }
     }
     const match = editor.previews.find((entry) => id(entry.key) === id(key));
     if (!match && (key.target || key.work)) {
@@ -412,19 +424,22 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         ? modelOrderKey(key.project, resolved.key.work, resolved.key.target) : modelOrderKey(key.project, key.target ? key.work : null);
       return preview(lower);
     }
-    const first = match?.first;
-    return first ? {
-      value: [first.effective.model || first.agent, first.effective.effort].filter(Boolean).join(' '),
-      agent: first.agent,
-    } : { value: t('models.unavailable') };
+    if (!match?.first) return;
+    const { agent, effective } = match.first;
+    const model = effective.model || agent;
+    const named = effective.effort ? agentModelName(model, effective.effort, agent) : { model, full: model };
+    return { agent, model: modelLabel(named.full, [named]) };
   };
   const orderButton = (key: ModelOrderKey, title: string) => {
     const current = table.resolve(key);
     const status = table.isDraft(key) ? t('models.draft')
       : scope && current && id(current.key) === id(key) ? t('models.local')
-      : current && id(current.key) !== id(key)
-        ? t('models.inherit', { name: inheritedFrom(key, current.key) })
-        : undefined;
+      : undefined;
+    const inherited = current && id(current.key) !== id(key)
+      ? current.key.work === key.work && same(current.key.target, key.target)
+        ? t('models.inheritScope', { name: name(current.key.project) })
+        : t('models.inherit', { name: orderSource(current.key) })
+      : undefined;
     const unavailable = current?.base?.unavailable.length;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
@@ -437,7 +452,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ...(deadline ? [{ text: deadline }] : []),
       ...(fallback ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
     ];
-    return <ModelOrderButton {...preview(key)} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton preview={preview(key)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => {
@@ -511,20 +526,20 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
     }
     if (active && target) targets.set(JSON.stringify(target), target);
-    const groups = new Map<string, { category?: FolderTarget; checks: CheckTarget[] }>();
+    const groups = new Map<string, CheckTarget[]>();
     for (const item of targets.values()) {
-      const group = groups.get(item.folder) ?? { checks: [] };
-      if (item.kind === 'folder') group.category = item;
-      else group.checks.push(item);
+      const group = groups.get(item.folder) ?? [];
+      if (item.kind === 'check') group.push(item);
       groups.set(item.folder, group);
     }
-    const depth = row.definition.parent ? 1 : 0;
+    const hasChildren = children.length > 0 || groups.size > 0;
     const expanded = !folded.has(work) || !!queryText;
     const rowDirty = table.isDraft(row.key) || table.isDraft(order);
     const definitionName = row.definition.name || t('models.name');
     const editOrder = (item: Target) => {
       const key = modelOrderKey(scope, work, item);
-      const available = editor.targets.filter(({ target }) => !targets.has(JSON.stringify(target)));
+      const available = editor.targets.filter(({ target }) => target.kind === 'folder'
+        ? !groups.has(target.folder) : !targets.has(JSON.stringify(target)));
       return (
         <>
           <ModelRuleEditor key={id(key)} rule={key} context={context} />
@@ -540,17 +555,17 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         </>
       );
     };
-    const targetRow = (item: NonNullable<Target>, level: number) => {
+    const targetRow = (item: NonNullable<Target>) => {
       const title = orderTargetName(item);
-      return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')} depth={level}
+      return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
         order={orderButton(modelOrderKey(scope, work, item), title)}>
         {active && !definitionOpen && same(target, item) && editOrder(item)}
       </ModelRow>;
     };
     return (
-      <li key={work} className="min-w-0 border-b border-line last:border-b-0">
-        <ModelRow title={definitionName} description={row.definition.description} depth={depth} order={orderButton(order, definitionName)}
+      <li key={work} className="min-w-0">
+        <ModelRow title={definitionName} description={row.definition.description} order={orderButton(order, definitionName)}
           status={row.definition.deleted ? t('models.deleting') : rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
           edit={own ? {
             label: t('models.editRow', { name: definitionName }),
@@ -561,8 +576,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               showDefinition(true);
             },
           } : undefined}
-          toggle={(children.length > 0 || groups.size > 0) && (
-            <Button type="button" size="bar" variant="quiet" className="flex-none"
+          toggle={hasChildren && (
+            <button type="button" className="grid h-9 w-full cursor-pointer place-items-center rounded-full text-muted hover:text-ink disabled:cursor-default narrow:h-11"
               aria-expanded={expanded} aria-controls={`model-children-${work}`}
               aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
               onClick={() => {
@@ -570,10 +585,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 if (expanded) next.add(work); else next.delete(work);
                 fold(next);
               }} disabled={!!queryText}>
-              <Icon name={expanded ? 'down' : 'right'} className="size-4" />
-            </Button>
+              <Icon name="right" className={`size-3.5 motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`} />
+            </button>
           )}>
-          {active && definitionOpen && own && (
+          {active && (definitionOpen ? own && (
             <div data-rule={id(row.key)} className="grid min-w-0 gap-3">
               <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={duplicateName(row)} onChange={name =>
@@ -595,30 +610,23 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               )}
               {adding?.parent === work && !row.definition.deleted && addRow(work)}
             </div>
-          )}
-          {active && !definitionOpen && !target && editOrder(null)}
+          ) : !target && editOrder(null))}
         </ModelRow>
-        <div id={`model-children-${work}`} hidden={!expanded}>
-          {!!groups.size && (
-            <ul className="list-none p-0">
-              {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map(folder => {
-                const { category, checks } = groups.get(folder)!;
-                return <li key={folder} className="min-w-0 border-t border-line">
-                  {category ? targetRow(category, depth + 1) :
-                    <ModelRow title={folder} tag={t('models.checkCategory')} order={null} depth={depth + 1} />}
-                  {!!checks.length && <ul className="list-none p-0">
-                    {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
-                      {targetRow(item, depth + 2)}
-                    </li>)}
-                  </ul>}
-                </li>;
-              })}
-            </ul>
-          )}
-          {!!children.length && <ul className="list-none border-t border-line p-0">
+        {hasChildren && (
+          <ModelChildren id={`model-children-${work}`} hidden={!expanded}>
+            {[...groups.keys()].sort((a, b) => a.localeCompare(b)).map(folder => {
+              const category: FolderTarget = { kind: 'folder', folder };
+              const checks = groups.get(folder)!;
+              return <li key={folder} className="min-w-0">
+                {targetRow(category)}
+                {!!checks.length && <ModelChildren>
+                  {checks.map(item => <li key={JSON.stringify(item)} className="min-w-0">{targetRow(item)}</li>)}
+                </ModelChildren>}
+              </li>;
+            })}
             {children.map(child => workBranch(child, true))}
-          </ul>}
-        </div>
+          </ModelChildren>
+        )}
       </li>
     );
   };
@@ -659,9 +667,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
-    <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
+    <div ref={top} className="@container/model-table min-w-0 wrap-anywhere [--model-step:--spacing(6)]">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
-        <div className="mb-4 grid min-w-0 gap-2">
+        <div className="mb-4 grid min-w-0 gap-2 ps-(--model-step)">
           <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
             {t('models.scope')}
             <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
@@ -684,7 +692,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </div>}
         <div className="grid min-w-0 gap-3">
-          <div className="flex flex-wrap items-end justify-between gap-2">
+          <div className="flex flex-wrap items-end justify-between gap-2 ps-(--model-step)">
             <div className="min-w-0">
               <h2 className="text-lg font-semibold">{t('models.works')}</h2>
               <p className="text-sm text-muted">{t('models.workGuide')}</p>
@@ -692,8 +700,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
               onClick={() => startRow(null)}>{t('models.add')}</Button>}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1"
+          <div className="flex flex-wrap items-center gap-2 ps-(--model-step)">
+            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1 narrow:min-h-11"
               value={filter} onChange={event => setFilter(event.target.value)} />
             <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
               onClick={() => setShowDeleted(!showDeleted)}>{t('models.deleted')}</Button>
@@ -711,8 +719,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             </div>
           )}
           {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
-          {adding?.parent === null && addRow(null)}
-          <ul className="min-w-0 list-none divide-line p-0">
+          {adding?.parent === null && <div className="ps-(--model-step)">{addRow(null)}</div>}
+          <ul className="min-w-0 list-none divide-y divide-line p-0">
             {topRows.map(row => workBranch(row, matches(row)))}
           </ul>
           {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
