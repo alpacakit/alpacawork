@@ -296,11 +296,6 @@
   border-radius: var(--inbox-r-sm);
 }
 
-[data-inbox] [data-widget-disclosure] > [data-widget-more][aria-expanded="true"] {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-}
-
 /* The folders of a section's files: tabs (system.css) that narrow the rows under them, every one in sight, so they
    wrap where the column is narrow and a long name is cut inside it. A folder is not a place, so the one chosen stands
    on the neutral ground of a tab shown and the tint stays with the row that is open; a pointer over another only inks
