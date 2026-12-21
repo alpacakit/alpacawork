@@ -139,12 +139,22 @@ test("narrow desktop columns drop to mark-only rather than truncating a project 
   expect(col240NoAlias.projectStage).toBe(3);
   expect(col240NoAlias.projectLabel).toBeNull();
 
-  // 240px with hover rail open (content 186px) and 2 rings fits mark-only cleanly
+  // 240px with hover rail open (content 186px), no offline mark, and 2 rings fits mark-only + both rings exactly (120 + 66 = 186)
   const railOpen = desktop(186, { hasHistory: true, project: NO_ALIAS_PROJECT });
   expect(railOpen.mode).toBe("fold-all");
   expect(railOpen.showHistoryInline).toBe(false);
   expect(railOpen.projectStage).toBe(3);
   expect(railOpen.projectLabel).toBeNull();
+  expect(railOpen.showInboxInline).toBe(true);
+  expect(railOpen.limitsRingCount).toBe(2);
+
+  // 240px with hover rail open (content 202px), history, offline, and 2 rings sheds the 2nd ring so the inbox tray never clips
+  const railOpenOffline = desktop(202, { hasHistory: true, offline: true, project: NO_ALIAS_PROJECT });
+  expect(railOpenOffline.mode).toBe("fold-all");
+  expect(railOpenOffline.showHistoryInline).toBe(false);
+  expect(railOpenOffline.showInboxInline).toBe(true);
+  expect(railOpenOffline.showOfflineInline).toBe(true);
+  expect(railOpenOffline.limitsRingCount).toBe(1);
 });
 
 test("stopped limits spend only surplus width on desktop reset text and collapse to ring-only on phone", () => {
@@ -258,25 +268,25 @@ test("search open stays single-row, keeps inbox and primary limits entry visible
   expect(midSearch.showHistoryInline).toBe(false);
   expect(midSearch.showSearchShortcut).toBe(false);
 
-  // Desktop 260px (content 244px): keeps inbox while hiding limits and ⌘K so input keeps >= 120px typing room
+  // Desktop 260px (content 244px): keeps inbox and the primary limit ring entry visible while dropping history and ⌘K
   const col260Search = desktop(244, {
     searchOpen: true,
     hasHistory: true,
     limits: { kind: "rings", count: 2 },
   });
   expect(col260Search.showInboxInline).toBe(true);
-  expect(col260Search.limitsRingCount).toBe(0);
+  expect(col260Search.limitsRingCount).toBe(1);
   expect(col260Search.showHistoryInline).toBe(false);
   expect(col260Search.showSearchShortcut).toBe(false);
 
-  // Desktop 240px (content 224px): hides inbox so the search input keeps >= 120px typing room on one row
+  // Desktop 240px (content 224px): still keeps inbox and the primary stopped-limit entry visible on one row
   const narrowSearch = desktop(224, {
     searchOpen: true,
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
   });
-  expect(narrowSearch.showInboxInline).toBe(false);
-  expect(narrowSearch.limitsRingCount).toBe(0);
+  expect(narrowSearch.showInboxInline).toBe(true);
+  expect(narrowSearch.limitsRingCount).toBe(1);
   expect(narrowSearch.showOfflineInline).toBe(false);
   expect(narrowSearch.showHistoryInline).toBe(false);
   expect(narrowSearch.showSearchShortcut).toBe(false);

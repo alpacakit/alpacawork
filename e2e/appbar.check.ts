@@ -233,8 +233,16 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectFits(`left column at ${width}px offline with two limit rings`);
     await expectSingleRow(`single-row height offline at ${width}px`);
   }
+  // At 240px with history + offline + 2 rings, opening the hover rail must still keep the inbox tray inside the header.
+  await setWidth(240);
+  await page.mouse.move(5, 300);
+  await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-open", /.+/);
+  await expectFits("left column at 240px with hover rail open, offline, and two limit rings");
+  await expectSingleRow("single-row height at 240px with hover rail open");
+  await page.mouse.move(700, 450);
+
   // Low-priority search opens from the left rail utility footer or ⌘K, stays single-row across widths,
-  // and closing it never pops a closed hover rail back open.
+  // keeps the inbox tray and primary limits ring entry visible down to 240px, and never pops a closed hover rail open.
   for (const width of [520, 300, 260, 240]) {
     await setWidth(width);
     if (width === 520) {
@@ -249,15 +257,13 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expect(searchHeader).toBeVisible();
     await expectFits(`search header at ${width}px offline with two limit rings`, "[data-inbox-search]");
     await expectSingleRow(`search header single-row at ${width}px`, "[data-inbox-search]");
-    if (width >= 260) await expect(searchHeader.locator('[data-face="inbox"]')).toBeVisible();
-    else await expect(searchHeader.locator('[data-face="inbox"]')).toHaveCount(0);
+    await expect(searchHeader.locator('[data-face="inbox"]')).toBeVisible();
     if (width >= 520) await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(2);
-    else if (width >= 300) await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
-    else await expect(searchHeader.locator("[data-limits-trigger]")).toHaveCount(0);
+    else await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
     const input = searchHeader.locator("[data-search-input]");
     const box = await input.boundingBox();
     expect(box, `search input at ${width}px`).not.toBeNull();
-    expect(box!.width, `search input at ${width}px`).toBeGreaterThanOrEqual(120);
+    expect(box!.width, `search input at ${width}px`).toBeGreaterThanOrEqual(width >= 300 ? 120 : 60);
     await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
     await expect(header).toBeVisible();
     await expect(header.locator("[data-project-trigger]")).toBeFocused();
@@ -265,8 +271,7 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   }
   await page.context().setOffline(false);
 
-  // Narrowing while the limits popup is open during search keeps focus on the popup at 300px (1-ring entry survives)
-  // and hands focus back into the search header (never document.body) when the limits trigger unmounts at 260px.
+  // Narrowing while the limits popup is open during search keeps the primary ring entry and focus intact down to 260px.
   await setWidth(520);
   await expect(header).toHaveAttribute("data-header-mode", "full");
   await page.keyboard.press("Meta+k");
@@ -281,9 +286,11 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
   await expect(limitsSettings).toBeFocused();
   await setWidth(260);
-  await expect(searchHeader.locator("[data-limits-trigger]")).toHaveCount(0);
+  await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(1);
+  await expect(limitsSettings).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
-  await expect(searchHeader.locator("[data-search-input]")).toBeFocused();
+  await expect(searchHeader.locator("[data-limits-trigger]")).toBeFocused();
   await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
   await expect(header).toBeVisible();
 });

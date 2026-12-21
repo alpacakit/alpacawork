@@ -15,7 +15,7 @@ import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiti
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
 import { commandKey } from "@/features/chrome/ProjectMenu";
-import { dismissSearch, isListSearchOpen, openSearchAndFocus } from "@/features/chrome/search-ref";
+import { focusSearchInput, isListSearchOpen, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
@@ -23,7 +23,7 @@ import { preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
+import { faceOf, useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
 import { inboxTip } from "./ui/tooltip";
 
@@ -355,11 +355,13 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
   );
 });
 
-/** Low-priority task search trigger tucked into the rail footer beside pin and settings (paired with ⌘K). */
+/** Low-priority task search trigger tucked into the rail footer beside pin and settings (paired with ⌘K on task views). */
 function RailSearch({ onOpen }: { onOpen: () => void }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation("chrome");
   const active = useViewStore((state) => isListSearchOpen(state, "tasks"));
-  const label = t("inbox.searchOpen");
+  const automationsFace = useViewStore((state) => faceOf(state) === "automations");
+  const label = t("toolbar.searchLabel");
+  const tip = automationsFace ? label : `${label} (${commandKey()}K)`;
   return (
     <button
       type="button"
@@ -368,14 +370,15 @@ function RailSearch({ onOpen }: { onOpen: () => void }) {
       aria-pressed={active}
       onClick={() => {
         if (active) {
-          dismissSearch("tasks", { restoreFocus: true });
+          onOpen();
+          focusSearchInput("tasks");
           return;
         }
         countUse("search");
-        openSearchAndFocus(onOpen);
+        openSearchAndFocus(onOpen, "tasks");
       }}
       className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
-      {...inboxTip(`${label} (${commandKey()}K)`, "right")}
+      {...inboxTip(tip, "right")}
     >
       <Icon name="search" className="size-(--inbox-sp-4)" />
     </button>

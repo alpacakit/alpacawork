@@ -306,6 +306,33 @@ function chooseStoppedForm(
   return { form, width: stoppedTextChrome + input.limits.widths[form] };
 }
 
+/**
+ * Shared priority packer for status indicators when horizontal space is tight (`fold-all` and `searchOpen`):
+ * primary limit ring (including stopped-limit popup entry) > offline mark > second limit ring.
+ */
+function fitStatusCluster(
+  budget: number,
+  offline: boolean,
+  fullRings: 0 | 1 | 2,
+  spec: HeaderSpec,
+  requirePrimaryRing = false,
+): { limitsRingCount: 0 | 1 | 2; showOfflineInline: boolean } {
+  const cost = (showOffline: boolean, rings: 0 | 1 | 2) => {
+    const status = statusClusterWidth(showOffline, rings, spec);
+    return status > 0 ? status + spec.actionsGap : 0;
+  };
+
+  let limitsRingCount: 0 | 1 | 2 = 0;
+  if (fullRings >= 1 && (requirePrimaryRing || cost(false, 1) <= budget)) {
+    limitsRingCount = 1;
+  }
+  const showOfflineInline = offline && cost(true, limitsRingCount) <= budget;
+  if (limitsRingCount === 1 && fullRings === 2 && cost(showOfflineInline, 2) <= budget) {
+    limitsRingCount = 2;
+  }
+  return { limitsRingCount, showOfflineInline };
+}
+
 function searchActionsTotalWidth(
   showHistory: boolean,
   showOffline: boolean,
@@ -323,9 +350,9 @@ function searchActionsTotalWidth(
 }
 
 /**
- * Single-row layout while search is expanded: keep the search input comfortably editable (`>= inputMinWidth`) while
- * retaining the right-anchored inbox tray first, then the primary limits ring entry (including stopped limits), then
- * offline mark, second limits ring, history buttons, and finally the desktop `⌘ K` hint only from remaining surplus.
+ * Single-row layout while search is expanded: always preserve the right-anchored inbox tray and the primary limits
+ * ring entry (including stopped-limit reset details), then add offline mark, second limits ring, history buttons,
+ * and finally the desktop `⌘ K` hint from remaining surplus while keeping the search field comfortably wide.
  */
 function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
   const baseSearchMin =
@@ -343,18 +370,18 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
   };
 
   const fullRings = fullLimitsRingCount(input.limits);
-  const showInboxInline = fits(false, false, 0, true, false);
-  let limitsRingCount: 0 | 1 | 2 = 0;
-  if (showInboxInline && fullRings >= 1 && fits(false, false, 1, true, false)) {
-    limitsRingCount = 1;
-  }
-  const showOfflineInline =
-    showInboxInline && input.offline && fits(false, true, limitsRingCount, true, false);
-  if (limitsRingCount === 1 && fullRings === 2 && fits(false, showOfflineInline, 2, true, false)) {
-    limitsRingCount = 2;
-  }
+  const showInboxInline = true;
+  const statusBudget = input.width - (baseSearchMin + spec.sectionGap + spec.controlSize);
+  const { limitsRingCount: fittedRings, showOfflineInline } = fitStatusCluster(
+    statusBudget,
+    input.offline,
+    fullRings,
+    spec,
+    true,
+  );
+  const limitsRingCount = fittedRings;
   const showHistoryInline =
-    showInboxInline && input.hasHistory && fits(true, showOfflineInline, limitsRingCount, true, false);
+    input.hasHistory && fits(true, showOfflineInline, limitsRingCount, showInboxInline, false);
   const showSearchShortcut =
     input.surface === "desktop" && fits(showHistoryInline, showOfflineInline, limitsRingCount, showInboxInline, true);
 
@@ -378,7 +405,27 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   if (input.searchOpen) return resolveSearchHeaderLayout(input, spec);
 
   const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, spec);
-  const baseRight = actionsTotalWidth(mode, input.surface, input.hasHistory, input.offline, input.limits, spec);
+  const isDesktop = input.surface === "desktop";
+  const fullRings = fullLimitsRingCount(input.limits);
+
+  // In the narrowest desktop mode (`fold-all`), protect the right-anchored inbox tray and `⋯` menu by shedding
+  // secondary status indicators in priority order so the header never clips past its right edge.
+  let limitsRingCount: 0 | 1 | 2 = fullRings;
+  let showOfflineInline = input.offline;
+  if (isDesktop && mode === "fold-all") {
+    const fixed = projectMarkOnlyWidth("desktop") + spec.sectionGap + trailingWidth("fold-all", "desktop", spec);
+    const fitted = fitStatusCluster(Math.max(0, input.width - fixed), input.offline, fullRings, spec);
+    limitsRingCount = fitted.limitsRingCount;
+    showOfflineInline = fitted.showOfflineInline;
+  }
+
+  const effectiveLimits: HeaderLimitsMetric =
+    limitsRingCount === 0
+      ? { kind: "none" }
+      : input.limits.kind === "rings"
+        ? { kind: "rings", count: limitsRingCount }
+        : input.limits;
+  const baseRight = actionsTotalWidth(mode, input.surface, input.hasHistory, showOfflineInline, effectiveLimits, spec);
   const headingRoomBeforeStopped = Math.max(0, input.width - baseRight);
   const stopped = chooseStoppedForm(headingRoomBeforeStopped, input, spec);
   const headingRoom = Math.max(0, headingRoomBeforeStopped - stopped.width);
@@ -393,12 +440,11 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
     input.project.kind,
   );
 
-  const isDesktop = input.surface === "desktop";
   return {
     mode,
     showHistoryInline: input.hasHistory && (!isDesktop || mode !== "fold-all"),
-    showOfflineInline: input.offline,
-    limitsRingCount: fullLimitsRingCount(input.limits),
+    showOfflineInline,
+    limitsRingCount,
     showSearchShortcut: false,
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
