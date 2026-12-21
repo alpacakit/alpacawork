@@ -15,7 +15,7 @@ import { parseConfig, requireConfigBytes } from './config.js';
 import { parseAgentsSettings, readAgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
-import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
+import { modelListsForAgents, refreshModelLists, resolveModelListSources } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
 import { ModelRules, modelRootKey } from './control/model-rules.js';
@@ -117,6 +117,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       const block = agentsBlock(base);
       let edited = base.slice(0, block.start) + agentsText + base.slice(block.end);
       const parsed = parseAgentsSettings(edited);
+      resolveModelListSources(root, parsed.agents);
       const lists = modelListsForAgents(root, parsed.agents);
       const draft = parseConfig(edited).document;
       let pruned = false;

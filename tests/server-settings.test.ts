@@ -5,11 +5,12 @@ import { httpStatus } from './helpers/http-cli.ts';
 import { initializeControlFixture, currentTaskLog } from './helpers/control-fixture.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'yaml';
-import { DEFAULT_LIMITS, DEFAULT_SCHEMA, type Limits } from '@alpacawork/contract';
+import { compileAgentSetting, DEFAULT_LIMITS, DEFAULT_SCHEMA, resolveOfferedSelection, selectionOffer, type Limits } from '@alpacawork/contract';
 import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
 import { Problem, errorBody, parseInput } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
@@ -241,52 +242,52 @@ test('a real stale settings save carries the settings-specific reason and reread
 });
 
 test('a different executable cannot prune model choices using the previous executable’s list', async t => {
-  const { root } = setup(t, 'agents:\n  codex:\n    command: /fixture/codex-a\n');
+  const { root } = setup(t);
   const { initializeModelLists, modelListSourceKey, releaseModelLists } =
     await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+  const agents = { codex: { command: process.execPath } };
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents }));
   const environment = { cwd: root, env: { PATH: '/fixture' } };
-  const key = modelListSourceKey('codex', { command: '/fixture/codex-a' }, environment);
+  const key = modelListSourceKey('codex', agents.codex, environment);
   const cached = { [key]: {
     models: [{ id: 'alpha', aliases: [], options: {} }],
     recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
   } };
   writeFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), JSON.stringify(cached));
-  await initializeModelLists(root, environment);
+  await initializeModelLists(root, environment, undefined, agents);
   t.after(() => releaseModelLists(root));
   const before = await readServerSettings(root);
   assert.equal(before.modelLists.codex?.recommendedModel, 'alpha');
   const models = { beta: { effort: 'high', fast: 'fast' } }, initialModel = 'beta';
   const saved = await save(root, {
     config: rest(), expectedConfigHash: before.hash,
-    agents: stringify({ agents: { codex: { command: '/fixture/codex-b', initialModel, models } } }),
+    agents: stringify({ agents: { codex: { command: join(root, 'other-codex'), initialModel, models } } }),
   });
   assert.deepEqual(saved.agents.codex?.models, models);
   assert.equal(saved.agents.codex?.initialModel, initialModel);
   assert.deepEqual(saved.modelLists, {});
   const after = await save(root, {
     config: rest(), expectedConfigHash: saved.hash,
-    agents: stringify({ agents: { codex: { command: '/fixture/codex-a', initialModel, models } } }),
+    agents: stringify({ agents: { codex: { ...agents.codex, initialModel, models } } }),
   });
   assert.deepEqual(after.agents.codex?.models, {});
   assert.equal(after.agents.codex?.initialModel, initialModel);
 });
 
-test('refresh deduplicates sources, keeps partial results and skips unchanged announcements', { skip: process.platform === 'win32' }, async t => {
+test('refresh deduplicates PATH and absolute commands and skips unchanged announcements', { skip: process.platform === 'win32' }, async t => {
   const { root } = setup(t);
   const { initializeModelLists, refreshModelLists, releaseModelLists } =
     await import('@alpacawork/backend/test-dist/agents/model-lists.js');
-  const executable = join(root, 'fake-agy');
+  const executable = join(root, 'agy');
   const log = join(root, 'cli.log'), models = join(root, 'models.tsv');
   const path = join(root, '.alpacawork', 'agent-model-lists.json');
   writeFileSync(executable, '#!/bin/sh\nprintf "1\\n" >> cli.log\n/bin/cat models.tsv\n', { mode: 0o700 });
   writeFileSync(models, 'model-a\tModel A\n');
   const environment = { cwd: root, env: { PATH: root, HOME: root } };
-  const agents = { agy: { command: executable }, 'agy-alias': { adapter: 'agy' as const, command: executable },
+  const agents = { agy: {}, 'agy-alias': { adapter: 'agy' as const, command: executable },
     claude: {} };
-  let available = true;
-  const fetchProvider = t.mock.method(globalThis, 'fetch', async () => available
-    ? Response.json({ google: { models: { 'model-a': { name: 'Model A', reasoning_options: [{ type: 'effort', values: ['medium', 'high'] }] } } } })
-    : new Response(null, { status: 503 }));
+  const fetchProvider = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ google: { models: { 'model-a': {} } } }));
   let changes = 0;
   await initializeModelLists(root, environment, () => { changes++; });
   t.after(() => releaseModelLists(root));
@@ -302,14 +303,72 @@ test('refresh deduplicates sources, keeps partial results and skips unchanged an
   assert.equal(readFileSync(path, 'utf8'), bytes);
   assert.equal(changes, 1);
 
-  available = false;
-  writeFileSync(models, 'model-a\tModel A\nmodel-b\tModel B\n');
-  const partial = await refreshModelLists(root, agents);
-  assert.deepEqual(partial.agy?.models.map(model => model.id), ['model-a', 'model-b']);
-  assert.deepEqual(partial.agy?.models[0]?.options.effort?.values, ['medium', 'high']);
-  assert.equal(partial.agy?.sources['models.dev'], 'unavailable');
-  assert.equal(changes, 2);
-
   assert.deepEqual(await refreshModelLists(root, {}), {});
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {});
 });
+
+test('a failed supplemental source preserves the previous catalogue and launch default', { skip: process.platform === 'win32' }, async t => {
+  const { root } = setup(t);
+  const { initializeModelLists, refreshModelLists, releaseModelLists } =
+    await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+  const executable = join(root, 'agy'), models = join(root, 'models.tsv');
+  writeFileSync(executable, '#!/bin/sh\n/bin/cat models.tsv\n', { mode: 0o700 });
+  writeFileSync(models, 'alpha\tAlpha\nbeta\tBeta\ngamma\tGamma\n');
+  let available = true;
+  t.mock.method(globalThis, 'fetch', async () => available
+    ? Response.json({ google: { models: { alpha: {}, beta: {}, gamma: {} } } })
+    : new Response(null, { status: 503 }));
+  await initializeModelLists(root, { cwd: root, env: { PATH: root, HOME: root } });
+  t.after(() => releaseModelLists(root));
+  const agents = { agy: { initialModel: 'beta', models: { alpha: { use: false }, beta: {}, gamma: {} } } };
+  const before = (await refreshModelLists(root, agents)).agy!;
+  assert.deepEqual(before.models.map(model => model.id), ['alpha', 'beta', 'gamma']);
+  assert.ok(before.fetchedAt);
+
+  available = false;
+  writeFileSync(models, 'alpha\tAlpha\n');
+  const after = (await refreshModelLists(root, agents)).agy!;
+  assert.deepEqual(after, { ...before, sources: { cli: 'ok', 'models.dev': 'unavailable' } });
+  const offered = selectionOffer(compileAgentSetting('agy', agents.agy, after));
+  assert.deepEqual(offered.model?.candidates, ['beta', 'gamma']);
+  assert.equal(resolveOfferedSelection(offered).values.model, 'beta');
+});
+
+test('switching executables during a refresh acquires the new source on the first request',
+  { skip: process.platform === 'win32', timeout: 15_000 }, async t => {
+    const { root } = setup(t);
+    const { initializeModelLists, refreshModelLists, releaseModelLists } =
+      await import('@alpacawork/backend/test-dist/agents/model-lists.js');
+    const a = join(root, 'agy-a'), b = join(root, 'agy-b');
+    const entered = join(root, 'entered-a'), release = join(root, 'release-a');
+    writeFileSync(a, '#!/bin/sh\n: > entered-a\nwhile [ ! -f release-a ]; do /bin/sleep 0.02; done\nprintf "a\\tA\\n"\n', { mode: 0o700 });
+    writeFileSync(b, '#!/bin/sh\nprintf "1\\n" >> calls-b\nprintf "b\\tB\\n"\n', { mode: 0o700 });
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ google: { models: { a: {}, b: {} } } }));
+    await initializeModelLists(root, { cwd: root, env: { PATH: root, HOME: root } });
+    t.after(() => releaseModelLists(root));
+    let agents = { agy: { command: a } };
+    const readCurrent = () => agents;
+    const first = refreshModelLists(root, agents, undefined, readCurrent);
+    try {
+      const deadline = Date.now() + 4_000;
+      while (!existsSync(entered) && Date.now() < deadline) await delay(20);
+      assert.ok(existsSync(entered), 'the first executable is still running');
+      agents = { agy: { command: b } };
+      const next = Promise.all([
+        refreshModelLists(root, agents, undefined, readCurrent),
+        refreshModelLists(root, agents, undefined, readCurrent),
+      ]);
+      const timer = new AbortController();
+      try {
+        const results = await Promise.race([next,
+          delay(4_000, undefined, { signal: timer.signal }).then(() => assert.fail('the second refresh waited for A'))]);
+        for (const result of results) assert.deepEqual(result.agy?.models.map(model => model.id), ['b']);
+        assert.equal(readFileSync(join(root, 'calls-b'), 'utf8'), '1\n');
+      } finally { timer.abort(); }
+    } finally {
+      writeFileSync(release, '');
+      await first;
+    }
+    const cached = JSON.parse(readFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), 'utf8'));
+    assert.deepEqual(Object.values(cached).map(list => (list as { models: { id: string }[] }).models[0]?.id), ['b']);
+  });
