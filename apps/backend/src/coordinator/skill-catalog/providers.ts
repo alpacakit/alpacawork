@@ -253,7 +253,7 @@ async function opencode({ cwd, home, env, files }: Context): Promise<Discovery> 
       explicit.push(...openCodeSkillPaths(await files.text(join(dir, name))).reverse());
   const paths = [...explicit.map(path => localPath(cwd, home, path)),
     ...[...projects, global, ...['.agents', '.claude'].flatMap(vendor => [...directories, home].map(dir => join(dir, vendor)))]
-      .map(dir => join(dir, 'skills'))];
+      .flatMap(dir => [join(dir, 'skills'), join(dir, 'skill')])];
   return { locations: [...new Set(paths)].map(path => ({
     read: files => manifestDefinitions(files, path, { depth: 6, markdown: 'root' },
       ({ description }, id) => ({ name: id, description: description ?? '' })),
@@ -309,7 +309,7 @@ const providers = {
   opencode: {
     invocation: '@',
     launch: { offset: 2, values: [...commonBridgeValues, '--session', '--instructions'],
-      unsupportedEnv: /^OPENCODE_(?:CONFIG$|CONFIG_DIR|DISABLE_.*(?:CONFIG|SKILLS)|PERMISSION)/ },
+      unsupportedEnv: /^OPENCODE_(?:CONFIG$|CONFIG_DIR|CONFIG_PROJECT_DISABLE|DISABLE_(?:CLAUDE_CODE$|.*(?:CONFIG|SKILLS))|PERMISSION)/ },
     discover: opencode,
   },
   copilot: null,

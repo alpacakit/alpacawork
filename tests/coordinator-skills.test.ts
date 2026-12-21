@@ -329,8 +329,9 @@ test('default bridge profiles discover the skills their headless commands can ca
   f.skill(join(f.home, '.config/opencode/skills/common'), 'Display title', 'OpenCode global');
   f.skill(join(f.root, '.opencode/skills/group/common'), 'Other display title', 'OpenCode ancestor beyond Git');
   f.put(join(repo, '.opencode/skills/flat.md'), 'Plain Markdown');
+  f.skill(join(repo, '.opencode/skill/legacy-source'), 'Legacy layout');
   assert.deepEqual(await choices('opencode'), [
-    ['@common', 'OpenCode ancestor beyond Git'], ['@flat', ''], ['@hidden', 'Gemini automatic only'],
+    ['@common', 'OpenCode ancestor beyond Git'], ['@flat', ''], ['@hidden', 'Gemini automatic only'], ['@legacy-source', 'One line'],
   ]);
   assert.deepEqual(await catalog('copilot'), { status: 'unavailable', profile: 'copilot', skills: [], reason: 'invocation' });
 });
