@@ -1,10 +1,8 @@
-import { editOfferedSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
-import { useMemo, useState } from "react";
-import { compileAgentSetting, enabledAgents, settingAdapter } from "@alpacawork/contract/agent-settings";
-import { modelListFor } from "@alpacawork/contract";
+import { editOfferedSelection } from "@alpacawork/contract/agent-selection";
+import { useState } from "react";
 import { shallow } from "zustand/shallow";
 import { NativeSelect } from "@/components/ui/native-select";
-import { useServerSettings, useWorkspaceInfo } from "@/data/queries";
+import { useAgentProfiles } from "@/data/queries";
 import { useTranslation } from "react-i18next";
 import { FieldError } from "@/components/ui/field";
 import { modelLabel } from "@/domain/agent-label";
@@ -24,13 +22,7 @@ const UNSPECIFIED = "", UNSETTLED = " ";
  * server keeps what the placement starts with.
  */
 export function useAgentChoice(initial?: { profile: string; selected: Values }) {
-  const profiles = useWorkspaceInfo((info) => info.profiles);
-  const { data: settings } = useServerSettings();
-  const offers = useMemo(() => agentOffers(!settings || settings.error ? profiles
-    : enabledAgents(settings.agents).map(([key, setting]) => {
-      const adapter = settingAdapter(key, setting)!;
-      return { key, offer: selectionOffer(compileAgentSetting(key, setting, modelListFor(settings.modelLists ?? {}, key, adapter))) };
-    })), [profiles, settings]);
+  const offers = agentOffers(useAgentProfiles());
   const [opening] = useState(() => ({ profile: initial?.profile ?? offers[0]?.key ?? "", changes: initial?.selected ?? {} }));
   const [profile, setProfile] = useState(opening.profile);
   const [changes, setChanges] = useState<Values>(opening.changes);

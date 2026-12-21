@@ -16,7 +16,7 @@ import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { ControlTaskStore, readControl } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { readSchema } from '@alpacawork/backend/test-dist/control/field-commands.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { RunStore } from '@alpacawork/runs';
@@ -194,8 +194,19 @@ test('HTTP reads and saves the server settings against the config.yaml hash', as
     for (const key of ['aiStack', 'coordinatorAiStack']) {
       assert.equal(await post(got.hash, { [key]: [{ agent: 'claude', values: { model: 'unoffered' } }] }), 400);
     }
+    assert.ok(Object.hasOwn(got, 'modelLists'));
+    const inspected = await (await fetch(new URL('/api/commands/config/inspect', server.url))).json() as object;
+    assert.ok(!Object.hasOwn(inspected, 'modelLists'));
     assert.equal(await post(got.hash), 200);
     assert.equal(await post(got.hash), 409);
+    readControl(root, db => {
+      const file = db.prepare("SELECT result_json AS json FROM file_operations WHERE destination_path = 'config.yaml' ORDER BY rowid DESC LIMIT 1").get();
+      const cli = db.prepare("SELECT response_json AS json FROM cli_operations WHERE operation = 'config.set' AND status = 200 LIMIT 1").get();
+      for (const receipt of [file, cli]) {
+        assert.equal(typeof receipt?.json, 'string');
+        assert.doesNotMatch(String(receipt!.json), /"modelLists"/);
+      }
+    });
   } finally { await server.close(); }
 });
 

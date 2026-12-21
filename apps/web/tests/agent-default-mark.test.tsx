@@ -30,5 +30,5 @@ test('restoring the default environment keeps manually written model choices', (
   expect(screen.queryByRole('button', { name: /^Restore the default/ })).toBeNull();
   expect(latest).not.toEqual(initial);
   const saved = writeAgentsDraft(latest);
-  expect(saved.ok && parse(saved.value)).toEqual({ claude: { params: { model: ['opus', 'fable'], effort: [] } } });
+  expect(saved.ok && parse(saved.value)).toEqual({ claude: { params: { model: ['opus', 'fable'] } } });
 });

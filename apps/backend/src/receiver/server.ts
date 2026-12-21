@@ -752,9 +752,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
     try { subscriber.end(); } catch { /* The socket is already closed. */ }
     return false;
   }
+  let modelListsChanged = false;
+  const modelListProfiles = () => JSON.stringify(readControlEnvironment(root).profiles);
   notifyModelLists = () => {
-    if (lifecycle.state === 'accepting')
-      for (const subscriber of streams) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, 'null');
+    if (lifecycle.state !== 'accepting') return;
+    modelListsChanged = true;
+    if (streams.size === 0) return;
+    const profiles = modelListProfiles();
+    for (const subscriber of streams) publish(subscriber, MODEL_LISTS_CHANGED_EVENT, profiles);
   };
   context.changed = () => { changes.log.append([{ kind: 'config', id: CONFIG_FILE }]); };
   context.personChanged = (kind, revision) => {
@@ -1379,7 +1384,9 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (res.destroyed) return;
         subscriber.open();
         streams.add(subscriber);
-        if (publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`) && token && connection) {
+        if (!publish(subscriber, 'index', projection.index(), `${projection.current!.generation}:${projection.rev}`)) return;
+        if (modelListsChanged && !publish(subscriber, MODEL_LISTS_CHANGED_EVENT, modelListProfiles())) return;
+        if (token && connection) {
           // During a rejected switch the original window keeps receiving notices.
           const feeds = desktopStreams.get(token) ?? new Set();
           feeds.add(connection);

@@ -10,7 +10,7 @@ import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { PROBLEM_RULE } from "@alpacawork/core/codes";
 import { problemSchema } from "@alpacawork/contract/problem";
-import { discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
+import { agentProfilesKey, discardReadResources, indexKey, onReadEvent, readScopeEpoch, recoverReads, receivePatch, receiveStreamIndex, recheckShownReads, resources } from "./resources";
 import { applyConnection, onBackInReach, useConnection } from "./connection";
 import { receiveServerFacts } from "../state/read-store";
 import { later } from "@/lib/later";
@@ -131,6 +131,7 @@ export function useWorkspace() {
           return false;
         }
         connEpoch = readScopeEpoch(queryClient);
+        queryClient.setQueryData(agentProfilesKey(index.root), null);
         useConnection.setState((was) => ({ wholes: was.wholes + 1 }));
       } else {
         const parsed = indexPatchSchema.safeParse(value);
@@ -142,6 +143,7 @@ export function useWorkspace() {
         }
         index = receivePatch(queryClient, parsed.data);
         if (!index) throw new Gap();
+        if (parsed.data.meta.profiles) queryClient.setQueryData(agentProfilesKey(index.root), null);
       }
       failures = 0;
       followReceipt(Date.now());
@@ -201,7 +203,11 @@ export function useWorkspace() {
           }
           if (event.event === MODEL_LISTS_CHANGED_EVENT) {
             const index = queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
-            if (index) void queryClient.invalidateQueries({ queryKey: resources.serverSettings(index.root).queryKey, exact: true });
+            if (index && connEpoch === readScopeEpoch(queryClient)) {
+              const profiles = projectedIndexSchema.shape.profiles.parse(JSON.parse(event.data));
+              queryClient.setQueryData(agentProfilesKey(index.root), profiles);
+              void queryClient.invalidateQueries({ queryKey: resources.serverSettings(index.root).queryKey, exact: true });
+            }
             return;
           }
           if (event.event !== "index" && event.event !== "patch") return;

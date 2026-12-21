@@ -59,7 +59,7 @@ describe('agent form YAML boundary', () => {
     expect(followsDefaultParam(agent, model)).toBe(false);
     expect(followsDefaultEnv(agent)).toBe(false);
     const written = value(writeAgentsDraft(draft));
-    const params = { model: ['gpt-6.1-sol'], effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: [] };
+    const params = { model: ['gpt-6.1-sol'], effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'] };
     expect(parse(written)).toEqual({ codex: { params, env: [] } });
     for (const comment of ['workspace note', 'profile note', 'model note']) expect(written).toContain(`# ${comment}`);
     const reset = resetDraftEnv(agent);

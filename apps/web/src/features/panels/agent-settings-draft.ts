@@ -112,7 +112,9 @@ export function resetDraftEnv(agent: AgentDraft): AgentDraft {
 /** Automatically discovered rows get deterministic identities, distinct from existing rows. */
 export function updateDraftOptions(agent: AgentDraft, options: AgentOptionsDraft): AgentDraft {
   if (agent.listed) return { ...agent, options };
-  const params = Object.fromEntries(agent.params.map(row => [row.key, true]));
+  const previous = draftOptions(agent);
+  const known = completeOptionReferences(previous?.start ?? '', previous?.resume ?? '');
+  const params = Object.fromEntries([...known, ...agent.params.map(row => row.key)].map(key => [key, true]));
   const additions = missingOptionParams(params, options.start, options.resume);
   const ids = new Set(agent.params.map(row => row.id));
   return { ...agent, options, params: [...agent.params, ...additions.map(key => {

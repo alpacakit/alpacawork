@@ -60,7 +60,7 @@ function ModelRow({ agent, model, choices, listed, enabled, fresh, onChange }: {
   const full = enabled && choices.length ? withoutExcludedValues(agent, model.id)?.models[model.id] ?? choices : [];
   const summary = choices.flatMap(row => row.initial !== null ? [row.initial]
     : row.key === 'effort' ? [t('agentModels.automatic')] : []);
-  const name = <span className="min-w-0 leading-tight [overflow-wrap:anywhere]">
+  const name = <span className="min-w-0 [overflow-wrap:anywhere]">
     <span className="font-semibold">{displayName(model)}</span>
     {model.aliases[0] && <span className="block text-sm font-normal text-muted">{model.aliases[0]}</span>}
   </span>;
