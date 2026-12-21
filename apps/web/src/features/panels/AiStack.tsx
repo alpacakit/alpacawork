@@ -137,7 +137,7 @@ function StackRow({ row, index, count, peek, canRemove, agents, enabled, start, 
     : issue.kind === 'value' ? t('agentSettings.aiStack.issue.value', { row: text.row(issue.key), value: shown(issue.value), agent: row.agent }) : '';
   const move = (by: -1 | 1, can: boolean) => {
     const label = t(by < 0 ? 'agentSettings.aiStack.up' : 'agentSettings.aiStack.down', { role: name });
-    return <Button type="button" variant="quiet" size="icon" disabled={!can} aria-label={label} title={label} className="disabled:invisible"
+    return <Button type="button" variant="quiet" size="bar" disabled={!can} aria-label={label} title={label} className="disabled:invisible"
       onClick={() => onMove(by)}><Icon name={by < 0 ? 'up' : 'down'} className="size-4" /></Button>;
   };
   const invalid = issues.some(issue => issue.kind !== 'value') || !!refused;
@@ -173,9 +173,9 @@ function StackRow({ row, index, count, peek, canRemove, agents, enabled, start, 
       </div>}
     </div>
     {/* Moving is kept apart from removing, which ends the row. */}
-    <div data-ai-stack-controls className="flex h-control-md flex-none items-center">
+    <div data-ai-stack-controls className="flex h-control-md flex-none items-center narrow:h-11">
       {move(-1, index > 0)}{move(1, index < count - 1)}
-      <Button type="button" variant="quiet" size="icon" className="ms-2" aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
+      <Button type="button" variant="quiet" size="bar" className="ms-2" aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
         disabled={!canRemove} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
     </div>
   </li>;

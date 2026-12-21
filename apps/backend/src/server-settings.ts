@@ -34,8 +34,8 @@ const emptyStamp = { latestVersion: 0, activeVersion: null };
 function roots(root: string, config: ReturnType<typeof parseAgentsSettings>) {
   return readControlDatabase(root, db => {
     const rules = new ModelRules(db, config);
-    const tasks = rules.view(modelRootKey('*'));
-    const coordinator = rules.view(modelRootKey('coordinator'));
+    const tasks = rules.view(modelRootKey());
+    const coordinator = rules.view(modelRootKey(true));
     const stamp = ({ latestVersion, activeVersion }: typeof tasks) => ({ latestVersion, activeVersion });
     const prefix = (view: typeof tasks) => view.active ? modelRuleOrderSchema.parse(view.active.content).prefix : [];
     return { aiStack: prefix(tasks), coordinatorAiStack: prefix(coordinator),

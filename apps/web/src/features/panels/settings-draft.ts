@@ -39,7 +39,7 @@ export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before =
     if (JSON.stringify(prefix) === JSON.stringify(writeStack(before[field], priorAgents, before.fixed[kind]))) return [];
     const stamp = loaded.modelRoots[kind];
     return [{
-      key: { kind: 'order', project: null, role: kind === 'tasks' ? '*' : 'coordinator', work: null, target: null },
+      key: { kind: 'order', project: null, coordinator: kind === 'coordinator', work: null, target: null },
       expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix,
     }];
   });

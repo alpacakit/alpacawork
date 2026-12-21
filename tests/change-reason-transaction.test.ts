@@ -41,8 +41,10 @@ test('migrating a workspace preserves earlier model reasons and searchable histo
       for (const sql of migration.sql) db.exec(sql);
       record.run(migration.hash, migration.folderMillis, migration.name, at);
     }
-    existed = db.prepare('SELECT id,version,reason FROM model_rule_versions WHERE reason IS NOT NULL').all();
-    assert.ok(existed.length);
+    db.prepare(`INSERT INTO model_rule_versions
+      (kind,role,work,version,content,state,origin,reason,change_id,created_at)
+      VALUES ('order','*','*',1,'{"prefix":[]}','normal','user','Workspace default','original',?)`).run(at);
+    existed = db.prepare("SELECT id,version,reason FROM model_rule_versions WHERE kind='order'").all();
     db.prepare(`INSERT INTO change_history(seq,at,kind,target_id,title,action,git_json)
       VALUES (47,?,'git','PR#17','Historic release annotation','referenced',?)`)
       .run(Date.parse(at), JSON.stringify({ type: 'pr', ref: 'PR#17', url: 'https://github.com/example/release/pull/17', status: 'open' }));
@@ -52,7 +54,7 @@ test('migrating a workspace preserves earlier model reasons and searchable histo
   const store = new ControlStore(root);
   try {
     const versions = store.read(connection =>
-      connection.prepare('SELECT id,version,reason FROM model_rule_versions WHERE reason IS NOT NULL').all());
+      connection.prepare("SELECT id,version,reason FROM model_rule_versions WHERE kind='order'").all());
     assert.deepEqual(versions, existed);
     assert.deepEqual(store.read(connection => connection.prepare('PRAGMA foreign_key_check').all()), []);
     const search = () => store.read(connection => listChangeHistory(connection, { q: 'release annotation', limit: 20 })).entries;

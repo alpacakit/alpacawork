@@ -66,7 +66,7 @@
     "savedVersion": "Versión guardada",
     "liveVersion": "Versión activa",
     "modelOrder": "Orden de prioridad de las IA",
-    "modelPolicy": "Ajustes avanzados",
+    "modelRow": "Fila de trabajo",
     "modelState": "Duración",
     "modelExpiry": "Activa hasta",
     "modelTrial": "Revisor de la prueba",

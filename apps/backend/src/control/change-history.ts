@@ -230,7 +230,7 @@ function modelChanges(db: DatabaseSync, row: Row, key: ModelRuleKey): HistoryVal
   const before = readModelVersion(db, versionIdValue(row.before_model_version_id));
   const after = readModelVersion(db, versionIdValue(row.after_model_version_id));
   const descriptors = [
-    [key.kind === 'order' ? 'modelOrder' : 'modelPolicy', 'content'],
+    [key.kind === 'order' ? 'modelOrder' : 'modelRow', 'content'],
     ['modelState', 'state'],
     ['modelExpiry', 'expires_at'],
     ['modelTrial', 'trial'],
