@@ -428,7 +428,7 @@
       "limit_one": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
       "limit_many": "Los intercambios automáticos se detuvieron al llegar al límite ({{count}} en espera)",
       "limit_other": "Las ejecuciones automáticas se detuvieron en el límite ({{count}} en espera)",
-      "noProfile": "No hay un perfil de inicio para este agente. Revisa la configuración y envía una instrucción",
+      "noProfile": "El agente de la tarea no tiene un perfil de inicio.",
       "notResumable": "La conversación anterior del agente no se puede continuar. Envía una instrucción para iniciar una conversación nueva",
       "refused": "Se rechazó la solicitud de continuación. Comprueba el motivo y envía una nueva instrucción",
       "responsibleUnavailable": "No se pudo iniciar la solicitud al responsable. Comprueba la asignación del responsable y el perfil de inicio, y reenvía la instrucción",
@@ -436,7 +436,8 @@
     },
     "retry": "Seguir con la misma IA",
     "stop": "Detener",
-    "switch": "Seguir con otra IA"
+    "switch": "Seguir con otra IA",
+    "taskSettings": "Configuración de IA de tareas"
   },
   "undo": {
     "offer": {

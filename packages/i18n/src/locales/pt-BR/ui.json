@@ -428,7 +428,7 @@
       "limit_one": "As execuções automáticas pararam no limite ({{count}} aguardando)",
       "limit_many": "As trocas automáticas pararam no limite ({{count}} aguardando)",
       "limit_other": "As execuções automáticas pararam no limite ({{count}} aguardando)",
-      "noProfile": "Não há perfil de inicialização para este agente. Verifique as configurações e envie uma instrução",
+      "noProfile": "O agente da tarefa não tem perfil de inicialização.",
       "notResumable": "Não é possível continuar a conversa anterior do agente. Envie uma instrução para começar uma nova conversa",
       "refused": "A solicitação de continuação foi recusada. Verifique o motivo e envie uma nova instrução",
       "responsibleUnavailable": "Não foi possível iniciar a solicitação ao responsável. Verifique a atribuição do responsável e o perfil de inicialização e envie a instrução novamente",
@@ -436,7 +436,8 @@
     },
     "retry": "Continuar com a mesma IA",
     "stop": "Parar",
-    "switch": "Continuar com outra IA"
+    "switch": "Continuar com outra IA",
+    "taskSettings": "Configurações da IA de tarefas"
   },
   "undo": {
     "offer": {

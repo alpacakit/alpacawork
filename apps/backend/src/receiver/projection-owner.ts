@@ -598,7 +598,9 @@ export class ProjectionOwner {
       }
       if (reused?.has(id)) continue;
       if (value && old && !runRecordsAvailable(records)) {
-        const row = { ...value.row, ball: old.ball, notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
+        const row = { ...value.row, ball: old.ball,
+          ...(old.row.userQuestionId && { userQuestionId: old.row.userQuestionId }),
+          notice: { ...value.row.notice, turnKey: old.row.notice.turnKey } };
         value = { ...value, ball: old.ball, row, rowPresentation: rowPresentation(row, value.placements, value.runs),
           contribution: { ...value.contribution, ball: old.ball, homeWorking: old.contribution.homeWorking }, pushKeys: old.pushKeys };
       }

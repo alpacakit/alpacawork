@@ -415,7 +415,7 @@
       "failed": "The agent run stopped with an error or ended without a report. Choose to continue or stop",
       "limit_one": "Automatic runs stopped at the limit ({{count}} waiting)",
       "limit_other": "Automatic runs stopped at the limit ({{count}} waiting)",
-      "noProfile": "There is no launch profile for this agent. Check the settings and send an instruction",
+      "noProfile": "No launch profile is set for the task agent.",
       "notResumable": "The agent's previous conversation cannot be continued. Send an instruction to start a new conversation",
       "refused": "The continuation request was refused. Check why and send a new instruction",
       "responsibleUnavailable": "Could not start the request to the owner. Check the owner assignment and launch profile, then resend the instruction",
@@ -423,7 +423,8 @@
     },
     "retry": "Continue with the same AI",
     "stop": "Stop",
-    "switch": "Continue with another AI"
+    "switch": "Continue with another AI",
+    "taskSettings": "Task AI settings"
   },
   "undo": {
     "offer": {

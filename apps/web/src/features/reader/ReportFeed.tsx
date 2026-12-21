@@ -17,6 +17,7 @@ import { errorText } from "@/data/client";
 /* Hallmark · component: report feed · genre: modern-minimal · theme: existing app tokens
  */
 import { createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode, useDeferredValue } from "react";
+import { TaskSetupNotice, TaskSetupQuestionContext } from "./TurnReason";
 import { followAway, followReference, noteReaderRows, readerHistoryPosition } from "@/state/reader-position";
 import { useHandOver } from "./hand-over";
 import { useRestoringReading } from "./reading-restoration";
@@ -1291,6 +1292,7 @@ type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean
  * ink whatever points at it: colour and weight say only what is yours to do, or what closed and needs no reading.
  */
 function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnHead, turnNumber, embeddedWork }: RecordProps & { turnHead?: TurnHead | null; turnNumber?: number }) {
+  const setupQuestion = useContext(TaskSetupQuestionContext);
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
   const label = useFeedClock(true);
@@ -1423,7 +1425,11 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       <TextMark><DisclosureChevron open={open} /></TextMark>
     </span>
   </>;
-  const hasFooter = !!(footerChecks || embeddedWork);
+  const setup = setupQuestion !== undefined && setupQuestion === report.id ? <TaskSetupNotice /> : null;
+  const work = embeddedWork
+    ? <TurnWork {...embeddedWork} inTray={framed} figures={workFigures} notice={setup} />
+    : setup && <RowFold label={t("turns.work")}>{setup}</RowFold>;
+  const hasFooter = !!(footerChecks || work);
   return <><article data-report-card-open={open ? "" : undefined} data-released={report.released} className="relative border-b border-rule">
     {/* The record itself is the row the pointer lights (group/row), not how its result was taken under it. */}
     <ReaderCardFrame data-record data-lit={flash || undefined} data-yours={mine || undefined} data-opens={opens && !open || undefined} className={GROUND[ground]}>
@@ -1481,12 +1487,12 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     {hasFooter && (framed ? (
       <div data-turn-footer-tray data-fold-surface="" className="-mx-(--card-px) rounded-b-[calc(var(--history-card-radius)-1px)] bg-history-tray-ground px-(--card-px)">
         {footerChecks}
-        {embeddedWork && <TurnWork {...embeddedWork} inTray figures={workFigures} />}
+        {work}
       </div>
     ) : (
       <>
         {footerChecks}
-        {embeddedWork && <TurnWork {...embeddedWork} figures={workFigures} />}
+        {work}
       </>
     ))}
     {/* Under the reply, closed or open, what was passed on of your words, one slip for each Task as the conversation

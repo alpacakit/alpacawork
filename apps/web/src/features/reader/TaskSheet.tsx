@@ -55,11 +55,13 @@ const unnameReaders = (copy: HTMLElement) => copy.querySelectorAll<HTMLElement>(
  * A whole phone reader leaves the list inert. Its keyboard order runs through the reader, the task actions drawn
  * above the input, and the input itself. Within each group the browser keeps its usual tab order.
  */
-export function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>) {
+export function keepFocusInside(event: ReactKeyboardEvent<HTMLElement>, revealFoot?: () => void) {
   const workbench = event.currentTarget, active = event.target as Element;
-  if (event.key !== "Tab" || event.defaultPrevented || active.ownerDocument !== workbench.ownerDocument) return;
+  if (event.key !== "Tab" || event.defaultPrevented || !workbench.contains(active)) return;
   const reader = workbench.querySelector('[data-reader-mode="sheet"]');
   if (!reader) return;
+  // Tab has already selected keyboard input. Restore the foot before collecting controls that can take focus.
+  if (workbench.dataset.footAway === "hidden") revealFoot?.();
   const { element: slot, page } = useTaskActionSlot.getState();
   const actions = slot && page === workbench.ownerDocument ? slot : null;
   const composer = workbench.querySelector('[data-coordinator-card]');

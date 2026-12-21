@@ -158,7 +158,7 @@
       "depth": "Depth limit",
       "failed": "Failed",
       "limit": "Limit hit",
-      "noProfile": "No launch profile",
+      "noProfile": "Task agent not configured",
       "notResumable": "Cannot resume",
       "refused": "Refused",
       "responsibleUnavailable": "Cannot start",

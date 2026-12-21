@@ -49,5 +49,5 @@ export function AutomationLabelText({ id, name }: { id: string; name: string }) 
 export const AUTOMATION_FACE = 'max-w-[min(28rem,70vw)] narrow:max-w-[60vw]';
 /** An answer's chip: the question's number, then the first word of the choice's name (what a choice answers by). */
 export function AnswerLabelText({ n, name }: { n: string; name: string }) {
-  return <><span className="text-xs text-turn">{n}</span><span className="max-w-[6em] truncate">{choiceWord(name)}</span></>;
+  return <><span className="shrink-0 text-xs text-turn">{n}</span><span data-label-title className="min-w-0 max-w-[6em] truncate">{choiceWord(name)}</span></>;
 }

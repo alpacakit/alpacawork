@@ -1,4 +1,5 @@
 import { commandPost } from './command-post.ts';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -51,6 +52,36 @@ async function clean(page: Page) {
   await expect.poll(() => page.locator('[data-label-layer] [data-answer-task] > *')
     .evaluateAll(faces => faces.every(face => getComputedStyle(face).opacity === '1'))).toBe(true);
 }
+
+test('Tab after selecting an answer can reach the phone composer when scrolling hid it', async ({ page, runtime }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const task = await begin(page, runtime, 412);
+  await page.setViewportSize({ width: 412, height: 840 });
+  patchTask(runtime.root, task, { logs: Array.from({ length: 12 }, (_, index) => ({
+    id: randomUUID(), kind: 'reported', at: new Date(Date.now() - (12 - index) * 60_000).toISOString(),
+    title: `Earlier observation ${index + 1}`, description: 'Recorded during the earlier review.',
+    actor: { kind: 'human' }, fromState: null, toState: null,
+  })) });
+  await page.reload();
+  const answer = choice(page, 1, 1);
+  await answer.focus();
+  await page.keyboard.press('Space');
+  await expect(answer).toHaveAttribute('aria-pressed', 'true');
+  const composer = page.locator('[data-coordinator-write]');
+  await expect(composer).toBeVisible();
+  const workbench = page.locator('[data-inbox="sheet"]');
+  const history = page.locator('[data-reader-content]:visible');
+  await history.hover();
+  await page.mouse.wheel(0, 120);
+  await expect(workbench).toHaveAttribute('data-foot-away', 'hidden');
+  await page.keyboard.press('Tab');
+  await expect(workbench).toHaveAttribute('data-foot-away', 'shown');
+
+  for (let step = 0; step < 60 && !await composer.evaluate(button => button === document.activeElement); step++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(composer).toBeFocused({ timeout: 1000 });
+});
 
 /** A dismissed surface must release its decorations within two frames, rather than just finish its old flight. */
 async function released(page: Page) {

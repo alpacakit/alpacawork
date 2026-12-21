@@ -6,6 +6,7 @@ export type ReadingFoot = {
   setHidden: (hidden: boolean) => void;
   isProtected: () => boolean;
   attach: (reveal: () => void) => () => void;
+  reveal: () => void;
 };
 export const ReadingFootContext = createContext<ReadingFoot | null>(null);
 
