@@ -525,7 +525,7 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1", openChecks: true }); });
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();

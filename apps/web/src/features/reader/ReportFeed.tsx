@@ -768,7 +768,6 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       const turn = turnJump && everyTurn.find(each => each.key === turnJump.turnKey);
       const waiting = turn && waitingCheckRecord(turn);
       if (waiting && waiting.key === result?.key) chosenStore.openRow(waiting);
-      if (firstLanding && turnJump?.openChecks) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
       scrollReport(target, "start", () => lightRow(target));
     });
     return () => cancelAnimationFrame(frame);

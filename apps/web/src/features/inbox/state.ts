@@ -45,7 +45,7 @@ type InboxState = {
   historyMove: { taskId: string; target: HistoryTarget; nonce: number } | null;
   moveHistoryTo: (taskId: string, target: HistoryTarget) => void;
 };
-type HistoryTarget = { kind: 'turn'; turnKey: string; openChecks: boolean } | { kind: 'latest' };
+type HistoryTarget = { kind: 'turn'; turnKey: string } | { kind: 'latest' };
 
 export const useInboxStore = create<InboxState>((set) => ({
   seen: {},
@@ -198,7 +198,7 @@ export function jumpFromInboxTurns(taskId: string, turnKey: string) {
       else showDeskHistoryFrom(taskId, source);
     }
     else if (useViewStore.getState().reader.summary) useViewStore.getState().setReaderSummary(false);
-    useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey, openChecks: false });
+    useInboxStore.getState().moveHistoryTo(taskId, { kind: 'turn', turnKey });
   }, { from: taskId, write: "over" });
 }
 

@@ -703,11 +703,12 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
 
 const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
 
-function TurnSummaryRow({ row, onClick, focused, open }: {
+function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   row: IndexedTurn;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
   open?: boolean;
+  accordionJump?: boolean;
 }) {
   const { t, clock } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
@@ -744,8 +745,9 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined ? row.key : undefined}
+      data-turn-index-row={open === undefined && !accordionJump ? row.key : undefined}
       data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
+      data-turn-accordion-jump={accordionJump ? row.key : undefined}
       data-turn-focused={focused || undefined}
       aria-current={focused ? "location" : undefined}
       aria-expanded={open}
@@ -757,13 +759,16 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
   );
 }
 
-function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
+function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onJump?: () => void;
   onSelectItem: OpenCheck;
 }) {
-  if (row.checks.total === 0) return <TurnSummaryRow row={row} />;
+  if (row.checks.total === 0) {
+    return <TurnSummaryRow row={row} onClick={onJump} accordionJump={!!onJump} />;
+  }
   return (
     <>
       <TurnSummaryRow row={row} onClick={onToggle} open={open} />
@@ -776,14 +781,10 @@ function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   );
 }
 
-function initialOpenKeys(turns: readonly IndexedTurn[], mode: "index" | "accordion"): ReadonlySet<string> {
-  const latest = mode === "accordion" ? turns[0] : undefined;
-  return latest && latest.checks.total > 0 ? new Set([latest.key]) : new Set();
-}
-
 /**
  * Turn-by-turn checks for the overview pane and the standalone checklist bar:
- * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place.
+ * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place,
+ * and also calls `onJumpTurn` when opening a turn or clicking a zero-check turn when provided.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -813,25 +814,24 @@ export function TurnCheckIndexList({
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  const [openState, setOpenState] = useState(() => ({
+  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string> }>(() => ({
     taskId,
-    keys: initialOpenKeys(visible, mode),
-    ready: visible.length > 0,
+    keys: new Set(),
   }));
   if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0 });
-  } else if (!openState.ready && visible.length > 0) {
-    setOpenState({ ...openState, keys: initialOpenKeys(visible, mode), ready: true });
+    setOpenState({ taskId, keys: new Set() });
   }
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
+    const opening = !openState.keys.has(key);
     setOpenState(current => {
       const next = new Set(current.keys);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      return { ...current, keys: next, ready: true };
+      return { ...current, keys: next };
     });
+    if (opening) onJumpTurn?.(key);
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
@@ -846,6 +846,7 @@ export function TurnCheckIndexList({
               row={row}
               open={openState.keys.has(row.key)}
               onToggle={event => toggleTurn(row.key, event)}
+              onJump={onJumpTurn ? () => onJumpTurn(row.key) : undefined}
               onSelectItem={onSelectItem}
             />
           )}

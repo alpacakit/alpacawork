@@ -375,17 +375,19 @@ async function atHistoryTop(row: import('@playwright/test').Locator) {
   })).toBeLessThanOrEqual(1);
 }
 
-turnChecklistTest('a desktop checklist turn reveals its checks in History with one click', async ({ page, browser, runtime }) => {
+turnChecklistTest('a desktop checklist turn opens its drawer in Overview and scrolls History without auto-opening checks', async ({ page, browser, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime, '?task=T111&agent=1');
-  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+  const index = page.locator('[data-inbox-right-panel] [data-turn-check-index="accordion"]');
   const rows = index.locator('[data-turn-index-row]');
   const older = index.locator('[data-turn-older-toggle]');
   await expect(rows).toHaveCount(1);
   await expect(older).toBeVisible();
   await expect(older).toHaveAttribute('aria-expanded', 'false');
   const link = rows.first();
-  await expect(link).toBeVisible();
+  const drawerToggle = link.locator('[data-turn-accordion-toggle]');
+  await expect(drawerToggle).toBeVisible();
+  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'false');
   const key = await link.getAttribute('data-turn-index-row');
   const turn = page.locator(`[data-inbox-center-pane] [data-turn="${key}"]`);
   const report = turn.locator('[data-report-key="log:T111:review-instruction-handoff"]');
@@ -396,18 +398,28 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   const history = page.locator('[data-inbox-center-pane] [data-reader-content]');
   await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
   await expect(toggle).not.toBeInViewport();
-  const check = turn.getByRole('button', { name: /Check the saved file/ });
-  await link.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(check).toBeInViewport();
-  await atHistoryTop(report);
-  await toggle.click();
+  const drawerCheck = link.getByRole('button', { name: /Check the saved file/ });
+  await drawerToggle.click();
+  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(drawerCheck).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await atHistoryTop(report);
+
+  // Closing the drawer does not jump History; manually opening History checks stays open when re-opening the drawer.
   await history.evaluate(element => { element.scrollTop = element.scrollHeight; });
   await expect(report.locator('time')).not.toBeInViewport();
-  await link.click();
+  await drawerToggle.click();
+  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(report.locator('time')).not.toBeInViewport();
+  await drawerToggle.click();
+  await expect(drawerToggle).toHaveAttribute('aria-expanded', 'true');
   await atHistoryTop(report);
-  await expect(check).toBeInViewport();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await drawerToggle.click();
+  await drawerToggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await keepShot(page, 'desktop-turn-checks-revealed');
 
   await older.click();
@@ -416,11 +428,19 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
   const current = rows.nth(1);
   const currentKey = await current.getAttribute('data-turn-index-row');
   expect(currentKey).not.toBe(key);
-  await current.click();
+  const currentDrawer = current.locator('[data-turn-accordion-toggle]');
+  await currentDrawer.click();
+  await expect(currentDrawer).toHaveAttribute('aria-expanded', 'true');
+  await expect(current.getByRole('button', { name: /Check the saved file/ })).toBeVisible();
   const currentTurn = page.locator(`[data-inbox-center-pane] [data-turn="${currentKey}"]`);
   const currentToggle = currentTurn.locator('[data-turn-check-toggle]');
+  // A working turn starts expanded on desktop; collapsing it and re-opening the Overview drawer leaves it closed.
   await expect(currentToggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(currentTurn.getByRole('button', { name: /Check the saved file/ })).toBeInViewport();
+  await currentToggle.click();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
+  await currentDrawer.click();
+  await currentDrawer.click();
+  await expect(currentToggle).toHaveAttribute('aria-expanded', 'false');
   // An unchecked-only count starts with a standalone SVG. Its text still shares the heading's baseline.
   const countOffset = await currentToggle.evaluate(button => {
     const textTop = (pattern: RegExp) => {
@@ -447,7 +467,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
       await route.fulfill({ response: resp, json: body });
     });
     await open(narrowPage, runtime, '?task=T111&agent=1');
-    const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="index"]');
+    const narrowIndex = narrowPage.locator('[data-inbox-right-panel] [data-turn-check-index="accordion"]');
     const narrowRows = narrowIndex.locator('[data-turn-index-row]');
     const narrowOlder = narrowIndex.locator('[data-turn-older-toggle]');
     const expectRowsToFit = async (state: string) => {
@@ -456,7 +476,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
         const panel = index.closest('[data-inbox-right-panel]')!.getBoundingClientRect();
         const issues: string[] = [];
         const outside = (part: DOMRect, box: DOMRect) => part.left < box.left - 1 || part.right > box.right + 1;
-        for (const row of index.querySelectorAll('[data-turn-index-row], [data-turn-older-toggle]')) {
+        for (const row of index.querySelectorAll('[data-turn-accordion-toggle], [data-turn-accordion-jump], [data-turn-older-toggle]')) {
           const rowRect = row.getBoundingClientRect();
           if (outside(rowRect, panel)) issues.push(`row overflows panel: ${row.textContent}`);
           const meta = row.querySelector('[data-turn-summary-meta]');
@@ -490,7 +510,7 @@ turnChecklistTest('a desktop checklist turn reveals its checks in History with o
     await expect(narrowOlder).toHaveAttribute('aria-expanded', 'true');
     await expect(narrowRows).toHaveCount(2);
     await expect(narrowRows.nth(1)).toContainText('Em andamento');
-    await expect(narrowRows.locator('[data-icon="right"]')).toHaveCount(2);
+    await expect(narrowRows.locator('[data-turn-accordion-toggle] [data-icon="down"]')).toHaveCount(2);
     await expectRowsToFit('expanded');
   } finally {
     await narrowCtx.close();
@@ -598,10 +618,11 @@ for (const width of [1440, 320]) {
       }
       if (width === 1440) {
         if (after || gaps.length) await expect(report).toHaveCount(0);
-        await rows.last().click();
+        await rows.last().locator('[data-turn-accordion-toggle]').click();
+        await expect(rows.last()).toContainText('資料を確認する 1');
         await atHistoryTop(report);
         const band = report.locator('[data-turn-check-toggle]');
-        await expect(band).toHaveAttribute('aria-expanded', 'true');
+        await expect(band).toHaveAttribute('aria-expanded', 'false');
         await expect(report.locator('[data-turn-check-counts] > span > span:not([aria-hidden])')).toHaveText(counts.at(-1)!);
       } else {
         await rows.last().locator('[data-turn-accordion-toggle]').click();
