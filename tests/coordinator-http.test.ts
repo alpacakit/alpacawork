@@ -1,3 +1,5 @@
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+import { screenCredential } from './coordinator-caller.fixture.ts';
 import { writeFixtureAgentConfig, writeFixtureModelRoots } from './helpers/model-rules-fixture.ts';
 import { signalGroup } from '../packages/core/dist/platform/posix-process.js';
 import { parse, stringify } from 'yaml';
@@ -81,17 +83,22 @@ test('quiesce waits for an admitted coordinator save when close starts before it
   assert.equal((await h.done(id)).status, 'succeeded');
 });
 
-test('a first Codex message can write through the real CLI without warming the conversation', async t => {
+test('a screen coordinator without a session in its environment can write with source Request and quote', async t => {
   const h = await fixture(t, false, '', 'codex');
-  const conversation = await h.get(), id = crypto.randomUUID();
+  const conversation = await h.get(), id = crypto.randomUUID(), text = `create-immediately:${h.project}`;
   assert.equal((await h.post('/api/coordinator/messages', { conversationId: conversation.id, id,
-    text: `create-immediately:${h.project}`, attachments: [] })).status, 200);
+    text, attachments: [] })).status, 200);
   const turn = await h.done(id);
   assert.equal(turn.status, 'succeeded');
   const write = JSON.parse(turn.answer!);
   assert.equal(write.code, 0, write.stderr);
   const created = JSON.parse(write.stdout).task;
   assert.equal(created.title, 'Cold-start task');
+  const shown = await cliRun(h.url(), ['task', 'get', '--task', created.id, '--log', '1']);
+  assert.equal(shown.code, 0, shown.stderr);
+  assert.deepEqual(JSON.parse(shown.stdout).task.log.at(-1).actor, {
+    kind: 'main', provider: 'screen', conversationId: conversation.id, message: id, quote: text,
+  });
   const [record, ...rest] = h.records(conversation.id);
   assert.deepEqual(rest, []);
   assert.equal(record!.run?.resumes, null);
@@ -387,8 +394,8 @@ test('a waiting message starts on the newly configured adapter with one memo and
   t.after(() => { if (existsSync(h.root)) writeFileSync(gate, 'release'); });
   assert.equal((await h.post('/api/coordinator/messages', { conversationId, id: first, text: `wait:${gate}`, attachments: [] })).status, 200);
   await h.agentOf(conversationId, first);
-  const session = h.records(conversationId).find(record => record.id === first)!.run!.session!.id;
-  const caller = { CLAUDE_CODE_SESSION_ID: session };
+  const run = h.records(conversationId).find(record => record.id === first)!.run!;
+  const caller = { [COORDINATOR_RUN_TOKEN_ENV]: screenCredential(h.root, run.id) };
   const saved = await cliRun(h.url(), ['coordinator', 'memo', 'set', '--text-file', '-'], caller, 'Keep the selected direction');
   assert.equal(saved.code, 0, saved.stderr);
   const memo = JSON.parse(saved.stdout);

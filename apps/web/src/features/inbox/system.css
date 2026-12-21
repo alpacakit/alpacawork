@@ -209,14 +209,14 @@ html[data-inbox-page="columns"] body {
 }
 /* Whatever is portaled to <body> (popovers, menus, dialogs, tooltips) floats, so it stands on the raised surface.
    `:not([id="root"])`, not `:not(#root)`: an id would outweigh the rules that set these values for particular parts. */
-[data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+[data-inbox] :is([data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel]:not([data-state="pinned"])),
 html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here: var(--inbox-raised);
 }
 /* The ground. Every surface names it, History's ancestors included, so a part that paints the ground behind it (a
    sticky date heading, the ring round a dot on History's line) matches what it stands on. */
 [data-inbox],
-[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-left], [data-inbox-col], [data-viewer-dock-sheet], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel][data-state="peek"]),
+[data-inbox] :is([data-reader-mode="sheet"], [data-phone-sheet-skeleton], [data-inbox-left], [data-inbox-col], [data-viewer-dock-sheet], [data-composer-frame], [data-coordinator-capsule], [data-coordinator-panel], [data-inbox-right-panel]:not([data-state="pinned"])),
 html[data-inbox-page] body > :not([id="root"]) {
   --inbox-here-hover: color-mix(in oklab, var(--inbox-ink) 5%, var(--inbox-here));
   --lit: var(--inbox-here);
@@ -516,10 +516,13 @@ body {
 }
 [data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
   margin-inline-start: 0;
+  /* Both the painted edge and the mouse targets stay above the sliding preview. */
+  z-index: 1;
 }
 /* The open preview and the strip are one surface: the preview meets the strip's edge on the strip's own hairline,
    the corners where they meet go square, and the preview's shadow falls only away from the strip. */
 [data-inbox] main#main[data-inbox-desk] [data-desk-right] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  z-index: 0;
   background: transparent;
   border: 0;
   border-radius: var(--inbox-r-sheet) 0 0 var(--inbox-r-sheet);
@@ -530,7 +533,7 @@ body {
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
-[data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel][data-state="peek"]) [data-inbox-right-strip] {
+[data-inbox] main#main[data-inbox-desk] [data-desk-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
@@ -985,7 +988,7 @@ html[data-inbox-page] [data-inbox-title-tip] {
   outline-offset: var(--inbox-ring);
 }
 :root[data-input="keyboard"] [data-inbox] :is(li[data-row], [data-inbox-scan-row], [data-widget-more], [data-inbox-tab], [data-inbox-tab] [role="tab"], [data-inbox-tab-close], button[data-inbox-widget], [data-phone-link], [data-family-fold], [data-family-go], [data-family-more], [data-coordinator-pill-split] button):focus-visible,
-:root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-work-head]):focus-visible {
+:root[data-input="keyboard"] :is([data-inbox], [data-inbox-controls]) :is(button[data-turn-index-row], [data-turn-accordion-toggle], [data-turn-accordion-jump], [data-turn-work-head]):focus-visible {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 /* A task's line (TaskLine): the ring goes round the row, not round the number and title that take the focus. */

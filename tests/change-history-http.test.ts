@@ -6,7 +6,7 @@ import { ControlStore } from '@alpacawork/db';
 import { recordGitHistory } from '@alpacawork/backend/test-dist/control/change-history.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
-import { callerWorkspace } from './coordinator-caller.fixture.ts';
+import { callerWorkspace, conversationHeaders } from './coordinator-caller.fixture.ts';
 import { assignResponsible, currentTaskHash } from './helpers/control-fixture.ts';
 import { commandFetch } from './helpers/command-fetch.ts';
 
@@ -37,6 +37,7 @@ test('change history reads committed settings and protects a confirmed restore a
   };
   const save = async (policy: string) => ok(post('commands/task/update', {
     task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_policy: policy },
+    reason: 'Save project policy in test',
   }));
   const list = (limit: number, before?: number) =>
     ok(get(`${rootPath}?project=${project}&kind=project-policy&limit=${limit}${before === undefined ? '' : `&before=${before}`}`))
@@ -46,7 +47,27 @@ test('change history reads committed settings and protects a confirmed restore a
   const current = () => new ControlTaskStore(fixture.root).get(project).then(task => task.values.project_policy);
 
   await save('Ask for a sign-off before the release.');
-  await save('Ask for a sign-off before the canary and the release.');
+  const coordinator = conversationHeaders(randomUUID());
+  await ok(post('commands/task/update', {
+    task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_policy: 'Ask for a sign-off before the release.' },
+  }, randomUUID(), coordinator));
+  await ok(post('commands/task/update', {
+    task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_summary: 'Review the release process.' },
+  }, randomUUID(), coordinator));
+  const update = { task: project, expectedTaskHash: currentTaskHash(fixture.root, project),
+    values: { project_policy: 'Ask for a sign-off before the canary and the release.' } };
+  assert.equal((await post('commands/task/update', update, randomUUID(), { authorization })).status, 403);
+  const refused = await post('commands/task/update', update, randomUUID(), coordinator);
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).error.issues[0].path, 'reason');
+  const refusedCreation = await post('commands/task/new', {
+    kind: 'project', parent: project, color: '#39659b', title: 'Project with a policy', values: update.values,
+  }, randomUUID(), coordinator);
+  assert.equal(refusedCreation.status, 400);
+  assert.equal((await refusedCreation.json()).error.issues[0].path, 'reason');
+  assert.equal((await list(10)).entries.length, 1, 'only the first save changed the policy');
+  assert.equal(await current(), 'Ask for a sign-off before the release.');
+  await ok(post('commands/task/update', update));
   const page = await list(1);
   assert.equal(page.entries.length, 1);
   const entry = page.entries[0]!;
@@ -54,6 +75,7 @@ test('change history reads committed settings and protects a confirmed restore a
   assert.equal(page.nextBefore, entry.seq);
   assert.ok((await list(1, page.nextBefore!)).entries[0]!.seq < entry.seq);
   const detail = historyDetailSchema.parse(await ok(get(`${rootPath}/${entry.seq}`)));
+  assert.deepEqual(detail.reason, { status: 'missing' });
   assert.ok(detail.changes.some(change => change.before === 'Ask for a sign-off before the release.'
     && change.after === 'Ask for a sign-off before the canary and the release.'));
   assert.equal((await get(rootPath, { authorization })).status, 403);
@@ -90,7 +112,7 @@ test('change history reads committed settings and protects a confirmed restore a
   const selection = confirmation.items.filter(item => item.status === 'ready')
     .map(({ entry, expected }) => ({ seq: entry.seq, expected }));
   assert.equal(selection.length, 1);
-  const intent = { ...confirmation.request, token: confirmation.token, items: selection };
+  const intent = { ...confirmation.request, token: confirmation.token, items: selection, reason: 'Restore project policy in test' };
   assert.equal((await post(`${rootPath}/restore`, intent, randomUUID(), { authorization })).status, 403);
   await save('Record the sign-off in the release notes.');
   assert.equal((await post(`${rootPath}/restore`, intent)).status, 409);
@@ -103,11 +125,13 @@ test('change history reads committed settings and protects a confirmed restore a
   const staleEditHash = currentTaskHash(fixture.root, project);
   const result = historyRestoreResultSchema.parse(await ok(post(`${rootPath}/restore`, input, opId)));
   assert.equal(result.restored.length, 1);
+  assert.deepEqual(historyDetailSchema.parse(await ok(get(`${rootPath}/${result.restored[0]}`))).reason, { status: 'missing' });
   assert.equal(await current(), 'Ask for a sign-off before the canary and the release.');
   assert.deepEqual(await ok(post(`${rootPath}/restore`, input, opId)), result);
   assert.deepEqual((await list(2)).entries.map(row => row.action), ['restored', 'updated']);
   assert.equal((await post('commands/task/update', {
     task: project, expectedTaskHash: staleEditHash, values: { project_policy: 'Stale editor overwrite' },
+    reason: 'Stale edit in test',
   })).status, 409);
   assert.equal(await current(), 'Ask for a sign-off before the canary and the release.');
 
@@ -115,13 +139,15 @@ test('change history reads committed settings and protects a confirmed restore a
     tasks: [{ title: 'Archived project' }] })).tasks[0]!.id;
   await ok(post('commands/task/update', {
     task: archived, expectedTaskHash: currentTaskHash(fixture.root, archived), values: { project_policy: 'Archived policy' },
+    reason: 'Set archived project policy in test',
   }));
   const rows = historyListSchema.parse(await ok(get(`${rootPath}?project=${archived}&kind=project-policy`)));
   const active = await plan(rows.entries[0]!.seq);
   await commands.lifecycle({ id: archived, action: 'archive', expectedTaskHash: currentTaskHash(fixture.root, archived) });
   assert.equal((await plan(active.request.seq)).items[0]!.status, 'unsupported');
   assert.equal((await post(`${rootPath}/restore`, {
-    ...active.request, token: active.token, items: active.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })),
+    ...active.request, token: active.token, reason: 'Restore archived project policy in test',
+    items: active.items.map(({ entry, expected }) => ({ seq: entry.seq, expected })),
   })).status, 409);
   assert.equal((await new ControlTaskStore(fixture.root).get(archived)).values.project_policy, 'Archived policy');
 });

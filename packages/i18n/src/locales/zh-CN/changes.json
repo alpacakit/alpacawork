@@ -3,7 +3,8 @@
   "openItemHistory": "查看此项的变更历史",
   "join": "、",
   "scope": {
-    "allProjects": "所有项目"
+    "allProjects": "所有项目",
+    "global": "全局"
   },
   "tabs": {
     "backToTimeline": "返回更改记录",
@@ -13,7 +14,9 @@
     "check": "检查",
     "automation": "自动化",
     "project-policy": "项目策略",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "模型表",
+    "automation-approval": "自动化新版本确认设置"
   },
   "action": {
     "created": "创建",
@@ -61,7 +64,14 @@
     "howText": "验证说明",
     "code": "代码",
     "savedVersion": "已保存版本",
-    "liveVersion": "运行版本"
+    "liveVersion": "运行版本",
+    "modelOrder": "AI 优先顺序",
+    "modelPolicy": "高级设置",
+    "modelState": "有效期",
+    "modelExpiry": "到期时间",
+    "modelTrial": "试用检查人",
+    "modelReturnVersion": "恢复版本",
+    "editApproval": "新版本确认"
   },
   "actor": {
     "unknown": "未知",
@@ -109,9 +119,14 @@
     "loadMore": "加载更早的变更",
     "loadingMore": "加载中..."
   },
+  "reason": {
+    "label": "更改原因（选填）",
+    "customLabel": "{{label}}（选填）",
+    "placeholder": "填写此次更改的原因"
+  },
   "empty": {
     "title": "尚无变更记录",
-    "body": "检查、自动化、项目策略和 Git 引用的变更将按时间顺序显示在此处。",
+    "body": "检查、自动化、项目策略、模型表和 Git 引用的变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "请尝试清除或调整搜索关键词、类型或日期筛选。"
   },
@@ -124,12 +139,30 @@
     "affectedProjects": "影响项目：{{projects}}",
     "gitNote": "文件历史和回滚由 Git 管理；应用设置恢复不会修改 Git 提交。",
     "relatedTitle_other": "同一任务中的关联变更（{{count}} 项）",
+    "reason": "更改原因",
+    "systemReason": "系统已更新此设置",
+    "systemReasons": {
+      "consecutive_failures": "因连续运行失败而停止",
+      "program_contract_changed": "因自动化运行规范变更而停止",
+      "program_disabled": "自动化程序请求停止",
+      "ai_unavailable": "因 AI 不可用而停止",
+      "builtin_install": "已添加内置自动化",
+      "builtin_update": "已将内置自动化更新到新版本",
+      "builtin_enable": "已启用内置自动化",
+      "auto_apply_edit": "按免确认设置自动切换"
+    },
+    "reasonEmpty": "未记录更改原因",
+    "reasonRestricted": "由于访问权限限制，无法显示更改原因",
+    "sameOperationTitle": "同一操作中的其他变更",
+    "appliesTo": "适用范围",
+    "openModelSettings": "打开模型设置",
     "restoreUndo": "撤销这项更改…",
     "restorePoint": "撤销此后的更改…",
     "openCheck": "打开检查",
     "openAutomation": "打开自动化",
     "openProjectPolicy": "打开项目设置",
-    "openDeliverable": "打开交付物"
+    "openDeliverable": "打开交付物",
+    "openGeneralSettings": "打开常规设置"
   },
   "diff": {
     "field": "字段",

@@ -6,7 +6,7 @@ export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_f
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 const buildBusinessReasonOptions = () => [
-  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable','automation_review_unacknowledged']) }).strict(),
+  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
   z.object({ kind: z.literal('automation_tasks_per_run_limit'), limit: z.number().int().nonnegative() }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
@@ -182,6 +182,7 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('new_conversation_required'), previous: z.string(), current: z.string() }).strict(),
   z.object({ kind: z.literal('conversation_has_changed') }).strict(),
   z.object({ kind: z.literal('skill_invocation_mismatch') }).strict(),
+  z.object({ kind: z.literal('one_skill_command_per_message') }).strict(),
   z.object({ kind: z.literal('managed_skills_version'), skill: z.string(), expectedVersion: z.string(), currentVersion: z.string().nullable(), command: z.string() }).strict(),
   z.object({ kind: z.literal('coordinator_message_does_not_exist') }).strict(),
   z.object({ kind: z.literal('coordinator_message_not_conversation') }).strict(),
@@ -271,7 +272,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('invalid_x_alpacawork_cwd') }).strict(),
   z.object({ kind: z.literal('coordinator_run_not_running') }).strict(),
   z.object({ kind: z.literal('coordinator_request_not_delivered') }).strict(),
-  z.object({ kind: z.literal('coordinator_run_changed') }).strict(),
   z.object({ kind: z.literal('only_screen_source_request') }).strict(),
   z.object({ kind: z.literal('only_coordinator_quotes_user') }).strict(),
   z.object({ kind: z.literal('workspace_has_no_active_project') }).strict(),

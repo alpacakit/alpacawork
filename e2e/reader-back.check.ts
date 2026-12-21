@@ -236,7 +236,7 @@ test.describe("automation and change history tabs", () => {
     const origin = runtime.origin;
     const create = async (name: string) => {
       const result = await commandPost(page.request, origin + "/api/commands/automation/new", {
-        data: { under: "P1", name, files: [{ path: "main.ts", source: `
+        data: { under: "P1", name, reason: "Synthetic setup", files: [{ path: "main.ts", source: `
           import type { Config, RunHandler } from 'alpacawork';
           export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 1 } } satisfies Config;
           /** Summarize the weekly work. */
@@ -249,7 +249,7 @@ test.describe("automation and change history tabs", () => {
     const morning = await create("Morning review");
     const evening = await create("Evening review");
     const renamed = await commandPost(page.request, origin + "/api/commands/automation/rename", {
-      data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary" },
+      data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary", reason: "Synthetic rename" },
     });
     expect(renamed.ok(), await renamed.text()).toBe(true);
     await Promise.all(Array.from({ length: 7 }, (_, index) => create(`Scheduled rule ${index + 1}`)));

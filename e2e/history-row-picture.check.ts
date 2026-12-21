@@ -32,7 +32,7 @@ for (const [width, height] of [[1440, 900]] as const) {
     await expect(heads.first()).toBeVisible();
     // Closed, every row: the newest report stands open at first.
     for (const head of await heads.all()) if (await head.getAttribute('aria-expanded') === 'true') await head.click();
-    await expect(reader.locator('[data-report-feed] article button[aria-expanded] img')).toHaveCount(1);
+    await expect(reader.locator('[data-report-feed] article [data-record-head] img')).toHaveCount(1);
     await settleMotion(page);
     const rows = await heads.evaluateAll(buttons => buttons.map(button => {
       const box = (element: Element | null) => element && element.getBoundingClientRect();
@@ -41,7 +41,7 @@ for (const [width, height] of [[1440, 900]] as const) {
       // and as the work's box's (12px on a phone).
       const head = box(button)!;
       const ground = box(button.closest('[data-record]'))!, row = box(button.closest('article'))!;
-      const picture = box(button.querySelector('img'));
+      const picture = box(button.closest('[data-record-head]')!.querySelector('img'));
       const crossing = picture ? Math.max(0, Math.min(chevron.right, picture.right) - Math.max(chevron.left, picture.left))
         * Math.max(0, Math.min(chevron.bottom, picture.bottom) - Math.max(chevron.top, picture.top)) : 0;
       // Its drawing square (4 to 20 of its 24) ends on the row's right edge, as every end mark's does (press-end).
@@ -49,15 +49,18 @@ for (const [width, height] of [[1440, 900]] as const) {
         offTimeLine: Math.round(Math.abs((chevron.top + chevron.bottom) / 2 - (time.top + time.bottom) / 2)) };
     }));
     expect(rows.filter(row => row.picture)).toHaveLength(1);
-    // The same place on every row, the pictured one too, on the time's line; the picture does not cross it.
+    // The same place on every row, the pictured one too, on the time's line (within 1px for TextMark cap-height alignment); the picture does not cross it.
     expect(rows.map(row => row.fromRight)).toEqual(rows.map(() => 0));
     expect(rows.map(row => row.inset)).toEqual(rows.map(() => '16 16 0 0'));
-    expect(rows.map(row => row.offTimeLine)).toEqual(rows.map(() => 0));
+    for (const row of rows) expect(row.offTimeLine).toBeLessThanOrEqual(1);
     expect(rows.map(row => row.crossing)).toEqual(rows.map(() => 0));
 
     // Opened, the review that waits on the user keeps its own line on the rail, the whole of the row, past the foot of its body.
+    // Clicking the closed row's thumbnail area opens the row through the stretched trigger button.
     const row = reader.locator('[data-report-feed] li[data-report-key]').filter({ hasText: 'Shall we go on with the quieter input?' });
-    await row.locator('article > [data-record] > div > button[aria-expanded]').click();
+    const thumbBox = (await row.locator('[data-record-head] img').boundingBox())!;
+    await page.mouse.click(thumbBox.x + thumbBox.width / 2, thumbBox.y + thumbBox.height / 2);
+    await expect(row.locator('article > [data-record] > div > button[aria-expanded]')).toHaveAttribute('aria-expanded', 'true');
     await expect(row.getByText('The last paragraph.')).toBeVisible();
     await page.mouse.move(1, 1); await settleMotion(page);
     const drawn = await row.evaluate(item => {

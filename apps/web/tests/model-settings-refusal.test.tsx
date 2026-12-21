@@ -51,7 +51,6 @@ function rowView(
     returnVersion: null,
     trial: null,
     origin: "user" as const,
-    reason: "seed",
     changeId: "seed",
     createdAt: NOW,
   };
@@ -160,7 +159,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
 
   fireEvent.click(screen.getByRole("button", { name: /^Build/ }));
   fireEvent.click(screen.getByRole("button", { name: "Delete this work type" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Drop Build" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => {
@@ -184,9 +183,18 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   // The user was navigated to Alpha where Build remains visible so its override can be cleared while keeping the Global deletion draft.
   await waitFor(() => expect(screen.getByRole("button", { name: "Clear this order" })).toBeTruthy());
   fireEvent.click(screen.getByRole("button", { name: "Clear this order" }));
+  expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));
+  const reasons = screen.getAllByRole("textbox", { name: /›/ });
+  expect(reasons).toHaveLength(2);
+  fireEvent.change(reasons[0]!, { target: { value: "Drop Build" } });
+  expect((screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.change(reasons[1]!, { target: { value: "Remove the override" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]).not.toHaveProperty("reason");
+  expect(bodies[1]!.changes).toMatchObject([{ reason: "Drop Build" }, { reason: "Remove the override" }]);
   expect(bodies[1]!.changes.map((c) => c.key)).toEqual(
     expect.arrayContaining([policyKey(null), orderKey(PROJECT_TASK, "make", "Build")]),
   );
@@ -216,7 +224,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   fireEvent.click(screen.getByRole("button", { name: /^Coordinator AI/ }));
   const fixedCheckbox = screen.getByRole("checkbox", { name: /Fixed order/ });
   fireEvent.click(fixedCheckbox);
-  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Pin coordinator" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => {

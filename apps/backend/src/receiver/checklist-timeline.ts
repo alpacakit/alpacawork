@@ -1,6 +1,7 @@
 import {
   checklistId,
   countedRunTokens,
+  isSeatContinuation,
   type ChecklistRunContext,
   type ChecklistTimelineActor,
   type ChecklistTimelineEntry,
@@ -204,7 +205,7 @@ export async function checklistTimeline(
       const bodies = frame.records.requestBodies(source.requests.map(request => request.id));
       for (const request of source.requests) {
         yield;
-        if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
+        if (isSeatContinuation(request.purpose) || request.deliveryState === 'aborted') continue;
         const recipient = index.recipient(request);
         const run = recipient ?? source.runs.find(each => each.requestId === request.id);
         const question = request.answersQuestion ?? logs.get(request.id)?.answers;

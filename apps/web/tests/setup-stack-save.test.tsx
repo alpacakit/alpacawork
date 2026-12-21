@@ -19,7 +19,7 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { RunStore } from '@alpacawork/runs';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
-import { setupSave } from '../src/features/setup/save';
+import { setupDraft, setupSave } from '../src/features/setup/save';
 import { newAgentDraft } from '../src/features/panels/agent-settings-draft';
 import { AgentsStep } from '../src/features/setup/AgentsStep';
 import { TestWorkspace } from './fixtures';
@@ -58,11 +58,11 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
   return root;
 }
 
-function saveRoots(root: string, changes: ModelRuleEdit[]) {
+function saveRoots(root: string, changes: ModelRuleEdit[], reason: string) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
-  try { return store.write(db => new ModelRules(db, settings.config).set(changes)); }
+  try { return store.write(db => new ModelRules(db, settings.config).set(changes, { actor: 'human', caller: { kind: 'human' }, reason })); }
   finally { store.close(); }
 }
 
@@ -77,10 +77,10 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
   if (!loaded.hash || !drafts.ok) throw new Error('unreadable');
   const rows = startAgents(drafts.value.agents, { availability: { claude: ready, codex: ready } }, false);
   const first = firstAgentOf(usableAgents(rows, on), picked, loaded.aiStack.filter(row => row !== 'stop'));
-  const saving = setupSave({ ...loaded, hash: loaded.hash }, drafts.value, rows, on, first);
+  const saving = setupSave(setupDraft(loaded, drafts.value, rows, on, first), loaded.hash, 'Pick the preferred agent');
   if (saving.config) await saveServerSettings(root, configSetInput.parse({ config: saving.config.yaml,
     agents: saving.config.agents, expectedConfigHash: saving.config.expected }));
-  if (saving.roots) saveRoots(root, saving.roots.changes);
+  if (saving.roots) saveRoots(root, saving.roots.changes, saving.roots.reason);
   const saved = await readServerSettings(root);
   const stack = saved.aiStack.flatMap(row => row === 'stop' ? [] : [row.agent]);
   const coordinator = saved.coordinatorAiStack;
@@ -142,8 +142,11 @@ test.each([
     const input: unknown = JSON.parse(String(init?.body));
     if (path === '/api/commands/config/set')
       return refused === 'config' ? refusal(409) : answer(await saveServerSettings(root, configSetInput.parse(input)));
-    if (path === '/api/commands/model/rules/set')
-      return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, modelRulesSetInput.parse(input).changes!));
+    if (path === '/api/commands/model/rules/set') {
+      const { changes, reason } = modelRulesSetInput.parse(input);
+      expect(reason).toBe('');
+      return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, changes!, reason!));
+    }
     throw new Error(`Unexpected setup request: ${path}`);
   });
   const onNext = vi.fn();
@@ -154,6 +157,8 @@ test.each([
     return button!;
   });
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'AI priority order · Change reason (optional)' }).value).toBe('');
+  expect(next.disabled).toBe(false);
   fireEvent.click(next);
 
   const t = i18n.getFixedT(null, 'panels');

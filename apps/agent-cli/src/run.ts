@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { boundBridgeEvent, type BridgeEvent, type BridgeInstruction, type CompactionRequest } from '@alpacawork/contract/agent-bridge';
+import { resumeIdentitySchema, type ResumeIdentity } from '@alpacawork/contract';
 export type Instruction = BridgeInstruction;
 /** How compacting a conversation ended; `message` is the agent's own account of a failure. */
 export type CompactionResult = { compacted: true } | { compacted: false; message: string };
@@ -9,6 +10,7 @@ export type Admission = { state: 'transferred' } | { state: 'uncertain'; message
 export type Runtime = {
   start(): Promise<void>;
   deliver(input: Instruction): Promise<Admission>;
+  verifyResume?(identity: ResumeIdentity): Promise<boolean>;
   /** Compact the conversation with its own model while no turn runs. It is no turn: no turn events, receipts or result file.
    * `instructions` is for an agent that takes them; one that cannot use them ignores them. */
   compact(instructions: string | null): Promise<CompactionResult>;
@@ -109,14 +111,15 @@ export function run(create: (io: RuntimeIO) => Runtime, stopping?: AbortSignal):
     emit(result.compacted ? { type: 'compaction.completed' } : { type: 'compaction.failed', message: result.message });
   };
   const acceptLine = (line: string): void => {
-    let value: { id?: unknown; text?: unknown; compact?: unknown };
+    let value: { id?: unknown; text?: unknown; compact?: unknown; resumeIdentity?: unknown };
     try { value = JSON.parse(line); } catch { value = {}; }
     const request = compactionRequest(value?.compact);
     if (typeof value?.id !== 'string' || typeof value.text !== 'string' || !value.text || request === false) {
       process.stderr.write('alpacawork-agent: ignored an input line without id and text\n'); return;
     }
     const input = { id: value.id, text: value.text };
-    const digest = createHash('sha256').update(JSON.stringify([input.text, request])).digest('hex');
+    const resume = resumeIdentitySchema.optional().parse(value.resumeIdentity);
+    const digest = createHash('sha256').update(JSON.stringify([input.text, request, resume])).digest('hex');
     const prior = pending.get(input.id);
     if (prior) {
       if (prior.contentDigest !== digest) fatal(new Error(`Input ID reused with different content: ${input.id}`));
@@ -127,6 +130,11 @@ export function run(create: (io: RuntimeIO) => Runtime, stopping?: AbortSignal):
     const record: Pending = { contentDigest: digest, transferStarted: false, admitted: false, outcome: null };
     pending.set(input.id, record);
     work = work.then(async () => {
+      if (resume && (request || !await runtime.verifyResume?.(resume))) {
+        outcome(input.id, 'Provider did not verify the original session and model');
+        fatal(new Error('Provider did not verify the original session and model'));
+        return;
+      }
       if (request && !finishing) await compact(request);
       if (finishing) { outcome(input.id, 'Bridge closed before transfer'); return; }
       record.transferStarted = true;

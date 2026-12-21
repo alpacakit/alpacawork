@@ -172,7 +172,7 @@ function typedTasks(lookup: (id: string) => { id: string; title: string } | unde
 type Item = { id: string; label: ReactNode; apply: (editor: Editor, range: { from: number; to: number }) => void; project?: { name: string }; snippet?: Snippet };
 type MenuKind = 'task' | 'skill' | 'snippet';
 /** What a list holds. The ; list: the categories of what is typed, and the one it is narrowed to (null: all). */
-type Found = { items: Item[]; categories?: string[]; category?: string | null };
+type Found = { items: Item[]; skillLimitReached?: boolean; categories?: string[]; category?: string | null };
 /** `index` is -1 while nothing is chosen, so Enter is the input's. `called`: its mark is first or after a space. */
 type Menu = Found & { key: PluginKey; kind: MenuKind; query: string; called: boolean; index: number; pick: (item: Item) => void };
 /** Whether an open list is being chosen from, so the keys are its; one only offering is the input's to write past. */
@@ -199,7 +199,7 @@ const toCaret: typeof findSuggestionMatch = ({ char, $position }) => {
   return at < 0 ? null : { range: { from: $position.pos - text.length + at, to: $position.pos }, query: text.slice(at + 1), text: text.slice(at) };
 };
 const fold = (s: string) => s.normalize('NFKC').toLowerCase();
-function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
+function suggestions(kind: MenuKind, char: string, find: (query: string, called: boolean, category: string | null, doc: EditorView['state']['doc']) => Found | null, show: (menu: Menu | null) => void, current: () => Menu | null) {
   const key = new PluginKey(`${kind}-${char}`);
   return Extension.create({ name: `${kind}-${char}`, addProseMirrorPlugins() {
     return [Suggestion<Item>({ editor: this.editor, char, pluginKey: key, allowedPrefixes: null, ...MARKS[kind].punctuation ? { allowSpaces: true, findSuggestionMatch: toCaret } : {},
@@ -210,7 +210,7 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
         // Another mark's list, opened further on, is not this one's to close.
         const hide = () => { if (current()?.key === key) show(null); };
         const open = (p: { editor: Editor; range: { from: number }; query: string; command: (item: Item) => void }, before: Menu | null) => {
-          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from)), found = find(p.query, called, before?.category ?? null);
+          const called = !/\S/.test(justBefore(p.editor.state.doc, p.range.from)), found = find(p.query, called, before?.category ?? null, p.editor.state.doc);
           if (!found) return hide();
           const menu = { kind, query: p.query, called, ...found };
           show({ ...menu, key, index: firstChoice({ ...menu, kept: before?.items[before.index]?.id }), pick: item => p.command(item) });
@@ -227,7 +227,7 @@ function suggestions(kind: MenuKind, char: string, find: (query: string, called:
             if (menu.categories?.length && menu.called) {
               const all = [null, ...menu.categories], at = all.indexOf(menu.category ?? null) + step;
               if (at < 0) return false;
-              const found = find(menu.query, menu.called, all[Math.min(at, all.length - 1)]!);
+              const found = find(menu.query, menu.called, all[Math.min(at, all.length - 1)]!, view.state.doc);
               if (found) show({ ...menu, ...found, index: firstChoice({ ...menu, ...found }) }); return true;
             }
             const index = sideways(menu.items, menu.index, step);
@@ -315,9 +315,16 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       return { id: task.id, apply: insert('taskLabel', { id: task.id, title: task.title }), label: <><TaskIcon task={task} className="size-4" /><span className="flex-none text-muted">{task.id}</span><span className="min-w-0 flex-1 truncate">{task.title}</span></> };
     })];
   };
-  const skillItems = (query: string): Item[] => {
+  const skillItems = (query: string, doc: EditorView['state']['doc']): Found => {
+    const { catalog } = latest.current;
+    let selected = 0;
+    if (catalog.skillLimit !== undefined) {
+      doc.descendants(node => { if (node.type.name === SkillLabel.name) selected++; });
+      if (selected >= catalog.skillLimit) return { items: [], skillLimitReached: true };
+    }
     const foldedQuery = fold(query);
-    return (latest.current.catalog.status === 'ready' ? latest.current.catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    const items = (catalog.status === 'ready' ? catalog.skills : []).filter(skill => fold(`${skill.name} ${skill.description}`).includes(foldedQuery)).map(skill => ({ id: skill.name, apply: insert('skillLabel', skill), label: <><span className="flex flex-none items-center gap-1.5 font-medium"><UseMark kind="skill" />{skill.name}</span><span className="min-w-0 flex-1 truncate text-muted">{skill.description}</span></> }));
+    return { items, skillLimitReached: false };
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
     const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inUseOrder(saved ?? []), query, !called), named = categoriesOf(all);
@@ -340,7 +347,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
   }, [saved]);
   useEffect(() => {
     const current = menuRef.current;
-    if (current?.kind === 'skill') show({ ...current, items: skillItems(current.query), index: 0 });
+    if (editor && current?.kind === 'skill') show({ ...current, ...skillItems(current.query, editor.state.doc), index: 0 });
   }, [catalog]);
   useEffect(() => {
     const current = menuRef.current;
@@ -380,7 +387,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         },
       }) }),
       ...TASK_TRIGGERS.map(char => suggestions('task', char, query => ({ items: taskItems(query) }), show, () => menuRef.current)),
-      ...SKILL_TRIGGERS.map(char => suggestions('skill', char, query => ({ items: skillItems(query) }), show, () => menuRef.current)),
+      ...SKILL_TRIGGERS.map(char => suggestions('skill', char, (query, _called, _category, doc) => skillItems(query, doc), show, () => menuRef.current)),
       ...SNIPPET_MARKS.map(char => suggestions('snippet', char, foundSnippets, show, () => menuRef.current)),
       snippetPlaceholderKeys(() => chosenFrom(menuRef.current)),
       Extension.create({ name: 'voicePreview', addProseMirrorPlugins: () => [new Plugin({ props: { decorations: state => {
@@ -573,8 +580,8 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
         {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
           onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
-      {!menu.items.length && (menu.kind === 'skill' && catalog.status !== 'ready'
-        ? <Message tone="caution" size="line" live className="px-3 py-2" title={skillsUnverified(t, catalog)} />
+      {!menu.items.length && (menu.kind === 'skill' && (menu.skillLimitReached || catalog.status !== 'ready')
+        ? <Message tone="caution" size="line" live className="px-3 py-2" title={menu.skillLimitReached ? t('input.skillLimitReached') : skillsUnverified(t, catalog)} />
         : menu.kind === 'snippet' && !saved && !snippets.isError ? <Message tone="waiting" size="line" live className="px-3 py-2" title={t('loading')} />
         : menu.kind === 'snippet' && !saved ? <Message tone="caution" size="line" live className="px-3 py-2" title={t('input.snippetsUnread')} />
         : <Message tone="empty" size="line" live icon="search" className="px-3 py-2" title={t('input.noMatches')} />)}

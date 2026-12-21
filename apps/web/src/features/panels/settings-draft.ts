@@ -4,6 +4,7 @@ import { stringify } from "yaml";
 import { z } from "zod";
 import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_POLICY, PROJECT_SUMMARY, hardLimit, projectColorSchema, titleSchema,
   type ModelRuleEdit, type ServerSettings, type ValuesPatch } from "@alpacawork/contract";
+import { automationApprovalSettingInputSchema } from "@alpacawork/contract/automation-program";
 import { readServerAgents, serverAgentDraftSchema, stackKind, STACK_FIELDS } from './server-agent-draft';
 import { readStack, syncAiStacks, writeStack } from './ai-stack-draft';
 import { taskWriteResultSchema, type ControlTaskHeadDTO } from "@alpacawork/contract/control";
@@ -39,7 +40,7 @@ export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before =
     const stamp = loaded.modelRoots[kind];
     return [{
       key: { kind: 'order', project: null, role: kind === 'tasks' ? '*' : 'coordinator', work: null, target: null },
-      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix, reason: 'Update the workspace AI order',
+      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix,
     }];
   });
 }
@@ -63,7 +64,8 @@ const aliasSchema = z.string().superRefine((value, context) => {
  * use in order (`ownFields` false: inherited from above, as `fields` shows them) and its own values (summary, policy) as typed.
  */
 export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, cwd: z.string(),
-  fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string() });
+  fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
+  editApproval: automationApprovalSettingInputSchema });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
 /** The project's own values as a draft holds them, from the values its Task was read with. */
 export function draftValues(values: Readonly<Record<string, unknown>>): Pick<ProjectDraft, ProjectValueKey> {
@@ -76,15 +78,22 @@ export function draftValues(values: Readonly<Record<string, unknown>>): Pick<Pro
  * What a project's settings change on its Task, against the hash they were read with: its title, colour and own values
  * (null clearing one); in this PC's config.yaml, its code location (`null` inherits it).
  */
-export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; cwd?: string | null; expectedTaskHash: string };
+export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; cwd?: string | null; reason?: string; expectedTaskHash: string };
+/** A policy that only differs by surrounding whitespace clears or keeps the same stored value. */
+const policyValue = (policy?: string) => (policy?.trim() ? policy : "");
+/** Whether a draft changes the project's policy, which can carry a change reason. */
+export const projectPolicyChanged = (was: ProjectDraft | null | undefined, sent: Pick<ProjectDraft, "policy">) =>
+  was !== null && was !== undefined && policyValue(sent.policy) !== policyValue(was.policy);
 /** What a save writes on the Task: each key only when it changed; a value or alias emptied is cleared. */
-export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "alias" | "color" | "values"> {
-  const values: ValuesPatch = Object.fromEntries(projectValueKeys.filter((key) => sent[key] !== was[key])
+export function projectChange(was: ProjectDraft, sent: ProjectDraft, reason = ""): Pick<ProjectUpdate, "title" | "alias" | "color" | "values" | "reason"> {
+  const values: ValuesPatch = Object.fromEntries(projectValueKeys.filter((key) => key === "policy"
+    ? projectPolicyChanged(was, sent) : sent[key] !== was[key])
     .map((key) => [PROJECT_VALUES[key], sent[key].trim() ? sent[key] : null]));
   return { ...sent.title === was.title ? {} : { title: sent.title },
     ...sent.alias === was.alias ? {} : { alias: sent.alias || null },
     ...sent.color === was.color ? {} : { color: sent.color },
-    ...Object.keys(values).length ? { values } : {} };
+    ...Object.keys(values).length ? { values } : {},
+    ...("project_policy" in values ? { reason: reason.trim() } : {}) };
 }
 /** Whether a save changes the project's own fields: their order or membership, or whether it inherits them. */
 export const schemaChanged = (was: ProjectDraft, sent: ProjectDraft) =>

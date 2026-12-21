@@ -3,7 +3,8 @@
   "openItemHistory": "Change history for this item",
   "join": ", ",
   "scope": {
-    "allProjects": "All projects"
+    "allProjects": "All projects",
+    "global": "Global"
   },
   "tabs": {
     "backToTimeline": "Back to changes",
@@ -13,7 +14,9 @@
     "check": "Check",
     "automation": "Automation",
     "project-policy": "Project policy",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "Model rules",
+    "automation-approval": "Automation review policy"
   },
   "action": {
     "created": "Created",
@@ -61,7 +64,14 @@
     "howText": "Verification instructions",
     "code": "Code",
     "savedVersion": "Saved version",
-    "liveVersion": "Live version"
+    "liveVersion": "Live version",
+    "modelOrder": "AI priority order",
+    "modelPolicy": "Advanced settings",
+    "modelState": "Duration",
+    "modelExpiry": "Active until",
+    "modelTrial": "Trial reviewer",
+    "modelReturnVersion": "Return version",
+    "editApproval": "New version review"
   },
   "actor": {
     "unknown": "Unknown",
@@ -112,9 +122,14 @@
     "loadMore": "Load older changes",
     "loadingMore": "Loading..."
   },
+  "reason": {
+    "label": "Change reason (optional)",
+    "customLabel": "{{label}} (optional)",
+    "placeholder": "Reason for this change"
+  },
   "empty": {
     "title": "No changes recorded yet",
-    "body": "Changes to checks, automations, project policies, and Git references will appear here.",
+    "body": "Changes to checks, automations, project policies, model rules, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Try clearing or adjusting the search query, kind, or date filter."
   },
@@ -128,12 +143,30 @@
     "gitNote": "File history and reverts are managed in Git; app restore does not modify Git commits.",
     "relatedTitle_one": "{{count}} related change in the same task",
     "relatedTitle_other": "{{count}} related changes in the same task",
+    "reason": "Change reason",
+    "systemReason": "The system updated this setting",
+    "systemReasons": {
+      "consecutive_failures": "Stopped after consecutive run failures",
+      "program_contract_changed": "Stopped because the automation contract changed",
+      "program_disabled": "The automation program requested a stop",
+      "ai_unavailable": "Stopped because AI was unavailable",
+      "builtin_install": "Added a built-in automation",
+      "builtin_update": "Updated a built-in automation to a new version",
+      "builtin_enable": "Enabled a built-in automation",
+      "auto_apply_edit": "Applied automatically without review"
+    },
+    "reasonEmpty": "No change reason recorded",
+    "reasonRestricted": "Change reason hidden due to access restrictions",
+    "sameOperationTitle": "Changed in the same operation",
+    "appliesTo": "Applies to",
+    "openModelSettings": "Open model settings",
     "restoreUndo": "Undo this change…",
     "restorePoint": "Restore changes made after this…",
     "openCheck": "Open check",
     "openAutomation": "Open automation",
     "openProjectPolicy": "Open project settings",
-    "openDeliverable": "Open deliverable"
+    "openDeliverable": "Open deliverable",
+    "openGeneralSettings": "Open general settings"
   },
   "diff": {
     "field": "Field",

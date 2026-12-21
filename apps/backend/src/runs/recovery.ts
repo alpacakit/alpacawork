@@ -17,6 +17,7 @@ import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type
 import { RunReviewState } from './reviews.js';
 import { isProcessUnit } from './launch-agent.js';
 import { closeUnrecoverableAutomationRun } from './automation-lifetime.js';
+import { initialResumeInput } from '../control/resume-stop.js';
 /**
  * As every Run's manager does when it ends: once its group is gone, nothing it started outlives it, not even
  * what left the group but stayed in the manager's unit (Linux). Recovery reaches that unit by what the agent's start
@@ -85,7 +86,8 @@ async function recoverAttempt(store: RunStore, run: RuntimeRunRecord, launch: La
     // Tradeoff: when a manager crashed after reserving an attempt but before recording `started_json`, we cannot prove
     // whether an agent process briefly survived. Task Runs stay in `needs_review` for human confirmation, whereas
     // automation Runs intentionally treat missing start evidence as gone so their concurrency slot is always released.
-    const mustStop = automation || run.stop_requested || timedOut || !runtimeAdapter(launch.invocation.launch.adapter);
+    const unconfirmedResume = launch.resumeIdentity && initialResumeInput(store.connection, launch.attemptId) !== 'taken';
+    const mustStop = automation || unconfirmedResume || run.stop_requested || timedOut || !runtimeAdapter(launch.invocation.launch.adapter);
     const groupGone = started === null
       ? automation
       : (processGroupState(started) === 'gone' || mustStop && await terminateRecordedGroup(started)) &&

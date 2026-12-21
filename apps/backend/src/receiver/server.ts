@@ -1,3 +1,4 @@
+import { hasDueResume } from '../control/auto-resume.js';
 import { defaultAiStack } from '../control/model-rules.js';
 import { publicReceipt } from '../deliverable-entries.js';
 import { owner as deliverableOwner } from '../control/deliverable-reads.js';
@@ -9,7 +10,6 @@ import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
 import { BundleRuntime, bundleNowWrite } from '../automations/bundle-runtime.js';
-import { BundleReviews } from '../automations/bundle-review.js';
 import type { PrepareHttp, VerifyHttpDestination } from '../automations/http-transport.js';
 import { AutomationIngress, assertRawSignalDataSize, assertSignalDepth, canonicalTriggerJson } from '../automations/signals.js';
 import { isHookIngressPath, readHookUrl } from '../automations/hooks.js';
@@ -60,9 +60,9 @@ import { type ContentfulStatusCode } from 'hono/utils/http-status';
 import { getRequestListener } from '@hono/node-server';
 import { compress } from 'hono/compress';
 import { collectHttpRoutes, type HttpRegistration } from '@alpacakit/channels/http';
-import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema } from '@alpacawork/contract';
+import { defaultSettings, DESKTOP_PUSH_EVENT, DESKTOP_PUSH_HEADER, DESKTOP_PUSH_OPENED_AT_HEADER, desktopPushTokenSchema, modelRulesResultSchema } from '@alpacawork/contract';
 import { cleanBlobDirectory } from '../control/deliverable-blobs.js';
-import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal } from '@alpacawork/db';
+import { ControlStore, keepControlChanges, keepControlTables, openServerWriter, pruneKeptTasks, holdControlWriter, restoreControlWal, readOperationSlot } from '@alpacawork/db';
 import { INDEX_HEARTBEAT_MS, WEB_BUILD_HEADER, type ControlTreeDTO } from '@alpacawork/contract/control';
 import { type RawValueMap } from '@alpacakit/channels';
 import { commandLinks, commandOrigin } from './command-links.js';
@@ -118,7 +118,7 @@ import { ReturnRouter } from '../control/return-router.js';
 import { createFirstRunState, createNoticeState, createPersonSettings, createSnippets, UNSAVED_SETTINGS } from './person-state.js';
 import { FirstRunSkills } from '../installation/first-run-skills.js';
 import { resolveCaller, type CallerClaim } from '../control/credentials.js';
-import { authorize, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
+import { authorize, canReadModelRule, automationProgramCommands, reportTaskFacts, type Action, type Caller } from '../control/authorize.js';
 import { refuse, messageForRun, sourceMessage, deliveredMessages, pendingInput } from '../coordinator/messages.js';
 import { taskIdSchema, runIdSchema } from '@alpacawork/contract/fields';
 import { automationRunTitle, isAutomationRun, RUN_FILES, runFolder, runNumber } from '@alpacawork/contract/run';
@@ -166,6 +166,21 @@ const automationReceipt = z.looseObject({
 /** What a saved Task command response names: a Task, a plan's Tasks, or a stop's Runs. */
 const receiptNames = z.object({ task: z.object({ id: z.string() }).optional(), tasks: z.array(z.object({ id: z.string() })).optional(),
   cancelled: z.array(z.string()).optional(), stop_requested: z.array(z.string()).optional() });
+function isModelWrite(operation: string): boolean {
+  return operation === 'model/rules/set' || operation === 'model/rules/restore';
+}
+
+/** Older receipts stored entire model versions. Only currently visible references leave this boundary. */
+function modelWriteReceipt(db: DatabaseSync, caller: Caller, saved: unknown) {
+  authorize(db, caller, { name: 'model.rules.write' }, { task: null, quote: null });
+  const result = modelRulesResultSchema.parse(saved);
+  return {
+    rows: result.rows.filter(row => canReadModelRule(db, caller, row.key)),
+    ...(result.hidden && { hidden: result.hidden.filter(key => canReadModelRule(db, caller, key)) }),
+    changeId: result.changeId,
+  };
+}
+
 /** The Tasks a saved command response is about, read on `db`: the Tasks it names and those of the Runs it names. */
 function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
   const names = receiptNames.safeParse(body);
@@ -416,7 +431,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined,
     stopAnalysisWarm: (() => void) | undefined;
   const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
-    verifyAutomationHttp: options.verifyAutomationHttp, bundleReviews: new BundleReviews(root) };
+    verifyAutomationHttp: options.verifyAutomationHttp };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());
   const stopDelivery = new StopDeliveryOwner(runStore());
@@ -425,7 +440,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
     automationEngine?.close();
-    await context.bundleReviews?.close();
     await context.bundleRuntime?.close();
   });
   /** One read of the control database, on its own connection. */
@@ -752,8 +766,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (fileRead) mcpReads.set(request, fileRead);
       return api.fetch(request);
     },
-    authorizeUpload: (claim, task, path) => {
-      const caller = identify(root, claim);
+    identify: claim => identify(root, claim),
+    authorizeUpload: (caller, task, path) => {
       readControl(db => authorizeFileWrite(db, caller, task, path));
     },
   });
@@ -772,8 +786,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     return scope.caller ??= identify(root, scope.claim);
   };
   /** Whether an operation ID already saved a command's or a file's write. */
-  const operationRecorded = (id: string) =>
-    readControl(db => !!db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(id, id));
+  const operationRecorded = (id: string) => readControl(db => {
+    const { receipt, file } = readOperationSlot(db, id);
+    return !!receipt || file;
+  });
   api.use('/api/*', clientContract());
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
@@ -813,8 +829,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
     if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/reserve-update','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
-    // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
-    // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
+    // Resolve a CLI caller before the command runs. Identifying an outside conversation may import managed sessions.
+    // Screen routes identify the caller when they need it.
     if (cli) {
       preflightEntryClaim(root, routeActs.get(`${c.req.method} ${c.req.path}`), scopeOf(c.req.raw).claim);
       callerOf(c.req.raw);
@@ -919,7 +935,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         const read = (tasks: readonly string[]) => {
           for (const { action, task } of operationReadActions(tasks)) authorize(db, caller, action, { task, quote: null });
         };
-        const row = db.prepare('SELECT operation,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+        const { receipt: row } = readOperationSlot(db, opId);
         const file = db.prepare(`SELECT o.state,o.result_json,t.external_id AS task FROM file_operations o
           LEFT JOIN tasks t ON t.id = o.task_uuid WHERE o.op_id=?`).get(opId);
         const fileTasks = file?.task === null || file?.task === undefined ? [] : [String(file.task)];
@@ -930,9 +946,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
             const receipt = body as { id: number };
             read([deliverableOwner(db, receipt.id)]);
             body = publicReceipt(receipt);
+          } else if (isModelWrite(String(row.operation))) {
+            body = modelWriteReceipt(db, caller, body);
           } else if (savedAutomation.success) {
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== savedAutomation.data.automation.project)
+            if (readScope !== null && savedAutomation.data.automation.project !== null && readScope !== savedAutomation.data.automation.project)
               throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
             if (caller.kind !== 'human') {
               const { automation, saved, ...fields } = savedAutomation.data;
@@ -948,15 +966,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return { state: 'committed', status: Number(row.status), body };
         }
         if (!file) {
-          const pending = db.prepare(`SELECT p.external_id AS project FROM automation_save_requests r
-            JOIN automations a ON a.id=r.automation_id JOIN tasks p ON p.id=a.project_task_id WHERE r.op_id=?`).get(opId);
-          if (pending) {
-            const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
-            if (readScope !== null && readScope !== pending.project)
-              throw new Problem(PROBLEM_CODE.notFound, 'Automation does not exist');
-            return { state: 'committed_pending_delivery',
-              message: 'Retry the original write with the same input, operation ID and restore ID.' };
-          }
           const restored=restoreIdentity(root);
           if(!restored)return {state:'not_found'};
           const prior=priorRecoveryOperation(root,opId);
@@ -1103,12 +1112,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 ? canonicalTriggerJson(identity as AutomationSignalData) : JSON.stringify(identity)).digest('hex');
               const authorizeWrite = () => {
                 const db = control.connection;
-                // Keep the HTTP-start Run pinned; a newer Run in the same session never inherits this operation.
                 const current = identifyIn(root, db, claim);
-                if (pinned?.kind === 'coordinator' && pinned.source === 'screen' &&
-                    (current.kind !== 'coordinator' || current.source !== 'screen' || current.runId !== pinned.runId))
-                  throw new Problem(PROBLEM_CODE.forbidden, 'Coordinator Run changed while the operation waited', undefined,
-                    { reason: { kind: 'coordinator_run_changed' } });
                 screenRunning(db, current);
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;
@@ -1138,13 +1142,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
                   }
                   throw error;
                 }
-              }, implementation?.automationIngress || caller.kind === 'program' ? () => {
+              }, implementation?.automationIngress || caller.kind === 'program' || isModelWrite(operation) ? () => {
                 authorized = authorizeWrite();
               } : undefined);
               // The Owner applies the same success contract to fresh and immutable replayed receipts.
               stopDelivery.completeOperation(opId);
               for (const effect of afterCommit) effect();
-              return c.json(receipt.status >= 400 ? receipt.body : links(receipt.body), receipt.status as ContentfulStatusCode, jsonHeaders);
+              const body = receipt.status < 400 && isModelWrite(operation)
+                ? readControl(db => modelWriteReceipt(db, authorized!.current, receipt.body)) : receipt.body;
+              return c.json(receipt.status >= 400 ? body : links(body), receipt.status as ContentfulStatusCode, jsonHeaders);
             } finally { control.close(); }
           }
           const result = await route.handler(values as never, requestContext as never);
@@ -1471,7 +1477,6 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await updates?.close();
       clearInterval(timer);
       automationEngine?.close();
-      await context.bundleReviews?.close();
       await context.bundleRuntime?.close();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();
@@ -1532,7 +1537,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       projection.checkCalendar(now);
       if (!migrationVerifying) {
       const settleDue = now - lastPeriodicSettle >= 30_000;
-      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() || hasDueAutomationRun(runStore(), now));
+      const executionDue = executionPrompt || !settling && (new RunEventImporter(runStore()).hasPublishedTail() ||
+        hasDueAutomationRun(runStore(), now) || hasDueResume(runStore(), now));
       if (!settling && (settleDue || executionDue)) {
         executionPrompt = false;
         settling = lifecycle.run(async () => {

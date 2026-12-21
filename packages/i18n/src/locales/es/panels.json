@@ -285,7 +285,6 @@
   "host": {
     "automationPreview": "Vista previa de automatización",
     "automationPreviewOf": "{{id}} (vista previa)",
-    "automationReviewOf": "{{id}} (revisión de IA)",
     "calm": "Con margen de sobra",
     "cpu": "CPU",
     "disk": "Espacio libre",
@@ -1008,7 +1007,8 @@
     "user": "Usuario",
     "approved": "Aprobado",
     "automatic": "Automático",
-    "reason": "Motivo del cambio (obligatorio)",
+    "separateReasons": "Indicar un motivo por fila",
+    "reason": "Motivo del cambio",
     "retry": "Volver a cargar los ajustes",
     "saveBlocked": "No se pudo iniciar el guardado. Comprueba si hay un guardado pendiente o el almacenamiento del navegador e inténtalo de nuevo.",
     "workInUse": "No se puede eliminar el tipo de trabajo «{{work}}» porque {{place}} todavía lo usa. Quita esa referencia antes de guardar.",

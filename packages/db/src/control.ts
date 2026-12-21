@@ -349,6 +349,13 @@ export function inTransaction<T>(store: TransactionStore, begin: TransactionBegi
   }
 }
 
+/** Look up the records that may reserve the same operation ID. */
+export function readOperationSlot(db: DatabaseSync, opId: string) {
+  const receipt = db.prepare('SELECT operation,fingerprint,status,response_json FROM cli_operations WHERE op_id=?').get(opId);
+  const file = !!db.prepare('SELECT 1 FROM file_operations WHERE op_id=?').get(opId);
+  return { receipt, file };
+}
+
 /** Owns the only write boundary for Task, placement, request, Run, return and receipt facts. */
 export class ControlStore {
   private readonly ownConnection: DatabaseSync;
@@ -400,15 +407,14 @@ export class ControlStore {
   }
   private replayOperation<T>(db: DatabaseSync, input: { opId: string; operation: string; fingerprint: string }):
     { status: number; body: T; replayed: boolean } | null {
-    const prior = db.prepare('SELECT operation,fingerprint,status,response_json FROM cli_operations WHERE op_id=?')
-      .get(input.opId);
+    const { receipt: prior, file } = readOperationSlot(db, input.opId);
     if (prior) {
       if (prior.operation !== input.operation || prior.fingerprint !== input.fingerprint)
         throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to different input', undefined,
           { reason: { kind: 'operation_id_belongs_different_input' } });
       return { status: Number(prior.status), body: JSON.parse(String(prior.response_json)) as T, replayed: true };
     }
-    if (db.prepare('SELECT 1 FROM file_operations WHERE op_id=?').get(input.opId))
+    if (file)
       throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a file operation', undefined,
         { reason: { kind: 'operation_id_belongs_file_operation' } });
     return null;

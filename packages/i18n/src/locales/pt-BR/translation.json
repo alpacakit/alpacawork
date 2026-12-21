@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "Esta mensagem do coordenador não está na conversa especificada",
       "coordinator_message_too_large": "A mensagem do coordenador é grande demais",
       "coordinator_request_not_delivered": "Esta mensagem não chegou à execução atual do coordenador.",
-      "coordinator_run_changed": "A execução do coordenador mudou enquanto esta operação aguardava. Leia novamente o estado atual e tente outra vez.",
       "coordinator_run_does_not_exist": "Execução do coordenador não encontrada",
       "coordinator_run_not_running": "Esta execução do coordenador não está em andamento.",
       "coordinator_seen_ids_must_be_completed_answers": "Somente mensagens desta conversa com resposta concluída podem ser marcadas como lidas",
@@ -307,6 +306,7 @@
       "logical_parent_cannot_read": "Não foi possível ler o pai lógico",
       "logical_parent_cycle": "A relação de pai e filho entre as tarefas forma um ciclo",
       "logical_task_depth_exceeds_32_levels": "A hierarquia de tarefas excede o limite de 32 níveis",
+      "one_skill_command_per_message": "Escolha uma skill por mensagem para este agente.",
       "managed_skills_version": "A skill {{skill}} exige a versão {{expectedVersion}}. Execute isto no computador onde o servidor do alpacawork está rodando e envie novamente após a atualização: {{command}}",
       "member_needs_expected_responsible_revision": "Um membro precisa de --expected-responsible-revision",
       "message_already_sent_again": "A mensagem já foi enviada novamente",
@@ -575,8 +575,7 @@
       "write_requires_operation_id": "Esta gravação exige um ID de operação",
       "automation_builtin_delete": "Uma automação integrada não pode ser excluída. Desative-a.",
       "automation_tasks_per_run_limit": "Esta execução da automação atingiu o limite de tarefas ({{limit}}).",
-      "automation_builtin_ai_unavailable": "É necessário ter uma IA ativada para extrair regras das instruções.",
-      "automation_review_unacknowledged": "Revise e confirme os resultados da revisão antes de ativar esta automação."
+      "automation_builtin_ai_unavailable": "É necessário ter uma IA ativada para extrair regras das instruções."
     },
     "retry": {
       "check": "Verifique se a alteração foi salva.",

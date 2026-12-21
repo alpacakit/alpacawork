@@ -272,6 +272,17 @@ function isFlowSibling(element: HTMLElement): boolean {
   return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed" && style.position !== "sticky";
 }
 
+function isBelowInFlow(elementBottom: number, siblingRect: DOMRect): boolean {
+  return siblingRect.top >= elementBottom - 1;
+}
+
+function isVerticalBlockFlow(parent: HTMLElement): boolean {
+  const style = getComputedStyle(parent);
+  if (style.display === "grid" || style.display === "inline-grid") return false;
+  if (style.display === "flex" || style.display === "inline-flex") return style.flexDirection.startsWith("column");
+  return true;
+}
+
 function hasVisibleSurface(style: CSSStyleDeclaration): boolean {
   const bg = style.backgroundColor;
   return !!bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)";
@@ -289,11 +300,14 @@ export function flowView(element: HTMLElement, scope?: HTMLElement | null, scrol
 /** The first box of the flow after `element` (its following siblings, then its ancestors', up to the scroller) that shows in `view`, if any. */
 export function firstFlowInView(element: HTMLElement, view: { top: number; bottom: number }, scope?: HTMLElement | null): HTMLElement | null {
   const scrollRoot = findScrollContainer(element, scope);
+  const elementBottom = element.getBoundingClientRect().bottom;
   for (let current: HTMLElement | null = element; current && current !== scrollRoot && current !== element.ownerDocument.body; current = current.parentElement) {
+    const parent = current.parentElement;
+    const verticalBlock = !!parent && isVerticalBlockFlow(parent);
     for (let next = current.nextElementSibling; next; next = next.nextElementSibling) {
       if (!(next instanceof HTMLElement) || !isFlowSibling(next)) continue;
       const rect = next.getBoundingClientRect();
-      if (rect.height <= 0 || rect.bottom <= view.top) continue;
+      if ((!verticalBlock && !isBelowInFlow(elementBottom, rect)) || rect.height <= 0 || rect.bottom <= view.top) continue;
       return rect.top < view.bottom ? next : null;
     }
   }
@@ -305,8 +319,9 @@ export function firstFlowInView(element: HTMLElement, view: { top: number; botto
  * `shift` is where the flow after `element` is drawn, against where it is laid out, at the start and at the end:
  * - Following siblings drawn near the screen at any point of the glide move via additive `flipTranslateY`, omitted
  *   symmetrically on both open and close when `pinnedBelow` indicates the scrollport's reading-position owner holds a
- *   pinned row below `element`. One laid out far off the screen is still drawn into it by the glide (what follows a
- *   tall body comes up as it closes, and stands in its old place as it opens), so it glides too rather than jump.
+ *   pinned row below `element`. Siblings placed on the same row or above `element` (such as grid row-1 controls) are
+ *   never moved. One laid out far off the screen is still drawn into it by the glide (what follows a tall body comes
+ *   up as it closes, and stands in its old place as it opens), so it glides too rather than jump.
  * - Ancestor surfaces explicitly marked with `data-fold-surface` move their bottom edge with the flow, opening and
  *   closing alike (`glideSurfaceEdge`).
  */
@@ -333,6 +348,7 @@ export function glideFlowAround(
   const minTop = -FLOW_VIEW_MARGIN;
   const maxBottom = viewHeight + FLOW_VIEW_MARGIN;
   const scrollRoot = options.scrollRoot === undefined ? findScrollContainer(element, scope) : options.scrollRoot;
+  const elementBottom = element.getBoundingClientRect().bottom;
   // How far above and below where it is laid out a sibling is drawn during the glide.
   const highest = Math.min(fromY, toY);
   const lowest = Math.max(fromY, toY);
@@ -354,13 +370,15 @@ export function glideFlowAround(
     }
 
     if (!pinnedBelow) {
+      const verticalBlock = isVerticalBlockFlow(parent);
       let next = current.nextElementSibling;
       while (next) {
         if (next instanceof HTMLElement && isFlowSibling(next)) {
           const rect = next.getBoundingClientRect();
-          if ((rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom + lowest >= minTop && rect.top + highest <= maxBottom) {
+          const below = verticalBlock || isBelowInFlow(elementBottom, rect);
+          if (below && (rect.height > 0 || next.hasAttribute("data-disclosure-body")) && rect.bottom + lowest >= minTop && rect.top + highest <= maxBottom) {
             siblings.push(next);
-          } else if (rect.top + highest > maxBottom) {
+          } else if (verticalBlock && rect.top + highest > maxBottom) {
             break;
           }
         }
@@ -1249,20 +1267,14 @@ function differingCustomProperties(element: HTMLElement, host: HTMLElement) {
 }
 /** Drawn now: it has a box, and no content-visibility skips it. A browser that cannot tell counts it drawn. */
 const drawnNow = (element: Element) => element.checkVisibility?.({ contentVisibilityAuto: true }) ?? true;
-/** Collect rendered container elements top-down, skipping hidden subtrees and non-scrollable leaves. */
+/** Collect drawn container elements top-down, visiting every subtree (a display: contents box is not itself drawn, yet its children are). */
 function drawnContainers(root: HTMLElement) {
   const containers: HTMLElement[] = [];
   const visit = (parent: Element) => {
     for (let child = parent.firstElementChild; child; child = child.nextElementSibling) {
       if (!(child instanceof HTMLElement)) continue;
       const canScrollLeaf = child.tagName === "TEXTAREA" || child.tagName === "PRE";
-      if (child.childElementCount === 0 && !canScrollLeaf) continue;
-      if (!drawnNow(child)) {
-        // A display: contents wrapper has no CSS box of its own, yet its children remain rendered.
-        if (child.childElementCount > 0 && getComputedStyle(child).display === "contents") visit(child);
-        continue;
-      }
-      containers.push(child);
+      if ((child.childElementCount > 0 || canScrollLeaf) && drawnNow(child)) containers.push(child);
       if (child.childElementCount > 0) visit(child);
     }
   };

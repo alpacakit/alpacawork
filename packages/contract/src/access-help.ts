@@ -39,7 +39,6 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.versions': [{ label: 'Read saved versions', action: { name: 'automation.versions' } }],
   'automation destination.list': [{ label: 'Read named destinations', action: { name: 'automation.destination.list' } }],
   'automation.save': [{ label: 'Save version', action: { name: 'automation.save' } }],
-  'automation.review': [{ label: 'Review version', action: { name: 'automation.review' } }],
   'automation.rename': [{ label: 'Rename', action: { name: 'automation.rename' } }],
   'automation.get': [{ label: 'Read automation', action: { name: 'automation.get' } }],
   'automation.list': [{ label: 'List automations', action: { name: 'automation.list' } }],
@@ -50,6 +49,8 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'automation.try': [{ label: 'Try an automation', action: { name: 'automation.try' } }],
   'automation.new': [{ label: 'Create draft', action: { name: 'automation.new' } }],
   'automation.enable': [{ label: 'Enable', action: { name: 'automation.enable' } }],
+  'automation approval.get': [{ label: 'Read edit approval setting (global or project)', action: { name: 'automation.approval.get' } }],
+  'automation approval.set': [{ label: 'Set edit approval mode (global, project, or automation)', action: { name: 'automation.approval.set' } }],
   'automation.disable': [{ label: 'Disable', action: { name: 'automation.disable' } }],
   'automation.restore': [{ label: 'Restore a saved version as the draft', action: { name: 'automation.restore' } }],
   'automation.signal': [{ label: 'Send signal', action: { name: 'automation.signal' } }],
@@ -188,7 +189,7 @@ const automationCoordinator = (projectId: string): Caller => ({
 });
 const callers = {
   human: { kind: 'human' }, coordinator: { kind: 'coordinator', source: 'claude', conversation: 'S1' },
-  screenCoordinator: { kind: 'coordinator', source: 'screen', provider: 'claude', conversation: 'S1', runId: 'R1' },
+  screenCoordinator: { kind: 'coordinator', source: 'screen', conversation: 'S1', runId: 'R1' },
   own: run('T3'), parent: run('T2'), member: run('T3', true), other: run('T4'), asked: run('T5'), foreign: run('T20'),
   automationAgent: automationAgent('T1'),
   automationAgentForeign: automationAgent('T10'),
@@ -310,8 +311,8 @@ export function accessHelp(command: string): string {
     if (index >= 0) lines[index] += ' ' + urgentRecipient.help.replace('--urgent: ', '');
   }
   if (command === 'task.update') lines.push('  Every changed field must be allowed.');
-  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview'].includes(command))
-    lines.push('  A Run reads automations and runs only in its own project.');
+  if (['automation.get', 'automation.list', 'automation.calendar', 'automation run.list', 'automation run.get', 'automation.preview', 'automation approval.get'].includes(command))
+    lines.push('  A Run reads automations, approval settings, and runs only in its own project.');
   if (command.startsWith('analysis.') && command !== 'analysis.rebuild') lines.push("  A Run's analysis is restricted to its own project.");
   if (command === 'task.list') lines.push('  A Run\'s tree is restricted to its own project.');
   if (command === 'run.list') lines.push('  A Run lists only its own project\'s Task Runs, and its --under must be in that project. ' +
@@ -322,7 +323,7 @@ export function accessHelp(command: string): string {
 }
 
 /** Exhaustiveness evidence: every real act is explained by a CLI example, or explicitly has no CLI. */
-const nonCliActs: readonly Act[] = ['automation.operate', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check'];
+const nonCliActs: readonly Act[] = ['automation.operate', 'sdk.write', 'screen', 'coordinator.screen', 'coordinator.memo', 'runtime', 'update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check'];
 export function describedActs(): Act[] {
   const result = new Set<Act>(nonCliActs);
   for (const examples of Object.values(accessExamples)) for (const item of examples)

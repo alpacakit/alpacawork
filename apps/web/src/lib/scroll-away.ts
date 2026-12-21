@@ -20,7 +20,9 @@ export function watchLayerHeight(layer: HTMLElement, measured: (height: number) 
     last = height;
     measured(height);
   };
-  tell(layoutHeight(layer));
+  // A room already kept lets the observer report the layer's first laid-out height after layout, without reading its
+  // style here: reading right after a commit would lay the new content out before the frame that paints it.
+  if (kept === undefined) tell(layoutHeight(layer));
   const resized = new ResizeObserver(([entry]) => tell(entry!.borderBoxSize[0]!.blockSize));
   resized.observe(layer, { box: "border-box" });
   return () => resized.disconnect();

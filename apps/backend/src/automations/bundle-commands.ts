@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateHeaderName, validateHeaderValue } from 'node:http';
+import { validateChangeReason } from '../control/change-history-record.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Caller } from '@alpacawork/contract/command-access';
@@ -26,10 +27,11 @@ import {
 } from './bundle-runs.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
 import {
-  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion, bundleTrialSettings,
-  bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
-  editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation, saveBundleAutomation,
-  type BundleAutomation,
+  bundleHookChange, bundleLifecycle, bundleMissingDestinations, bundleProject, bundleRunnableVersion,
+  bundleTrialSettings, bundleVersion, bundleVersionSummaries, bundleVersionView, createBundleAutomation,
+  editableBundleAutomation, listBundleAutomations, prepareAutomationVersion, readBundleAutomation,
+  resolveAutomationEditApproval, resolveGlobalEditApproval, resolveProjectEditApproval, saveBundleAutomation,
+  setBundleEditApproval, setBundleScopeEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
@@ -49,10 +51,6 @@ function actor(context: Context) {
 function runtime(context: Context) {
   if (!context.bundleRuntime) throw new Problem(PROBLEM_CODE.unavailable, 'Automation runtime is not available');
   return context.bundleRuntime;
-}
-function reviewed(context: Context) {
-  if (!context.bundleReviews) throw new Problem(PROBLEM_CODE.unavailable, 'Automation reviews are not available');
-  return context.bundleReviews;
 }
 const includeSource = (context: Context) => caller(context).kind === 'human';
 const view = (db: DatabaseSync, root: string, a: BundleAutomation, context: Context, scope: string | null = null) =>
@@ -93,38 +91,27 @@ function messageFor(db: DatabaseSync, context: Context, request: string | undefi
   return { id, badge: typeof badge !== 'string' ? 'no_badge' as const : expected !== null && badge === expected ? 'match' as const : 'mismatch' as const };
 }
 
-async function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
+function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
   const opId = context.opId;
   if (!opId) throw new Error('Automation save must have an operation ID');
   const by = actor(context);
   const isNew = 'name' in input;
   const operation = isNew ? 'automation/new' : 'automation/save';
   const fingerprint = createHash('sha256').update(JSON.stringify([input, by])).digest('hex');
-  const request = bundleNowWrite(root, db => {
-    const previous = db.prepare(`SELECT r.*,a.external_id FROM automation_save_requests r JOIN automations a
-      ON a.id=r.automation_id WHERE r.op_id=?`).get(opId);
-    if (previous) {
-      if (previous.fingerprint !== fingerprint) throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
-      return { automation: readBundleAutomation(db, String(previous.external_id)), digest: String(previous.digest) };
-    }
-    if (db.prepare('SELECT 1 FROM cli_operations WHERE op_id=? UNION ALL SELECT 1 FROM file_operations WHERE op_id=?').get(opId, opId))
-      throw new Problem(PROBLEM_CODE.idempotencyConflict, 'Operation ID belongs to a different save');
-    const bundle = prepareAutomationVersion(root, input.files), at = new Date().toISOString();
-    const result = isNew
-      ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, messageFor(db, context, input.sourceRequest, null))
-      : saveBundleAutomation(db, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, at,
-        messageFor(db, context, input.sourceRequest, input.automation));
-    db.prepare('INSERT INTO automation_save_requests VALUES (?,?,?,?)').run(opId, fingerprint, result.automation.uuid, bundle.digest);
-    return { ...result, digest: bundle.digest };
-  });
-  await reviewed(context).ensure(request.automation, request.digest);
   const control = new ControlStore(root);
   try {
     return control.writeOperation({ opId, operation, fingerprint }, db => {
-      const automation = readBundleAutomation(db, request.automation.id), now = new Date();
+      const now = new Date(), at = now.toISOString();
+      const reason = validateChangeReason(caller(context), input.reason);
+      const bundle = prepareAutomationVersion(root, input.files, now);
+      const { automation } = isNew
+        ? createBundleAutomation(db, input.under ?? null, input.name, bundle, by, at, reason,
+          messageFor(db, context, input.sourceRequest, null))
+        : saveBundleAutomation(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), bundle, by, now,
+          reason, messageFor(db, context, input.sourceRequest, input.automation));
       const include = includeSource(context);
       return { status: 200, body: { automation: bundleAutomationView(db, root, automation, now, include),
-        saved: bundleVersionView(db, root, automation, request.digest, now, include) } };
+        saved: bundleVersionView(db, root, automation, bundle.digest, now, include) } };
     }).body;
   } finally { control.close(); }
 }
@@ -287,13 +274,15 @@ export const bundleCommands = {
       return bundleCalendar(db, input, readScope, new Date());
     }),
   },
-  'automation/review': {
-    act: () => ({ action: { name: 'automation.review' }, task: null }), journaled: true,
-    run: async (root, input, context) => {
-      const a = bundleNowRead(root, db => readBundleAutomation(db, input.automation));
-      if (a.deleted) throw new Problem(PROBLEM_CODE.notFound, 'Automation was deleted');
-      return { review: await reviewed(context).ensure(a, input.version, true) };
-    },
+  'automation/approval/get': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      const { readScope } = authorize(db, caller(context), { name: 'automation.approval.get' }, { task: input.under ?? null, quote: null });
+      if (input.under !== undefined) {
+        if (readScope !== null && readScope !== input.under) throw new Problem(PROBLEM_CODE.notFound, 'Project does not exist');
+        return { project: input.under, editApproval: resolveProjectEditApproval(db, input.under) };
+      }
+      return { project: null, editApproval: resolveGlobalEditApproval(db) };
+    }),
   },
   'automation/run/list': {
     run: (root, input, context) => bundleNowRead(root, db => {
@@ -424,27 +413,50 @@ export const bundleCommands = {
   'automation/enable': {
     act: () => ({ action: { name: 'automation.enable' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled', acknowledge: !!input.acknowledgeReview }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'enabled' },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
+  },
+  'automation/approval/set': {
+    act: () => ({ action: { name: 'automation.approval.set' }, task: null }),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const now = new Date(), at = now.toISOString();
+      const reason = validateChangeReason(caller(context), input.reason);
+      if (input.automation !== undefined) {
+        const updated = setBundleEditApproval(db, editableBundleAutomation(db, input.automation, input.expectedHash!),
+          input.approval === 'inherit' ? null : input.approval, reason, actor(context), at);
+        return {
+          project: updated.project,
+          editApproval: resolveAutomationEditApproval(db, updated),
+          automation: bundleAutomationView(db, root, updated, now, includeSource(context)),
+        };
+      }
+      const project = input.under ?? null;
+      const editApproval = setBundleScopeEditApproval(db, project, input.approval, reason, actor(context), at);
+      return { project, editApproval, automation: null };
+    }),
   },
   'automation/disable': {
     act: input => ({ action: { name: 'automation.disable', automation: input.automation }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      readBundleAutomation(db, input.automation), { kind: 'disabled' }, actor(context), new Date()), context)),
+      readBundleAutomation(db, input.automation), { kind: 'disabled' }, validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/restore': {
     act: () => ({ action: { name: 'automation.restore' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'restored', digest: input.version },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/rename': {
     act: () => ({ action: { name: 'automation.rename' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'renamed', name: input.name },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/delete': {
     act: () => ({ action: { name: 'automation.delete' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' }, actor(context), new Date()), context)),
+      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
+      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {

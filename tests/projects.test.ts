@@ -219,7 +219,7 @@ test('task list gives a Run project values only where it may read the project', 
     const file = join(h.base, title + '.json');
     writeFileSync(file, JSON.stringify({ project_summary: summary, project_policy: policy }));
     return (await h.ok(['task', 'new', '--kind', 'project', '--title', title, '--parent', parent,
-      '--color', '#39659b', '--values-file', file])).task.id;
+      '--color', '#39659b', '--reason', 'Create project with policy', '--values-file', file])).task.id;
   };
   const parent = await create('Engineering', 'P1', 'Engineering overview', 'Release checklist applies to all teams.');
   const mobile = await create('Mobile', parent, 'Mobile overview', 'Release checklist for mobile apps.');
@@ -493,13 +493,29 @@ test('a project\'s policy is saved whole over the CLI however long, under projec
   const save = async (id: string, policy: string) => {
     const file = join(h.base, `${randomUUID()}.json`);
     writeFileSync(file, JSON.stringify({ project_policy: policy }));
-    return h.cli(['task', 'update', '--task', id, '--values-file', file, '--expected-task-hash', await h.hash(id)]);
+    return h.cli(['task', 'update', '--task', id, '--values-file', file, '--reason', 'Change project policy in test', '--expected-task-hash', await h.hash(id)]);
   };
   const mobile = await h.newProject('Mobile', 'P1'), nested = await h.newProject('Nested', mobile.id);
+  const withoutReason = join(h.base, `${randomUUID()}.json`);
+  writeFileSync(withoutReason, JSON.stringify({ project_policy: 'No reason given' }));
+  const optionalUpdate = await h.cli(['task', 'update', '--task', nested.id, '--values-file', withoutReason,
+    '--expected-task-hash', await h.hash(nested.id)]);
+  assert.equal(optionalUpdate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', nested.id])).task.values, { project_policy: 'No reason given' });
+  const optionalCreate = await h.cli(['task', 'new', '--kind', 'project', '--color', '#39659b', '--title', 'No reason project',
+    '--parent', 'P1', '--values-file', withoutReason]);
+  assert.equal(optionalCreate.code, 0);
+  assert.deepEqual((await h.ok(['task', 'get', '--task', optionalCreate.body.task.id])).task.values, { project_policy: 'No reason given' });
   const long = `## Purpose\n${'Keep the books right. '.repeat(1000)}`;
   assert.equal((await save(nested.id, 'Nested rules')).code, 0);
   assert.equal((await save(mobile.id, long)).code, 0);
   assert.deepEqual((await h.ok(['task', 'get', '--task', mobile.id])).task.values, { project_policy: long.trim() });
+  // Saving the same policy again changes no value and needs no new reason.
+  const same = join(h.base, `${randomUUID()}.json`);
+  writeFileSync(same, JSON.stringify({ project_policy: 'Nested rules' }));
+  const unchanged = await h.cli(['task', 'update', '--task', nested.id, '--values-file', same,
+    '--expected-task-hash', await h.hash(nested.id)]);
+  assert.equal(unchanged.code, 0, JSON.stringify(unchanged.body));
 });
 
 test('archiving a project keeps everything below it, and is refused while anything below is at work', async t => {
@@ -573,8 +589,8 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   const valuesPath = join(h.base, 'project-values.json');
   writeFileSync(valuesPath, JSON.stringify({ project_policy: 'Color survives every update' }));
   const updated = (await h.ok(['task', 'update', '--task', parent.id, '--expected-task-hash', before.hash,
-    '--title', 'Changed together', '--values-file', valuesPath, '--cwd', join(h.base, 'code-b'),
-    '--color', '#abcdef'])).task;
+    '--title', 'Changed together', '--values-file', valuesPath, '--reason', 'Update project values in test',
+    '--cwd', join(h.base, 'code-b'), '--color', '#abcdef'])).task;
   assert.equal(updated.version, parent.version + 1, 'title, values and settings advance one revision');
   assert.deepEqual(updated.settings, { color: '#abcdef' });
   assert.deepEqual(currentTaskLog(h.root,parent.id).at(-1).changedFields, ['values', 'color']);

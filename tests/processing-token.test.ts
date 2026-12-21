@@ -50,8 +50,8 @@ test('screen writes use their existing Request identity despite an old queued su
   const screen = w.screenRun({ words: 'Create a preview task', submittedAt, session });
   const url = await w.start(); await w.startScreenRun(url, screen);
   const created = (await call(url, ['task', 'new', '--from-user', '--parent', w.project, '--title', 'Screen work'],
-    claudeConversation(session))).task;
-  assert.deepEqual(await actorOf(url, created), { kind: 'main', provider: 'claude', conversationId: screen.conversation, message: screen.requestId });
+    screen.env)).task;
+  assert.deepEqual(await actorOf(url, created), { kind: 'main', provider: 'screen', conversationId: screen.conversation, message: screen.requestId });
   const read = await call(url, ['task', 'get', '--task', created.id]);
   assert.equal(read.requestedByUser.at, submittedAt, 'the existing Request keeps the time the user asked');
 });

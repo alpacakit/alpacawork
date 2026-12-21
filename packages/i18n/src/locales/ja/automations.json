@@ -18,6 +18,23 @@
   "actions": {
     "disable": "無効にする"
   },
+  "approval": {
+    "alwaysSkip": "この自動化は、次から確認せずに切り替える",
+    "auto": "確認しない",
+    "followGlobal": "全体の設定のまま（{{value}}）",
+    "followProject": "「{{project}}」のまま（{{value}}）",
+    "globalHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える直しは確認します。",
+    "globalLabel": "自動化の新しい版を確認してから切り替える",
+    "inherit": "上の設定のまま",
+    "manual": "確認する",
+    "permissionRequired": "使える権限や送信先が増えるため、確認が要ります。",
+    "projectLabel": "自動化の新しい版の確認",
+    "readFailed": "新しい版の確認設定を読み込めませんでした",
+    "rowLabel": "新しい版の確認",
+    "globalDialogTitle": "自動化の新しい版の確認設定を変更しますか？",
+    "dialogTitle": "{{id}}「{{name}}」の新しい版の確認を変更しますか？",
+    "dialogConfirm": "変更する"
+  },
   "ai": {
     "agent": "エージェントの実行：{{ai}}",
     "coordinator": "コーディネーターの実行：{{ai}}",
@@ -30,7 +47,6 @@
     "stopping": "停止中"
   },
   "band": {
-    "acknowledgeOn": "指摘を確認して有効にする",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeNewTitle": "新しい版を有効にする前に",
@@ -51,7 +67,6 @@
     "intentNothing": "タスク作成や外部送信などの操作はありません",
     "madeByAsk": "依頼内容：「{{words}}」",
     "readRuns": "履歴を表示",
-    "review": "AI レビュー",
     "switchVersion": "新しい版に切り替え",
     "tried": "テスト結果",
     "turnOn": "有効にする",
@@ -278,16 +293,6 @@
     "withDetail": "{{reason}}{{detail}}",
     "builtinAiUnavailable": "指示からルールを抽出するには有効な AI が必要です。"
   },
-  "review": {
-    "close": "閉じる",
-    "must": "要修正：{{text}}",
-    "note": "指摘：{{text}}",
-    "ok": "指摘なし",
-    "open": "詳細を表示",
-    "running": "AI レビュー中…",
-    "unavailable": "レビューできませんでした（AI を起動できませんでした）",
-    "noRequiredFixes": "必須の修正はありません"
-  },
   "runs": {
     "title": "実行履歴",
     "arrived": "受信内容",
@@ -343,7 +348,6 @@
       "program_start_failed": "プログラムを開始できませんでした",
       "program_timeout": "時間上限に達したため停止しました",
       "program_unavailable": "この環境ではプログラムを実行できませんでした",
-      "review_unavailable": "AI レビューを実行できませんでした",
       "run_cancelled": "無効になったか、内容が変更・停止されたため中止しました",
       "schedule_expired": "予定時刻を過ぎていました",
       "signal_expired": "待機中に 7 日を経過したため失効しました",
@@ -501,6 +505,10 @@
     "willSend": "{{names}} へ送信",
     "write": "JSON を手動入力",
     "writeLabel": "テストデータ（JSON）"
+  },
+  "toggleDialog": {
+    "enableTitle": "{{id}}「{{name}}」を有効にしますか？",
+    "disableTitle": "{{id}}「{{name}}」を無効にしますか？"
   },
   "weekday": {
     "0": "日",

@@ -40,7 +40,7 @@ function readLiveRequestIds(db: DatabaseSync, root: string, seats: readonly stri
       WHERE json_extract(cutoff.value,'$.at') IS NULL OR q.submitted_at>=json_extract(cutoff.value,'$.at')
     UNION SELECT q.id FROM requests q JOIN runs r ON r.request_id=q.id
       WHERE q.task_id IN selected AND (r.state IN (${UNFINISHED_SQL}) OR
-        q.purpose<>'return_continuation' AND json_extract(q.author,'$.kind')='placement'
+        q.purpose IN ('instruction','review_send_back') AND json_extract(q.author,'$.kind')='placement'
         AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=q.id))
     UNION SELECT r.request_id FROM returns r JOIN requests q ON q.id=r.request_id
       WHERE q.task_id IN selected AND NOT EXISTS (SELECT 1 FROM return_resolutions x WHERE x.return_id=r.id)

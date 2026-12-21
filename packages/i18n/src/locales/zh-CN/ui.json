@@ -318,7 +318,9 @@
     "recording": "录音中",
     "remove": "移除",
     "shrink": "降低输入框高度",
+    "skillLimitReached": "此智能体每条消息只能使用一项技能。要使用其他技能，请先移除已选技能。",
     "skillReasons": {
+      "invocation": "此智能体无法从输入框按名称调用技能",
       "launch": "此启动配置不支持技能列表",
       "limit": "技能列表超出读取上限",
       "managed": "无法确认组织的技能设置",
@@ -347,6 +349,11 @@
     "viewing": "正在查看"
   },
   "loading": "正在加载",
+  "resume": {
+    "autoResumed": "自动继续",
+    "exhausted": "已自动继续 {{tries}} 次，但每次都因达到上限而停止。如需继续，请点击“用同一 AI 继续”。",
+    "scheduled": "将于 {{when}} 用同一 AI 自动继续。"
+  },
   "role": {
     "coordinator": "协调员",
     "coordinatorDescription": "代你协调各个智能体"

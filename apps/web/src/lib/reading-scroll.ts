@@ -64,7 +64,8 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
       const layout = layoutSize(list, height);
       // A layer changing its reserved room can emit this observer without resizing the scrollport. Keep that old
       // room until its anchoring scroll rebases; otherwise that first layout movement would be counted as reading.
-      if (previous && different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
+      if (!previous) last.set(list, { top, layout });
+      else if (different(previous.layout.size, layout.size)) { run = 0; last.set(list, { top, layout }); }
       if (inRevealZone(top, list.scrollHeight - height)) { run = 0; turn("top"); }
     }
   });
@@ -90,7 +91,9 @@ export function followReading({ source, accepts, topRoom, bottomRoom, turn, layo
     pendingTurn = null;
     turn(way);
   };
-  if (initial) { reset(initial); resized.observe(initial); }
+  // The observer's first answer comes after the browser has laid the column out; reading scrollTop and computed
+  // padding here (inside the reader's layout effect) would lay the whole freshly committed column out at once.
+  if (initial) { resized.observe(initial); }
   const stopRead = subscribeScroll(source, sample, "read");
   const stopWrite = subscribeScroll(source, commit, "write");
   return { reset, stop: () => { resized.disconnect(); stopRead(); stopWrite(); } };

@@ -80,25 +80,14 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Se revisó el resultado.",
-    "approveTitle": "Completada",
     "chooseAgain": "La tarea cambió. Elige su estado de nuevo",
     "heading": "Cambiar el estado de {{id}}",
-    "holdDescription": "En pausa temporalmente.",
-    "holdTitle": "En pausa",
-    "reportDescription": "Descripción en el Historial",
-    "reportDescriptionHint": "Detalles e imágenes en Markdown",
-    "reportTitle": "Título en el Historial",
-    "reportTitleHint": "Lo esencial del informe, en una línea",
+    "memo": "Nota para el Historial (opcional)",
+    "memoHint": "Motivo o nota (admite Markdown)",
     "restoreChoice": "Quitar la pausa (estado: {{state}})",
-    "restoreDescription": "Si llegaron resultados o respuestas durante la pausa, el trabajo continúa con ellos.",
-    "restoreTitle": "Reanudada",
     "statePick": "Cambiar estado",
     "statePickHint": "Cambiar el estado de {{id}}",
-    "stopDescription": "Detiene esta tarea y sus tareas inferiores.",
-    "stopTitle": "Detenida",
-    "submit": "Actualizar",
-    "words": "Informe en el Historial"
+    "submit": "Actualizar"
   },
   "responsibleForm": {
     "change": "Cambiar",

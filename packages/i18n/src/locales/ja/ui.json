@@ -318,7 +318,9 @@
     "recording": "録音中",
     "remove": "削除",
     "shrink": "入力欄を狭める",
+    "skillLimitReached": "このエージェントではメッセージごとにスキルは1つです。別のスキルを使うには、選んだスキルを外してください。",
     "skillReasons": {
+      "invocation": "このエージェントでは、入力欄からスキルを名指しで呼び出せません",
       "launch": "この起動設定のスキル一覧には対応していません",
       "limit": "スキル一覧の読み取り上限を超えました",
       "managed": "組織のスキル設定を確かめられません",
@@ -347,6 +349,11 @@
     "viewing": "表示中"
   },
   "loading": "読み込み中",
+  "resume": {
+    "autoResumed": "自動で続行",
+    "exhausted": "自動続行を {{tries}} 回試しましたが、そのたびに上限で止まりました。続けるときは「同じ AI で続行」を押してください。",
+    "scheduled": "{{when}} に同じ AI で自動続行します。"
+  },
   "role": {
     "coordinator": "コーディネーター",
     "coordinatorDescription": "あなたの代わりにエージェントを束ねる役"

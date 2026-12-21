@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "这条协调员消息不在指定的对话中",
       "coordinator_message_too_large": "协调员消息过大",
       "coordinator_request_not_delivered": "这条消息尚未送达当前的协调员运行。",
-      "coordinator_run_changed": "等待此操作期间，协调员的运行发生了变化。请重新读取当前状态后重试。",
       "coordinator_run_does_not_exist": "未找到协调员的运行",
       "coordinator_run_not_running": "此协调员运行未在进行中。",
       "coordinator_seen_ids_must_be_completed_answers": "只有此对话中回复已完成的消息才能标记为已读",
@@ -307,6 +306,7 @@
       "logical_parent_cannot_read": "无法读取逻辑父级",
       "logical_parent_cycle": "任务的父子关系形成了循环",
       "logical_task_depth_exceeds_32_levels": "任务层级超过了 32 层的上限",
+      "one_skill_command_per_message": "为此智能体发送消息时，每条消息请选择一项技能。",
       "managed_skills_version": "技能 {{skill}} 需要版本 {{expectedVersion}}。请在运行 alpacawork 服务器的电脑上执行以下命令，更新后重新发送：{{command}}",
       "member_needs_expected_responsible_revision": "成员需要 --expected-responsible-revision",
       "message_already_sent_again": "该消息已重新发送过",
@@ -575,8 +575,7 @@
       "write_requires_operation_id": "此写入需要操作 ID",
       "automation_builtin_delete": "内置自动化无法删除，可以关闭。",
       "automation_tasks_per_run_limit": "此次自动化运行已达到任务数量上限（{{limit}}）。",
-      "automation_builtin_ai_unavailable": "从指示中提取规则需要已启用的 AI。",
-      "automation_review_unacknowledged": "启用此自动化之前，请先查看并确认审查结果。"
+      "automation_builtin_ai_unavailable": "从指示中提取规则需要已启用的 AI。"
     },
     "retry": {
       "check": "请检查更改是否已保存。",

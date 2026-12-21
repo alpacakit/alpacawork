@@ -172,7 +172,6 @@
       "coordinator_message_not_conversation": "Este mensaje del coordinador no está en la conversación indicada",
       "coordinator_message_too_large": "El mensaje del coordinador es demasiado grande",
       "coordinator_request_not_delivered": "Este mensaje no ha llegado a la ejecución actual del coordinador.",
-      "coordinator_run_changed": "La ejecución del coordinador cambió mientras esta operación esperaba. Vuelve a leer el estado actual y vuelve a intentarlo.",
       "coordinator_run_does_not_exist": "No se encontró la ejecución del coordinador",
       "coordinator_run_not_running": "Esta ejecución del coordinador no está en marcha.",
       "coordinator_seen_ids_must_be_completed_answers": "Solo se pueden marcar como leídos los mensajes de esta conversación cuya respuesta está completa",
@@ -307,6 +306,7 @@
       "logical_parent_cannot_read": "No se pudo leer el nivel superior lógico",
       "logical_parent_cycle": "La relación entre tareas superiores y subtareas forma un bucle",
       "logical_task_depth_exceeds_32_levels": "La jerarquía de tareas supera el límite de 32 niveles",
+      "one_skill_command_per_message": "Elige una skill por mensaje para este agente.",
       "managed_skills_version": "La skill {{skill}} requiere la versión {{expectedVersion}}. Ejecuta esto en el PC donde se ejecuta el servidor de alpacawork y vuelve a enviar después de actualizar: {{command}}",
       "member_needs_expected_responsible_revision": "Un miembro necesita --expected-responsible-revision",
       "message_already_sent_again": "El mensaje ya se reenvió",
@@ -575,8 +575,7 @@
       "write_requires_operation_id": "Esta escritura requiere un ID de operación",
       "automation_builtin_delete": "Las automatizaciones integradas no se pueden eliminar. Desactívalas.",
       "automation_tasks_per_run_limit": "Esta ejecución de automatización alcanzó su límite de tareas ({{limit}}).",
-      "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones.",
-      "automation_review_unacknowledged": "Revisa y confirma los resultados de la revisión antes de activar esta automatización."
+      "automation_builtin_ai_unavailable": "Se necesita una IA activada para extraer reglas de las instrucciones."
     },
     "retry": {
       "check": "Comprueba si el cambio se guardó.",

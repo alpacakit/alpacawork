@@ -209,3 +209,47 @@ for (const language of ['ja', 'en'] as const) test(`required-read observer appli
     await waitFor(() => expect(i18n.language).toBe(language));
   } finally { stop(); await i18n.changeLanguage('en'); }
 });
+
+test('global automation edit approval hides the switch while loading, loads from the server, and asks for a reason when toggled', async () => {
+  seedPersonal({ root: '/fixture', status: 'ready', fresh: true, values: defaultSettings(), revision: 'r1' });
+  let effective: 'manual' | 'auto' = 'manual';
+  let releaseGet!: () => void;
+  const getGate = new Promise<void>(resolve => { releaseGet = resolve; });
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).includes('/api/commands/automation/approval/get')) {
+      await getGate;
+      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null } });
+    }
+    if (String(url).includes('/api/commands/automation/approval/set')) {
+      const sent = JSON.parse(String(init?.body)) as { approval: 'manual' | 'auto'; reason: string };
+      effective = sent.approval;
+      return Response.json({ project: null, editApproval: { setting: effective, effective, source: { kind: 'global' }, inherited: null }, automation: null });
+    }
+    return problemResponse('unavailable');
+  });
+  render(<TestWorkspace><GeneralSettingsTab /></TestWorkspace>);
+  expect(document.querySelector('[data-global-automation-approval]')).toBeNull();
+  releaseGet();
+  const control = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-global-automation-approval="manual"]');
+    expect(el).not.toBeNull();
+    const toggle = el!.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(toggle?.disabled).toBe(false);
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    return toggle!;
+  });
+  fireEvent.click(control);
+  const dialog = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-global-automation-approval-confirm="auto"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/automation/approval/set'))).toHaveLength(0);
+  const confirm = dialog.querySelector<HTMLButtonElement>('[data-global-automation-approval-confirm-yes]')!;
+  expect(confirm.disabled).toBe(false);
+  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Trust routine edits  ' } });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
+  const setCall = fetcher.mock.calls.find(([url]) => String(url).includes('/api/commands/automation/approval/set'));
+  expect(JSON.parse(String(setCall?.[1]?.body))).toEqual({ approval: 'auto', reason: 'Trust routine edits' });
+});

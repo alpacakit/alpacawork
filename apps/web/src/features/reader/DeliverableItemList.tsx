@@ -145,7 +145,9 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
       data-stage-parts=""
       data-deliverable-item-scroll=""
       onKeyDown={moveByArrow}
-      className="max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto p-(--inbox-sp-2)"
+      // The sidebar's frame has no padding of its own; the popup's surface already insets its content, so the rows keep
+      // only the room their focus ring needs inside the scrollport.
+      className={cn("max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto", layout === "sidebar" ? "p-(--inbox-sp-2)" : "p-1")}
     >
       {noMatch ? (
         <p data-deliverable-item-empty="" className="m-0 px-1.5 py-4 text-center text-xs text-muted">{t("deliverable.itemNoMatch")}</p>
@@ -263,10 +265,12 @@ export function DeliverableItemList({ options, unchangedOptions, selected, onPic
         </span>
       )}
       align="start"
-      className="w-96 max-w-[calc(100vw-16px)] p-0"
+      className="w-96"
     >
-      <div data-deliverable-item-picker="" className="flex min-h-0 flex-col overflow-hidden">
-        <div className="flex-none border-b border-line p-(--inbox-sp-2)">{search}</div>
+      {/* The surface (popover or sheet) owns the inset shared by the heading and this content; the top room keeps the
+          search field's focus ring inside the sheet's scrollport, which starts right under the heading. */}
+      <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-(--inbox-sp-2) pt-1">
+        {search}
         {list}
       </div>
     </Popup>

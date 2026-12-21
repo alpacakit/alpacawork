@@ -7,13 +7,14 @@ import { TASK_POLICY, evaluate } from './task-policy.js';
 import { speaksForUser, type TaskActor, type TaskKind, type TaskState, type TaskBaseState } from '@alpacawork/raw';
 
 type CoordinatorSource = Extract<TaskActor, { kind: 'main' }>['provider'];
-type Provider = Exclude<CoordinatorSource, 'mcp'>;
+type OutsideCoordinatorSource = Exclude<CoordinatorSource, 'screen'>;
 /** Optional words recorded with a coordinator write; never an authorization input. */
 export type Quote = NonNullable<Extract<TaskActor, { kind: 'main' }>['quote']>;
 /**
  * Who calls, as resolveCaller identified them. A Run is one of a current placement (an owner Run is its Task's
  * responsible's). A coordinator speaks in the screen's conversation, through the agent its Run uses, or in an outside
- * Claude Code or Codex conversation; its screen Run identifies it without a turn lifecycle. Anyone else is a person.
+ * Claude Code or Codex conversation. The screen Run identifies its coordinator for writes and their receipt replays.
+ * Anyone else is a person.
  */
 export type Caller =
   | { kind: 'run'; runId: string; placementId: string; taskId: string; role: 'owner' | 'worker'; responsible: boolean }
@@ -22,7 +23,7 @@ export type Caller =
       revision: number; runNumber: number; operationId: string; projectId: string; awaitReview: boolean;
       triggerTaskId: string | null }
   | ({ kind: 'coordinator'; conversation: string } &
-    ({ source: 'screen'; provider: Provider; runId: string } | { source: CoordinatorSource }))
+    ({ source: 'screen'; runId: string } | { source: OutsideCoordinatorSource }))
   | { kind: 'program'; attemptId: string; automationUuid: string; automationId: string; revision: number; runNumber: number;
       stage: 'condition' | 'action'; project: string | null; triggerTaskId: string | null; trial: boolean }
   | { kind: 'program'; attemptId: string; previewActor: TaskActor; stage: 'condition' | 'action'; project: string | null }
@@ -80,9 +81,9 @@ type UpdateField = 'title' | 'values' | 'cwd' | 'color' | 'alias' | 'userRequest
 /** What the caller asks to do, with what decides who may do it. */
 export type Action =
   | { name: 'automation.types' | 'automation.get' | 'automation.list' | 'automation.calendar' | 'automation.run.list' | 'automation.run.get' |
-      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.review' | 'automation.rename' | 'automation.destination.list' |
+      'automation.save' | 'automation.pull' | 'automation.versions' | 'automation.rename' | 'automation.destination.list' |
       'automation.preview' | 'automation.try' |
-      'automation.new' | 'automation.enable' |
+      'automation.new' | 'automation.enable' | 'automation.approval.get' | 'automation.approval.set' |
       'automation.restore' | 'automation.delete' | 'automation.signal' | 'automation.input' | 'automation.run.now' | 'automation.run.stop' |
       'automation.destination.set' | 'automation.destination.set.from_request' | 'automation.hook.new' | 'automation.hook.rotate' | 'automation.hook.delete' | 'automation.hook.get' }
   | { name: 'automation.operate' }
@@ -163,7 +164,6 @@ export const ACTIONS = {
   'automation.versions': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.destination.list': { grants: [['run','same_project'], ['automation_ai', 'same_project'], ['user']], whileHeld: true },
   'automation.save': { grants: [['user']] },
-  'automation.review': { grants: [['user']] },
   'automation.rename': { grants: [['user']] },
   'automation.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
   'automation.list': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
@@ -174,6 +174,9 @@ export const ACTIONS = {
   'automation.try': { grants: [['human']] },
   'automation.new': { grants: [['user']] },
   'automation.enable': { grants: [['human']] },
+  'automation.approval.get': { grants: [['run'], ['automation_ai'], ['user']], whileHeld: true },
+  /** Who decides whether saved edits need a person or apply automatically at any scope: only a person, never an edit's author or the coordinator. */
+  'automation.approval.set': { grants: [['human']] },
   'automation.disable': { grants: [['user']] },
   'automation.restore': { grants: [['user']] },
   'automation.delete': { grants: [['user']] },
@@ -359,7 +362,7 @@ function recordedActor(caller: Exclude<Caller, { kind: 'automation_agent_run' }>
     case 'program': return 'previewActor' in caller ? caller.previewActor : { kind: 'automation', automationId: caller.automationId,
       revision: caller.revision, runNumber: caller.runNumber };
     case 'human': return { kind: 'human' };
-    case 'coordinator': return { kind: 'main', provider: caller.source === 'screen' ? caller.provider : caller.source,
+    case 'coordinator': return { kind: 'main', provider: caller.source,
       conversationId: caller.conversation, ...(quote ? { quote } : {}), ...(message ? { message } : {}) };
   }
 }

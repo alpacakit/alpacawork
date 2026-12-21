@@ -166,7 +166,8 @@ export class CodexRuntime implements Runtime {
       : await this.request('thread/resume', { ...thread, threadId: this.options.resume });
     if (this.options.resume && opened.thread.id !== this.options.resume) throw new Error('Codex resumed a different thread than requested');
     this.threadId = opened.thread.id;
-    this.io.emit({ type: 'thread.started', thread_id: this.threadId });
+    this.io.emit({ type: 'thread.started', thread_id: this.threadId,
+      ...(typeof opened.model === 'string' && { model: opened.model }) });
   }
 
   /** The thread's developer instructions replace the configured ones (the project's included), so alpacawork's follow them. */
@@ -277,6 +278,9 @@ export class CodexRuntime implements Runtime {
       this.usage = null; // No fresh observation means unknown, never the previous turn's counters.
       this.usageObservations.start(new Date().toISOString());
       this.io.emit({ type: 'turn.started' });
+    } else if (message.method === 'item/agentMessage/delta' && typeof params.delta === 'string' && params.delta.length) {
+      if (!this.lastMessage) this.io.emit({ type: 'response.started' });
+      this.lastMessage += params.delta;
     } else if (message.method === 'item/started' || message.method === 'item/completed') {
       const item = params.item ?? {};
       if (item.type === 'userMessage') {
@@ -315,6 +319,7 @@ export class CodexRuntime implements Runtime {
         this.io.emit({ type: 'turn.completed', usage: this.usage });
       } else {
         this.lastFailed = true;
+        if (this.options.output && this.lastMessage) writeFileSync(this.options.output, this.lastMessage);
         this.io.emit({ type: 'turn.failed', error: codexFailure(turn.error, this.defaultRateLimits, `turn ${turn.status}`) });
       }
       this.io.idle();

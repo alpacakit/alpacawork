@@ -60,6 +60,7 @@ export function Description({ value, update }: { value: string; update: (text: s
 
 function History({ row, context }: { row: Draft; context: EditorContext }) {
   const { t } = useTranslation('panels');
+  const { t: changes } = useTranslation('changes');
   const root = useWorkspaceInfo((info) => info.root);
   const key = id(row.key);
   const history = useQuery({
@@ -86,7 +87,10 @@ function History({ row, context }: { row: Draft; context: EditorContext }) {
               v{version.version} · {new Date(version.createdAt).toLocaleString()} · {t('models.' + version.origin)}
               {current && ' · ' + t('models.current')}
             </div>
-            <div>{version.reason}</div>
+            <div className="whitespace-pre-wrap">
+              {version.reason.status === 'recorded' ? version.reason.text :
+                changes(version.reason.status === 'restricted' ? 'detail.reasonRestricted' : 'detail.reasonEmpty')}
+            </div>
             <div className="text-muted">
               {'order' in snap
                 ? snap.order.cleared

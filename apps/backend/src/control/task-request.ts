@@ -74,6 +74,7 @@ export class TaskRequestService {
       expectedTaskHash: input.expectedTaskHash,
       expectedPlacementRevision: input.expectedPlacementRevision,
       expectedHeadRunId: input.expectedHeadRun,
+      resumeFrom: input.resumeFrom,
       targetPlacementId: input.agent,
       review: input.review,
       mode: input.newConversation ? 'new' as const : undefined,

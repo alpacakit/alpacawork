@@ -30,7 +30,7 @@ function useDoneAction(task: Task) {
 }
 
 /**
- * Done reports the task done directly, with the original Task's versions and the default title and body
+ * Done completes the task directly, with the original Task's versions
  * (useTaskReport); another Task's reader stays put. It is a tool in the conversation's action row (TaskActions).
  * On its way it turns its mark; accepted, it turns green until the finished task takes it away. Neither takes a second
  * press, nor does a press while the answered reader is leaving (it would land on the next task). A refusal is told where

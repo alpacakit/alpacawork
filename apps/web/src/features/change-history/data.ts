@@ -91,7 +91,8 @@ export function useChangeHistoryDetail(seq: number | null, enabled: boolean) {
   return useQuery({
     queryKey: ["change-history-detail", root, seq] as const,
     enabled: Boolean(root) && enabled && seq !== null,
-    staleTime: 30_000,
+    staleTime: 0,
+    gcTime: 0,
     queryFn: ({ signal }) => api.request(`change-history/${seq}`, historyDetailSchema, signal),
   });
 }
@@ -119,7 +120,7 @@ export function restoreAttemptKey(root: string, payload: HistoryRestoreApply): s
   const items = [...payload.items]
     .sort((a, b) => a.seq - b.seq)
     .map((item) => [item.seq, item.expected]);
-  return JSON.stringify([root, payload.token, payload.seq, payload.mode, items]);
+  return JSON.stringify([root, payload.token, payload.seq, payload.mode, items, payload.reason?.trim() || undefined]);
 }
 
 function shouldKeepPendingAttempt(error: unknown): boolean {

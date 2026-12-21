@@ -242,13 +242,6 @@ test('control migration preserves existing Runs and relations, restores indexes 
       cwd: automationRunCwd(root, 'R31'),
       automation: { automationId: null, runNumber: null, previewId: 'prev-unsaved', operationId: 'op-prev-unsaved', kind: 'agent' as const, projectId: null, deadlineAt },
     };
-    const validReview = {
-      ...validAutomation,
-      id: 'R32',
-      cwd: automationRunCwd(root, 'R32'),
-      automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review' as const, projectId: null, deadlineAt },
-    };
-
     const validCoordinator = {
       ...validAutomation,
       id: 'R38',
@@ -262,14 +255,13 @@ test('control migration preserves existing Runs and relations, restores indexes 
       },
     };
 
-    // Valid saved automation Run, saved/unsaved preview Runs, pre-enable review Run, and coordinator Run all succeed.
+    // Valid saved automation Run, saved/unsaved preview Runs, and coordinator Run all succeed.
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (3, ?, ?)').run(JSON.stringify(validAutomation), 'auto prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (30, ?, ?)').run(JSON.stringify(validSavedPreview), 'saved preview prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (31, ?, ?)').run(JSON.stringify(validUnsavedPreview), 'unsaved preview prompt');
-    verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (32, ?, ?)').run(JSON.stringify(validReview), 'review prompt');
     verify.prepare('INSERT INTO runs(id, record, prompt) VALUES (38, ?, ?)').run(JSON.stringify(validCoordinator), 'coord prompt');
 
-    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and malformed review Runs).
+    // Forbidden shapes rejected by CHECK constraint (including neither/both runNumber & previewId, missing role/kind/deadlineAt, and removed review Runs).
     const { role: _missingRole, ...noRole } = validAutomation;
     const { automation: _missingAutomation, ...noAutomation } = validAutomation;
     const { kind: _missingKind, ...noKindAutomation } = validAutomation.automation;
@@ -305,12 +297,8 @@ test('control migration preserves existing Runs and relations, restores indexes 
       { ...validAutomation, id: 'R27', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: '' } },
       { ...validAutomation, id: 'R28', automation: { ...validAutomation.automation, automationId: null, runNumber: null, previewId: 123 } },
       { ...validAutomation, id: 'R29', automation: { ...validAutomation.automation, automationId: '', runNumber: null, previewId: 'prev-bad-id' } },
-      // Invalid pre-enable review shapes (must have automationId and null runNumber/previewId/operationId/projectId).
-      { ...validReview, id: 'R33', automation: { ...validReview.automation, automationId: null } },
-      { ...validReview, id: 'R34', automation: { ...validReview.automation, runNumber: 1 } },
-      { ...validReview, id: 'R35', automation: { ...validReview.automation, previewId: 'prev-1' } },
-      { ...validReview, id: 'R36', automation: { ...validReview.automation, operationId: 'op-1' } },
-      { ...validReview, id: 'R37', automation: { ...validReview.automation, projectId: 'P2' } },
+      // Removed pre-enable review kind is rejected.
+      { ...validAutomation, id: 'R32', automation: { automationId: 'A1', runNumber: null, previewId: null, operationId: null, kind: 'review', projectId: null, deadlineAt } },
       {
         id: 'R22', task: 'T3', placementId: 'P-seat-1', requestId: 'req-task-1', agent: 'codex', role: 'owner',
         resumes: null, continues: false, session: null, caller: null, cwd: root, launch,
@@ -709,7 +697,7 @@ test('a CLI call from an automation Run conversation with the Run mark stripped 
 
   // Verify the session was imported on demand during the refusal above and owned specifically as an automation Run.
   assert.equal(h.store.runtimeGet(autoRun.id)?.session?.id, sessionId);
-  assert.equal(h.store.sessionOwner([sessionId]), 'automation_run');
+  assert.equal(h.store.sessionOwner(sessionId), 'automation_run');
 
   // After session import, a direct call from the same conversation is still refused with automation_run detail.
   assert.throws(

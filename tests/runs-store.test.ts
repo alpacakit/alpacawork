@@ -530,7 +530,7 @@ test('a coordinator Run and its message stay out of every Task-side read; only t
     assert.deepEqual(store.readUnfinished().map(run => run.id), [task.id, coordinator.id]);
     assert.equal(store.runtimeGet(coordinator.id)?.role, 'coordinator');
     assert.equal(store.get(coordinator.id), null);
-    assert.equal(store.credentialOf(coordinator.id), null);
+    assert.deepEqual(store.credentialOf(coordinator.id), { run: coordinator, placement: null });
     assert.equal(store.credentialOf(task.id)?.run.id, task.id);
     assert.equal(store.getRequest(coordinator.requestId), null);
     assert.deepEqual(store.readRequests().map(request => request.id), [task.requestId]);
@@ -594,20 +594,18 @@ test('a coordinator message is fixed with its Run', () => {
   } finally { store.close(); }
 });
 
-test('a session is a Task Run\'s before it is the coordinator conversation\'s latest Run\'s, or nobody\'s', () => {
+test('a session is managed by a Task or coordinator Run, or is outside', () => {
   const conversationId = openConversation();
   const store = open();
   try {
-    const latest = store.write(tx => {
+    store.write(tx => {
       createFixtureRun(store, tx, fields({ session: { provider: 'claude', id: 'shared' } }), 'task work');
       message(tx, conversationId, { session: { provider: 'claude', id: 'shared' } });
       message(tx, conversationId, { session: { provider: 'claude', id: 'coordinator' } });
-      return message(tx, conversationId, { session: { provider: 'claude', id: 'coordinator' } });
     });
-    assert.deepEqual(store.sessionOwner(['coordinator']), { coordinator: conversationId, runId: latest.id });
-    assert.equal(store.sessionOwner(['shared']), 'task_run');
-    assert.equal(store.sessionOwner(['coordinator', 'shared']), 'task_run');
-    assert.equal(store.sessionOwner(['unknown']), null);
+    assert.equal(store.sessionOwner('coordinator'), 'coordinator_run');
+    assert.equal(store.sessionOwner('shared'), 'task_run');
+    assert.equal(store.sessionOwner('unknown'), null);
   } finally { store.close(); }
 });
 

@@ -1,3 +1,4 @@
+import { resumeTargetSchema } from './resume-continuation.js';
 import { modelPickShape } from './model-rules.js';
 import { checklistIdSchema, checklistSubmissionSchema, checklistWarningSchema } from './checklists.js';
 import { automationOriginSchema } from '@alpacawork/raw/automation';
@@ -326,7 +327,7 @@ export function taskGetRunOf(run: ControlRunDTO): TaskGetRunDTO {
   return { ...run, activity };
 }
 
-export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation']);
+export const requestPurposeSchema = z.enum(['instruction', 'review_send_back', 'return_continuation', 'resume_continuation']);
 export const requestModeSchema = z.enum(['continue', 'new']);
 export const deliveryStateSchema = z.enum(['queued', 'waiting_for_run', 'waiting_for_session', 'recorded_unconfirmed', 'aborted']);
 export const DELIVERY_STATE = deliveryStateSchema.enum;
@@ -745,7 +746,7 @@ export const requestInputSchema = z.object({
   cwd: z.string().min(1).optional(),
   requestId: z.string().min(1), expectedTaskHash: digestSchema,
   expectedPlacementRevision: z.number().int().positive(), expectedHeadRunId: runIdSchema.nullable().optional(),
-  targetPlacementId: z.string().min(1).optional(),
+  targetPlacementId: z.string().min(1).optional(), resumeFrom: resumeTargetSchema.optional(),
   review: z.array(checklistIdSchema).min(1).max(50).optional(),
   selected: selectionSchema.optional(), aiStack: aiStackPrefixSchema.optional(), ...modelPickShape,
   /** Compact the conversation before this instruction, keeping `focus` in the summary. */

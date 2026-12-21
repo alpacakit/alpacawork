@@ -160,6 +160,43 @@ test('a flying card\'s copy stands among boxless ancestor shells in the body chi
   style.remove();
 });
 
+test("a departing card reads its own animations and opacity before its copy is placed, so setting up the copy lays nothing out", () => {
+  const card = document.createElement('aside');
+  card.dataset.readerMode = 'sheet';
+  card.append(document.createElement('div'));
+  document.body.append(card);
+  let placedWhileReading = false;
+  card.getAnimations = vi.fn(() => {
+    placedWhileReading = !!document.querySelector('[data-flying-card]');
+    return [];
+  });
+  const computed = vi.spyOn(window, 'getComputedStyle');
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(() => ({ finished: new Promise(() => {}), cancel() {} }) as unknown as Animation);
+  flyAway('send', 'Sent', 2);
+  expect(card.getAnimations).toHaveBeenCalled();
+  expect(placedWhileReading).toBe(false);
+  expect(computed.mock.contexts.some(target => target instanceof Element && target.hasAttribute('data-flying-card'))).toBe(false);
+  window.dispatchEvent(new Event('pagehide'));
+  card.remove();
+});
+
+test('a departing card that shows nothing at all leaves from opacity 0 rather than becoming opaque', () => {
+  const card = document.createElement('aside');
+  card.dataset.readerMode = 'sheet';
+  card.style.opacity = '0';
+  card.append(document.createElement('div'));
+  document.body.append(card);
+  const flights: Keyframe[][] = [];
+  vi.spyOn(Element.prototype, 'animate').mockImplementation(function (this: Element, frames) {
+    if (this.hasAttribute('data-flying-card')) flights.push(frames as Keyframe[]);
+    return { finished: new Promise(() => {}), cancel() {} } as unknown as Animation;
+  });
+  flyAway('send', 'Sent', 2);
+  expect(flights[0]?.[0]?.opacity).toBe(0);
+  window.dispatchEvent(new Event('pagehide'));
+  card.remove();
+});
+
 test('a card caught on its way back goes on from where it is, and only the finger\'s own way decides', () => {
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(390); // the line at 86px
   render(<Swipe />);

@@ -11,7 +11,8 @@ import { useConnection } from "@/data/connection";
 import { useOfflineShown } from "@/data/reach";
 import { useFadeIn } from "@/lib/motion";
 import { useNow } from "@/state/clock";
-import { agentModelName } from "@/domain/agent-label";
+import { runModelLabel } from "@/domain/agent-label";
+import { AgentLabel } from "@/features/people/AgentLabel";
 import { tokenText } from "@/domain/tokens";
 import { keepPressedRow } from "../reading-position";
 import { Seg } from "@/components/ui/tabs";
@@ -120,7 +121,7 @@ function ModelLine({ model, most }: { model: TaskRunStats["models"][number]; mos
   const role = roleLabel(model.role, t);
   const live = model.runningSince.length;
   const inside = <span className="flex w-full flex-col gap-1">
-    <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate font-medium text-ink">{agentModelName(model.modelId, model.effort, model.agent).full}</span>
+    <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1"><AgentLabel label={runModelLabel(model)} agent={model.agent} className="font-medium text-ink" /></span>
       <span className={`${NUMBER} font-semibold text-ink`}><Said of="tokens" />{model.tokens !== null ? <Tokens value={model.tokens} /> : <span className="font-normal text-muted">–</span>}</span>
       <span className="flex h-lh w-3 flex-none items-center justify-end">{first && <Icon name="right" className={`size-3 transition-transform duration-(--motion-base) ${open ? "rotate-90 text-ink" : "text-muted"}`} />}</span></span>
     <span data-stats-model-meta className="flex items-baseline gap-3 pr-6 text-sm text-soft"><span className="min-w-0 flex-1 truncate">{live > 0 ? t("turns.stats.roleRunsLive", { role, count: model.runs, live }) : t("turns.stats.roleRuns", { role, count: model.runs })}</span><span className={NUMBER}><Said of="time" /><LiveWorkTime ms={model.ms} runningSince={model.runningSince} /></span></span>

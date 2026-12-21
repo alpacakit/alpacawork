@@ -10,7 +10,7 @@ import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
-  saveBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -80,9 +80,11 @@ console.log('2.1.330');
   ` }];
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
+    const reason = systemChangeReason('synthetic_legacy');
+    setBundleScopeEditApproval(db, null, 'auto', reason, system, now.toISOString());
     const legacy = prepareAutomationVersion(flow.root, legacyFiles, now, false);
-    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), undefined, 'instruction-lessons');
-    bundleLifecycle(db, flow.root, automation, { kind: 'enabled', acknowledge: false }, system, now);
+    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), reason, undefined, 'instruction-lessons');
+    bundleLifecycle(db, flow.root, automation, { kind: 'enabled' }, reason, system, now);
   }));
   // Disable Claude before upgrading to verify the upgraded built-in stays enabled with the non-Claude default AI.
   configure(true, false);
@@ -106,8 +108,14 @@ console.log('2.1.330');
       { use: 'tasks.createAndRequest', purpose: instructionLessonsWords.en.taskPurpose },
     ],
   });
-  assert.equal(version().review.state, 'ok');
   assert.equal(version().savedBy.kind, 'system');
+  const builtinReasons = () => flow.store(({ connection: db }) => db.prepare(`SELECT h.action,r.source,r.body
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN automations a ON a.external_id=h.target_id
+    WHERE h.kind='automation' AND a.builtin='instruction-lessons' ORDER BY h.seq`).all().map(row => ({ ...row })));
+  assert.deepEqual(builtinReasons().slice(-2), [
+    { action: 'updated', source: 'system', body: 'builtin_update' },
+    { action: 'activated', source: 'system', body: 'auto_apply_edit' },
+  ]);
   install();
   assert.equal(findGlobal().hash, active.hash);
 
@@ -144,10 +152,11 @@ console.log('2.1.330');
   assert.equal(unavailable.disabledReason, 'ai_unavailable');
   assert.equal(unavailable.enabled, false);
   assert.equal(version().config.uses?.ai, undefined);
+  assert.deepEqual(builtinReasons().at(-1), { action: 'deactivated', source: 'system', body: 'ai_unavailable' });
   flow.store(({ connection: db }) => {
     assert.deepEqual(bundleAutomationView(db, flow.root, unavailable, new Date()).attention, []);
     assert.deepEqual(automationDisableNotices(db, 'en'), []);
-    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, human, new Date()),
+    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, 'Synthetic enable', human, new Date()),
       { reason: { kind: 'automation_builtin_ai_unavailable' } });
   });
 
@@ -155,9 +164,9 @@ console.log('2.1.330');
   configure(true, false);
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled', acknowledge: false }, human, now);
-    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, human, now), /built-in automation/);
-    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, human, now);
+    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, 'Synthetic enable', human, now);
+    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, 'Synthetic delete', human, now), /built-in automation/);
+    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, 'Synthetic disable', human, now);
   }));
   await person.set('language', 'en', person.get().revision);
   install();
@@ -168,10 +177,10 @@ console.log('2.1.330');
   // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, human, now);
+    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now);
     const original = version();
     const files = original.files.map(file => ({ ...file, source: file.source + '\n// A user edit.\n' }));
-    saveBundleAutomation(db, findGlobal(), prepareAutomationVersion(flow.root, files), human, now.toISOString());
+    saveBundleAutomation(db, flow.root, findGlobal(), prepareAutomationVersion(flow.root, files), human, now, 'Synthetic edit');
   }));
   const custom = findGlobal();
   await person.set('language', 'ja', person.get().revision);
@@ -188,6 +197,111 @@ console.log('2.1.330');
     assert.equal(response.status, 200, await response.clone().text());
     assert.equal(list().length, 1, 'Creating a new project does not duplicate the global built-in');
   } finally { await server.close(); }
+});
+
+test('built-in installation enables on first install, while updates follow edit approval policy and preserve permission and disabled guards', async t => {
+  const cleanup: (() => void)[] = [];
+  t.after(() => { for (const remove of cleanup.reverse()) remove(); });
+  const flow = await taskFlow({ after: remove => cleanup.push(remove) });
+  const originalEnvironment = { ...process.env };
+  t.after(() => {
+    for (const key of ['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_STATE_HOME']) {
+      const value = originalEnvironment[key];
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
+  process.env.XDG_STATE_HOME = join(flow.root, 'state');
+  const stub = join(flow.root, 'agent-version.mjs');
+  writeFileSync(stub, `if (process.argv[2] !== '--version') process.exit(1);\nconsole.log('2.1.330');\n`);
+  process.env.PATH = installAgentStub(flow.root, 'alpacawork-agent', [process.execPath, stub]);
+  writeFixtureAgentConfig(join(flow.root, 'config.yaml'), {
+    agents: { worker: { ...fixtureAgentSetting('codex'), enabled: true } },
+  }, { tasks: [{ agent: 'worker', values: { model: 'gpt-6.2-sol', effort: 'high' } }] });
+
+  const findGlobal = () => flow.store(store => listBundleAutomations(store.connection, null))
+    .find(automation => automation.project === null && automation.builtin === 'instruction-lessons')!;
+  const viewOf = () => flow.store(store => bundleAutomationView(store.connection, flow.root, findGlobal(), new Date()));
+  const person = createPersonSettings(flow.root);
+
+  // First installation enables immediately under the default global manual policy.
+  installBuiltins(flow.root);
+  const initial = findGlobal();
+  assert.equal(initial.enabled, true);
+  assert.equal(initial.live, initial.latest);
+  assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'system' });
+
+  // Under global default manual policy, a system update leaves the new version awaiting approval while live keeps running.
+  await person.set('language', 'ja', person.get().revision);
+  installBuiltins(flow.root);
+  const manualPending = findGlobal();
+  assert.equal(manualPending.enabled, true);
+  assert.equal(manualPending.live, initial.live);
+  assert.notEqual(manualPending.latest, initial.latest);
+  assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
+  // Repeated installBuiltins does not bypass manual approval for the pending version.
+  installBuiltins(flow.root);
+  assert.equal(findGlobal().hash, manualPending.hash);
+  assert.equal(findGlobal().live, initial.live);
+
+  // Individual auto override applies subsequent system updates synchronously.
+  flow.store(store => store.write(() => {
+    setBundleEditApproval(store.connection, findGlobal(), 'auto', 'Synthetic override', human, new Date().toISOString());
+  }));
+  await person.set('language', 'es', person.get().revision);
+  installBuiltins(flow.root);
+  const individualAuto = findGlobal();
+  assert.equal(individualAuto.live, individualAuto.latest);
+  assert.equal(individualAuto.name, instructionLessonsWords.es.name);
+  assert.deepEqual(viewOf().editStatus, { state: 'applied', by: 'auto' });
+
+  // Individual manual override wins over global auto.
+  flow.store(store => store.write(() => {
+    const db = store.connection;
+    setBundleScopeEditApproval(db, null, 'auto', 'Synthetic global auto', human, new Date().toISOString());
+    setBundleEditApproval(db, findGlobal(), 'manual', 'Synthetic override', human, new Date().toISOString());
+  }));
+  await person.set('language', 'pt-BR', person.get().revision);
+  installBuiltins(flow.root);
+  const individualManual = findGlobal();
+  assert.equal(individualManual.live, individualAuto.live);
+  assert.notEqual(individualManual.latest, individualAuto.latest);
+  assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'manual' });
+
+  // Under global auto, adding coordinator permission stays awaiting approval even through the shared save owner.
+  flow.store(store => store.write(() => {
+    const db = store.connection;
+    const now = new Date();
+    const inherited = setBundleEditApproval(db, findGlobal(), null, 'Synthetic reset', human, now.toISOString());
+    const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, 'Synthetic enable', human, now);
+    const addedAccess = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source: `
+      export const config = {
+        on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
+        limits: { perDay: 40, aiCallsPerDay: 40, tasksPerRun: 1, waitForPrevious: false },
+        uses: { coordinator: true },
+      };
+      /** Added coordinator permission. */
+      export async function run() { return { summary: 'needs person' }; }
+    ` }], now, false);
+    saveBundleAutomation(db, flow.root, enabled, addedAccess, system, now, systemChangeReason('synthetic_update'));
+  }));
+  const permPending = findGlobal();
+  assert.notEqual(permPending.latest, permPending.live);
+  assert.deepEqual(viewOf().editStatus, { state: 'awaiting', reason: 'permission_change' });
+
+  // Disabled built-in remains disabled across system updates even under global auto.
+  flow.store(store => store.write(() => {
+    const db = store.connection;
+    const now = new Date();
+    const restored = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: individualManual.latest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, restored, { kind: 'disabled' }, 'Synthetic disable', human, now);
+  }));
+  await person.set('language', 'en', person.get().revision);
+  installBuiltins(flow.root);
+  const stopped = findGlobal();
+  assert.equal(stopped.enabled, false);
+  assert.equal(stopped.live, null);
+  assert.equal(stopped.name, instructionLessonsWords.en.name);
 });
 
 async function a1Fixture(t: TestContext) {

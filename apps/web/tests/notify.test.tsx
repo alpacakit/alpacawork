@@ -445,6 +445,54 @@ test("a dialog opened while the toasts are pointed at still sends what stays to 
   expect(shown()).toEqual([]);
 });
 
+test("a new toast returns the list to the top when the person is off it, even before a scroll event arrives", () => {
+  render(<Toaster />);
+  act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });
+  const list = document.querySelector<HTMLElement>("[data-toaster] ol")!;
+  list.scrollTop = 120;
+  act(() => { notify.error("u2 の結果を確認できません", { id: "u2", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(0);
+  // While the pointer is on the list, its place is kept.
+  fireEvent.pointerOver(list);
+  list.scrollTop = 120;
+  act(() => { notify.error("u3 の結果を確認できません", { id: "u3", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(120);
+  fireEvent.pointerOut(list);
+  // While the focus is in the list, its place is kept too.
+  act(() => list.querySelector<HTMLElement>("button")!.focus());
+  list.scrollTop = 120;
+  act(() => { notify.error("u4 の結果を確認できません", { id: "u4", action: { label: "確かめる", run: () => {} } }); });
+  expect(list.scrollTop).toBe(120);
+});
+
+test("a freshly shown list is already at the top, so its first toast does not write its scroll position", () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+  const writes: number[] = [];
+  Object.defineProperty(Element.prototype, "scrollTop", {
+    configurable: true, enumerable: descriptor.enumerable,
+    get() { return descriptor.get!.call(this); },
+    set(value: number) { writes.push(value); descriptor.set!.call(this, value); },
+  });
+  try {
+    render(<Toaster />);
+    act(() => { notify.success("コピーしました"); });
+    expect(writes).toEqual([]);
+    const list = document.querySelector<HTMLElement>("[data-toaster] ol")!;
+    list.scrollTop = 120;
+    writes.length = 0;
+    act(() => { notify.success("コピーしました 2"); });
+    expect(writes).toEqual([0]);
+    // Gone and shown again, the new list is at the top and is not written to either.
+    act(() => { for (const toast of [...useToasts.getState().toasts]) notify.hide(toast.id); });
+    expect(document.querySelector("[data-toaster] ol")).toBeNull();
+    writes.length = 0;
+    act(() => { notify.success("また出しました"); });
+    expect(writes).toEqual([]);
+  } finally {
+    Object.defineProperty(Element.prototype, "scrollTop", descriptor);
+  }
+});
+
 test("what comes while a toast is pointed at waits to come in until it is let go, so the one under the pointer stays put", () => {
   render(<Toaster />);
   act(() => { notify.error("u1 の結果を確認できません", { id: "u1", action: { label: "確かめる", run: () => {} } }); });

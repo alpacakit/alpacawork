@@ -14,7 +14,7 @@ import { routingRequests, type RoutingTasks } from './routing-work.js';
 import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { isSeatContinuation, type RESOLUTION_REASONS } from '@alpacawork/contract';
+import type { RESOLUTION_REASONS } from '@alpacawork/contract';
 import { terminal, TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
@@ -590,7 +590,7 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     return true;
   }
   /**
-   * Aborts the continuations still queued for a seat that wake.seatFailed says is failed, and carries their
+   * Aborts the return continuations still queued for a seat that wake.seatFailed says is failed, and carries their
    * deliveries, so a failed seat is not woken; the server's own Request (wake.isServerRequest, W0) goes on.
    * Only the work set's seats are considered. ReturnRouter calls it after reconciliation.
    */
@@ -603,7 +603,7 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     let aborted = false;
     for (const run of this.records) {
       const request = requests.get(run.requestId), task = tasks.get(run.task);
-      if (!work.tasks.has(run.task) || run.state !== 'queued' || !request || !isSeatContinuation(request.purpose) || !task ||
+      if (!work.tasks.has(run.task) || run.state !== 'queued' || request?.purpose !== 'return_continuation' || !task ||
         !seatFailed(task.meta, seatRunBefore(this.tx.conversationRuns(run.placementId), run))) continue;
       if (!failedDeliveryBlocked(true, this.rows.filter(row => row.deliveries.some(delivery => delivery.wakeRequestId === request.id &&
         !delivery.releasedAt)))) continue;
