@@ -1,9 +1,9 @@
 import { modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
-import { createTwoFilesPatch } from "diff";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/components/ui/icon";
 import { formatCalendarDate, formatClock } from "@/domain/time";
+import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { localDayKey } from "./place";
 
 export function kindIcon(kind: ChangeHistoryKind): IconName {
@@ -103,18 +103,18 @@ export function formatVersionNumber(version: string, t: TFunction<"changes">): s
   return /^\d+$/.test(version) ? t("automations:code.versionNumber", { number: version }) : version;
 }
 
-/** Formats serialized `config.limits` JSON into the same localized wording used by Automations. */
-export function formatLimitsValue(raw: string, t: TFunction<"changes">): string {
+/** Formats serialized `config.limits` JSON into the same localized wording used by Automations, or null when empty. */
+function resolveLimitsValue(raw: string, t: TFunction<"changes">): string | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
     return raw;
   }
-  if (parsed === null) return t("diff.empty");
+  if (parsed === null) return null;
   if (typeof parsed !== "object" || Array.isArray(parsed)) return raw;
   const entries = Object.entries(parsed as Record<string, unknown>);
-  if (entries.length === 0) return t("diff.empty");
+  if (entries.length === 0) return null;
 
   const parts: string[] = [];
   for (const [key, value] of entries) {
@@ -162,7 +162,7 @@ function modelSettingsValue(
   label: "modelOrder" | "modelPolicy" | "modelTrial",
   raw: string,
   t: TFunction<"changes">,
-): string {
+): string | null {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -201,16 +201,25 @@ function modelSettingsValue(
     add(t("panels:models.efforts"), policy.data.efforts.map(({ agent, model, effort }) => agentText(agent, { model, effort })));
     add(t("panels:models.exclude"), policy.data.exclude.map((entry) => JSON.stringify(entry)));
   }
-  return lines.join("\n") || t("diff.empty");
+  return lines.join("\n") || null;
 }
 
-export function formatDiffValue(change: HistoryValue, side: "before" | "after", t: TFunction<"changes">, language: string): string {
+/**
+ * Formats one side of a history value for diffing, returning `null` when that side has no value (so diff renderers can
+ * present pure additions or removals cleanly without treating inherited settings like `editApproval=null` as empty).
+ */
+export function resolveDiffValue(
+  change: HistoryValue,
+  side: "before" | "after",
+  t: TFunction<"changes">,
+  language: string,
+): string | null {
   const value = change[side];
   if (change.label === "editApproval") {
     if (value === "manual" || value === "auto") return t(`automations:approval.${value}`);
     if (value === null || value === "") return t("automations:approval.inherit");
   }
-  if (value === null || value === "") return t("diff.empty");
+  if (value === null || value === "") return null;
   if (change.label === "how" && (value === "review" || value === "self" || value === "test")) {
     return t(`reader:turns.checklist.how.${value}`);
   }
@@ -221,7 +230,7 @@ export function formatDiffValue(change: HistoryValue, side: "before" | "after", 
     return t(`panels:models.${value}`);
   }
   if (change.label === "limits") {
-    return formatLimitsValue(value, t);
+    return resolveLimitsValue(value, t);
   }
   if (change.label === "savedVersion" || change.label === "liveVersion") {
     const versionText = formatVersionNumber(value, t);
@@ -287,41 +296,9 @@ function parseCodeFiles(text: string | null): Map<string, string> {
   return files;
 }
 
-export type CodeDiffSummary = {
-  patch: string;
-  added: number;
-  removed: number;
-};
-
 /** Builds a git-style unified patch for `DiffBlock` from serialized automation code strings. */
-export function buildCodeDiff(before: string | null, after: string | null): CodeDiffSummary {
-  const oldFiles = parseCodeFiles(before);
-  const newFiles = parseCodeFiles(after);
-  const paths = new Set([...oldFiles.keys(), ...newFiles.keys()]);
-  const chunks: string[] = [];
-  let added = 0;
-  let removed = 0;
-
-  for (const path of paths) {
-    const oldText = oldFiles.get(path) ?? "";
-    const newText = newFiles.get(path) ?? "";
-    if (oldFiles.has(path) === newFiles.has(path) && oldText === newText) continue;
-    const raw = createTwoFilesPatch(
-      oldFiles.has(path) ? `a/${path}` : "/dev/null",
-      newFiles.has(path) ? `b/${path}` : "/dev/null",
-      oldText,
-      newText,
-    );
-    const headerIndex = raw.indexOf("\n--- ");
-    const body = headerIndex >= 0 ? raw.slice(headerIndex + 1) : raw;
-    chunks.push(`diff --git a/${path} b/${path}\n${body}`);
-    for (const line of body.split("\n")) {
-      if (line.startsWith("+") && !line.startsWith("+++ ")) added += 1;
-      else if (line.startsWith("-") && !line.startsWith("--- ")) removed += 1;
-    }
-  }
-
-  return { patch: chunks.join("\n"), added, removed };
+export function buildCodeDiff(before: string | null, after: string | null): FilesPatchSummary {
+  return buildFilesPatch(parseCodeFiles(before), parseCodeFiles(after));
 }
 
 export type RestoreItemEffect = "remove" | "clear-policy" | "recreate" | "update";

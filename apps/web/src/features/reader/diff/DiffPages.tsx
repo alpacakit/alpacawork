@@ -22,6 +22,7 @@ import { COLUMN } from "../reading-column";
 import type { Look, ViewerDocument } from "../viewer/Viewer";
 import { DiffBlock } from "./DiffBlock";
 import { DIFF_FILE_HEAD, DiffFileHeading, DiffFileName, DiffFileStats, DiffLineCounts, StructuredDiffRows, type DiffTextHighlight } from "./DiffParts";
+import { DiffPieces } from "./DiffPieces";
 import { useDiffColours } from "./diff-colours";
 import { diffLooks, folderOf, proseChanges, proseRows, readDiffFile, hasDiffRows, readDiff, readsAsProse, sideText, type DiffEntry, type ReadDiff } from "./diff-files";
 import type { StructuredDiffDocument } from "./diff-types";
@@ -353,7 +354,7 @@ const FileChanges = memo(function FileChanges({
       const side = (drop: "add" | "del") => change.pieces.filter(piece => piece.kind !== drop);
       const has = (kind: "add" | "del") => change.pieces.some(piece => piece.kind === kind || piece.kind === "same");
       const flagged = proseFlagged(change.pieces);
-      return [has("del") ? <p key={`${i}l`} className="m-0 text-base [overflow-wrap:anywhere]">{side("add").map((piece, j) => <Piece key={j} piece={piece} />)}</p> : <Empty key={`${i}l`} />,
+      return [has("del") ? <p key={`${i}l`} className="m-0 text-base [overflow-wrap:anywhere]"><DiffPieces pieces={side("add")} /></p> : <Empty key={`${i}l`} />,
         has("add") ? (
           <p
             key={`${i}r`}
@@ -365,7 +366,7 @@ const FileChanges = memo(function FileChanges({
                 : "rounded-r-(--inbox-r-sm) border-s-2 border-done bg-verdict-ok-wash py-1 pe-2"),
             )}
           >
-            {side("del").map((piece, j) => <Piece key={j} piece={piece} />)}
+            <DiffPieces pieces={side("del")} />
             {flagged && flagBadge}
           </p>
         ) : <Empty key={`${i}r`} />];
@@ -385,7 +386,7 @@ const FileChanges = memo(function FileChanges({
               : "rounded-r-(--inbox-r-sm) border-l-2 border-done bg-verdict-ok-wash px-2 py-1"),
           )}
         >
-          {change.pieces.map((piece, j) => <Piece key={j} piece={piece} />)}
+          <DiffPieces pieces={change.pieces} />
           {flagged && flagBadge}
         </p>
       );
@@ -445,15 +446,6 @@ function NotKept({ command }: { command: string | null }) {
       <CopyButton clip={() => textClip(command)} label={t("diffCard.copyCommand")} className="-my-1 size-7 min-h-7 shrink-0" />
     </div>}
   </div>;
-}
-
-/** A piece of a changed paragraph: shared words as they read, added ones on green with a line under, removed ones on red struck through. */
-function Piece({ piece }: { piece: ExcerptPiece }) {
-  if (piece.kind === "gap") return <span className="text-muted">…</span>;
-  if (piece.kind === "same") return <>{piece.text}</>;
-  return piece.kind === "add"
-    ? <ins className="rounded-xs bg-diff-add-word px-0.5 underline decoration-done decoration-2 underline-offset-4 [text-decoration-skip-ink:none]">{piece.text}</ins>
-    : <del className="rounded-xs bg-diff-del-word px-0.5 line-through decoration-error">{piece.text}</del>;
 }
 
 /** A path of a Task's folder opened as it opens (openTaskFile), in this tab. */

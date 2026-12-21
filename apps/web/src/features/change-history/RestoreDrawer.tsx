@@ -16,11 +16,9 @@ import { formatLogTime } from "@/domain/time";
 import { automationRunAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import { CodeDiffDisclosure } from "./ChangeHistoryRowDetail";
+import { FieldDiffList } from "./FieldDiffList";
 import { useRestoreApply, useRestorePlan } from "./data";
 import {
-  fieldLabel,
-  formatDiffValue,
   formatVersionNumber,
   historyEntryTitle,
   kindLabel,
@@ -393,8 +391,6 @@ function RestoreItemRow({
     effect === "remove" &&
     Boolean(item.liveVersion);
   const affectedNames = (item.affectedProjects ?? []).map((id) => projectNames.get(id) ?? id);
-  const scalarChanges = item.changes.filter((change) => change.label !== "code");
-  const codeChanges = item.changes.filter((change) => change.label === "code");
 
   const effectTag =
     effect === "remove"
@@ -496,38 +492,8 @@ function RestoreItemRow({
             </p>
           )}
 
-          {(scalarChanges.length > 0 || codeChanges.length > 0) && (
-            <div className="space-y-2">
-              {scalarChanges.length > 0 && (
-                <div className="divide-y divide-rule overflow-hidden rounded-sm border border-rule bg-bg/90">
-                  {scalarChanges.map((change, index) => (
-                    <div key={`${change.label}-${index}`} data-restore-diff-row={change.label} className="space-y-1 p-2">
-                      <div className="font-medium text-muted">{fieldLabel(t, change.label)}</div>
-                      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1">
-                        <span className="text-xs font-medium text-muted">{t("restore.current")}</span>
-                        <span
-                          data-restore-current
-                          className="rounded-xs bg-diff-del/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
-                        >
-                          {formatDiffValue(change, "before", t, i18n.language)}
-                        </span>
-                        <span className="text-xs font-medium text-muted">{t("restore.afterRestore")}</span>
-                        <span
-                          data-restore-after
-                          className="rounded-xs bg-diff-add/60 px-1.5 py-0.5 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
-                        >
-                          {formatDiffValue(change, "after", t, i18n.language)}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {codeChanges.map((change, index) => (
-                <CodeDiffDisclosure key={`code-${index}`} change={change} defaultOpen={false} />
-              ))}
-            </div>
+          {item.changes.length > 0 && (
+            <FieldDiffList changes={item.changes} variant="restore" />
           )}
 
           {affectedNames.length > 0 && (
