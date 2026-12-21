@@ -103,6 +103,7 @@ import { hostPushEvent } from '../host/alert.js';
 import type { RunRoot } from '../host/measure.js';
 import { readUnfinishedRunRecords } from '../runs/view.js';
 import { readAgentsSettings } from '../agents-settings.js';
+import { ModelRules } from '../control/model-rules.js';
 import { readServerSettings } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
@@ -469,7 +470,13 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.personSettings = personSettings;
   context.noticeState = noticeState;
   context.snippets = snippets;
-  const firstRun = createFirstRunState(root);
+  const firstRun = createFirstRunState(root, () => {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    const control = new ControlStore(root);
+    try { control.write(db => new ModelRules(db, settings.config).seedRecommended()); }
+    finally { control.close(); }
+  });
   context.firstRun = firstRun;
   const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
   context.skills = firstRunSkills;

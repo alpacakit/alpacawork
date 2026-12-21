@@ -6,13 +6,14 @@ import { problemSchema } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import { addAutomationStats, touch } from '@alpacawork/db';
+import { systemChangeReason } from '../control/change-history-record.js';
 import { readFilePublication } from '../control/file-journal.js';
 import { folderSnapshotSchema, isFolderWrite, type FolderSnapshot, type FolderWrite, type FolderWriteOperation } from './bundle-folder.js';
 import { operationErrorCode } from './bundle-ipc.js';
 import {
   AUTOMATION_SYSTEM_REASONS, automationLocalDay, bundleAccessFromFacts, bundleAddsAccess, bundleEditApplication,
   bundleLifecycle, bundleMissingDestinations, bundleNeedsBeforeEnable, bundleVersion, bundleVersionView,
-  listedBundleVersions, resolveAutomationEditApproval, systemChangeReason, type BundleAutomation,
+  listedBundleVersions, resolveAutomationEditApproval, type BundleAutomation,
 } from './bundle-store.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_AI_UNAVAILABLE_OPERATIONS_SQL,

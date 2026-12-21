@@ -488,6 +488,20 @@ test('row names release on delete and restoration validates parent and live refe
   assert.equal(rules.keyFor(undefined, project, { work: 'Build/Detail' }).work, 'W6');
 });
 
+test('the settings editor can preview the order that returns with a deleted row', t => {
+  const { model, add, store } = fixture(t);
+  const rules = model(at, configure(JSON.stringify({ agents: { claude: { command: process.execPath } } })));
+  const key = modelOrderKey(null, 'W5');
+  add([edit(key, { prefix: [say], exclude: [], preferTo: [] })]);
+  const read = () => modelRulesReadResultSchema.parse(rules.list({ editor: 'settings' }, () => true));
+  const first = read().editor!.previews.find(entry => entry.key.work === 'W5')?.first;
+  assert.equal(first?.effective.model, 'sonnet');
+  store.write(() => rules.delete({ work: 'W5', expectedVersion: 1, reason: 'Retire fixture row' }, humanWrite));
+  const deleted = read();
+  assert.ok(deleted.rows.every(entry => entry.key.work !== 'W5'));
+  assert.deepEqual(deleted.editor!.previews.find(entry => entry.key.work === 'W5')?.first, first);
+});
+
 test('the CLI creates a work row and order together, renames the row, and restores both kinds of version', async t => {
   const w = callerWorkspace(t);
   const task = seedFixtureTask(w.root, w.project, 'Build the feature');

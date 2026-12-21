@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   modelOrderKey,
+  modelRuleId,
+  MAX_MODEL_RULE_EDITS,
+  projectModelReset,
+  recommendedModelEdits,
   modelRowNameSchema,
   modelRuleKeySchema,
   modelRuleReferenceSchema,
@@ -12,6 +16,7 @@ import {
   modelRulesReadResultSchema,
   type ModelOrderKey,
   type ModelRuleKey,
+  type ModelRuleView,
 } from '@alpacawork/contract';
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
@@ -34,18 +39,24 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PendingRegion } from '@/components/ui/loadable';
 import { Tag } from '@/components/ui/tag';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { menuRow } from '@/components/ui/menu-rows';
+import { Message } from '@/components/ui/message';
+import { moveMenuFocus } from '@/features/chrome/menu-move';
+import { cn } from '@/lib/utils';
 import { SettingsActions } from '@/components/settings/SettingsActions';
 import { AgentLabel } from '@/features/people/AgentLabel';
 import { agentModelName, modelLabel, type ModelLabel } from '@/domain/agent-label';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { candidateModelName, Description, ModelRuleEditor, RowHistory } from './ModelRuleEditor';
+import { Description, ModelRuleEditor } from './ModelRuleEditor';
 import {
-  id,
   issue,
-  removeNewWork,
+  nextDraftWork,
+  modelOrderPreview,
   renumberNewWork,
+  identifyNewWork,
   modelTable,
   parseModelSaveRefusal,
   serialize,
@@ -54,8 +65,10 @@ import {
   type RowDraft,
   type Scope,
 } from './model-draft';
+import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
 import { activeStackRows } from './ai-stack-draft';
+import { DeletedModelRows } from './DeletedModelRows';
 
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
@@ -66,8 +79,9 @@ type SaveFailure =
   | { kind: 'blocked' }
   | { kind: 'allocation' }
   | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
-const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : id(key));
+const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : modelRuleId(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
+const removesRule = (draft: Draft | undefined) => !!draft && ('definition' in draft ? draft.definition.deleted : !!draft.order.cleared);
 
 function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
   if (refusal.kind === 'work_in_use') {
@@ -93,7 +107,7 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   </div>;
 }
 
-function ModelRow({ title, description, order, toggle, tag, status, edit, children }: {
+function ModelRow({ title, description, order, toggle, tag, status, edit, action, removal, children }: {
   title: string;
   description?: string;
   order: ReactNode;
@@ -101,30 +115,41 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, childr
   tag?: string;
   status?: string;
   edit?: { label: string; open: boolean; toggle: () => void };
+  action?: ReactNode;
+  removal?: { active: boolean; note: ReactNode };
   children?: ReactNode;
 }) {
+  const removed = removal?.active;
   const label = <>
     <span className="flex flex-wrap items-baseline gap-x-1.5 font-semibold">
       <span className="inline-flex min-w-0 max-w-full items-start gap-1.5">
-        <span className="min-w-0 wrap-anywhere">{title}</span>
-        {edit && <Icon name="edit" className="size-4 flex-none text-muted" />}
+        <span className={cn('min-w-0 wrap-anywhere', removed && 'text-muted line-through')}>{title}</span>
+        {edit && <Icon name="edit" className={cn('size-4 flex-none text-muted', removed && 'invisible')} />}
       </span>
       {tag && <Tag className="max-w-full whitespace-normal">{tag}</Tag>}
     </span>
-    {description && <span className="mt-1 block text-sm font-normal text-muted">{description}</span>}
-    {status && <span className="block text-xs font-normal text-muted">{status}</span>}
+    {description && <span className={cn('mt-1 block text-sm font-normal text-muted', removed && 'line-through')}>{description}</span>}
+    {status && <span className={cn('block text-xs font-normal text-muted', removed && 'invisible')}>{status}</span>}
   </>;
   return (
     <section className="min-w-0">
-      <div className="relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2">
+      <div className={cn('relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2', removed && 'bg-hover')}>
         {toggle && <div className="absolute end-full top-1 w-(--model-tree-step)">{toggle}</div>}
-        <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
-          {edit
-            ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal enabled:hover:bg-hover narrow:min-h-11"
-                aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
-            : <span className="block px-2 py-2">{label}</span>}
-        </h3>
-        {order}
+        <div className="flex min-w-0 items-start">
+          <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={tag ? undefined : title}>
+            {edit
+              ? <button type="button" disabled={removed} className="w-full rounded-sm px-2 py-2 text-start font-normal enabled:cursor-pointer enabled:hover:bg-hover narrow:min-h-11"
+                  aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
+              : <span className="block px-2 py-2">{label}</span>}
+          </h3>
+          {action && <div className={cn('shrink-0', removed && 'invisible')} inert={removed}>{action}</div>}
+        </div>
+        {/* Both states size the same grid track, including any wrapped notice. */}
+        <div className="grid min-w-0">
+          <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
+          {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
+            aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
+        </div>
       </div>
       {children && <div className="grid min-w-0 gap-3 ps-2 pb-3">{children}</div>}
     </section>
@@ -183,6 +208,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [folded, fold] = useState(new Set<string>());
   const [definitionOpen, showDefinition] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [restoring, setRestoring] = useState<string>();
+  const [restoreError, setRestoreError] = useState(false);
+  const [removals, setRemovals] = useState(new Map<string, StagedChange>());
+  const [batch, setBatch] = useState<{ stage: StagedChange; label: string }>();
+  const deletedHeading = useId();
+  const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'remove' | 'undo' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [reason, setReason] = useState('');
@@ -216,6 +248,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     ),
   });
   const editor = query.data?.editor;
+  const savedPreviews = useMemo(() => new Map(editor?.previews.map(({ key, first }) => [modelRuleId(key), first])), [editor]);
+  const ruleViews = useMemo(() => [...query.data?.rows ?? [], ...editor?.related ?? []], [query.data, editor]);
+  const viewByKey = useMemo(() => new Map(ruleViews.map(row => [modelRuleId(row.key), row])), [ruleViews]);
+  const workById = useMemo(() => new Map(ruleViews.flatMap(view => view.key.kind === 'row'
+    ? [[view.key.work, view] as const] : [])), [ruleViews]);
   useEffect(() => {
     const times = query.data?.rows.flatMap((row) => (row.active?.expiresAt ? [Date.parse(row.active.expiresAt)] : [])) ?? [];
     if (!times.length) return;
@@ -225,7 +262,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const scopes: Scope[] = [];
   for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
   scopes.push(null);
-  const table = useMemo(() => modelTable(query.data?.rows ?? [], drafts, scopes, agents), [query.data, drafts, scope, projects, agents]);
+  const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents), [ruleViews, drafts, scope, projects, agents]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
@@ -247,6 +284,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const dirty = drafts.size > 0;
   const discard = () => {
     setDrafts(new Map());
+    setRemovals(new Map());
+    setBatch(undefined);
     setReason('');
     setSeparate(false);
     setReasons(new Map());
@@ -257,32 +296,50 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     setName('');
     if (!uncertain) intent.reset();
   };
-  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending, discard });
-  const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons) => {
+  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending || !!restoring, discard });
+  const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons, nextWork = editor?.nextWork) => {
     if (!next.size) return discard();
-    if (perRow && next.size === 1) {
-      setReason(draftReasons.get([...next.keys()][0]!) ?? '');
+    if (!nextWork) return;
+    const numbered = renumberNewWork(identifyNewWork(next), draftReasons, nextWork);
+    if (perRow && numbered.drafts.size === 1) {
+      setReason(numbered.reasons.get([...numbered.drafts.keys()][0]!) ?? '');
       setSeparate(false);
     }
-    setReasons(new Map([...draftReasons].filter(([key]) => next.has(key))));
-    setDrafts(next);
+    const moved = new Map([...drafts.values()].flatMap(row => {
+      if (!('definition' in row) || !row.localWork) return [];
+      const work = numbered.newIds.get(row.localWork);
+      return work === row.key.work ? [] : [[row.key.work, work] as const];
+    }));
+    if (moved.size) {
+      fold(before => new Set([...before].flatMap(work => moved.has(work) ? moved.get(work) ?? [] : work)));
+      const edited = [...moved].find(([work]) => JSON.stringify([work]) === section);
+      if (edited) expand(edited[1] ? JSON.stringify([edited[1]]) : '');
+      if (adding?.parent && moved.has(adding.parent)) {
+        const parent = moved.get(adding.parent);
+        add(parent ? { parent } : null);
+      }
+    }
+    setReasons(numbered.reasons);
+    setDrafts(numbered.drafts);
+    return numbered;
   };
   const change = (...changes: Draft[]) => {
     const next = new Map(drafts);
     for (const row of changes) {
-      if ('order' in row && row.order.cleared && !row.base?.active) next.delete(id(row.key));
+      if ('order' in row && row.order.cleared && !row.base?.active) next.delete(modelRuleId(row.key));
       else if ('definition' in row && !row.restore && row.base?.active &&
-        JSON.stringify(row.definition) === JSON.stringify(modelRuleRowSchema.parse(row.base.active.content))) next.delete(id(row.key));
+        JSON.stringify(row.definition) === JSON.stringify(modelRuleRowSchema.parse(row.base.active.content))) next.delete(modelRuleId(row.key));
       else {
-        const prior = drafts.get(id(row.key));
-        next.set(id(row.key), 'order' in row && prior?.restore ? { ...row, restore: undefined } : row);
+        const prior = drafts.get(modelRuleId(row.key));
+        next.set(modelRuleId(row.key), 'order' in row && prior?.restore ? { ...row, restore: undefined } : row);
       }
     }
-    updateDrafts(next);
+    const numbered = updateDrafts(next);
     if (!conflict) fail(undefined);
+    return numbered;
   };
-  const orderSource = (key: ModelOrderKey) => key.target ? orderTargetName(key.target)
-    : key.work ? table.definition(key.work)?.definition.name ?? key.work : t('models.default');
+  const orderSource = (key: ModelOrderKey, source = table) => key.target ? orderTargetName(key.target)
+    : key.work ? source.definition(key.work)?.definition.name ?? key.work : t('models.default');
   const context = { table, scopes, agents, name, orderSource, change, dirty };
   const openOrder = (key: ModelOrderKey) => {
     expand(section === sectionOf(key) && same(target, key.target) && !definitionOpen ? '' : sectionOf(key));
@@ -305,7 +362,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   useEffect(() => {
     if (!jump || !editor) return;
     const block = Array.from(top.current?.querySelectorAll<HTMLElement>('[data-rule]') ?? []).find(
-      (el) => el.dataset.rule === id(jump.key),
+      (el) => el.dataset.rule === modelRuleId(jump.key),
     );
     if (!block) return;
     top.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
@@ -333,15 +390,29 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     field?.focus({ preventScroll: true });
     go(undefined);
   }, [jump, editor]);
-  const duplicateName = (row: RowDraft) => row.key.project === scope && !row.definition.deleted &&
-    table.hasSiblingName(row.definition.parent, row.definition.name, row.key.work);
-  const issues = [...drafts.values()].map(row => ({
-    key: row.key, field: 'definition' in row && duplicateName(row) ? 'duplicateName' : issue(row, agents),
-  })).filter(item => item.field);
+  useEffect(() => {
+    if (!removalFocus) return;
+    const button = [...top.current?.querySelectorAll<HTMLButtonElement>('[data-model-removal]') ?? []]
+      .find(button => button.dataset.modelRemoval === removalFocus.action && button.dataset.ruleKey === removalFocus.key);
+    button?.focus();
+    setRemovalFocus(undefined);
+  }, [removalFocus]);
+  const duplicateOf = (row: RowDraft) => row.key.project === scope && !row.definition.deleted
+    ? table.siblingNamed(row.definition.parent, row.definition.name, row.key.work) : undefined;
+  const overLimit = drafts.size > MAX_MODEL_RULE_EDITS;
+  const issues = [...drafts.values()].flatMap(row => {
+    const peer = 'definition' in row ? duplicateOf(row) : undefined;
+    const field = peer ? row.restore ? 'restoreDuplicateName' : 'duplicateName' : issue(row, agents);
+    return field ? [{ key: row.key, field, peer }] : [];
+  });
   const submit = async () => {
+    if (!uncertain && overLimit) return;
     attempt(true);
     const first = issues[0];
-    if (first && !uncertain) return visit(first.key, first.field);
+    if (first && !uncertain) {
+      if (first.field !== 'restoreDuplicateName') visit(first.key, first.field);
+      return;
+    }
     try {
       const send = async (edit: RootSettingsEdit, opId: string, basis?: import('@/data/connection').WriteBasis) => {
         const result = await save.mutateAsync({ edit, opId, basis });
@@ -384,7 +455,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         if (refusal) {
           const fallbackKey = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
           const destination = refusalDestination(refusal, fallbackKey);
-          if (destination) visit(destination.key, destination.field);
+          if (refusal.kind === 'duplicate_work_name' && refusal.row) void query.refetch();
+          else if (destination) visit(destination.key, destination.field);
           fail({ kind: 'refusal', refusal, fallbackKey });
           return;
         }
@@ -409,38 +481,94 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </Button>
     );
   if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
-  const preview = (key: ModelOrderKey): { agent: string; model: ModelLabel } | undefined => {
-    const resolved = table.resolve(key);
-    if (table.isDraft(key) || resolved && table.isDraft(resolved.key)) {
-      const first = resolved && activeStackRows(resolved.rows, agents)[0];
-      if (first) {
-        const model = candidateModelName(first, agents);
-        return { agent: first.agent, model: modelLabel(model.full, [model]) };
+  const applyStage = (stage: StagedChange, reveal = true) => {
+    updateDrafts(stage.applied, stage.appliedReasons);
+    expand('');
+    select(null);
+    add(null);
+    if (reveal) {
+      setFilter('');
+      fold(new Set());
+    }
+    fail(undefined);
+  };
+  const undo = (stage: StagedChange) => {
+    const next = undoStage(stage, drafts, reasons);
+    updateDrafts(next.drafts, next.reasons);
+    fail(undefined);
+  };
+  const undoRemoval = (key: ModelRuleKey) => {
+    const encoded = modelRuleId(key);
+    const stage = removals.get(encoded);
+    if (!stage) return;
+    undo(stage);
+    setRemovalFocus({ key: encoded, action: 'remove' });
+    const next = new Map(removals);
+    next.delete(encoded);
+    setRemovals(next);
+  };
+  const resetRows = () => {
+    const keep = resetModelDrafts(scope, drafts, reasons, removals);
+    const changes = scope ? projectModelReset(scope, ruleViews) :
+      recommendedModelEdits(editor.recommended ?? [], ruleViews, nextDraftWork(editor.nextWork, keep.drafts));
+    const stage = stageDrafts(drafts, reasons, keep.drafts, plannedDrafts(changes, ruleViews), keep.reasons);
+    if (!changes.length && stage.applied.size === drafts.size &&
+        [...stage.applied].every(([id, draft]) => drafts.get(id) === draft)) return;
+    applyStage(stage);
+    if (stage.applied.size) setBatch({ stage, label: t(scope ? 'models.projectResetDraft' : 'models.resetDraft') });
+  };
+  const restoreRow = async (row: ModelRuleView) => {
+    if (!row.key.work || restoring) return;
+    setRestoring(row.key.work);
+    setRestoreError(false);
+    try {
+      const result = await api.request(commandRoute('model/rules/list') + '?' + new URLSearchParams({
+        editor: 'settings', deleted: 'true', work: row.key.work, ...(scope && { project: scope }),
+      }), modelRulesReadResultSchema);
+      const versions = result.editor?.restoration;
+      if (!versions?.length) {
+        setRestoreError(true);
+        return;
       }
+      const stage = stageDrafts(drafts, reasons, drafts, restorationDrafts(versions));
+      applyStage(stage);
+      setBatch({ stage, label: t('models.restoreDraft', { name: modelRuleRowSchema.parse(row.latest!.content).name }) });
+      setShowDeleted(false);
+    } catch {
+      setRestoreError(true);
+    } finally {
+      setRestoring(undefined);
     }
-    const match = editor.previews.find((entry) => id(entry.key) === id(key));
-    if (!match && (key.target || key.work)) {
-      const lower = resolved && (resolved.key.work !== key.work || !same(resolved.key.target, key.target))
-        ? modelOrderKey(key.project, resolved.key.work, resolved.key.target) : modelOrderKey(key.project, key.target ? key.work : null);
-      return preview(lower);
+  };
+  // The previous order sizes the removed row. The live table still supplies previews to other rows.
+  const beforeRemoval = new Map<string, typeof table>();
+  for (const stage of [...removals.values(), ...(batch ? [batch.stage] : [])]) {
+    let previousTable: typeof table | undefined;
+    for (const [id, draft] of stage.applied) {
+      if (!removesRule(drafts.get(id)) || !removesRule(draft) || removesRule(stage.previous.get(id))) continue;
+      previousTable ??= modelTable(ruleViews, stage.previous, scopes, agents);
+      beforeRemoval.set(id, previousTable);
     }
-    if (!match?.first) return;
-    const { agent, effective } = match.first;
+  }
+  const preview = (key: ModelOrderKey, source: typeof table): { agent: string; model: ModelLabel } | undefined => {
+    const first = modelOrderPreview(source, key, savedPreviews, agents);
+    if (!first) return;
+    const { agent, effective } = first;
     const model = effective.model || agent;
     const named = effective.effort ? agentModelName(model, effective.effort, agent) : { model, full: model };
     return { agent, model: modelLabel(named.full, [named]) };
   };
-  const orderButton = (key: ModelOrderKey, title: string) => {
-    const current = table.resolve(key);
-    const status = table.isDraft(key) ? t('models.draft')
-      : scope && current && id(current.key) === id(key) ? t('models.local')
+  const orderButton = (key: ModelOrderKey, title: string, source = table) => {
+    const current = source.resolve(key);
+    const status = source.isDraft(key) ? t('models.draft')
+      : scope && current && modelRuleId(current.key) === modelRuleId(key) ? t('models.local')
       : undefined;
-    const inherited = current && id(current.key) !== id(key)
+    const inherited = current && modelRuleId(current.key) !== modelRuleId(key)
       ? current.key.work === key.work && same(current.key.target, key.target)
         ? current.key.project ? t('models.inheritScope', { name: name(current.key.project) }) : t('models.inheritGlobal')
-        : t('models.inherit', { name: orderSource(current.key) })
+        : t('models.inherit', { name: orderSource(current.key, source) })
       : undefined;
-    const unavailable = current?.base?.unavailable.length;
+    const unavailable = current && !source.isDraft(current.key) ? current.base?.unavailable.length : 0;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
     const fallback = current && activeStackRows(current.rows, agents).slice(1)
@@ -452,7 +580,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ...(deadline ? [{ text: deadline }] : []),
       ...(fallback ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
     ];
-    return <ModelOrderButton preview={preview(key)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton preview={preview(key, source)} inherited={inherited} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => {
@@ -467,6 +595,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   };
   const counts = new Map<Scope, number>();
   for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
+  const removedProjects = new Set([...drafts.values()].flatMap(draft => {
+    if (!draft.key.project || draft.key.project === scope || !draft.key.work) return [];
+    const definition = workById.get(draft.key.work);
+    const removal = definition && drafts.get(modelRuleId(definition.key));
+    if (!removal || !('definition' in removal) || !removal.definition.deleted) return [];
+    return [name(draft.key.project)];
+  }));
   const replacing = [...drafts.values()].some((row) => row.base?.active && row.base.active.state !== 'normal');
   const queryText = filter.trim().toLocaleLowerCase();
   const byParent = new Map<string | null, RowDraft[]>();
@@ -485,23 +620,17 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     add({ parent });
     setName('');
   };
-  const undoNewRow = (work: string) => {
-    const result = removeNewWork(drafts, reasons, work, editor.nextWork);
-    updateDrafts(result.drafts, result.reasons);
-    expand('');
-    add(null);
-  };
   const addRow = (parent: string | null) => {
-    const duplicate = table.hasSiblingName(parent, workName);
+    const duplicate = !!table.siblingNamed(parent, workName);
     const invalidName = duplicate || !modelRowNameSchema.safeParse(workName).success;
     return (
       <form className="flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
         event.preventDefault();
         if (invalidName) return;
-        const next = Number(editor.nextWork.slice(1)) +
-          [...drafts.values()].filter(row => 'definition' in row && !row.base).length;
-        const key = { kind: 'row', project: scope, work: `W${next}` } as const;
-        change({ key, definition: { name: workName.trim(), description: '', parent, deleted: false } });
+        const localWork = crypto.randomUUID();
+        const draftKey = { kind: 'row', project: scope, work: nextDraftWork(editor.nextWork, drafts) } as const;
+        const numbered = change({ key: draftKey, localWork, definition: { name: workName.trim(), description: '', parent, deleted: false } });
+        const key = { ...draftKey, work: numbered?.newIds.get(localWork) ?? draftKey.work };
         expand(sectionOf(key));
         select(null);
         showDefinition(true);
@@ -515,15 +644,52 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </form>
     );
   };
+  const hasLocalOrder = (key: ModelOrderKey) => {
+    const row = table.read(key);
+    return !!row.base?.active || !!row.base?.latest?.expiresAt || table.isDraft(key) && !row.order.cleared;
+  };
+  const stageRemoval = (key: ModelRuleKey) => {
+    const encoded = modelRuleId(key);
+    const removal = stageModelRemoval(key, ruleViews, drafts, reasons);
+    applyStage(removal, false);
+    if (removal.applied.has(encoded)) {
+      setRemovals(new Map(removals).set(encoded, removal));
+      setRemovalFocus({ key: encoded, action: 'undo' });
+    }
+  };
+  const removeButton = (key: ModelRuleKey, label: string) => {
+    const text = t(key.kind === 'row' ? 'models.deleteNamed' : 'models.clearNamed', { name: label });
+    return <Button variant="quiet" size="bar" type="button" aria-label={text} title={text}
+      data-model-removal="remove" data-rule-key={modelRuleId(key)} onClick={() => stageRemoval(key)}
+      className="size-11 text-soft hover:text-ink focus-visible:text-ink">
+      <Icon name="close" className="size-4" />
+    </Button>;
+  };
+  const removalNote = (key: ModelRuleKey, definitionDeleted: boolean, canUndo = true) => {
+    const id = modelRuleId(key);
+    const undoAvailable = canUndo && removals.has(id);
+    return <div className="flex items-center justify-between gap-x-2 px-2 text-xs text-muted">
+      <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
+      <Button variant="ref" className={cn('min-h-10 shrink-0', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
+        data-model-removal={undoAvailable ? 'undo' : undefined} data-rule-key={id}
+        onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>
+    </div>;
+  };
   const workBranch = (row: RowDraft, showChildren: boolean): ReactNode => {
     const { work } = row.key;
     const order = modelOrderKey(scope, work);
     const active = section === sectionOf(order);
     const own = row.key.project === scope;
-    const children = (byParent.get(work) ?? []).filter(child => showChildren || matches(child));
+    const children = (byParent.get(work) ?? []).filter(child => showChildren || child.definition.deleted || matches(child));
     const targets = new Map<string, NonNullable<Target>>();
     for (const { key } of table.orders) {
       if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
+    }
+    for (const [encoded, draft] of drafts) {
+      if (draft.key.kind === 'order' && draft.key.work === work && draft.key.target && draft.key.project === scope &&
+          ('order' in draft && draft.order.cleared || viewByKey.has(encoded))) {
+        targets.set(JSON.stringify(draft.key.target), draft.key.target);
+      }
     }
     if (active && target) targets.set(JSON.stringify(target), target);
     const groups = new Map<string, CheckTarget[]>();
@@ -533,8 +699,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       groups.set(item.folder, group);
     }
     const hasChildren = children.length > 0 || groups.size > 0;
-    const expanded = !folded.has(work) || !!queryText;
-    const rowDirty = table.isDraft(row.key) || table.isDraft(order);
+    const expanded = row.definition.deleted || !folded.has(work) || !!queryText;
     const definitionName = row.definition.name || t('models.name');
     const editOrder = (item: Target) => {
       const key = modelOrderKey(scope, work, item);
@@ -542,7 +707,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         ? !groups.has(target.folder) : !targets.has(JSON.stringify(target)));
       return (
         <>
-          <ModelRuleEditor key={id(key)} rule={key} context={context} />
+          <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context} />
           {!item && !!available.length && (
             <NativeSelect className="w-full min-w-0" aria-label={t('models.addTarget')} value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
@@ -557,16 +722,30 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     };
     const targetRow = (item: NonNullable<Target>) => {
       const title = orderTargetName(item);
+      const key = modelOrderKey(scope, work, item);
+      const removed = row.definition.deleted || removesRule(drafts.get(modelRuleId(key)));
+      const source = beforeRemoval.get(modelRuleId(row.definition.deleted ? row.key : key));
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
         description={item.kind === 'check' ? checkText(item) : undefined}
-        order={orderButton(modelOrderKey(scope, work, item), title)}>
-        {active && !definitionOpen && same(target, item) && editOrder(item)}
+        removal={{ active: removed, note: removalNote(key, false, !row.definition.deleted) }}
+        action={hasLocalOrder(key) && removeButton(key, title)}
+        order={orderButton(key, title, removed ? source : undefined)}>
+        {!removed && active && !definitionOpen && same(target, item) && editOrder(item)}
       </ModelRow>;
     };
+    const cleared = removesRule(drafts.get(modelRuleId(order)));
+    const removed = row.definition.deleted || cleared;
+    const removalKey = row.definition.deleted ? row.key : order;
+    const source = removed ? beforeRemoval.get(modelRuleId(removalKey)) ?? table : table;
     return (
-      <li key={work} className="min-w-0">
-        <ModelRow title={definitionName} description={row.definition.description} order={orderButton(order, definitionName)}
-          status={row.definition.deleted ? t('models.deleting') : rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
+      <li key={row.localWork ?? work} className="min-w-0">
+        <ModelRow title={definitionName} description={row.definition.description}
+          order={orderButton(order, definitionName, source)}
+          removal={{ active: removed, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
+            !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}
+          action={!row.restore && (own || hasLocalOrder(order)) &&
+            removeButton(own ? row.key : order, definitionName)}
+          status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           edit={own ? {
             label: t('models.editRow', { name: definitionName }),
             open: active && definitionOpen,
@@ -584,33 +763,28 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 const next = new Set(folded);
                 if (expanded) next.add(work); else next.delete(work);
                 fold(next);
-              }} disabled={!!queryText}>
+              }} disabled={row.definition.deleted || !!queryText}>
               <Icon name="right" className={`size-3.5 motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`} />
             </button>
           )}>
-          {active && (definitionOpen ? own && (
-            <div data-rule={id(row.key)} className="grid min-w-0 gap-3">
+          {!removed && active && definitionOpen && own && (
+            <div data-rule={modelRuleId(row.key)} className="grid min-w-0 gap-3">
               <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
-                <ModelRowNameField value={row.definition.name} duplicate={duplicateName(row)} onChange={name =>
+                <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
                   change({ ...row, definition: { ...row.definition, description } })} />
               </fieldset>
-              {!row.restore && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {!row.definition.parent && !row.definition.deleted && adding?.parent !== work &&
-                    <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>
-                      {t('models.addChild')}
-                    </Button>}
-                  <Button type="button" variant="quiet" className="narrow:min-h-11" onClick={() => {
-                    if (!row.base) undoNewRow(work);
-                    else change({ ...row, definition: { ...row.definition, deleted: !row.definition.deleted } });
-                  }}>{t(row.definition.deleted ? 'models.undoDelete' : 'models.deleteWork')}</Button>
-                </div>
-              )}
+              {!row.restore && !row.definition.parent && adding?.parent !== work &&
+                <div>
+                  <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>
+                    {t('models.addChild')}
+                  </Button>
+                </div>}
               {adding?.parent === work && !row.definition.deleted && addRow(work)}
             </div>
-          ) : !target && editOrder(null))}
+          )}
+          {!removed && active && !definitionOpen && !target && editOrder(null)}
         </ModelRow>
         {hasChildren && (
           <ModelChildren id={`model-children-${work}`} hidden={!expanded}>
@@ -637,7 +811,18 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     if (failure.kind === 'message') return failure.text;
     const { refusal, fallbackKey } = failure;
     switch (refusal.kind) {
-      case 'duplicate_work_name': return t('models.duplicateName');
+      case 'duplicate_work_name': {
+        const rejected = refusal.key ?? fallbackKey;
+        const sent = rejected && drafts.get(modelRuleId(rejected));
+        if (!refusal.row) return t(sent?.restore ? 'models.restoreDuplicateName' : 'models.duplicateName');
+        const peer = viewByKey.get(modelRuleId(refusal.row))?.active;
+        const rowName = peer ? modelRuleRowSchema.parse(peer.content).name :
+          sent && 'definition' in sent ? sent.definition.name : undefined;
+        return <>
+          {rowName && t('models.duplicateAt', { place: name(refusal.row.project), name: rowName })}
+          {sent?.restore ? <p>{t('models.restoreDuplicateName')}</p> : !rowName && t('models.duplicateName')}
+        </>;
+      }
       case 'invalid_work_parent': return t('models.invalidParent');
       case 'work_parent_changed': return t('models.changedParent');
       case 'no_launch_candidates': {
@@ -665,10 +850,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     }
   };
   const failureText = failureMessage();
-  const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
+  const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
+    ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
+      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="min-w-0 border-0 p-0">
         <div className="mb-4 grid min-w-0 gap-2">
           <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
             {t('models.scope')}
@@ -698,33 +884,45 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 <h2 className="text-lg font-semibold">{t('models.works')}</h2>
                 <p className="text-sm text-muted">{t('models.workGuide')}</p>
               </div>
-              {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
-                onClick={() => startRow(null)}>{t('models.add')}</Button>}
+              <div className="flex items-center gap-1">
+                {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
+                  onClick={() => startRow(null)}>{t('models.add')}</Button>}
+                <Popover open={menu} onOpenChange={setMenu}>
+                  <PopoverTrigger asChild>
+                    <Button type="button" variant="outline" size="bar" aria-label={t('models.actions')} aria-haspopup="menu">
+                      <Icon name="more" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t('models.actions')}
+                    onKeyDown={moveMenuFocus} className="w-max max-w-[calc(100dvw-16px)] p-1">
+                    <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
+                      setMenu(false);
+                      setShowDeleted(!showDeleted);
+                      setRestoreError(false);
+                    }}>{t('models.deleted')}</button>
+                    <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
+                      setMenu(false);
+                      resetRows();
+                    }}>{t(scope ? 'models.resetProject' : 'models.resetRecommended')}</button>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 ps-2">
-              <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1 narrow:min-h-11"
+            <div className="ps-2">
+              <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="w-full narrow:min-h-11"
                 value={filter} onChange={event => setFilter(event.target.value)} />
-              <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
-                onClick={() => setShowDeleted(!showDeleted)}>{t('models.deleted')}</Button>
             </div>
             {showDeleted && (
-              <div className="grid min-w-0 gap-2 rounded-md border border-line p-2">
-                {deleted.isError ? <Button variant="ref" onClick={() => void deleted.refetch()}>{t('models.retry')}</Button> :
-                  deleted.isPending ? <PendingRegion pending shape="settingsAi" /> :
-                  (() => {
-                    const rows = deleted.data?.rows.filter(row => row.key.kind === 'row' && row.key.project === scope) ?? [];
-                    return rows.length ? rows.map(row =>
-                      <RowHistory key={id(row.key)} view={row} context={context} />) :
-                      <p className="text-sm text-muted">{t('models.noDeleted')}</p>;
-                  })()}
-              </div>
+              <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
+                close={() => setShowDeleted(false)} restore={restoreRow} error={restoreError}
+                disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
             )}
             {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
             {adding?.parent === null && addRow(null)}
             <ul className="min-w-0 list-none divide-y divide-line p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
             </ul>
-            {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
+            {queryText && !topRows.length && <p className="ps-2 text-sm text-muted">{t('models.noMatch')}</p>}
           </div>
         </div>
       </fieldset>
@@ -733,17 +931,24 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           <>
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere">
+                {batch && <Message size="band" tone="info" live title={batch.label} action={{
+                  label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
+                  run: () => { undo(batch.stage); setBatch(undefined); },
+                }} />}
+                {!!removedProjects.size && <p className="text-sm text-muted">
+                  {t('models.alsoClears', { names: new Intl.ListFormat(i18n.resolvedLanguage).format([...removedProjects]) })}
+                </p>}
                 {drafts.size > 1 && (
                   <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" disabled={pending || uncertain} checked={separate}
+                    <input type="checkbox" disabled={pending || uncertain || !!restoring} checked={separate}
                       onChange={(event) => setSeparate(event.target.checked)} />
                     {t('models.separateReasons')}
                   </label>
                 )}
                 {perRow ? [...drafts].map(([key, row]) => (
                   <ChangeReasonField key={key} label={rulePlace(row.key)} value={reasons.get(key) ?? ''}
-                    disabled={pending || uncertain} onChange={(value) => setReasons(new Map(reasons).set(key, value))} />
-                )) : <ChangeReasonField value={reason} onChange={setReason} disabled={pending || uncertain} />}
+                    disabled={pending || uncertain || !!restoring} onChange={(value) => setReasons(new Map(reasons).set(key, value))} />
+                )) : dirty && <ChangeReasonField value={reason} onChange={setReason} disabled={pending || uncertain || !!restoring} />}
               </div>
             )}
             {replacing && <span className="text-sm text-warn">{t('models.replacing')}</span>}
@@ -755,18 +960,16 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                   : t('settings.status.saved')
               }
               issues={
-                (failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
+                (overLimit || failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
                   <FieldError className="mt-0">
+                    {overLimit && <p>{t('models.batchLimit', { count: MAX_MODEL_RULE_EDITS })}</p>}
                     {failureText}
                     {failure?.kind === 'allocation' && (
                       <Button variant="ref" className="ms-1.5" onClick={async () => {
                         const latest = await query.refetch();
                         const nextWork = latest.data?.editor?.nextWork;
                         if (!latest.isSuccess || !nextWork) return;
-                        const next = renumberNewWork(drafts, reasons, nextWork);
-                        const edited = [...drafts.values()].find(row => sectionOf(row.key) === section)?.key.work;
-                        if (edited && next.newIds.has(edited)) expand(JSON.stringify([next.newIds.get(edited)]));
-                        updateDrafts(next.drafts, next.reasons);
+                        updateDrafts(drafts, reasons, nextWork);
                         fail(undefined);
                       }}>{t('models.retry')}</Button>
                     )}
@@ -778,7 +981,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                           const latest = await query.refetch();
                           if (!latest.isSuccess) return;
                           const next = new Map(drafts);
-                          next.delete(id(conflict));
+                          next.delete(modelRuleId(conflict));
                           updateDrafts(next);
                           setConflict(undefined);
                           fail(undefined);
@@ -793,12 +996,13 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                       </Button>
                     )}
                     {attempted &&
-                      issues.map(({ key, field }) => (
-                        <div key={id(key)}>
+                      issues.filter(({ field }) => field !== 'duplicateName').map(({ key, field, peer }) => (
+                        <div key={modelRuleId(key)}>
                           {t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
-                          <Button variant="ref" className="ms-1.5" onClick={() => visit(key, field)}>
-                            {t('agentSettings.aiStack.showRow')}
-                          </Button>
+                          {(field !== 'restoreDuplicateName' || peer) &&
+                            <Button variant="ref" className="ms-1.5" onClick={() => visit(peer?.key ?? key, field)}>
+                              {t('agentSettings.aiStack.showRow')}
+                            </Button>}
                         </div>
                       ))}
                     <p>{t('models.kept')}</p>
@@ -806,10 +1010,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 )
               }
             >
-              <Button variant="outline" disabled={!dirty || pending || uncertain} onClick={discard}>
+              <Button variant="outline" disabled={!dirty || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || (!uncertain && (!dirty || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!dirty || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

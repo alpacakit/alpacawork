@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { defaultUiLocale, uiLocales } from "@alpacawork/core/ui-language";
@@ -92,9 +92,18 @@ function mockModelsApi(options: {
   coordinatorAvailable?: boolean;
   nextWork?: () => string;
   addedOrders?: () => Promise<ReturnType<typeof rowView>[]>;
+  child?: boolean;
+  deleted?: boolean;
   onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
 }) {
   const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
+  const { availability: _availability, ...relatedOrder } = projectWorkOrder;
+  const child = rowView({ kind: 'row', project: null, work: 'W2' }, 5,
+    { name: 'Details', description: '', parent: 'W1', deleted: false });
+  const deletedKey = { kind: 'row', project: null, work: 'W3' } as const;
+  const deleted = rowView(deletedKey, 6, { name: 'Build', description: '', parent: null, deleted: true });
+  const { availability: _deletedAvailability, ...base } = deleted;
+  const previous = rowView(deletedKey, 7, { name: 'Build', description: '', parent: null, deleted: false }).active;
   const available = { agent: "claude", effective: { agent: "claude", model: "opus", effort: "high" } };
   const coordinatorFirst = options.coordinatorAvailable === false
     ? null
@@ -109,15 +118,21 @@ function mockModelsApi(options: {
     if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: [] });
     if (href.includes("/api/commands/model/rules/list")) {
       const parsed = new URL(href, "http://localhost");
+      if (options.deleted && parsed.searchParams.get('deleted')) {
+        return answer({ rows: [deleted], ...(parsed.searchParams.has('work') && {
+          editor: { nextWork: 'W4', previews: [], targets: [], restoration: [{ base, version: previous }] },
+        }) });
+      }
       const scope = parsed.searchParams.get("project");
       const rows = scope === PROJECT_TASK
         ? [globalRow, defaultOrder, coordinatorOrder, projectWorkOrder]
         : [globalRow, defaultOrder, coordinatorOrder];
       if (options.addedOrders) rows.push(...await options.addedOrders());
       return answer({
-        rows,
+        rows: [...rows, ...(options.child ? [child] : [])],
         editor: {
           nextWork: options.nextWork?.() ?? "W2",
+          related: scope ? [] : [relatedOrder],
           targets: [],
           previews: [
             { key: modelOrderKey(null), first: available },
@@ -134,6 +149,39 @@ function mockModelsApi(options: {
   });
 }
 
+test('deleting a folded parent reveals its removed children and hands focus to undo and back', async () => {
+  mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  const details = screen.getByRole('heading', { name: 'Details' });
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse “Build”' }));
+  expect(details.closest('[hidden]')).not.toBeNull();
+  const remove = screen.getByRole('button', { name: 'Delete “Build”' });
+  remove.focus();
+  fireEvent.click(remove);
+  expect(details.closest('[hidden]')).toBeNull();
+  const undo = screen.getByRole('button', { name: 'Undo' });
+  expect(document.activeElement).toBe(undo);
+  fireEvent.click(undo);
+  expect(document.activeElement).toBe(remove);
+});
+
+test('a restoration conflict directs the user to the editable row with the same name', async () => {
+  const onSet = vi.fn(() => answer({ rows: [], hidden: [], changeId: 'unused' }));
+  mockModelsApi({ deleted: true, onSet });
+  await act(async () => { await activateLocale('en'); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Deleted rows' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Restore “Build”' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Save$/ }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Rename the existing row');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Go to the row' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Row name' })));
+  expect(onSet).not.toHaveBeenCalled();
+});
+
 async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
@@ -141,7 +189,7 @@ async function openModelsTab() {
   await waitFor(() => expect(screen.getByRole("button", { name: "Edit model order for “Default”" })).toBeTruthy());
 }
 
-test("work_in_use refusal names the work and reference across all 5 locales, keeps drafts, and lets the user clear and re-save", async () => {
+test("work_in_use refusal keeps the deletion and its dependent edits so the user can retry", async () => {
   const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];
   let attempt = 0;
   mockModelsApi({
@@ -154,7 +202,6 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
           detail: {
             kind: "work_in_use",
             work: "W1",
-            overrides: [modelOrderKey(PROJECT_TASK, "W1")],
             placements: [{ id: "A1", task: "T15" }, { id: "A2", task: "T15" }],
           },
         });
@@ -166,15 +213,13 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: "Edit row “Build”" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete this row" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete “Build”" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => {
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Build");
-    expect(text).toContain("Projects with overrides: Alpha");
     expect(text).toContain("Tasks with an assigned AI: T15");
     expect(text.indexOf("Tasks with an assigned AI: T15")).toBeLessThan(text.indexOf("Your drafts have been kept."));
   });
@@ -184,26 +229,22 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
     await act(async () => { await activateLocale(locale); });
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Build");
-    expect(text).toContain("Alpha");
+    expect(text).toContain("T15");
     expect(text).not.toContain("models.");
   }
   await act(async () => { await activateLocale("en"); });
 
-  // The user was navigated to Alpha where Build remains visible so its override can be cleared while keeping the Global deletion draft.
-  await waitFor(() => expect(screen.getByRole("button", { name: "Revert to “Global”" })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Revert to “Global”" }));
   expect(bodies[0]).toMatchObject({ reason: "Drop Build" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Enter a reason for each row" }));
   const reasons = screen.getAllByRole("textbox", { name: /›/ });
   expect(reasons).toHaveLength(2);
   fireEvent.change(reasons[0]!, { target: { value: "Drop Build" } });
   expect((screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.change(reasons[1]!, { target: { value: "Remove the override" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(bodies[1]).not.toHaveProperty("reason");
-  expect(bodies[1]!.changes).toMatchObject([{ reason: "Drop Build" }, { reason: "Remove the override" }]);
+  expect(bodies[1]!.changes).toMatchObject([{ reason: "Drop Build" }, { reason: "" }]);
   expect(bodies[1]!.changes.map((c) => c.key)).toEqual(
     expect.arrayContaining([buildRow, modelOrderKey(PROJECT_TASK, "W1")]),
   );
@@ -383,7 +424,9 @@ test("a sibling name already in use is explained before adding, or on refusal if
   fireEvent.click(add);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Add an analysis workflow" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
-  expect((await screen.findByRole("alert")).textContent).toContain("already uses this name");
+  const refusal = (await screen.findByRole("alert")).textContent;
+  expect(refusal).toContain("Analysis");
+  expect(refusal).toContain("Alpha");
   expect(onSet).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Edit row “Analysis”" })).toBeTruthy();
 });

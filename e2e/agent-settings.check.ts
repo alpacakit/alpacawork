@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Page } from '@playwright/test';
 import { commandPost } from './command-post.ts';
+import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import { writeFixtureConfig } from './fixture-writes.ts';
 import { fixtureAgentSetting, installAgentStub } from '../tests/helpers/agent-stub.ts';
 import { test, expect, open, openCoordinator } from './fixtures.ts';
@@ -213,4 +214,45 @@ test('model order values start in one column across work row depths', async ({ p
     expect(title.x).toBeCloseTo(start, 1);
     expect(title.fits).toBe(true);
   }
+});
+
+test('clearing a project model order keeps the next row in place when the inherited order wraps', async ({ page, runtime }) => {
+  const model = (name: string) => ({ agent: 'codex', values: { model: name, effort: 'medium' } });
+  const astra = model('gpt-6.3-astra');
+  writeFixtureConfig(runtime.root, stringify({
+    agents: { codex: fixtureAgentSetting('codex'), claude: { enabled: false } },
+  }), { tasks: [astra], coordinator: [astra] });
+
+  const rules = runtime.origin + '/api/commands/model/rules';
+  const { editor } = await (await page.request.get(rules + '/list?editor=settings')).json();
+  const work: string = editor.nextWork;
+  const following = `W${Number(work.slice(1)) + 1}`;
+  const project = SAMPLE_PROJECT.id;
+  const stamp = { expectedVersion: 0, expectedActiveVersion: null };
+  const saved = await commandPost(page.request, rules + '/set', { data: { changes: [
+    { ...stamp, key: { kind: 'row', project: null, work },
+      content: { name: 'Draft', description: '', parent: 'W2', deleted: false } },
+    { ...stamp, key: { kind: 'row', project: null, work: following },
+      content: { name: 'Revise', description: '', parent: 'W2', deleted: false } },
+    { ...stamp, key: { kind: 'order', project: null, work, coordinator: false, target: null },
+      content: { prefix: [astra, model('gpt-6.2-sol'), model('gpt-6.1-terra'), model('gpt-6-luna')] } },
+    { ...stamp, key: { kind: 'order', project, work, coordinator: false, target: null }, content: { prefix: [astra] } },
+  ] } });
+  expect(saved.ok(), await saved.text()).toBe(true);
+
+  await page.setViewportSize({ width: 390, height: 900 });
+  await open(page, runtime, '?agent=1');
+  await page.keyboard.press('Control+,');
+  await page.getByRole('tab', { name: 'Models', exact: true }).click();
+  await page.getByLabel('Settings scope').selectOption(project);
+  const clear = page.getByRole('button', { name: 'Clear settings for “Draft”' });
+  const next = page.getByRole('heading', { level: 3, name: 'Revise', exact: true });
+  await clear.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const position = () => next.evaluate(el => el.getBoundingClientRect().top -
+    el.closest('.\\@container\\/model-table')!.getBoundingClientRect().top);
+  const before = await position();
+  await clear.click();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeFocused();
+  expect(await position()).toBe(before);
 });

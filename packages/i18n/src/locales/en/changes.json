@@ -146,6 +146,7 @@
     "reason": "Change reason",
     "systemReason": "The system updated this setting",
     "systemReasons": {
+      "seed_model_recommendations": "Added the recommended model settings",
       "consecutive_failures": "Stopped after consecutive run failures",
       "program_contract_changed": "Stopped because the automation contract changed",
       "program_disabled": "The automation program requested a stop",

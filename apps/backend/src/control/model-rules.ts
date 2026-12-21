@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
-  modelWorkOrderStages, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, modelRulesResultSchema, selectionOffer,
+  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, modelRulesResultSchema, selectionOffer, recommendedModelEdits,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -13,9 +13,10 @@ import {
 } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import type { AgentsSettings } from '../agents-settings.js';
+import { recommendedModelRows } from './recommended-model-rows.js';
 import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
-import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, validateChangeReason } from './change-history-record.js';
+import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, systemChangeReason, validateChangeReason } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
 import { projectsAbove } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
@@ -128,6 +129,8 @@ type SolveInput = {
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
 type RuleWrite = { changeId?: string; actor?: unknown; caller: Caller };
+type RuleBatchWrite = (RuleWrite & { reason?: string; systemReason?: never })
+  | { changeId?: string; actor: { kind: 'system' }; caller?: never; reason?: never; systemReason: ReturnType<typeof systemChangeReason> };
 type RulePatch = Partial<ModelRuleOrder>;
 type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { prefix: AiStackPrefix }>, 'prefix'> & { patch: RulePatch });
 type ViewCache = {
@@ -156,8 +159,8 @@ export class ModelRules {
     return row ? decodeVersion(row) : null;
   }
 
-  private effective(latest: ModelRuleVersion | null) {
-    return latest?.expiresAt && latest.createdAt <= this.now && latest.expiresAt > this.now ? latest : this.latestNormal(latest);
+  private effective(latest: ModelRuleVersion | null, at = this.now) {
+    return latest?.expiresAt && latest.createdAt <= at && latest.expiresAt > at ? latest : this.latestNormal(latest);
   }
 
   private latestIn(project: string | null): ModelRuleVersion[] {
@@ -333,13 +336,14 @@ export class ModelRules {
   }
 
   private solve({ project, key, input = {}, prefix, placement, selected, requestSelected, workSelector, selectedNamed, userNamed = false, automation = false,
-    requireCandidate = true, preparingPlacement = false }: SolveInput, focus?: ModelRuleVersion, target: OrderKey['target'] = key.target) {
+    requireCandidate = true, preparingPlacement = false }: SolveInput, focus?: ModelRuleVersion, target: OrderKey['target'] = key.target,
+    includeDeleted = false) {
     const { coordinator } = key;
     const placing = placement && !('provenance' in placement) ? placement : undefined;
     const expired: { expired: ModelRuleVersion; active: ModelRuleVersion | null }[] = [];
     const find = (key: OrderKey | undefined) => key ? this.findStage(key, expired) : null;
     const selectedRow = key.work ? this.definition(key.work) : null;
-    if (key.work && !focus) this.resolveWork(project, key.work);
+    if (key.work && !focus) this.resolveWork(project, key.work, { deleted: includeDeleted });
     const parent = selectedRow ? rowOf(selectedRow).parent : null;
     const focusKey = focus?.key.kind === 'order' ? focus.key : null;
     const rootFocus = focusKey !== null && focusKey.work === null;
@@ -553,6 +557,12 @@ export class ModelRules {
     return !check || check.project !== target.project || check.path !== target.folder;
   }
 
+  private editView(latest: ModelRuleVersion): ModelRuleView {
+    const active = this.effective(latest);
+    return { key: latest.key, latest, active, latestVersion: latest.version, activeVersion: active?.id ?? null,
+      expiry: null, unavailable: [], reviewTarget: false };
+  }
+
   view(key: ModelRuleKey): ModelRuleView {
     return this.rowView(key, this.find(key)).view;
   }
@@ -651,24 +661,54 @@ export class ModelRules {
       .filter(row => !available || row.availability?.first);
     if (!editor) return { rows };
     const scope = project ?? null;
+    const nextWork = this.nextWork();
+    if (deleted && selected) {
+      const live = this.editorVersions(canRead);
+      const root = definitions.get(selected);
+      const restoration = root && rowOf(root).deleted
+        ? modelRowRestoration(root, live, (key, version) => this.find(key, version), (version, at) => this.effective(version, at))
+          .map(({ after, before }) => ({ base: this.editView(after), version: before }))
+        : [];
+      return { rows, editor: { nextWork, targets: [], previews: [], restoration } };
+    }
     const catalog = catalogView(this.db, scope ? catalogProjects(this.db, scope) : [globalScope]);
     const targets = [
       ...[...catalog.folders.keys()].map(folder => ({ target: { kind: 'folder' as const, folder }, text: folder })),
       ...catalog.checks.map(check => ({ target: { kind: 'check' as const, folder: check.path, project: check.project, check: check.id }, text: check.text })),
     ];
-    const keys: OrderKey[] = [modelOrderKey(scope)];
-    if (!scope) keys.push(modelRootKey(true));
+    const keys: OrderKey[] = [modelOrderKey(scope), scope ? modelOrderKey(null) : modelRootKey(true)];
     for (const { key } of rows) {
       if (key.kind === 'row') {
         if (!rowOf(definitions.get(key.work)!).deleted) keys.push(modelOrderKey(scope, key.work));
       } else if (key.target) keys.push({ ...key, project: scope });
     }
     const previews = [...new Map(keys.map(key => [keyId(key), key])).values()].map(key => {
-      const result = this.solve({ project: scope, key: { ...taskKey(key.coordinator), work: key.work },
+      const result = this.solve({ project: key.project, key: { ...taskKey(key.coordinator), work: key.work },
         requireCandidate: false }, undefined, key.target);
       return { key, first: this.availability(result, path, holds).first };
     });
-    return { rows, editor: { nextWork: this.nextWork(), targets, previews } };
+    // A deleted row's own order survives and becomes effective again when the row is restored.
+    const retained = deleted ? [] : versions.filter((version): version is ModelRuleVersion & { key: OrderKey } => {
+      const { key } = version;
+      if (key.kind !== 'order' || !key.work || key.target) return false;
+      const definition = definitions.get(key.work);
+      return !!definition && rowOf(definition).deleted && definition.key.project === key.project;
+    });
+    const retainedPreviews = retained.map(({ key }) => {
+      const result = this.solve({ project: key.project, key: { ...taskKey(), work: key.work }, requireCandidate: false },
+        undefined, null, true);
+      return { key, first: this.availability(result, path, holds).first };
+    });
+    const related = deleted ? [] : this.editorVersions(canRead)
+      .filter(version => !scopes.includes(version.key.project))
+      .map(version => this.editView(version));
+    return { rows, editor: { nextWork, targets, previews: [...previews, ...retainedPreviews],
+      related: [...related, ...retained.map(version => this.editView(version))],
+      ...(scope === null && !deleted && { recommended: recommendedModelRows(this.config) }) } };
+  }
+
+  private editorVersions(canRead: (key: ModelRuleKey) => boolean) {
+    return allCatalogProjects(this.db, { includeInactive: true }).flatMap(({ id }) => this.latestIn(id)).filter(({ key }) => canRead(key));
   }
 
   private searchTerms({ view, selection }: ReturnType<ModelRules['rowView']>): string[] {
@@ -838,11 +878,22 @@ export class ModelRules {
     return row;
   }
 
-  set(changes: RuleEdit[], { changeId = randomUUID(), actor, caller, reason }: RuleWrite & { reason?: string }) {
-    const shared = reason?.trim();
+  seedRecommended() {
+    // Setup can already save the root orders. Work-row edits take precedence over seeding.
+    if (this.db.prepare(`SELECT 1 FROM change_history h JOIN model_rule_versions v ON v.id=h.after_model_version_id
+      WHERE h.kind='model-rule' AND v.work IS NOT NULL LIMIT 1`).get()) return;
+    const edits = recommendedModelEdits(recommendedModelRows(this.config),
+      this.editorVersions(() => true).map(version => this.editView(version)), this.nextWork());
+    if (edits.length) this.set(edits, { actor: { kind: 'system' }, systemReason: systemChangeReason('seed_model_recommendations') });
+  }
+
+  set(changes: RuleEdit[], write: RuleBatchWrite) {
+    const { changeId = randomUUID(), actor, caller, reason, systemReason } = write;
+    const shared = systemReason?.system ?? reason?.trim();
     if (shared && changes.some(edit => edit.reason?.trim()))
       throw invalid('Provide one change reason or reasons for individual rules');
-    const reasons = changes.map(edit => validateChangeReason(caller, shared || edit.reason));
+    const reasons = systemReason ? changes.map(() => systemReason.system)
+      : changes.map(edit => validateChangeReason(caller, shared || edit.reason));
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const newWork = changes.flatMap(({ key, expectedVersion }) =>
@@ -874,7 +925,7 @@ export class ModelRules {
       const { key, active } = rows[index]!;
       const previous = latest[index];
       const text = reasons[index] ?? null;
-      const reasonId = text === null ? null : sharedId ?? operation.addReason({ source: 'user', text });
+      const reasonId = text === null ? null : sharedId ?? operation.addReason({ source: systemReason ? 'system' : 'user', text });
       if (shared && reasonId !== null) sharedId = reasonId;
       recordModelRuleHistory(this.db, {
         at, actor, project: key.project, targetId: JSON.stringify(key),
