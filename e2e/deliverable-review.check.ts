@@ -93,6 +93,17 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
 
       if (!phone) {
+        // The item popup's heading and count stay inside the popup's own inset, like the rows under them.
+        await stage.locator('[data-open-item-sheet]').click();
+        const surface = page.getByRole('dialog', { name: /項目一覧/ });
+        const frame = (await surface.boundingBox())!;
+        for (const words of [surface.getByText('項目一覧', { exact: true }), surface.getByText(/^\d+件$/)]) {
+          await expect(words).toBeVisible();
+          const box = (await words.boundingBox())!;
+          expect(Math.min(box.x - frame.x, frame.x + frame.width - box.x - box.width, box.y - frame.y)).toBeGreaterThanOrEqual(8);
+        }
+        await page.keyboard.press('Escape');
+        await expect(surface).toBeHidden();
         const pane = stage.locator('xpath=ancestor::*[@data-desk-slot][1]');
         const maximize = pane.locator('[data-desk-maximize]');
         if (await maximize.isVisible()) await maximize.click();
