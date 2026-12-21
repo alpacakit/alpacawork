@@ -135,9 +135,24 @@ test("history and two limit rings fit beside the project switcher in a narrow de
   const setWidth = (width: number) => page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
   const expectFits = (label: string, selector?: string) =>
     expect.poll(() => headerProblems(page, selector), { message: label }).toEqual([]);
+  const expectSingleRow = (label: string, selector = "[data-inbox-left-head]") =>
+    expect.poll(() => page.locator(selector).evaluate(head => {
+      const barH = parseFloat(getComputedStyle(head).getPropertyValue("--inbox-bar-h"));
+      const height = head.getBoundingClientRect().height;
+      const centers = [...head.querySelectorAll<HTMLElement>("button")]
+        .filter(button => button.getClientRects().length)
+        .map(button => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; });
+      const spread = centers.length ? Math.max(...centers) - Math.min(...centers) : 0;
+      return height <= barH + 0.5 && spread <= 2;
+    }), { message: label }).toBe(true);
+  await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
+  for (const width of [520, 360, 300, 240]) {
+    await setWidth(width);
+    await expectFits(`single-row left column at ${width}px with two limit rings`);
+    await expectSingleRow(`single-row height and alignment at ${width}px`);
+  }
   await page.locator("[data-inbox-open-other]").click();
   await expect(header.locator("[data-history-back]")).toBeEnabled();
-  await expect(header.locator("[data-limits-agent]")).toHaveCount(2);
 
   for (const width of [520, 300, 240]) {
     await setWidth(width);

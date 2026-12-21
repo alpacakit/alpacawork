@@ -25,16 +25,15 @@ const identityWidth = (width: number) => width;
 const px = (value: string) => { const size = parseFloat(value); return Number.isFinite(size) ? size : 0; };
 const drawn = (element: Element | null): element is HTMLElement => !!element && element.getClientRects().length > 0;
 interface StoppedRooms {
-  /** Room while the project heading keeps a readable label beside its controls. */
-  preferred: number;
-  /** Room when the heading gives up all but its mark, as the header's width rule allows. */
-  full: number;
+  /** Candidate widths in order of layout compactness: one row with a heading label, one row with mark only,
+   *  and — when the header allows wrapping — a wrapped row beside trailing buttons, then its own wrapped row. */
+  candidates: readonly number[];
 }
-const ROOMLESS: StoppedRooms = { preferred: Infinity, full: Infinity };
+const ROOMLESS: StoppedRooms = { candidates: [Infinity] };
 
-/** The width the header has for the stopped words, with every other control at its own size. The header's layout
- *  decides it: a narrow desktop column keeps the words on its action row, while a single-row header shares that row
- *  with its heading, whose label is kept when a wording still fits beside it. */
+/** The width the header has for the stopped words, with every other control at its own size. Single-row layouts
+ *  share the row with the project heading first; when a wrapping desktop header cannot fit any reset time on one row,
+ *  it tries the wrapped action row beside trailing controls before claiming a row of its own. */
 function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
   const header = trigger.closest<HTMLElement>("[data-inbox-left-head]");
   if (!header || !(header.getBoundingClientRect().width > 0)) return ROOMLESS;
@@ -50,15 +49,6 @@ function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
   const historyWidth = drawn(history) ? history.getBoundingClientRect().width : 0;
   const offlineWidth = drawn(offline) ? offline.getBoundingClientRect().width : 0;
   const headerStyle = getComputedStyle(header);
-  if (headerStyle.flexWrap === "wrap") {
-    const actions = header.querySelector<HTMLElement>("[data-inbox-header-actions]");
-    if (!actions) return ROOMLESS;
-    const status = trigger.closest<HTMLElement>("[data-inbox-header-status]");
-    const gaps = (historyWidth > 0 ? px(getComputedStyle(actions).columnGap) : 0)
-      + (offlineWidth > 0 && status ? px(getComputedStyle(status).columnGap) : 0);
-    const room = contentWidth(actions) - historyWidth - offlineWidth - chrome - gaps;
-    return { preferred: room, full: room };
-  }
   const heading = header.querySelector<HTMLElement>("[data-project-heading]");
   const headingFloor = heading ? px(getComputedStyle(heading).minInlineSize) || heading.getBoundingClientRect().width : 0;
   const trailing = header.querySelector<HTMLElement>("[data-inbox-header-trailing]");
@@ -67,8 +57,19 @@ function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
   const gap = px(headerStyle.columnGap);
   const count = 2 + (historyWidth > 0 ? 1 : 0) + (offlineWidth > 0 ? 1 : 0) + trailingItems.length;
   const gaps = gap * (count - 1) - (offlineWidth > 0 ? gap / 2 : 0);
-  const full = contentWidth(header) - headingFloor - historyWidth - offlineWidth - trailingWidth - chrome - gaps;
-  return { preferred: full - (projectHeaderLabelMin(headingFloor) - headingFloor), full };
+  const headerWidth = contentWidth(header);
+  const full = headerWidth - headingFloor - historyWidth - offlineWidth - trailingWidth - chrome - gaps;
+  const preferred = full - (projectHeaderLabelMin(headingFloor) - headingFloor);
+  if (headerStyle.flexWrap !== "wrap") return { candidates: [preferred, full] };
+  const actions = header.querySelector<HTMLElement>("[data-inbox-header-actions]");
+  const status = trigger.closest<HTMLElement>("[data-inbox-header-status]");
+  const actionGap = actions ? px(getComputedStyle(actions).columnGap) : gap;
+  const statusGap = status ? px(getComputedStyle(status).columnGap) : gap / 2;
+  const ownGaps = (historyWidth > 0 ? actionGap : 0) + (offlineWidth > 0 ? statusGap : 0);
+  const wrappedOwn = headerWidth - historyWidth - offlineWidth - chrome - ownGaps;
+  const trailingGaps = trailingItems.length > 0 ? actionGap + gap * (trailingItems.length - 1) : 0;
+  const wrappedRow = wrappedOwn - trailingWidth - trailingGaps;
+  return { candidates: [preferred, full, wrappedRow, wrappedOwn] };
 }
 
 /** Follows the header's layout, so a changed width, history or connection state picks a wording that still fits. */
@@ -80,8 +81,10 @@ function useStoppedRoom(trigger: RefObject<HTMLButtonElement | null>, active: bo
     if (!element) return;
     const measure = () => {
       const next = stoppedRoom(element);
-      setRoom(current => (next.preferred === current.preferred && next.full === current.full)
-        || (Math.abs(next.preferred - current.preferred) < 0.25 && Math.abs(next.full - current.full) < 0.25) ? current : next);
+      setRoom(current => next.candidates.length === current.candidates.length
+        && next.candidates.every((value, index) => value === current.candidates[index]
+          || Math.abs(value - current.candidates[index]!) < 0.25)
+        ? current : next);
     };
     measure();
     const header = element.closest<HTMLElement>("[data-inbox-left-head]");
@@ -229,9 +232,15 @@ export function LimitsMenu() {
     word: useWidthBucket(probes.word, identityWidth, { active: !!stopped, initialWidth: Infinity, ignoreZero: true }),
   };
   const rooms = useStoppedRoom(trigger, !!stopped);
-  const fitting = stoppedLabels ? resolveStoppedForm(rooms.preferred, widths) : null;
-  const stoppedForm = stoppedLabels
-    ? fitting && fitting !== "word" ? fitting : resolveStoppedForm(rooms.full, widths)
+  const fitForm = (room: number, requireClock: boolean): StoppedForm | null => {
+    const form = resolveStoppedForm(room, widths);
+    if (!form || form === "word") return null;
+    return requireClock && form === "brief" ? null : form;
+  };
+  // Prefer keeping one row (any dated wording); once wrapping is needed, keep the clock time on the wrapped row.
+  const stoppedForm: StoppedForm | null = stoppedLabels
+    ? rooms.candidates.map((room, index) => fitForm(room, index >= 2)).find(form => form !== null)
+      ?? resolveStoppedForm(rooms.candidates.at(-1) ?? Infinity, widths)
     : null;
   const stoppedLabel = stoppedLabels && stoppedForm ? stoppedLabels[stoppedForm] : null;
   if (!shown || !limits.data) return null;

@@ -12,8 +12,7 @@
 }
 [data-inbox] [data-inbox-rail-body] {
   width: var(--inbox-rail-w);
-  /* One hair of the top gutter belongs to the first count badge's ring, so it is never clipped. */
-  padding-block: calc(var(--inbox-gutter) - var(--inbox-hair)) var(--inbox-gutter);
+  padding-block: var(--inbox-gutter);
 }
 /* The pin is for where the rail can step aside (below); elsewhere the rail always stands. */
 [data-inbox] [data-inbox-rail-pin] {
@@ -117,7 +116,7 @@
   }
 }
 [data-inbox] [data-inbox-rail-projects] {
-  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2 + var(--inbox-hair));
+  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
 }
 /* The last button stands on the composer's tool row, not on a gap of its own. */
 [data-inbox] [data-inbox-rail-foot] {
@@ -336,15 +335,18 @@ html[data-page-inbox-chat-held] [data-inbox] {
 /* Shared header width allocation: the project heading (or search field) gives up width first, while the operations
    beside it keep their sizes. Only the limits control shrinks, and only its stopped time, down to its rings. */
 [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
+  --project-heading-min: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
+  min-inline-size: var(--project-heading-min);
 }
 [data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
+  --project-heading-min: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
+  min-inline-size: var(--project-heading-min);
 }
 [data-inbox-left-stage] [data-inbox-header-actions] {
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-inline-size: 0;
+  max-inline-size: 100%;
   align-items: center;
   gap: var(--inbox-header-gap);
 }
@@ -448,7 +450,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
   flex-wrap: wrap;
   min-block-size: var(--inbox-bar-h);
   block-size: auto;
-  padding-block: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
+  padding-block-start: var(--inbox-sp-0);
+  padding-block-end: calc(var(--inbox-sp-0) - var(--inbox-hair));
+  align-content: center;
+  row-gap: var(--inbox-sp-1);
 }
 [data-inbox-search-field] {
   flex: 1 1 13rem;
@@ -729,7 +734,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   gap: calc(var(--inbox-header-gap) / 2);
 }
 [data-inbox-left-stage] [data-inbox-header-status] {
-  --inbox-button-pad: clamp(2px, calc(5.7cqi - 10.8px), 12px);
+  --inbox-button-pad: clamp(2px, calc(2cqi - 2px), 6px);
 }
 [data-inbox-left-stage] [data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
   height: var(--inbox-ctrl-h);
@@ -750,36 +755,34 @@ html[data-page-inbox-chat-held] [data-inbox] {
     + 2 * var(--inbox-button-pad, 0px)
   );
 }
-/* Narrow desktop columns: the heading or search field keeps the first row, and the operations share the second.
-   The trailing view buttons stay with the actions while they fit and fold to the line below when a stopped time needs
-   that row, so the stopped wording stays whole without taking the heading's own room. */
-@container inbox-left-stage (inline-size < 460px) {
-  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: var(--inbox-bar-h);
-    padding-block: var(--inbox-sp-1);
-    gap: var(--inbox-sp-0);
-  }
-  [data-inbox-left] :is([data-inbox-left-head] > [data-project-heading], [data-inbox-search] > [data-inbox-search-field]) {
-    flex: 1 0 100%;
-    min-inline-size: 0;
-  }
-  [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) > [data-inbox-header-actions] {
-    flex: 1 0 100%;
-    min-inline-size: 0;
-    justify-content: flex-end;
-    gap: var(--inbox-sp-0);
-  }
-  [data-inbox-left] [data-inbox-header-tools] {
-    flex-wrap: wrap;
-  }
-  [data-inbox-left] [data-inbox-header-trailing] {
-    display: flex;
-    align-items: center;
-    gap: var(--inbox-header-gap);
-    margin-inline-start: auto;
-  }
+/* Single-row desktop header by default at every width: the project heading yields down to its mark first, and the
+   controls scale with the column. Only when active controls together exceed the narrow column's width does the action
+   group wrap cleanly onto a second line, while a single row keeps the exact --inbox-bar-h height and alignment. */
+[data-inbox-left] [data-inbox-left-head] {
+  flex-wrap: wrap;
+  height: auto;
+  min-block-size: var(--inbox-bar-h);
+  padding-block-start: var(--inbox-sp-1);
+  padding-block-end: calc(var(--inbox-sp-1) - var(--inbox-hair));
+  align-content: center;
+  row-gap: var(--inbox-sp-1);
+}
+[data-inbox-left] [data-inbox-left-head] > [data-project-heading] {
+  flex: 1 1 var(--project-heading-min);
+}
+[data-inbox-left] [data-inbox-left-head] > [data-inbox-header-actions] {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+[data-inbox-left] [data-inbox-header-tools] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+[data-inbox-left] [data-inbox-header-trailing] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-header-gap);
 }
 
 /* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */

@@ -54,8 +54,8 @@ export function CountMarks({ counts, className }: { counts: ProjectCounts; class
 function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCounts; unread: number; className?: string }) {
   const { t } = useTranslation("tree");
   return <span className={cn("flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums", className)}>
-    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex min-w-0 items-start gap-1 text-changed">
-      <i aria-hidden="true" className="mt-[0.4375rem] size-1.5 flex-none rounded-full bg-changed" />
+    {unread > 0 && <span data-count="unread" title={t("home.unreadCount", { count: unread })} className="flex min-w-0 items-center gap-1 text-changed">
+      <i aria-hidden="true" className="size-1.5 flex-none rounded-full bg-changed" />
       <span className="min-w-0 whitespace-normal wrap-anywhere cap-box">{t("home.unreadCount", { count: unread })}</span>
     </span>}
     {counts.running > 0 && <span data-count="running" title={`${t("home.running")} ${counts.running}`} className="flex flex-none items-center gap-1 text-working">
