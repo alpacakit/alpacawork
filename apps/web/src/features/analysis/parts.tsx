@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AgentLabel } from "@/features/people/AgentLabel";
 import { InlineAgentMark } from "@/components/ui/agent-mark";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -17,13 +16,8 @@ import { Shown } from "./today";
  * A model as the analysis names it: its name as it is, then the effort it ran at, small and faint as a unit is, with
  * no brackets. The card writes it the same way (card-draw.ts).
  */
-export const ModelName = ({ model }: { model: AnalysisModel }) => {
-  const full = model.effort ? `${model.name} ${model.effort}` : model.name;
-  return <AgentLabel
-    label={{ short: full, full, collision: false, name: model.name, suffix: model.effort ?? "" }}
-    effortClassName={model.effort ? "ms-1 text-xs text-soft" : undefined}
-  />;
-};
+export const ModelName = ({ model }: { model: AnalysisModel }) =>
+  <><InlineAgentMark model={model.name} />{model.name}{model.effort && <span className="ms-1 text-xs text-soft">{model.effort}</span>}</>;
 
 /**
  * A breakdown's row by its name: a task no AI was given says so, a model is named as `ModelName` names it, any other

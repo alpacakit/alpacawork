@@ -192,7 +192,7 @@ function CheckItemRow({
         className="group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-sm px-2 py-2.5 text-left hover:bg-(--card-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
       >
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>
-          <CapCentred className="min-h-[18px]">
+          <CapCentred className="min-h-lh">
             {status === "ok" || status === "ng"
               ? <VerdictSquare kind={status} size="sm" />
               : <Icon name={CHECK_MARK[status]} className="size-3.5" />}
