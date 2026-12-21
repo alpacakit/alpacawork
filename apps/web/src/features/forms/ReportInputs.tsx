@@ -9,19 +9,17 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { TaskId } from "@/components/ui/task-id";
 import { StateIcon } from "@/components/ui/state-label";
-import { MENU_GROUP, MenuTick, menuRow } from "@/components/ui/menu-rows";
+import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { useStateLook } from "@/components/ui/tone";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { useReaderPeople } from "@/data/queries";
 import type { Task, TaskState } from "@/data/types";
 import { FieldError } from "@/components/ui/field";
 import { REPORT_STATE, type StateChoice } from "@/domain/tasks";
 import { closeInput, openInput, useOpenInput } from "@/state/open-input";
-import { cn } from "@/lib/utils";
 import { useTaskReportTarget, captureReportOpening, useReportOpeningDisabled } from "@/features/reader/use-task-report";
 import { retainedInput, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
-import { reportDefaults, taskReportTarget, sameTaskReportTarget } from "@/data/task-report";
+import { taskReportTarget, sameTaskReportTarget } from "@/data/task-report";
 import { afterSave } from "./drafts";
 import { InlineForm } from "./InlineForm";
 import { useReaderCard, type ReaderCard } from "@/features/reader/next-question";
@@ -68,14 +66,9 @@ function StateChoices({ task, choices, value, onChange, disabled }: {
   );
 }
 
-/** The person's words that go with the choice; either may be emptied, and is then sent as the choice's default (reportRequest). */
-const reportSchema = z.object({ choice: z.custom<StateChoice>(), title: z.string(), description: z.string() });
+const reportSchema = z.object({ choice: z.custom<StateChoice>(), description: z.string() });
 
-/** The report's fields stand under one group name (MENU_GROUP), so each field's own label is only read out. Its rule
- * reaches the surface's edges: the popover's room (p-3) or the sheet's (p-4). */
-const REPORT_FIELD = "m-0 [&>label]:sr-only";
-
-/** State reports go directly as the person, with separate title/body and the versions they saw. */
+/** State reports go directly as the person, with their memo and the versions they saw. */
 function ReportFields({ task, id, answerCard }: { task: Task; id: string; answerCard: ReaderCard | null }) {
   const { t } = useTranslation("forms");
   const people = useReaderPeople(task.id);
@@ -86,18 +79,13 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
   useCheckShownHere(report.key, report.status === 'unconfirmed');
   const restored = retainedInput(useWriteIntentStore.getState().entries[report.key])?.draft;
   const choices = current.facts.choices;
-  // The fields open with the choice's own words, as values to send or to write over; a refused draft comes back as written.
   const choice = (restored?.choice as StateChoice | undefined) ?? choices[0];
-  const words = choice ? reportDefaults(choice) : { title: "", description: "" };
-  // The fields the person has written in stay as written, an emptied one too; the others follow the choice. Only those
-  // go as their words, so a refused report's draft keeps them apart (the rest are the choice's defaults, reportRequest).
-  const [written] = useState(() => new Set((["title", "description"] as const).filter(name => restored?.[name] !== undefined)));
-  const form = useServerForm<z.infer<typeof reportSchema>>({ schema: reportSchema, fieldPaths: ["title", "description"],
-    defaultValues: { choice, title: restored?.title ?? words.title, description: restored?.description ?? words.description },
-    submit: async ({ choice, title, description }) => {
+  const form = useServerForm<z.infer<typeof reportSchema>>({ schema: reportSchema, fieldPaths: ["description"],
+    defaultValues: { choice, description: restored?.description ?? "" },
+    submit: async ({ choice, description }) => {
       if (!sameTaskReportTarget(opening.target, current) || !opening.target.facts.choices.includes(choice)) { form.setError("choice", { type: "stale", message: t("reportForm.chooseAgain") }); return false; }
       const saved = afterSave(closeInput);
-      const sent = report.submit(choice, { ...written.has("title") && { title }, ...written.has("description") && { description } });
+      const sent = report.submit(choice, description);
       if (sent.admission === 'rejected') { form.setError('root.server', { message: sent.reason.displayMessage }); return false; }
       saved();
     },
@@ -110,21 +98,14 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
       <Controller control={form.control} name="choice" render={({ field, fieldState }) => <>
         <StateChoices task={task} choices={choices} value={field.value} onChange={choice => {
           setOpening(captureReportOpening(client, current)); form.clearErrors("choice");
-          const words = reportDefaults(choice);
-          for (const name of ["title", "description"] as const) if (!written.has(name)) form.setValue(name, words[name]);
           field.onChange(choice);
         }} disabled={!ready} />
         {fieldState.error?.message && <FieldError className="mt-1">{fieldState.error.message}</FieldError>}
       </>} />
-      <div role="group" aria-labelledby={`${id}-words`} className="-mx-3 mt-2 flex flex-col gap-2 border-t border-line px-3 pt-1 in-data-[slot=sheet]:-mx-4 in-data-[slot=sheet]:px-4">
-        <div id={`${id}-words`} className={cn(MENU_GROUP, "-mx-2")}>{t("reportForm.words")}</div>
-        <FormField form={form} name="title" label={t("reportForm.reportTitle")} id={`${id}-title`} className={REPORT_FIELD}>
-          {field => <Input {...field} onChange={event => { written.add("title"); field.onChange(event); }} placeholder={t("reportForm.reportTitleHint")} />}
-        </FormField>
-        <FormField form={form} name="description" label={t("reportForm.reportDescription")} id={`${id}-description`} className={REPORT_FIELD}>
-          {field => <Textarea {...field} onChange={event => { written.add("description"); field.onChange(event); }} placeholder={t("reportForm.reportDescriptionHint")} className="min-h-16" />}
-        </FormField>
-      </div>
+      <FormField form={form} name="description" label={t("reportForm.memo")} id={`${id}-description`}
+        className="-mx-3 mt-2 mb-0 border-t border-line px-3 pt-3 in-data-[slot=sheet]:-mx-4 in-data-[slot=sheet]:px-4 [&>label]:text-xs [&>label]:font-semibold [&>label]:text-muted">
+        {field => <Textarea {...field} placeholder={t("reportForm.memoHint")} className="min-h-16" />}
+      </FormField>
     </InlineForm>
   );
 }

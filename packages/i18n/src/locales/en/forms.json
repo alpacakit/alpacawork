@@ -80,25 +80,14 @@
     }
   },
   "reportForm": {
-    "approveDescription": "Reviewed the result.",
-    "approveTitle": "Done",
     "chooseAgain": "The task has changed. Choose its state again",
     "heading": "Change the state of {{id}}",
-    "holdDescription": "Placed on hold temporarily.",
-    "holdTitle": "On hold",
-    "reportDescription": "Description in History",
-    "reportDescriptionHint": "Details and images in Markdown",
-    "reportTitle": "Title in History",
-    "reportTitleHint": "One-line summary of the report",
+    "memo": "Note for History (optional)",
+    "memoHint": "Add details or images in Markdown",
     "restoreChoice": "Remove hold (state: {{state}})",
-    "restoreDescription": "If results or answers arrived during the hold, work continues with them.",
-    "restoreTitle": "Hold removed",
     "statePick": "Change state",
     "statePickHint": "Change the state of {{id}}",
-    "stopDescription": "Stops this task and the tasks under it.",
-    "stopTitle": "Stopped",
-    "submit": "Update",
-    "words": "Report in History"
+    "submit": "Update"
   },
   "responsibleForm": {
     "change": "Change",

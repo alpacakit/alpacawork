@@ -234,6 +234,16 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
 });
 
+test("the parent history gives a titleless child stop a state change heading", () => {
+  const child = { id: "T2", parentId: "T1", title: "Child work" };
+  const stopped: ReportEvent = { key: "stop", id: "stop", at: at(5), kind: "report", taskId: child.id,
+    text: "", description: null, mark: null, by: "human", changed: "stopped", set: "stopped" };
+  const rows = historyRows([stopped], { id: "T1", parentId: null }, () => child);
+  const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect(container.querySelector('[data-turn-record="stop"]')?.textContent).toContain("reportFeed.row.changedTo");
+});
+
 test("the first request shows the worker’s model and mark, including a recorded change of agent", () => {
   const seats = [
     { ...seat("o", "owner"), agent: "claude", modelId: "opus", effort: "high" },

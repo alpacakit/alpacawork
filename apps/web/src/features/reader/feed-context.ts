@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
 import type { TFunction } from "i18next";
+import { stateWord } from "@/components/ui/tone";
+import type { TaskState } from "@/data/types";
 import type { ModelName } from "@/domain/agent-label";
 import { dayClock, dayClockLabel } from "@/domain/day-clock";
 
@@ -14,6 +16,9 @@ export function useFeedWords(): FeedWordsValue {
   if (!words) throw new Error("A feed row is drawn outside its feed");
   return words;
 }
+export const changedStateHeading = (state: TaskState, t: TFunction<"reader">, ui: TFunction<"ui">) =>
+  t("reportFeed.row.changedTo", { state: stateWord(state, ui) });
+
 /** Model identities for the agents named in this History feed. */
 export const AgentNames = createContext<readonly ModelName[]>([]);
 

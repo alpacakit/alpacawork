@@ -196,8 +196,6 @@ export const taskReportRules: readonly InputRule<z.output<typeof taskReportShape
   { kind: 'forbidden', scope: 'Other than {state} stopped', applies: value => value.state !== 'stopped',
     keys: ['decision', 'result', 'cause', 'aspects', 'note'] },
   { kind: 'one', keys: ['state', 'withdraw'] },
-  { kind: 'required', scope: 'With {description}', applies: value => value.description !== undefined,
-    keys: ['title'] },
   { kind: 'forbidden', scope: 'With {withdraw}', applies: value => value.withdraw !== undefined,
     keys: ['title', 'description'] },
   { kind: 'forbidden', scope: 'Other than {state} done', applies: value => value.state !== 'done',

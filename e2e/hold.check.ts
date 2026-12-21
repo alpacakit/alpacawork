@@ -141,16 +141,16 @@ for (const origin of ["review"] as ("review" | "question")[]) test(`the state fo
   });
   await taskKey(page, "r");
   await page.locator('[data-state-choice="unhold"]').click();
-  const title = page.getByRole("textbox", { name: "Title in History", exact: true });
-  await title.fill("Restore from hold");
+  const memo = page.getByRole("textbox", { name: "Note for History (optional)", exact: true });
+  await memo.fill("Restore from hold");
   await page.locator("[data-inline-form]").getByRole("button", { name: "Update", exact: true }).click();
   // The form closes at once: what became of the send is the reader's notice to say.
-  await expect(title).toHaveCount(0);
+  await expect(memo).toHaveCount(0);
   const check = page.locator("[data-toast]").getByRole("button", { name: "Check", exact: true });
   await expect(check).toBeVisible();
   // Take off hold of the turn shown, with the versions shown; the words written go with its line.
   expect(sent).toEqual([expect.objectContaining({ task: id, state: origin === 'review' ? 'waiting' : 'doing', ...shown })]);
-  expect(sent[0]!.title).toBe('Restore from hold');
+  expect(sent[0]!.description).toBe('Restore from hold');
   expect(sent[0]).not.toHaveProperty('aboutRun');
   expect((await view(page, runtime, id)).state).toBe("held");
   await check.click();

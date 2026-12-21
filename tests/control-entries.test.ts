@@ -124,29 +124,31 @@ test('move uses the same command through HTTP and CLI', async t => {
   assert.equal(again.task.parentId, h.parent.id);
 });
 
-test('HTTP and CLI refuse a description without a title, or blank report text, without writing a log', async t => {
+test('a person can save a state-change memo without a title', async t => {
   const h = await setup(t);
+  const memo = 'Waiting for the next review.';
+  const response = await fetch(new URL('/api/commands/task/report', h.server.url), { method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ task: h.child.id, state: 'held', description: memo, opId: crypto.randomUUID(),
+      expectedTaskHash: h.child.hash }) });
+  assert.equal(response.status, 200, await response.text());
+  const { title, description, toState } = currentTaskLog(h.root, h.child.id).at(-1)!;
+  assert.deepEqual({ title, description, toState }, { title: null, description: memo, toState: 'held' });
+});
+
+test('an AI question still requires a title and body before saving', async t => {
+  const h = await setup(t);
+  const run = await childRun(t, h);
   const beforeLogs = currentTaskLog(h.root, h.child.id).length;
-  const valid = join(h.root, 'valid-description.md');
-  const blank = join(h.root, 'blank-description.md');
-  writeFileSync(valid, 'Evidence is ready.');
-  writeFileSync(blank, ' \n ');
-  for (const [title, descriptionFile] of [[undefined, valid], ['  ', valid], ['Ready', blank]] as const) {
-    const description = descriptionFile === undefined ? undefined : readFileSync(descriptionFile, 'utf8');
+  for (const words of [{ description: 'I need your decision.' }, { title: 'Which option?' }]) {
     const response = await fetch(new URL('/api/commands/task/report', h.server.url), { method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ task: h.child.id, state: 'doing', title, description, opId: crypto.randomUUID(),
-        expectedTaskHash: h.child.hash }) });
-    assert.equal(response.status, 400, `HTTP accepted title=${JSON.stringify(title)} description=${JSON.stringify(description)}`);
-    const args = ['task', 'report', '--task', h.child.id, '--state', 'doing', '--expected-task-hash', h.child.hash,
-      '--op-id', crypto.randomUUID()];
-    if (title !== undefined) args.push('--title', title);
-    if (descriptionFile !== undefined) args.push('--description-file', descriptionFile);
-    const cliResult = await cliRun(h.server.url, args);
-    assert.notEqual(cliResult.code, 0, `CLI accepted title=${JSON.stringify(title)} description=${JSON.stringify(description)}`);
+      headers: { 'content-type': 'application/json', ...run.headers },
+      body: JSON.stringify({ task: h.child.id, state: 'waiting', askTo: h.parent.id, ...words,
+        expectedTaskHash: run.hash, opId: crypto.randomUUID() }) });
+    assert.equal(response.status, 400);
+    assert.equal(problemSchema.parse(await response.json()).error.reason?.kind, 'report_needs_title_and_description');
   }
-  assert.equal((await new ControlTaskStore(h.root).snapshot()).tasks.find(task => task.id === h.child.id)?.meta.log.length,
-    beforeLogs);
+  assert.equal(currentTaskLog(h.root, h.child.id).length, beforeLogs);
 });
 
 test('HTTP report confirms the commit without invoking return delivery', async t => {

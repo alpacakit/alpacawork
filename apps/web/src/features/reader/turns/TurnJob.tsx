@@ -20,7 +20,7 @@ import { watchCut } from "@/lib/words-cut";
 import { useHandOver } from "../hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
-import { AgentNames } from "../feed-context";
+import { AgentNames, changedStateHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { ReportBody } from "../ReportBody";
@@ -331,7 +331,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   rowKey: string; row: HistoryRow; at: string; sender?: TurnSeat; receiver?: TurnSeat; named: boolean; emphasized?: boolean; reading: WorkReading; readingAnchor?: string;
   verdict: TurnVerdict | null; jump?: (id: string) => void; used: TurnJob | null; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
-  const { t, clock } = useTurnWords();
+  const { t, ui, clock } = useTurnWords();
   const name = useSeatName();
   const { report } = row, answer = report.kind === "answer";
   // An end with no seat here is named as the record names it.
@@ -344,7 +344,8 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const saidAs = carriesAnswer(row) ? "answer" : report.kind === "dialogue" ? "request" : report.kind === "report" && report.set === "done" ? "done" : report.kind;
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
-  const text = compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
+  const text = report.changed ? changedStateHeading(report.changed, t, ui)
+    : compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId));
   const body = report.note?.description ?? report.description;
   const more = !!body && body.trim() !== text;
   const detail = useVerdictDetails(verdict, jump);
