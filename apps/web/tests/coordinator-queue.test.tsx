@@ -30,7 +30,7 @@ const message = (id: string, status: CoordinatorTurn["status"], rest: Partial<Co
   // Replies are read unless a case says otherwise: an unread one is folded when the conversation opens.
   answer: null, seen: status === 'succeeded' || status === 'failed', answeredAt: null, error: null, result: null, ...rest,
 });
-const state = (turns: CoordinatorTurn[]) => ({ id: "conversation", nextLaunch: { agent: "fake", values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [], turns });
+const state = (turns: CoordinatorTurn[], takesInput = false) => ({ id: "conversation", nextLaunch: { agent: "fake", values: {} }, ...SERVED, takesInput, busy: false, admitted: {}, cancelled: [], turns });
 const reply = (turns: CoordinatorTurn[], cancelled: string[] = []) => new Response(snapshotJson({ ...state(turns), cancelled }), { status: 200 });
 beforeAll(async () => { await startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => { for (const offer of useUndoOffers.getState().offers) endSendGrace(offer.id); useOutbox.setState({ live: new Set() }); useConnection.setState({ offline: false }); cleanup(); vi.unstubAllGlobals(); setConversationState({ conversation: null, open: false, read: true, error: null }); });
@@ -52,9 +52,9 @@ test("shared waiting rows expand the whole message and its attachments", () => {
 
 test("withdraw and send now call the server for their own message; sending cannot be withdrawn", async () => {
   const running = message('work', 'running'), a = message('a', 'queued'), b = message('b', 'queued');
-  setConversationState({ conversation: state([running, a, b]) });
-  const fetcher = vi.fn().mockResolvedValueOnce(new Response(messageJson(state([running, b]), 'a', 'withdrawn')))
-    .mockResolvedValueOnce(new Response(messageJson(state([running, { ...b, status: 'sending', waiting: true, into: running.id }]), 'b')));
+  setConversationState({ conversation: state([running, a, b], true) });
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(messageJson(state([running, b], true), 'a', 'withdrawn')))
+    .mockResolvedValueOnce(new Response(messageJson(state([running, { ...b, status: 'sending', waiting: true, into: running.id }], true), 'b')));
   vi.stubGlobal('fetch', fetcher);
   render(<TestWorkspace><QueueRows /></TestWorkspace>);
   fireEvent.click(within(document.querySelector('[data-coordinator-waiting=a]')!).getByRole('button', { name: 'Cancel' }));
@@ -71,7 +71,7 @@ test("withdraw and send now call the server for their own message; sending canno
 
 test("send now is absent without a running turn, and a rejected action refreshes the authoritative queue", async () => {
   const a = message('a', 'queued');
-  setConversationState({ conversation: { ...state([a]), takesInput: false } });
+  setConversationState({ conversation: state([a]) });
   const fetcher = vi.fn().mockResolvedValueOnce(new Response(snapshotJson({ error: { code: 'conflict', message: 'Already sent', retry: 'fix' } }), { status: 409 }))
     .mockResolvedValueOnce(reply([{ ...a, status: 'running', waiting: false }]));
   vi.stubGlobal('fetch', fetcher);
@@ -86,12 +86,12 @@ test("send now is absent without a running turn, and a rejected action refreshes
 
 test("send now is offered only while the working agent takes live input", () => {
   const running = message('work', 'running'), waiting = message('next', 'queued');
-  setConversationState({ conversation: { ...state([running, waiting]), takesInput: false } });
+  setConversationState({ conversation: state([running, waiting]) });
   const view = render(<TestWorkspace><QueueRows /></TestWorkspace>);
   expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
   view.unmount();
-  setConversationState({ conversation: state([running, waiting]) });
+  setConversationState({ conversation: state([running, waiting], true) });
   render(<TestWorkspace><QueueRows /></TestWorkspace>);
   expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
 });
@@ -157,7 +157,7 @@ test("a waiting message led by a video shows its first frame", () => {
 
 test("English queue controls and reply metadata are translated", async () => {
   await act(() => i18n.changeLanguage('en'));
-  setConversationState({ conversation: state([message('work', 'running'), message('next', 'queued')]) });
+  setConversationState({ conversation: state([message('work', 'running'), message('next', 'queued')], true) });
   render(<TestWorkspace><QueueRows /><CoordinatorThread turns={[message('done', 'succeeded', { answer: 'Done', answeredAt: '2026-10-15T12:00:02Z' })]} retry={() => {}} empty={false} /></TestWorkspace>);
   expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
@@ -203,9 +203,9 @@ test("the folded conversation's notice shows an unread answer even with a waitin
 });
 
 
-function localQueue(text = 'Local words', attachments: string[] = [], grace = 0) {
+function localQueue(text = 'Local words', attachments: string[] = [], grace = 0, takesInput = false) {
   const root = '/fixture', conversationId = 'conversation', id = crypto.randomUUID();
-  setConversationState({ root, conversation: { ...state([message('work', 'running'), message('server', 'queued', { ask: 'Server words', attachments })]), busy: true } });
+  setConversationState({ root, conversation: { ...state([message('work', 'running'), message('server', 'queued', { ask: 'Server words', attachments })], takesInput), busy: true } });
   const key = draftKey(root, 'coordinator', conversationId);
   const values = { requestId: id, doc: JSON.stringify(textDocument(text)), phase: 'composing' };
   useDraftStore.setState({ unavailable: false, entries: { [key]: { status: 'editing', values } } });
@@ -235,7 +235,7 @@ test('queue local sends share the server row disclosure, thumbnail, attachment e
   expect(local.getAttribute('data-coordinator-waiting')).toBe(id);
 });
 test('queue local sends expose no Send now and no redundant waiting sentence', () => {
-  const { id } = localQueue(); sharedQueue();
+  const { id } = localQueue('Local words', [], 0, true); sharedQueue();
   const row = screen.getByText('Local words').closest('li')!;
   expect(within(row).queryByRole('button', { name: 'Send now' })).toBeNull();
   expect(within(document.querySelector('[data-coordinator-waiting=server]')! as HTMLElement).getByRole('button', { name: 'Send now' })).toBeTruthy();

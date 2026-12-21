@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { RunStore, laneAhead } from '@alpacawork/runs';
 import type { CoordinatorRunRecord } from '@alpacawork/contract/run';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
+import { reserveCoordinatorReset } from '@alpacawork/backend/test-dist/coordinator/resets.js';
 import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 // The fixture never starts a process, so the admission supplies the session.
@@ -69,6 +70,7 @@ test('send-now is visible while queued, then the unsettled input owns the projec
   const f = fixture(t), first = f.ask();
   f.store.write(tx => { const run = f.run(first, tx); reserveAttempt(f.store, tx, run, managerScript, { run_minutes: 5, coordinator_run_minutes: 5, coordinator_command_seconds: 10 }); tx.update({ ...run, state: 'running', started_at: new Date().toISOString() }); });
   const next = f.ask();
+  assert.equal(f.read().takesInput, true);
   assert.equal(f.read().turns.find(turn => turn.id === next)!.joinRequested, undefined);
   const requested = f.conversation.sendNow(f.id, next).turns.find(turn => turn.id === next)!;
   assert.equal(requested.status, 'queued'); assert.equal(requested.joinRequested, true);
@@ -77,6 +79,8 @@ test('send-now is visible while queued, then the unsettled input owns the projec
   const handing = f.read().turns.find(turn => turn.id === next)!;
   assert.equal(handing.status, 'sending'); assert.equal(handing.joinRequested, undefined);
   assert.throws(() => f.conversation.withdraw(f.id, next), (error: any) => error.reason?.kind === 'message_has_already_been_sent');
+  f.store.write(() => reserveCoordinatorReset(f.store.connection, f.id, { kind: 'asked' }, new Date().toISOString()));
+  assert.equal(f.read().takesInput, false);
 });
 
 test('the snapshot reports whether a waiting message can reach the working agent, and send-now refuses when it cannot', t => {
