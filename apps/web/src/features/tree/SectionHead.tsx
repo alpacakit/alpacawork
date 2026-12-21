@@ -34,7 +34,7 @@ export function DisclosureLabel({
           <i className={cn("relative left-[calc(var(--spacing-list-mark)-var(--spacing-list-text))] size-2 flex-none -translate-x-1/2 rounded-xs", mark)} />
         </TextMark>
       )}
-      <span data-disclosure-name className={truncate ? "truncate" : "shrink-0 whitespace-nowrap"}>{name}</span>
+      <span data-disclosure-name className={truncate ? "truncate" : quiet ? "shrink-0 whitespace-nowrap" : undefined}>{name}</span>
       {count !== undefined && (
         <span data-disclosure-count className={cn("flex-none font-normal tabular-nums", !quiet && "text-muted")}>{count}</span>
       )}

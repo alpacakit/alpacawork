@@ -701,8 +701,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 [data-inbox] :is(button[data-inbox-widget], [data-phone-link]):not([data-active]):not(:disabled):active::before {
   background: var(--inbox-press);
 }
-/* Section heading: left list and right column share it. */
-[data-inbox-task-list] [data-section] h2,
+/* Right-column section caption. */
 [data-inbox] [data-widget-caption-name] {
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
