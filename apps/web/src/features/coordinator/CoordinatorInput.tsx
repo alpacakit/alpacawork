@@ -1,4 +1,3 @@
-import type { CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { useSendGrace } from '@/data/send-grace';
 import { useQueryClient } from '@tanstack/react-query';
 import { serverTasksFor, useReaderUserQuestion, readerPeopleFor } from '@/data/queries';
@@ -22,7 +21,9 @@ import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
 import { useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
-import { CoordinatorSetup, CoordinatorStatus } from './CoordinatorStatus';
+import { CoordinatorStatus } from './CoordinatorStatus';
+import { CoordinatorPrimaryAction } from './CoordinatorPrimaryAction';
+import { useCoordinatorAction, type CoordinatorLaunch } from './coordinator-launch';
 import { attachmentsOf } from '@/domain/attachments';
 import { useComposerFiles } from '@/features/reader/Attachments';
 import { useConversation } from './coordinator';
@@ -78,7 +79,7 @@ const CARDS_ROOM = '[&>[data-attachments]]:pb-3 [&>[data-attachments]~*_[data-on
 const NO_SHARE = { shareReceipt: '', completedUploads: '' } as const;
 const NO_READINESS = { ready: false, missingKey: '' } as const;
 
-export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { launch: { next: CoordinatorNextLaunch | null; ready: boolean } }) {
+export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { launch: CoordinatorLaunch }) {
   const { t } = useTranslation('ui');
   const conversation = useConversation(state => state.conversation);
   const open = useConversation(state => state.open);
@@ -348,7 +349,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, [canSend, answerTasks, missingKey, revision]);
   const answerDraft = !!draftFacts.answeredKey;
   const content = draftFacts.hasWords || files.attachments.attached.length > 0;
-  const needsAi = writing && launch.ready && !launch.next && content;
+  const primary = useCoordinatorAction(launch, unreachable, answerDraft ? 'answer' : content ? 'message' : 'empty');
   const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draftKey);
   const newSnippets = useNewSnippets();
@@ -397,17 +398,15 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
           {/* What the send goes to (the coordinator's AI and usage) stands beside it, whatever its width: it takes the room it
               needs before the ground does (grow-9), and keeps at least a finger's width beside the send (basis-22): narrower
               than that, the two go to the next line together. */}
-          <span className="ml-auto flex min-w-0 max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.24rem]:gap-0">
-          {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} contextOnly={needsAi} /></span>}
+          <span className="ml-auto flex min-w-min max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.24rem]:gap-0">
+          {launch.ready && <span className="flex min-w-8 flex-1 narrow:min-w-11 pointer-coarse:min-w-11"><CoordinatorStatus next={launch.next} contextOnly={primary === 'setup' || !launch.next && unreachable} /></span>}
           <span className="flex flex-none">
-          {needsAi ? <CoordinatorSetup className="h-8 narrow:h-11 pointer-coarse:h-11" />
-            : <Button type="submit" data-ask-send className={cn(action, answerDraft && 'w-auto gap-1 px-2.5 narrow:w-auto pointer-coarse:w-auto')}
-                aria-label={t('coordinatorCard.send')}
-                // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
-                // conversation is clearing, the button says why it waits, at the usual delay.
-                title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable} onClick={steady.press()}>
-                <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
-              </Button>}
+            <CoordinatorPrimaryAction type="submit" action={primary} className={action}
+              // The Enter-to-send hint shows only after a long hover on this button, not on the input.
+              title={primary === 'checking' ? undefined : t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))}
+              {...!closing && primary !== 'checking' && SLOW_TIP}
+              disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable}
+              onClick={steady.press()} />
           </span>
           </span>
         </div>}

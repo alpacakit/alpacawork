@@ -1,15 +1,14 @@
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
 import { COLUMN } from '@/features/reader/reading-column';
-import { Button } from '@/components/ui/button';
-import { useWorkspaceWritable, /* useWriteDisabled */ } from '@/data/queries';
+import { useWorkspaceWritable, useWriteDisabled } from '@/data/queries';
 import { attachmentsOf } from '@/domain/attachments';
 import { useConversation } from './coordinator';
-import { CoordinatorSetup } from './CoordinatorStatus';
+import { CoordinatorPrimaryAction } from './CoordinatorPrimaryAction';
+import { useCoordinatorAction, useCoordinatorLaunch } from './coordinator-launch';
 import { currentInputDraftValues, focusCoordinator, useInputDraftKey, useInputDraftSelector } from './editor/draft';
-import { draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
+import { answersIn, draftDocument, serialize, replyIn, hasContent, writtenIn } from './editor/document';
 import { useReaderSend } from './reader-send';
 import { messageTime } from './message-time';
 import { DraftPreview, previewContent } from './DraftPreview';
@@ -73,8 +72,9 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // Shown is what the preview draws (labels, a reply, words), not what may be sent: a draft of Task labels alone is
   // nothing to send, yet says whom the input is for.
   const preview = useMemo(() => previewContent(own), [own]);
-  const answerDraft = preview.labels.some(label => label.type === 'answerLabel');
-  const needsAi = writing && !conversation.nextLaunch && content;
+  const answerDraft = answersIn(own).length > 0;
+  const launch = useCoordinatorLaunch();
+  const primary = useCoordinatorAction(launch, useWriteDisabled(), answerDraft ? 'answer' : content ? 'message' : 'empty');
   const populated = preview.labels.length > 0 || !!preview.text;
   const replyName = reply ? t('coordinatorCard.replyLabel', { time: messageTime(reply.answeredAt, i18n.language) }) : '';
   const draftName = populated || attachedCount > 0 ? [replyName, serialize(own).replace(/\s+/g, ' ').trim()].filter(Boolean).join(' ') || t('coordinatorCard.attached') : '';
@@ -82,7 +82,6 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   // folding and opening a wide coordinator leaves them where they are.
   // Its round action: 40px inside the 48px line, its press reaching the 44px a finger takes (the line's own padding).
   const round = "relative size-8 flex-none rounded-full p-0 active:scale-90 pointer-coarse:size-10 pointer-coarse:before:absolute pointer-coarse:before:-inset-0.5 pointer-coarse:before:content-['']";
-  const textAction = 'w-auto gap-1 px-2.5 pointer-coarse:w-auto';
   return <div data-coordinator-capsule className={COORDINATOR_CAPSULE_FRAME}>
     <div data-reading-column className={cn(COLUMN.body, 'flex flex-wrap items-center gap-x-1')}>
     {/* What it says is its name (the draft, where to write); a press brings the input up. */}
@@ -105,12 +104,9 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
     {/* What the line says while it waits is also put in a status region beside the button, for a screen reader (a button's name changing is not announced). */}
     <span role="status" className="sr-only">{said || ''}</span>
     {(content /* || voiceAvailable() */) && <span className="ml-auto flex max-w-full flex-none items-center gap-1">
-      {needsAi ? <CoordinatorSetup className={cn(round, textAction)} />
-        : <Button type="button" data-ask-send className={cn(round, answerDraft && textAction)}
-          disabled={steady.disabled}
-          aria-label={t('coordinatorCard.send')} onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })}>
-          <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
-        </Button>}
+      <CoordinatorPrimaryAction type="button" action={primary} className={round}
+        disabled={launch.ready && !launch.next || steady.disabled}
+        onClick={steady.press(() => { if (send?.() === 'rejected') focusCoordinator(); })} />
       {/* Initial release: : <Button type="button" data-coordinator-speak className={cn(round, inputSpeak)} disabled={unreachable}
         aria-label={t('coordinatorCard.speak')} title={t('coordinatorCard.speakHint')}
         onClick={() => { useConversation.setState({ listen: true }); useConversation.getState().setOpen(true); }}><Icon name="microphone" className="size-4" /></Button> */}

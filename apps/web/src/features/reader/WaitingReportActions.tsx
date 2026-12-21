@@ -17,6 +17,7 @@ import { useCueAnswer } from "./answer-cue";
 import { useAskedChoice } from "./swipe-refusal";
 import { useReaderTurnUnadmitted } from './next-question';
 import { useSteadyControl } from '@/lib/steady-control';
+import { useCoordinatorAction, useCoordinatorLaunch } from '@/features/coordinator/coordinator-launch';
 
 /** An open question asked of the user: its ID, which an answer names, and what it asks as fixed when it was asked. */
 type Asked = { id: string; questions: Question[] };
@@ -134,16 +135,16 @@ function ChoiceItem({ task, onFollow, question, choice, selected, className, gal
  * something under them, then its note. The waiting question and a closed one read the same surface; only what their
  * choices are (pressable, or a record with what was picked) and what stands under them differ.
  */
-function QuestionPanel({ mode, framed = false, questions, task, onFollow, gallery, galleryReportKey, choices, drafted, under, after }: {
+function QuestionPanel({ mode, framed = false, questions, task, onFollow, gallery, galleryReportKey, choices, status, under, after }: {
   /** Waiting questions and closed ones share the surface; `closed` says its own place in the record. */
   mode: "waiting" | "closed";
   /** Inside a framed History turn card: separate with a top hairline instead of nesting another boxed surface. */
   framed?: boolean;
   questions: readonly Question[]; task: MarkdownTask; onFollow: (id: string) => void;
   gallery?: ReadGallery; galleryReportKey?: string;
-  choices: (question: Question) => ReactNode; drafted?: ReadonlyMap<string, string>; under?: (question: Question) => ReactNode; after?: ReactNode;
+  choices: (question: Question) => ReactNode; status?: (question: Question) => string; under?: (question: Question) => ReactNode; after?: ReactNode;
 }) {
-  const { t } = useTranslation(["reader", "ui"]);
+  const { t } = useTranslation("reader");
   const count = questions.length;
   return <div data-waiting-report-actions={mode === "waiting" || undefined} data-closed-question={mode === "closed" || undefined}
     className={cn("scroll-my-20", framed ? "border-t border-rule pt-2" : "rounded-lg bg-well px-4 py-3 narrow:px-3",
@@ -151,7 +152,7 @@ function QuestionPanel({ mode, framed = false, questions, task, onFollow, galler
     {questions.map((question, at) => <section key={question.n} data-question={question.n} data-written={question.choices.length ? undefined : ""}
       className={cn("scroll-my-20 py-2", at > 0 && "mt-1 border-t border-rule pt-3")}>
       <p data-question-number className="m-0 text-xs text-muted tabular-nums">{t("answer.question", { total: count, n: at + 1 })}
-        {drafted?.has(question.n) && <span className="ms-2">{t("ui:coordinatorCard.draft")}</span>}
+        {status && <span className="ms-2">{status(question)}</span>}
       </p>
       <h3 className="m-0 mt-type-close text-md font-semibold">{question.ask}</h3>
       {(mode === "waiting" || question.choices.length > 0) && <div role="group" aria-label={question.ask} className={cn("flex flex-wrap gap-1.5", mode === "waiting" ? "mt-type-close" : "mt-type-block",
@@ -179,12 +180,16 @@ export function FeedWaitingActions({ question, framed, gallery, galleryReportKey
  * its number among them, what it says, and its choices to press (as small as the column's other controls on a wide screen).
  */
 export function WaitingReportActions({ task, question, framed = false, gallery, galleryReportKey, onFollow }: { task: TaskDetail; question: string; framed?: boolean; gallery?: ReadGallery; galleryReportKey?: string; onFollow: (id: string) => void }) {
-  const { t } = useTranslation("reader");
+  const { t } = useTranslation(["reader", "ui"]);
   const { asked, choices, selected } = useWaitingAnswer(task, question);
   const refused = useAskedChoice(state => state.asked);
+  const launch = useCoordinatorLaunch();
+  const action = useCoordinatorAction(launch, useWriteDisabled(), selected.size ? 'answer' : 'empty');
   if (!asked) return null;
   const { questions } = asked;
-  return <QuestionPanel mode="waiting" drafted={selected} framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
+  return <QuestionPanel mode="waiting" framed={framed} questions={questions} task={task} onFollow={onFollow} gallery={gallery} galleryReportKey={galleryReportKey}
+    status={question => !selected.has(question.n) ? t("answer.chooseDraft")
+      : action === "setup" ? t("answer.draftNeedsAi") : t("ui:coordinatorCard.draft")}
     choices={question => choices(question, cn(CHOICE_BOX, "h-auto bg-lit narrow:min-h-11"), onFollow, gallery, galleryReportKey)}
     under={question => <p data-ask-hint role="status" className="m-0 text-sm text-turn not-empty:mt-2.5">
       {!!refused && sameAnswer(refused, { task: task.id, question: asked.id, n: question.n }) && (refused.words

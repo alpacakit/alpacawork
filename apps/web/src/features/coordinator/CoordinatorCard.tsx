@@ -32,8 +32,8 @@ import { useBar } from '@/state/bar';
 import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
 import { currentReader, subscribeCurrentReader, useCurrentReader, useViewStore } from "@/state/view-store";
-import { useFrameSelector } from "@/data/workspace-store";
 import { foldConversation, useConversation } from "./coordinator";
+import { useCoordinatorLaunch } from './coordinator-launch';
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
 import { ToLatest } from './ToLatest';
@@ -60,17 +60,6 @@ export const COORDINATOR_VIEWPORT_FOOT = "fixed inset-x-0 bottom-[var(--coordina
 /** The fold row sits on solid ground, with a fade just above its measured clearance. */
 export const COORDINATOR_VIEWPORT_FADE = "after:absolute after:inset-x-0 after:bottom-full after:-z-10 after:h-[calc(var(--coordinator-notice-room,0px)+var(--foot-gap))] after:bg-[linear-gradient(transparent,var(--foot-ground)_var(--foot-gap))] after:content-['']";
 
-/**
- * The AI the conversation's next message goes to, as the server says it (`nextLaunch`: its coordinator AI stack, and the
- * row the conversation is on); null when no row can run. Chosen in the settings, never here.
- */
-function useCoordinatorLaunch() {
-  const read = useFrameSelector(data => data !== null);
-  const conversation = useConversation(state => state.conversation);
-  const next = conversation?.nextLaunch ?? null, ready = read && conversation !== null;
-  // The same object while it says the same: the input is not drawn again for each update the footer observes.
-  return useMemo(() => ({ next, ready }), [next, ready]);
-}
 const CoordinatorFooter = memo(function CoordinatorFooter() {
   const launch = useCoordinatorLaunch();
   // The input owns its draft. Typing must not commit the card's geometry, footer, or thread.
