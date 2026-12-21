@@ -782,9 +782,9 @@ function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
 }
 
 /**
- * Turn-by-turn checks for the overview pane and the standalone checklist bar:
+ * Turn-by-turn checks for the overview pane and the turn list tab:
  * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place,
- * and also calls `onJumpTurn` when opening a turn or clicking a zero-check turn when provided.
+ * calling `onJumpTurn` (if provided) when opening a turn or clicking a zero-check turn.
  */
 export function TurnCheckIndexList({
   checklist,
