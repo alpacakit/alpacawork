@@ -452,7 +452,7 @@ test('row names release on delete and restoration validates parent and live refe
   add([{ ...revision(rules, override), content: { prefix: [], exclude: [], preferTo: [], cleared: true } }]);
   remove('W5', 1);
   const restore = (work: string) => store.write(() => rules.restore({ work, to: 1, expectedVersion: 2, reason: 'Restore fixture row' }));
-  assert.throws(() => restore('W6'), (error: any) => error.detail.work === 'W5');
+  assert.throws(() => restore('W6'), (error: any) => error.detail.kind === 'invalid_work_parent');
   add([edit({ ...row, project, work: 'W7' }, definition('Build'))]);
   assert.throws(() => restore('W5'), (error: any) => error.detail.kind === 'duplicate_work_name');
   store.write(() => rules.delete({ work: 'W7', project, expectedVersion: 1, reason: 'Release duplicate name' }));
@@ -615,7 +615,7 @@ test('the layout patch refuses incomplete or deep layouts without writing any ve
   remove('W6', 2);
   const restore = (to: number) =>
     store.write(() => rules.restore({ work: 'W6', to, expectedVersion: 3, reason: 'Restore this fixture row' }));
-  assert.throws(() => restore(1), /keeps its parent/);
+  assert.throws(() => restore(1), (error: any) => error.detail.kind === 'work_parent_changed');
   restore(2);
   assert.equal(rules.commandKey({ work: '実行する/調べ物' }).work, 'W6');
 });

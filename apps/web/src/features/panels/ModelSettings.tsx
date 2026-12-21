@@ -67,11 +67,26 @@ const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
 
 function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
   if (refusal.kind === 'work_in_use') {
-    const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0];
+    const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0] ?? refusal.orders?.[0];
     return reference ? { key: reference, field: 'rule' } : undefined;
   }
   const key = refusal.key ?? fallbackKey;
   return key ? { key } : undefined;
+}
+
+function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
+  value: string; onChange: (value: string) => void; duplicate: boolean; autoFocus?: boolean;
+}) {
+  const { t } = useTranslation('panels');
+  const input = useId();
+  const error = `${input}-error`;
+  return <div className="grid min-w-32 flex-1 gap-1">
+    <label htmlFor={input} className="text-sm text-muted">{t('models.name')}</label>
+    <Input id={input} autoFocus={autoFocus} maxLength={200} value={value}
+      aria-invalid={duplicate || undefined} aria-describedby={duplicate ? error : undefined}
+      onChange={event => onChange(event.target.value)} />
+    {duplicate && <FieldError id={error}>{t('models.duplicateName')}</FieldError>}
+  </div>;
 }
 
 function ModelRow({ title, description, order, leading, status, depth = 0, edit }: {
@@ -138,7 +153,7 @@ function ModelOrderButton({ label, open, onClick, agent, value, notes }: {
 }
 
 export function ModelSettings({ actions, focus, request }: { actions: HTMLElement | null; focus?: StackKind; request?: number }) {
-  const { t } = useTranslation('panels');
+  const { t, i18n } = useTranslation('panels');
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
   const server = useServerSettings();
@@ -306,7 +321,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     field?.focus({ preventScroll: true });
     go(undefined);
   }, [jump, editor]);
-  const issues = [...drafts.values()].map((row) => ({ key: row.key, field: issue(row, agents) })).filter((item) => item.field);
+  const duplicateName = (row: RowDraft) => row.key.project === scope && !row.definition.deleted &&
+    table.hasSiblingName(row.definition.parent, row.definition.name, row.key.work);
+  const issues = [...drafts.values()].map(row => ({
+    key: row.key, field: 'definition' in row && duplicateName(row) ? 'duplicateName' : issue(row, agents),
+  })).filter(item => item.field);
   const submit = async () => {
     attempt(true);
     const first = issues[0];
@@ -405,7 +424,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
     const fallback = current && activeStackRows(current.rows, agents).slice(1)
-      .map(candidate => candidate.values.model || candidate.agent).join(' · ');
+      .map(candidate => candidate.values.model || candidate.agent).join(' → ');
     const notes = [
       ...(status ? [{ text: status }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
@@ -452,8 +471,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     add(null);
   };
   const addRow = (parent: string | null) => {
-    const invalidName = !modelRowNameSchema.safeParse(workName).success ||
-      (byParent.get(parent) ?? []).some(row => !row.definition.deleted && row.definition.name === workName.trim());
+    const duplicate = table.hasSiblingName(parent, workName);
+    const invalidName = duplicate || !modelRowNameSchema.safeParse(workName).success;
     return (
       <form className="flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
         event.preventDefault();
@@ -469,12 +488,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         add(null);
         setName('');
       }}>
-        <label className="grid min-w-32 flex-1 gap-1 text-sm text-muted">
-          {t('models.name')}
-          <Input autoFocus maxLength={200} value={workName}
-            onChange={event => setName(event.target.value)} />
-        </label>
-        <Button type="submit" variant="outline" disabled={invalidName}>{t('models.add')}</Button>
+        <ModelRowNameField autoFocus value={workName} duplicate={duplicate} onChange={setName} />
+        <Button type="submit" variant="outline" disabled={invalidName}>{t('models.confirmAdd')}</Button>
         <Button type="button" variant="quiet" onClick={() => { add(null); setName(''); }}>{t('models.cancel')}</Button>
       </form>
     );
@@ -540,11 +555,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           {active && definitionOpen && own && (
             <div data-rule={id(row.key)} className="grid min-w-0 gap-3 px-2 pb-3">
               <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
-                <label className="grid min-w-0 gap-1 text-sm text-muted">
-                  {t('models.name')}
-                  <Input value={row.definition.name} maxLength={200} onChange={event =>
-                    change({ ...row, definition: { ...row.definition, name: event.target.value } })} />
-                </label>
+                <ModelRowNameField value={row.definition.name} duplicate={duplicateName(row)} onChange={name =>
+                  change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
                   change({ ...row, definition: { ...row.definition, description } })} />
               </fieldset>
@@ -586,26 +598,41 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </li>
     );
   };
-  const failureMessage = !failure
-    ? ''
-    : failure.kind === 'blocked'
-      ? t('models.saveBlocked')
-      : failure.kind === 'allocation'
-        ? t('models.allocationConflict')
-      : failure.kind === 'message'
-        ? failure.text
-        : failure.refusal.kind === 'work_in_use'
-          ? t('models.workInUse', { work: table.path(failure.refusal.work), place: [
-              ...[...failure.refusal.children ?? [], ...failure.refusal.checks ?? [], ...failure.refusal.overrides ?? []].map(rulePlace),
-              ...(failure.refusal.placements ?? []).map(placement => placement.task),
-            ].join(' · ') })
-          : t('models.noLaunchCandidates', {
-              place: failure.refusal.key
-                ? rulePlace(failure.refusal.key)
-                : failure.fallbackKey
-                  ? rulePlace(failure.fallbackKey)
-                  : name(scope),
-            });
+  const failureMessage = (): ReactNode => {
+    if (!failure) return null;
+    if (failure.kind === 'blocked') return t('models.saveBlocked');
+    if (failure.kind === 'allocation') return t('models.allocationConflict');
+    if (failure.kind === 'message') return failure.text;
+    const { refusal, fallbackKey } = failure;
+    switch (refusal.kind) {
+      case 'duplicate_work_name': return t('models.duplicateName');
+      case 'invalid_work_parent': return t('models.invalidParent');
+      case 'work_parent_changed': return t('models.changedParent');
+      case 'no_launch_candidates': {
+        const key = refusal.key ?? fallbackKey;
+        return t('models.noLaunchCandidates', { place: key ? rulePlace(key) : name(scope) });
+      }
+      case 'work_in_use': {
+        const work = table.path(refusal.work);
+        if (refusal.orders?.length) return t('models.workUnavailable', { work });
+        const groups = [
+          ['models.workInUseChildren', refusal.children?.map(key => table.definition(key.work ?? '')?.definition.name ?? rulePlace(key))],
+          ['models.workInUseChecks', refusal.checks?.map(rulePlace)],
+          ['models.workInUseOverrides', refusal.overrides?.map(key => name(key.project))],
+          ['models.workInUseTasks', refusal.placements?.map(placement => placement.task)],
+        ] as const;
+        const list = new Intl.ListFormat(i18n.resolvedLanguage);
+        return <>
+          {t('models.workInUse', { work })}
+          <ul className="my-1 grid gap-0.5">
+            {groups.map(([label, values]) => !!values?.length &&
+              <li key={label}>{t(label, { names: list.format([...new Set(values)]) })}</li>)}
+          </ul>
+        </>;
+      }
+    }
+  };
+  const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
@@ -694,9 +721,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                   : t('settings.status.saved')
               }
               issues={
-                (failureMessage || (attempted && issues.length > 0)) && (
+                (failureText || (attempted && issues.some(item => item.field !== 'duplicateName'))) && (
                   <FieldError className="mt-0">
-                    {failureMessage} {t('models.kept')}
+                    {failureText} {t('models.kept')}
                     {failure?.kind === 'allocation' && (
                       <Button variant="ref" className="ms-1.5" onClick={async () => {
                         const latest = await query.refetch();

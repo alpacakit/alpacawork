@@ -744,7 +744,8 @@ export class ModelRules {
       const before = this.definition(key.work);
       if (before) {
         this.rowWriteKey(before, key.project);
-        if (rowOf(before).parent !== row.parent) throw invalid('A row keeps its parent', { key: before.key });
+        if (rowOf(before).parent !== row.parent)
+          throw invalid('A row keeps its parent', { kind: 'work_parent_changed' });
       }
       if ('to' in edit && (!before || !rowOf(before).deleted || row.deleted))
         throw invalid('Choose a live version of a deleted row');
@@ -797,9 +798,9 @@ export class ModelRules {
       return;
     }
     if (content.parent) {
-      const parent = this.requireLive(content.parent, { children: [key] })!;
-      if (!this.chain(key.project).includes(parent.key.project) || rowOf(parent).parent !== null)
-        throw invalid('Choose a visible top-level parent row', { parent: parent.key });
+      const parent = this.definition(content.parent);
+      if (!parent || rowOf(parent).deleted || !this.chain(key.project).includes(parent.key.project) || rowOf(parent).parent !== null)
+        throw invalid('Choose a visible top-level parent row', { kind: 'invalid_work_parent' });
     }
     const peers = this.db.prepare(`SELECT DISTINCT project FROM model_rule_versions WHERE kind='row'`).all()
       .flatMap(({ project }) => this.latestIn(nullableText(project)));

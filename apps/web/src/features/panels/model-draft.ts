@@ -23,7 +23,11 @@ import type { AgentDraft } from './agent-settings-draft';
 const saveRefusalDetail = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('work_in_use'), work: z.string(), children: z.array(modelRuleKeySchema).optional(),
     checks: z.array(modelRuleKeySchema).optional(), overrides: z.array(modelRuleKeySchema).optional(),
-    placements: z.array(z.object({ id: z.string(), task: z.string() })).optional() }),
+    placements: z.array(z.object({ id: z.string(), task: z.string() })).optional(),
+    orders: z.array(modelRuleKeySchema).optional() }),
+  z.object({ kind: z.literal('duplicate_work_name') }),
+  z.object({ kind: z.literal('invalid_work_parent') }),
+  z.object({ kind: z.literal('work_parent_changed') }),
   z.object({ kind: z.literal('no_launch_candidates') }),
 ]);
 export type ModelSaveRefusal = z.infer<typeof saveRefusalDetail> & { key?: ModelRuleKey };
@@ -80,6 +84,9 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
   const works = [...table.values()].filter((row): row is RowDraft =>
     'definition' in row && scopes.includes(row.key.project));
   const definition = (work: string) => works.find(row => row.key.work === work);
+  const hasSiblingName = (parent: string | null, name: string, except?: string) =>
+    works.some(row => row.key.work !== except && !row.definition.deleted && row.definition.parent === parent &&
+      row.definition.name.trim() === name.trim());
   const path = (work: string) => {
     const row = definition(work);
     const parent = row?.definition.parent && definition(row.definition.parent);
@@ -101,7 +108,7 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
         if (found) return found;
       }
   };
-  return { read, resolve, definition, path, works, orders, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
+  return { read, resolve, definition, hasSiblingName, path, works, orders, isDraft: (key: ModelRuleKey) => drafts.has(id(key)) };
 }
 
 export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined, version: ModelRuleVersion): OrderDraft {
