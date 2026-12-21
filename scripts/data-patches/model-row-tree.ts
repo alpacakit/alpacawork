@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { modelOrderKey, modelRuleRowSchema, type ModelRowKey } from '@alpacawork/contract';
 import { ControlStore, holdControlWriter } from '@alpacawork/db';
 import { recordModelRuleHistory, startChangeOperation } from '../../apps/backend/test-dist/control/change-history-record.js';
+import { nextModelWorkNumber } from '../../apps/backend/test-dist/control/model-rules.js';
 import { inspectExecution } from '../../apps/backend/test-dist/runs/execution-control.js';
 
 const moves = [
@@ -15,43 +16,48 @@ const moves = [
   ['ブラウザ', '実行する', 'ブラウザ操作', 'ログイン中のサイトの画面を見る・操作するときに使います。'],
 ] as const;
 const changeId = 'initial-work-row-layout';
-const reason = 'Move the existing work rows into their initial hierarchy';
+const reason = 'Set up the initial work row hierarchy';
 
 function plan(db: DatabaseSync, root: string) {
   const { unfinishedRuns, contractUsers, runtimeUsers, unpublishedStops } = inspectExecution({ root, connection: db });
   if (unfinishedRuns.length || contractUsers.length || runtimeUsers.length || unpublishedStops)
     throw new Error('Finish all Runs and settle execution receipts before applying the patch');
   if (db.prepare('SELECT 1 FROM model_rule_versions WHERE change_id=?').get(changeId))
-    throw new Error('This workspace already has the initial work row layout');
+    return [];
   const latest = db.prepare(`SELECT id, work, version, project, content FROM model_rule_versions
     WHERE kind='row' AND (work, version) IN (SELECT work, max(version) FROM model_rule_versions WHERE kind='row' GROUP BY work)`).all();
   const rows = latest.map(row => ({
     id: Number(row.id), work: String(row.work), version: Number(row.version), project: row.project,
     content: modelRuleRowSchema.parse(JSON.parse(String(row.content))),
   })).filter(row => !row.content.deleted);
-  const topLevel = (name: string) => {
-    const row = rows.find(row => row.project === null && row.content.parent === null && row.content.name === name);
+  const topLevel = (name: string) =>
+    rows.find(row => row.project === null && row.content.parent === null && row.content.name === name);
+  const parents = new Map(['指揮する', '考える', '実行する', '点検する'].map(name => {
+    const row = topLevel(name);
     if (!row) throw new Error(`Required workspace row is missing: ${name}`);
-    return row;
-  };
+    return [name, row.work] as const;
+  }));
+  let next = nextModelWorkNumber(db);
   return moves.map(([from, group, name, description]) => {
     const row = topLevel(from);
-    const parent = topLevel(group);
-    if (rows.some(child => child.content.parent === row.work))
+    const parent = parents.get(group)!;
+    if (row && rows.some(child => child.content.parent === row.work))
       throw new Error(`Cannot move a row that contains other rows: ${from}`);
-    if (rows.some(row => row.content.parent === parent.work && row.content.name === name))
+    if (rows.some(row => row.content.parent === parent && row.content.name === name))
       throw new Error(`Destination already exists: ${group}/${name}`);
+    const work = row?.work ?? `W${next++}`;
     const browser = from === 'ブラウザ';
     if (browser && db.prepare(`SELECT 1 FROM model_rule_versions
-      WHERE kind='order' AND work=? AND project IS NULL AND target IS NULL`).get(row.work))
+      WHERE kind='order' AND work=? AND project IS NULL AND target IS NULL`).get(work))
       throw new Error('The browser row already has an order');
-    return { row, content: { name, description, parent: parent.work, deleted: false },
-      before: from, after: `${group}/${name}`, browser };
+    return { row, work, content: { name, description, parent, deleted: false },
+      before: row ? from : null, after: `${group}/${name}`, browser };
   });
 }
 
 export function applyModelRowLayout(db: DatabaseSync, root: string) {
   const changes = plan(db, root);
+  if (!changes.length) return changes;
   const at = Date.now();
   const actor = { kind: 'system' };
   const op = startChangeOperation(db, { at, actor, kind: 'model-rule' });
@@ -59,17 +65,17 @@ export function applyModelRowLayout(db: DatabaseSync, root: string) {
   const insert = db.prepare(`INSERT INTO model_rule_versions
     (kind, project, coordinator, work, version, content, state, origin, change_id, created_at)
     VALUES (?, NULL, 0, ?, ?, ?, 'normal', 'automatic', ?, ?)`);
-  for (const { row, content, after, browser } of changes) {
-    const key: ModelRowKey = { kind: 'row', project: null, work: row.work };
+  for (const { row, work, content, after, browser } of changes) {
+    const key: ModelRowKey = { kind: 'row', project: null, work };
     const save = (snapshot: { key: ModelRowKey | ReturnType<typeof modelOrderKey>; content: object;
       version: number; beforeVersionId: number | null; action: 'created' | 'updated' }) => {
-      const afterVersionId = Number(insert.run(snapshot.key.kind, row.work, snapshot.version, JSON.stringify(snapshot.content),
+      const afterVersionId = Number(insert.run(snapshot.key.kind, work, snapshot.version, JSON.stringify(snapshot.content),
         changeId, new Date(at).toISOString()).lastInsertRowid);
       recordModelRuleHistory(db, { at, actor, project: null, title: after, targetId: JSON.stringify(snapshot.key),
         action: snapshot.action, beforeVersionId: snapshot.beforeVersionId, afterVersionId, reasonId });
     };
-    save({ key, content, version: row.version + 1, beforeVersionId: row.id, action: 'updated' });
-    if (browser) save({ key: modelOrderKey(null, row.work), version: 1, beforeVersionId: null, action: 'created',
+    save({ key, content, version: (row?.version ?? 0) + 1, beforeVersionId: row?.id ?? null, action: row ? 'updated' : 'created' });
+    if (browser) save({ key: modelOrderKey(null, work), version: 1, beforeVersionId: null, action: 'created',
       content: { prefix: [{ agent: 'claude-chrome' }, 'stop'], exclude: [], preferTo: [] } });
   }
   return changes;
@@ -86,7 +92,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     try {
       const changes = flag === '--apply' ? store.write(db => applyModelRowLayout(db, root)) : store.read(db => plan(db, root));
       console.log(JSON.stringify({ workspace: root, applied: flag === '--apply',
-        rows: changes.map(({ row, before, after, browser }) => ({ id: row.work, before, after, browser })) }));
+        rows: changes.map(({ work, before, after, browser }) => ({ id: work, before, after, browser })) }));
     } finally { store.close(); }
   } finally { release(); }
 }

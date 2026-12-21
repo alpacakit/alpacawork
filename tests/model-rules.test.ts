@@ -597,17 +597,19 @@ test('the layout patch refuses incomplete or deep layouts without writing any ve
   const rules = model();
   const apply = () => store.write(db => applyModelRowLayout(db, root));
   const count = () => store.connection.prepare('SELECT count(*) AS count FROM model_rule_versions').get()?.count;
+  const remove = (work: string, expectedVersion: number) =>
+    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }));
+  remove('W1', 1);
   const initial = count();
-  assert.throws(apply, /Required workspace row is missing/);
+  assert.throws(apply, /Required workspace row is missing: 指揮する/);
   assert.equal(count(), initial);
+  store.write(() => rules.restore({ work: 'W1', to: 1, expectedVersion: 2, reason: 'Restore the required parent' }));
   const oldRows = ['調べ物', '設計', '実装', '文章', '簡単な作業', 'ブラウザ'].map((name, index) =>
     edit({ kind: 'row', project: null, work: `W${6 + index}` }, definition(name)));
   add([...oldRows, edit({ kind: 'row', project: null, work: 'W12' }, definition('Child', 'W6'))]);
   const complete = count();
   assert.throws(apply, /Cannot move a row that contains other rows/);
   assert.equal(count(), complete);
-  const remove = (work: string, expectedVersion: number) =>
-    store.write(() => rules.delete({ work, expectedVersion, reason: 'Remove a fixture row' }));
   remove('W12', 1);
   assert.equal(apply().length, 6);
   remove('W6', 2);
@@ -616,4 +618,23 @@ test('the layout patch refuses incomplete or deep layouts without writing any ve
   assert.throws(() => restore(1), /keeps its parent/);
   restore(2);
   assert.equal(rules.commandKey({ work: '実行する/調べ物' }).work, 'W6');
+});
+
+test('the layout patch creates missing rows once and keeps the IDs of existing rows', t => {
+  const { root, store, add, model } = fixture(t);
+  const rules = model();
+  add([edit({ kind: 'row', project: null, work: 'W6' }, definition('設計'))]);
+  const apply = () => store.write(db => applyModelRowLayout(db, root));
+  assert.equal(apply().length, 6);
+  assert.equal(rules.commandKey({ work: '考える/設計' }).work, 'W6');
+  const simple = rules.commandKey({ work: '実行する/簡単な作業' });
+  assert.deepEqual(rules.view({ kind: 'row', project: null, work: simple.work! }).active?.content,
+    { ...definition('簡単な作業', 'W3'), description: '範囲が小さく、判断を含まず、元に戻せる作業に使います。' });
+  const browser = rules.commandKey({ work: '実行する/ブラウザ操作' });
+  assert.deepEqual(rules.view(browser).active?.content,
+    { prefix: [{ agent: 'claude-chrome' }, 'stop'], exclude: [], preferTo: [] });
+  const before = store.connection.prepare('SELECT count(*) AS n FROM model_rule_versions').get();
+  assert.deepEqual(apply(), []);
+  assert.deepEqual(store.connection.prepare('SELECT count(*) AS n FROM model_rule_versions').get(), before);
+  assert.equal(rules.commandKey({ work: '実行する/簡単な作業' }).work, simple.work);
 });

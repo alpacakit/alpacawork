@@ -52,6 +52,12 @@ export const coordinatorModelScope = () => ({ project: null, key: taskKey(true) 
 const candidatesOf = (scope: ModelPickInputs, key: ModelWorkKey, project: string | null) =>
   (scope.policyCandidates ?? []).filter(entry => entry.project === project && isDeepStrictEqual(entry.key, key));
 
+export function nextModelWorkNumber(db: DatabaseSync): number {
+  const row = db.prepare(`SELECT coalesce(max(CAST(substr(work, 2) AS INTEGER)), 0)+1 AS id
+    FROM model_rule_versions WHERE kind='row'`).get()!;
+  return Number(row.id);
+}
+
 function decodeVersion(row: SqlRow): ModelRuleVersion {
   const key = readKey(row);
   const schema = key.kind === 'order' ? modelRuleOrderSchema : modelRuleRowSchema;
@@ -163,9 +169,7 @@ export class ModelRules {
   }
 
   private nextWork() {
-    const row = this.db.prepare(`SELECT coalesce(max(CAST(substr(work, 2) AS INTEGER)), 0)+1 AS id
-      FROM model_rule_versions WHERE kind='row'`).get()!;
-    return `W${row.id}`;
+    return `W${nextModelWorkNumber(this.db)}`;
   }
 
   private definition(work: string): ModelRuleVersion | null {
