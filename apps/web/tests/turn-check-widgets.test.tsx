@@ -445,6 +445,10 @@ test("check rows render the model and effort label only when a sender is recorde
   const c1Sender = container.querySelector('[data-turn-check-row="C1"] [data-turn-check-sender]');
   expect(c1Sender).not.toBeNull();
   expect(c1Sender?.getAttribute("aria-label")).toBe("fable(medium)");
+  expect(c1Sender?.parentElement?.className).toContain("flex-nowrap");
+  expect(c1Sender?.parentElement?.className).not.toContain("flex-wrap");
+  expect(c1Sender?.querySelector("[data-agent-name]")?.className).toContain("cap-truncate");
+  expect(c1Sender?.querySelector("[data-agent-effort]")?.className).toContain("whitespace-nowrap");
   expect(container.querySelector('[data-turn-check-row="C2"] [data-turn-check-sender]')).toBeNull();
   expect(container.querySelector('[data-turn-check-row="C3"] [data-turn-check-sender]')).toBeNull();
 });

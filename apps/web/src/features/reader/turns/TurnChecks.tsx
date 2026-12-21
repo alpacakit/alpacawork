@@ -199,8 +199,8 @@ function CheckItemRow({
           </CapCentred>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
         </span>
-        <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+        <span className="col-start-2 flex min-w-0 flex-nowrap items-center gap-x-2">
+          <span className="inline-flex flex-none items-center gap-x-1.5 whitespace-nowrap text-xs">
             <span className="font-mono text-soft tabular-nums">{id}</span>
             <span aria-hidden="true" className="text-soft">·</span>
             <CheckOrigin source={source} />
@@ -218,7 +218,7 @@ function CheckItemRow({
               data-turn-check-sender
               label={runModelLabel(sender)}
               agent={sender.agent}
-              className="ms-auto min-w-0 text-xs text-soft"
+              className="ms-auto min-w-0 shrink text-xs text-soft"
             />
           )}
         </span>
