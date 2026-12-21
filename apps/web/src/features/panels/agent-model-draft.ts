@@ -7,7 +7,7 @@ export function catalogForAgent(agent: AgentDraft) {
   const discovery = adapter && AGENT_ADAPTERS[adapter].modelDiscovery;
   if (!adapter || !discovery || !agent.listed) return null;
   const list = modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter);
-  return list ? { list, sources: discovery.sources } : null;
+  return list ? { list, sources: discovery.sources, command: AGENT_ADAPTERS[adapter].command } : null;
 }
 
 export function isNewModel(agent: AgentDraft, model: string): boolean {

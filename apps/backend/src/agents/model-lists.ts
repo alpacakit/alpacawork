@@ -70,7 +70,7 @@ export function modelListsForAgents(root: string, agents: Record<string, AgentSe
 }
 
 const discovery = z.object({
-  family: z.string().optional(), name: z.string(), release_date: z.string().optional(),
+  family: z.string().optional(), release_date: z.string().optional(),
   reasoning_options: z.array(z.object({ type: z.string(), values: z.array(z.string()) })).optional(),
   status: z.string().optional(),
 });
@@ -78,7 +78,7 @@ type Remote = z.infer<typeof discovery>;
 type SourceList = { models: ListedModel[]; recommendedModel?: string | null };
 const remoteModel = (id: string, input: Remote, recommended: string | null, alias?: string): ListedModel => {
   const values = input.reasoning_options?.find(option => option.type === 'effort')?.values;
-  return { id: alias ?? id, name: input.name, aliases: alias ? [id] : [],
+  return { id: alias ?? id, aliases: alias ? [id] : [],
     options: values?.length ? { effort: { values, recommended } } : {} };
 };
 function providerModels(adapter: BuiltinAdapterId, models: Record<string, Remote>): SourceList {
@@ -97,7 +97,7 @@ function providerModels(adapter: BuiltinAdapterId, models: Record<string, Remote
 
 const codexOutput = z.object({
   models: z.array(z.object({
-    slug: z.string(), display_name: z.string(), visibility: z.string(), default_reasoning_level: z.string(),
+    slug: z.string(), visibility: z.string(), default_reasoning_level: z.string(),
     supported_reasoning_levels: z.array(z.object({ effort: z.string() })),
     service_tiers: z.array(z.object({ id: z.string() })).optional(),
   })),
@@ -105,7 +105,7 @@ const codexOutput = z.object({
 function parseCodex(text: string): SourceList {
   const { models } = codexOutput.parse(JSON.parse(text));
   return { models: models.filter(model => model.visibility === 'list').map(model => ({
-    id: model.slug, name: model.display_name, aliases: [],
+    id: model.slug, aliases: [],
     options: {
       effort: { recommended: model.default_reasoning_level, values: model.supported_reasoning_levels.map(level => level.effort) },
       fast: { recommended: null, values: (model.service_tiers ?? []).flatMap(({ id }) =>
@@ -116,13 +116,13 @@ function parseCodex(text: string): SourceList {
 function parseAgy(text: string): SourceList {
   const models = new Map<string, ListedModel>();
   for (const line of text.split(/\r?\n/)) {
-    const [raw, name] = line.split('\t');
-    if (!raw || !name || !/^[\w.-]+$/.test(raw)) continue;
+    const [raw, label] = line.split('\t');
+    if (!raw || !label || !/^[\w.-]+$/.test(raw)) continue;
     const effort = /-(low|medium|high|xhigh|minimal|max|ultra)$/.exec(raw);
     const id = effort ? raw.slice(0, effort.index) : raw;
     let model = models.get(id);
     if (!model) {
-      model = { id, name: effort ? name.replace(/ \([^()]*\)$/, '') : name, aliases: [], options: {} };
+      model = { id, aliases: [], options: {} };
       models.set(id, model);
     }
     if (effort) {
@@ -135,7 +135,7 @@ function parseAgy(text: string): SourceList {
 function parseGrok(text: string): SourceList {
   const recommendedModel = /^Default model: (\S+)\s*$/m.exec(text)?.[1];
   const models = [...text.matchAll(/^ +[*-] ([\w.-]+)(?: \(default\))?\s*$/gm)]
-    .map(([, id]) => ({ id: id!, name: id!, aliases: [], options: {} }));
+    .map(([, id]) => ({ id: id!, aliases: [], options: {} }));
   return { models, recommendedModel };
 }
 const cli = {

@@ -25,8 +25,6 @@
     "refreshing": "Actualizando",
     "stale": "No se pudo actualizar. Se muestra la lista del {{date}}.",
     "unavailable": "No se pudo actualizar. Se muestra la lista incluida.",
-    "updated": "{{source}} · {{date}}",
-    "cli": "Lista de la IA",
     "bundled": "Lista incluida",
     "duplicateTitle": "¿Duplicar {{name}} para editarlo?",
     "duplicateNote": "Las opciones de modelo y effort de la copia dejarán de actualizarse automáticamente. {{name}} se conservará y seguirá recibiendo actualizaciones.",

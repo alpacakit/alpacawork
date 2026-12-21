@@ -74,10 +74,10 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   </SettingRow>;
 }
 
-function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environmentFile, reportedContext, refresh, onEdit, focusCandidates, savedModels, ref }: {
+function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environmentFile, reportedContext, refresh, onEdit, focusCandidates, savedAgent, ref }: {
   agent: AgentDraft; onChange: (agent: AgentDraft) => void; onRemove?: () => void;
   issues: AgentDraftIssue[]; nextId: () => string; environmentFile: string | undefined; reportedContext: ReportedContext;
-  refresh?: Parameters<typeof AgentModelSettings>[0]['refresh']; onEdit: () => void; focusCandidates?: boolean; savedModels?: AgentDraft['models'];
+  refresh?: Parameters<typeof AgentModelSettings>[0]['refresh']; onEdit: () => void; focusCandidates?: boolean; savedAgent?: Pick<AgentDraft, 'command' | 'models'>;
   ref?: Ref<AgentSettingsHandle>;
 }) {
   const { t } = useTranslation('panels');
@@ -135,7 +135,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
       <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
       {!agent.listed &&
         <ParamRows agent={agent} onChange={onChange} issues={issues} nextId={nextId} />}
-      <AgentModelSettings agent={agent} onChange={onChange} refresh={refresh} onEdit={onEdit} savedModels={savedModels} />
+      <AgentModelSettings agent={agent} onChange={onChange} refresh={refresh} onEdit={onEdit} savedAgent={savedAgent} />
       <AgentContextRows agent={agent} onChange={onChange} issues={issues} reported={reportedContext} />
       {version.changed && <FieldHint>{t('agentSettings.defaultsChanged')}</FieldHint>}
       <AgentSettingsOptions agent={agent} onChange={onChange} issues={issues} base={version.base} />
@@ -158,7 +158,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
 export function AgentSettings({ draft, onChange, issues = [], disabled = false, environmentFile, reportedContext, modelLists, savedAgents, refresh, root, ref }: {
   draft: AgentsDraft; onChange: (draft: AgentsDraft) => void; issues?: AgentDraftIssue[]; disabled?: boolean; environmentFile?: string;
   /** What agents have reported of their models' limits, once the parent has read the settings. */
-  reportedContext?: ReportedContext; modelLists?: AgentModelLists; savedAgents?: Record<string, { models?: AgentDraft['models'] }>; root?: string;
+  reportedContext?: ReportedContext; modelLists?: AgentModelLists; savedAgents?: Record<string, Pick<AgentDraft, 'command' | 'models'>>; root?: string;
   refresh?: Parameters<typeof AgentModelSettings>[0]['refresh'];
   ref?: Ref<AgentSettingsHandle>;
 }) {
@@ -210,7 +210,7 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
     </div>
     <div className="flex flex-col gap-4">
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={{ ...agent, modelLists: modelLists ?? agent.modelLists }}
-        refresh={refresh} savedModels={savedAgents?.[agent.originalName ?? agent.name]?.models} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}
+        refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}
         ref={handle => { if (handle) cards.current.set(agent.id, handle); else cards.current.delete(agent.id); }}
         nextId={nextId} issues={issues.filter(issue => issue.agentId === agent.id)} environmentFile={environmentFile} reportedContext={reportedContext}
         onChange={updated => available.includes(agent) ? add(updated)

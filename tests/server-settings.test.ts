@@ -247,7 +247,7 @@ test('a different executable cannot prune model choices using the previous execu
   const environment = { cwd: root, env: { PATH: '/fixture' } };
   const key = modelListSourceKey('codex', { command: '/fixture/codex-a' }, environment);
   const cached = { [key]: {
-    models: [{ id: 'alpha', name: 'Alpha', aliases: [], options: {} }],
+    models: [{ id: 'alpha', aliases: [], options: {} }],
     recommendedModel: 'alpha', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
   } };
   writeFileSync(join(root, '.alpacawork', 'agent-model-lists.json'), JSON.stringify(cached));

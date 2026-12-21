@@ -4,7 +4,7 @@ import { type BuiltinAdapterId } from './agent-adapters.js';
 
 const option = z.strictObject({ values: z.array(z.string()), recommended: z.string().nullable() });
 export const listedModelSchema = z.strictObject({
-  id: z.string().min(1), name: z.string().min(1), aliases: z.array(z.string()), options: z.record(z.string(), option),
+  id: z.string().min(1), aliases: z.array(z.string()), options: z.record(z.string(), option),
 });
 export const agentModelListSchema = z.strictObject({
   models: z.array(listedModelSchema), recommendedModel: z.string().nullable(),

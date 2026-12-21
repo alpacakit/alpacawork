@@ -57,8 +57,8 @@ test("validates a changed option against the selected model from the profile", (
   const profile = selectionOffer(compileAgentSetting("codex", {}, {
     recommendedModel: "first", fetchedAt: null, sources: {},
     models: [
-      { id: "first", name: "First", aliases: [], options: { effort: { values: ["low"], recommended: "low" } } },
-      { id: "second", name: "Second", aliases: [], options: { effort: { values: ["high"], recommended: "high" } } },
+      { id: "first", aliases: [], options: { effort: { values: ["low"], recommended: "low" } } },
+      { id: "second", aliases: [], options: { effort: { values: ["high"], recommended: "high" } } },
     ],
   }));
   expect(launchSelection(profile, { effort: "high", model: "second" })).toMatchObject({

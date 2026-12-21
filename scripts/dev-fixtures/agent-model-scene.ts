@@ -22,7 +22,7 @@ for (const [agent, list] of Object.entries(catalog)) {
 }
 const codex = catalog.codex!;
 const sample = structuredClone(codex.models.find(model => model.id === 'gpt-6.2-sol')!);
-codex.models.splice(4, 0, { ...sample, id: 'gpt-6.4-sol', name: 'GPT-6.4-Sol' });
+codex.models.splice(4, 0, { ...sample, id: 'gpt-6.4-sol' });
 const used = new Set(['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
 const models = Object.fromEntries(codex.models.filter(model => model.id !== 'gpt-6.4-sol')
   .map(model => [model.id, used.has(model.id) ? {} : { use: false }]));

@@ -7,12 +7,12 @@ import { compileAgentSetting, agentSettingOverrides, agentSettingSchemaFor, agen
 const fakeList: AgentModelList = {
   recommendedModel: 'preferred', fetchedAt: '2026-12-01T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
   models: [
-    { id: 'alternate', name: 'Alternate', aliases: [], options: { effort: { values: ['low', 'medium'], recommended: 'low' } } },
-    { id: 'preferred', name: 'Preferred', aliases: [], options: {
+    { id: 'alternate', aliases: [], options: { effort: { values: ['low', 'medium'], recommended: 'low' } } },
+    { id: 'preferred', aliases: [], options: {
       effort: { values: ['medium', 'high'], recommended: 'medium' },
       fast: { values: ['fast', 'ultrafast'], recommended: null },
     } },
-    { id: 'fixed', name: 'Fixed', aliases: [], options: {} },
+    { id: 'fixed', aliases: [], options: {} },
   ],
 };
 const offer = (setting: unknown, list = fakeList) => selectionOffer(compileAgentSetting('codex', setting, list));

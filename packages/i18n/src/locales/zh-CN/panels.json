@@ -25,8 +25,6 @@
     "refreshing": "正在更新",
     "stale": "无法更新，正在显示 {{date}} 的列表。",
     "unavailable": "无法更新，正在显示内置列表。",
-    "updated": "{{source}} · {{date}}",
-    "cli": "AI 模型列表",
     "bundled": "内置列表",
     "duplicateTitle": "要复制并编辑 {{name}} 吗？",
     "duplicateNote": "副本的模型和 effort 选项将停止自动更新。{{name}} 会保留并继续接收更新。",
