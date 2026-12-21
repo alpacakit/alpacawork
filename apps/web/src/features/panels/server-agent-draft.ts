@@ -2,7 +2,6 @@ import type { AgentModelLists } from '@alpacawork/contract';
 import { z } from 'zod';
 import { checkAgentsText, serverFormSchema } from '@alpacawork/contract/config-yaml';
 import { readAgentsDraft, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from './agent-settings-draft';
-import { catalogForAgent, snapshotModels } from './agent-model-draft';
 import { stackIssues, type StackRowDraft } from './ai-stack-draft';
 
 /** The draft's two stacks, by the list each edits (AiStack's `kind`). */
@@ -35,14 +34,7 @@ export function readServerAgents(source: string, modelLists?: AgentModelLists): 
   if (boundary.length) return { ok: false, issues: boundary.map(issue => ({ field: 'yaml', message: issue.message })) };
   return readAgentsDraft(source, 'agents', modelLists);
 }
-export function serverAgentsYaml(draft: Pick<z.infer<typeof serverAgentDraftSchema>, 'agents'>,
-  modelLists?: AgentModelLists): DraftResult<string> {
+export function serverAgentsYaml(draft: Pick<z.infer<typeof serverAgentDraftSchema>, 'agents'>): DraftResult<string> {
   if (!draft.agents.ok) return draft.agents;
-  const { value } = draft.agents;
-  if (!modelLists) return writeAgentsDraft(value);
-  const agents = value.agents.map(agent => {
-    const catalog = catalogForAgent({ ...agent, modelLists });
-    return catalog ? { ...agent, models: snapshotModels(agent, catalog.list) } : agent;
-  });
-  return writeAgentsDraft({ ...value, agents });
+  return writeAgentsDraft(draft.agents.value);
 }

@@ -45,7 +45,10 @@ export function newAgentDraft(name: string, adapter: BuiltinAdapterId, id: strin
 }
 export const draftAdapter = (agent: AgentDraft) => settingAdapter(agent.name, agent);
 export function draftModelList(agent: AgentDraft, adapter = draftAdapter(agent)) {
-  return adapter ? modelListFor(agent.modelLists ?? {}, agent.originalName ?? agent.name, adapter) : undefined;
+  if (!adapter) return undefined;
+  // A new draft or the setup screen has no saved profile in a settings response yet.
+  if (agent.originalName && agent.modelLists) return agent.modelLists[agent.originalName];
+  return modelListFor({}, agent.name, adapter);
 }
 export function isCustomAgent(agent: AgentDraft, adapter = draftAdapter(agent)): boolean {
   return !!(adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed);

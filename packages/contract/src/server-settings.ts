@@ -1,4 +1,5 @@
 import { agentModelListsSchema } from './agent-model-list.js';
+import { selectionOfferSchema } from './agent-selection.js';
 import { deepFreeze } from '@alpacawork/core/freeze';
 import { modelContextSchema } from './agent-context.js';
 import { modelOrderPrefixSchema } from './ai-stack.js';
@@ -111,6 +112,7 @@ export const serverSettingsSchema = z.object({
   /** Effective values at the time of the read or save. */
   agents: agentsSchema,
   modelLists: agentModelListsSchema,
+  offers: z.record(z.string(), selectionOfferSchema),
   /** The two roots' explicit rows and the stamps required to save each one. */
   aiStack: modelOrderPrefixSchema,
   coordinatorAiStack: modelOrderPrefixSchema,
@@ -124,5 +126,5 @@ export const serverSettingsSchema = z.object({
   error: problemErrorSchema.optional(),
 }).strict();
 export type ServerSettings = z.infer<typeof serverSettingsSchema>;
-export const serverInspectionSchema = serverSettingsSchema.omit({ modelLists: true }).strip();
+export const serverInspectionSchema = serverSettingsSchema.omit({ modelLists: true, offers: true }).strip();
 export type ServerInspection = z.infer<typeof serverInspectionSchema>;

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { hasCode } from '../errors.js';
-import { posixExecutableCandidates } from './executables.js';
+import { posixExecutableCandidates, posixExecutablePaths } from './executables.js';
 import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName, writePrivateFile } from './files.js';
@@ -127,6 +127,7 @@ export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   npmCli: node => realpathSync(join(dirname(node), 'npm')),
   npmConfig: (env, node, home) => ({ userConfig: env.npm_config_userconfig ?? join(home, '.npmrc'),
     globalConfig: env.npm_config_globalconfig ?? join(dirname(dirname(node)), 'etc', 'npmrc') }),
+  executablePaths: (command, env, cwd = process.cwd()) => posixExecutablePaths(command, env.PATH ?? '', cwd),
   find: (command, env, cwd) => posixExecutableCandidates(command, env.PATH ?? '', cwd ?? process.cwd(), posixPaths.isAbsolute),
   plan: (command, args, env = process.env) => ({ command, args: [...args], env: { ...env } }),
   npmGlobalModules: prefix => join(prefix, 'lib', 'node_modules'),

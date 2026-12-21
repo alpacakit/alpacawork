@@ -56,14 +56,35 @@ describe('agent form YAML boundary', () => {
     recommendedModel: 'current', fetchedAt: '2026-12-21T00:00:00.000Z', sources: { cli: 'ok', 'models.dev': 'ok' },
   } };
 
-  it('records the first saved list so a later arrival is marked new without being enabled', () => {
-    const draft = readAgentsDraft('agents:\n  codex: {}\n', 'agents', discovered);
-    const saved = value(serverAgentsYaml({ agents: draft }, discovered));
-    expect(parse(saved).agents.codex.models).toEqual({ current: {} });
-    const expanded = { codex: { ...discovered.codex!, models: [...discovered.codex!.models, { id: 'recent', aliases: [], options: {} }] } };
-    const agent = value(readAgentsDraft(saved, 'agents', expanded)).agents[0]!;
+  const withModels = (...ids: string[]): AgentModelLists => ({
+    codex: { ...discovered.codex!, models: ids.map(id => ({ id, aliases: [], options: {} })) },
+  });
+
+  it('keeps a temporary missing initial model selected after saving unrelated settings', () => {
+    const draft = readAgentsDraft('agents:\n  codex: { initialModel: beta }\n', 'agents', withModels('alpha'));
+    const saved = value(serverAgentsYaml({ agents: draft }));
+    expect(parse(saved).agents.codex).toEqual({ initialModel: 'beta' });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('alpha', 'beta'))).agents[0]!;
+    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['alpha', 'beta'] });
+  });
+
+  it('preserves a temporarily absent initial model after a switch edit and marks a later arrival as new', () => {
+    const draft = value(readAgentsDraft('agents:\n  codex: { initialModel: beta }\n', 'agents', withModels('alpha', 'other')));
+    draft.agents[0] = changeModel(draft.agents[0]!, 'alpha', { use: false });
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: draft } }));
+    expect(parse(saved).agents.codex.models).toEqual({ alpha: { use: false }, other: {}, beta: {} });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('alpha', 'other', 'beta', 'recent'))).agents[0]!;
     expect(isNewModel(agent, 'recent')).toBe(true);
-    expect(agentOffer(agent)?.model?.candidates).toEqual(['current']);
+    expect(agentOffer(agent)?.model).toMatchObject({ initial: 'beta', candidates: ['other', 'beta'] });
+  });
+
+  it('offers the replacement executable’s models after saving a command-only edit', () => {
+    const draft = value(readAgentsDraft('agents:\n  codex: { command: /mock/a }\n', 'agents', withModels('only-a')));
+    draft.agents[0]!.command = '/mock/b';
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: draft } }));
+    expect(parse(saved).agents.codex).toEqual({ command: '/mock/b' });
+    const agent = value(readAgentsDraft(saved, 'agents', withModels('only-b'))).agents[0]!;
+    expect(agentOffer(agent)?.model?.candidates).toEqual(['only-b']);
   });
 
   it('keeps settings for missing models and values when saving a listed model edit', () => {
@@ -73,7 +94,7 @@ describe('agent form YAML boundary', () => {
     } };
     const draft = value(readAgentsDraft(stringify({ agents: { codex } }), 'agents', discovered));
     const changed = changeModel(draft.agents[0]!, 'current', { effort: 'medium' });
-    const saved = value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [changed] } } }, discovered));
+    const saved = value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [changed] } } }));
     expect(parse(saved)).toEqual({ agents: { codex: {
       initialModel: 'retired', models: { retired: codex.models.retired, current: { off: ['ultrafast'], effort: 'medium' } },
     } } });

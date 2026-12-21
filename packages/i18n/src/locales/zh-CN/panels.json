@@ -97,7 +97,7 @@
     "duplicateName": "{{name}} 已存在，请换一个名称。",
     "editAdvanced": "在高级设置中编辑",
     "edited": "已编辑",
-    "editedWarning": "⚠ 已编辑：不在支持范围内",
+    "editedWarning": "已编辑：不在支持范围内",
     "emptyOptional": "留空则不传入（使用 CLI 的默认值）",
     "enabled": "已启用",
     "envHint": "名称（用逗号分隔；值取自服务器的环境变量）",

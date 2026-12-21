@@ -99,7 +99,7 @@
     "duplicateName": "{{name}} ya existe. Elige otro nombre.",
     "editAdvanced": "Editar en la configuración avanzada",
     "edited": "Editado",
-    "editedWarning": "⚠ Editado: sin soporte",
+    "editedWarning": "Editado: sin soporte",
     "emptyOptional": "Déjalo vacío para omitirlo (valor predeterminado de la CLI)",
     "enabled": "Activado",
     "envHint": "Nombres (separados por comas; los valores vienen del entorno del servidor)",

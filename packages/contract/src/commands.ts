@@ -936,7 +936,8 @@ const definitions = {
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],
     { output: serverSettingsSchema, help: help(agentsHelp,
-      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives discovered models by configured profile, and catalog describes adapters.') }),
+      'agentsText gives the YAML as written, agents gives effective settings, modelLists gives effective model lists by profile, and catalog describes adapters.',
+      'offers gives the choices accepted for a request, by profile, after applying its settings.') }),
   'config/refresh-models': command('run', 'Refresh model lists for configured agents', emptyInput, [], {
     output: agentModelListsSchema, help: help('Refresh the lists and return them by profile. An unavailable source keeps its last usable list.') }),
   'config/inspect': command('run', 'Check executable paths, versions and sign-in status', agentInspectionInput,
@@ -949,7 +950,7 @@ const definitions = {
     text('config', 'Limits as YAML'), text('agents', 'The agents block as written'),
     text('expectedConfigHash', 'Current config.yaml hash'),
   ], { output: serverSettingsSchema, help: help(agentsHelp,
-    'Saved choices are checked independently of list availability. Obsolete model and off entries are removed only after successful discovery from the current executable and environment.',
+    'Saved choices are checked independently of list availability. Model and off entries absent from the current list stay as written.',
     'A new request or conversation uses the saved agents; a Run already accepted keeps the launch it was accepted with.') }),
   'settings/get': command('read', 'Read the shared settings and their revision', emptyInput, [],
     { output: personalSettingsResponseSchema, help: help(settingsHelp) }),

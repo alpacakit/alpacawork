@@ -66,19 +66,20 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
   const modeLabels = { start: t('agentSettings.start'), resume: t('agentSettings.resume') };
   if (!options) return null;
   const modeErrors = (mode: LaunchMode) => issues.filter(issue => issue.field === mode).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
-  return <SettingRow id={id} label={t('agentSettings.launchOptions')}
+  return <SettingRow id={id} group label={t('agentSettings.launchOptions')}
     className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-3">
-    <div id={id} className="min-w-0 space-y-2">
+    <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-2">
       {agent.options && <Message size="line" tone="caution" title={t('agentSettings.editedWarning')}
         action={{ label: t('agentSettings.reset'), run: () => setConfirmReset(true) }} />}
       {LAUNCH_MODES.map(mode => <div key={mode} className="min-w-0">
-        <label htmlFor={`${id}-${mode}`} className="mb-1 block text-sm text-muted">{modeLabels[mode]}</label>
+        {agent.options ? <label htmlFor={`${id}-${mode}`} className="mb-1 block text-sm text-muted">{modeLabels[mode]}</label>
+          : <span className="mb-1 block text-sm text-muted">{modeLabels[mode]}</span>}
         {agent.options ? <div className="space-y-2 rounded-sm border border-ink bg-lit p-3">
           <code className="text-sm"><LockedAgentPrefix agent={agent} /></code>
           <Textarea id={`${id}-${mode}`} aria-invalid={!!modeErrors(mode)} aria-describedby={modeErrors(mode) ? `${id}-${mode}-error` : undefined}
             className="min-h-0 resize-none border-0 bg-transparent font-mono text-base [field-sizing:content]" rows={1} value={options[mode]}
             onChange={event => onChange(updateDraftOptions(agent, { ...agent.options!, [mode]: event.target.value }))} />
-        </div> : <div id={`${id}-${mode}`} className={cn('min-w-0 overflow-x-auto rounded-sm border p-3 font-mono text-base', agent.options ? 'border-ink bg-lit' : 'border-line bg-well')}>
+        </div> : <div className={cn('min-w-0 overflow-x-auto rounded-sm border p-3 font-mono text-base', agent.options ? 'border-ink bg-lit' : 'border-line bg-well')}>
           <LockedAgentPrefix agent={agent} />{' '}<LaunchOptionsText source={options[mode]} />
         </div>}
         {modeErrors(mode) && <FieldError id={`${id}-${mode}-error`}>{modeErrors(mode)}</FieldError>}

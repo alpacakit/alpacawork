@@ -98,7 +98,7 @@
     "duplicateName": "{{name}} already exists. Choose another name.",
     "editAdvanced": "Edit in advanced settings",
     "edited": "Edited",
-    "editedWarning": "⚠ Edited: not supported",
+    "editedWarning": "Edited: not supported",
     "emptyOptional": "Leave empty to omit (CLI default)",
     "enabled": "Enabled",
     "envHint": "Names (comma-separated; values come from the server environment)",

@@ -358,7 +358,7 @@ export const baselines = (tasks = [dto()]): ReadBaselines => ({
 });
 export function serverSettingsFixture(overrides: Partial<ServerSettings> = {}): ServerSettings {
   return {
-    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(), modelLists: {},
+    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(), modelLists: {}, offers: {},
     aiStack: [], coordinatorAiStack: [],
     modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
     ...overrides,

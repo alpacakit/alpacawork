@@ -33,8 +33,8 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   const adapter = draftAdapter(agent);
   const update = (row: ParamRowDraft) => onChange({ ...agent, params: agent.params.map(was => was.id === row.id ? row : was) });
   const rowErrors = (row: ParamRowDraft, field: 'key' | 'values') => issues.filter(issue => issue.rowId === row.id && issue.field === field).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
-  return <SettingRow id={id} label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-3">
-    <div id={id} data-agent-param-rows className="min-w-0">
+  return <SettingRow id={id} group label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-3">
+    <div role="group" aria-labelledby={`${id}-label`} data-agent-param-rows className="min-w-0">
       <div className="grid grid-cols-[8rem_minmax(0,1fr)_2rem] gap-2 narrow:grid-cols-[fit-content(5.5rem)_minmax(0,1fr)_2rem]">
         <div className="col-span-full grid grid-cols-subgrid text-sm text-muted">
           <span>{t('agentSettings.key')}</span><span className="col-span-2">{t('agentSettings.values')}</span>

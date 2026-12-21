@@ -11,9 +11,10 @@ import { Tag } from '@/components/ui/tag';
 import { USE_NEW_MODELS } from '@alpacawork/contract';
 import type { AgentChoice } from '@alpacawork/contract/agent-selection';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
-import { catalogForAgent, changeModel, isNewModel, snapshotModels, withoutExcludedValues } from './agent-model-draft';
+import { catalogForAgent, changeModel, isNewModel, withoutExcludedValues } from './agent-model-draft';
 
 const unset = '-';
+const rowDivider = 'border-t border-line first:border-t-0';
 const modelRow = 'flex min-h-12 min-w-0 items-center gap-2 py-2 ps-1 pe-3 narrow:min-h-12';
 
 type Refresh = { busy: boolean; failed: boolean; refresh: () => void };
@@ -25,21 +26,21 @@ function ModelOption({ row, full, update, id }: {
   const keyName = row.key === 'fast' ? t('agentModels.speed') : row.key;
   const noChoices = row.candidates.length < 2;
   const reasons = noChoices ? t('agentModels.singleChoice') : undefined;
-  return <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-1 narrow:grid-cols-[minmax(0,1fr)_auto]">
+  return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
     <span id={id} className="text-sm text-muted">{keyName}</span>
-    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-1 rounded-sm bg-lit p-1 narrow:col-span-full narrow:row-start-2">
+    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-1 rounded-sm bg-lit p-1 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:gap-0.5 narrow:row-start-2">
       {full.candidates.filter(value => value !== null).map(value => {
         const active = row.candidates.includes(value);
         const locked = active && row.candidates.length === 1;
         return <Button key={value} type="button" variant="ghost" aria-pressed={active}
           aria-disabled={locked || undefined} title={locked ? t('agentModels.keepChoice') : undefined}
-          className="border border-transparent text-muted aria-pressed:border-turn aria-pressed:bg-picked aria-pressed:text-ink aria-pressed:hover:bg-picked-hover"
+          className="border border-transparent text-muted aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold aria-pressed:text-ink narrow:px-1"
           onClick={() => { if (!locked) update(value, true); }}>{value}</Button>;
       })}
     </div>
-    <label className="flex items-center justify-end gap-2 text-sm text-muted narrow:col-start-2 narrow:row-start-1">
-      {t('agentModels.initial')}
-      <NativeSelect aria-label={t('agentModels.initialOption', { option: keyName })} className="min-w-24"
+    <label className="contents">
+      <span className="text-sm text-muted narrow:col-start-2 narrow:row-start-1">{t('agentModels.initial')}</span>
+      <NativeSelect id={`${id}-initial`} aria-label={t('agentModels.initialOption', { option: keyName })} className="min-w-24 narrow:col-start-3 narrow:row-start-1"
         value={row.initial ?? unset} disabled={noChoices} aria-describedby={reasons ? `${id}-reason` : undefined}
         onChange={event => update(event.target.value === unset ? null : event.target.value)}>
         {row.candidates.map(value => <option key={value ?? unset} value={value ?? unset}>
@@ -51,8 +52,8 @@ function ModelOption({ row, full, update, id }: {
   </div>;
 }
 
-function ModelRow({ agent, model, choices, listed, enabled, fresh, onChange }: {
-  agent: AgentDraft; model: string; choices: AgentChoice[];
+function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onChange }: {
+  agent: AgentDraft; model: string; aliases?: readonly string[]; choices: AgentChoice[];
   listed: boolean; enabled: boolean; fresh: boolean; onChange: (agent: AgentDraft) => void;
 }) {
   const { t } = useTranslation('panels');
@@ -65,10 +66,13 @@ function ModelRow({ agent, model, choices, listed, enabled, fresh, onChange }: {
   const patch = (change: NonNullable<AgentDraft['models']>[string]) => onChange(changeModel(agent, model, change));
   const rowFace = <>
     <span className="grid w-2.5 flex-none place-items-center">{expandable && <Caret open={open} className="mr-0" />}</span>
-    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{model}</span>
+    <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
+      <span className="font-semibold">{model}</span>
+      {aliases?.map(alias => <span key={alias} className="min-w-0 font-mono text-xs text-muted">{alias}</span>)}
+    </span>
     {fresh && <Tag>{t('agentModels.new')}</Tag>}
   </>;
-  return <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 border-b border-line last:border-b-0" data-model={model}>
+  return <div className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 ${rowDivider}`} data-model={model}>
     {listed && <label className="flex min-h-12 cursor-pointer items-center ps-3" title={t('agentModels.use', { model })}>
       <Switch checked={enabled} aria-label={t('agentModels.use', { model })}
         onCheckedChange={use => { setOpen(false); patch({ use }); }} />
@@ -80,7 +84,7 @@ function ModelRow({ agent, model, choices, listed, enabled, fresh, onChange }: {
       </DisclosureSummary>
     </details> : <div className={listed ? modelRow : `col-span-full ${modelRow}`}>{rowFace}</div>}
     {expandable && <DisclosureBody open={open} className="col-span-full min-w-0">
-      <div id={`${id}-options`} className="grid gap-y-2 px-3 pb-3">
+      <div id={`${id}-options`} className="grid grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-x-3 gap-y-2 px-3 pb-3 narrow:grid-cols-[minmax(0,1fr)_auto_auto] narrow:gap-x-2">
         {choices.map(row => {
           const original = full.find(choice => choice.key === row.key);
           return original && <ModelOption key={row.key} id={`${id}-${row.key}`} row={row} full={original}
@@ -123,6 +127,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
     : date && source ? <><StatusDot /><span>{source}</span><time dateTime={fetchedAt ?? undefined}>{date}</time></> : t('agentModels.bundled');
 
   const render = (model: string) => <ModelRow key={model} model={model} agent={agent}
+    aliases={catalog?.list.models.find(entry => entry.id === model)?.aliases}
     choices={(offer?.models[model] ?? []).filter(choice => choice.active && choice.candidates.length > 0)}
     listed={listed} enabled={available.includes(model) || isNewModel(agent, model) && USE_NEW_MODELS}
     fresh={fresh(model)} onChange={onChange} />;
@@ -143,9 +148,9 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
     {!listed && <span id={`${id}-heading`} className="sr-only">{t('agentModels.initialModel')}</span>}
     <label className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 text-sm text-muted">
       {t('agentModels.initialModel')}
-      <NativeSelect id={focusId} className="min-w-0 justify-self-start" value={offer?.model?.initial ?? unset} disabled={!available.length}
+      <NativeSelect id={focusId ?? `${id}-initial`} className="min-w-0 justify-self-start" value={offer?.model?.initial ?? unset} disabled={!available.length}
         aria-describedby={!available.length ? `${id}-no-choices` : undefined}
-        onChange={event => onChange({ ...agent, initialModel: event.target.value, ...(catalog && !agent.models && { models: snapshotModels(agent, catalog.list) }) })}>
+        onChange={event => onChange({ ...agent, initialModel: event.target.value })}>
         {!available.length && <option value={unset}>{t('agentModels.noModels')}</option>}
         {available.map(model => <option key={model ?? unset} value={model ?? unset}>{model ?? t('agentModels.automatic')}</option>)}
       </NativeSelect>
@@ -154,11 +159,11 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
     {removed && <Message tone="caution" size="line" title={offer?.model?.initial
       ? t('agentModels.removedFallback', { old: agent.initialModel, model: offer.model.initial })
       : t('agentModels.removed', { old: agent.initialModel })} />}
-    {hasRows && <div className="overflow-hidden rounded-md border border-line">
+    {hasRows && <div data-fold-surface className="rounded-md border border-line">
       {visible.map(render)}
       {!!unused.length && <>
-        <details open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
-          <DisclosureSummary className="min-h-control-sm gap-2 bg-lit px-3 py-1 text-sm text-muted narrow:min-h-control-sm">
+        <details className={`group/unused ${rowDivider}`} open={showUnused} onToggle={event => setShowUnused(event.currentTarget.open)}>
+          <DisclosureSummary className="min-h-control-sm gap-2 bg-lit px-3 py-1 text-sm text-muted group-not-open/unused:rounded-b-md narrow:min-h-control-sm">
             <Caret open={showUnused} />{t('agentModels.unused', { count: unused.length })}
           </DisclosureSummary>
         </details>

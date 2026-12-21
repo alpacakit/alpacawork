@@ -9,10 +9,10 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
+import { adapterCatalog, agentSettingSchemaFor, agentsSchema, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
-import { parseAgentsSettings, readAgentsSettings } from './agents-settings.js';
+import { agentProfile, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
 import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
 import { FileWriter } from './raw/storage.js';
@@ -45,7 +45,7 @@ function roots(root: string, config: ReturnType<typeof parseAgentsSettings>) {
 }
 
 /** The screen's hash is the digest of config.yaml's bytes, so any change to the file refuses a stale save. */
-type SettingsReceipt = Omit<ServerSettings, 'modelLists'>;
+type SettingsReceipt = Omit<ServerSettings, 'modelLists' | 'offers'>;
 function view(bytes: Buffer, root: string): SettingsReceipt {
   const text = decode(bytes);
   const config = parseAgentsSettings(text);
@@ -56,21 +56,45 @@ function view(bytes: Buffer, root: string): SettingsReceipt {
     ...roots(root, config), catalog: adapterCatalog(),
     reportedContext: readReportedContexts(root) };
 }
-function withModelLists(root: string, receipt: SettingsReceipt): ServerSettings {
-  return { ...receipt, modelLists: modelListsForAgents(root, receipt.agents) };
+function withAgentChoices(root: string, receipt: SettingsReceipt, agents = receipt.agents): ServerSettings {
+  const modelLists = modelListsForAgents(root, agents);
+  const config = { limits: receipt.limits, agents, modelLists };
+  const offers = Object.fromEntries(Object.keys(agents).flatMap(key => {
+    try { return [[key, agentProfile(config, key).offer]]; }
+    catch { return []; }
+  }));
+  return { ...receipt, modelLists, offers };
 }
+
+/** A malformed profile does not hide the choices of its valid neighbors in config get. */
+function readableProfiles(bytes: Buffer): AgentsSettings['agents'] {
+  try {
+    const { values: { agents } } = parseConfig(decode(bytes));
+    if (!agents || typeof agents !== 'object' || Array.isArray(agents)) return {};
+    return Object.fromEntries(Object.entries(agents).flatMap(([key, setting]) => {
+      const parsed = agentsSchema.safeParse({ [key]: setting });
+      const profile = parsed.success ? parsed.data[key] : undefined;
+      return profile && (profile.command === undefined || platform.paths.isAbsolute(profile.command)) ? [[key, profile]] : [];
+    }));
+  } catch { return {}; }
+}
+
 export async function readServerSettings(root: string): Promise<ServerSettings> {
-  return withModelLists(root, readSettingsReceipt(root));
+  const { receipt, readable } = readSettingsReceipt(root);
+  return withAgentChoices(root, receipt, readable);
 }
-function readSettingsReceipt(root: string): SettingsReceipt {
+function readSettingsReceipt(root: string): { receipt: SettingsReceipt; readable?: AgentsSettings['agents'] } {
   let writer: FileWriter | undefined;
+  let bytes: Buffer | undefined;
   try {
     new FileJournal(root).assertAvailable(CONFIG_FILE);
     writer = new FileWriter(root);
-    return view(requireConfigBytes(writer), root);
+    bytes = requireConfigBytes(writer);
+    return { receipt: view(bytes, root) };
   } catch (error) {
-    return { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, aiStack: [], coordinatorAiStack: [],
-      modelRoots: { tasks: emptyStamp, coordinator: emptyStamp }, catalog: adapterCatalog(), error: errorBody(error).error };
+    return { receipt: { hash: null, limits: parseAgentsSettings('agents: {}').limits, agentsText: '', agents: {}, aiStack: [], coordinatorAiStack: [],
+      modelRoots: { tasks: emptyStamp, coordinator: emptyStamp }, catalog: adapterCatalog(), error: errorBody(error).error },
+      readable: bytes && error instanceof Problem && error.code === PROBLEM_CODE.invalidSettings ? readableProfiles(bytes) : undefined };
   } finally { writer?.close(); }
 }
 
@@ -87,7 +111,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
   const replay = journal.replayConfig<SettingsReceipt>(opId, key);
   if (replay) {
     requirePublished(replay);
-    return withModelLists(root, replay.body);
+    return withAgentChoices(root, replay.body);
   }
   journal.assertAvailable(CONFIG_FILE);
   const agentsText = input.agents.endsWith('\n') ? input.agents : `${input.agents}\n`;
@@ -133,7 +157,7 @@ export async function saveServerSettings(root: string, input: ConfigSetValues, o
       requirePublished(outcome);
       return outcome.body;
     });
-    return withModelLists(root, receipt);
+    return withAgentChoices(root, receipt);
   } catch (error) {
     if (error instanceof Problem) throw error;
     throw new Problem(PROBLEM_CODE.ioFailure, 'Cannot confirm the settings were saved; reload and check the saved content', undefined,
@@ -151,7 +175,7 @@ function absoluteCommand(command: string): string {
 
 /** Fresh host observations for the explicit inspection command. */
 export async function inspectServerSettings(root: string, input: { adapter?: BuiltinAdapterId; command?: string } = {}, environment?: InspectionEnvironment): Promise<ServerInspection> {
-  const settings = readSettingsReceipt(root);
+  const { receipt: settings } = readSettingsReceipt(root);
   const observations = input.adapter ? {} : await inspectAgents(settings.agents, environment);
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,
     agentSettingSchemaFor(input.adapter).parse({ command: absoluteCommand(input.command) }), environment, true) : undefined;

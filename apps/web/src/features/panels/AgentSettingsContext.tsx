@@ -52,8 +52,8 @@ export function AgentContextRows({ agent, onChange, issues, reported }: {
   const count = new Intl.NumberFormat(i18n.language);
   const errors = issues.filter(issue => issue.field === 'context');
   const candidates = contextModelKeys(agent);
-  return <SettingRow id={`${id}-0`} label={t('agentSettings.context.title')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-2">
-    <div className="min-w-0 space-y-3">
+  return <SettingRow id={id} group label={t('agentSettings.context.title')} className="grid-cols-[10rem_minmax(0,1fr)] items-start narrow:grid-cols-1 narrow:gap-y-2">
+    <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-3">
       <p className="m-0 text-sm text-muted">{t('agentSettings.context.hint')}</p>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)] items-center gap-x-3 gap-y-2">
         {candidates.map((model, index) => {
@@ -61,7 +61,7 @@ export function AgentContextRows({ agent, onChange, issues, reported }: {
           const name = model === '-' ? t('agentSettings.context.noModel') : model;
           const written = agent.context?.[model]?.window;
           return <label key={model} data-context-model={model} className="contents">
-            <span className="min-w-0 truncate font-mono text-sm" title={name}>{name}</span>
+            <span className="min-w-0 font-mono text-sm [overflow-wrap:anywhere]" title={name}>{name}</span>
             <Input id={`${id}-${index}`} inputMode="numeric" className="text-right tabular-nums" value={written === undefined ? '' : typing === model ? String(written) : count.format(written)}
               onFocus={() => setTyping(model)} onBlur={() => setTyping(null)}
               placeholder={shown.windowTokens === null ? t('agentSettings.context.unset')

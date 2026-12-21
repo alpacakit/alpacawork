@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
@@ -8,7 +8,7 @@ import { followsModelList, settingAdapter, type AgentSetting } from '@alpacawork
 import { agentModelListSchema, listedModelSchema, modelListFor, type AgentModelList,
   type AgentModelLists, type ListedModel } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
-import { ExecutableUnavailable, hasCode, platform, resolveExecutable } from '@alpacawork/core';
+import { hasCode, platform } from '@alpacawork/core';
 import { agentEnvironment } from '../runs/env.js';
 import { probe, type InspectionEnvironment } from './probe.js';
 
@@ -34,6 +34,7 @@ type Trial = { number: number; keys: Set<string>; done: Promise<void> };
 type ModelListState = {
   environment: InspectionEnvironment;
   lists: AgentModelLists;
+  attempts: Set<Trial>;
   trials: Map<string, Trial>;
   nextTrial: number;
   lastApplied: Map<string, number>;
@@ -60,22 +61,28 @@ export function modelListSourceKey(adapter: BuiltinAdapterId, setting: AgentSett
   return configuredSource(adapter, setting, environment).key;
 }
 
-function resolveCommand(source: ModelListSource): string | undefined {
+async function resolveCommand(source: ModelListSource, signal: AbortSignal): Promise<string | undefined> {
   const { adapter, explicitCommand, environment } = source;
   const name = AGENT_ADAPTERS[adapter].command;
   if (name === null) return;
-  try {
-    return realpathSync(resolveExecutable(name, explicitCommand, platform.commands.path(environment.env), environment.cwd));
-  } catch (error) {
-    if (!(error instanceof ExecutableUnavailable) &&
-      !['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].some(code => hasCode(error, code))) throw error;
+  const env = { ...platform.commands.childEnvironment(process.env), PATH: platform.commands.path(environment.env) };
+  const paths = explicitCommand ? [explicitCommand] : platform.commands.executablePaths(name, env, environment.cwd);
+  for (const path of paths) {
+    if (signal.aborted) return;
+    try {
+      if (!(await stat(path)).isFile() || signal.aborted) continue;
+      await access(path, constants.X_OK);
+      if (!signal.aborted) return await realpath(path);
+    } catch (error) {
+      if (!['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP'].some(code => hasCode(error, code))) throw error;
+    }
   }
 }
 
 function modelListState(root: string): ModelListState {
   let state = states.get(root);
   if (!state) {
-    state = { environment: defaultEnvironment(root), lists: {}, trials: new Map(), nextTrial: 0,
+    state = { environment: defaultEnvironment(root), lists: {}, attempts: new Set(), trials: new Map(), nextTrial: 0,
       lastApplied: new Map(), dirty: false, stop: new AbortController() };
     states.set(root, state);
   }
@@ -107,7 +114,7 @@ export async function releaseModelLists(root: string) {
   if (!state) return;
   state.stop.abort();
   try {
-    await Promise.allSettled([state.reading, ...[...state.trials.values()].map(trial => trial.done)]);
+    await Promise.allSettled([state.reading, ...[...state.attempts].map(trial => trial.done)]);
     await state.writing;
   } finally {
     states.delete(root);
@@ -116,11 +123,11 @@ export async function releaseModelLists(root: string) {
 
 export const modelListSnapshot = (root: string) => modelListState(root).lists;
 
-/** Project discovered lists without probing executables or accessing the cache file. */
+/** Project effective lists without probing executables or accessing the cache file. */
 export function modelListsForAgents(root: string, agents: Record<string, AgentSetting>): AgentModelLists {
   const state = modelListState(root);
-  return Object.fromEntries(configuredSources(agents, state.environment).flatMap(([profile, { key }]) => {
-    const list = state.lists[key];
+  return Object.fromEntries(configuredSources(agents, state.environment).flatMap(([profile, { key, adapter }]) => {
+    const list = modelListFor(state.lists, key, adapter);
     return list ? [[profile, list]] : [];
   }));
 }
@@ -268,20 +275,19 @@ function fetchProviders(): Promise<Providers | undefined> {
   return remoteRequest;
 }
 
-/** A trial can stop waiting without cancelling the request other trials share. */
-async function waitForProviders(signal: AbortSignal): Promise<Providers | undefined> {
+/** Stop waiting at the deadline even when the underlying system call or shared download cannot be cancelled. */
+async function untilAbort<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T | undefined> {
   if (signal.aborted) return;
   let cancel!: () => void;
   const cancelled = new Promise<undefined>(resolve => { cancel = () => resolve(undefined); });
   signal.addEventListener('abort', cancel, { once: true });
-  try { return await Promise.race([fetchProviders(), cancelled]); }
+  try { return await Promise.race([work(), cancelled]); }
   finally { signal.removeEventListener('abort', cancel); }
 }
 
-async function acquireModelList(source: ModelListSource, command: string | undefined, stop: AbortSignal): Promise<ModelListResult> {
+async function acquireModelList(source: ModelListSource, command: string | undefined, signal: AbortSignal): Promise<ModelListResult> {
   const { adapter } = source;
   const descriptor = AGENT_ADAPTERS[adapter].modelDiscovery!;
-  const signal = AbortSignal.any([stop, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)]);
   const sources: AgentModelList['sources'] = Object.fromEntries(descriptor.sources.map(name => [name, 'unavailable']));
   if (!command) return { sources };
 
@@ -293,7 +299,7 @@ async function acquireModelList(source: ModelListSource, command: string | undef
         sources[name] = result.status;
         return result.list;
       }
-      const list = (await waitForProviders(signal))?.[adapter];
+      const list = (await untilAbort(signal, fetchProviders))?.[adapter];
       if (list) { sources[name] = 'ok'; return list; }
     } catch { /* An unreadable source leaves the last successful list usable. */ }
   }));
@@ -361,7 +367,7 @@ function pruneInactive(root: string, state: ModelListState, active: ReadonlySet<
   const entries = Object.entries(state.lists);
   const keep = entries.filter(([key]) => active.has(key));
   for (const key of state.lastApplied.keys()) {
-    if (!active.has(key) && ![...state.trials.values()].some(trial => trial.keys.has(key))) state.lastApplied.delete(key);
+    if (!active.has(key) && ![...state.attempts].some(trial => trial.keys.has(key))) state.lastApplied.delete(key);
   }
   if (keep.length === entries.length) return;
   state.lists = Object.fromEntries(keep);
@@ -369,24 +375,28 @@ function pruneInactive(root: string, state: ModelListState, active: ReadonlySet<
   state.changed?.();
 }
 
-async function startOrJoinTrial(root: string, state: ModelListState, source: ModelListSource, currentAgents: () => Record<string, AgentSetting>) {
-  const command = resolveCommand(source);
-  const identity = command
-    ? sourceDigest([source.adapter, command, source.environment.cwd, source.variables])
-    : `unavailable:${source.key}`;
-  const running = state.trials.get(identity);
-  if (running) {
-    running.keys.add(source.key);
-    return running.done;
-  }
-
-  const trial: Trial = { number: ++state.nextTrial, keys: new Set([source.key]),
-    done: acquireModelList(source, command, state.stop.signal).then(result => {
+function startOrJoinTrial(root: string, state: ModelListState, source: ModelListSource, currentAgents: () => Record<string, AgentSetting>) {
+  const signal = AbortSignal.any([state.stop.signal, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS)]);
+  const trial: Trial = { number: ++state.nextTrial, keys: new Set([source.key]), done: Promise.resolve().then(async () => {
+    const command = await untilAbort(signal, () => resolveCommand(source, signal));
+    if (state.stop.signal.aborted) return;
+    const identity = command
+      ? sourceDigest([source.adapter, command, source.environment.cwd, source.variables])
+      : `unavailable:${source.key}`;
+    const running = state.trials.get(identity);
+    if (running) {
+      running.keys.add(source.key);
+      return running.done;
+    }
+    state.trials.set(identity, trial);
+    try {
+      const result = await acquireModelList(source, command, signal);
       if (state.stop.signal.aborted) return;
       const active = new Set(configuredSources(currentAgents(), state.environment).map(([, target]) => target.key));
       applyTrial(root, state, trial, source.adapter, result, active);
-    }).finally(() => { state.trials.delete(identity); }) };
-  state.trials.set(identity, trial);
+    } finally { state.trials.delete(identity); }
+  }).finally(() => { state.attempts.delete(trial); }) };
+  state.attempts.add(trial);
   return trial.done;
 }
 

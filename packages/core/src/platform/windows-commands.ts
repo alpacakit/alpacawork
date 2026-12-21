@@ -25,7 +25,7 @@ function isFile(value: string): boolean {
     throw error;
   }
 }
-function find(command: string, env: Environment, cwd = process.cwd()): string[] {
+function executablePaths(command: string, env: Environment, cwd = process.cwd()): string[] {
   const variables = normalized(env);
   const extensions = (variables.PATHEXT ?? defaultExtensions).split(';').filter(ext => /^\.(com|exe|cmd|bat)$/i.test(ext));
   const names = path.extname(command) ? [command] : extensions.map(ext => command + ext);
@@ -34,9 +34,12 @@ function find(command: string, env: Environment, cwd = process.cwd()): string[] 
   const found = new Map<string, string>();
   for (const directory of directories) for (const name of names) {
     const result = path.resolve(cwd, directory, name);
-    if (!found.has(result.toUpperCase()) && isFile(result)) found.set(result.toUpperCase(), result);
+    if (!found.has(result.toUpperCase())) found.set(result.toUpperCase(), result);
   }
   return [...found.values()];
+}
+function find(command: string, env: Environment, cwd?: string): string[] {
+  return executablePaths(command, env, cwd).filter(isFile);
 }
 function head(path: string): string {
   const fd = openSync(path, 'r');
@@ -78,6 +81,7 @@ export const windowsCommands: HostAdapter['commands'] = {
     return { userConfig: env.NPM_CONFIG_USERCONFIG ?? path.join(home, '.npmrc'),
       globalConfig: env.NPM_CONFIG_GLOBALCONFIG ?? path.join(env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'npm', 'etc', 'npmrc') };
   },
+  executablePaths,
   find,
   plan(executable, args, source = process.env, cwd = process.cwd()) {
     const env = childEnvironment(source);

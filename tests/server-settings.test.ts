@@ -9,10 +9,11 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { DEFAULT_LIMITS, DEFAULT_SCHEMA, type Limits } from '@alpacawork/contract';
+import { BUNDLED_AGENT_MODELS, DEFAULT_LIMITS, DEFAULT_SCHEMA, serverSettingsSchema, type Limits } from '@alpacawork/contract';
 import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
 import { Problem, errorBody, parseInput } from '@alpacawork/core';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
+import { readAgentsSettings, validateAgentSelection } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { readServerSettings, saveServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
@@ -184,30 +185,59 @@ test('nothing changed writes nothing; a broken block or a stale hash writes noth
 });
 
 test('HTTP reads and saves the server settings against the config.yaml hash', async t => {
-  const { root } = setup(t);
-  const server = await startServer(root, 0);
+  const { root } = setup(t, CONFIG.replace('  claude:', '  claude: {}\n  claude-manual:'));
+  const server = await startServer(root, 0, { scheduleModelRefresh: false });
   try {
-    const got = await (await fetch(new URL('/api/commands/config/get', server.url))).json() as { hash: string; agentsText: string };
+    const got = serverSettingsSchema.parse(await (await fetch(new URL('/api/commands/config/get', server.url))).json());
     const post = (expectedConfigHash: string, stacks = {}) => httpStatus(new URL('/api/commands/config/set', server.url), { method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ config: stringify({ limits: { ...limits, parallel: 5 }, ...stacks }), agents: got.agentsText, expectedConfigHash }) });
     for (const key of ['aiStack', 'coordinatorAiStack']) {
-      assert.equal(await post(got.hash, { [key]: [{ agent: 'claude', values: { model: 'unoffered' } }] }), 400);
+      assert.equal(await post(got.hash!, { [key]: [{ agent: 'claude', values: { model: 'unoffered' } }] }), 400);
     }
-    assert.ok(Object.hasOwn(got, 'modelLists'));
+    assert.deepEqual(got.modelLists, { claude: BUNDLED_AGENT_MODELS.claude });
+    assert.equal(got.modelLists.claude?.fetchedAt, null);
+    const settings = readAgentsSettings(root);
+    assert.ok(settings.ok);
+    for (const [key, { model, models }] of Object.entries(got.offers)) {
+      assert.ok(model?.candidates.length);
+      for (const candidate of model.candidates) {
+        if (candidate === null) continue;
+        assert.doesNotThrow(() => validateAgentSelection(settings.config, key, { model: candidate }));
+        for (const option of models[candidate] ?? []) {
+          for (const value of option.candidates) {
+            assert.doesNotThrow(() => validateAgentSelection(settings.config, key, { model: candidate, [option.key]: value }));
+          }
+        }
+      }
+      assert.throws(() => validateAgentSelection(settings.config, key, { model: 'unoffered' }), { reason: { kind: 'invalid_selection', name: 'model', value: 'unoffered' } });
+    }
+    assert.deepEqual(got.offers['claude-manual']?.model?.candidates, ['opus', 'sonnet']);
+    assert.ok(got.offers.claude?.model?.candidates.includes('opus'));
     const inspected = await (await fetch(new URL('/api/commands/config/inspect', server.url))).json() as object;
     assert.ok(!Object.hasOwn(inspected, 'modelLists'));
-    assert.equal(await post(got.hash), 200);
-    assert.equal(await post(got.hash), 409);
+    assert.ok(!Object.hasOwn(inspected, 'offers'));
+    assert.equal(await post(got.hash!), 200);
+    assert.equal(await post(got.hash!), 409);
     readControl(root, db => {
       const file = db.prepare("SELECT result_json AS json FROM file_operations WHERE destination_path = 'config.yaml' ORDER BY rowid DESC LIMIT 1").get();
       const cli = db.prepare("SELECT response_json AS json FROM cli_operations WHERE operation = 'config.set' AND status = 200 LIMIT 1").get();
       for (const receipt of [file, cli]) {
         assert.equal(typeof receipt?.json, 'string');
-        assert.doesNotMatch(String(receipt!.json), /"modelLists"/);
+        assert.doesNotMatch(String(receipt!.json), /"(?:modelLists|offers)"/);
       }
     });
   } finally { await server.close(); }
+});
+
+test('config get keeps choices for valid profiles when another profile is malformed', async t => {
+  const { root } = setup(t, 'agents:\n  claude: {}\n  codex: { command: relative }\n');
+  const settings = await readServerSettings(root);
+  assert.equal(settings.hash, null);
+  assert.ok(settings.error);
+  assert.deepEqual(settings.modelLists, { claude: BUNDLED_AGENT_MODELS.claude });
+  assert.deepEqual(Object.keys(settings.offers), ['claude']);
+  assert.ok(settings.offers.claude?.model?.candidates.includes('opus'));
 });
 
 test('side settings failures keep the missing file or YAML position as machine facts', async t => {
@@ -272,7 +302,7 @@ test('saving after an executable change or a failed refresh keeps unavailable mo
     const changed = await save(root, {
       config: rest(), expectedConfigHash: saved.hash, agents: stringify({ agents: { codex: switched } }),
     });
-    assert.deepEqual(changed.modelLists, {});
+    assert.deepEqual(changed.modelLists, { codex: BUNDLED_AGENT_MODELS.codex });
     assert.deepEqual(parse(file(root)).agents.codex, switched);
 
     const failed = await refreshConfiguredModelLists(root, environment);

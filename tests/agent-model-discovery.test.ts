@@ -11,7 +11,7 @@ import { parse, stringify } from 'yaml';
 import { BUNDLED_AGENT_MODELS, resolveOfferedSelection, selectionOffer, type AgentModelLists, type AgentSetting } from '@alpacawork/contract';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { compileProfile, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { initializeModelLists, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
+import { initializeModelLists, modelListSourceKey, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
 
 type Agents = Record<string, AgentSetting>;
 const google = { google: { models: { alpha: {}, beta: {}, gamma: {} } } };
@@ -35,7 +35,7 @@ async function until(condition: () => unknown) {
   }
 }
 
-async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?: () => void) {
+async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?: () => void, sharedEnv?: NodeJS.ProcessEnv) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'agent-discovery-')));
   mkdirSync(join(root, META_DIRECTORY));
   const file = (name: string) => join(root, name);
@@ -53,7 +53,7 @@ async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?:
     if (!settings.ok) throw settings.error;
     return settings.config.agents;
   };
-  const environment = { cwd: root, env: { HOME: root, PATH: root, FIXTURE_FLAVOR: 'other' } };
+  const environment = { cwd: root, env: sharedEnv ?? { HOME: root, PATH: root, FIXTURE_FLAVOR: 'other' } };
   await initializeModelLists(root, environment, changed);
   const refresh = () => refreshModelLists(root, current(), environment, current);
   const listed = () => modelListsForAgents(root, current());
@@ -92,7 +92,7 @@ else {
     return { run, response, directories, calls: () => directories().length,
       signOut: () => writeFileSync(file(`${name}.signed-out`), '') };
   }
-  return { root, file, path, config, refresh, listed, executable };
+  return { root, environment, file, path, config, refresh, listed, executable };
 }
 
 const agyRows = (...models: string[]) => models.map(id => `${id}\t${id}\n`).join('');
@@ -294,7 +294,7 @@ modelTest('the initial model stays available after the executable returns during
 });
 
 modelTest('different adapters, working directories and forwarded environments have independent results', async t => {
-  const ws = await workspace(t), elsewhere = await workspace(t);
+  const ws = await workspace(t);
   const cli = ws.executable('agy');
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...google, openai: { models: { beta: {} } } }));
   const responses = { byEnvironment: agyRows('gamma'), codex: codexRows('beta') };
@@ -305,8 +305,9 @@ modelTest('different adapters, working directories and forwarded environments ha
   assert.deepEqual(ids(lists, 'environment'), ['gamma']);
   assert.deepEqual(ids(lists, 'codex'), ['beta']);
   assert.deepEqual(cli.directories(), [ws.root, ws.root, ws.root]);
+  const elsewhere = await workspace(t, { agy: {} }, undefined, ws.environment.env);
+  assert.notEqual(modelListSourceKey('agy', {}, ws.environment), modelListSourceKey('agy', {}, elsewhere.environment));
   cli.response(agyRows('gamma'));
-  elsewhere.config({ agy: { command: cli.run } });
   assert.deepEqual(ids(await elsewhere.refresh()), ['gamma']);
   assert.equal(cli.directories().at(-1), elsewhere.root);
 });
@@ -508,11 +509,20 @@ modelTest('removing listed agents or making them manual skips discovery and drop
   assert.deepEqual(JSON.parse(readFileSync(ws.path, 'utf8')), {});
 });
 
-modelTest('settings read the current list while an acquisition and the cache rename are held', async t => {
+modelTest('settings read the current list while executable resolution, acquisition and the cache rename are held', async t => {
   const ws = await workspace(t);
   mockGoogle(t);
   const a = ws.executable('agy'), b = ws.executable('other');
-  const rename = fs.rename;
+  const rename = fs.rename, realpath = fs.realpath;
+  const timers = controlledDeadlines(t);
+  let resolving = deferred<void>(), finishResolve = deferred<void>();
+  const resolution = t.mock.method(fs, 'realpath', async path => {
+    if (path === b.run) {
+      resolving.resolve();
+      await finishResolve.promise;
+    }
+    return realpath(path);
+  });
   const started = deferred<void>();
   const finishWrite = deferred<void>();
   const stub = t.mock.method(fs, 'rename', async (from, to) => {
@@ -530,22 +540,45 @@ modelTest('settings read the current list while an acquisition and the cache ren
     const done = b.response(agyRows('beta'), { held: true });
     ws.config({ agy: {}, other: { adapter: 'agy', command: b.run } });
     const pending = ws.refresh();
+    await resolving.promise;
+    const reading = readAgentsSettings(ws.root);
+    assert.ok(reading.ok);
+    assert.deepEqual(ids(reading.config.modelLists ?? {}), ['alpha']);
+    assert.equal(reading.config.modelLists?.other?.fetchedAt, null);
+    assert.equal(b.calls(), 0);
+    finishResolve.resolve();
     await until(() => b.calls() === 1);
     renameSync(a.run, ws.file('hidden'));
     const settings = readAgentsSettings(ws.root);
     assert.ok(settings.ok);
     assert.deepEqual(ids(settings.config.modelLists ?? {}), ['alpha']);
-    assert.equal(ids(settings.config.modelLists ?? {}, 'other'), undefined);
+    assert.equal(settings.config.modelLists?.other?.fetchedAt, null);
     assert.equal(existsSync(ws.path), false);
     done();
-    assert.deepEqual(ids(await pending, 'other'), ['beta']);
+    const acquired = (await pending).other!;
+    assert.deepEqual(acquired.models.map(model => model.id), ['beta']);
+    finishWrite.resolve();
+    await until(() => existsSync(ws.path) && Object.keys(JSON.parse(readFileSync(ws.path, 'utf8'))).length === 2);
+    const saved = Object.values(JSON.parse(readFileSync(ws.path, 'utf8')) as AgentModelLists).map(list => list.models[0]?.id);
+    assert.deepEqual(saved.sort(), ['alpha', 'beta']);
+    assert.deepEqual(Object.keys(parse(readFileSync(ws.file('config.yaml'), 'utf8')).agents), ['agy', 'other']);
+
+    resolving = deferred<void>();
+    finishResolve = deferred<void>();
+    ws.config({ other: { adapter: 'agy', command: b.run } });
+    const timer = timers.length;
+    const expired = ws.refresh();
+    await resolving.promise;
+    timers[timer]!.abort();
+    const retained = (await expired).other!;
+    assert.deepEqual(retained, { ...acquired, sources: { cli: 'unavailable', 'models.dev': 'unavailable' } });
+    assert.equal(b.calls(), 1);
   } finally {
+    finishResolve.resolve();
     finishWrite.resolve();
     await releaseModelLists(ws.root);
     stub.mock.restore();
+    resolution.mock.restore();
     syncBuiltinESMExports();
   }
-  const saved = Object.values(JSON.parse(readFileSync(ws.path, 'utf8')) as AgentModelLists).map(list => list.models[0]?.id);
-  assert.deepEqual(saved.sort(), ['alpha', 'beta']);
-  assert.deepEqual(Object.keys(parse(readFileSync(ws.file('config.yaml'), 'utf8')).agents), ['agy', 'other']);
 });
