@@ -219,7 +219,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} {...(dataKey && { [dataKey]: key })} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
+      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft")}>
       <TabLabel>{name}</TabLabel>
       {count !== undefined && <span data-seg-count className="text-xs font-normal tabular-nums text-soft">{count}</span>}
     </button>)}

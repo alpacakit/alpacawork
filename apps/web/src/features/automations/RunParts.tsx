@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { TaskLabel } from "@/components/ui/state-label";
 import { SummaryGrid } from "@/components/ui/summary-grid";
@@ -10,6 +10,7 @@ import { formatClock } from "@/domain/time";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { followTask } from "@/features/coordinator/follow-task";
 import { HISTORY_INSET } from "@/features/reader/DayHead";
+import { ROW_COVER } from "./AutomationMark";
 import { useMadeTaskLook, useRunDetail, useRunStop } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, Run, RunDetail } from "./shape";
@@ -66,18 +67,20 @@ export function RunRow({ automation, run, facts, autoOpen = false }: { automatio
   }, [autoOpen]);
   const line = runLine(t, run);
   return <li data-automation-run={run.number} data-run-state={run.state}
-    className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors hover:bg-row-pointed", autoOpen && "bg-row-picked/40 hover:bg-row-picked/50")}>
-    <div ref={headRef} className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)] narrow:gap-x-2 narrow:gap-y-0.5 narrow:py-2.5">
+    className={cn(HISTORY_INSET, "border-b border-rule last:border-b-0 transition-colors",
+      open ? "bg-row-picked/40" : "hover:bg-row-pointed")}>
+    <div ref={headRef} className="relative grid grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-baseline gap-x-3 py-2.5 text-sm narrow:grid-cols-[auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-0.5">
       <span className="tabular-nums text-muted narrow:col-start-1 narrow:row-start-1 narrow:text-xs">{formatClock(run.at)}</span>
-      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-2 narrow:row-start-2", run.state === "skipped" && "text-muted")}>
+      <span className={cn("min-w-0 [overflow-wrap:anywhere] narrow:col-span-full narrow:row-start-2", run.state === "skipped" && "text-muted")}>
         <button type="button" data-automation-run-open aria-expanded={open} onClick={() => setOpen(!open)}
-          className="block w-full text-start after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          className={cn("block w-full text-start", ROW_COVER)}>
           {line ?? t("runs.noLine")}</button>
         <RunTasks run={run} />
         {run.phase && run.phase !== "stopping" && <StopRun automation={automation} run={run} />}
       </span>
       <span className={cn("justify-self-end whitespace-nowrap text-xs narrow:col-start-2 narrow:row-start-1", runOutcomeTone(run))}>{outcomeWord(t, run)}
         {run.kind === "trial" && <span data-automation-trial className="ms-1 text-muted">{t("origin.trial")}</span>}</span>
+      <span aria-hidden="true" className="self-center narrow:col-start-3 narrow:row-start-1"><DisclosureChevron open={open} /></span>
     </div>
     <DisclosureBody open={open} release><RunOpened automation={automation} run={run} facts={facts} /></DisclosureBody>
   </li>;

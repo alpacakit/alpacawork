@@ -21,6 +21,7 @@ import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { cn } from "@/lib/utils";
+import { watchLayerHeight } from "@/lib/scroll-away";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import type { Task } from "@/data/types";
 import { useProjects, useWriteDisabled } from "@/data/queries";
@@ -116,7 +117,7 @@ export function AutomationWindow({ id, mode, inTab = false, preview, onDeleted }
         {!inTab && <FrameButtons />}
       </div>
     </header>
-    <div ref={content} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) [overflow-wrap:anywhere] narrow:px-3">
+    <div ref={content} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto px-4 pt-0 pb-(--foot-gap) scroll-pt-[var(--automation-band-inset,0px)] [overflow-wrap:anywhere] narrow:px-3">
         {automation ? <Opened key={automation.id} automation={automation} pane={pane} setPane={setPane} phone={mode === "sheet"} inTab={inTab && !preview} onDeleted={onDeleted} />
           : read.error ? <ReadFailure what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
@@ -253,9 +254,21 @@ const BAND_BUTTON = "narrow:min-h-11";
 function BandFrame({ title, action, sticky, children, ...data }: {
   title: ReactNode; action?: ReactNode; sticky?: boolean; children: ReactNode; [data: `data-${string}`]: unknown;
 }) {
-  return <ReaderCardFrame {...data} waiting className="mb-4 p-3">
-    <div data-automation-band-head className={cn("mb-2 flex flex-wrap items-center justify-between gap-2",
-      sticky && "sticky top-0 z-10 -mx-3 rounded-t-md bg-question-wait px-3 py-1.5")}>
+  const head = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const layer = head.current;
+    const scroller = layer?.closest<HTMLElement>("[data-automation-content]");
+    if (!sticky || !layer || !scroller) return;
+    const stop = watchLayerHeight(layer, height => scroller.style.setProperty("--automation-band-inset", `${height}px`));
+    return () => {
+      stop();
+      scroller.style.removeProperty("--automation-band-inset");
+    };
+  }, [sticky]);
+  return <ReaderCardFrame {...data} waiting className="mb-4 px-3 pb-3">
+    <div ref={head} data-automation-band-head className={cn(
+      "-mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-t-md bg-question-wait px-3 py-1.5",
+      sticky && "sticky top-0 z-10")}>
       <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
       {action}
     </div>
@@ -432,7 +445,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const limits = limitItems(t, facts);
   const direct = automation.live && outsideEffects(version).length > 0;
   const renderPills = (items: string[]) => items.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">
-    {items.map((text, index) => <Tag key={index} className="min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">{text}</Tag>)}
+    {items.map((text, index) => <span key={index} className="min-w-0 max-w-full rounded-md border border-line px-2 py-0.5 text-xs text-muted wrap-break-word">{text}</span>)}
   </div>;
 
   const stages: { key: string; title: string; icon: IconName; action?: ReactNode; content: ReactNode }[] = [
@@ -448,7 +461,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       {docs.condition && <ProgramText doc={docs.condition} />}
       {renderPills(ai.condition)}
     </> }] : []),
-    { key: "run", title: t("about.run"), icon: "play", content: <>
+    { key: "run", title: t("about.run"), icon: "code", content: <>
       <ProgramText doc={docs.run} />
       {renderPills(ai.run)}
       {direct && <SummaryGrid stackOnNarrow className="mb-0 mt-2 border-t border-rule pt-2 text-sm"><DirectEffects version={version} /></SummaryGrid>}
@@ -710,9 +723,10 @@ function CodePane({ automation }: { automation: Automation }) {
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : automation.awaitingEnable && each.digest === latest.digest ? "pending" : undefined;
             const at = `${formatCalendarDate(Date.parse(each.savedAt), now, i18n.language)} ${formatClock(each.savedAt)}`;
-            const label = [t("code.versionNumber", { number: each.number }), at];
-            if (each.builtin) label.push(t("builtin.savedBy"));
+            const label = [t("code.versionNumber", { number: each.number })];
             if (status) label.push(status === "live" ? t("code.running") : t("mark.awaiting"));
+            label.push(at);
+            if (each.builtin) label.push(t("builtin.savedBy"));
             return <option key={each.digest} value={each.digest} data-version-status={status}>{label.join(t("join"))}</option>;
           })}
         </NativeSelect>

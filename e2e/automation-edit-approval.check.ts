@@ -117,3 +117,34 @@ test("new version band checkbox skips future review, auto-switches next edit, an
 
   expect(errors).toEqual([]);
 });
+
+test("the version diff keeps its heading steady and the change reason reachable on a phone", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const created = await createEnabledAutomation(page, runtime.origin, "Morning review flow");
+  await saveVersion(page, runtime.origin, created.id, `
+    export const config = { on: { event: 'schedule', where: { cron: '0 9 * * *' } }, timezone: 'UTC', limits: { perDay: 1 } };
+    /** Summarize the morning tasks v2. */
+    export async function run() { return { summary: 'ok' }; }
+  `);
+
+  await page.goto(`${runtime.origin}/?face=automations&agent=1`);
+  await page.locator(`[data-automation-open="${created.id}"]`).click();
+  const band = page.locator('[data-automation-band="awaiting"]');
+  const head = band.locator("[data-automation-band-head]");
+  await expect(head).toBeVisible();
+  const before = await head.evaluate(element => element.offsetHeight);
+  const diff = band.locator("[data-automation-diff]");
+  await diff.click();
+  await expect(band.locator('[data-automation-source-diff] [data-line="add"]').first()).toBeVisible();
+  expect(await head.evaluate(element => element.offsetHeight)).toBe(before);
+
+  const reason = band.locator("[data-change-reason-input]");
+  await reason.evaluate(element => element.scrollIntoView({ block: "start" }));
+  await reason.click();
+  await reason.pressSequentially("Review the change");
+  await expect(reason).toHaveValue("Review the change");
+
+  await diff.click();
+  await expect(diff).toHaveAttribute("aria-expanded", "false");
+  await expect(reason).toHaveValue("Review the change");
+});
