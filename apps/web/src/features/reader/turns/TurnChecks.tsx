@@ -4,6 +4,7 @@ import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HeldWords } from "@/components/ui/skeleton";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
+import { WidgetDisclosure } from "@/features/inbox/WidgetDisclosure";
 import { useNarrow } from "@/state/view-store";
 import { FeedTurnKey, useFeedChosenStore } from "../feed-chosen";
 import { keepPressedRow } from "../reading-position";
@@ -54,8 +55,8 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   const { t } = useTurnWords();
   const value = (label: string, count: number) => compact ? (
     <>
-      <span className={compact === "list" ? "@max-[340px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
-      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[340px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
+      <span className={compact === "list" ? "@max-[380px]/turns:sr-only" : "narrow:sr-only"}>{label}</span>
+      <span aria-hidden="true" className={compact === "list" ? "hidden @max-[380px]/turns:inline" : "hidden narrow:inline"}>{count}</span>
     </>
   ) : <span>{label}</span>;
   return (
@@ -194,7 +195,7 @@ function CheckItemRow({
           </TextMark>
           <span className="sr-only">{t(`turns.checklist.status.${status}`)}</span>
           <CapCentred><span className="cap-box font-mono text-muted tabular-nums">{id}</span></CapCentred>
-          <CapCentred><CheckOrigin source={source} className="cap-box" /></CapCentred>
+          <CapCentred className="@max-[380px]/turns:sr-only"><CheckOrigin source={source} className="cap-box" /></CapCentred>
           <span className={`min-w-0 flex-1 text-ink ${compact ? "cap-truncate" : "cap-box break-words"}`}>{text}</span>
           {tag && (
             <CapCentred>
@@ -242,7 +243,7 @@ function TurnSectionHead({ label, entries }: { label: string; entries: readonly 
   return (
     <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-1.5 pt-2 pb-0.5 text-xs font-semibold text-soft">
       <span className="min-w-0">{label}</span>
-      <TurnCounts counts={countStatus(entries)} />
+      <TurnCounts counts={countStatus(entries)} compact="list" />
     </div>
   );
 }
@@ -674,29 +675,15 @@ export function PastTurnCheckFooter({
   );
 }
 
-const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-2 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
+const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs leading-[1.125rem] text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
 const TURN_INDEX_DETAILS = "px-0.5 pb-2.5";
 
 function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
   const { t } = useTurnWords();
-  const [open, setOpen] = useState(false);
   if (!items.length) return null;
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpen(value => !value);
-  };
   return (
-    <div data-turn-check-earlier className="turn-index-footer py-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className={`${TURN_INDEX_ACTION} justify-between text-left`}
-      >
-        <span>{t("turns.checklist.turnView.earlier", { n: items.length })}</span>
-        <DisclosureChevron open={open} />
-      </button>
-      <DisclosureBody open={open}>
+    <div data-turn-check-earlier>
+      <WidgetDisclosure label={t("turns.checklist.turnView.earlier", { n: items.length })}>
         <ul className={`m-0 flex list-none flex-col ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
             <CheckItemRow
@@ -709,18 +696,19 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
             />
           ))}
         </ul>
-      </DisclosureBody>
+      </WidgetDisclosure>
     </div>
   );
 }
 
 const TURN_SUMMARY_ROW = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-2 py-2.5 text-left";
 
-function TurnSummaryRow({ row, onClick, focused, open }: {
+function TurnSummaryRow({ row, onClick, focused, open, accordionJump }: {
   row: IndexedTurn;
   onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   focused?: boolean;
   open?: boolean;
+  accordionJump?: boolean;
 }) {
   const { t, clock } = useTurnWords();
   const title = row.title || (row.live ? "" : t("turns.checklist.turnView.noReport"));
@@ -757,8 +745,9 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
   return (
     <button
       type="button"
-      data-turn-index-row={open === undefined ? row.key : undefined}
+      data-turn-index-row={open === undefined && !accordionJump ? row.key : undefined}
       data-turn-accordion-toggle={open !== undefined ? row.key : undefined}
+      data-turn-accordion-jump={accordionJump ? row.key : undefined}
       data-turn-focused={focused || undefined}
       aria-current={focused ? "location" : undefined}
       aria-expanded={open}
@@ -770,13 +759,16 @@ function TurnSummaryRow({ row, onClick, focused, open }: {
   );
 }
 
-function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
+function AccordionTurnRow({ row, open, onToggle, onJump, onSelectItem }: {
   row: IndexedTurn;
   open: boolean;
   onToggle: (event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onJump?: () => void;
   onSelectItem: OpenCheck;
 }) {
-  if (row.checks.total === 0) return <TurnSummaryRow row={row} />;
+  if (row.checks.total === 0) {
+    return <TurnSummaryRow row={row} onClick={onJump} accordionJump={!!onJump} />;
+  }
   return (
     <>
       <TurnSummaryRow row={row} onClick={onToggle} open={open} />
@@ -789,14 +781,10 @@ function AccordionTurnRow({ row, open, onToggle, onSelectItem }: {
   );
 }
 
-function initialOpenKeys(turns: readonly IndexedTurn[], mode: "index" | "accordion"): ReadonlySet<string> {
-  const latest = mode === "accordion" ? turns[0] : undefined;
-  return latest && latest.checks.total > 0 ? new Set([latest.key]) : new Set();
-}
-
 /**
- * Turn-by-turn checks for the overview pane and the standalone checklist bar:
- * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place.
+ * Turn-by-turn checks for the overview pane and the turn list tab:
+ * `index` draws one summary row per turn (jumping to the turn in History); `accordion` expands each turn in place,
+ * calling `onJumpTurn` (if provided) when opening a turn or clicking a zero-check turn.
  */
 export function TurnCheckIndexList({
   checklist,
@@ -826,36 +814,29 @@ export function TurnCheckIndexList({
   const { t } = useTurnWords();
   const index = useMemo(() => checklist ? buildTurnCheckIndex(checklist, turns) : null, [checklist, turns]);
   const visible = index?.turns ?? [];
-  const [openState, setOpenState] = useState(() => ({
+  const [openState, setOpenState] = useState<{ taskId: string | undefined; keys: ReadonlySet<string> }>(() => ({
     taskId,
-    keys: initialOpenKeys(visible, mode),
-    ready: visible.length > 0,
-    olderOpen: false,
+    keys: new Set(),
   }));
   if (openState.taskId !== taskId) {
-    setOpenState({ taskId, keys: initialOpenKeys(visible, mode), ready: visible.length > 0, olderOpen: false });
-  } else if (!openState.ready && visible.length > 0) {
-    setOpenState({ ...openState, keys: initialOpenKeys(visible, mode), ready: true });
+    setOpenState({ taskId, keys: new Set() });
   }
   if (!index || (!visible.length && !index.earlier.length && !hasOlderTurns)) return null;
   const toggleTurn = (key: string, event: ReactMouseEvent<HTMLButtonElement>) => {
     keepPressedRow(event.currentTarget);
+    const opening = !openState.keys.has(key);
     setOpenState(current => {
       const next = new Set(current.keys);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      return { ...current, keys: next, ready: true };
+      return { ...current, keys: next };
     });
+    if (opening) onJumpTurn?.(key);
   };
   const rest = initialVisibleTurns === undefined ? [] : visible.slice(initialVisibleTurns);
   const foldOlder = rest.length > 0;
-  const { olderOpen } = openState;
-  const toggleOlder = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpenState(current => ({ ...current, olderOpen: !current.olderOpen }));
-  };
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="@container/turns m-0 list-none p-0">
+    <ul data-turn-index-list className="m-0 list-none p-0">
       {rows.map(row => (
         <li key={row.key} data-turn-index-row={mode === "accordion" ? row.key : undefined} className="py-1">
           {mode === "index" ? (
@@ -865,6 +846,7 @@ export function TurnCheckIndexList({
               row={row}
               open={openState.keys.has(row.key)}
               onToggle={event => toggleTurn(row.key, event)}
+              onJump={onJumpTurn ? () => onJumpTurn(row.key) : undefined}
               onSelectItem={onSelectItem}
             />
           )}
@@ -887,35 +869,23 @@ export function TurnCheckIndexList({
           </button>
         </div>
       )}
-      {index.earlier.length > 0 && <EarlierChecks items={index.earlier} onSelectItem={onSelectItem} />}
+      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} onSelectItem={onSelectItem} />}
     </>
   );
   return (
-    <div data-turn-check-index={mode} data-turn-check-task={taskId}>
+    <div data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
-        <>
-          <div className="turn-index-footer py-1">
-            <button
-              type="button"
-              data-turn-older-toggle
-              aria-expanded={olderOpen}
-              onClick={toggleOlder}
-              className={`${TURN_INDEX_ACTION} justify-between text-left`}
-            >
-              <span>
-                {hasOlderTurns
-                  ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
-                  : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
-              </span>
-              <DisclosureChevron open={olderOpen} />
-            </button>
-          </div>
-          <DisclosureBody key={taskId} open={olderOpen}>
-            {renderRows(rest)}
-            {footer}
-          </DisclosureBody>
-        </>
+        <WidgetDisclosure
+          key={taskId}
+          data-turn-older-toggle
+          label={hasOlderTurns
+            ? t("turns.checklist.turnView.olderTurnsMore", { n: rest.length })
+            : t("turns.checklist.turnView.olderTurns", { n: rest.length })}
+        >
+          {renderRows(rest)}
+          {footer}
+        </WidgetDisclosure>
       ) : footer}
     </div>
   );

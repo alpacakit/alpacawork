@@ -1,4 +1,5 @@
-import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue } from "@alpacawork/contract";
+import { modelRuleOrderSchema, modelRulePolicySchema, modelRuleTrialSchema } from "@alpacawork/contract";
+import type { ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryRestorePlan, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { createTwoFilesPatch } from "diff";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/components/ui/icon";
@@ -11,8 +12,12 @@ export function kindIcon(kind: ChangeHistoryKind): IconName {
       return "checks";
     case "automation":
       return "play";
+    case "automation-approval":
+      return "settings";
     case "project-policy":
       return "settings";
+    case "model-rule":
+      return "agent";
     case "git":
       return "code";
   }
@@ -24,6 +29,25 @@ export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
 
 export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): string {
   return t(`kind.${kind}`);
+}
+
+/** Where a model rule applies, in the same words the model settings use. */
+export function modelRuleTargetLabel(
+  t: TFunction<"changes">,
+  key: ModelRuleKey,
+  projects: ReadonlyMap<string, string>,
+): string {
+  const projectName = (project: string | null) => project ? projects.get(project) ?? project : t("panels:models.global");
+  if (key.kind === "policy") return [projectName(key.project), t("panels:models.policy")].join(" › ");
+  const role = key.role === "*"
+    ? t(key.project || key.work ? "panels:models.any" : "panels:models.default")
+    : t(`panels:models.${key.role}`);
+  const target = key.target
+    ? key.target.kind === "folder"
+      ? `${t("panels:models.folder")} · ${key.target.folder}`
+      : [key.target.check, key.target.folder].filter(Boolean).join(" · ")
+    : null;
+  return [projectName(key.project), key.work, role, target].filter(Boolean).join(" › ");
 }
 
 export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["action"]): string {
@@ -121,14 +145,69 @@ export function formatLimitsValue(raw: string, t: TFunction<"changes">): string 
   return parts.length > 0 ? parts.join(t("join")) : raw;
 }
 
+function modelSettingsValue(
+  label: "modelOrder" | "modelPolicy" | "modelTrial",
+  raw: string,
+  t: TFunction<"changes">,
+): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+
+  const lines: string[] = [];
+  const add = (name: string, entries: string[]) => {
+    if (entries.length) lines.push(name, ...entries.map((entry) => `  ${entry}`));
+  };
+  const agentText = (agent: string, values?: Record<string, string | number | boolean | null>) => {
+    const settings = Object.entries(values ?? {}).map(([key, selected]) => `${key}=${selected}`);
+    return [agent, ...settings].join(" · ");
+  };
+
+  if (label === "modelTrial") {
+    const trial = modelRuleTrialSchema.safeParse(value);
+    return trial.success ? agentText(trial.data.reviewer.agent, trial.data.reviewer.values) : raw;
+  }
+  if (label === "modelOrder") {
+    const order = modelRuleOrderSchema.safeParse(value);
+    if (!order.success) return raw;
+    if (order.data.cleared) lines.push(t("panels:models.cleared"));
+    if (order.data.description) add(t("panels:models.description"), [order.data.description]);
+    order.data.prefix.forEach((item, index) => lines.push(
+      item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
+    ));
+    add(t("panels:models.prefer"), order.data.preferTo);
+    add(t("panels:models.exclude"), order.data.exclude.map((entry) => JSON.stringify(entry)));
+  } else {
+    const policy = modelRulePolicySchema.safeParse(value);
+    if (!policy.success) return raw;
+    add(t("panels:models.works"), policy.data.works);
+    add(t("panels:models.description"), (policy.data.descriptions ?? []).map(({ work, text }) => `${work} · ${text}`));
+    add(t("panels:models.efforts"), policy.data.efforts.map(({ agent, model, effort }) => agentText(agent, { model, effort })));
+    add(t("panels:models.exclude"), policy.data.exclude.map((entry) => JSON.stringify(entry)));
+  }
+  return lines.join("\n") || t("diff.empty");
+}
+
 export function formatDiffValue(change: HistoryValue, side: "before" | "after", t: TFunction<"changes">, language: string): string {
   const value = change[side];
   if (value === null || value === "") return t("diff.empty");
   if (change.label === "how" && (value === "review" || value === "self" || value === "test")) {
     return t(`reader:turns.checklist.how.${value}`);
   }
+  if (change.label === "modelOrder" || change.label === "modelPolicy" || change.label === "modelTrial") {
+    return modelSettingsValue(change.label, value, t);
+  }
+  if (change.label === "modelState" && (value === "normal" || value === "temporary" || value === "trial")) {
+    return t(`panels:models.${value}`);
+  }
   if (change.label === "limits") {
     return formatLimitsValue(value, t);
+  }
+  if (change.label === "editApproval" && (value === "manual" || value === "auto")) {
+    return t(`automations:approval.${value}`);
   }
   if (change.label === "savedVersion" || change.label === "liveVersion") {
     const versionText = formatVersionNumber(value, t);

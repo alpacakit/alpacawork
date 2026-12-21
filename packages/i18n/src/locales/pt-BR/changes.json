@@ -13,7 +13,9 @@
     "check": "Verificação",
     "automation": "Automação",
     "project-policy": "Política do projeto",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "Regras de modelos",
+    "automation-approval": "Revisão de automações"
   },
   "action": {
     "created": "Criado",
@@ -61,7 +63,14 @@
     "howText": "Instruções de verificação",
     "code": "Código",
     "savedVersion": "Versão salva",
-    "liveVersion": "Versão ativa"
+    "liveVersion": "Versão ativa",
+    "modelOrder": "Ordem de prioridade das IAs",
+    "modelPolicy": "Configurações avançadas",
+    "modelState": "Duração",
+    "modelExpiry": "Ativa até",
+    "modelTrial": "Revisor do teste",
+    "modelReturnVersion": "Versão de retorno",
+    "editApproval": "Revisão da nova versão"
   },
   "actor": {
     "unknown": "Desconhecido",
@@ -115,9 +124,14 @@
     "loadMore": "Carregar alterações anteriores",
     "loadingMore": "Carregando..."
   },
+  "reason": {
+    "label": "Motivo da alteração (obrigatório)",
+    "placeholder": "Motivo desta alteração",
+    "required": "Informe o motivo da alteração."
+  },
   "empty": {
     "title": "Nenhuma alteração registrada ainda",
-    "body": "Alterações em verificações, automações, políticas do projeto e referências do Git aparecerão aqui.",
+    "body": "Alterações em verificações, automações, políticas do projeto, regras de modelos e referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "Tente limpar ou ajustar a busca ou os filtros de tipo e data."
   },
@@ -132,12 +146,30 @@
     "relatedTitle_one": "{{count}} alteração relacionada na mesma tarefa",
     "relatedTitle_many": "{{count}} alterações relacionadas na mesma tarefa",
     "relatedTitle_other": "{{count}} alterações relacionadas na mesma tarefa",
+    "reason": "Motivo da alteração",
+    "systemReason": "O sistema atualizou esta configuração",
+    "systemReasons": {
+      "consecutive_failures": "Interrompida após falhas consecutivas de execução",
+      "program_contract_changed": "Interrompida porque o contrato da automação mudou",
+      "program_disabled": "O programa de automação solicitou a interrupção",
+      "ai_unavailable": "Interrompida porque a IA estava indisponível",
+      "builtin_install": "Uma automação integrada foi adicionada",
+      "builtin_update": "Uma automação integrada foi atualizada para uma nova versão",
+      "builtin_enable": "Uma automação integrada foi ativada",
+      "auto_apply_edit": "Aplicada automaticamente sem revisão"
+    },
+    "reasonEmpty": "Nenhum motivo de alteração registrado",
+    "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
+    "sameOperationTitle": "Alterado na mesma operação",
+    "appliesTo": "Aplica-se a",
+    "openModelSettings": "Abrir configurações de modelos",
     "restoreUndo": "Desfazer esta alteração…",
     "restorePoint": "Reverter as alterações posteriores…",
     "openCheck": "Abrir verificação",
     "openAutomation": "Abrir automação",
     "openProjectPolicy": "Abrir configurações do projeto",
-    "openDeliverable": "Abrir entregável"
+    "openDeliverable": "Abrir entregável",
+    "openGeneralSettings": "Abrir configurações gerais"
   },
   "diff": {
     "field": "Campo",

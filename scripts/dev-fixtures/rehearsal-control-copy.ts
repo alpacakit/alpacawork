@@ -6,7 +6,7 @@ import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { assertControlWriterAvailable, automationSecretsTables, controlDatabasePath, ControlStore, holdControlWriter, openControlMaintenanceDatabase } from '@alpacawork/db';
-import { bundleLifecycle, listBundleAutomations } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+import { bundleLifecycle, listBundleAutomations, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { closeRehearsalBundleRuns } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 
 const sqlName = (value: string) => '"' + value.replaceAll('"', '""') + '"';
@@ -71,7 +71,7 @@ export function copyRehearsalControl(source: string, destination: string): void 
           const at = new Date();
           for (const automation of listBundleAutomations(db, null)) {
             if (automation.enabled || db.prepare("SELECT 1 FROM automation_runs WHERE automation_id=? AND state IN ('waiting','running')").get(automation.uuid))
-              bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, { kind: 'system' }, at);
+              bundleLifecycle(db, staging!, automation, { kind: 'disabled' }, systemChangeReason('rehearsal_copy'), { kind: 'system' }, at);
           }
           closeRehearsalBundleRuns(db, at);
           db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID());

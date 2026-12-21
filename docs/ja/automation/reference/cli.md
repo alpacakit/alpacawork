@@ -15,19 +15,19 @@
 | コマンド | 必須オプション | 任意オプション | 実行できる主体 | 成功時の主な JSON | 説明 |
 | --- | --- | --- | --- | --- | --- |
 | `automation types` | `--dir <path>` | なし | 人・コーディネーター・AI | `{ directory, files }` | 型定義（`alpacawork.d.ts`・`alpacawork-zod.d.ts`）と `examples/` を書き出す |
-| `automation new` | `--name <name>`・`--dir <path>` | `--under <projectId>`・`--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--dir` が必須、`--under` 省略時は全プロジェクト向け、`--source-request` は画面のコーディネーター専用） |
-| `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>` | `--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する（`--dir` が必須、`--source-request` は画面のコーディネーター専用） |
+| `automation new` | `--name <name>`・`--dir <path>`・`--reason <text>` | `--under <projectId>`・`--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい自動化を下書きとして保存する（`--dir` が必須、`--under` 省略時は全プロジェクト向け、`--source-request` は画面のコーディネーター専用、`--reason` は変更履歴に残す理由） |
+| `automation save` | `--automation <id>`・`--expected-hash <hash>`・`--dir <path>`・`--reason <text>` | `--source-request <id>` | 人・コーディネーター | `{ automation, saved }` | 新しい版を保存する（`--dir` が必須、`--source-request` は画面のコーディネーター専用、`--reason` は変更履歴に残す理由） |
 | `automation pull` | `--automation <id>`・`--dir <path>` | `--version <digest>` | 人・コーディネーター・AI | `{ digest, directory, files }` | 指定した版（省略時は最新版）のソースと型定義を書き出す（書き出すパスが既存ファイルと重なると `conflict`） |
 | `automation get` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ automation }` | 自動化の最新版・稼働版・新しい版の確認設定・`hash` を取得する |
 | `automation list` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ automations, counts, today, cursor? }` | 自動化の一覧を取得する（`cursor` はプロジェクト未指定のときのみ付く） |
 | `automation versions` | `--automation <id>` | なし | 人・コーディネーター・AI | `{ versions }` | 保存済みの版一覧を取得する |
-| `automation enable` | `--automation <id>`・`--expected-hash <hash>` | なし | 人 | `{ automation }` | 保存済みの最新版を有効にする |
+| `automation enable` | `--automation <id>`・`--expected-hash <hash>`・`--reason <text>` | なし | 人 | `{ automation }` | 保存済みの最新版を有効にする |
 | `automation approval get` | なし | `--under <projectId>` | 人・コーディネーター・AI | `{ project, editApproval }` | 全体またはプロジェクトの新しい版の確認設定と受け継ぎ元の設定を取得する |
-| `automation approval set` | `--approval <inherit\|manual\|auto>`（全体は `manual\|auto`） | `--under <projectId>`・（`--automation <id>`・`--expected-hash <hash>`） | 人 | `{ project, editApproval }` または `{ automation }` | 新しい版の確認設定を全体・プロジェクト・自動化個別のいずれかで変更する（下位が `inherit` のときは上位の設定のまま。既定は `manual`（確認する）。`auto`（確認しない）は稼働中の新しい版を確認なしで切り替えるが、初回・停止からの再開・権限や送信先の追加は確認が残る） |
-| `automation disable` | `--automation <id>` | なし | 人・コーディネーター | `{ automation }` | 自動化を無効にする |
-| `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>` | なし | 人・コーディネーター | `{ automation }` | 表示名を変更する |
-| `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>` | なし | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する |
-| `automation delete` | `--automation <id>`・`--expected-hash <hash>` | なし | 人・コーディネーター | `{ automation }` | 自動化を削除する |
+| `automation approval set` | `--approval <inherit\|manual\|auto>`（全体は `manual\|auto`）・`--reason <text>` | `--under <projectId>`・（`--automation <id>`・`--expected-hash <hash>`） | 人 | `{ project, editApproval }` または `{ automation }` | 新しい版の確認設定を全体・プロジェクト・自動化個別のいずれかで変更する（下位が `inherit` のときは上位の設定のまま。既定は `manual`（確認する）。`auto`（確認しない）は稼働中の新しい版を確認なしで切り替えるが、初回・停止からの再開・権限や送信先の追加は確認が残る。`--reason` は変更履歴に残す理由） |
+| `automation disable` | `--automation <id>`・`--reason <text>` | なし | 人・コーディネーター | `{ automation }` | 自動化を無効にする |
+| `automation rename` | `--automation <id>`・`--expected-hash <hash>`・`--name <name>`・`--reason <text>` | なし | 人・コーディネーター | `{ automation }` | 表示名を変更する |
+| `automation restore` | `--automation <id>`・`--expected-hash <hash>`・`--version <digest>`・`--reason <text>` | なし | 人・コーディネーター | `{ automation }` | 過去の版を最新版として復元する |
+| `automation delete` | `--automation <id>`・`--expected-hash <hash>`・`--reason <text>` | なし | 人・コーディネーター | `{ automation }` | 自動化を削除する |
 | `automation calendar` | `--start <iso>`・`--end <iso>` | `--under <projectId>` | 人・コーディネーター・AI | `{ entries, truncated }` | 指定期間（最大 43 日間）の定期実行予定と完了済み実行を取得する |
 
 ## テスト・実行・履歴

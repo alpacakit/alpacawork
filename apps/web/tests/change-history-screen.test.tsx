@@ -331,7 +331,8 @@ describe("ChangeHistoryFace screen behavior", () => {
       }
       if (url.includes("/api/change-history/restore")) {
         applyCount += 1;
-        const body = JSON.parse(String(init?.body ?? "{}")) as { token?: string };
+        const body = JSON.parse(String(init?.body ?? "{}")) as { token?: string; reason?: string };
+        expect(body.reason).toBe("Return to the earlier criteria");
         if (applyCount === 1) {
           expect(body.token).toBe("tok-1");
           return jsonResponse(
@@ -364,6 +365,14 @@ describe("ChangeHistoryFace screen behavior", () => {
     // Open restore drawer.
     fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-restore-item="105"]')).toBeTruthy());
+
+    // A reason is required for the whole restore, and sent only once entered.
+    const restoreReason = () => document.querySelector<HTMLInputElement>("[data-change-restore-drawer] [data-change-reason-input]")!;
+    const restoreSubmit = () => document.querySelector<HTMLButtonElement>("[data-change-restore-submit]")!;
+    expect(restoreReason()).not.toBeNull();
+    expect(restoreSubmit().disabled).toBe(true);
+    fireEvent.change(restoreReason(), { target: { value: "Return to the earlier criteria" } });
+    expect(restoreSubmit().disabled).toBe(false);
 
     // Ready item is checked; Git reference is separate and excluded from count (count = 1).
     const readyCheckbox = document.querySelector<HTMLInputElement>('[data-restore-item="105"] input[type="checkbox"]')!;
@@ -554,6 +563,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     // 1) Open drawer (tok-1), first submit drops response, retry with same selection reuses opId + restoreId and reads accepted result.
     fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
+    fireEvent.change(document.querySelector("[data-change-restore-drawer] [data-change-reason-input]")!, { target: { value: "Restore both settings" } });
 
     fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
     await waitFor(() => expect(document.querySelector("[data-change-restore-error]")).toBeTruthy());
@@ -570,6 +580,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector('[data-change-restore-point="105"]')!);
     await waitFor(() => expect(planCount).toBe(2));
     await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
+    fireEvent.change(document.querySelector("[data-change-restore-drawer] [data-change-reason-input]")!, { target: { value: "Restore the selected settings" } });
 
     fireEvent.click(document.querySelector("[data-change-restore-submit]")!);
     await waitFor(() => expect(document.querySelector("[data-change-restore-error]")).toBeTruthy());
@@ -596,10 +607,14 @@ describe("ChangeHistoryFace screen behavior", () => {
       seq: 105,
       mode: "point" as const,
       token: "tok-3",
+      reason: "Restore the selected settings",
       items: [{ seq: 105, expected: 105 }],
     };
     expect(restoreAttemptKey("/workspace-a", samePayload)).not.toBe(
       restoreAttemptKey("/workspace-b", samePayload),
+    );
+    expect(restoreAttemptKey("/workspace-a", samePayload)).not.toBe(
+      restoreAttemptKey("/workspace-a", { ...samePayload, reason: "A different reason" }),
     );
   });
 
@@ -733,7 +748,17 @@ describe("ChangeHistoryFace screen behavior", () => {
       const latestButton = await screen.findByRole("button", { name: "Latest: Version 2" });
       fireEvent.click(latestButton);
       await waitFor(() => expect(screen.queryByRole("button", { name: "Latest: Version 2" })).toBeNull());
-      fireEvent.click(await screen.findByRole("button", { name: "Notes" }));
+      const itemTrigger = document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-deliverable-items="compact"] [data-open-item-sheet]')!;
+      expect(itemTrigger.textContent).toContain("diff");
+      fireEvent.click(itemTrigger);
+      const notes = await waitFor(() => {
+        const row = document.querySelector<HTMLButtonElement>('[data-deliverable-item="Notes"]');
+        expect(row).not.toBeNull();
+        return row!;
+      });
+      fireEvent.click(notes);
+      await waitFor(() => expect(document.querySelector('[data-deliverable-item="Notes"]')).toBeNull());
+      expect(itemTrigger.textContent).toContain("Notes");
 
       // Collapse sheet -> timeline search draft and expanded row remain intact, and the reopen pill appears.
       fireEvent.click(document.querySelector<HTMLButtonElement>('[data-viewer-dock-sheet][data-open] [data-phone-panel-close]')!);
@@ -746,7 +771,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       await waitFor(() => {
         const sheet = document.querySelector('[data-viewer-dock-sheet][data-open]');
         expect(sheet?.querySelector("[data-version-meta]")?.textContent).toContain("Version 2");
-        expect(sheet?.querySelector('[data-stage-toggle][aria-pressed="true"]')?.textContent).toBe("Notes");
+        expect(sheet?.querySelector('[data-deliverable-items="compact"] [data-open-item-sheet]')?.textContent).toContain("Notes");
       });
       fireEvent.click(screen.getByRole("button", { name: "Back to changes" }));
 
@@ -872,4 +897,105 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.querySelector('[data-restore-item="105"] [data-restore-effect-note]')?.textContent).toContain("removes this check");
     expect(document.querySelector('[data-restore-item="104"] [data-restore-status-hint]')?.textContent).toContain("Only the running version changed");
   });
+  test("shows recorded, missing and restricted reasons in details; links same-operation rows, model rules and folders", async () => {
+    const at = nowOffset(0, 0);
+    const modelKey = { kind: "order" as const, project: "P1", role: "review" as const, work: null, target: null };
+    const customEntries: HistoryEntry[] = [
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › Review", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
+    ];
+    const customDetails: Record<number, HistoryDetail> = {
+      201: {
+        entry: customEntries[0]!,
+        changes: [{ label: "pass", before: "Old criteria", after: "New criteria" }],
+        reason: { status: "recorded", source: "user", text: "Keep the old procedure" },
+        relatedEntries: [customEntries[1]!],
+      },
+      202: {
+        entry: customEntries[1]!,
+        changes: [{ label: "policy", before: "Old policy", after: "New policy" }],
+        reason: { status: "recorded", source: "user", text: "Keep the old procedure" },
+        relatedEntries: [customEntries[0]!],
+      },
+      203: {
+        entry: customEntries[2]!,
+        changes: [{ label: "pass", before: "A", after: "B" }],
+        reason: { status: "restricted" },
+      },
+      204: {
+        entry: customEntries[3]!,
+        changes: [{ label: "modelOrder", before: "Astra → Neon", after: "Neon → Astra" }],
+        reason: { status: "recorded", source: "user", text: "Prefer Japanese review" },
+        modelKey,
+      },
+      205: {
+        entry: customEntries[4]!,
+        changes: [{ label: "pass", before: "A", after: "B" }],
+      },
+      206: {
+        entry: customEntries[5]!,
+        changes: [{ label: "path", before: "guides", after: "old-guides" }],
+        reason: { status: "recorded", source: "system", text: "Moved the folder" },
+      },
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const detail = /\/api\/change-history\/(\d+)/.exec(url);
+      if (detail) return jsonResponse(customDetails[Number(detail[1])]);
+      if (url.includes("/api/change-history?")) return jsonResponse({ entries: customEntries, nextBefore: null });
+      return jsonResponse({}, 404);
+    });
+
+    render(
+      <TestWorkspace data={makeWorkspace()}>
+        <MountedFace />
+      </TestWorkspace>,
+    );
+    await waitFor(() => expect(document.querySelector('[data-change-row="201"]')).toBeTruthy());
+    expect(document.querySelector('[data-change-row="204"]')?.textContent).toContain("Model rules");
+    // Reasons stay out of the timeline rows.
+    expect(document.querySelector("[data-change-timeline-scroll]")?.textContent).not.toContain("Keep the old procedure");
+
+    fireEvent.click(document.querySelector('[data-change-row-toggle="201"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="201"] [data-change-reason="recorded"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-detail-reason]")?.textContent).toContain("Keep the old procedure");
+    // Same-operation sibling opens in place through the existing row expansion.
+    const related = document.querySelector<HTMLButtonElement>('[data-change-same-operation] [data-change-related-entry="202"]')!;
+    expect(related).toBeTruthy();
+    fireEvent.click(related);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="202"] [data-change-diff-row="policy"]')).toBeTruthy());
+    expect(document.querySelector('[data-change-detail="202"]')?.textContent).toContain("Keep the old procedure");
+
+    // Restricted and missing reasons say different things.
+    fireEvent.click(document.querySelector('[data-change-row-toggle="203"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="203"] [data-change-reason="restricted"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-detail=\"203\"] [data-change-reason-restricted]")?.textContent).toContain("access restrictions");
+    fireEvent.click(document.querySelector('[data-change-row-toggle="205"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="205"] [data-change-reason="missing"]')).toBeTruthy());
+    expect(document.querySelector("[data-change-detail=\"205\"]")?.textContent).toContain("No change reason recorded");
+    expect(document.querySelector("[data-change-detail=\"205\"] [data-change-reason=restricted]")).toBeNull();
+
+    // Model rule detail has its target, new field labels, no individual undo, and points to model settings.
+    fireEvent.click(document.querySelector('[data-change-row-toggle="204"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="204"] [data-change-applies-to]')).toBeTruthy());
+    const modelDetail = document.querySelector('[data-change-detail="204"]')!;
+    expect(modelDetail.textContent).toContain("Prefer Japanese review");
+    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Project Alpha");
+    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Review");
+    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
+    expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
+    fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
+    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models" });
+
+    // Folder rows (target ID starting with /) can be read but have no individual restore.
+    fireEvent.click(document.querySelector('[data-change-row-toggle="206"]')!);
+    await waitFor(() => expect(document.querySelector('[data-change-detail="206"] [data-change-reason="recorded"]')).toBeTruthy());
+    expect(document.querySelector('[data-change-detail="206"] [data-change-restore-undo="206"]')).toBeNull();
+    expect(document.querySelector('[data-change-detail="206"] [data-change-open-target="206"]')).toBeNull();
+  });
+
 });

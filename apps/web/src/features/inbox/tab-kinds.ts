@@ -1,6 +1,6 @@
 import type { OpenAutomation } from "@/features/automations/place";
 import type { AnalysisPlace } from "@/features/analysis/place";
-import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableView } from "@/domain/viewer-target";
+import { automationRunAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, viewerAddress, viewerTarget, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 
 export type InboxPage = "stats" | "context";
@@ -22,6 +22,8 @@ type TabFields = {
   "task-overview": { owner: string };
   file: { path: string; owner?: string };
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
+  "deliverable-diff": DeliverableDiffView & { owner?: string };
+  "deliverable-html": DeliverablePartAddress & { owner?: string };
   automation: { automationId: string; runNumber?: number; owner?: string };
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
@@ -92,6 +94,20 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     idOf: (tab) => `deliverable:${tab.deliverableId}`,
     fromView: (task, _, target, destination) => target?.kind === "deliverable" ? { kind: "deliverable", deliverableId: target.id, ...deliverableViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(deliverableAddress(tab.deliverableId, deliverableViewOf(tab))),
+  },
+  "deliverable-diff": {
+    ...onRight, scope: "item",
+    idOf: deliverableDiffAddress,
+    fromView: (task, _, target, destination) => target?.kind === "deliverable-diff"
+      ? { ...target, ...(destination === "analysis" && { owner: task }) } : null,
+    address: (_, tab) => itemAddress(deliverableDiffAddress(tab)),
+  },
+  "deliverable-html": {
+    ...onRight, scope: "item",
+    idOf: deliverableHtmlAddress,
+    fromView: (task, _, target, destination) => target?.kind === "deliverable-html"
+      ? { ...target, ...(destination === "analysis" && { owner: task }) } : null,
+    address: (_, tab) => itemAddress(deliverableHtmlAddress(tab)),
   },
   automation: {
     ...onRight, scope: "item",

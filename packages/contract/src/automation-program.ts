@@ -3,6 +3,7 @@ import { automationIdSchema } from '@alpacawork/raw/automation';
 import { MAX_INSTRUCTION_BYTES, MAX_TITLE_LENGTH } from '@alpacawork/raw/values';
 import { TASK_BASE_STATES } from '@alpacawork/raw/task-enums';
 import { AUTOMATION_SIGNAL_DATA_BYTES, signalSenderSchema } from './automation.js';
+import { changeReasonSchema } from './change-reason.js';
 import { mayChangeTaskBaseState } from './task-policy.js';
 import { runUsageNameSchema } from './usage-name.js';
 import { automationSdkRunKindSchema, RUN_STATE_REASONS, runResultStateSchema } from './run-contract.js';
@@ -1487,6 +1488,7 @@ export const automationProgramEventInput = z.strictObject({ event: text(256).opt
 
 const selection = z.strictObject({ automation: automationIdSchema });
 const expected = selection.extend({ expectedHash: digestSchema });
+const changeReason = changeReasonSchema.describe('Why this setting is changed.');
 const versionReference = selection.extend({ version: digestSchema });
 const sourceRequest = text(256).optional();
 const optionalEvent = automationProgramEventInput.shape;
@@ -1518,16 +1520,18 @@ export const automationProgramInputs = {
     input: jsonInput,
     timeoutMs: z.number().finite().positive().optional(),
   }),
-  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest }),
-  save: expected.extend({ files: automationBundleSchema, sourceRequest }),
+  // New and saved versions require a change reason.
+  new: z.strictObject({ under: project.optional(), name, files: automationBundleSchema, sourceRequest, reason: changeReason }),
+  save: expected.extend({ files: automationBundleSchema, sourceRequest, reason: changeReason }),
   pull: selection.extend({ version: digestSchema.optional() }),
-  enable: expected,
+  enable: expected.extend({ reason: changeReason }),
   approvalGet: z.strictObject({ under: project.optional() }),
   approvalSet: z.strictObject({
     automation: automationIdSchema.optional(),
     under: project.optional(),
     expectedHash: digestSchema.optional(),
     approval: automationApprovalSettingInputSchema,
+    reason: changeReason,
   }).superRefine((value, ctx) => {
     if (value.automation !== undefined && value.under !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['under'], message: 'Choose either an automation or a project, not both' });
@@ -1542,8 +1546,10 @@ export const automationProgramInputs = {
       ctx.addIssue({ code: 'custom', path: ['approval'], message: 'Choose manual or auto for the global setting' });
     }
   }),
-  rename: expected.extend({ name }),
-  restore: expected.extend({ version: digestSchema }),
+  disable: z.strictObject({ automation: automationIdSchema, reason: changeReason }),
+  rename: expected.extend({ name, reason: changeReason }),
+  restore: expected.extend({ version: digestSchema, reason: changeReason }),
+  delete: z.strictObject({ automation: automationIdSchema, expectedHash: digestSchema, reason: changeReason }),
   version: expected,
   trialCandidates: versionReference,
   trialCandidateDetail: versionReference.extend({ event: text(256) }),

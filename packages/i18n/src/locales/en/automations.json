@@ -31,7 +31,10 @@
     "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
     "projectLabel": "New version review for automations",
     "readFailed": "Could not load the new version review setting",
-    "rowLabel": "New version review"
+    "rowLabel": "New version review",
+    "globalDialogTitle": "Change automation review setting?",
+    "dialogTitle": "Change new version review for {{id}} “{{name}}”?",
+    "dialogConfirm": "Change"
   },
   "ai": {
     "agent": "Agent run: {{ai}}",
@@ -524,6 +527,10 @@
     "willSend": "send to {{names}}",
     "write": "Enter JSON manually",
     "writeLabel": "Trial data (JSON)"
+  },
+  "toggleDialog": {
+    "enableTitle": "Turn on {{id}} \"{{name}}\"?",
+    "disableTitle": "Turn off {{id}} \"{{name}}\"?"
   },
   "weekday": {
     "0": "Sun",

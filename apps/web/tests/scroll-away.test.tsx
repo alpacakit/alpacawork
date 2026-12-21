@@ -12,9 +12,11 @@ function fixture(delegated = false) {
     scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 },
   });
   const source = delegated ? document : area;
-  const { stop } = watchScrollAway({ source, accepts: element => element === area,
+  const tracking = watchScrollAway({ source, accepts: element => element === area,
     height: () => room, hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer });
-  onTestFinished(stop);
+  onTestFinished(tracking.stop);
+  // A live observer reports the first laid-out size right after mount, before any scroll can happen.
+  tracking.rebase(area);
   const scroll = (top: number, height = area.clientHeight) => {
     Object.defineProperty(area, 'clientHeight', { configurable: true, value: height });
     area.scrollTop = top; area.dispatchEvent(new Event('scroll')); flushScroll(source);
@@ -202,10 +204,22 @@ test('layout compensation rebases direction without revealing a hidden header', 
   const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
     hidden: () => hidden, setHidden: value => { hidden = value; }, controls: () => layer });
   onTestFinished(tracking.stop);
+  tracking.rebase(area);
   area.scrollTop = 400; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
   // Layout shrinks above the reader. This large upward compensation is not reading back up.
   area.scrollTop = 300; tracking.rebase(area); area.dispatchEvent(new Event('scroll')); flushScroll(area);
   expect(hidden).toBe(true);
   area.scrollTop -= READING_THRESHOLD; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(true);
   area.scrollTop--; area.dispatchEvent(new Event('scroll')); flushScroll(area); expect(hidden).toBe(false);
+});
+
+test('mounting leaves the first layout baseline to the resize observer, without reading computed layout', () => {
+  const layer = document.createElement('div'), area = document.createElement('div');
+  document.body.append(layer, area);
+  Object.defineProperties(area, { scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 800 } });
+  const computed = vi.spyOn(window, 'getComputedStyle');
+  const tracking = watchScrollAway({ source: area, accepts: () => true, height: () => 60,
+    hidden: () => false, setHidden: () => {}, controls: () => layer });
+  onTestFinished(tracking.stop);
+  expect(computed).not.toHaveBeenCalled();
 });

@@ -7,9 +7,9 @@ import { usageLimitAvailability, type RunAvailability, type RunFailure } from '@
 import { claudeActivity, ToolResults } from './activity.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, scanOutput } from './output.js';
-import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
+import { resumeIdentitySchema, type ResumeIdentity, type TimedLimit } from '@alpacawork/contract';
 
 /**
  * What Claude said of the `/compact` command `id`: a compact boundary or a successful compact status proves it;
@@ -101,6 +101,43 @@ export function claudeLimitWindows(value: unknown): LimitWindow[] {
 }
 const control = (id: string, subtype: string, fields: object = {}) =>
   `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype, ...fields } })}\n`;
+const resumeSwitches = new Set(['-p', '--verbose', '--include-partial-messages']);
+const resumeOptions = new Set(['--resume', '--session-id', '--model', '--effort', '--input-format', '--output-format', '--permission-mode',
+  '--permission-prompts', '--disallowedTools', '--append-system-prompt-file']);
+
+function claudeStreamOptions(argv: readonly string[]): Map<string, string> | null {
+  const options = new Map<string, string>();
+  for (let i = 1; i < argv.length; i++) {
+    const option = argv[i]!;
+    if (resumeSwitches.has(option)) { options.set(option, ''); continue; }
+    if (!resumeOptions.has(option) || options.has(option)) return null;
+    const value = argv[++i];
+    if (!value || value.startsWith('-')) return null;
+    options.set(option, value);
+  }
+  return options.has('-p') && options.get('--input-format') === 'stream-json' && options.get('--output-format') === 'stream-json'
+    ? options : null;
+}
+
+function claudeResumeProbe(argv: readonly string[], session: string, probe: string): string | null {
+  const options = claudeStreamOptions(argv);
+  // Context usage is available before the first user turn, after the exact --resume has opened. Reject additional
+  // arguments that can select a different session, fork it, or submit a prompt as part of launching the process.
+  if (!options || options.has('--session-id') || options.get('--resume') !== session ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(session)) return null;
+  return control(`${probe}:init`, 'initialize') + control(probe, 'get_context_usage');
+}
+
+function claudeResumeReady(folder: string, session: string, probe: string): ResumeIdentity | null {
+  let identity: ResumeIdentity | null = null, terminal = false;
+  const { rejection } = scanOutput(folder, value => {
+    const row = object(value), response = object(row.response);
+    if (row.type === 'result') terminal = true;
+    if (row.type === 'control_response' && response.request_id === probe && response.subtype === 'success')
+      identity = resumeIdentitySchema.safeParse({ session, model: object(response.response).model }).data ?? null;
+  });
+  return rejection || terminal ? null : identity;
+}
 /** Two control requests answered without a conversation or a model call (who is signed in, then `/usage`); the process
  * ends when its stdin does. */
 export const claudeLimits: LimitsProbe = {
@@ -221,6 +258,15 @@ function claudeRateLimitInfo(row: Record<string, unknown>, rejected: Record<stri
     ? { rateLimitType: rejected.rateLimitType, resetsAt: info.resetsAt ?? rejected.resetsAt } : info;
 }
 
+function claudeTimedLimit(row: Record<string, unknown>): TimedLimit | undefined {
+  const { rateLimitType, resetsAt } = object(object(row.api_error_params).rate_limit_info);
+  if (row.api_error === 'usage_limit_reached' && typeof rateLimitType === 'string' && claudeWindows.has(rateLimitType))
+    return { window: rateLimitType, resetsAt: resetTime(resetsAt) ?? null };
+}
+
+const answerText = (content: unknown) => Array.isArray(content)
+  ? content.filter(part => object(part).type === 'text').map(part => object(part).text).join('\n') : '';
+
 const claudeErrorText = (apiError: unknown) =>
   typeof apiError === 'string' && apiError ? `Claude reported an error: ${apiError.slice(0, 200)}` : 'Claude reported an error';
 
@@ -235,26 +281,53 @@ export const claudeAdapter: AgentAdapter = {
   input: claudeInput, acceptsLiveInput: true, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
-  skillCatalogContext: input => catalogContext('claude', input),
+  resumeProbe: claudeResumeProbe,
+  readyToResume: claudeResumeReady,
   read(invocation, folder, exit, collect) {
     let completion: { result: string; is_error: boolean } | null = null;
     let usage: AgentUsage | null = null, failure: RunFailure | undefined, turnCompleted = false;
     let rejected: Record<string, unknown> = {};
-    let assistantError: { apiError: unknown; rateLimitType: unknown } | undefined;
+    let assistantError: { apiError: unknown; rateLimitType: unknown; timedLimit?: TimedLimit } | undefined;
+    let timedLimit: TimedLimit | undefined, model: string | undefined, modelChanged = false, answered = false;
+    let reply = '', partial = '', partialTooLarge = false;
+    const rememberModel = (value: unknown) => {
+      if (typeof value !== 'string' || !value || value === '<synthetic>') return;
+      modelChanged ||= model !== undefined && value !== model;
+      model = value;
+    };
+    const rememberText = (value: unknown, streamed: boolean) => {
+      if (typeof value !== 'string' || !value) return;
+      answered = true;
+      if (partialTooLarge) return;
+      if (streamed) partial += value;
+      else { reply += reply ? `\n${value}` : value; partial = ''; }
+      partialTooLarge = reply.length + partial.length > RUN_RESULT_LIMIT;
+    };
     const tools = new ToolResults(), compaction = new ClaudeCompaction(invocation.compaction);
     const calls = collect && invocation.session ? new ClaudeUsageObservations(invocation.session, collect) : null;
     const { rejection, outcomeRejection } = scanOutput(folder, value => {
       const row = object(value);
-      if (row.type === 'stream_event') return;
+      if (row.type === 'stream_event') {
+        if (!ownSession(row, invocation.session)) return;
+        const event = object(row.event), block = object(event.content_block), delta = object(event.delta);
+        if (event.type === 'message_start') rememberModel(object(event.message).model);
+        if (event.type === 'content_block_start' && block.type === 'text') rememberText(block.text, true);
+        if (event.type === 'content_block_delta' && delta.type === 'text_delta') rememberText(delta.text, true);
+        return;
+      }
       compaction.observe(row, invocation.session);
       if (row.type === 'command_lifecycle' && row.state === 'started' && row.parent_tool_use_id == null &&
         (row.session_id == null || row.session_id === invocation.session)) {
         completion = null; usage = null; failure = undefined; rejected = {}; assistantError = undefined;
+        timedLimit = undefined; reply = ''; partial = ''; partialTooLarge = false;
       }
       if (invocation.session !== null && (row.session_id == null || row.session_id === invocation.session))
         tools.observe(claudeActivity(row, ''));
       if (!ownSession(row, invocation.session)) return;
-      if (row.type === 'system' && row.subtype === 'init') { completion = null; usage = null; failure = undefined; rejected = {}; assistantError = undefined; }
+      if (row.type === 'system' && row.subtype === 'init') {
+        completion = null; usage = null; failure = undefined; rejected = {}; assistantError = undefined;
+        timedLimit = undefined; rememberModel(row.model);
+      }
       if (row.type === 'rate_limit_event') {
         const info = object(row.rate_limit_info);
         if (info.status === 'rejected') rejected = info;
@@ -262,26 +335,34 @@ export const claudeAdapter: AgentAdapter = {
       if (row.type === 'assistant' && row.is_api_error_message === true) {
         completion = null;
         const info = claudeRateLimitInfo(row, rejected);
-        assistantError = { apiError: row.api_error, rateLimitType: info.rateLimitType };
+        assistantError = { apiError: row.api_error, rateLimitType: info.rateLimitType, timedLimit: claudeTimedLimit(row) };
         rejected = {};
         const content = object(row.message).content;
-        const message = diagnosticMessage(Array.isArray(content) ? content.filter(part => object(part).type === 'text')
-          .map(part => object(part).text).join('\n') : undefined);
+        const message = diagnosticMessage(answerText(content));
         const limit = claudeLimit(row.api_error, info);
         // An API error is the AI's own failure even when it carries no text.
         failure = limit ? { ...limit, message: message ?? 'Claude usage limit reached' } : { message: message ?? claudeErrorText(row.api_error) };
+      }
+      if (row.type === 'assistant' && row.is_api_error_message !== true) {
+        const message = object(row.message);
+        rememberModel(message.model);
+        rememberText(answerText(message.content), false);
       }
       if (row.type !== 'result') return;
       usage = claudeUsage(row.modelUsage);
       if (typeof row.is_error !== 'boolean') return;
       completion = typeof row.result === 'string' ? { result: row.result, is_error: row.is_error } : null;
-      if (!row.is_error) { failure = undefined; turnCompleted = true; }
+      if (!row.is_error) { failure = undefined; timedLimit = undefined; turnCompleted = true; }
       else {
         const info = claudeRateLimitInfo(row, rejected);
         // An unqualified failed result can close the assistant error. Explicit codes or windows can identify a different one.
         const summary = row.api_error == null && (row.terminal_reason == null || row.terminal_reason === 'api_error');
         const sameError = assistantError !== undefined && (summary || row.api_error === assistantError.apiError) &&
           (info.rateLimitType == null || info.rateLimitType === assistantError.rateLimitType);
+        const terminalLimit = claudeTimedLimit(row), priorLimit = sameError ? assistantError?.timedLimit : undefined;
+        timedLimit = terminalLimit && priorLimit && (terminalLimit.window !== priorLimit.window ||
+          terminalLimit.resetsAt !== null && priorLimit.resetsAt !== null && terminalLimit.resetsAt !== priorLimit.resetsAt)
+          ? undefined : terminalLimit?.resetsAt ? terminalLimit : priorLimit ?? terminalLimit;
         const prior = sameError ? failure : undefined;
         const limit = claudeLimit(row.api_error, { ...info, rateLimitType: info.rateLimitType ?? (sameError ? assistantError?.rateLimitType : undefined) });
         const message = diagnosticMessage(row.result);
@@ -292,19 +373,23 @@ export const claudeAdapter: AgentAdapter = {
       rejected = {};
       assistantError = undefined;
       return completion !== null;
-    }, skipClaudeOutputLine);
+    });
     const usageScan = calls ? scanOutput(folder, value => calls.observe(value), skipClaudeActivityLine) : null;
     const usageEvidence = calls?.finish(usageScan?.rejection ?? null);
     const result = completion as { result: string; is_error: boolean } | null;
+    const identity = modelChanged ? undefined : resumeIdentitySchema.safeParse({ session: invocation.session, model }).data;
+    const partials = invocation.argv && claudeStreamOptions(invocation.argv)?.has('--include-partial-messages');
     const base = { session: invocation.session, usage, usageEvidence, compaction: compaction.outcome,
-      ...(!rejection && invocation.session !== null ? { toolsSettled: tools.complete, toolsUsed: tools.used, turnCompleted, ...failure ? { failure } : {} } : {}) };
-    const text = result?.result;
-    const tooLarge = text !== undefined && Buffer.byteLength(text) > RUN_RESULT_LIMIT;
+      ...(!rejection && invocation.session !== null ? { toolsSettled: tools.complete, toolsUsed: tools.used, turnCompleted,
+        timedLimit, identity, answered: answered ? true : partials ? false : undefined,
+        ...failure ? { failure } : {} } : {}) };
+    const text = result?.is_error === false ? result.result : (reply + partial || result?.result);
+    const tooLarge = result?.is_error !== false && partialTooLarge || text !== undefined && Buffer.byteLength(text) > RUN_RESULT_LIMIT;
     if (exit.code !== 0 || exit.signal !== null) return { ...base, outcome: { state: 'failed', reason: 'exit',
-      ...(text !== undefined && !tooLarge ? { result: text } : {}) } };
+      ...(tooLarge ? { resultState: 'too_large' } : text !== undefined ? { result: text } : {}) } };
     if (outcomeRejection || tooLarge || !invocation.session || !result) return { ...base, outcome: { state: 'failed', reason: 'output',
-      ...(outcomeRejection || tooLarge ? { resultState: tooLarge ? 'too_large' : outcomeRejection! } : {}) } };
-    return { ...base, outcome: result.is_error ? { state: 'failed', reason: 'output', result: result.result }
+      ...(outcomeRejection || tooLarge ? { resultState: tooLarge ? 'too_large' : outcomeRejection! } : text !== undefined ? { result: text } : {}) } };
+    return { ...base, outcome: result.is_error ? { state: 'failed', reason: 'output', result: text! }
       : { state: 'succeeded', session: invocation.session, result: result.result } };
   },
 };

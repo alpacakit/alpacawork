@@ -49,7 +49,7 @@ function draftAt(rootPath: string, project: string, name: string, source: string
   try {
     return store.write(db => {
       const at = new Date().toISOString();
-      const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(rootPath, files), human, at);
+      const { automation } = createBundleAutomation(db, project, name, prepareAutomationVersion(rootPath, files), human, at, 'Synthetic setup');
       return automation;
     });
   } finally { store.close(); }
@@ -125,7 +125,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
   const draft = draftAt(f.root, f.project, 'SDK deliveries', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  const enabled = await edit('enable', { automation: draft.id, expectedHash: current.hash });
+  const enabled = await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   const hook = await edit('hook/new', { automation: draft.id, expectedHash: enabled.automation.hash });
   const hookUrl = automationHookResultSchema.parse(await (await fetch(
     new URL(`/api/automations/${hook.automation.id}/hook`, server.url))).json()).url;
@@ -168,7 +168,7 @@ export function run() { return { summary: 'Delivery reviewed' }; }`;
       assert.equal(resent.result.duplicate, true);
       assert.equal(resent.result.receipt.runNumber, delivered.result.receipt.runNumber);
     }
-    await edit('disable', { automation: draft.id });
+    await edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
     assert.deepEqual(await sendHook({ url: hookUrl, key: 'hook-2', data: {} }), { automationEnabled: false, result: null });
 
     assert.deepEqual(await client.coordinator.getContext(), { memo: null, messages: [], truncated: false });
@@ -223,7 +223,7 @@ export function run() { return { summary: 'unused' }; }`;
   const draft = draftAt(f.root, f.project, 'SDK folded skips', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  await edit('enable', { automation: draft.id, expectedHash: current.hash });
+  await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   try {
     const first = await client.automations.signal({ automationId: draft.id, key: 'fold-1', data: { n: 1 } });
     assert.equal(first.receipt.runNumber, 1);
@@ -632,7 +632,7 @@ export async function run() {
   const draft = draftAt(f.root, f.project, 'SDK long run', files);
   const client = new AlpacaworkClient({ server: server.url });
   const current = await view(draft.id);
-  await edit('enable', { automation: draft.id, expectedHash: current.hash });
+  await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
   try {
     const sent = await client.automations.signal({ automationId: draft.id, key: 'stop-1', data: {} });
     const running = await until(() => client.automations.runs.list({ automationId: draft.id }), page =>
@@ -675,7 +675,7 @@ export async function run(_event, context) {
     const draft = draftAt(f.root, f.project, 'SDK program token bridge', files);
     const client = new AlpacaworkClient({ server: server.url });
     const current = await view(draft.id);
-    await edit('enable', { automation: draft.id, expectedHash: current.hash });
+    await edit('enable', { automation: draft.id, expectedHash: current.hash, reason: 'Synthetic enable' });
     try {
       await client.automations.signal({ automationId: draft.id, key: 'prog-live-1', data: {} });
       const credential = await until(async () => {
@@ -727,7 +727,7 @@ export async function run(_event, context) {
         assert.equal(detail.task.owner?.agent, 'claude');
       });
 
-      await edit('disable', { automation: draft.id });
+      await edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
     } finally {
       await server.close();
     }

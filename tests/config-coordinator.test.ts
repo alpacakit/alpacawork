@@ -20,7 +20,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
     const screen = identity === 'screen' ? w.screenRun({ words: 'Change the configuration', session: conversation }) : null;
     const url = await w.start();
     if (screen) await w.startScreenRun(url, screen);
-    const env = identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation);
+    const env = screen?.env ?? (identity === 'codex' ? codexConversation(conversation) : claudeConversation(conversation));
     const before = await call(url, ['config', 'get'], env);
     const limits = { ...before.limits, parallel: 3, run_minutes: 5, depth: 9, children_per_run: 12,
       automatic_per_placement: 13, attachment_mib: 70, coordinator_run_minutes: 6, coordinator_command_seconds: 5 };
@@ -52,7 +52,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
       assert.deepEqual([row.destination_path, row.state, row.old_digest, row.new_digest],
         ['config.yaml', 'published', before.hash, saved.hash]);
       const receipt = JSON.parse(String(row.result_json));
-      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity === 'screen' ? 'claude' : identity,
+      assert.deepEqual(receipt.audit.actor, { kind: 'main', provider: identity,
         conversationId: screen?.conversation ?? conversation });
       assert.ok(receipt.audit.at >= began && receipt.audit.at <= new Date().toISOString());
       assert.deepEqual(receipt.body, saved, 'the record retains what was saved');

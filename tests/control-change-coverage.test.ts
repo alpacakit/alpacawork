@@ -117,7 +117,7 @@ export async function run(event, context) {
     count: 1, firstAt: date().toISOString(), lastAt: date().toISOString(),
     items: [{ at: date().toISOString(), by: { kind: 'human' as const }, key: 'fixture', data: null }] });
   const lifecycleAt = async (id: string, action: Parameters<typeof bundleLifecycle>[3]) =>
-    write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, human, date()));
+    write(db => bundleLifecycle(db, root, readBundleAutomation(db, id), action, 'Synthetic setup', human, date()));
   const engine = new BundleEngine(root, ordered, () => runtime.kick());
   const awaitRun = async (id: string, settled: boolean) => {
     for (let attempt = 0; attempt < 200; attempt++) {
@@ -132,19 +132,19 @@ export async function run(event, context) {
     const prepared = prepareAutomationVersion(root, files);
     await step('preview the bundle before saving', () => runtime.preview('P1', null, prepared, syntheticEvent(), human, 'run', human));
     const { automation: draft } = await step('save an automation bundle', () =>
-      bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files }, context()));
+      bundleCommands['automation/new'].run(root, { under: 'P1', name: 'Audit delivered signals', files, reason: 'Synthetic setup' }, context()));
     const id = draft.id;
     await step('set global edit approval policy', () =>
-      bundleCommands['automation/approval/set'].run(root, { approval: 'auto' }, context()));
+      bundleCommands['automation/approval/set'].run(root, { approval: 'auto', reason: 'Synthetic approval' }, context()));
     await step('set project edit approval policy', () =>
-      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'manual' }, context()));
+      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'manual', reason: 'Synthetic approval' }, context()));
     await step('clear project edit approval policy back to inherit', () =>
-      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'inherit' }, context()));
+      bundleCommands['automation/approval/set'].run(root, { under: 'P1', approval: 'inherit', reason: 'Synthetic approval' }, context()));
     await step('reset global edit approval policy to manual', () =>
-      bundleCommands['automation/approval/set'].run(root, { approval: 'manual' }, context()));
+      bundleCommands['automation/approval/set'].run(root, { approval: 'manual', reason: 'Synthetic approval' }, context()));
     await step('set individual automation edit approval override', () =>
       bundleCommands['automation/approval/set'].run(root, {
-        automation: id, expectedHash: control.read(db => readBundleAutomation(db, id)).hash, approval: 'manual',
+        automation: id, expectedHash: control.read(db => readBundleAutomation(db, id)).hash, approval: 'manual', reason: 'Synthetic approval',
       }, context()));
     const hook = (operation: 'create' | 'rotate' | 'delete') => write(db =>
       bundleHookChange(db, readBundleAutomation(db, id), operation, randomBytes(32).toString('base64url'), human, date().toISOString()));
@@ -206,10 +206,11 @@ export async function run(event, context) {
     await step('save a changed draft', () => bundleCommands['automation/save'].run(root, { automation: id,
       expectedHash: control.read(db => readBundleAutomation(db, id)).hash,
       files: files.map(file => ({ ...file, source: file.source.replace('Synthetic evidence', 'Updated synthetic evidence') })),
+      reason: 'Synthetic save',
     }, context()));
     await step('save a new name with an automation version', () => write(db => {
       const automation = readBundleAutomation(db, id);
-      saveBundleAutomation(db, root, automation, prepared, human, date(), undefined, 'Renamed audit automation');
+      saveBundleAutomation(db, root, automation, prepared, human, date(), 'Synthetic rename', undefined, 'Renamed audit automation');
     }));
     await step('close a running automation in the rehearsal snapshot', () => write(db => {
       const automation = readBundleAutomation(db, id);

@@ -13,7 +13,9 @@
     "check": "Verificación",
     "automation": "Automatización",
     "project-policy": "Política del proyecto",
-    "git": "Git"
+    "git": "Git",
+    "model-rule": "Reglas de modelos",
+    "automation-approval": "Revisión de automatizaciones"
   },
   "action": {
     "created": "Creado",
@@ -61,7 +63,14 @@
     "howText": "Instrucciones de verificación",
     "code": "Código",
     "savedVersion": "Versión guardada",
-    "liveVersion": "Versión activa"
+    "liveVersion": "Versión activa",
+    "modelOrder": "Orden de prioridad de las IA",
+    "modelPolicy": "Ajustes avanzados",
+    "modelState": "Duración",
+    "modelExpiry": "Activa hasta",
+    "modelTrial": "Revisor de la prueba",
+    "modelReturnVersion": "Versión de retorno",
+    "editApproval": "Revisión de la versión nueva"
   },
   "actor": {
     "unknown": "Desconocido",
@@ -115,9 +124,14 @@
     "loadMore": "Cargar cambios anteriores",
     "loadingMore": "Cargando..."
   },
+  "reason": {
+    "label": "Motivo del cambio (obligatorio)",
+    "placeholder": "Motivo de este cambio",
+    "required": "Introduce el motivo del cambio."
+  },
   "empty": {
     "title": "Aún no hay cambios registrados",
-    "body": "Los cambios en verificaciones, automatizaciones, políticas del proyecto y referencias de Git aparecerán aquí.",
+    "body": "Los cambios en verificaciones, automatizaciones, políticas del proyecto, reglas de modelos y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Prueba a limpiar o ajustar la búsqueda o los filtros de tipo y fecha."
   },
@@ -132,12 +146,30 @@
     "relatedTitle_one": "{{count}} cambio relacionado en la misma tarea",
     "relatedTitle_many": "{{count}} cambios relacionados en la misma tarea",
     "relatedTitle_other": "{{count}} cambios relacionados en la misma tarea",
+    "reason": "Motivo del cambio",
+    "systemReason": "El sistema actualizó esta configuración",
+    "systemReasons": {
+      "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
+      "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
+      "program_disabled": "El programa de automatización solicitó detenerse",
+      "ai_unavailable": "Se detuvo porque la IA no estaba disponible",
+      "builtin_install": "Se añadió una automatización integrada",
+      "builtin_update": "Se actualizó una automatización integrada a una nueva versión",
+      "builtin_enable": "Se activó una automatización integrada",
+      "auto_apply_edit": "Se aplicó automáticamente sin revisión"
+    },
+    "reasonEmpty": "Sin motivo del cambio registrado",
+    "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
+    "sameOperationTitle": "Cambiado en la misma operación",
+    "appliesTo": "Se aplica a",
+    "openModelSettings": "Abrir ajustes de modelos",
     "restoreUndo": "Deshacer este cambio…",
     "restorePoint": "Revertir los cambios posteriores…",
     "openCheck": "Abrir verificación",
     "openAutomation": "Abrir automatización",
     "openProjectPolicy": "Abrir configuración del proyecto",
-    "openDeliverable": "Abrir entregable"
+    "openDeliverable": "Abrir entregable",
+    "openGeneralSettings": "Abrir configuración general"
   },
   "diff": {
     "field": "Campo",

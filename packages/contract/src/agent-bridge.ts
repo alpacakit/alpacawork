@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { tokenCountersSchema } from './run-contract.js';
 import type { UsageObservation } from './usage-observations.js';
 import type { RunFailure } from './run-failure.js';
+import type { ResumeIdentity, TimedLimit } from './resume-continuation.js';
 import type { ContextUpdate } from './agent-context.js';
 import { RUN_STEP_FULL_TEXT_LIMIT, RUN_STEP_TEXT_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, runStepLineSchema, runStepTextSchema } from './work-contract.js';
 import { clipRunText, runTextCodePoints } from './work-preview.js';
@@ -15,7 +16,7 @@ export type AgentUsage = z.infer<typeof agentUsageSchema>;
 /** Compact the conversation before this instruction: the agent summarizes its history with its own model. `instructions`
  * is what the summary should keep in focus, for an agent that takes it (AdapterDescription.compaction). */
 export type CompactionRequest = { instructions: string | null };
-export type BridgeInstruction = { id: string; text: string; compact?: CompactionRequest };
+export type BridgeInstruction = { id: string; text: string; compact?: CompactionRequest; resumeIdentity?: ResumeIdentity };
 export type BridgeItem = { type: string; [key: string]: unknown };
 const bridgeTool = {
   id: z.string().min(1).max(RUN_TOOL_ID_LIMIT),
@@ -41,7 +42,9 @@ export type BridgeEvent =
   | { type: 'tool.started' | 'tool.completed'; id: null }
   | z.infer<typeof bridgeModelOutputSchema>
   | { type: 'usage.observed'; observation: UsageObservation }
-  | { type: 'thread.started'; thread_id: string }
+  | { type: 'thread.started'; thread_id: string; model?: string }
+  | { type: 'response.started' }
+  | { type: 'model.changed' }
   | { type: 'input.accepted' | 'input.taken'; id: string }
   | { type: 'input.not_sent'; id: string; message: string; evidence: 'transfer_not_started' }
   | { type: 'input.uncertain'; id: string; message: string }
@@ -53,7 +56,7 @@ export type BridgeEvent =
    * work may be done and the request must not go to another AI.
    * `unsettled`: the agent's output broke, so whether a tool call was left running is unknown and the request must not go
    * to another AI either. */
-  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true }
+  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true; timedLimit?: TimedLimit }
   /** The Run's own fact: reading the agent's output stopped, whatever its conversation or whether a turn had begun.
    * A conversation's own failure, when it has one, stays the Run's explanation; this explains the Run when none does. */
   | { type: 'run.cut_off'; message: string }

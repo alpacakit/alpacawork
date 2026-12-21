@@ -34,17 +34,25 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
   const hold = (height: number) => {
     settling = undefined;
     el.getAnimations().forEach(animation => animation.cancel());
-    const size = most();
+    const standing = held?.standing ?? el.getBoundingClientRect().height;
+    const scrolls = held?.scrolls ?? [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].filter(port => port.scrollTop > 0);
     if (!held) {
-      const scrolls = [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].filter(port => port.scrollTop > 0);
-      held = { size, standing: el.offsetHeight, scrolls };
       for (const port of scrolls) port.dataset.sheetScrollHeld = '';
     }
-    held.size = size;
+    const makeRoom = (height: number) => {
+      if (scrolls.length) el.style.setProperty('--sheet-scroll-room', `${Math.max(0, height - standing)}px`);
+    };
+    const requested = most();
     el.dataset.sheetHeld = '';
-    el.style.height = `${size}px`;
-    if (held.scrolls.length) el.style.setProperty('--sheet-scroll-room', `${Math.max(0, size - held.standing)}px`);
+    el.style.height = `${requested}px`;
+    // Reserve enough scroll range before the measurement can lay out the taller frame.
+    makeRoom(requested);
+    // The frame can be shorter than the requested height when CSS reserves room for surrounding chrome.
+    const size = el.getBoundingClientRect().height;
+    held = { size, standing, scrolls };
+    if (size !== requested) makeRoom(size);
     follow(height);
+    return size;
   };
   const settle = (height: number, then: () => void = () => {}, fit: () => number | null = () => height, speed?: number) => {
     if (reducedMotion() || typeof el.animate !== 'function') {
@@ -53,9 +61,11 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
       return;
     }
     const from = shown();
-    hold(from);
-    const motion = el.animate([{ transform: el.style.transform }, { transform: `translateY(${shift(height)}px)` }],
-      { ...letGo(height - from, speed === undefined ? undefined : Math.sign(height - from) * speed), fill: 'forwards' });
+    const size = hold(from);
+    const target = Math.min(height, size);
+    const distance = target - from;
+    const motion = el.animate([{ transform: el.style.transform }, { transform: `translateY(${shift(target)}px)` }],
+      { ...letGo(distance, speed === undefined ? undefined : Math.sign(distance) * speed), fill: 'forwards' });
     settling = motion;
     void motion.finished.then(() => {
       motion.cancel();

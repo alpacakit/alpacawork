@@ -3,11 +3,11 @@ import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/re
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
+import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
 import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
-import { moveDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
+import { moveDeskTab, openDeskTab, toggleDeskMaximize, useDeskPlacement, useDeskTabs } from "@/features/inbox/desk-tabs";
 import { usePhoneReaderInline } from "@/features/inbox/PhoneDetails";
 import { ReopenPhoneTabs } from "@/features/inbox/PhoneItemPanels";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
@@ -525,10 +525,44 @@ test("jumping to a zero-check awaiting-review turn re-opens a report the user co
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("false"));
   expect(report.querySelector("[data-turn-check-for='D1']")).not.toBeNull();
 
-  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1", openChecks: true }); });
+  act(() => { useInboxStore.getState().showHistory("T1", "shown"); useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
   await waitFor(() => expect(headButton.getAttribute("aria-expanded")).toBe("true"));
   expect(report.querySelector("[data-report-card-open]")).not.toBeNull();
   expect(report.querySelector("[data-review-turn-checks] [data-turn-check-empty]")).not.toBeNull();
+});
+
+test("a History jump is made once: not again after it lands, nor when History comes back into view", async () => {
+  await twoTurns({ surface: "strip", live: true, asks: "parent" });
+  const pending = () => useInboxStore.getState().historyMove;
+  const scrollReport = vi.spyOn(scroll, "scrollReport");
+  onTestFinished(() => scrollReport.mockRestore());
+
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D0" }); });
+  await waitFor(() => expect(scrollReport).toHaveBeenCalledTimes(1));
+  expect(scrollReport.mock.calls[0]![0]).toBe(document.querySelector('li[data-report-key$=":E0"]'));
+  expect(pending()).toBeNull();
+
+  // A turn still at work keeps its jump to follow the result, but only while this History stays in view.
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
+  await waitFor(() => expect(scrollReport).toHaveBeenCalledTimes(2));
+  expect(pending()).not.toBeNull();
+  act(() => openInboxTurns("T1"));
+  await waitFor(() => expect(document.querySelector("[data-reader-content]")?.closest("[hidden]")).not.toBeNull());
+  act(() => openDeskTab("T1", { kind: "history" }));
+  await waitFor(() => expect(pending()).toBeNull());
+  expect(scrollReport).toHaveBeenCalledTimes(2);
+});
+
+test("a History jump still waiting is dropped when the reader turns to another task and back", async () => {
+  await inEnglish();
+  onTestFinished(() => useInboxStore.setState(useInboxStore.getInitialState()));
+  function Column({ task }: { task: string }) { useHistoryShowing(task); return null; }
+  const view = render(<Column task="T1" />);
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
+  expect(shownHistoryMove("T1")(useInboxStore.getState())).not.toBeNull();
+  view.rerender(<Column task="T2" />);
+  view.rerender(<Column task="T1" />);
+  expect(useInboxStore.getState().historyMove).toBeNull();
 });
 
 test("History turn badges show the shared list hint on hover and keyboard focus", async () => {

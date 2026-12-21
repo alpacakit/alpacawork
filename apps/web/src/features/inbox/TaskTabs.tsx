@@ -2,7 +2,7 @@ import { listTitle } from "@/features/analysis/lists";
 import { memo, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
-import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
+import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
@@ -12,7 +12,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { jumpFromInboxTurns, openInboxCheck, showInboxHistory } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { changeDeskDeliverableView, DeskTabsContext } from "./desk-tabs";
+import { changeDeskDeliverableView, DeskTabsContext, useDeskTabReading } from "./desk-tabs";
 import { changePhoneDeliverableView } from "./phone-tabs";
 import { isFixedKind, kinds, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
 import type { Entry } from "./desk-layout";
@@ -37,7 +37,10 @@ import { CHECK_MARK, CHECK_TONE, checkFolders } from "@/features/reader/turns/Ch
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
-import { CheckStage } from "@/features/reader/CheckStage";
+import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
+import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
+import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
+import { gitReference } from "@/features/reader/deliverable-git";
 import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
@@ -189,6 +192,16 @@ export function useTabPresentation(
         icon = entity?.thumbnail ? "image" : "file";
         break;
       }
+      case "deliverable-html":
+        name = `${shown.part} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
+      case "deliverable-diff": {
+        const heading = t(shown.gitKind === "pr" ? "reader:deliverable.gitPr" : "reader:deliverable.gitCommit");
+        name = `${heading} · ${t("reader:deliverable.version", { n: shown.version })}`;
+        icon = "file";
+        break;
+      }
       case "automation":
         name = automationNames.get(shown.automationId) ?? shown.automationId;
         icon = "reload";
@@ -235,18 +248,28 @@ export function useTabPresentation(
 }
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
+  const { t } = useTranslation("reader");
   const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
   const automation = useAutomation(id).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
-  const first = useCheckTabRead(check?.itemId ? "" : owner).resolved;
+  const checklist = useCheckTabRead(check?.itemId ? "" : owner);
+  const first = checklist.state === "ready" ? checklist.item : undefined;
   const history = useCheckItemHistory(owner, check?.itemId || first?.id || "", check?.seq);
   const presentation = describe(ref, history.data);
   // The open body fetches the frame; the tab only follows its cached title.
-  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable"
+  const deliverable = useDeliverableRead(deliverableFrame, ref.kind === "deliverable" || ref.kind === "deliverable-diff"
     ? { id: ref.deliverableId, ...(ref.version === undefined ? {} : { version: String(ref.version) }) }
     : {}, false);
+  if (ref.kind === "deliverable-diff") {
+    const reference = gitReference(deliverable.data?.parts.find(part => part.label === ref.part));
+    if (reference?.kind !== ref.gitKind) return presentation;
+    const heading = t(ref.gitKind === "pr" ? "deliverable.gitPr" : "deliverable.gitCommit");
+    const name = `${heading} ${reference.ref} · ${t("deliverable.version", { n: ref.version })}`;
+    const tip = deliverable.data ? `${deliverable.data.deliverable.name} — ${name}` : name;
+    return { ...presentation, name, tip };
+  }
   const name = automation?.name ?? task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
@@ -364,6 +387,18 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
     );
   }
 
+  if (activeTab.kind === "deliverable-html") {
+    return <DeliverableHtml key={tabId(activeTab)} target={activeTab} />;
+  }
+
+  if (activeTab.kind === "deliverable-diff") {
+    return (
+      <ViewerEntryId key={tabId(activeTab)} value={fileEntry}>
+        <DeliverableGitDiff target={activeTab} onFollow={openTaskLink} inPanel={!!inPanel} />
+      </ViewerEntryId>
+    );
+  }
+
   if (activeTab.kind === "automation") {
     return (
       <AutomationRunStage
@@ -405,8 +440,18 @@ export const OpenTaskTabBody = memo(function OpenTaskTabBody({
   }
 
   const owner = tabOwner(task, activeTab);
-  return <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
+  return <OpenTaskChecklistTab key={tabId(activeTab)} desk={desk} tabId={tabId(activeTab)}
+    taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />;
 });
+
+function OpenTaskChecklistTab({ desk, tabId, ...props }: Parameters<typeof OpenTaskChecklistBody>[0] & {
+  desk: string | null;
+  tabId: string;
+}) {
+  const reading = useDeskTabReading(desk, tabId);
+  const body = <OpenTaskChecklistBody {...props} />;
+  return reading ? <ViewerReadingScope value={reading}>{body}</ViewerReadingScope> : body;
+}
 
 function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTurn?: string }) {
   const { t } = useTranslation("reader");
@@ -475,30 +520,39 @@ function ContextTab({ task }: { task: ContextTask }) {
   );
 }
 
-function useCheckTabRead(taskId: string, itemId?: string) {
+function useCheckTabRead(taskId: string, itemId?: string): CheckStageChecklist {
   const root = useWorkspaceInfo(info => info.root);
   const history = useTaskHistory(root, taskId);
-  const read = useChecklistRead(taskId, history.data?.pages[0]?.checklist);
+  const last = history.data?.pages[0]?.checklist;
+  const read = useChecklistRead(taskId, last);
   const checklist = read.data?.checklist;
   const ordered = useMemo(() => checklist ? orderedCheckItems(checklist) : [], [checklist]);
-  const resolved = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
-  return { resolved, pending: read.isPending && !checklist };
+  const item = (itemId ? ordered.find(entry => entry.item.id === itemId) : ordered[0])?.item;
+  // A held checklist stands while it is read again; only a first read without data waits or fails.
+  if (read.data !== undefined || (history.data !== undefined && last === undefined)) {
+    return { state: "ready", item };
+  }
+  const waitingOn = history.data === undefined ? history : read;
+  if (waitingOn.isError) {
+    return { state: "failed", error: waitingOn.error, retry: () => waitingOn.refetch({ cancelRefetch: false }) };
+  }
+  return { state: "pending" };
 }
 
 function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
-  const { t } = useTranslation("ui");
+  const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
   const projectId = task?.projectId ?? readTask?.projectId;
-  const { resolved, pending } = useCheckTabRead(taskId, itemId);
-  const resolvedId = itemId || resolved?.id;
+  const checklist = useCheckTabRead(taskId, itemId);
+  const resolvedId = itemId || (checklist.state === "ready" ? checklist.item?.id : undefined);
 
   if (resolvedId) {
     return (
       <CheckStage
         key={`${taskId}/${resolvedId}`}
         target={{ kind: "checklist", task: taskId, item: resolvedId, seq }}
-        checklistItem={resolved ?? null}
+        checklist={checklist}
         projectId={projectId}
         presentation={inPanel ? "panel" : "pane"}
         showTitle={showTitle}
@@ -506,7 +560,15 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
     );
   }
 
-  if (pending) {
+  if (checklist.state === "failed") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col p-(--inbox-sp-4)">
+        <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
+      </div>
+    );
+  }
+
+  if (checklist.state === "pending") {
     return (
       <div className="p-(--inbox-sp-6)">
         <RegionSkeleton shape="checklist" />

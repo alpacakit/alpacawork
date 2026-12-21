@@ -33,7 +33,10 @@
     "permissionRequired": "Esta edición añade permisos o destinos, por lo que requiere revisión.",
     "projectLabel": "Revisión de la versión nueva en automatizaciones",
     "readFailed": "No se pudo cargar la configuración de revisión de la versión nueva",
-    "rowLabel": "Revisión de la versión nueva"
+    "rowLabel": "Revisión de la versión nueva",
+    "globalDialogTitle": "¿Cambiar la revisión de automatizaciones?",
+    "dialogTitle": "¿Cambiar la revisión de la versión nueva de {{id}} «{{name}}»?",
+    "dialogConfirm": "Cambiar"
   },
   "ai": {
     "agent": "Ejecución de agente: {{ai}}",
@@ -547,6 +550,10 @@
     "willSend": "enviar a {{names}}",
     "write": "Introducir JSON manualmente",
     "writeLabel": "Datos de prueba (JSON)"
+  },
+  "toggleDialog": {
+    "enableTitle": "¿Activar {{id}} «{{name}}»?",
+    "disableTitle": "¿Desactivar {{id}} «{{name}}»?"
   },
   "weekday": {
     "0": "dom",

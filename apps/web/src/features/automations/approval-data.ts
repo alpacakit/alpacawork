@@ -31,7 +31,7 @@ export function useAutomationApproval(under: string | null, enabled = true) {
 export async function saveAutomationApproval(
   client: QueryClient,
   root: string,
-  input: { under?: string; approval: AutomationApprovalSettingInput },
+  input: { under?: string; approval: AutomationApprovalSettingInput; reason: string },
   opId: string,
 ) {
   const answer = await api.request(
@@ -56,8 +56,8 @@ export function useSetAutomationApproval(under: string | null) {
   const client = useQueryClient();
   const root = useWorkspaceInfo(info => info.root);
   return useMutation({
-    mutationFn: (approval: AutomationApprovalSettingInput) =>
-      saveAutomationApproval(client, root, under ? { under, approval } : { approval }, crypto.randomUUID()),
+    mutationFn: ({ approval, reason }: { approval: AutomationApprovalSettingInput; reason: string }) =>
+      saveAutomationApproval(client, root, under ? { under, approval, reason } : { approval, reason }, crypto.randomUUID()),
   });
 }
 

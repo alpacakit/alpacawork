@@ -96,6 +96,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     let telling: number | undefined;
     let trail: { x: number; t: number }[] = [];
     let action: SwipeAction | null = null;
+    // The card's width does not change while a finger carries it; read once per gesture rather than on every move.
+    let cardWidth = 0;
     // The card on its way back, and where it is on that way at a time on the page's clock.
     let settling: { animation: Animation; path: number[] } | null = null;
     const hide = () => { delete mark.dataset.swipe; delete mark.dataset.armed; mark.style.removeProperty("--swipe"); };
@@ -134,7 +136,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
     const down = (event: PointerEvent) => {
       if (event.pointerType !== "touch" || !event.isPrimary || ownsSideways(event.target, area)) return;
       start = { x: event.clientX, y: event.clientY, id: event.pointerId };
-      sideways = false; armed = false; refusing = false; action = null;
+      sideways = false; armed = false; refusing = false; action = null; cardWidth = 0;
       clearTimeout(telling);
       // A card still coming back stays where the finger caught it.
       dx = 0; from = catchUp();
@@ -161,7 +163,8 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       event.preventDefault();
       dx = mx;
       trail = [...trail.slice(-1), { x: event.clientX, t: event.timeStamp }];
-      const line = reach(aside.offsetWidth);
+      if (!cardWidth) cardWidth = aside.offsetWidth;
+      const line = reach(cardWidth);
       aside.style.transition = "none";
       if (refusing) {
         // Carried as an answer is up to half the line, then held back, never past the line.
@@ -184,7 +187,7 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       const go = outward && (armed && Math.abs(speed) > 0.1 || Math.abs(dx) > 24 && Math.abs(speed) > 0.35);
       if (refusing) {
         // Held back, the card moves slower than the finger by as much as it is held.
-        back(speed * heldBackRate(dx, reach(aside.offsetWidth)));
+        back(speed * heldBackRate(dx, reach(cardWidth || aside.offsetWidth)));
         // Past the line (held there or not) or flicked, it says why as the card settles.
         if (armed || go) { countUse('swipe.refused'); telling = window.setTimeout(() => latest.current.refuse?.(), duration("fast")); }
         return;
@@ -220,11 +223,11 @@ export function useSwipeAnswer(card: RefObject<HTMLElement | null>, reading: Ref
       reset();
       const steps = [...SHOW_STEPS.swipeRight, ...latest.current.hold ? SHOW_STEPS.swipeLeft : []];
       const box = area.getBoundingClientRect(), finger = fingerMark();
-      const x = box.left + box.width / 2, y = box.top + Math.min(box.height / 3, 160);
+      const x = box.left + box.width / 2, y = box.top + Math.min(box.height / 3, 160), line = reach(aside.offsetWidth);
       const stop = playSteps(steps, (dx) => {
         aside.style.transition = "none";
         aside.style.transform = carried(dx);
-        if (dx) { mark.dataset.swipe = dx > 0 ? "right" : "left"; mark.style.setProperty("--swipe", String(Math.min(1, Math.abs(dx) / reach(aside.offsetWidth)))); }
+        if (dx) { mark.dataset.swipe = dx > 0 ? "right" : "left"; mark.style.setProperty("--swipe", String(Math.min(1, Math.abs(dx) / line))); }
         else hide();
         finger.at(x + dx, y);
       }, () => { finger.remove(); reset(); showing = undefined; ended(); });

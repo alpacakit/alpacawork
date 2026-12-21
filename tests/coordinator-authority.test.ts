@@ -82,7 +82,7 @@ test('relaying a screen answer records the user as its source without scanning a
   });
   try {
     const result = await call(url, ['task', 'answer', '--task', asked.task, '--question', asked.question,
-      '--instruction-file', w.file('answer.md', 'Option A'), '--source-request', screen.requestId], codexConversation('answer-screen'));
+      '--instruction-file', w.file('answer.md', 'Option A'), '--source-request', screen.requestId], screen.env);
     assert.equal(result.outcome.kind, 'answered');
     const answer = (await new ControlTaskStore(w.root).get(asked.task)).meta.log.find(entry => entry.id === result.outcome.opId);
     assert.equal(answer?.answerParts?.source, 'user');

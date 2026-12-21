@@ -1,5 +1,5 @@
-import type { ReaderPane } from "@/state/view-store";
-import { fixedKinds, isFixedKind, kindNames, kinds, tabFromView, tabId, type Column, type FaceDeskKind, type FixedKind, type InboxTab, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import type { ViewerPosition } from "@/state/history-step";
+import { fixedKinds, isFixedKind, kindNames, kinds, tabId, type Column, type FaceDeskKind, type FixedKind, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -32,7 +32,12 @@ export const defaultLayout = () => layoutFor(taskKinds, 3);
 export const defaultAnalysisLayout = () => layoutFor(analysisKinds, 4);
 export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor(resourceDeskKinds(face), 4);
 
-export type Entry = { ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number };
+export type Entry = {
+  ref: TabRef; id: string; at: Slot; from?: string; lastUsed: number;
+  /** The layout to restore after closing a linked tab opened maximized. */
+  maximizedFrom?: Slot | null;
+  reading?: ViewerPosition;
+};
 export type TaskTabs = {
   open: Entry[];
   shown: Partial<Record<Slot, string>>;
@@ -40,7 +45,7 @@ export type TaskTabs = {
 export const emptyTabs: TaskTabs = { open: [], shown: {} };
 export type DeskStep = {
   task: string;
-  items: (Pick<Entry, "ref" | "at" | "from"> & { lastUsed?: number })[];
+  items: (Pick<Entry, "ref" | "at" | "from" | "maximizedFrom"> & { lastUsed?: number })[];
   shown: TaskTabs["shown"];
   maximized: Slot | null;
 };
@@ -56,7 +61,7 @@ export function deskStepOf(layout: DeskLayout, task: string, tabs: TaskTabs): De
     shown,
     maximized: layout.maximized,
     items: tabs.open.filter(tab => !kinds[tab.ref.kind].fixed)
-      .map(({ ref, at, from, lastUsed }) => ({ ref, at, from, lastUsed })),
+      .map(({ ref, at, from, maximizedFrom, lastUsed }) => ({ ref, at, from, maximizedFrom, lastUsed })),
   };
 }
 
@@ -82,7 +87,7 @@ export function deskFromStep(layout: DeskArrangement, current: TaskTabs, step: D
     const item = saved.get(tab.id);
     if (!item) return [];
     saved.delete(tab.id);
-    return [{ ...tab, ref: item.ref, from: item.from, lastUsed: item.lastUsed === undefined ? finiteLastUsed(tab.lastUsed) : finiteLastUsed(item.lastUsed) }];
+    return [{ ...tab, ref: item.ref, from: item.from, maximizedFrom: item.maximizedFrom, lastUsed: item.lastUsed === undefined ? finiteLastUsed(tab.lastUsed) : finiteLastUsed(item.lastUsed) }];
   });
   for (const [id, item] of saved) {
     const available = !item.at.endsWith(".bottom") || layout.split[columnOf(item.at)] !== null;
@@ -159,17 +164,9 @@ export function showingTab(layout: DeskLayout, task: TaskTabs, rightVisible: boo
 }
 
 type DeskDestination = { from?: Slot; rightVisible: boolean };
-type PhoneAddress = { task: string | null; pane: ReaderPane; view: string | null; path?: string };
 
-/** The only destination rule for open intents, including items named by the URL. */
-export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot;
-export function placeFor(device: "phone", address: PhoneAddress): InboxTab | null;
-export function placeFor(...args: [DeskLayout, TaskTabs, TabRef, DeskDestination] | ["phone", PhoneAddress]): Slot | InboxTab | null {
-  if (args[0] === "phone") {
-    const { task, pane, view, path } = args[1];
-    return tabFromView(task ?? undefined, pane, view, path, "phone");
-  }
-  const [layout, task, ref, options] = args;
+/** The desktop destination rule for open intents, including items named by the URL. */
+export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, rightVisible } = options;
   const home = layout.home[ref.kind];
   if (kinds[ref.kind].fixed) return home;
@@ -212,12 +209,15 @@ function upsert(open: Entry[], entry: Entry): Entry[] {
 
 export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, options: {
   from?: Slot; rightVisible: boolean; now: number; maximize?: boolean;
-}): { layout: DeskArrangement; tabs: TaskTabs } {
+}): { layout: DeskArrangement; tabs: TaskTabs; at: Slot } {
   const at = placeFor(layout, task, ref, options);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
-  const from = existing?.from ?? (options.from ? shownAt(layout, task, options.from)?.id : undefined);
-  const entry: Entry = { ref, id, at, from, lastUsed: options.now };
+  const opener = options.from ? shownAt(layout, task, options.from) : undefined;
+  const openedMaximized = options.maximize && opener && opener.id !== id;
+  const from = openedMaximized ? opener.id : existing?.from ?? (opener?.id !== id ? opener?.id : undefined);
+  const maximizedFrom = openedMaximized ? layout.maximized : existing?.maximizedFrom;
+  const entry: Entry = { ...existing, ref, id, at, from, lastUsed: options.now, maximizedFrom };
   const ordered = kinds[ref.kind].fixed && !existing
     ? [...tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id)), ...task.open]
     : task.open;
@@ -228,7 +228,7 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const nextLayout = options.maximize
     ? (layout.maximized === at ? layout : { ...layout, maximized: at })
     : settleMaximize(layout, tabs, at);
-  return { layout: nextLayout, tabs };
+  return { layout: nextLayout, tabs, at };
 }
 
 function restoreSelection(layout: DeskLayout, task: TaskTabs, at: Slot, leaving?: string): TaskTabs {
@@ -246,12 +246,26 @@ function changeTask(layout: DeskArrangement, tasks: DeskChange["tasks"], task: s
   return settleChange(layout, { ...tasks, [task]: tabs }, task);
 }
 
-export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, id: string): DeskChange {
+export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], task: string, id: string, returnToOpener = false):
+  DeskChange & { opener?: Entry } {
   const tabs = tasks[task] ?? emptyTabs;
   const tab = tabs.open.find((entry) => entry.id === id);
   if (!tab || kinds[tab.ref.kind].fixed) return { layout, tasks };
-  const next = tab.at && shownAt(layout, tabs, tab.at)?.id === id ? restoreSelection(layout, tabs, tab.at, id) : tabs;
-  return changeTask(layout, tasks, task, { ...next, open: tabs.open.filter((entry) => entry !== tab) });
+  const next = shownAt(layout, tabs, tab.at)?.id === id ? restoreSelection(layout, tabs, tab.at, id) : tabs;
+  const remaining = { ...next, open: tabs.open.filter(entry => entry !== tab) };
+  if (returnToOpener && tab.maximizedFrom !== undefined) {
+    const opener = slots.flatMap(at => tabsAt(layout, remaining, at)).find(entry => entry.id === tab.from);
+    if (opener) {
+      const maximized = layout.maximized === tab.at ? (tab.maximizedFrom ? opener.at : null) : layout.maximized;
+      return {
+        ...changeTask({ ...layout, maximized }, tasks, task, {
+          ...remaining, shown: { ...remaining.shown, [opener.at]: opener.id },
+        }),
+        opener,
+      };
+    }
+  }
+  return changeTask(layout, tasks, task, remaining);
 }
 
 /** Carry task-wide faces across; return from an item to its origin if that origin is still in the slot. */

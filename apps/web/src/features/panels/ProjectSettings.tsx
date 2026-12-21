@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingsActions } from "@/components/settings/SettingsActions";
+import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
 import { Caret, DisclosureSummary } from "@/components/ui/caret";
 import { FieldHint } from "@/components/ui/field";
@@ -28,7 +29,7 @@ import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { SubmitButton } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
-import { draftValues, type ProjectDraft } from "./settings-draft";
+import { draftValues, projectPolicyChanged, type ProjectDraft } from "./settings-draft";
 import { useSettingsDraft } from "./settings-leave";
 import { useProjectSave, type Project } from "./use-project-save";
 
@@ -43,7 +44,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   const { t } = useTranslation("panels");
   const { t: automationsT } = useTranslation("automations");
   const { keepIdleActions } = useSettingsFrame();
-  const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread } = useProjectSave(project, { includeApproval: true });
+  const { form, base, task, query, tasksSchema, approvalQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason } = useProjectSave(project, { includeApproval: true });
   const { fields: views, query: catalog } = useFieldCatalog();
   const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, isSubmitSuccessful, errors } = useFormState({ control: form.control });
@@ -52,9 +53,13 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   if (isSubmitting) status = t("settings.personal.saving");
   else if (!unconfirmed && dirty) status = t("settings.status.dirty");
   else if (!unconfirmed && !form.blocked) status = t("settings.status.saved");
-  const discard = () => form.reset(undefined, { keepErrors: form.blocked });
+  const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
+  const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
+  const approvalChanged = base !== null && (draft.editApproval ?? "inherit") !== base.draft.editApproval;
+  const reasonRequired = policyChanged || approvalChanged;
+  const reasonMissing = reasonRequired && !reason.trim();
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
@@ -107,11 +112,12 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         onArchived={onArchived} />
     </div>
     {actions && (keepIdleActions || dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
+      {reasonRequired && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={status}
         issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || reasonMissing}
           label={t("settings.server.save")} onClick={() => void form.save()} />
       </SettingsActions>
     </div>, actions)}

@@ -10,7 +10,7 @@ import { uiLocales } from '@alpacawork/core/ui-language';
 import { installBuiltins } from '@alpacawork/backend/test-dist/automations/builtin/install.js';
 import { instructionLessonsWords } from '@alpacawork/backend/test-dist/automations/builtin/instruction-lessons/words.js';
 import { bundleLifecycle, bundleVersion, createBundleAutomation, listBundleAutomations, prepareAutomationVersion,
-  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
+  saveBundleAutomation, setBundleEditApproval, setBundleScopeEditApproval, systemChangeReason } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleAutomationView } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { automationDisableNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
@@ -80,10 +80,11 @@ console.log('2.1.330');
   ` }];
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    setBundleScopeEditApproval(db, null, 'auto', now.toISOString());
+    const reason = systemChangeReason('synthetic_legacy');
+    setBundleScopeEditApproval(db, null, 'auto', reason, system, now.toISOString());
     const legacy = prepareAutomationVersion(flow.root, legacyFiles, now, false);
-    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), undefined, 'instruction-lessons');
-    bundleLifecycle(db, flow.root, automation, { kind: 'enabled' }, system, now);
+    const { automation } = createBundleAutomation(db, null, 'Legacy built-in', legacy, system, now.toISOString(), reason, undefined, 'instruction-lessons');
+    bundleLifecycle(db, flow.root, automation, { kind: 'enabled' }, reason, system, now);
   }));
   // Disable Claude before upgrading to verify the upgraded built-in stays enabled with the non-Claude default AI.
   configure(true, false);
@@ -108,6 +109,13 @@ console.log('2.1.330');
     ],
   });
   assert.equal(version().savedBy.kind, 'system');
+  const builtinReasons = () => flow.store(({ connection: db }) => db.prepare(`SELECT h.action,r.source,r.body
+    FROM change_history h JOIN change_reasons r ON r.id=h.reason_id JOIN automations a ON a.external_id=h.target_id
+    WHERE h.kind='automation' AND a.builtin='instruction-lessons' ORDER BY h.seq`).all().map(row => ({ ...row })));
+  assert.deepEqual(builtinReasons().slice(-2), [
+    { action: 'updated', source: 'system', body: 'builtin_update' },
+    { action: 'activated', source: 'system', body: 'auto_apply_edit' },
+  ]);
   install();
   assert.equal(findGlobal().hash, active.hash);
 
@@ -144,10 +152,11 @@ console.log('2.1.330');
   assert.equal(unavailable.disabledReason, 'ai_unavailable');
   assert.equal(unavailable.enabled, false);
   assert.equal(version().config.uses?.ai, undefined);
+  assert.deepEqual(builtinReasons().at(-1), { action: 'deactivated', source: 'system', body: 'ai_unavailable' });
   flow.store(({ connection: db }) => {
     assert.deepEqual(bundleAutomationView(db, flow.root, unavailable, new Date()).attention, []);
     assert.deepEqual(automationDisableNotices(db, 'en'), []);
-    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, human, new Date()),
+    assert.throws(() => bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, 'Synthetic enable', human, new Date()),
       { reason: { kind: 'automation_builtin_ai_unavailable' } });
   });
 
@@ -155,9 +164,9 @@ console.log('2.1.330');
   configure(true, false);
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, human, now);
-    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, human, now), /built-in automation/);
-    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, human, now);
+    const enabled = bundleLifecycle(db, flow.root, unavailable, { kind: 'enabled' }, 'Synthetic enable', human, now);
+    assert.throws(() => bundleLifecycle(db, flow.root, enabled, { kind: 'deleted' }, 'Synthetic delete', human, now), /built-in automation/);
+    bundleLifecycle(db, flow.root, enabled, { kind: 'disabled' }, 'Synthetic disable', human, now);
   }));
   await person.set('language', 'en', person.get().revision);
   install();
@@ -168,10 +177,10 @@ console.log('2.1.330');
   // Re-enable, then edit as a user; subsequent reinstall does not overwrite user edits.
   flow.store(store => store.write(() => {
     const db = store.connection, now = new Date();
-    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, human, now);
+    bundleLifecycle(db, flow.root, findGlobal(), { kind: 'enabled' }, 'Synthetic enable', human, now);
     const original = version();
     const files = original.files.map(file => ({ ...file, source: file.source + '\n// A user edit.\n' }));
-    saveBundleAutomation(db, flow.root, findGlobal(), prepareAutomationVersion(flow.root, files), human, now);
+    saveBundleAutomation(db, flow.root, findGlobal(), prepareAutomationVersion(flow.root, files), human, now, 'Synthetic edit');
   }));
   const custom = findGlobal();
   await person.set('language', 'ja', person.get().revision);
@@ -237,7 +246,7 @@ test('built-in installation enables on first install, while updates follow edit 
 
   // Individual auto override applies subsequent system updates synchronously.
   flow.store(store => store.write(() => {
-    setBundleEditApproval(store.connection, findGlobal(), 'auto', human, new Date().toISOString());
+    setBundleEditApproval(store.connection, findGlobal(), 'auto', 'Synthetic override', human, new Date().toISOString());
   }));
   await person.set('language', 'es', person.get().revision);
   installBuiltins(flow.root);
@@ -249,8 +258,8 @@ test('built-in installation enables on first install, while updates follow edit 
   // Individual manual override wins over global auto.
   flow.store(store => store.write(() => {
     const db = store.connection;
-    setBundleScopeEditApproval(db, null, 'auto', new Date().toISOString());
-    setBundleEditApproval(db, findGlobal(), 'manual', human, new Date().toISOString());
+    setBundleScopeEditApproval(db, null, 'auto', 'Synthetic global auto', human, new Date().toISOString());
+    setBundleEditApproval(db, findGlobal(), 'manual', 'Synthetic override', human, new Date().toISOString());
   }));
   await person.set('language', 'pt-BR', person.get().revision);
   installBuiltins(flow.root);
@@ -263,8 +272,8 @@ test('built-in installation enables on first install, while updates follow edit 
   flow.store(store => store.write(() => {
     const db = store.connection;
     const now = new Date();
-    const inherited = setBundleEditApproval(db, findGlobal(), null, human, now.toISOString());
-    const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, human, now);
+    const inherited = setBundleEditApproval(db, findGlobal(), null, 'Synthetic reset', human, now.toISOString());
+    const enabled = bundleLifecycle(db, flow.root, inherited, { kind: 'enabled' }, 'Synthetic enable', human, now);
     const addedAccess = prepareAutomationVersion(flow.root, [{ path: 'main.ts', source: `
       export const config = {
         on: { event: 'task.message', where: { by: 'human', type: 'instruction' } },
@@ -274,7 +283,7 @@ test('built-in installation enables on first install, while updates follow edit 
       /** Added coordinator permission. */
       export async function run() { return { summary: 'needs person' }; }
     ` }], now, false);
-    saveBundleAutomation(db, flow.root, enabled, addedAccess, system, now);
+    saveBundleAutomation(db, flow.root, enabled, addedAccess, system, now, systemChangeReason('synthetic_update'));
   }));
   const permPending = findGlobal();
   assert.notEqual(permPending.latest, permPending.live);
@@ -284,8 +293,8 @@ test('built-in installation enables on first install, while updates follow edit 
   flow.store(store => store.write(() => {
     const db = store.connection;
     const now = new Date();
-    const restored = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: individualManual.latest }, human, now);
-    bundleLifecycle(db, flow.root, restored, { kind: 'disabled' }, human, now);
+    const restored = bundleLifecycle(db, flow.root, findGlobal(), { kind: 'restored', digest: individualManual.latest }, 'Synthetic restore', human, now);
+    bundleLifecycle(db, flow.root, restored, { kind: 'disabled' }, 'Synthetic disable', human, now);
   }));
   await person.set('language', 'en', person.get().revision);
   installBuiltins(flow.root);

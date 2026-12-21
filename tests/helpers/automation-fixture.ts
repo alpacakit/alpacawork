@@ -20,7 +20,7 @@ import type { BundleOperationContext, OperatorDependencies } from '@alpacawork/b
 import { createBundleOperator } from '@alpacawork/backend/test-dist/automations/bundle-operations.js';
 import { enqueueBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import {
-  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation,
+  bundleLifecycle, createBundleAutomation, prepareAutomationVersion, readBundleAutomation, systemChangeReason,
   type BundleAutomation,
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
@@ -212,10 +212,12 @@ export async function automationServerFixture(
       ...(under === null ? {} : { under }),
       name,
       files: [{ path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${body}` }],
+      reason: 'Synthetic automation setup',
     }));
     const enabled = automationProgramViewResultSchema.parse(await postAuto('enable', {
       automation: created.automation.id,
       expectedHash: created.automation.hash,
+      reason: 'Synthetic automation setup',
     }));
     assert.equal(enabled.automation.enabled, true);
     return created.automation.id;
@@ -305,8 +307,9 @@ export async function automationOperatorFixture(
     return flow.store(store => store.write(() => {
       const db = store.connection;
       const now = new Date();
-      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString()).automation;
-      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled' }, { kind: 'system' }, now);
+      const reason = systemChangeReason('synthetic_setup');
+      const draft = createBundleAutomation(db, projectId, name, prepared, { kind: 'system' }, now.toISOString(), reason).automation;
+      return bundleLifecycle(db, flow.root, draft, { kind: 'enabled' }, reason, { kind: 'system' }, now);
     }));
   };
 

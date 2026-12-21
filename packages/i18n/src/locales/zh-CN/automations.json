@@ -29,7 +29,10 @@
     "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
     "projectLabel": "自动化新版本的确认方式",
     "readFailed": "无法加载新版本的确认设置",
-    "rowLabel": "新版本确认"
+    "rowLabel": "新版本确认",
+    "globalDialogTitle": "要更改自动化新版本确认设置吗？",
+    "dialogTitle": "要更改 {{id}}“{{name}}”的新版本确认设置吗？",
+    "dialogConfirm": "更改"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
@@ -501,6 +504,10 @@
     "willSend": "发送给{{names}}",
     "write": "手动输入 JSON",
     "writeLabel": "试运行数据（JSON）"
+  },
+  "toggleDialog": {
+    "enableTitle": "确定要开启 {{id}}“{{name}}”吗？",
+    "disableTitle": "确定要关闭 {{id}}“{{name}}”吗？"
   },
   "weekday": {
     "0": "日",

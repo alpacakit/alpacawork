@@ -2,8 +2,9 @@ import { Problem } from '@alpacawork/core';
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { ControlStore } from '@alpacawork/db';
 import { savedLanguage } from '../../receiver/person-state.js';
-import { automationBundleDigest, bundleLifecycle, bundleVersionEnableRefusal, createBundleAutomation, readBuiltinAutomation,
-  prepareAutomationVersion, saveBundleAutomation, type BundleAutomation } from '../bundle-store.js';
+import { AUTOMATION_SYSTEM_REASONS, automationBundleDigest, bundleLifecycle, bundleVersionEnableRefusal,
+  createBundleAutomation, readBuiltinAutomation, prepareAutomationVersion, saveBundleAutomation,
+  systemChangeReason, type BundleAutomation } from '../bundle-store.js';
 import { instructionLessons } from './instruction-lessons/source.js';
 
 const key = 'instruction-lessons';
@@ -37,23 +38,28 @@ export function installBuiltins(root: string, now = new Date()) {
         if (current && !current.systemVersion) return;
         if (!current) {
           const bundle = prepareAutomationVersion(root, files, now, false);
-          const { automation } = createBundleAutomation(db, null, name, bundle, system, at, undefined, key);
+          const { automation } = createBundleAutomation(db, null, name, bundle, system, at,
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinInstall), undefined, key);
           try {
-            bundleLifecycle(db, root, automation, { kind: 'enabled' }, system, now);
+            bundleLifecycle(db, root, automation, { kind: 'enabled' },
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinEnable), system, now);
           } catch (error) {
             if (!(error instanceof Problem && error.reason?.kind === 'automation_builtin_ai_unavailable')) throw error;
-            bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'ai_unavailable' }, system, now);
+            bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },
+              systemChangeReason(AUTOMATION_SYSTEM_REASONS.aiUnavailable), system, now);
           }
           return;
         }
         let automation: BundleAutomation = current;
         if (needsInstall(current)) {
           const bundle = prepareAutomationVersion(root, files, now, false);
-          ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now, undefined, name));
+          ({ automation } = saveBundleAutomation(db, root, current, bundle, system, now,
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.builtinUpdate), undefined, name));
         }
         if (automation.live === null) return;
         if (bundleVersionEnableRefusal(db, root, automation, automation.live, now)?.reason?.kind === 'automation_builtin_ai_unavailable') {
-          bundleLifecycle(db, root, automation, { kind: 'disabled', reason: 'ai_unavailable' }, system, now);
+          bundleLifecycle(db, root, automation, { kind: 'disabled', disabledReason: AUTOMATION_SYSTEM_REASONS.aiUnavailable },
+            systemChangeReason(AUTOMATION_SYSTEM_REASONS.aiUnavailable), system, now);
         }
       });
     } finally { control.close(); }

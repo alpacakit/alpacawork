@@ -4,6 +4,7 @@ import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import type { Caller } from '../control/authorize.js';
 import { openDeliverableFile } from '../control/deliverable-blobs.js';
+import { readDeliverableGitDiff } from '../control/deliverable-reads.js';
 import { attachmentLimit, fileTooLarge } from '../agents-settings.js';
 import { fileRequestOptions, streamOpenedFile } from './file-response.js';
 import { closeSync } from 'node:fs';
@@ -41,6 +42,15 @@ export async function commandUpload(request: Request, limit: number) {
     uploads.push(new Uint8Array(await file.arrayBuffer()));
   }
   return { values, uploads };
+}
+
+/** The Git diff of a stored commit or pull-request part, as JSON `{ diff }`. */
+export async function deliverableGitDiff(root: string, caller: Caller, id: string, version: string, label: string) {
+  parseInput(versionRef, id + '@' + version);
+  const store = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
+  try {
+    return { diff: await readDeliverableGitDiff(store, caller, Number(id.slice(1)), Number(version), label) };
+  } finally { store.close(); }
 }
 
 export function deliverableFileResponse(root: string, caller: Caller, request: Request, id: string, version: string, label: string) {

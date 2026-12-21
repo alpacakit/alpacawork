@@ -1004,6 +1004,7 @@
     "user": "Usuario",
     "approved": "Aprobado",
     "automatic": "Automático",
+    "separateReasons": "Indicar un motivo por fila",
     "reason": "Motivo del cambio (obligatorio)",
     "retry": "Volver a cargar los ajustes",
     "saveBlocked": "No se pudo iniciar el guardado. Comprueba si hay un guardado pendiente o el almacenamiento del navegador e inténtalo de nuevo.",

@@ -139,10 +139,9 @@ export function fromVersion(key: ModelRuleKey, base: ModelRuleView | undefined, 
   return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, state: 'normal', until: '', reviewer: [] };
 }
 
-export function serialize(row: Draft, reason: string, agents: AgentDraft[]): ModelRuleEdit {
+export function serialize(row: Draft, agents: AgentDraft[]): ModelRuleEdit {
   const stamp = {
     key: row.key,
-    reason,
     expectedVersion: row.base?.latestVersion ?? 0,
     expectedActiveVersion: row.base?.activeVersion ?? null,
     replaceTemporary: !!row.base?.active && row.base.active.state !== 'normal',
@@ -193,7 +192,7 @@ export function issue(row: Draft, agents: AgentDraft[]) {
       return 'policyError';
   }
   try {
-    serialize(row, 'validate', agents);
+    serialize(row, agents);
   } catch {
     return 'formatError';
   }

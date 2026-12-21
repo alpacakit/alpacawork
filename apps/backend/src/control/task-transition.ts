@@ -12,7 +12,7 @@ import { questionSnapshot, questionApplicable } from './question-rules.js';
 import { lastStateReport } from './last-state-report.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
-import { awaitsReview } from '@alpacawork/contract';
+import { awaitsReview, isSeatContinuation } from '@alpacawork/contract';
 import { activeBelow, type FinishedBranchIssue } from '@alpacawork/contract/branch';
 import type { RunId } from '@alpacawork/contract/fields';
 import { digest, openQuestions, questionsOf, speaksForUser, taskMetadata, validateAnalysisSubject, userRequestedOf, type TaskBaseState, type ControlMetadata, type ControlTask, type ProjectSettings,
@@ -109,7 +109,7 @@ export function operationIdUse({ store, runs }: ControlTx, id: string): { logged
  */
 export type TaskWriter = {
   save(id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues, settings?: ProjectSettings | null,
-    texts?: ReadonlyMap<string, string>, valueAction?: 'restored'): string;
+    texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number): string;
   saveBatch(changes: readonly { id: string; expectedHash: string; meta: ControlMetadata; previousLength: number }[]): void;
   insertLogs(taskUuid: string, previousLength: number, entries: readonly TaskLog[],
     texts?: ReadonlyMap<string, string>): void;
@@ -157,7 +157,7 @@ type Transition = { actor: TaskActor; taskId: string; at: string; record?: Trans
 type DocumentChange = {
   title?: string; values?: TaskValues; parentId?: string; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
   analysisSubject?: ControlMetadata['analysisSubject'] | null;
-  valueAction?: 'restored';
+  valueAction?: 'restored'; changeReason?: (at: string) => number;
 };
 
 /** What caused a linked state change: when (a Run's start or end time, for its boundary) and whose record it was. */
@@ -168,7 +168,7 @@ type OwnerRunBoundary = { runState: 'running' | 'succeeded' | 'failed' | 'cancel
 
 /** A Task's next document in one write, with what its record changes besides the log. */
 type Change = { task: ControlTask; meta: ControlMetadata; values?: TaskValues; settings?: ProjectSettings | null;
-  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; replyInput?: 'request' | 'doing' };
+  texts?: ReadonlyMap<string, string>; valueAction?: 'restored'; changeReason?: (at: string) => number; replyInput?: 'request' | 'doing' };
 
 /**
  * One write's read point: the written branch, its ancestry and Request/return endpoints (TaskRepository.related), and the
@@ -238,7 +238,7 @@ export class TaskTransition {
     const placement = tx.runs.getPlacement(request.placementId);
     if (!placement) throw new Error('An admitted Request needs its placement');
     const role = placement.responsible ? 'owner' : 'worker';
-    if (request.purpose !== 'return_continuation') meta.log.push(requestEvent(request, role, task.meta.state, note));
+    if (!isSeatContinuation(request.purpose)) meta.log.push(requestEvent(request, role, task.meta.state, note));
     this.write(read, [{ task, meta, ...(role === 'owner' ? { replyInput: 'request' as const } : {}) }], null, { id: request.id, at: request.submittedAt, actor: request.author }, false);
     return { ...task, meta };
   }
@@ -338,7 +338,7 @@ export class TaskTransition {
     if (change?.analysisSubject !== undefined) meta.analysisSubject = validateAnalysisSubject(meta.kind, change.analysisSubject);
     if (change?.parentId !== undefined) meta.parentId = change.parentId;
     if (change?.lifecycle !== undefined) meta.lifecycle = change.lifecycle;
-    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings, valueAction: change?.valueAction,
+    this.write(read, [{ task, meta, values: change?.values, settings: change?.settings, valueAction: change?.valueAction, changeReason: change?.changeReason,
       texts: text === undefined ? undefined : new Map([[entry.id, text]]) }], recordChange(task, meta, change),
       cause, false);
   }
@@ -474,7 +474,8 @@ function assertBranch(after: readonly ControlMetadata[], next: NextChanges, belo
 /** The Tasks' next documents, and the stop epoch of each Task a stop reached. */
 function saveChanges(read: ReadPoint, changes: readonly Change[], next: NextChanges, after: readonly ControlMetadata[], cause: Cause): void {
   const writer = taskWriter(read.tx.store.connection), [primary] = changes;
-  if (primary) writer.save(primary.task.id, primary.task.hash, primary.meta, primary.task.meta.log.length, primary.values, primary.settings, primary.texts, primary.valueAction);
+  if (primary) writer.save(primary.task.id, primary.task.hash, primary.meta, primary.task.meta.log.length, primary.values, primary.settings,
+    primary.texts, primary.valueAction, primary.changeReason);
   writer.saveBatch([...next.values()].filter(change => change !== primary)
     .map(change => ({ id: change.task.id, expectedHash: change.task.hash, meta: change.meta, previousLength: change.task.meta.log.length })));
   if (changes[0]?.meta.log.at(-1)?.stage?.action === 'stop') {

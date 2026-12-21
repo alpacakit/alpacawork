@@ -2,11 +2,13 @@
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { digestBytes, groupIdentity, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
-import type { LaunchSnapshot, RunCommand } from '@alpacawork/contract/run-protocol';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+import type { LaunchSnapshot, RunCommand, RunEvent } from '@alpacawork/contract/run-protocol';
 import { AgentCommandUnavailable, launchAgent, runScope } from './launch-agent.js';
-import { EventJournal, executionFolder, identityOf, readLaunch, readCommands, names } from './execution-files.js';
+import { EventJournal, executionFolder, identityOf, readLaunch, readCommands, names, resumePermission } from './execution-files.js';
 import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js';
 import { OutputActivityReader } from './activity.js';
 import { recordReportedContext } from '../agents/context-reported.js';
@@ -35,7 +37,7 @@ export async function manageRun(root: string, id: string, attempt: string, stop?
 async function observeRun(root: string, id: string, attempt: string, externalStop?: AbortSignal): Promise<void> {
   await platform.run.receiveManagerLock();
   const snapshot = readLaunch(root, id, attempt), identity = identityOf(snapshot);
-  // Serve reserves a coordinator's turn, and only it, without a Run credential; this process reads no Run record.
+  // Only a screen coordinator has no Task or automation credential in its execution snapshot.
   const coordinator = snapshot.credential === null;
   const adapter = runtimeAdapter(snapshot.invocation.launch.adapter);
   const adapterInvocation = { mode: snapshot.invocation.mode, session: snapshot.invocation.session?.id ?? null,
@@ -61,6 +63,25 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
     }
     for (const command of commands) if (command.type === 'cancel-input' && command.inputId) cancelled.add(command.inputId);
   };
+  // The existing journal's acknowledgment carries the server's decision after its control transaction commits.
+  // A missing reply cannot authorize an effect, even if the server may already have committed the permission.
+  const waitUntil = async <T>(read: () => T | null, ended: () => boolean = () => false): Promise<T | null> => {
+    const until = performance.now() + 30_000;
+    while (performance.now() < until && !ended()) {
+      const scan = readCommands(spool, identity);
+      observeStop(scan.commands);
+      if (cause || cancelled.has(snapshot.initialInputId)) return null;
+      if (scan.faults.length) throw new AggregateError(scan.faults, 'Invalid commands while waiting for resume permission');
+      const value = read();
+      if (value !== null) return value;
+      await delay(POLL_INTERVAL_MS);
+    }
+    return null;
+  };
+  const permit = async (payload: Extract<RunEvent, { type: 'resume_permission' }>['payload'], ended?: () => boolean) => {
+    const event = journal.append('resume_permission', payload);
+    return await waitUntil(() => resumePermission(spool, event, payload.stage), ended) === true;
+  };
   // A failed spawn leaves the request unsent. Only a candidate-specific failure can move it to another AI.
   const completeUnlaunched = (outcome: Outcome, message?: string, availability?: EndObservation['availability']) =>
     publishCompletion(journal, { outcome,
@@ -84,6 +105,11 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
     completeUnlaunched({ state: 'failed', reason: 'launch' }); return; }
   try { lstatSync(join(folder, RUN_FILES.resultTemp)); throw new Error('Unreconciled temporary result requires review'); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (snapshot.resumeIdentity && (!adapter.readyToResume || !await permit({ stage: 'spawn' }))) {
+    notSent(snapshot.initialInputId);
+    completeUnlaunched(cause ? { state: 'cancelled', reason: 'stopped' } : { state: 'failed', reason: 'launch' });
+    return;
+  }
   journal.append('spawn_intent', { initialInputId: snapshot.initialInputId });
   const attemptInput = (inputId: string, instructionRunId: string, text: string) => {
     if (observedInputs.has(inputId)) throw new Error('Input attempted twice');
@@ -92,14 +118,29 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
   };
   const startedAt = new Date().toISOString();
   let launched: Awaited<ReturnType<typeof launchAgent<string>>>;
+  const resumeSession = snapshot.resumeIdentity?.session;
+  let probe = '';
   // What a Task's Run runs under, seen just before its agent starts (a coordinator's turns are the conversation's).
   if (!coordinator) recordConditions(folder, () => observeConditions({ adapter: snapshot.invocation.launch.adapter,
     cwd: snapshot.cwd, version: snapshot.version, release: snapshot.release }));
   try {
-    // Without a Run credential the agent calls as the conversation it speaks for, with the server alone.
+    const identityEnv: Record<string, string> = {};
+    if (snapshot.credential === null) {
+      const token = process.env[COORDINATOR_RUN_TOKEN_ENV];
+      if (!token) throw new Error('Missing screen coordinator credential');
+      identityEnv[COORDINATOR_RUN_TOKEN_ENV] = token;
+    } else {
+      identityEnv.ALPACAWORK_RUN = id;
+      identityEnv.ALPACAWORK_RUN_TOKEN = snapshot.credential;
+    }
     launched = await launchAgent<string>({ invocation: snapshot.invocation, folder, root, cwd: snapshot.cwd,
-      release: snapshot.release, autoCompaction: snapshot.autoCompaction, instructions: snapshot.instructions, env: { ...(snapshot.credential === null ? {} : { ALPACAWORK_RUN: id, ALPACAWORK_RUN_TOKEN: snapshot.credential }),
-        ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
+      ...(resumeSession && adapter.resumeProbe && { checkArgv: (argv: readonly string[]) => {
+        const input = adapter.resumeProbe!(argv, resumeSession, attempt);
+        if (input === null) throw new Error('Agent arguments do not establish an exact conversation');
+        probe = input;
+      } }),
+      release: snapshot.release, autoCompaction: snapshot.autoCompaction, instructions: snapshot.instructions,
+      env: { ...identityEnv, ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
   } catch (error) {
     console.error('Invocation launch failed', error);
     notSent(snapshot.initialInputId);
@@ -120,15 +161,30 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
   };
   const closeChannel = () => { if (!channelClosed) { channel.close(); channelClosed = true; } };
   const transfer = (open: typeof channel, inputId: string, instructionRunId: string, text: string,
-    compaction: typeof snapshot.compaction = null) => {
+    compaction: typeof snapshot.compaction = null, resumeIdentity?: LaunchSnapshot['resumeIdentity']) => {
     attemptInput(inputId, instructionRunId, text);
-    if (!open.write(instructionRunId, text, inputId, compaction)) notSent(inputId);
+    if (!open.write(instructionRunId, text, inputId, compaction, resumeIdentity)) notSent(inputId);
   };
   const { group } = launched;
   try {
     journal.append('started', groupIdentity({ ...group, scope: platform.run.scope(group.pid) }, own.bootId));
+    let resumeAllowed = true;
+    if (snapshot.resumeIdentity) {
+      let agentEnded = false;
+      void exited.then(() => { agentEnded = true; });
+      const gone = () => agentEnded || !channel.open;
+      if (probe) child.stdin?.write(probe);
+      const observed = await waitUntil(() => adapter.readyToResume!(folder, snapshot.resumeIdentity!.session, attempt), gone);
+      resumeAllowed = !!observed && await permit({ stage: 'input', identity: observed }, gone);
+      if (!resumeAllowed) {
+        notSent(snapshot.initialInputId);
+        closeChannel();
+        cause ??= 'stopped';
+      }
+    }
     // The compaction the launch carries goes with the initial input, the only one no turn can be running before.
-    transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null);
+    if (resumeAllowed)
+      transfer(channel, snapshot.initialInputId, id, snapshot.prompt, snapshot.compaction ?? null, snapshot.resumeIdentity);
     let session = snapshot.invocation.session?.id ?? null, finished = false;
     const takeReceipts = () => {
       for (const receipt of channel.poll(folder, session).receipts) {
@@ -197,10 +253,11 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
       journal.append('input_uncertain', { inputId, receipt: { evidence: 'process_ended_without_receipt' } });
       observedInputs.set(inputId, 'uncertain');
     }
-    const output = adapter.read(adapterInvocation, folder, exit, coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
+    const output = adapter.read({ ...adapterInvocation, argv: launched.argv }, folder, exit,
+      coordinator ? undefined : { cwd: snapshot.cwd, startedAt });
     const processCleanup = scopeCleanup === 'contained' ? 'contained' : groupLeft ? 'uncontained_residual' : 'uncontained';
     const end = readEnd({ outcome: endOutcome(cause, output.outcome), observed: output, exit, measured: true,
-      interrupted: !!termination || !!commands?.interrupted, processCleanup });
+      interrupted: !!termination || !!commands?.interrupted, processCleanup, residualProcesses: groupLeft });
     finishActivity(end.outcome.state === 'succeeded' ? 'done' : 'failed');
     publishCompletion(journal, end);
   } catch (error) {

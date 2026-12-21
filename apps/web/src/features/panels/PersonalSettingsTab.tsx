@@ -7,6 +7,7 @@ import { FieldHint } from '@/components/ui/field';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingControl } from '@/components/settings/SettingControl';
+import { ChangeReasonDialog } from '@/components/settings/ChangeReasonDialog';
 import { ThemeOptions } from '@/components/settings/ThemeOptions';
 import { usePersonalSettings, visibleSettingValue } from '@/data/personal-settings';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
@@ -153,12 +154,13 @@ function HowItWorksRow() {
   </SettingRow>;
 }
 
-/** Global default for whether edits to running automations need approval; saves immediately on change. */
+/** Global default for whether edits to running automations need approval; asks for a change reason before saving. */
 function AutomationEditApprovalRow() {
   const { t } = useTranslation(['panels', 'automations']);
   const approval = useAutomationApproval(null);
   const save = useSetAutomationApproval(null);
   const writeDisabled = useWriteDisabled();
+  const [pending, setPending] = useState<'manual' | 'auto' | null>(null);
   if (approval.isError) {
     return <div data-global-automation-approval="error" className="border-t border-line py-2">
       <ReadFailure what={t('automations:approval.readFailed')} error={approval.error} retry={() => void approval.refetch()} />
@@ -172,12 +174,32 @@ function AutomationEditApprovalRow() {
   const label = t('automations:approval.globalLabel');
   return <SettingRow id="setting-automation-edit-approval" label={label}
     hint={t('automations:approval.globalHint')}
-    status={save.isPending ? t('panels:settings.personal.saving') : undefined}
-    error={save.isError ? problemText(save.error) : undefined}>
+    status={save.isPending ? t('panels:settings.personal.saving') : undefined}>
     <span data-global-automation-approval={current}>
       <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === 'manual'} disabled={locked}
-        onCheckedChange={on => { save.reset(); save.mutate(on ? 'manual' : 'auto'); }} />
+        onCheckedChange={on => {
+          const next = on ? 'manual' : 'auto';
+          if (next === current) return;
+          save.reset();
+          setPending(next);
+        }} />
     </span>
+    {pending && (
+      <ChangeReasonDialog
+        title={t('automations:approval.globalDialogTitle')}
+        description={<p className="m-0 text-sm text-muted">
+          {t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}
+        </p>}
+        confirmLabel={t('automations:approval.dialogConfirm')}
+        cancelLabel={t('automations:cancel')}
+        pending={save.isPending}
+        error={save.isError ? problemText(save.error) : undefined}
+        dialogData={{ 'data-global-automation-approval-confirm': pending }}
+        confirmData={{ 'data-global-automation-approval-confirm-yes': '' }}
+        onCancel={() => { save.reset(); setPending(null); }}
+        onConfirm={reason => save.mutate({ approval: pending, reason }, { onSuccess: () => setPending(null) })}
+      />
+    )}
   </SettingRow>;
 }
 

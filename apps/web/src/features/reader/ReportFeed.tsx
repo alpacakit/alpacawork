@@ -68,7 +68,7 @@ import { duration, reducedMotion, useFadeIn, useListMotion } from "@/lib/motion"
 import { pickVisibleCandidates } from "@/lib/visible-rows";
 import { useHistoryEvent } from "@/state/history-event";
 import { useDialogStore } from "@/state/dialog-store";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { MarkdownBody, type GalleryImage, type ReadGallery, type MarkdownTask } from "./MarkdownBody";
 import { ensureDeliverableSlidesLoaded, resolveCachedDeliverableSlides, type ParsedDeliverableRef } from "./deliverable-data";
 import {
@@ -111,8 +111,7 @@ import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
 import { AgentNames, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
-import { openInboxCheck, useInboxStore } from "@/features/inbox/state";
-import { usePhonePanel } from "@/features/inbox/phone-tabs";
+import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
 import { heldReport, keepPressedRow, restoreClampedScroll } from "./reading-position";
 import { readerEventElement } from "./reader-event";
@@ -339,13 +338,10 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const root = useWorkspaceInfo(info => info.root);
   const queryClient = useQueryClient();
   const words = useFeedWordSet();
-  const historyMove = useInboxStore(({ historyMove }) => historyMove?.taskId === task.id ? historyMove : null);
+  const historyMove = useInboxStore(shownHistoryMove(task.id));
   const turnJump = historyMove?.target.kind === 'turn' ? historyMove.target : null;
   const requestedMove = useRef(0);
-  const narrow = useNarrow();
-  const phonePanel = usePhonePanel();
-  const panelCoversHistory = narrow && !!phonePanel;
-  const seenMove = useRef<{ nonce: number; complete: boolean }>({ nonce: 0, complete: false });
+  const landedMove = useRef(0);
   const picked = useHistoryEvent(state => state.picked?.taskId === task.id ? state.picked.key : null);
   const imageId = useViewStore(state => state.image);
   const [deliverableOverrides] = useState(() => new DeliverableOverrideStore());
@@ -427,7 +423,9 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       const said = reportEvent(event, taskId => taskId === id ? turn : null);
       const words = event.dependencies ? orderRecordWords(event.dependencies, id => everyName.get(id)?.title
         ?? named.get(id)?.title, t) : null;
-      const report = words ? { ...said, ...words } : said;
+      // The server's own continuation past a usage limit is said by that fact, in the reader's language, not by its body.
+      const auto = event.autoResumed ? { text: t("ui:resume.autoResumed"), description: t("ui:resume.autoResumed") } : null;
+      const report = words ? { ...said, ...words } : auto ? { ...said, ...auto } : said;
       // A failed Run that still waits for a decision on it can be closed from its row.
       return report.key === finish ? { ...report, finish: true }
         : report.kind === "error" && waiting.has(event.id) ? { ...report, runId: event.id } : report;
@@ -518,7 +516,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     initial: FIRST_SCREEN_PLACES,
     chunk: CHUNK_PLACES,
     active: held,
-    all: openingAll || restoring || !!(picked ?? imageId) || !!(historyMove && (seenMove.current.nonce !== historyMove.nonce || !seenMove.current.complete)) || (pages?.length ?? 0) > 1,
+    all: openingAll || restoring || !!(picked ?? imageId) || !!historyMove || (pages?.length ?? 0) > 1,
     needsAll: current => !!event && !layoutHasEvent(sliceLayout(layout, current), event),
   });
   const catchingUp = pages !== heldPages || partial;
@@ -735,7 +733,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   // sight comes in as it does at the top, and a row under it glides down rather than jumping.
   const feedList = useRef<HTMLOListElement>(null);
   // Resolve turns to their report positions before asking the same window that serves ordinary History reads.
-  // Hidden desk History and phone Overview suspend the effect through PreservedSurface.
+  // A History hidden or covered has no move to make (shownHistoryMove).
   const heldJumpHead = turnJump && (heldPages?.[0]?.turns?.[turnJump.turnKey]
     ?? heads.get(turnJump.turnKey)
     ?? (liveTurn?.key === turnJump.turnKey ? liveTurn.head : null));
@@ -743,10 +741,11 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const jumpHead = heldJumpHead ?? (turnJump
     ? turnIndex.data?.pages.find(page => Object.hasOwn(page.turns, turnJump.turnKey))?.turns[turnJump.turnKey] : undefined);
   useEffect(() => {
-    if (!historyMove || panelCoversHistory || !heldPages || turnJump && !jumpHead) return;
-    const { nonce } = historyMove, seen = seenMove.current;
-    if (seen.nonce === nonce && seen.complete) return;
+    if (!historyMove || !heldPages || turnJump && !jumpHead) return;
+    const { nonce } = historyMove;
     const result = jumpHead?.waiting ?? jumpHead?.result;
+    // The turn it landed on ended with no result to move on to.
+    if (landedMove.current === nonce && !result && !jumpHead?.live) { useInboxStore.getState().finishHistoryMove(nonce); return; }
     const address = result ?? jumpHead?.start;
     const destination = turnJump && turnJumpTarget(feedList.current, turnJump.turnKey, address?.key);
     const target = turnJump ? (result ? destination?.record : destination?.working ?? destination?.record)
@@ -760,19 +759,20 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       }
     }
     if (!historyReady || !target || (!turnJump && (heldPages[0]?.at || history.isError))) return;
-    const firstLanding = seen.nonce !== nonce;
+    const firstLanding = landedMove.current !== nonce;
     if (!firstLanding && !result) return;
     const frame = requestAnimationFrame(() => {
       if (!target.isConnected || useInboxStore.getState().historyMove?.nonce !== nonce) return;
-      seenMove.current = { nonce, complete: !!result || !jumpHead?.live };
+      landedMove.current = nonce;
       const turn = turnJump && everyTurn.find(each => each.key === turnJump.turnKey);
       const waiting = turn && waitingCheckRecord(turn);
       if (waiting && waiting.key === result?.key) chosenStore.openRow(waiting);
-      if (firstLanding && turnJump?.openChecks) chosenStore.setTurnChecksOpen(turnJump.turnKey, true);
       scrollReport(target, "start", () => lightRow(target));
+      // A turn still at work keeps the request, so History moves on to its result when that arrives.
+      if (result || !jumpHead?.live) useInboxStore.getState().finishHistoryMove(nonce);
     });
     return () => cancelAnimationFrame(frame);
-  }, [historyMove, turnJump, jumpHead, panelCoversHistory, historyReady, history.isError, historyQuery, heldPages, everyTurn, firstReport, chosenStore, queryClient, root, task.id]);
+  }, [historyMove, turnJump, jumpHead, historyReady, history.isError, historyQuery, heldPages, everyTurn, firstReport, chosenStore, queryClient, root, task.id]);
   // The rows in sight or a screen of it are drawn (reader.css), so what shows in them lays out at its real height on
   // the first paint and before list motion measures them.
   useNearRows(feedList);

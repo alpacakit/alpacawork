@@ -106,13 +106,13 @@ async function fixture(t: TestContext, ai = false, options?: Partial<Pick<Server
     assert.ok(result && typeof result === 'object' && 'automation' in result);
     return automationProgramViewSchema.parse(result.automation);
   }
-  const create = (name: string, files: AutomationBundle) => edit('new', { name, under: flow.project, files });
+  const create = (name: string, files: AutomationBundle) => edit('new', { name, under: flow.project, files, reason: 'Synthetic setup' });
   const enable = (draft: AutomationProgramView) =>
-    edit('enable', { automation: draft.id, expectedHash: draft.hash });
+    edit('enable', { automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic setup' });
   const save = (draft: AutomationProgramView, files: AutomationBundle) =>
-    edit('save', { automation: draft.id, expectedHash: draft.hash, files });
+    edit('save', { automation: draft.id, expectedHash: draft.hash, files, reason: 'Synthetic setup' });
   const setApproval = (draft: AutomationProgramView, approval: 'inherit' | 'manual' | 'auto') =>
-    edit('approval/set', { automation: draft.id, expectedHash: draft.hash, approval });
+    edit('approval/set', { automation: draft.id, expectedHash: draft.hash, approval, reason: 'Synthetic approval' });
   const runs = async (automation: string) => automationProgramRunsViewSchema.parse(await request('run/list', undefined, { automation })).runs;
   const runNow = async (automation: string) => automationProgramRunReceiptSchema.parse(await request('run/now', { automation })).run;
   async function complete(title: string) {
@@ -205,7 +205,7 @@ test('the calendar shows the active schedule and past runs, then hides them when
     { ...entry, at: next.toISOString(), state: 'scheduled' },
   ], truncated: false });
 
-  await f.edit('disable', { automation: clock.id });
+  await f.edit('disable', { automation: clock.id, reason: 'Synthetic disable' });
   assert.deepEqual(await calendar(), { entries: [], truncated: false });
 });
 
@@ -285,7 +285,7 @@ test('a state-change event is dispatched once across save, off and on, and resta
   assert.equal(afterSave.length, 2);
   assert.deepEqual(afterSave.map(run => run.summary), ['First version', 'First version']);
   assert.equal(afterSave[1]?.event.ref, beforeSave[0]?.event.ref);
-  const disabled = await f.edit('disable', { automation: draft.id });
+  const disabled = await f.edit('disable', { automation: draft.id, reason: 'Synthetic disable' });
   await f.complete('Completed while automation was off');
   const active = await f.enable(disabled);
   await f.complete('Completed during second activation');
@@ -425,6 +425,15 @@ test('turning an automation off after three failures keeps the last failure in i
   const failure = view.automation.attention.find(item => item.kind === 'failed');
   assert.equal(failure?.run, 3);
   assert.equal(failure?.reason, 'The backup is unusually small');
+  const stoppedReason = () => f.store(({ connection: db }) => ({
+    ...db.prepare(`SELECT h.action,r.source,r.body FROM change_history h JOIN change_reasons r ON r.id=h.reason_id
+      WHERE h.kind='automation' AND h.target_id=? AND h.action='deactivated' ORDER BY h.seq DESC LIMIT 1`).get(automation.id)!,
+  }));
+  assert.deepEqual(stoppedReason(), { action: 'deactivated', source: 'system', body: 'consecutive_failures' });
+  await f.request('enable', {
+    automation: automation.id, expectedHash: view.automation.hash, reason: 'Recheck the backup',
+  });
+  assert.deepEqual(stoppedReason(), { action: 'deactivated', source: 'system', body: 'consecutive_failures' });
 });
 
 test('trial candidates send one example and previews show only the chosen input', { timeout: 20_000 }, async t => {
@@ -514,7 +523,7 @@ test('trial candidates send one example and previews show only the chosen input'
   const detail = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: signal.id, number: String(receipt.number) }));
   assert.equal(detail.run.report, 'Full report for history');
   assert.equal(detail.event?.ref, opened.candidates[0]!.ref);
-  const disabled = await f.edit('disable', { automation: signal.id });
+  const disabled = await f.edit('disable', { automation: signal.id, reason: 'Synthetic disable' });
   const changed = await f.save(disabled, summaryBundle({ ...schedule, on: { event: 'signal' } }, 'Updated'));
   assert.notEqual(changed.latest.digest, input.version);
   assert.equal((await f.send('preview', { ...input, syntheticEvent })).status, 409);
@@ -645,23 +654,23 @@ test('needsBeforeEnable stays consistent across list and detail through pause, r
   assert.equal(draft.needsBeforeEnable, true);
   assert.equal((await listEntry(draft.id))?.needsBeforeEnable, true);
 
+
   const enabled = await f.enable(draft);
   assert.equal(enabled.enabled, true);
   assert.equal(enabled.needsBeforeEnable, false);
 
-  const disabled = await f.edit('disable', { automation: enabled.id });
+  const disabled = await f.edit('disable', { automation: enabled.id, reason: 'Synthetic disable' });
   assert.equal(disabled.enabled, false);
   assert.equal(disabled.needsBeforeEnable, false);
   assert.equal((await listEntry(disabled.id))?.needsBeforeEnable, false);
 
-  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash });
+  const reenabled = await f.edit('enable', { automation: disabled.id, expectedHash: disabled.hash, reason: 'Synthetic enable' });
   assert.equal(reenabled.enabled, true);
 
   const updated = await f.save(reenabled, summaryBundle(schedule, 'Ran v2'));
   assert.equal(updated.needsBeforeEnable, true);
   assert.equal((await listEntry(updated.id))?.needsBeforeEnable, true);
-
-  const pausedWithNewer = await f.edit('disable', { automation: updated.id });
+  const pausedWithNewer = await f.edit('disable', { automation: updated.id, reason: 'Synthetic disable' });
   assert.equal(pausedWithNewer.needsBeforeEnable, true);
   assert.equal(pausedWithNewer.awaitingEnable, true);
   assert.equal(pausedWithNewer.lastEnabledDigest, enabled.latest.digest);
@@ -726,25 +735,25 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.equal(draft2.enabled, false);
   assert.equal(draft2.live, null);
   assert.deepEqual(draft2.editStatus, { state: 'awaiting', reason: 'not_running' });
-  const initiallyEnabled = await f.edit('enable', { automation: draft2.id, expectedHash: draft2.hash });
+  const initiallyEnabled = await f.edit('enable', { automation: draft2.id, expectedHash: draft2.hash, reason: 'Synthetic enable' });
   assert.equal(initiallyEnabled.enabled, true);
   assert.equal(initiallyEnabled.live?.digest, draft2.latest.digest);
   assert.deepEqual(initiallyEnabled.editStatus, { state: 'applied', by: 'person' });
 
-  const disabled = await f.edit('disable', { automation: initiallyEnabled.id });
+  const disabled = await f.edit('disable', { automation: initiallyEnabled.id, reason: 'Synthetic disable' });
   const stoppedEdit = await f.save(disabled, summaryBundle(schedule, 'v3'));
   assert.equal(stoppedEdit.enabled, false);
   assert.equal(stoppedEdit.live, null);
   assert.deepEqual(stoppedEdit.editStatus, { state: 'awaiting', reason: 'not_running' });
   assert.equal(stoppedEdit.needsBeforeEnable, true);
-  const resumed = await f.edit('enable', { automation: stoppedEdit.id, expectedHash: stoppedEdit.hash });
+  const resumed = await f.edit('enable', { automation: stoppedEdit.id, expectedHash: stoppedEdit.hash, reason: 'Synthetic resume' });
   assert.equal(resumed.enabled, true);
   assert.equal(resumed.live?.digest, stoppedEdit.latest.digest);
   assert.deepEqual(resumed.editStatus, { state: 'applied', by: 'person' });
 
   // Restoring an older version while running leaves it awaiting manual confirmation even under auto.
   const restored = await f.edit('restore', {
-    automation: resumed.id, expectedHash: resumed.hash, version: draft.latest.digest,
+    automation: resumed.id, expectedHash: resumed.hash, version: draft.latest.digest, reason: 'Synthetic restore',
   });
   assert.equal(restored.latest.digest, draft.latest.digest);
   assert.equal(restored.live?.digest, stoppedEdit.latest.digest);
@@ -765,7 +774,7 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   const listed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
   assert.equal(listed.automations.find(entry => entry.id === v2.id)?.needsBeforeEnable, true);
 
-  const confirmed = await f.edit('enable', { automation: v2.id, expectedHash: v2.hash });
+  const confirmed = await f.edit('enable', { automation: v2.id, expectedHash: v2.hash, reason: 'Approve coordinator access' });
   assert.equal(confirmed.live?.digest, v2.latest.digest);
   assert.deepEqual(confirmed.editStatus, { state: 'applied', by: 'person' });
   const v3 = await f.save(confirmed, summaryBundle(schedule, 'v3'));
@@ -787,7 +796,7 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.deepEqual(d2.editStatus, { state: 'awaiting', reason: 'permission_change' });
   const dListed = await f.request('list', undefined, { under: f.project }) as { automations: Array<{ id: string; needsBeforeEnable: boolean }> };
   assert.equal(dListed.automations.find(entry => entry.id === d2.id)?.needsBeforeEnable, true);
-  const dConfirmed = await f.edit('enable', { automation: d2.id, expectedHash: d2.hash });
+  const dConfirmed = await f.edit('enable', { automation: d2.id, expectedHash: d2.hash, reason: 'Approve destination access' });
   assert.equal(dConfirmed.live?.digest, d2.latest.digest);
   assert.deepEqual(dConfirmed.editStatus, { state: 'applied', by: 'person' });
   const d3 = await f.save(dConfirmed, runWith(['alerts'], 'd3'));
@@ -795,7 +804,7 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.deepEqual(d3.editStatus, { state: 'applied', by: 'auto' });
 
   // Global & project inheritance propagates to automations without individual override, and individual override wins.
-  const globalSet = await f.request('approval/set', { approval: 'auto' }) as {
+  const globalSet = await f.request('approval/set', { approval: 'auto', reason: 'Enable global auto' }) as {
     project: string | null;
     editApproval: { setting: string | null; effective: string; source: { kind: string } };
     automation: unknown;
@@ -813,7 +822,7 @@ test('automatic edit approval still requires a person for initial enable, stoppe
   assert.deepEqual(inheritedEdit.editStatus, { state: 'applied', by: 'auto' });
 
   // Project override to manual blocks auto-apply for inheriting automations in that project.
-  const projectSet = await f.request('approval/set', { under: f.project, approval: 'manual' }) as {
+  const projectSet = await f.request('approval/set', { under: f.project, approval: 'manual', reason: 'Require project review' }) as {
     project: string | null;
     editApproval: { setting: string | null; effective: string; source: { kind: string; project?: string } };
   };

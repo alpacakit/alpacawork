@@ -34,6 +34,7 @@ import { claimCompaction } from './compactions.js';
 import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-holds.js';
 import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import type { AgentsSettings } from '../agents-settings.js';
+import { strictResume, strictResumeValid } from '../control/resume-stop.js';
 
 /**
  * The folder a coordinator's agent works in: empty and its own (0700, made by the scheduler before it reserves the
@@ -68,8 +69,8 @@ function withInstructions(build: (limit?: number) => string, launch: Omit<Launch
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
- * own directory, for `run_minutes`. A coordinator's Run gets no credential and no callers (its agent is the user's direct
- * caller), works in its empty folder, and runs for at most a coordinator turn and uses the scheduler's bound invocation.
+ * own directory, for `run_minutes`. A screen coordinator has no callers, works in its own empty folder, and uses the
+ * scheduler's bound invocation and the credential passed to its launch environment.
  * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
  * directory, has no Task instructions or compaction, and runs until its overall ceiling (`automation.deadlineAt`
  * via `automationRunMinutes`), never relying on `limits.run_minutes`.
@@ -89,21 +90,22 @@ export function reserveAttempt(store: RunStore, tx: RunTransaction, run: Runtime
   let server: string | null = null;
   try { server = readConnection(connectionPath(store.root)).url.origin; } catch { /* Offline maintenance does not launch. */ }
   const taskRun = isTaskRun(run), coordinator = isCoordinatorRun(run);
+  const resumeIdentity = taskRun ? strictResume(db, run.requestId) : null;
   const runMinutes = coordinator ? limits.coordinator_run_minutes
     : isAutomationRun(run) ? automationRunMinutes(run, Date.now())
     : limits.run_minutes;
   const attemptId = randomUUID();
-  const compaction = taskRun ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
+  const compaction = taskRun && !resumeIdentity ? claimCompaction(db, run.id, attemptId, invocation, new Date().toISOString()) : null;
   // Only Task Runs auto-compact: coordinator turns reset at end of turn, and automation Runs are single-turn.
   let autoCompaction: LaunchSnapshot['autoCompaction'];
   if (taskRun) {
     const settings = readAgentsSettings(store.root);
     const { windowTokens } = contextLimitsFor(store.root, run, { settings });
     const boundary = conversationBoundary(conversationBoundaryPolicy(settings), windowTokens);
-    if (boundary) autoCompaction = { tokens: boundary.tokens, windowTokens };
+    if (boundary && !resumeIdentity) autoCompaction = { tokens: boundary.tokens, windowTokens };
   }
   const bare = { protocol: 1 as const, workspaceId, runId: run.id,
-    attemptId, compaction, ...(autoCompaction && { autoCompaction }),
+    attemptId, compaction, ...(autoCompaction && { autoCompaction }), ...(resumeIdentity && { resumeIdentity }),
     cwd: coordinator ? coordinatorCwd(store.root) : run.cwd, invocation, prompt: String(row.prompt),
     initialInputId: randomUUID(), format: protocolFingerprint(), runMinutes, commandSeconds: coordinator ? limits.coordinator_command_seconds : null,
     credential: coordinator ? null : issueRunCredential(store.root, run.id), entry, version: packageVersionForEntry(entry), server, ancestors, release: releaseForEntry(entry) };
@@ -192,10 +194,12 @@ export function takesInput<Run extends Pick<ReadRunRecord, 'state' | 'stop_reque
  * the Request must stand and be confirmed, and the Task's start policy must allow it. How each path holds or skips is
  * its own; a rule about whether the work may start belongs here.
  */
-export function queuedStart(store: Pick<RunStore, 'connection'>, tx: RunTransaction, run: RunRecord) {
+export function queuedStart(store: Pick<RunStore, 'connection' | 'root'>, tx: RunTransaction, run: RunRecord) {
   const request = tx.getRequest(run.requestId);
   if (!request || request.deliveryState === DELIVERY_STATE.recorded_unconfirmed || request.deliveryState === DELIVERY_STATE.aborted)
     return { kind: 'reject' as const, code: 'request decision is not confirmed', invalidateRequest: false };
+  if (!strictResumeValid(store.root, store.connection, tx, run))
+    return { kind: 'reject' as const, code: 'resume scope changed', invalidateRequest: true };
   const start = startDecision(store.connection, run.requestId, run.task);
   if (start.kind === 'reject') return { kind: 'reject' as const, code: start.code, invalidateRequest: start.invalidateRequest === true };
   return start.kind === 'wait' ? { kind: 'wait' as const } : { kind: 'go' as const, request };
@@ -253,6 +257,7 @@ export function planInputs(store: RunStore): void {
         stops.cancelInput(launch, String(input.input_id), instruction.id);
       }
       if (isAutomationRun(run)) continue;
+      if (launch.resumeIdentity) continue;
       const closed = !!store.connection.prepare('SELECT diagnostic FROM run_attempts WHERE attempt_id=?').get(launch.attemptId)?.diagnostic ||
         inputs.some(i => inputUnsettled(i.state));
       if (!takesInput(run, closed)) continue;
@@ -260,6 +265,7 @@ export function planInputs(store: RunStore): void {
         ? activeCoordinatorRuns(store.connection, run.conversationId) : tx.conversationRuns(run.placementId);
       for (const next of lane) {
         if (next.state !== 'queued' || isCoordinatorRun(next) && !next.joinRequested) continue;
+        if (isTaskRun(next) && strictResume(store.connection, next.requestId)) break;
         if (isTaskRun(next) && queuedStart(store, tx, next).kind !== 'go') break;
         const reserved = store.connection.prepare('SELECT state FROM run_inputs WHERE instruction_run_no=?').get(runNumber(next.id));
         if (reserved) { if (reserved.state === 'taken') continue; break; }

@@ -20,12 +20,13 @@ import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
 import { TaskTransition, returnsAt, withControlWrite, tasksIn, type ControlTx } from './task-transition.js';
+import { saveChangeReason } from './change-history-record.js';
 
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
 type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
-  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string };
+  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: unknown };
 /** What each lifecycle action makes the Task, and the record it writes. */
 const LIFECYCLE = {
   archive: { lifecycle: 'archived', record: 'archived' },
@@ -146,10 +147,14 @@ export class ControlTaskCommands {
     const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
     const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
+    let policyReasonId: number | undefined;
+    const policyReason = (at: string) => policyReasonId ??= saveChangeReason(tx.store.connection, {
+      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason,
+    });
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
       const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
-      return { meta, values, ...(settings === null ? {} : { settings }) };
+      return { meta, values, ...(settings === null ? {} : { settings }), changeReason: policyReason };
     }));
     if (parent?.meta.kind === 'task') assertCovered(tx, [parent.id]);
     // Also refuses a new Task below a finished one (the finished-branch rule).
@@ -269,7 +274,7 @@ export class ControlTaskCommands {
    * nothing.
    */
   update(input: { id: string; title?: string; values?: unknown; color?: string; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
-    expectedTaskHash: string } & DirectionOptions) {
+    expectedTaskHash: string; reason?: unknown } & DirectionOptions) {
     return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
       if (input.color !== undefined) validateTaskSettings(task.meta.kind, { ...task.settings, color: input.color });
@@ -285,20 +290,25 @@ export class ControlTaskCommands {
         : patchedValues(task.id, task.values, input.values, schemaFor(tree, snapshot.fields.schemas, task.id), snapshot.fields.catalog);
       const trigger = directionReason(tx.store.connection, task, values, input, this.actor);
       const settings = input.color === undefined ? undefined : { ...task.settings!, color: input.color };
+      const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
+        ? this.record('body_updated') : undefined;
+      const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason,
+      });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
-      if (values !== undefined || settings !== undefined || analysisSubject !== undefined) records.push({ ...this.record('body_updated'), ...(trigger && { reason: { trigger } }),
+      if (bodyUpdated) records.push({ ...bodyUpdated, ...(trigger && { reason: { trigger } }),
         changedFields: [...(values === undefined ? [] : ['values' as const]),
           ...(settings === undefined ? [] : ['color' as const]),
           ...(analysisSubject === undefined ? [] : ['analysisSubject' as const])] });
       if (mark !== undefined) records.push(this.record('user_request_changed', { userRequested: mark }));
       if (records.length) this.transition.appendRecords(tx, task.id, records, undefined,
-        { title, values, settings, analysisSubject }, snapshot.tasks);
+        { title, values, settings, analysisSubject, changeReason }, snapshot.tasks);
       return trigger === undefined && input.trigger !== undefined;
     });
   }
   /** Restore a single project policy as a normal values edit in the caller's transaction. */
-  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null): number {
+  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null, reasonId: number): number {
     const db = tx.store.connection;
     const task = tasksIn(tx).get(project);
     assertActive(task);
@@ -307,7 +317,7 @@ export class ControlTaskCommands {
     const { catalog } = readTaskFields(db);
     const values = patchedValues(task.id, task.values, { [PROJECT_POLICY]: value }, PROJECT_VALUES, catalog);
     const record: TaskLog = { ...this.record('body_updated'), changedFields: ['values'] };
-    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored' });
+    this.transition.appendRecord(tx, project, record, undefined, { values, valueAction: 'restored', changeReason: () => reasonId });
     const row = db.prepare(`SELECT h.seq FROM change_history h JOIN task_value_versions v ON v.id=h.task_version_id
       WHERE v.change_log_id=? AND h.kind='project-policy'`).get(record.id);
     if (!row) throw new Problem(PROBLEM_CODE.conflict, 'The project policy did not change');

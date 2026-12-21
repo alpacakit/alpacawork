@@ -1,6 +1,8 @@
+import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
-import { placeFor, slots, type DeskStep } from "@/features/inbox/desk-layout";
+import { slots, type DeskStep } from "@/features/inbox/desk-layout";
+import { tabFromView } from "@/features/inbox/tab-kinds";
 import { gathering, isNarrow, readerFocusReturn, readerOn, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { automationsMoved, readOpenAutomation } from "@/features/automations/place";
 import { analysisMoved, analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
@@ -25,7 +27,8 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  * that one) or not (a URL opened straight on it: the key is the first step showing it, written over without it).
  */
 type Opened = { key: string | null; here: boolean };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean };
+export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
+export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[] };
@@ -114,7 +117,7 @@ type ReaderAddress = Pick<Navigation, "task" | "pane" | "path" | "view" | "image
 /** The resource panel is one phone surface, even as its tab or folder changes. Image zoom can sit above it. */
 function overReader({ task, pane, view, image, path }: ReaderAddress): [OverReader, string][] {
   const pictures: [OverReader, string][] = image ? [["image", image]] : [];
-  if (task && isNarrow() && placeFor("phone", { task, pane, view, path: path ?? undefined })) {
+  if (task && isNarrow() && tabFromView(task, pane, view, path ?? undefined, "phone")) {
     return [["panel", task], ...pictures];
   }
   return view ? [...pictures, ["view", view]] : pictures;

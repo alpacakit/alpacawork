@@ -23,13 +23,27 @@ import { bundleScheduleTimes } from './bundle-events.js';
 import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
-import { recordAutomationHistory } from '../control/change-history-record.js';
+import {
+  recordAutomationApprovalHistory, recordAutomationHistory, saveChangeReason, startChangeOperation,
+} from '../control/change-history-record.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
 type Row = Record<string, SQLOutputValue>;
 export type BundleChange = 'created' | 'saved' | 'enabled' | 'disabled' | 'restored' | 'deleted' | 'renamed' |
   'hook_created' | 'hook_rotated' | 'hook_deleted' | 'approval_changed';
+export type AutomationChangeReason = string | { readonly system: string };
+export const systemChangeReason = (code: string): AutomationChangeReason => ({ system: code });
+export const AUTOMATION_SYSTEM_REASONS = {
+  consecutiveFailures: 'consecutive_failures',
+  programContractChanged: 'program_contract_changed',
+  programDisabled: 'program_disabled',
+  aiUnavailable: 'ai_unavailable',
+  builtinInstall: 'builtin_install',
+  builtinUpdate: 'builtin_update',
+  builtinEnable: 'builtin_enable',
+  autoApplyEdit: 'auto_apply_edit',
+} as const;
 export type BundleAutomation = {
   uuid: string;
   id: string;
@@ -227,24 +241,41 @@ const historyActions = {
   created: 'created', saved: 'updated', renamed: 'updated', approval_changed: 'updated', enabled: 'activated',
   disabled: 'deactivated', deleted: 'removed', restored: 'restored',
 } as const;
+const operationKinds = {
+  created: 'automation/new', saved: 'automation/save', renamed: 'automation/rename', approval_changed: 'automation/approval/set',
+  enabled: 'automation/enable', disabled: 'automation/disable', deleted: 'automation/delete', restored: 'automation/restore',
+} as const;
 type SettingsChange = keyof typeof historyActions;
+type RecordedReason = { readonly reasonId: number };
 type SettingsChangeSource = {
   kind: SettingsChange;
   actor: BundleReviewer;
   at: string;
   message?: Parameters<typeof recordChange>[5];
   acknowledgement?: unknown;
+  reason: AutomationChangeReason | RecordedReason;
 };
 
+function recordBundleReason(db: DatabaseSync, source: SettingsChangeSource, at: number): number {
+  const kind = operationKinds[source.kind];
+  if (typeof source.reason === 'object' && 'reasonId' in source.reason) return source.reason.reasonId;
+  if (typeof source.reason === 'object') {
+    const operation = startChangeOperation(db, { at, actor: source.actor, kind });
+    return operation.addReason({ source: 'system', text: source.reason.system });
+  }
+  return saveChangeReason(db, { at, actor: source.actor, kind, reason: source.reason });
+}
+
 function recordBundleSettings(db: DatabaseSync, before: BundleAutomation | null, after: BundleAutomation, source: SettingsChangeSource) {
+  const at = Date.parse(source.at);
   recordChange(db, after, source.kind, source.actor, source.at, source.message, source.acknowledgement);
   return recordAutomationHistory(db, {
-    before, after, at: Date.parse(source.at), actor: source.actor, action: historyActions[source.kind],
+    before, after, at, actor: source.actor, action: historyActions[source.kind], reasonId: () => recordBundleReason(db, source, at),
   });
 }
 
 export function createBundleAutomation(db: DatabaseSync, project: string | null, name: string, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, at: string, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
+  actor: BundleReviewer, at: string, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5], builtin: string | null = null) {
   const uuid = randomUUID(), projectUuid = project === null ? null : bundleProject(db, project);
   const row = db.prepare(`INSERT INTO automations(id,number,project_task_id,name,latest_digest,builtin,revision)
     VALUES (?, (SELECT coalesce(max(number),0)+1 FROM automations),?,?,?,?,1) RETURNING external_id`)
@@ -253,17 +284,17 @@ export function createBundleAutomation(db: DatabaseSync, project: string | null,
   const automation = readBundleAutomation(db, String(row.external_id));
   db.prepare('UPDATE automation_previews SET automation_id=? WHERE project_task_id IS ? AND automation_id IS NULL AND digest=?')
     .run(uuid, projectUuid, bundle.digest);
-  recordBundleSettings(db, null, automation, { kind: 'created', actor, at, message });
+  recordBundleSettings(db, null, automation, { kind: 'created', actor, at, message, reason });
   return { automation, inserted: true };
 }
 
 export function saveBundleAutomation(db: DatabaseSync, root: string, automation: BundleAutomation, bundle: PreparedAutomationVersion,
-  actor: BundleReviewer, now: Date, message?: Parameters<typeof recordChange>[5], name?: string) {
+  actor: BundleReviewer, now: Date, reason: AutomationChangeReason, message?: Parameters<typeof recordChange>[5], name?: string) {
   const at = now.toISOString();
   const inserted = insertVersion(db, automation.uuid, bundle, at, actor);
   const values = { ...automation, name: name ?? automation.name, latest: bundle.digest };
   if (values.latest === automation.latest && values.name === automation.name) return { automation, inserted };
-  const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message });
+  const saved = writeBundleSettings(db, automation, values, { kind: 'saved', actor, at, message, reason });
   const updated = values.latest !== automation.latest
     ? bundleMaybeAutoApplyEdit(db, root, saved.automation, now)
     : saved.automation;
@@ -592,35 +623,51 @@ function stoppedBundleSettings(disabledReason: string | null) {
   return { live: null, activationRevision: null, activationEpoch: null, nextAt: null, eventAfter: null, disabledReason };
 }
 
-/** Writes the global or project-scoped edit approval setting and records a change key when changed. */
+/** Writes the global or project-scoped edit approval setting and records a change key and history entry when changed. */
 export function setBundleScopeEditApproval(
   db: DatabaseSync,
   project: string | null,
   approval: AutomationApprovalSettingInput,
+  reason: AutomationChangeReason,
+  actor: BundleReviewer,
   at: string,
 ): AutomationApprovalPolicy {
+  const atMs = Date.parse(at);
+  const recordHistory = (targetId: string, projectId: string | null, title: string,
+    before: AutomationEditApproval | null, after: AutomationEditApproval | null) => {
+    const reasonId = recordBundleReason(db, { kind: 'approval_changed', actor, at, reason }, atMs);
+    recordAutomationApprovalHistory(db, { targetId, project: projectId, title, before, after, at: atMs, actor, reasonId });
+  };
   if (project === null) {
     if (approval === 'inherit')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Global edit approval must be manual or auto');
     const current = db.prepare("SELECT edit_approval FROM automation_approval_settings WHERE scope='global'").get();
-    if (current?.edit_approval !== approval) {
+    const before = (current?.edit_approval ?? 'manual') as AutomationEditApproval;
+    if (before !== approval) {
       db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
         VALUES ('global',NULL,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
         .run(approval, at);
+      recordHistory('global', null, 'global', before, approval);
       touch(db, { kind: 'automation_approval', id: 'global' });
     }
     return resolveGlobalEditApproval(db);
   }
   const projectUuid = bundleProject(db, project);
+  const projectTitle = String(db.prepare('SELECT title FROM tasks WHERE id=?').get(projectUuid)?.title ?? project);
+  const current = db.prepare('SELECT edit_approval FROM automation_approval_settings WHERE scope=?').get(projectUuid);
+  const before = (current?.edit_approval ?? null) as AutomationEditApproval | null;
   if (approval === 'inherit') {
     const deleted = db.prepare('DELETE FROM automation_approval_settings WHERE scope=?').run(projectUuid).changes;
-    if (deleted > 0) touch(db, { kind: 'automation_approval', id: projectUuid });
+    if (deleted > 0) {
+      recordHistory(project, project, projectTitle, before, null);
+      touch(db, { kind: 'automation_approval', id: projectUuid });
+    }
   } else {
-    const current = db.prepare('SELECT edit_approval FROM automation_approval_settings WHERE scope=?').get(projectUuid);
-    if (current?.edit_approval !== approval) {
+    if (before !== approval) {
       db.prepare(`INSERT INTO automation_approval_settings(scope,project_task_id,edit_approval,updated_at)
         VALUES (?,?,?,?) ON CONFLICT(scope) DO UPDATE SET edit_approval=excluded.edit_approval,updated_at=excluded.updated_at`)
         .run(projectUuid, projectUuid, approval, at);
+      recordHistory(project, project, projectTitle, before, approval);
       touch(db, { kind: 'automation_approval', id: projectUuid });
     }
   }
@@ -629,10 +676,10 @@ export function setBundleScopeEditApproval(
 
 /** Sets or clears an individual automation's edit approval override without switching the live version. */
 export function setBundleEditApproval(db: DatabaseSync, automation: BundleAutomation, approval: AutomationEditApproval | null,
-  actor: BundleReviewer, at: string): BundleAutomation {
+  reason: AutomationChangeReason, actor: BundleReviewer, at: string): BundleAutomation {
   if (automation.editApproval === approval) return automation;
   return writeBundleSettings(db, automation, { ...automation, editApproval: approval },
-    { kind: 'approval_changed', actor, at }).automation;
+    { kind: 'approval_changed', actor, at, reason }).automation;
 }
 
 /** Expected reasons a saved version cannot start running yet; the caller leaves it waiting for a person. */
@@ -663,8 +710,9 @@ export function bundleVersionEnableRefusal(db: DatabaseSync, root: string, autom
 }
 
 export function bundleLifecycle(db: DatabaseSync, root: string, automation: BundleAutomation, command:
-  { kind: 'enabled'; approvedBy?: 'auto' } | { kind: 'disabled'; reason?: string } | { kind: 'deleted' }
-  | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, actor: BundleReviewer, now: Date): BundleAutomation {
+  { kind: 'enabled'; approvedBy?: 'auto' } | { kind: 'disabled'; disabledReason?: string } | { kind: 'deleted' }
+  | { kind: 'restored'; digest: string } | { kind: 'renamed'; name: string }, reason: AutomationChangeReason,
+  actor: BundleReviewer, now: Date): BundleAutomation {
   const at = now.toISOString(), values: BundleSettings = { ...automation };
   let acknowledgement: unknown;
   switch (command.kind) {
@@ -694,7 +742,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       values.deleted = true;
     // Both operations revoke all ongoing work.
     case 'disabled':
-      Object.assign(values, stoppedBundleSettings(command.kind === 'disabled' ? command.reason ?? null : null));
+      Object.assign(values, stoppedBundleSettings(command.kind === 'disabled' ? command.disabledReason ?? null : null));
       break;
     case 'restored':
       bundleVersion(db, automation.uuid, command.digest);
@@ -706,7 +754,7 @@ export function bundleLifecycle(db: DatabaseSync, root: string, automation: Bund
       values.name = command.name;
       break;
   }
-  return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement }).automation;
+  return writeBundleSettings(db, automation, values, { kind: command.kind, actor, at, acknowledgement, reason }).automation;
 }
 
 /**
@@ -721,7 +769,8 @@ function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: Bu
   const latest = bundleVersion(db, automation.uuid, automation.latest);
   if (bundleAddsAccess(configAccess(live.config), configAccess(latest.config))) return automation;
   if (bundleEnableRefusal(db, root, automation, latest, now)) return automation;
-  return bundleLifecycle(db, root, automation, { kind: 'enabled', approvedBy: 'auto' }, { kind: 'system' }, now);
+  return bundleLifecycle(db, root, automation, { kind: 'enabled', approvedBy: 'auto' },
+    systemChangeReason(AUTOMATION_SYSTEM_REASONS.autoApplyEdit), { kind: 'system' }, now);
 }
 
 /**
@@ -729,7 +778,7 @@ function bundleMaybeAutoApplyEdit(db: DatabaseSync, root: string, automation: Bu
  * Deleted automations come back stopped; removing a live or built-in automation is refused.
  */
 export function restoreBundleAutomation(db: DatabaseSync, id: string,
-  target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string): number {
+  target: Pick<BundleSettings, 'name' | 'latest' | 'deleted'>, actor: { kind: 'human' }, at: string, reasonId: number): number {
   const current = readBundleAutomation(db, id);
   if (target.deleted) {
     if (current.builtin) throw new Problem(PROBLEM_CODE.conflict, 'A built-in automation cannot be removed');
@@ -737,7 +786,7 @@ export function restoreBundleAutomation(db: DatabaseSync, id: string,
   }
   const values = { ...current, ...target };
   if (target.deleted || current.deleted) Object.assign(values, stoppedBundleSettings(null));
-  const { historySeq } = writeBundleSettings(db, current, values, { kind: 'restored', actor, at });
+  const { historySeq } = writeBundleSettings(db, current, values, { kind: 'restored', actor, at, reason: { reasonId } });
   if (historySeq === null) throw new Problem(PROBLEM_CODE.conflict, 'The automation settings did not change');
   return historySeq;
 }

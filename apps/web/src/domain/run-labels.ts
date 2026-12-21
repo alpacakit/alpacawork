@@ -14,6 +14,9 @@ export const runCauseKey = {
   usage_limit: "usageLimit",
   agent_unavailable: "agentUnavailable",
 } as const satisfies Record<CauseKind, string>;
+/** A cause that lifts with time on the same AI: a stop on it may continue by itself once it lifts. */
+export const isUsageLimit = (cause: CauseKind) =>
+  cause === "weekly_limit" || cause === "session_limit" || cause === "model_limit" || cause === "usage_limit";
 /**
  * The sentence said for the user's turn on that failure. While a limit's reset is still ahead it says when, so the
  * person can tell whether waiting for the same AI is worth it; a reset already past is not said.

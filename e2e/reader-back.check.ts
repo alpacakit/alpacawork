@@ -1,7 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { commandPost } from "./command-post.ts";
 import { questionRow } from "./fixture/list-rows.ts";
-import { expect, open, test } from "./fixtures.ts";
+import { patchTask } from "./fixture/task-state.ts";
+import { expect, keepShot, open, settleMotion, test } from "./fixtures.ts";
 
 test.use({ isolated: true, runtimePrepare: async ({}, use) => {
   await use(root => questionRow(root, "T112"));
@@ -11,6 +12,44 @@ const back = (page: Page) => page.locator("[data-history-back]");
 const forward = (page: Page) => page.locator("[data-history-forward]");
 const opening = (page: Page) => page.locator('[data-deliverable-stage]:visible');
 const length = (page: Page) => page.evaluate(() => history.length);
+
+test("folding a History record leaves a hidden deliverable closed", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const title = "Review the synthetic records";
+  patchTask(runtime.root, "T111", { logs: [{
+    id: "L-history-sidebar", at: "2026-10-01T12:00:00.000Z", kind: "reported",
+    actor: { kind: "human" }, fromState: null, toState: null, title,
+    description: "The first group is complete.\n\nPlease verify the second group.",
+  }] });
+  const response = await commandPost(page.request, runtime.origin + "/api/commands/deliverable/add", {
+    data: { task: "T111", new: "Synthetic preview", change: "First draft" },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { id } = await response.json();
+
+  await open(page, runtime, "?agent=1&task=T111");
+  const right = page.locator("[data-desk-right]");
+  const tab = page.getByRole("tab", { name: "Synthetic preview" });
+  await right.locator(`[data-deliverable-row="${id}"]`).click();
+  await tab.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to right" }).click();
+  await expect(right.getByRole("tab", { name: "Synthetic preview" })).toBeVisible();
+  await right.locator("[data-inbox-right-panel] [data-inbox-right-pin]").click();
+  await page.mouse.move(600, 100);
+  await expect(right).toHaveAttribute("data-inbox-right", "closed");
+  await expect(right.getByRole("button", { name: "Synthetic preview" })).toBeVisible();
+
+  const record = page.locator("[data-record][data-yours]").getByRole("button", { name: new RegExp(title) });
+  await expect(record).toHaveAttribute("aria-expanded", "false");
+  await keepShot(page, "history-sidebar-before");
+  for (const expanded of ["true", "false"]) {
+    await record.click();
+    await expect(record).toHaveAttribute("aria-expanded", expanded);
+    await settleMotion(page, undefined, true);
+    await keepShot(page, `history-sidebar-row-${expanded}`);
+    await expect(right).toHaveAttribute("data-inbox-right", "closed", { timeout: 1000 });
+  }
+});
 
 function screen(page: Page) {
   return page.evaluate(() => {
@@ -197,7 +236,7 @@ test.describe("automation and change history tabs", () => {
     const origin = runtime.origin;
     const create = async (name: string) => {
       const result = await commandPost(page.request, origin + "/api/commands/automation/new", {
-        data: { under: "P1", name, files: [{ path: "main.ts", source: `
+        data: { under: "P1", name, reason: "Synthetic setup", files: [{ path: "main.ts", source: `
           import type { Config, RunHandler } from 'alpacawork';
           export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 1 } } satisfies Config;
           /** Summarize the weekly work. */
@@ -210,7 +249,7 @@ test.describe("automation and change history tabs", () => {
     const morning = await create("Morning review");
     const evening = await create("Evening review");
     const renamed = await commandPost(page.request, origin + "/api/commands/automation/rename", {
-      data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary" },
+      data: { automation: evening.id, expectedHash: evening.hash, name: "Evening summary", reason: "Synthetic rename" },
     });
     expect(renamed.ok(), await renamed.text()).toBe(true);
     await Promise.all(Array.from({ length: 7 }, (_, index) => create(`Scheduled rule ${index + 1}`)));

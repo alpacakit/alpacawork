@@ -111,8 +111,11 @@ test("a draft is turned on from its before-on band instead of the header toggle"
   opened("A9");
   windowOn(data, "A9");
   expect(document.querySelector("[data-automation-toggle]")).toBeNull();
+  const reason = document.querySelector<HTMLInputElement>('[data-automation-band="before-on"] [data-change-reason-input]')!;
+  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")!.disabled).toBe(true);
+  fireEvent.change(reason, { target: { value: "Reviewed the instruction" } });
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "Reviewed the instruction" }));
 });
 
 test("a new version waits beside the one running, what differs marked; dropping it puts back the one running", async () => {
@@ -135,12 +138,17 @@ test("a new version waits beside the one running, what differs marked; dropping 
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
-  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(false);
-  // Asked once before it goes: nothing is sent until the dialog says so.
+  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(true);
+  expect(document.querySelector<HTMLInputElement>('[data-automation-band="awaiting"] [data-change-reason-input]')).not.toBeNull();
+  // Asked once before it goes: nothing is sent until the dialog says so, with the reason.
   fireEvent.click(document.querySelector("[data-automation-discard]")!);
   expect(sent.some(call => call.path.includes("automation/restore"))).toBe(false);
-  fireEvent.click(document.querySelector("[data-automation-discard-yes]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest }));
+  const discardYes = document.querySelector<HTMLButtonElement>("[data-automation-discard-yes]")!;
+  expect(discardYes.disabled).toBe(true);
+  fireEvent.change(document.querySelector('[data-automation-discard-confirm] [data-change-reason-input]')!, { target: { value: "Keep the running version" } });
+  expect(discardYes.disabled).toBe(false);
+  fireEvent.click(discardYes);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest, reason: "Keep the running version" }));
 });
 
 test("the code tab can show a saved version and compare it with the running version", async () => {
@@ -236,6 +244,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
   expect(writes()[2]).toEqual(writes()[1]);
   expect(reads().some(call => call.path.includes("automation/run/list"))).toBe(true);
 });
+
 
 test("trial choices reuse the opening candidates and each successful preview", async () => {
   const data = screenData(tree());
@@ -746,7 +755,7 @@ test("approvalChoices includes the inherited source and effective value for glob
   expect(fallback[0]![1]).toContain(auto);
 });
 
-test("edit approval row is a single select that names its inherited source and saves on change", async () => {
+test("edit approval row is a single select that names its inherited source, asks for a reason, and locks controls while saving", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -775,8 +784,19 @@ test("edit approval row is a single select that names its inherited source and s
     return new Promise(() => {});
   });
   fireEvent.change(select, { target: { value: "auto" } });
+  const dialog = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="auto"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  expect(sent).toHaveLength(0);
+  const confirm = dialog.querySelector<HTMLButtonElement>("[data-automation-approval-confirm-yes]")!;
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "  Skip routine edits  " } });
+  expect(confirm.disabled).toBe(false);
+  fireEvent.click(confirm);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
-    .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto" }));
+    .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto", reason: "Skip routine edits" }));
   await waitFor(() => {
     expect(section().querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!.disabled).toBe(true);
@@ -784,7 +804,7 @@ test("edit approval row is a single select that names its inherited source and s
   });
 });
 
-test("changing the approval row clears a checked always-skip box", async () => {
+test("changing the approval row clears a checked always-skip box after confirming with a reason", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A33", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -831,13 +851,20 @@ test("changing the approval row clears a checked always-skip box", async () => {
   fireEvent.click(checkbox());
   expect(checkbox().checked).toBe(true);
   fireEvent.change(document.querySelector<HTMLSelectElement>("[data-automation-approval] select")!, { target: { value: "manual" } });
+  const dialog = await waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="manual"]');
+    expect(el).not.toBeNull();
+    return el!;
+  });
+  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "Keep reviewing this automation" } });
+  fireEvent.click(dialog.querySelector<HTMLButtonElement>("[data-automation-approval-confirm-yes]")!);
   await waitFor(() => {
     expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("manual");
     expect(checkbox().checked).toBe(false);
   });
 });
 
-test("awaiting band checkbox saves no-review first and keeps state consistent if switching fails", async () => {
+test("awaiting band checkbox sends the same reason to approval save and enable, and keeps state consistent if switching fails", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A31", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -885,15 +912,19 @@ test("awaiting band checkbox saves no-review first and keeps state consistent if
   });
   opened("A31");
   windowOn(data, "A31");
+  const switchButton = document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!;
+  expect(switchButton.disabled).toBe(true);
+  fireEvent.change(document.getElementById("automation-switch-reason-A31")!, { target: { value: "  Routine copy update  " } });
   const checkbox = document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
   expect(checkbox).not.toBeNull();
   fireEvent.click(checkbox);
-  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  expect(switchButton.disabled).toBe(false);
+  fireEvent.click(switchButton);
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[0]!.path).toContain("automation/approval/set");
-  expect(sent[0]!.body).toEqual({ automation: "A31", expectedHash: waiting.hash, approval: "auto" });
+  expect(sent[0]!.body).toEqual({ automation: "A31", expectedHash: waiting.hash, approval: "auto", reason: "Routine copy update" });
   expect(sent[1]!.path).toContain("automation/enable");
-  expect(sent[1]!.body).toEqual({ automation: "A31", expectedHash: afterApproval.hash });
+  expect(sent[1]!.body).toEqual({ automation: "A31", expectedHash: afterApproval.hash, reason: "Routine copy update" });
   await waitFor(() => {
     expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("auto");
     expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
@@ -901,7 +932,7 @@ test("awaiting band checkbox saves no-review first and keeps state consistent if
   });
 });
 
-test("checking always-skip and switching completes enable with the fresh hash even if the band unmounts during save", async () => {
+test("checking always-skip and switching completes enable with the fresh hash and reason even if the band unmounts during save", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A34", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -951,6 +982,7 @@ test("checking always-skip and switching completes enable with the fresh hash ev
   seedAutomations(data, listOf([waiting]));
   opened("A34");
   const { unmount } = windowOn(data, "A34");
+  fireEvent.change(document.getElementById("automation-switch-reason-A34")!, { target: { value: "Allow auto switching" } });
   fireEvent.click(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!);
   fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
   await waitFor(() => expect(sent).toHaveLength(1));
@@ -960,7 +992,7 @@ test("checking always-skip and switching completes enable with the fresh hash ev
   });
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[1]!.path).toContain("automation/enable");
-  expect(sent[1]!.body).toEqual({ automation: "A34", expectedHash: afterApproval.hash });
+  expect(sent[1]!.body).toEqual({ automation: "A34", expectedHash: afterApproval.hash, reason: "Allow auto switching" });
 });
 
 test("awaiting band hides the always-skip checkbox and shows the permission reason when access is added even if reason is manual", () => {
@@ -1115,13 +1147,32 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   const onSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A2"]')!;
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(onSwitch);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2" }));
+  expect(sent.some(call => call.path.includes("automation/disable"))).toBe(false);
+  expect(onSwitch.getAttribute("aria-checked")).toBe("true");
+  const disableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  const disableYes = disableDialog.querySelector<HTMLButtonElement>("[data-automation-toggle-confirm-yes]")!;
+  expect(disableYes.disabled).toBe(true);
+  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
+  expect(disableYes.disabled).toBe(false);
+  fireEvent.click(Array.from(disableDialog.querySelectorAll("button")).find(button => button.textContent === "Cancel")!);
+  expect(document.querySelector('[data-automation-toggle-confirm="disable"]')).toBeNull();
+  expect(onSwitch.getAttribute("aria-checked")).toBe("true");
+  expect(sent.some(call => call.path.includes("automation/disable"))).toBe(false);
+  fireEvent.click(onSwitch);
+  const reopened = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  expect(reopened.querySelector<HTMLInputElement>("[data-change-reason-input]")!.value).toBe("");
+  fireEvent.change(reopened.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
+  fireEvent.click(reopened.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2", reason: "Pause while editing" }));
   expect(useViewStore.getState().automation).toBeNull();
 
   const offSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!;
   expect(offSwitch.getAttribute("aria-checked")).toBe("false");
   fireEvent.click(offSwitch);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A4", expectedHash: paused.hash }));
+  const enableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="enable"]')!;
+  fireEvent.change(enableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Run it again" } });
+  fireEvent.click(enableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A4", expectedHash: paused.hash, reason: "Run it again" }));
   expect(useViewStore.getState().automation).toBeNull();
 });
 
@@ -1159,6 +1210,9 @@ test("enabling from a list row opens the before-on band from server needsBeforeE
   // If state changed concurrently after list load, a typed review refusal also routes to the before-on band.
   useViewStore.getState().showAutomations({ tab: "list" });
   fireEvent.click(document.querySelector('[data-automation-row-toggle="A8"]')!);
+  const enableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="enable"]')!;
+  fireEvent.change(enableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Enable the reviewed version" } });
+  fireEvent.click(enableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
   await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A8", pane: "about" }));
   expect(sent.filter(path => path.includes("automation/enable"))).toHaveLength(1);
 });
@@ -1188,7 +1242,10 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   expect(document.querySelector("[data-automation-try]")).not.toBeNull();
 
   fireEvent.click(toggle);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3" }));
+  const disableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
+  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Stop during maintenance" } });
+  fireEvent.click(disableDialog.querySelector("[data-automation-toggle-confirm-yes]")!);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A3", reason: "Stop during maintenance" }));
 });
 
 test("all-runs desktop view renders each run with automation metadata, summary, and single-line day heading", () => {
@@ -1329,4 +1386,51 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
 
   fireEvent.keyDown(window, { key: "Escape" });
   expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
+});
+
+test("switching to a new version asks for its reason inline", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A31", name: "Next version", latest, live, awaitingEnable: true });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  opened("A31");
+  windowOn(data, "A31");
+  const band = '[data-automation-band="awaiting"]';
+  const button = document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!;
+  expect(button.disabled).toBe(true);
+  fireEvent.change(document.querySelector(`${band} [data-change-reason-input]`)!, { target: { value: "Use the improved version" } });
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({
+    automation: "A31", expectedHash: waiting.hash, reason: "Use the improved version",
+  }));
+});
+
+test("deleting an automation asks for a reason before it sends", async () => {
+  const retiring = automation({ id: "A30", name: "Retire me", enabled: false, everEnabled: true, live: null });
+  const data = screenData();
+  seedAutomations(data, listOf([retiring]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    return new Promise(() => {});
+  });
+  opened("A30");
+  windowOn(data, "A30");
+  fireEvent.click(document.querySelector("[data-automation-delete]")!);
+  const dialog = document.querySelector<HTMLElement>("[data-automation-delete-confirm]")!;
+  const yes = dialog.querySelector<HTMLButtonElement>("[data-automation-delete-yes]")!;
+  expect(yes.disabled).toBe(true);
+  fireEvent.change(dialog.querySelector("[data-change-reason-input]")!, { target: { value: "No longer needed" } });
+  expect(yes.disabled).toBe(false);
+  fireEvent.click(yes);
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/delete"))?.body).toEqual({
+    automation: "A30", expectedHash: retiring.hash, reason: "No longer needed",
+  }));
 });

@@ -6,10 +6,9 @@ import type { DeliverableView } from "@/domain/viewer-target";
 import { navigate } from "@/lib/history";
 import { closeChangeHistoryView, closePhonePanel, type ViewerPosition } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
-import { placeFor } from "./desk-layout";
-import { tabAddress, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
+import { tabAddress, tabFromView, tabId, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
-type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; positions: Map<string, ViewerPosition> };
+type PhoneTabs = { tabs: InboxTab[]; active: InboxTab; openers: Map<string, string>; positions: Map<string, ViewerPosition> };
 type PhoneTabStore = {
   tasks: Partial<Record<string, PhoneTabs>>;
   show: (task: string, tab: InboxTab) => void;
@@ -25,9 +24,14 @@ export const usePhoneTabs = create<PhoneTabStore>((set) => ({
     const next = tabs.some(item => item.id === tab.id)
       ? tabs.map(item => item.id === tab.id ? tab : item)
       : [...tabs, tab];
-    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, positions: open?.positions ?? new Map() } } };
+    return { tasks: { ...state.tasks, [task]: { tabs: next, active: tab, openers: open?.openers ?? new Map(), positions: open?.positions ?? new Map() } } };
   }),
 }));
+
+export function setPhoneTabOpener(task: string, id: string) {
+  const tabs = usePhoneTabs.getState().tasks[task];
+  if (tabs && tabs.active.id !== id) tabs.openers.set(id, tabs.active.id);
+}
 
 /** Updates a kept tab's address without opening or selecting the tab. */
 export function updatePhoneTab(task: string, ref: TabRef<ItemKind>) {
@@ -48,7 +52,7 @@ export function usePhonePanel() {
   const pane = useViewStore(state => state.reader.pane);
   const view = useViewStore(state => state.view);
   const path = useViewStore(state => state.filePath?.taskId === state.selected ? state.filePath?.path : undefined);
-  return useMemo(() => placeFor("phone", { task, pane, view, path }), [task, pane, view, path]);
+  return useMemo(() => tabFromView(task ?? undefined, pane, view, path, "phone"), [task, pane, view, path]);
 }
 
 export function usePhoneTabReading(task: string, id: string | undefined) {
@@ -116,7 +120,9 @@ export function closePhoneTab(task: string, id: string) {
     if (!open || at < 0) return;
     open.positions.delete(id);
     const tabs = open.tabs.filter(item => item.id !== id);
-    const active = open.active.id === id ? tabs[at] ?? tabs[at - 1] : open.active;
+    const opener = open.openers.get(id);
+    open.openers.delete(id);
+    const active = open.active.id === id ? tabs.find(tab => tab.id === opener) ?? tabs[at] ?? tabs[at - 1] : open.active;
     if (!active) {
       const remaining = { ...tasks };
       delete remaining[task];

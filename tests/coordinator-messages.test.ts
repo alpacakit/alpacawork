@@ -14,7 +14,7 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { deliveredMessages, dialoguesOf, messageForRun, outsideDialogues, resultsOf, sourceMessage } from
   '@alpacawork/backend/test-dist/coordinator/messages.js';
 import { setMessageTasks } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
-import { call, callerWorkspace, claudeConversation, post, run, conversationHeaders } from './coordinator-caller.fixture.ts';
+import { call, callerWorkspace, post, run } from './coordinator-caller.fixture.ts';
 import { entry, task, time } from './helpers/fake-records.ts';
 
 const control = <T>(root: string, work: (db: DatabaseSync) => T): T => {
@@ -90,7 +90,7 @@ test('real CLI writes after a joined input keep explicit Request ownership and r
   const joined = w.screenRun({ words: 'Create B', session: null, running: false });
   joinInput(w.root, head, joined);
   const url = await w.start(); await w.startScreenRun(url, head);
-  const env = claudeConversation('screen');
+  const env = head.env;
   const args = (title: string, id: string, source?: string) => ['task', 'new', '--from-user', '--parent', w.project,
     '--title', title, '--op-id', id, ...(source === undefined ? [] : ['--source-request', source])];
   const a = await call(url, args('A', randomUUID()), env);
@@ -120,7 +120,7 @@ test('an ordinary screen reply with no write has an empty successful result', as
 test('input validation and authorization failures on an existing Task preserve their actual Problem on the screen Request', async t => {
   const w = callerWorkspace(t), head = w.screenRun({ words: `Update ${w.project}`, session: 'screen' });
   const url = await w.start(); await w.startScreenRun(url, head);
-  const headers = conversationHeaders('screen');
+  const headers = head.headers;
   const invalid = await post(url, '/api/commands/task/update', { task: w.project, title: 'Missing expected hash' }, headers);
   assert.equal(invalid.status, 400);
   const opId = randomUUID();
@@ -146,7 +146,7 @@ test('an HTTP operation waiting across a same-session Run change records its ref
     return original.apply(this, args);
   });
   const pending = post(url, '/api/commands/task/update', { task: w.project, title: 'Must not reach B', expectedTaskHash: shown.hash },
-    { ...conversationHeaders('shared-screen'), 'X-Alpacawork-Op-Id': opId });
+    { ...head.headers, 'X-Alpacawork-Op-Id': opId });
   await admitted;
   try {
     w.end(head);
@@ -155,7 +155,7 @@ test('an HTTP operation waiting across a same-session Run change records its ref
     finally { runs.close(); }
   } finally { release(); }
   const rejected = await pending;
-  assert.equal(rejected.status, 403); assert.equal(rejected.body.error.reason.kind, 'coordinator_run_changed');
+  assert.equal(rejected.status, 403); assert.equal(rejected.body.error.reason.kind, 'coordinator_run_not_running');
   const results = control(w.root, db => resultsOf(db, [head.requestId, next.requestId]));
   assert.deepEqual(results.get(head.requestId), { writes: [], refused: [{ task: w.project, ...rejected.body.error }], automations: [] });
   assert.deepEqual(results.get(next.requestId), { writes: [], refused: [], automations: [] });
@@ -182,7 +182,7 @@ test('a refused mutation and later async mutation keep their separate Request re
     if (input.title === 'Block B') { bEntered(); await gateB; }
     return original.apply(this, args);
   });
-  const headers = conversationHeaders('audit-race');
+  const headers = head.headers;
   const first = post(url, '/api/commands/task/update', { task: a.id, title: 'Reject A', expectedTaskHash: a.hash }, headers);
   await aStarted;
   const second = post(url, '/api/commands/task/update', { task: b.id, title: 'Block B', expectedTaskHash: b.hash }, headers);
@@ -211,7 +211,7 @@ test('an admitted refusal survives quiesce and drained observes its durable Prob
       { reason: { kind: 'task_changed_reload_before_review' } });
   });
   const first = post(url, '/api/commands/task/update', { task: task.id, title: 'Rejected', expectedTaskHash: task.hash },
-    conversationHeaders('audit-quiesce'));
+    head.headers);
   await started;
   let drainedReturned = false, savedWhenDrained = 0;
   const draining = fetch(new URL('/api/runtime/quiesce', url), { method: 'POST' }).then(response => {
@@ -239,7 +239,7 @@ test('an already delivered reply reference remains readable while another input 
     SELECT ?,attempt_id,?,?,'uncertain',0,'{}' FROM run_attempts WHERE run_no=?`)
     .run(inputId, Number(pending.id.slice(1)), 'a'.repeat(64), Number(head.id.slice(1))));
   const url = await w.start(); await w.startScreenRun(url, head);
-  const reply = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId], claudeConversation('reply-head'));
+  const reply = await call(url, ['coordinator', 'reply', 'get', '--message', source.requestId], head.env);
   assert.equal(reply.text, 'Original full answer', 'pending B cannot revoke the already delivered reference of A');
   control(w.root, db => {
     assert.equal(db.prepare('SELECT state FROM run_inputs WHERE input_id=?').get(inputId)!.state, 'uncertain',

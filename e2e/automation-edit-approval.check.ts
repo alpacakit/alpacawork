@@ -9,6 +9,7 @@ async function createEnabledAutomation(page: Parameters<Parameters<typeof test>[
     data: {
       under: "P1",
       name,
+      reason: "Create automation for approval check",
       files: [{
         path: "main.ts",
         source: `
@@ -23,7 +24,7 @@ async function createEnabledAutomation(page: Parameters<Parameters<typeof test>[
   const draft = (await saved.json()).automation as { id: string; hash: string };
   const enabled = await commandPost(page.request, `${origin}/api/commands/automation/enable`, {
     headers: { Origin: origin },
-    data: { automation: draft.id, expectedHash: draft.hash },
+    data: { automation: draft.id, expectedHash: draft.hash, reason: "Enable automation for approval check" },
   });
   expect(enabled.ok(), await enabled.text()).toBe(true);
   return (await enabled.json()).automation as { id: string; hash: string };
@@ -35,7 +36,7 @@ async function saveVersion(page: Parameters<Parameters<typeof test>[2]>[0]["page
   const current = (await currentRes.json()).automation as { hash: string };
   const saved = await commandPost(page.request, `${origin}/api/commands/automation/save`, {
     headers: { Origin: origin },
-    data: { automation: id, expectedHash: current.hash, files: [{ path: "main.ts", source }] },
+    data: { automation: id, expectedHash: current.hash, reason: "Save updated version for approval check", files: [{ path: "main.ts", source }] },
   });
   expect(saved.ok(), await saved.text()).toBe(true);
   return (await saved.json()).automation as { id: string; hash: string };
@@ -70,10 +71,14 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   await expect(approvalRow).toHaveAttribute("data-edit-approval", "manual");
   await expect(select).toHaveValue("inherit");
 
-  // 1. Check the band checkbox and switch: sets this automation to no review and applies v2.
+  // 1. Check the band checkbox, enter a reason, and switch: sets this automation to no review and applies v2.
+  const switchButton = band.locator("[data-automation-band-act]");
+  await expect(switchButton).toBeDisabled();
+  await band.locator(`#automation-switch-reason-${created.id}`).fill("Allow future edits without review");
   const alwaysCheckbox = band.locator('[data-automation-always] input[type="checkbox"]');
   await alwaysCheckbox.check();
-  await band.locator("[data-automation-band-act]").click();
+  await expect(switchButton).toBeEnabled();
+  await switchButton.click();
   await expect(band).toBeHidden();
   await expect(detail).toContainText("Summarize the morning tasks v2.");
   await expect(approvalRow).toHaveAttribute("data-edit-approval-setting", "auto");
@@ -89,8 +94,16 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   await expect(detail).toContainText("Summarize the morning tasks v3.");
   await expect(band).toBeHidden();
 
-  // 3. Restore inheriting the global review setting from the single row; next edit waits again.
+  // 3. Restore inheriting the global review setting from the single row via the reason dialog; next edit waits again.
   await select.selectOption("inherit");
+  const reasonDialog = page.locator('[data-automation-approval-confirm="inherit"]');
+  await expect(reasonDialog).toBeVisible();
+  const confirmButton = reasonDialog.locator("[data-automation-approval-confirm-yes]");
+  await expect(confirmButton).toBeDisabled();
+  await reasonDialog.locator("[data-change-reason-input]").fill("Restore inherited review policy");
+  await expect(confirmButton).toBeEnabled();
+  await confirmButton.click();
+  await expect(reasonDialog).toBeHidden();
   await expect(approvalRow).toHaveAttribute("data-edit-approval-setting", "inherit");
   await expect(approvalRow).toHaveAttribute("data-edit-approval", "manual");
 

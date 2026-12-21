@@ -1,3 +1,4 @@
+import { resumeStatus } from './control/auto-resume.js';
 import { modelRuleKeySchema, modelRulesPreviewLaunchSchema } from '@alpacawork/contract';
 import { readAgentsSettings } from './agents-settings.js';
 import { coordinatorModelScope, ModelRules, modelPickInputs } from './control/model-rules.js';
@@ -14,7 +15,6 @@ import type { DeliverableVersionTurn } from '@alpacawork/contract';
 import type { VerifyHttpDestination } from './automations/http-transport.js';
 import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
-import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { controlTaskHead } from './control/task-dto.js';
 /** Server implementations of shared commands and the local CLI’s workspace administration. */
 import type { DatabaseSync } from 'node:sqlite';
@@ -70,8 +70,8 @@ import { replyQuestion } from './control/question-rules.js';
 import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
-import { resolveCaller, type CallerClaim } from './control/credentials.js';
-import { authorize, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import { localManagementClaim, resolveCaller } from './control/credentials.js';
+import { authorize, canReadHistoryScope, canReadModelRule, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -193,11 +193,7 @@ export function requireRoot(context: Context, intent: 'inspect' | 'existing' = '
  * (`root`), which is read only then, and only for an act the table lets a Run do.
  */
 export function requireLocal(context: Context, action: { name: 'admin' | 'release' }, root: () => string): Caller {
-  const env: Readonly<Record<string, string | undefined>> = context.cli?.env ?? {};
-  if (env.ALPACAWORK_PROGRAM_TOKEN !== undefined)
-    throw new Problem(PROBLEM_CODE.forbidden, 'Automation programs cannot use local management commands');
-  const claim: CallerClaim = localCaller.claimsRun(env)
-    ? { run: { runId: env.ALPACAWORK_RUN ?? '', token: env.ALPACAWORK_RUN_TOKEN ?? '' } } : {};
+  const claim = localManagementClaim(context.cli?.env ?? {});
   if (!claim.run) {
     const decided = decide(resolveCaller('', claim, null), action, { task: null, runProject: null, runState: null, quote: null });
     if (decided instanceof Problem) throw decided;
@@ -504,15 +500,15 @@ export const checklistCommands = {
     return readCatalogCommand(root, input, context, (db, project) => getCheck(db, project, input.check));
   } },
   'checklist/folder/set': catalogCommand('checklist/folder/set', () => true, input => ({ kind: 'folder', ...input })),
-  'checklist/set': catalogCommand('checklist/set', () => true, ({ check, sourceTasks, source, ...definition }) => {
+  'checklist/set': catalogCommand('checklist/set', () => true, ({ check, sourceTasks, source, reason, ...definition }) => {
     const sources = sourceTasks === undefined ? {} : { from: sourceTasks };
-    return check === undefined ? { kind: 'added', definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } }, source }
-      : { kind: 'changed', check, definition: { ...definition, ...sources } };
+    return check === undefined ? { kind: 'added', reason, definition: { ...definition as Required<typeof definition>, ...sources as { from: string[] } }, source }
+      : { kind: 'changed', reason, check, definition: { ...definition, ...sources } };
   }),
   'checklist/delete': catalogCommand('checklist/delete', () => false, input => ({ kind: 'deleted', ...input })),
-  'checklist/promote': catalogCommand('checklist/promote', () => true, input => ({ kind: 'promoted', input })),
+  'checklist/promote': catalogCommand('checklist/promote', () => true, input => ({ kind: 'promoted', input, reason: input.reason })),
   'checklist/follow': catalogCommand('checklist/follow', () => true,
-    ({ check, to, ...method }) => ({ kind: 'followed', ...(check !== undefined && { check }), ...(to !== undefined && { to }), method })),
+    ({ check, to, reason, ...method }) => ({ kind: 'followed', reason, ...(check !== undefined && { check }), ...(to !== undefined && { to }), method })),
   'checklist/unfollow': catalogCommand('checklist/unfollow', () => false, input => ({ kind: 'unfollowed', ...input })),
   'task/checklist/get': { run: (root, input, context) => {
     const caller = requireCaller(context);
@@ -744,13 +740,13 @@ export const taskCommands = {
           new ControlTaskCommands(root, requireActor(context)).createIn(tx, {
             kind: input.kind, color: input.color, parentId,
             userRequested: caller.awaitReview, tasks: drafts,
-            expectedParentHash: input.expectedParentHash,
+            expectedParentHash: input.expectedParentHash, reason: input.reason,
           }, origin).tasks);
         return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
       }
       const { tasks } = await new ControlTaskCommands(root, requireActor(context)).create({ kind: input.kind, color: input.color, parentId,
         userRequested: input.fromUser ?? null, tasks: drafts,
-        expectedParentHash: input.expectedParentHash });
+        expectedParentHash: input.expectedParentHash, reason: input.reason });
       if (input.plan !== undefined) return { tasks };
       const task = tasks[0]!;
       if (input.cwd !== undefined) await writeProjectLocation(root, task.id, input.cwd, locationOperation(context));
@@ -764,7 +760,7 @@ export const taskCommands = {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
       const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
         title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
-        expectedTaskHash: input.expectedTaskHash, trigger: input.trigger, triggerNote: input.triggerNote });
+        expectedTaskHash: input.expectedTaskHash, reason: input.reason, trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
       return { task, ...(result && { ignoredTrigger: true as const }) };
     },
@@ -779,6 +775,12 @@ export const taskCommands = {
     new TaskReportService(root).report({ ...input, opId: operationId(context) }, requireActor(context), requireCaller(context)),
     limit: DOCUMENT_REQUEST_LIMIT,
     replayFromRun: true,
+  },
+  'task/resume-status': {
+    run: (root, input, context) => {
+      authorizeRead(root, context, { name: 'task.read' }, input.task);
+      return readControl(root, db => resumeStatus(root, db, input.task));
+    },
   },
   'task/request': {
     act: (input, { root, db }) => taskAct('task.request', input, {
@@ -947,7 +949,8 @@ export const taskCommands = {
       const caller = requireCaller(context);
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
-      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined });
+      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined },
+        key => canReadModelRule(db, caller, key));
     }),
   },
   'model/rules/get': {
@@ -958,7 +961,10 @@ export const taskCommands = {
       const project = key?.project ?? input.project;
       if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
       const rules = modelRules(root, db);
-      return rules.get(rules.commandKey({ ...input, key }), input.version, undefined, input.history === 'all');
+      const resolvedKey = rules.commandKey({ ...input, key });
+      if (!canReadModelRule(db, caller, resolvedKey)) throw new Problem(PROBLEM_CODE.notFound, 'Model rule does not exist');
+      return rules.get(resolvedKey, input.version, undefined, input.history === 'all',
+        scope => canReadHistoryScope(db, caller, scope));
     }),
   },
   'model/rules/preview': {
@@ -990,7 +996,9 @@ export const taskCommands = {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      const result = rules.set(rules.commandEdits(input), operationId(context));
+      const result = rules.set(rules.commandEdits(input), {
+        changeId: operationId(context), actor: requireActor(context), reason: input.changes ? input.reason : undefined,
+      });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),
@@ -999,7 +1007,9 @@ export const taskCommands = {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      const result = rules.restore({ ...input, key: rules.commandKey(input) }, operationId(context));
+      const result = rules.restore({ ...input, key: rules.commandKey(input) }, {
+        changeId: operationId(context), actor: requireActor(context),
+      });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
     }),

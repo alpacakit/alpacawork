@@ -2,7 +2,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { digestBytes, hasCode, publishImmutable, readImmutable, strictJson } from '@alpacawork/core';
-import { commandSchema, eventSchema, launchSchema, PROTOCOL_LIMITS,
+import { ackSchema, commandSchema, eventSchema, launchSchema, PROTOCOL_LIMITS,
   type ExecutionIdentity, type LaunchSnapshot, type RunCommand, type RunEvent, type EventType } from '@alpacawork/contract/run-protocol';
 
 export const executionFolder = (root: string, id: string, attempt: string) => {
@@ -48,6 +48,18 @@ export function readCommands(folder: string, identity: ExecutionIdentity): { com
   } catch (error) { faults.push(error instanceof Error ? error : new Error(String(error))); }
   return { commands, faults };
 }
+/** Read the server's committed answer to this manager's permission event. */
+export function resumePermission(folder: string, event: RunEvent, stage: 'spawn' | 'input'): boolean | null {
+  const path = join(folder, 'acks');
+  const file = names(path).find(name => Number(name.split('-', 1)[0]) >= event.seq);
+  if (!file) return null;
+  const ack = ackSchema.parse(strictJson(readImmutable(path, file, PROTOCOL_LIMITS.event)));
+  sameIdentity(ack, event);
+  if (ack.throughSeq < event.seq || file !== `${ack.throughSeq}-${ack.eventDigest}.json`)
+    throw new Error('Execution acknowledgment identity mismatch');
+  return ack.resume?.[stage] ?? null;
+}
+
 export class EventJournal {
   private seq = 0;
   private digest: string | null = null;

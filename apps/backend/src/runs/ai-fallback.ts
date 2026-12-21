@@ -13,6 +13,9 @@ import { queuedStart } from './execution-control.js';
 import { appliedSessionValues, isConversationAgent, unresumableLaunchReason, type LaunchChangeReason } from './session-continuation.js';
 import type { EndObservation } from './result-observation.js';
 import { aiHolds, heldAi, holdFor, laterRows, startableAis, type AiHold } from './ai-holds.js';
+import { strictResume } from '../control/resume-stop.js';
+
+const defaultFallbackCause = 'an error the AI reported';
 
 /** Previous answers come from the conversation's stored Requests and Runs, never a provider transcript. */
 function priorContext(db: DatabaseSync, run: RunRecord, first: number) {
@@ -156,6 +159,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   if (isAutomationRun(run) || !end.handoffSafe || run.stop_requested || run.state !== 'running' ||
       end.finalResult.state === 'unreadable' || end.finalResult.state === 'too_large') return;
   const db = store.connection;
+  if (isTaskRun(run) && strictResume(db, run.requestId)) return;
   const saved = db.prepare(`SELECT q.ai_stack,q.placement_revision,q.delivery_state,
     (${currentRequestRun('q.id')}) AS current_run FROM requests q WHERE q.id=?`).get(run.requestId);
   if (typeof saved?.ai_stack !== 'string' || saved.current_run !== runNumber(run.id) ||
@@ -166,7 +170,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack));
   // This Run's own failure is already committed with this transaction's end, so it holds its AI here too.
   const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
-  const cause = end.availability?.cause ?? 'an error the AI reported';
+  const cause = end.availability?.cause ?? defaultFallbackCause;
   if (isCoordinatorRun(run))
     return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
@@ -197,21 +201,24 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   }
 }
 
+function coordinatorFallbackPrompt(db: DatabaseSync, run: CoordinatorRunRecord, adapter: string, cause: string) {
+  const input = coordinatorInput(db, run.requestId);
+  const otherInputs = deliveredMessages(db, run.id).filter(id => id !== run.requestId).map(id => coordinatorInput(db, id));
+  return prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
+    [input, ...otherInputs], adapter, { run: run.id, cause });
+}
+
 /** The replacement owns the same Request and takes already-received inputs exactly once in its first prompt. */
 function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: CoordinatorRunRecord,
   ais: ReturnType<typeof startableAis>, cause: string) {
   const db = store.connection;
   if (!db.prepare('SELECT 1 FROM coordinator_conversations WHERE id=? AND cleared_at IS NULL').get(run.conversationId)) return;
-  const input = coordinatorInput(db, run.requestId);
-  const otherInputs = deliveredMessages(db, run.id).filter(id => id !== run.requestId).map(id => coordinatorInput(db, id));
-  const prompt = prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
-    [input, ...otherInputs], { run: run.id, cause });
-  if (prompt === undefined) return;
-  const [ai] = ais;
-  if (!ai) return;
-  const { attempt, row, launch, session } = ai;
-  return tx.createCoordinatorRun({ requestId: run.requestId, attempt, firstRunId: run.firstRunId ?? run.id,
-    agent: row.agent, resumes: null, session, cwd: run.cwd, launch, conversationId: run.conversationId, message: run.message }, prompt).id;
+  for (const { attempt, row, launch, session } of ais) {
+    const prompt = coordinatorFallbackPrompt(db, run, launch.adapter, cause);
+    if (prompt === undefined) continue;
+    return tx.createCoordinatorRun({ requestId: run.requestId, attempt, firstRunId: run.firstRunId ?? run.id,
+      agent: row.agent, resumes: null, session, cwd: run.cwd, launch, conversationId: run.conversationId, message: run.message }, prompt).id;
+  }
 }
 
 /**
@@ -225,11 +232,16 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
   if (isAutomationRun(candidate) || candidate.state !== 'queued' || isCoordinatorRun(candidate) && (candidate.attempt ?? 0) === 0 ||
     !heldAi(holds, { agent: candidate.agent, values: candidate.launch.values })) return run;
   const db = store.connection;
+  if (isTaskRun(candidate) && strictResume(db, candidate.requestId)) return run;
   const saved = db.prepare('SELECT q.ai_stack,r.prompt FROM requests q JOIN runs r ON r.request_id=q.id WHERE r.id=?').get(runNumber(candidate.id));
   if (typeof saved?.ai_stack !== 'string' || typeof saved.prompt !== 'string' ||
     db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(candidate.id))) return run;
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack)), own = candidate.attempt ?? 0;
   const previous = isTaskRun(candidate) && candidate.resumes ? tx.get(candidate.resumes) : null;
+  const predecessor = isCoordinatorRun(candidate) && db.prepare(
+    "SELECT id FROM runs WHERE request_id=? AND json_extract(record,'$.supersededBy')=?",
+  ).get(candidate.requestId, candidate.id);
+  const replaced = predecessor ? tx.runtimeGet(`R${predecessor.id}`) : null;
   const lane = isTaskRun(candidate) ? tx.conversationRuns(candidate.placementId) : [];
   const limitCause = 'the planned AI hit its limit';
   const reservedHeader = longestNewConversationInstruction(limitCause);
@@ -242,8 +254,10 @@ export function bindUnheldAi<Run extends RuntimeRunRecord>(store: RunStore, tx: 
       ? previous ? unresumableLaunchReason({ agent: previous.agent, values: previous.launch.values },
         { agent: row.agent, values: launch.values }) : 'another_ai'
       : undefined;
-    const prompt = isTaskRun(candidate) && changedReason ? withEarlierConversation(db, candidate, runNumber(candidate.id),
-      newConversationInstruction(changedReason, limitCause), required, reservedHeader) : undefined;
+    const prompt = replaced && isCoordinatorRun(replaced)
+      ? coordinatorFallbackPrompt(db, replaced, launch.adapter, replaced.availability?.cause ?? defaultFallbackCause)
+      : isTaskRun(candidate) && changedReason ? withEarlierConversation(db, candidate, runNumber(candidate.id),
+        newConversationInstruction(changedReason, limitCause), required, reservedHeader) : undefined;
     if (changedReason && prompt === undefined) return run;
     const bindings = isTaskRun(candidate)
       ? rebindPending(db, config, lane, candidate, { ...row, session, adapter: launch.adapter, applied: appliedSessionValues(launch) })

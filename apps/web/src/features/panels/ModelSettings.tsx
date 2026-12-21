@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   modelRuleKeySchema,
-  modelRuleViewSchema,
+  modelRuleReferenceSchema,
   modelRulesReadResultSchema,
   type ModelOrderKey,
   type ModelRuleKey,
@@ -31,6 +31,7 @@ import { PendingRegion } from '@/components/ui/loadable';
 import { SettingsActions } from '@/components/settings/SettingsActions';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
+import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
 import { Advanced, Description, ModelRuleEditor, summary, type EditorContext } from './ModelRuleEditor';
 import {
   clearedOrder,
@@ -219,6 +220,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [reason, setReason] = useState('');
+  const [separate, setSeparate] = useState(false);
+  const [reasons, setReasons] = useState(new Map<string, string>());
+  const perRow = separate && drafts.size > 1;
+  const hasReasons = perRow ? [...drafts.keys()].every((key) => changeReasonText(reasons.get(key) ?? '')) : !!changeReasonText(reason);
   const [attempted, attempt] = useState(false);
   const [failure, fail] = useState<SaveFailure>();
   const [conflict, setConflict] = useState<ModelRuleKey>();
@@ -273,12 +278,23 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const discard = () => {
     setDrafts(new Map());
     setReason('');
+    setSeparate(false);
+    setReasons(new Map());
     fail(undefined);
     attempt(false);
     setConflict(undefined);
     if (!uncertain) intent.reset();
   };
   useSettingsDraft({ dirty: dirty || (adding && !!workName), busy: pending, discard });
+  const updateDrafts = (next: Map<string, Draft>) => {
+    if (!next.size) return discard();
+    if (perRow && next.size === 1) {
+      setReason(reasons.get([...next.keys()][0]!) ?? '');
+      setSeparate(false);
+    }
+    setReasons(new Map([...reasons].filter(([key]) => next.has(key))));
+    setDrafts(next);
+  };
   const change = (...changes: Draft[]) => {
     const next = new Map(drafts);
     for (const row of changes) {
@@ -288,7 +304,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         next.set(id(row.key), previous?.restore ? { ...row, restore: undefined } : row);
       }
     }
-    setDrafts(next);
+    updateDrafts(next);
     if (!conflict) fail(undefined);
   };
   const context = { table, scopes, agents, name, change, dirty };
@@ -346,7 +362,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         ? intent.retrySame(send)
         : intent.submit(
             () => ({
-              changes: [...drafts.values()].map((row) => serialize(row, reason, agents)),
+              ...(!perRow && { reason: changeReasonText(reason) }),
+              changes: [...drafts].map(([key, row]) => ({
+                ...serialize(row, agents),
+                ...(perRow && { reason: changeReasonText(reasons.get(key) ?? '') }),
+              })),
             }),
             send,
           );
@@ -358,7 +378,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       discard();
       await client.invalidateQueries({ queryKey: ['model-settings', root] });
     } catch (error) {
-      const stale = error instanceof ApiError && modelRuleViewSchema.safeParse(error.detail);
+      const stale = error instanceof ApiError && modelRuleReferenceSchema.safeParse(error.detail);
       if (stale && stale.success) {
         setConflict(stale.data.key);
         visit(stale.data.key);
@@ -601,17 +621,19 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         createPortal(
           <>
             {dirty && (
-              <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                {t('models.reason')}
-                <Input
-                  className="min-w-28 flex-1"
-                  disabled={pending || uncertain}
-                  required
-                  maxLength={200}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </label>
+              <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere">
+                {drafts.size > 1 && (
+                  <label className="mb-2 flex items-center gap-2 text-sm">
+                    <input type="checkbox" disabled={pending || uncertain} checked={separate}
+                      onChange={(event) => setSeparate(event.target.checked)} />
+                    {t('models.separateReasons')}
+                  </label>
+                )}
+                {perRow ? [...drafts].map(([key, row]) => (
+                  <ChangeReasonField key={key} label={rulePlace(row.key)} value={reasons.get(key) ?? ''}
+                    disabled={pending || uncertain} onChange={(value) => setReasons(new Map(reasons).set(key, value))} />
+                )) : <ChangeReasonField value={reason} onChange={setReason} disabled={pending || uncertain} />}
+              </div>
             )}
             {replacing && <span className="text-sm text-warn">{t('models.replacing')}</span>}
             <SettingsActions
@@ -633,7 +655,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                           if (!latest.isSuccess) return;
                           const next = new Map(drafts);
                           next.delete(id(conflict));
-                          setDrafts(next);
+                          updateDrafts(next);
                           setConflict(undefined);
                           fail(undefined);
                         }}
@@ -662,7 +684,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <Button variant="outline" disabled={!dirty || pending || uncertain} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || (!uncertain && (!dirty || !reason.trim() || !!conflict))} onClick={submit}>
+              <Button disabled={disabled || pending || (!uncertain && (!dirty || !hasReasons || !!conflict))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

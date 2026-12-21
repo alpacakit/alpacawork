@@ -272,6 +272,7 @@ test('agent.run AI can read within its project and is refused outside its projec
   assert.equal(afterTaskCount, beforeTaskCount, 'no task may be created by agent.run AI');
   assert.equal(afterLogCount, beforeLogCount, 'no comment may be added by agent.run AI');
 
+
 });
 
 test('migration 20261215200000_automation_agent_run renames ai.ask records, recreates partial indexes, and backfills legacy event descriptionTruncated', async t => {
@@ -819,6 +820,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
         }
       `,
     }],
+    reason: 'Synthetic setup',
   }));
   const namedDefaultRow = created.automation.latest.facts.ai.find(row => row.name === 'default');
   assert.ok(namedDefaultRow, `expected user alias "default" row, got ${JSON.stringify(created.automation.latest.facts.ai)}`);
@@ -837,7 +839,7 @@ test('agent.run reports detail.reason on failed Run, exposes default AI in facts
   assert.equal(listedRow?.latest.hasAi, true);
 
   await f.postAuto('enable', {
-    automation: created.automation.id, expectedHash: created.automation.hash,
+    automation: created.automation.id, expectedHash: created.automation.hash, reason: 'Synthetic setup',
   });
   const settled = await f.finished(created.automation.id, await f.runNow(created.automation.id, 'fail-reason'));
   assert.equal(settled.run.state, 'done', JSON.stringify(settled.run));

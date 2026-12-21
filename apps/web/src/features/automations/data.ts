@@ -166,6 +166,8 @@ export function useAutomationBusy(id: string): boolean {
   }) > 0;
 }
 
+const changeReason = (reason: string | undefined) => (reason ?? "").trim();
+
 /**
  * Sends one act. The answer is shown at once (the list and the one open take it), and the version's move reads
  * everything again. A refusal (it changed since it was read…) is said by the toast every failed write shows.
@@ -184,14 +186,16 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
   return useMutation({ mutationKey: ["automation-act", root], meta: errorToast === false ? { errorToast } : undefined, onError: error => {
     // Refused because it changed since it was read: what it is now is read at once, to act on again.
     if (error instanceof ApiError && error.retry === "reread") rereadAutomations(client, root);
-  }, mutationFn: async ({ act, automation, approval }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput }) => {
-    // Save "no review" first, update cached state immediately, then enable with the fresh hash so the sequence completes even if the band unmounts.
+  }, mutationFn: async ({ act, automation, approval, reason }: { act: AutomationAct; automation: Pick<Automation, "id" | "hash"> & { live?: { digest?: string } | null }; approval?: AutomationApprovalSettingInput; reason?: string }) => {
+    const changing = act !== "hook-create" && act !== "hook-rotate";
+    const trimmedReason = changeReason(reason);
+    // Save "no review" first, update cached state immediately, then enable with the fresh hash and the same reason.
     if (act === "enable-without-review") {
       const approvalAnswer = await api.request(
         commandRoute("automation/approval/set"),
         automationApprovalSetResultSchema,
         undefined,
-        { automation: automation.id, expectedHash: automation.hash, approval: "auto" },
+        { automation: automation.id, expectedHash: automation.hash, approval: "auto", reason: trimmedReason },
         crypto.randomUUID(),
         workspaceWriteBasis(),
       );
@@ -201,18 +205,20 @@ export function useAutomationAct({ errorToast }: { errorToast?: false } = {}) {
         commandRoute("automation/enable"),
         automationProgramViewResultSchema,
         undefined,
-        { automation: automation.id, expectedHash: nextHash },
+        { automation: automation.id, expectedHash: nextHash, reason: trimmedReason },
         crypto.randomUUID(),
         workspaceWriteBasis(),
       );
       return storeSaved(enableAnswer);
     }
-    const body = act === "disable" ? { automation: automation.id }
+    const body = act === "disable"
+      ? { automation: automation.id, ...changing ? { reason: trimmedReason } : {} }
       : {
         automation: automation.id,
         expectedHash: automation.hash,
         ...(act === "discard" ? { version: automation.live?.digest } : {}),
         ...(act === "approval" ? { approval } : {}),
+        ...(changing ? { reason: trimmedReason } : {}),
       };
     const schema = act === "approval" ? automationApprovalSetResultSchema : automationProgramViewResultSchema;
     const answer = await api.request(commandRoute(`automation/${ACT_COMMAND[act]}`), schema, undefined, body, crypto.randomUUID(), workspaceWriteBasis());

@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { projectIdSchema } from './fields.js';
+import { modelRuleKeySchema } from './model-rules.js';
+import { changeReasonSchema, historyReasonSchema } from './change-reason.js';
 
-export const changeHistoryKindSchema = z.enum(['check', 'automation', 'project-policy', 'git']);
+export { changeReasonSchema, historyReasonSchema };
+
+export const changeHistoryKindSchema = z.enum(['check', 'automation', 'automation-approval', 'project-policy', 'model-rule', 'git']);
 export type ChangeHistoryKind = z.infer<typeof changeHistoryKindSchema>;
 
 const sequence = z.number().int().positive();
@@ -42,7 +46,7 @@ export const historyListSchema = z.object({
 
 export const historyValueSchema = z.object({
   label: z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
-    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'policy']),
+    'name', 'schedule', 'condition', 'limits', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelPolicy', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']),
   before: z.string().nullable(),
   after: z.string().nullable(),
   beforeSavedAt: z.iso.datetime().optional(),
@@ -66,6 +70,9 @@ export const historyDetailSchema = z.object({
   liveVersion: z.string().nullable().optional(),
   affectedProjects: z.array(z.string()).optional(),
   git: historyGitSchema.optional(),
+  reason: historyReasonSchema.optional(),
+  relatedEntries: z.array(historyEntrySchema).optional(),
+  modelKey: modelRuleKeySchema.optional(),
 });
 
 export const historyRestoreInputSchema = z.strictObject({
@@ -89,6 +96,7 @@ export const historyRestorePlanSchema = z.object({
 });
 
 export const historyRestoreApplySchema = historyRestoreInputSchema.extend({
+  reason: changeReasonSchema,
   token: z.string().min(1).max(200),
   items: z.array(z.strictObject({ seq: sequence, expected: sequence })).min(1)
     .refine(items => new Set(items.map(item => item.seq)).size === items.length, 'Select each change once'),
@@ -99,6 +107,7 @@ export const historyRestoreResultSchema = z.object({ restored: z.array(sequence)
 export type HistoryListInput = z.infer<typeof historyListInputSchema>;
 export type HistoryList = z.infer<typeof historyListSchema>;
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;
+export type HistoryReason = z.infer<typeof historyReasonSchema>;
 export type HistoryDetail = z.infer<typeof historyDetailSchema>;
 export type HistoryValue = z.infer<typeof historyValueSchema>;
 export type HistoryGit = z.infer<typeof historyGitSchema>;

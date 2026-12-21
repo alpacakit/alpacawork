@@ -27,7 +27,8 @@ export function RightDock({ placement, desk, widgets, body }: {
   useLayoutEffect(() => {
     if (request && store.getState().peekRequest === request) store.setState({ peekRequest: undefined });
   }, [request, store]);
-  const { mode, pinned, peek, instant } = interaction;
+  const { mode, pinned, peek, instant, exit } = interaction;
+  const deskExit = desk && exit;
   useDeskPeekVisibility(key, !!desk?.visible && peek);
   const label = t("inbox.side");
   const togglePin = useRef(interaction.togglePin);
@@ -40,14 +41,18 @@ export function RightDock({ placement, desk, widgets, body }: {
     <div data-inbox-right={mode} data-desk-right={desk ? "" : undefined} ref={interaction.rootRef}>
       {!pinned && (
         <section data-inbox-right-strip aria-label={label}>
-          {onPin && <PinButton pinned={false} covered={peek} side="left" onClick={onPin} />}
+          {/* The desk strip stays beside its preview, so it owns the pin until the panel is pinned. */}
+          {onPin && <PinButton pinned={false} covered={peek && !desk} side="left" onClick={onPin} />}
           {desk?.strip(interaction.openTab, peek)}
           {widgets?.(interaction)}
         </section>
       )}
       <aside id="inbox-right-panel" data-inbox-right-panel data-state={mode}
-        data-instant={instant || undefined} aria-label={label} inert={mode === "closed"}>
-        {desk ? desk.render(pinButton, pinned || peek) : <>
+        data-exiting={deskExit} data-instant={instant || undefined}
+        aria-label={label} aria-hidden={deskExit ? true : undefined} inert={mode === "closed" && deskExit !== "pointer-leave"}>
+        {desk ? <div className="contents" inert={deskExit === "pointer-leave"}>
+          {desk.render(pinned ? pinButton : undefined, pinned || peek || !!deskExit)}
+        </div> : <>
           <header data-inbox-right-head>
             <h2 data-inbox-right-title>{label}</h2>
             {pinButton}

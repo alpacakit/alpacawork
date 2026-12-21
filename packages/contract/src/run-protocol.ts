@@ -6,6 +6,7 @@ import { runAvailabilitySchema } from './run-failure.js';
 import { compactionObservationSchema } from './agent-context.js';
 import { CLI_CONTRACT } from './client-contract.js';
 import { absolutePathSchema } from './paths.js';
+import { resumeEvidenceSchema, resumeIdentitySchema } from './resume-continuation.js';
 
 export const PROTOCOL = 1;
 export const PROTOCOL_LIMITS = { launch: 512 * 1024, command: 512 * 1024, event: 64 * 1024, result: 1024 * 1024, usageEvidence: 4 * 1024 * 1024, prompt: 256 * 1024,
@@ -22,7 +23,8 @@ export type CompactionLaunch = z.infer<typeof compactionLaunchSchema>;
 export const compactionOutcomeSchema = z.object({ state: z.enum(['compacted', 'failed']), message: z.string().max(2000).nullable() }).strict();
 export type CompactionOutcome = z.infer<typeof compactionOutcomeSchema>;
 /**
- * `credential` is null for a coordinator Run: it calls alpacawork as the user's direct caller, never as a Run.
+ * `credential` holds the Task or automation Run credential. For a screen coordinator, it is null and the
+ * scheduler passes the credential in the launch environment.
  * `commandSeconds` is absent only in a launch recorded before command limits existed; every new launch writes it.
  */
 export const launchSchema = identitySchema.extend({ cwd: absolutePathSchema, invocation: invocationSchema,
@@ -36,6 +38,7 @@ export const launchSchema = identitySchema.extend({ cwd: absolutePathSchema, inv
   autoCompaction: z.strictObject({ tokens: z.number().int().positive(), windowTokens: z.number().int().positive().nullable() }).optional(),
   /** The agent's system instructions for this attempt (start-text `launchInstructions`). Absent: none, as for a coordinator. */
   instructions: z.string().refine(v => Buffer.byteLength(v) <= PROTOCOL_LIMITS.instructions).optional(),
+  resumeIdentity: resumeIdentitySchema.optional(),
 }).strict().refine(value => value.commandSeconds === undefined || (value.credential === null) === (value.commandSeconds !== null),
   'Only a coordinator launch has command seconds');
 export type LaunchSnapshot = z.infer<typeof launchSchema>;
@@ -67,6 +70,7 @@ export const observationSchema = z.object({
   usageEvidence: z.object({ digest, size: z.number().int().positive().max(PROTOCOL_LIMITS.usageEvidence) }).strict().optional(),
   availability: runAvailabilitySchema.optional(),
   handoffSafe: z.literal(true).optional(),
+  resumeEvidence: resumeEvidenceSchema.optional(),
   exit: z.object({ code: z.number().int().nullable(), signal: z.string().nullable() }).strict().nullable(),
   result: z.object({ state: z.enum(['present', 'missing', 'too_large', 'unreadable']), digest: digest.nullable(), size: z.number().int().nonnegative() }).strict(),
   /** Absent or null: the launch asked for no compaction, or the agent said nothing of it. */
@@ -75,6 +79,10 @@ export const observationSchema = z.object({
 export type ResultObservation = z.infer<typeof observationSchema>;
 const payloads = {
   claimed: z.object({ managerPid: z.number().int().positive(), managerStarted: z.string().nullable(), bootId: z.string() }).strict(),
+  resume_permission: z.discriminatedUnion('stage', [
+    z.strictObject({ stage: z.literal('spawn') }),
+    z.strictObject({ stage: z.literal('input'), identity: resumeIdentitySchema }),
+  ]),
   spawn_intent: z.object({ initialInputId: uuid }).strict(),
   started: z.object({ pid: z.number().int().positive(), started: z.string().nullable(), bootId: z.string(), group: z.number().int().positive(), scope: z.string().nullable() }).strict(),
   session: z.object({ id: z.string().min(1) }).strict(),
@@ -97,7 +105,9 @@ export const eventSchema = z.discriminatedUnion('type', Object.entries(payloads)
 export type EventType = keyof typeof payloads;
 export type RunEvent = ExecutionIdentity & { seq: number; occurredAt: string; previousDigest: string | null } &
   { [K in EventType]: { type: K; payload: z.infer<(typeof payloads)[K]> } }[EventType];
-export const ackSchema = identitySchema.extend({ throughSeq: z.number().int().positive().safe(), eventDigest: digest }).strict();
+export const ackSchema = identitySchema.extend({ throughSeq: z.number().int().positive().safe(), eventDigest: digest,
+  resume: z.strictObject({ spawn: z.boolean().nullable(), input: z.boolean().nullable() }).optional(),
+}).strict();
 export const localStopSchema = z.object({ protocol: z.literal(PROTOCOL), workspaceId: uuid, operationId: uuid, targetRunId: runId,
   scope: z.literal('run-descendants'), requestedAt: z.iso.datetime({ offset: true }), actor: z.literal('local-human') }).strict();
 

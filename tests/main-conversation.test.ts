@@ -169,7 +169,7 @@ test('outside quote records neither grant authority nor require matching a previ
   const shown = (await call(url, ['task', 'get', '--task', h.project])).task;
   const policyFile = join(h.root, 'policy.json'); writeFileSync(policyFile, JSON.stringify({ project_policy: 'New scope' }));
   const edited = (await call(url, ['task', 'update', '--task', h.project, '--values-file', policyFile,
-    '--expected-task-hash', shown.hash], main)).task;
+    '--reason', 'Update project policy in test', '--expected-task-hash', shown.hash], main)).task;
   assert.deepEqual(edited.values, { project_policy: 'New scope' });
   assert.deepEqual(await actorOf(url, edited), mainActor);
 });
@@ -274,7 +274,7 @@ test('a Run is its credential\'s only while a current placement, an owner only a
   assert.deepEqual([returns.status, returns.body.error.code], [403, 'forbidden']);
 });
 
-test('a conversation calling before its Run\'s session is imported is still told apart: a Task Run\'s is refused, the screen\'s is the coordinator\'s', async t => {
+test('managed sessions are refused as outside coordinators even before their session is imported', async t => {
   const w = callerWorkspace(t);
   const task = (await new ControlTaskCommands(w.root, person).create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Run work' }] })).tasks[0];
@@ -291,9 +291,7 @@ test('a conversation calling before its Run\'s session is imported is still told
   assert.throws(() => direct('codex', 'task-run-thread'), { code: 'forbidden', reason: { kind: 'conversation_belongs_alpacawork_run' } });
   assert.equal(store.runtimeGet(taskRun.id)?.session?.id, 'task-run-thread', 'resolveCaller imported the session once');
   w.journal(screen, 'screen-thread');
-  const coordinator = direct('codex', 'screen-thread');
-  assert.deepEqual(coordinator, { kind: 'coordinator', source: 'screen', provider: 'codex',
-    conversation: screen.conversation, runId: screen.id });
+  assert.throws(() => direct('codex', 'screen-thread'), { code: 'forbidden', reason: { kind: 'conversation_belongs_alpacawork_run' } });
   assert.deepEqual(direct('claude', 'outside-conversation'),
     { kind: 'coordinator', source: 'claude', conversation: 'outside-conversation' });
 });
@@ -304,7 +302,7 @@ test('a screen message\'s result is what its turn\'s writes recorded and what th
   const screen = w.screenRun({ words: `For ${asked.task}, I choose option A`, session: 'screen-thread', agent: 'codex' });
   const url = await w.start();
   await w.startScreenRun(url, screen);
-  const asScreen = codexConversation('screen-thread');
+  const asScreen = screen.env;
   const resultOf = () => new CoordinatorConversation(w.root).read().turns.find(item => item.id === screen.requestId)?.result;
   // A write on a version the Task no longer has is refused; the answer then goes.
   const refusal = await run(url, ['task', 'report', '--task', asked.task, '--state', 'stopped',
@@ -355,7 +353,7 @@ test('a real write fault keeps its unknown-save classification in the screen res
     WHEN json_extract(NEW.entry,'$.toState') = 'stopped' BEGIN SELECT RAISE(ABORT, 'simulated-write-fault'); END`)); }
   finally { store.close(); }
   const refused = await run(url, ['task', 'report', '--task', asked.task, '--state', 'stopped',
-    '--expected-task-hash', before.hash, '--quote', 'change title'], codexConversation('fault-screen'));
+    '--expected-task-hash', before.hash, '--quote', 'change title'], screen.env);
   const actual = JSON.parse(refused.stderr).error;
   assert.equal(actual.retry, 'check', refused.stderr);
   const attempts = actual.detail.operation.attempts;

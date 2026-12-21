@@ -49,12 +49,12 @@ test('global, nested project, and individual edit approval settings resolve by n
 
   // Global setting rejects inherit.
   assert.throws(
-    () => automationProgramInputs.approvalSet.parse({ approval: 'inherit' }),
+    () => automationProgramInputs.approvalSet.parse({ approval: 'inherit', reason: 'Test' }),
     /Choose manual or auto for the global setting/,
   );
 
   // Switch global to auto; nested projects and automations inherit it.
-  const globalAuto = bundleCommands['automation/approval/set'].run(root, { approval: 'auto' }, ctx);
+  const globalAuto = bundleCommands['automation/approval/set'].run(root, { approval: 'auto', reason: 'Enable global auto' }, ctx);
   assert.deepEqual(globalAuto, {
     project: null,
     editApproval: { setting: 'auto', effective: 'auto', source: { kind: 'global' }, inherited: null },
@@ -72,7 +72,7 @@ test('global, nested project, and individual edit approval settings resolve by n
   });
 
   // Parent project overrides to manual; child project inherits manual from parent project.
-  const parentManual = bundleCommands['automation/approval/set'].run(root, { under: parentProject, approval: 'manual' }, ctx);
+  const parentManual = bundleCommands['automation/approval/set'].run(root, { under: parentProject, approval: 'manual', reason: 'Require parent review' }, ctx);
   assert.deepEqual(parentManual.editApproval, {
     setting: 'manual', effective: 'manual',
     source: { kind: 'project', project: parentProject },
@@ -87,9 +87,9 @@ test('global, nested project, and individual edit approval settings resolve by n
   });
 
   // Child project overrides to auto; automation under child project inherits auto from child project.
-  bundleCommands['automation/approval/set'].run(root, { under: childProject, approval: 'auto' }, ctx);
+  bundleCommands['automation/approval/set'].run(root, { under: childProject, approval: 'auto', reason: 'Skip child review' }, ctx);
   const childAutomation = bundleNowWrite(root, db =>
-    createBundleAutomation(db, childProject, 'Nested automation', bundleFor(root, 'v1'), human, '2026-01-01T00:00:00.000Z').automation);
+    createBundleAutomation(db, childProject, 'Nested automation', bundleFor(root, 'v1'), human, '2026-01-01T00:00:00.000Z', 'Synthetic setup').automation);
   assert.deepEqual(bundleNowRead(root, db => resolveAutomationEditApproval(db, childAutomation)), {
     setting: null, effective: 'auto',
     source: { kind: 'project', project: childProject },
@@ -98,7 +98,7 @@ test('global, nested project, and individual edit approval settings resolve by n
 
   // Individual override to manual wins over child project auto, and clearing returns to inheriting child project.
   const manualAuto = bundleCommands['automation/approval/set'].run(root, {
-    automation: childAutomation.id, expectedHash: childAutomation.hash, approval: 'manual',
+    automation: childAutomation.id, expectedHash: childAutomation.hash, approval: 'manual', reason: 'Review this automation',
   }, ctx);
   assert.deepEqual(manualAuto.editApproval, {
     setting: 'manual', effective: 'manual',
@@ -109,11 +109,11 @@ test('global, nested project, and individual edit approval settings resolve by n
 
   // Stale hash is refused on individual approval change.
   assert.throws(() => bundleCommands['automation/approval/set'].run(root, {
-    automation: childAutomation.id, expectedHash: childAutomation.hash, approval: 'inherit',
+    automation: childAutomation.id, expectedHash: childAutomation.hash, approval: 'inherit', reason: 'Stale clear',
   }, ctx), /Automation changed/);
 
   const clearedIndividual = bundleCommands['automation/approval/set'].run(root, {
-    automation: childAutomation.id, expectedHash: manualAuto.automation!.hash, approval: 'inherit',
+    automation: childAutomation.id, expectedHash: manualAuto.automation!.hash, approval: 'inherit', reason: 'Clear override',
   }, ctx);
   assert.deepEqual(clearedIndividual.editApproval, {
     setting: null, effective: 'auto',
@@ -122,7 +122,7 @@ test('global, nested project, and individual edit approval settings resolve by n
   });
 
   // Clearing child project returns it to inheriting parent project manual.
-  const clearedChild = bundleCommands['automation/approval/set'].run(root, { under: childProject, approval: 'inherit' }, ctx);
+  const clearedChild = bundleCommands['automation/approval/set'].run(root, { under: childProject, approval: 'inherit', reason: 'Clear child override' }, ctx);
   assert.deepEqual(clearedChild.editApproval, {
     setting: null, effective: 'manual',
     source: { kind: 'project', project: parentProject },
@@ -131,7 +131,7 @@ test('global, nested project, and individual edit approval settings resolve by n
 
   // Global automation (project === null) inherits directly from global setting.
   const globalAutomation = bundleNowWrite(root, db =>
-    createBundleAutomation(db, null, 'Global automation', bundleFor(root, 'v1'), human, '2026-01-01T00:00:00.000Z').automation);
+    createBundleAutomation(db, null, 'Global automation', bundleFor(root, 'v1'), human, '2026-01-01T00:00:00.000Z', 'Synthetic setup').automation);
   assert.deepEqual(bundleNowRead(root, db => resolveAutomationEditApproval(db, globalAutomation)), {
     setting: null, effective: 'auto',
     source: { kind: 'global' },
@@ -159,8 +159,8 @@ test('global, nested project, and individual edit approval settings resolve by n
 
   // Direct store setters work atomically and keep resolve helpers consistent.
   bundleNowWrite(root, db => {
-    setBundleScopeEditApproval(db, null, 'manual', '2026-01-01T00:00:10.000Z');
-    setBundleEditApproval(db, readBundleAutomation(db, globalAutomation.id), 'auto', human, '2026-01-01T00:00:11.000Z');
+    setBundleScopeEditApproval(db, null, 'manual', 'Reset global manual', human, '2026-01-01T00:00:10.000Z');
+    setBundleEditApproval(db, readBundleAutomation(db, globalAutomation.id), 'auto', 'Skip global automation', human, '2026-01-01T00:00:11.000Z');
     assert.equal(resolveGlobalEditApproval(db).effective, 'manual');
     assert.equal(resolveProjectEditApproval(db, parentProject).setting, 'manual');
     assert.equal(resolveAutomationEditApproval(db, readBundleAutomation(db, globalAutomation.id)).effective, 'auto');
@@ -173,19 +173,19 @@ test('synchronous auto-apply requires running automation, auto effective policy,
   const v2 = bundleFor(root, 'v2');
   const v3Coord = bundleFor(root, 'v3', ', uses: { coordinator: true }');
   const saved = bundleNowWrite(root, db => {
-    const created = createBundleAutomation(db, project, 'Sync auto apply', v1, human, '2026-01-01T00:00:00.000Z').automation;
+    const created = createBundleAutomation(db, project, 'Sync auto apply', v1, human, '2026-01-01T00:00:00.000Z', 'Synthetic setup').automation;
     // Draft cannot auto-apply even when project is auto.
-    setBundleScopeEditApproval(db, project, 'auto', '2026-01-01T00:00:01.000Z');
-    const draftAfter = saveBundleAutomation(db, root, created, v2, human, at('2026-01-01T00:00:02.000Z')).automation;
+    setBundleScopeEditApproval(db, project, 'auto', 'Enable project auto', human, '2026-01-01T00:00:01.000Z');
+    const draftAfter = saveBundleAutomation(db, root, created, v2, human, at('2026-01-01T00:00:02.000Z'), 'Synthetic save').automation;
     assert.equal(draftAfter.live, null);
 
     // Enable draft manually, then save v1 → auto-applies immediately in same transaction.
-    const enabled = bundleLifecycle(db, root, draftAfter, { kind: 'enabled' }, human, at('2026-01-01T00:00:03.000Z'));
-    const applied = saveBundleAutomation(db, root, enabled, v1, human, at('2026-01-01T00:00:04.000Z')).automation;
+    const enabled = bundleLifecycle(db, root, draftAfter, { kind: 'enabled' }, 'Synthetic enable', human, at('2026-01-01T00:00:03.000Z'));
+    const applied = saveBundleAutomation(db, root, enabled, v1, human, at('2026-01-01T00:00:04.000Z'), 'Synthetic save').automation;
     assert.equal(applied.live, v1.digest);
 
     // Save v3 adding coordinator access → blocked from auto-apply.
-    const blocked = saveBundleAutomation(db, root, applied, v3Coord, human, at('2026-01-01T00:00:05.000Z')).automation;
+    const blocked = saveBundleAutomation(db, root, applied, v3Coord, human, at('2026-01-01T00:00:05.000Z'), 'Synthetic save').automation;
     assert.equal(blocked.live, v1.digest);
     return blocked;
   });
@@ -200,7 +200,7 @@ test('migration removes AI review schema and review runs cleanly and approval lo
   mkdirSync(metaDir, { recursive: true });
   const dbPath = join(metaDir, 'alpacawork.sqlite');
 
-  // Seed a pre-migration database just before 20261220000000_automation_edit_approval with review data and a historical review Run.
+  // Seed a pre-migration database just before 20261221040000_automation_edit_approval with review data and a historical review Run.
   const seed = new DatabaseSync(dbPath);
   try {
     seed.exec('PRAGMA foreign_keys = ON;');
@@ -209,7 +209,7 @@ test('migration removes AI review schema and review runs cleanly and approval lo
     const now = '2026-12-19T00:00:00.000Z';
     const record = seed.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
     for (const migration of packagedMigrationFiles('control')) {
-      if (migration.name === '20261220000000_automation_edit_approval') break;
+      if (migration.name === '20261221040000_automation_edit_approval') break;
       for (const sql of migration.sql) seed.exec(sql);
       record.run(migration.hash, migration.folderMillis, migration.name, now);
     }

@@ -99,12 +99,17 @@ export function Popup({
     target.focus({ preventScroll: !kept });
     return true;
   }, [host]);
+  // The moving portal host is physically inside the surface but outside its React subtree.
+  const keepHostInteraction = (event: Event) => {
+    if (event.target instanceof Node && host.contains(event.target)) event.preventDefault();
+  };
   return (
     <>
       {narrow ? (
         <>
           {anchor}
-          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}>
+          <ModalSheet open={open} onOpenChange={onOpenChange} label={label} heading={heading} returnTo={opener} takeFocus={takeFocus}
+            onInteractOutside={keepHostInteraction}>
             <div ref={attach} />
           </ModalSheet>
         </>
@@ -114,6 +119,7 @@ export function Popup({
           {anchor}
           {open && (
             <PopoverContent {...heading ? { "aria-labelledby": headingId } : { "aria-label": label }} align={align} className={className}
+              onInteractOutside={keepHostInteraction}
               onOpenAutoFocus={(event) => {
                 if (takeFocus(event)) return;
                 // The first field or button that is enabled takes the focus, as the dialogs do.
