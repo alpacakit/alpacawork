@@ -269,7 +269,7 @@ export function useBalloonPlacement({
   side = "top",
   align,
   clear,
-  reach = 0,
+  readReach,
   isPaused,
   onMeasured,
 }: {
@@ -280,13 +280,13 @@ export function useBalloonPlacement({
   side?: GuideSide;
   align?: GuideAlign;
   clear?: readonly string[];
-  reach?: number;
+  readReach?: () => number;
   isPaused?: () => boolean;
   onMeasured?: (placed: Placed | null, stepId: string | null) => void;
 }): Placed | null {
   const [placement, setPlacement] = useState<(Placed & { step: string }) | null>(null);
-  const latest = useRef({ clear, reach, isPaused, onMeasured });
-  latest.current = { clear, reach, isPaused, onMeasured };
+  const latest = useRef({ clear, readReach, isPaused, onMeasured });
+  latest.current = { clear, readReach, isPaused, onMeasured };
 
   useLayoutEffect(() => {
     if (!active || !selector || !stepId) {
@@ -320,7 +320,7 @@ export function useBalloonPlacement({
         return (holder ? [holder] : shownParts(item)).map(boxOf);
       }) : [];
       const seen = target ? seenBoxOf(target) : null;
-      const extra = latest.current.reach ?? 0;
+      const extra = latest.current.readReach?.() ?? 0;
       const box = seen && extra > 0 ? { ...seen, top: seen.top - extra, height: seen.height + 2 * extra } : seen;
       const next = seen && box && own
         ? { ...placeBalloon(box, { width: own.width, height: own.height }, { width: innerWidth, height: innerHeight }, side, align, clearBoxes), target: seen }

@@ -165,8 +165,8 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
   useRowWords(row, tools, active, phone);
   // One line in every state, at any width.
   return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden">
-    <ReplyReturn /><ParkedReturn />
     {active && <ToLatest area={area} />}
+    <ReplyReturn /><ParkedReturn />
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
       {active && <TaskActionSlot inThread />}
     </div>

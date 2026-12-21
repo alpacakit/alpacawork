@@ -23,6 +23,7 @@ import { currentReader, useCurrentReader } from '@/state/view-store';
 import { useEscapeLayer, ESCAPE_LAYER } from '@/lib/escape-layer';
 import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { useSurfaceDocument } from '@/lib/surface';
+import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
 import { parseDocument, draftDocument, type Document } from './document';
@@ -50,7 +51,7 @@ import { skillsUnverified, type SkillCatalog } from './skills';
 import { useProjectMarks } from '@/data/project-marks';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
 import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
-import { NewMark, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
+import { NewMark, SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation, type FocusAt } from '../coordinator';
 import { useSnippetMarks, useSnippets } from '@/data/snippets';
 import { openSettings } from '@/state/dialog-store';
@@ -561,8 +562,29 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     place(); view.addEventListener('resize', place); at.addEventListener('scroll', place, true);
     return () => { view.removeEventListener('resize', place); at.removeEventListener('scroll', place, true); };
   }, [!!menu, menu?.items.length, at]);
-  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [menu?.index]);
-  useEffect(() => { list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [menu?.category]);
+  const [chipRow, setChipRow] = useState<HTMLDivElement | null>(null);
+  const moreChips = useScrollMore(chipRow);
+  const showChip = (row: HTMLElement, chip: Element) => {
+    const fade = parseFloat(at.defaultView!.getComputedStyle(row).scrollPaddingInlineStart) || 0;
+    const clear = Math.min(fade + 4, Math.max(0, (row.clientWidth - chip.getBoundingClientRect().width) / 2));
+    bringIntoRow(row, chip, clear);
+  };
+  useEffect(() => {
+    const selected = list.current?.querySelector('[role="option"][aria-selected="true"]');
+    if (!selected) return;
+    if (chipRow?.contains(selected)) showChip(chipRow, selected);
+    selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [menu?.index, menu?.kind, chipRow]);
+  useEffect(() => {
+    const selected = chipRow?.querySelector('[aria-pressed="true"]');
+    if (chipRow && selected) showChip(chipRow, selected);
+  }, [menu?.category, chipRow]);
+  const chipRowProps = {
+    ref: setChipRow,
+    'data-more': moreChips,
+    className: "scroll-more-x flex gap-1.5 overflow-x-auto px-2 py-1 [scrollbar-width:none]",
+    onFocus: (event: React.FocusEvent<HTMLDivElement>) => showChip(event.currentTarget, event.target),
+  };
   useLayoutEffect(() => {
     const root = editor?.view.dom.closest('[data-label-editor]');
     return () => { if (root) stopChipMotion(root); };
@@ -573,10 +595,10 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       <SkillAvailability value={catalog}><EditorContent editor={editor} className="col-start-1 row-start-1 min-w-0" /></SkillAvailability>
       <div ref={labelLayer} data-label-layer className={LABEL_LAYER_CLASS} />
     </div>
-    {menu && createPortal(<div ref={list} role="listbox" aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised py-1 text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
+    {menu && createPortal(<div ref={list} role="listbox" data-label-suggestions aria-label={menuName[menu.kind]} style={position} onMouseDown={e => e.preventDefault()} className={cn('fixed z-(--layer-popover) rounded-md border border-lit-line bg-raised text-sm text-ink shadow-float', menu.kind === 'snippet' ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}>
       {/* The snippets' head holds the gear's whole 32px circle: 4px clear of the list's edge above and right and of
           the first row below, its name centred on it. */}
-      <div className={cn('flex flex-none items-center justify-between gap-3 px-3 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
+      <div className={cn('flex flex-none items-center justify-between gap-3 px-2 text-xs text-muted', menu.kind === 'snippet' ? 'pb-1' : 'py-1')}>{menuName[menu.kind]}
         {/* The gear that opens the snippets in Settings, as the gear in other heads opens theirs. */}
         {menu.kind === 'snippet' && <Button variant="ghost" size="icon" data-manage-snippets aria-label={t('input.snippetsManage')} title={t('input.snippetsManage')}
           onClick={() => manageSnippets(menu)} className={cn(HEAD_MARK, '-mr-2 text-muted hover:text-ink')}><Icon name="settings" className="size-3.5" /></Button>}</div>
@@ -586,22 +608,20 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
         : menu.kind === 'snippet' && !saved ? <Message tone="caution" size="line" live className="px-3 py-2" title={t('input.snippetsUnread')} />
         : <Message tone="empty" size="line" live icon="search" className="px-3 py-2" title={t('input.noMatches')} />)}
       {/* The projects lead the list as one row of their labels, scrolled sideways, its far end faded when more follow. */}
-      {menu.items.some(item => item.project) && <div role="group" aria-label={t('input.projects')} data-project-row
-        className="flex gap-1.5 overflow-x-auto border-b border-line px-3 pt-0.5 pb-2 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+      {menu.items.some(item => item.project) && <div className="border-b border-line pb-1">
+        <div role="group" aria-label={t('input.projects')} data-project-row {...chipRowProps}>
         {menu.items.map((item, index) => item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} title={item.id} onClick={() => menu.pick(item)}
-          className={cn('inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', index === menu.index && 'border-muted bg-hover')}>{item.label}</button>)}
-        <span aria-hidden="true" className="w-6 flex-none" />
+          className="inline-flex flex-none items-center gap-1.5 rounded-sm border border-line px-2 py-1 aria-selected:border-muted pointer-coarse:min-h-10">{item.label}</button>)}
+        </div>
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
-      <div className={menu.kind === 'snippet' ? 'grid max-h-84 min-h-0 grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto] overflow-y-auto' : 'contents'}>
-      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 px-3 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'relative col-span-full grid grid-cols-subgrid' : 'flex', index === menu.index && 'bg-hover')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
+      <div className={menu.kind === 'snippet' ? cn('grid max-h-84 min-h-0 overflow-y-auto', SNIPPET_COLUMNS) : 'contents'}>
+      {menu.items.map((item, index) => !item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} onClick={() => menu.pick(item)} className={cn('w-full items-center gap-2 rounded-(--inbox-r-sm) px-2 py-1.5 text-left pointer-coarse:min-h-11', menu.kind === 'snippet' ? 'relative col-span-full grid grid-cols-subgrid' : 'flex')}>{item.label}{menu.kind === 'task' && item.id === viewing && <span data-viewing className="flex-none text-xs text-muted">{t('input.viewing')}</span>}</button>)}
       </div>
-      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-2 pb-1">
-        <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories
-          className="flex scroll-px-8 gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+      {!!menu.categories?.length && <div className="mt-1 flex-none border-t border-line pt-1">
+        <div role="group" aria-label={t('input.snippetCategories')} data-snippet-categories {...chipRowProps}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-            className={cn('max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && 'border-muted bg-hover')}>{name ?? t('input.snippetsAll')}</button>)}
-          <span aria-hidden="true" className="w-6 flex-none" />
+            className="max-w-[12em] flex-none truncate rounded-sm border border-line px-2 py-1 aria-pressed:border-muted pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
         </div>
       </div>}
     </div>, at.body)}

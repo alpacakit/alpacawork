@@ -341,7 +341,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
     }}>
     {/* The offers lie over what is below, so the dialog keeps its height when they come and go (a press elsewhere
         hides them as it lands, and would otherwise move its target). */}
-    <div className="relative flex gap-2">
+    <div className="field-action-row relative flex gap-2">
       <Input {...props} value={value} dir="ltr" autoComplete="off" spellCheck={false} autoCapitalize="off" autoCorrect="off"
         ref={(node) => { input.current = node; if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }}
         placeholder={placeholder ?? (start.data ? t("folderInput.example", { path: fromHome(inside(start.data.path, "my-work"), start.data.home) }) : undefined)}
@@ -356,7 +356,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onKeyDown={onKeyDown} />
       <Button type="button" variant="outline" aria-expanded={walking !== false} data-folder-walk aria-disabled={asking !== null}
-        className="aria-expanded:border-muted aria-expanded:bg-hover narrow:min-h-control-lg"
+        className="aria-expanded:border-muted aria-expanded:bg-hover"
         // Pressed again, the list closes on the folder it shows, as the form would save it (Cancel puts back).
         onClick={() => asking ? undefined : walking === false ? void choose() : close(value)}>
         <Icon name="folder" className="size-4" />{t("folderInput.choose")}

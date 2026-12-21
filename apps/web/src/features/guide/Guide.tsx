@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -11,6 +11,7 @@ import { useDialogStore } from "@/state/dialog-store";
 import { useCurrentReader } from "@/state/view-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { showHowReach, useShowHow } from "@/lib/show-how";
+import { reducedMotion } from "@/lib/motion";
 import { notify } from "@/lib/notify";
 import {
   BALLOON_PRIMARY,
@@ -103,8 +104,7 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
   const covered = useRef(false);
   // Keep the balloon in place behind its own dialog, which makes the target temporarily unavailable to hit testing.
   useLayoutEffect(() => { covered.current = confirmExit; }, [confirmExit]);
-  // While the step's motion plays (useShowStep), the balloon and its ring stay where they stood.
-  const showingRef = useRef<{ current: boolean }>({ current: false });
+  const demo = useRef<"idle" | "waiting" | "playing">("waiting");
   const clearSelectors = useMemo(() => (entry?.clear ?? []).map(name => PARTS[name]), [entry?.clear]);
   const placed = useBalloonPlacement({
     balloonRef: balloon,
@@ -114,14 +114,15 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
     side: entry?.side ?? "top",
     align: entry?.align,
     clear: clearSelectors,
-    reach: entry?.show ? showHowReach(entry.show) : 0,
-    isPaused: () => showingRef.current.current || covered.current,
+    // Reserve room until the demonstration is over, then point directly to the resting control.
+    readReach: () => entry?.show && demo.current === "waiting" && !reducedMotion() ? showHowReach(entry.show) : 0,
+    isPaused: () => demo.current === "playing" || covered.current,
     onMeasured: (next, measuredStep) => {
       setShownStep(measuredStep);
       if (next !== null && returnToGuide.current) setRestoreTick(tick => tick + 1);
     },
   });
-  showingRef.current = useShowStep(entry ?? null, placed !== null && !confirmExit);
+  useShowStep(entry ?? null, placed !== null && !confirmExit, demo);
   // Return focus only after the position check has found a visible target since the dialog closed.
   useLayoutEffect(() => {
     if (!placed || !returnToGuide.current || confirmExit) return;
@@ -148,11 +149,9 @@ export function GoingBalloon({ screen, stage }: { screen: GuideScreen; stage: Go
 /**
  * The motion of a step with one (`show`), played by its part's owner (show-how) a moment after its balloon stands and
  * the owner offers it (a finger lifted, the part able to do it again: offerWhileFree): once each time the balloon stands
- * on a card, stopped or not. Stopped when the balloon goes, the step changes or another card is opened. Returns whether
- * it plays now.
+ * on a card, stopped or not. Stopped when the balloon goes, the step changes or another card is opened.
  */
-function useShowStep(entry: GuideEntry | null, standing: boolean) {
-  const showing = useRef(false);
+function useShowStep(entry: GuideEntry | null, standing: boolean, demo: RefObject<"idle" | "waiting" | "playing">) {
   const card = useCurrentReader(reader => reader.task);
   const kind = entry?.show;
   const offered = useShowHow((state) => !!kind && !!state[kind]);
@@ -161,18 +160,18 @@ function useShowStep(entry: GuideEntry | null, standing: boolean) {
   const played = useRef<string | null>(null);
   useEffect(() => {
     if (!key) { played.current = null; return; }
-    if (!offered || played.current === key) return;
+    if (!offered || played.current === key) { demo.current = "idle"; return; }
+    demo.current = "waiting";
     let stop: (() => void) | undefined;
     const timer = setTimeout(() => {
       const play = useShowHow.getState()[kind!];
-      if (!play) return;
+      if (!play) { demo.current = "idle"; return; }
       played.current = key;
-      showing.current = true;
-      stop = play(() => { showing.current = false; });
+      demo.current = "playing";
+      stop = play(() => { demo.current = "idle"; });
     }, SHOW_AFTER_MS);
-    return () => { clearTimeout(timer); stop?.(); showing.current = false; };
-  }, [key, offered]);
-  return showing;
+    return () => { clearTimeout(timer); stop?.(); demo.current = "idle"; };
+  }, [key, offered, demo]);
 }
 
 function BalloonBody({ screen, entry, facts, again, acknowledge, placed, onExit }: { screen: GuideScreen; entry: GuideEntry; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {

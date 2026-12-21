@@ -821,7 +821,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
 /* Deliverable mode bars size their controls and item rows align with their comparison summary. */
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"], [data-deliverable-item]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"], [data-deliverable-item]) {
-  min-height: var(--inbox-ctrl-h);
+  min-height: var(--field-action-height, var(--inbox-ctrl-h));
   padding-inline: var(--inbox-button-pad, var(--inbox-sp-3));
 }
 /* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
@@ -835,8 +835,12 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
   border-color: var(--inbox-line-strong);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):hover,
-html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:disabled):hover {
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"][data-variant="outline"]:not(:where([data-adapter-choice][aria-pressed="true"])):not(:disabled):hover {
   background: var(--inbox-here-hover);
+}
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-adapter-choice][aria-pressed="true"] {
+  background: var(--press);
+  border-color: var(--press-line);
 }
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"]):not(:where([data-inbox-center] *))[data-variant="outline"]:not(:disabled):active {
   background-image: linear-gradient(var(--inbox-press), var(--inbox-press));
@@ -862,7 +866,8 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
-  border: var(--inbox-search-border, var(--inbox-hair)) solid var(--inbox-line-strong);
+  border: var(--inbox-search-border, var(--inbox-hair)) solid;
+  @apply border-field-line;
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
   @apply shadow-none;
@@ -870,7 +875,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="in
   line-height: var(--inbox-lh-ui);
 }
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"] {
-  height: var(--inbox-ctrl-h);
+  height: var(--field-action-height, var(--inbox-ctrl-h));
   padding-block: 0;
 }
 [data-inbox-search] label:focus-within,
@@ -878,6 +883,9 @@ html[data-inbox-page] :is([data-composer-frame], [data-coordinator-capsule]):foc
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]):focus-visible {
   border-color: var(--inbox-ink-2);
   outline: none;
+}
+html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"])[aria-invalid="true"] {
+  border-color: var(--warn);
 }
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-inline-form] {
   background: transparent;
@@ -939,14 +947,16 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
   @apply shadow-float;
   color: var(--inbox-ink);
 }
-html[data-inbox-page="columns"] body > [role="listbox"] {
+html[data-inbox-page="columns"] body > [role="listbox"],
+[data-label-suggestions] {
   padding: var(--inbox-sp-1);
 }
 html[data-inbox-page="columns"] :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"]) {
   min-height: var(--inbox-ctrl-h);
   border-radius: var(--inbox-r-sm);
 }
-html[data-inbox-page="columns"] :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]) {
+html[data-inbox-page="columns"] :is([data-slot="popover-content"], [data-inbox-popover], body > [role="listbox"]) :is([role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"], [role="menuitemcheckbox"][aria-checked="true"], [role="radio"][aria-checked="true"], [aria-current="true"]),
+[data-label-suggestions] :is([role="option"][aria-selected="true"], [data-snippet-categories] [aria-pressed="true"]) {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }

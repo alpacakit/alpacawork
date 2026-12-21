@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * width it grows to text-md.
  */
 const FIELD_CONTROL_BASE =
-  "w-full min-w-0 min-h-control-md rounded-sm border border-lit-line bg-lit px-2.5 text-base narrow:text-md placeholder:text-soft focus-visible:border-muted aria-invalid:border-warn read-only:text-muted";
+  "w-full min-w-0 min-h-control-md rounded-sm border border-field-line bg-lit px-2.5 text-base narrow:text-md placeholder:text-soft focus-visible:border-muted aria-invalid:border-warn read-only:text-muted";
 
 export const fieldControl = `${FIELD_CONTROL_BASE} py-2`;
 

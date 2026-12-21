@@ -103,6 +103,13 @@
   &[data-more~="end"] { --more-end: var(--more-edge); }
 }
 
+/* A single-line field and its actions share a height, including inside column popovers. */
+@utility field-action-row {
+  --field-action-height: --spacing(9);
+  @variant narrow { --field-action-height: var(--height-control-lg); }
+  & :is([data-slot="input"], [data-slot="button"]) { min-height: var(--field-action-height); }
+}
+
 /* The body and any actions outside its scroll area use the same side inset. */
 @utility dialog-pane-inset {
   --pane-side: --spacing(6);

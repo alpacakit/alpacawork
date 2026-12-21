@@ -219,19 +219,19 @@ function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string
   const status = pending ? "checking" : row.status;
   const statusText = (value: StartAgent["status"]) => value === "missing"
     ? t("agents.missing", { command: row.command ?? row.name }) : t(`agents.${value}`);
-  // Either result can use the same switch. Keep the space both translations need at this width.
-  const variants: readonly StartAgent["status"][] = row.status === "checking" || canWork(row) ? ["ready", "found"] : [row.status];
-  return <span className="min-w-0">
-    <span className="block font-semibold">{name}</span>
-    <span className={cn("flex items-baseline gap-1.5 text-sm text-muted",
-      !pending && row.status === "ready" && "text-done", (pending || row.status === "missing") && "text-soft")}>
-      <TextMark><i className={cn("size-1.5 rounded-full bg-current", pending && "animate-pulse")} /></TextMark>
-      <span className="grid min-w-0 [word-break:auto-phrase]">
-        <span className="col-start-1 row-start-1">{statusText(status)}</span>
-        {variants.filter(value => value !== status).map(value =>
-          <span key={value} aria-hidden className="invisible col-start-1 row-start-1">{statusText(value)}</span>)}
+  // Reserve both results' heights while centring the visible name and status as one block.
+  const variants = new Set<StartAgent["status"]>([status]);
+  if (row.status === "checking" || canWork(row)) { variants.add("ready"); variants.add("found"); }
+  return <span className="grid min-w-0">
+    {[...variants].map(value => <span key={value} aria-hidden={value !== status}
+      className={cn("col-start-1 row-start-1 min-w-0 self-center", value !== status && "invisible")}>
+      <span data-name={value === status ? undefined : name} className="block font-semibold before:content-[attr(data-name)]">{value === status && name}</span>
+      <span className={cn("flex items-baseline gap-1.5 text-sm text-muted",
+        value === "ready" && "text-done", (value === "checking" || value === "missing") && "text-soft")}>
+        <TextMark><i className={cn("size-1.5 rounded-full bg-current", value === "checking" && "animate-pulse")} /></TextMark>
+        <span className="min-w-0 [word-break:auto-phrase]">{statusText(value)}</span>
       </span>
-    </span>
+    </span>)}
   </span>;
 }
 

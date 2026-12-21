@@ -71,10 +71,10 @@ export function sparkShape(points: readonly SparkPoint[], window: { from: number
   return { paths: pieces.map(draw), areas, bands, lineY: y(line), last: pieces[pieces.length - 1]?.at(-1) ?? null };
 }
 
-/** "42.5 / 48 GB": a GPU's VRAM in use over its whole, as nvidia-smi reads, the whole rounded as a card is sold (47.99 GiB reads 48). */
-export function formatVramUsed(memory: { usedBytes: number; totalBytes: number }, locale: string): string {
+/** A GPU's used and total VRAM, with the total rounded as a card is sold (47.99 GiB reads 48). */
+export function formatVramCapacity(memory: { usedBytes: number; totalBytes: number }, locale: string) {
   const used = memory.usedBytes / GB;
   const whole = memory.totalBytes / GB;
   const wholeDigits = Number.isInteger(Math.round(whole * 10) / 10) ? 0 : 1;
-  return `${gigabytes(used, locale, used < 100 ? 1 : 0, false)} / ${gigabytes(whole, locale, wholeDigits, true)}`;
+  return { used: gigabytes(used, locale, used < 100 ? 1 : 0, false), total: gigabytes(whole, locale, wholeDigits, true) };
 }

@@ -323,6 +323,7 @@
   --color-aside: var(--aside);
   --color-line: var(--line);
   --color-lit-line: var(--lit-line);
+  --color-field-line: color-mix(in oklab, var(--lit-line), var(--muted) 40%);
   --color-rule: var(--rule);
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);

@@ -6,6 +6,7 @@ import { Message } from "@/components/ui/message";
 import { PendingRegion } from "@/components/ui/loadable";
 import { HelpTip } from "@/components/ui/tip";
 import { dayClock } from "@/domain/day-clock";
+import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useFieldCatalog } from "@/data/fields";
 import { shownContextParts } from "@/domain/field-display";
@@ -34,7 +35,7 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
   return <div data-task-about className="pb-6" dir="auto">
     <TaskDates task={task} />
     {/* Its own box, so what comes first is first here and starts level with the dates, which it wraps around. */}
-    <div data-task-context aria-busy={pending}>
+    <div data-task-context aria-busy={pending} className={task.kind === "project" ? "narrow:[word-break:auto-phrase]" : undefined}>
       {pending ? <PendingRegion pending shape="text" />
         : goal || rest ? <>{goal && <MarkdownBody text={goal} task={markdownTask} onFollow={onFollow} />}{rest && <div className="not-first:[&>[data-markdown-body]>:first-child]:mt-type-section"><MarkdownBody text={rest} task={markdownTask} onFollow={onFollow} /></div>}</>
         : <Message tone="empty" size="line" className="mt-type-section first:mt-0" title={t("overview.empty")} />}
@@ -46,8 +47,8 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
  * When the task began and when its record last moved (its first and latest log entries), as every timeline says a time.
  * Until a later time can be told from its creation there is one time to say. It stands at the end of the page's first
  * line with the help mark that says when the context is passed on (a project's context has its own wording): seen on
- * opening, on any width, without pushing the goal down or being read before it. The mark stays when there is no time
- * to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
+ * opening. A project on a phone gives the times their own line so its summary can use the full width. The mark stays
+ * when there is no time to tell. Only a fact's heading or the empty note stands beside it: a body may open with code, a table or a picture,
  * so it starts below.
  */
 function TaskDates({ task }: { task: DatedTask }) {
@@ -58,7 +59,8 @@ function TaskDates({ task }: { task: DatedTask }) {
   const created = when(task.createdAt);
   const updated = when(task.updatedAt);
   const moved = updated && updated !== created;
-  return <p data-task-dates className="float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.75 text-xs text-muted tabular-nums">
+  return <p data-task-dates className={cn("float-end mt-0 mb-1 ms-4 flex items-center gap-1 pt-0.75 text-xs text-muted tabular-nums",
+    task.kind === "project" && "narrow:float-none narrow:ms-0 narrow:mb-2 narrow:flex-wrap narrow:justify-end")}>
     {created && <time data-task-created dateTime={task.createdAt!}>{t("overview.createdAt", { time: created })}</time>}
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}

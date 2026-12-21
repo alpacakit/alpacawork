@@ -66,8 +66,8 @@ export function ProjectColorField({ id, name, value, onChange, labelledBy, class
         {MARK_SWATCHES.map((swatch) => <button key={swatch.key} type="button" data-swatch={swatch.key}
           aria-pressed={swatch.color === value} aria-label={swatchName[swatch.key]} title={swatchName[swatch.key]}
           onClick={() => onChange(swatch.color)}
-          className="grid size-9 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ink/40 narrow:size-11">
-          <span className={cn("block size-[26px] rounded-[7px] ring-1 ring-line ring-inset",
+          className="grid size-9 place-items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-muted narrow:size-11">
+          <span className={cn("block size-[26px] rounded-sm ring-1 ring-line ring-inset",
             swatch.color === value && "ring-2 ring-ink ring-offset-2 ring-offset-raised")} style={{ background: swatch.color }} />
         </button>)}
       </div>

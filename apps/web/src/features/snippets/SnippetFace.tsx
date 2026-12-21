@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { snippetLine, type Snippet } from '@alpacawork/contract';
 import { cn } from '@/lib/utils';
 
+export const SNIPPET_COLUMNS = 'grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto]';
+
 /**
  * A snippet on one row, the input's list and Settings' alike: what calls it leads, in ink. Two cells of the row's grid:
  * the texts of keyed ones line up, and one without a key takes both.

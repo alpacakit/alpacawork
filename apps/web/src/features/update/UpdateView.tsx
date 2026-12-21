@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { useWriteDisabled } from "@/data/queries";
+import { SETTING_HEADING } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
@@ -200,7 +201,7 @@ function ServerUpdateSettings({ nested = false }: { nested?: boolean }) {
       </SettingRow>}
     </div>
     <section>
-      <TargetsHeading className="m-0 text-base font-semibold">{t("update.page.targets")}</TargetsHeading>
+      <TargetsHeading className={cn("m-0", SETTING_HEADING)}>{t("update.page.targets")}</TargetsHeading>
       <p className="m-0 mt-1 text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsNote")}</p>
       {targets === null ? <RegionSkeleton shape="settingRows" rows={3} className="mt-3" /> : <ul className="m-0 mt-3 list-none border-t border-line p-0">
         {items.map(item => <li key={item.key} data-update-target={item.key} className="flex min-h-12 items-center gap-3 border-b border-line py-2">
