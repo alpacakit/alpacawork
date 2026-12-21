@@ -7,6 +7,8 @@ import { SoonRing } from './SoonRing';
 import { isOutgoingIn, latestOutgoing, outgoingFinished, useOutbox } from './editor/outbox';
 import { localDeliveryText } from './delivery-copy';
 import { deliveryLine, deliveryLineWords, deliveryOf, type DeliveryFacts, type DeliveryLine } from './delivery-line';
+import { useChatArrival } from "@/state/chat-arrival";
+import { useTask } from "@/data/queries";
 import { useDraftStore } from '@/features/forms/draft-store';
 import { useShallow } from 'zustand/react/shallow';
 import type { CSSProperties } from "react";
@@ -82,6 +84,19 @@ function useLastWords(): LastWords {
   const read = useConversation(state => state.read);
   return lastWords(shown, now, read, working, t);
 }
+/** Keep both sides of the translated title intact, including verbs that follow the title. */
+function CreationLine({ title, id }: { title: string; id: string }) {
+  const { t } = useTranslation("tree");
+  const slot = "￼";
+  const [before, after] = t("home.created", { title: slot }).split(slot);
+  return <>
+    <span className="shrink-0 whitespace-pre">{before}</span>
+    <bdi className="min-w-0 truncate">{title}</bdi>
+    <span className="shrink-0 whitespace-pre">{after}</span>
+    <bdi className="ms-1 shrink-0 whitespace-nowrap">{id}</bdi>
+  </>;
+}
+
 /** A finger's press just under the pill still lands, as on the tools beside it. */
 const TOUCH_BELOW = "relative pointer-coarse:before:absolute pointer-coarse:before:inset-x-0 pointer-coarse:before:top-0 pointer-coarse:before:-bottom-2 pointer-coarse:before:content-['']";
 /**
@@ -95,6 +110,8 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   const { t } = useTranslation("ui");
   const { running, said, unread, saying, waiting } = useLastWords();
   const soon = useSoon();
+  const arrival = useChatArrival();
+  const task = useTask(arrival?.id);
   const root = useConversation(state => state.root);
   const mine = latestOutgoing(useShownConversation().local);
   useDeliverySurface(root, useToolsHere(true), mine && !outgoingFinished(mine) ? mine.id : undefined, mine?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
@@ -109,16 +126,39 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
       <SoonRing until={soon.due} /><span role="status" className="min-w-0 cap-truncate">{t('coordinatorCard.soon')}</span></button>
     <CancelUnsent turn={soon} className={cn(LINE_ACTION, TOUCH_BELOW, 'ml-0 flex h-full flex-none items-center rounded-r-full pl-2.5 pr-3.5 hover:bg-hover')}><span className="cap-box">{i18n.t('undo.toast.undo')}</span></CancelUnsent>
   </div>;
-  return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none"}
+  const state = arrival && task ? "arrival" : running ? "running" : waiting ? "waiting" : unread ? "unread" : said ? "read" : "none";
+  return <button type="button" data-coordinator-pill data-coordinator-expand data-coordinator-pill-state={state}
     // Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title.
     onClick={() => useConversation.getState().setExpanded(true)} title={t("coordinatorCard.expand")}
     style={style} className={cn(ROW_GIVES_WAY, "pointer-events-auto relative hover:bg-hover", COORDINATOR_PILL_FRAME, TOUCH_BELOW)}>
-    {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
-      : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
-      : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
-      : <Icon name="chat" className="size-4 flex-none text-muted" />}
-    {/* At work only its dot pulses: the words stay as legible as the rest. */}
-    <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
-      {running ? saying : said ?? t("coordinatorCard.expand")}</span>
+    {arrival && task ? <ArrivalVoice arrival={arrival} task={task} /> : <>
+      {running ? <i aria-hidden="true" className="size-2 flex-none rounded-full bg-working motion-safe:animate-pulse" />
+        : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
+        : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
+        : <Icon name="chat" className="size-4 flex-none text-muted" />}
+      {/* At work only its dot pulses: the words stay as legible as the rest. */}
+      <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
+        {running ? saying : said ?? t("coordinatorCard.expand")}</span>
+    </>}
   </button>;
+}
+
+function ArrivalVoice({ arrival, task }: {
+  arrival: NonNullable<ReturnType<typeof useChatArrival>>;
+  task: { title: string; id: string };
+}) {
+  const { t } = useTranslation("tree");
+  return <span role="status" data-arrival-voice data-arrival-leaving={arrival.stage === "leaving" || undefined}
+    className="flex min-w-0 items-center whitespace-nowrap">
+    <Icon name="chat" className="me-2 size-4 flex-none text-muted" />
+    {arrival.phase === "running" ? t("home.started") : <CreationLine title={task.title} id={task.id} />}
+  </span>;
+}
+
+export function ThreadArrival() {
+  const arrival = useChatArrival();
+  const task = useTask(arrival?.id);
+  return arrival && task ? <div className="flex min-w-0 shrink-0 px-3 py-2 text-sm text-muted">
+    <ArrivalVoice arrival={arrival} task={task} />
+  </div> : null;
 }

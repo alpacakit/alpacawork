@@ -5,11 +5,13 @@ import { i18n,startI18n } from "@alpacawork/i18n";
 import { resolveAgentSetting } from "@alpacawork/contract/agent-settings";
 import { queryClient } from "../src/data/query-client";
 import { resources } from "../src/data/resources";
+import { LastWordsPill, ThreadArrival } from "../src/features/coordinator/LastWords";
+import { ShownConversationProvider } from "../src/features/coordinator/shown";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace,at,dto,homeFixture,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
+import { TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
 import { problemResponse } from "./problem";
 
 /**
@@ -54,6 +56,127 @@ test("a row's summary is the server's: its children finished of all", () => {
     home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 1, total: 3 } }]) }));
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
+});
+
+test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
+  vi.useFakeTimers();
+  const style = document.documentElement.style;
+  style.setProperty("--motion-arrival-wait", "5000ms");
+  style.setProperty("--motion-arrival-start", "3000ms");
+  style.setProperty("--motion-base", "200ms");
+  onTestFinished(() => {
+    vi.useRealTimers();
+    for (const key of ["arrival-wait", "arrival-start", "base"]) style.removeProperty(`--motion-${key}`);
+  });
+  const at = new Date().toISOString();
+  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const tasks = [dto({ id: "T1", title: "Existing", log: [chat] })];
+  const list = (running = false) => {
+    const data = screenData(tree({ tasks: [...tasks], home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
+      ...(running && { runs: [run("R1", { taskId: "T3", state: "running", endedAt: null })], runningRuns: { T3: 1 } }) }));
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
+      <ShownConversationProvider><LastWordsPill style={{}} /></ShownConversationProvider>
+    </TestWorkspace>;
+  };
+  const { container, rerender } = render(list());
+  fireEvent.click(container.querySelector("[data-inbox-doing-toggle]")!);
+  expect(heading(container, "doing")).not.toContain("Existing");
+  tasks.push(dto({ id: "T2", title: "Manual", log: [logEntry({ at })] }));
+  rerender(list());
+  expect(heading(container, "doing")).not.toContain("Manual");
+  const title = "Fix overlapping tax and invoice details";
+  tasks.push(dto({ id: "T3", title, log: [chat] }));
+  rerender(list());
+  const pill = () => container.querySelector("[data-coordinator-pill]")!;
+  const subject = pill().querySelector("bdi")!;
+  expect(subject.textContent).toBe(title);
+  expect(subject.classList.contains("truncate")).toBe(true);
+  expect(pill().textContent).toContain(i18n.t("tree:home.created", { title }));
+  expect(pill().textContent).toContain("T3");
+  expect(heading(container, "doing")).toContain(i18n.t("tree:status.queued"));
+  act(() => vi.advanceTimersByTime(5100));
+  rerender(list(true));
+  act(() => vi.advanceTimersByTime(2500));
+  expect(heading(container, "doing")).toContain(title);
+  expect(pill().textContent).toContain(i18n.t("tree:home.started"));
+  act(() => vi.advanceTimersByTime(700));
+  expect(heading(container, "doing")).not.toContain(title);
+  expect(pill().textContent).not.toContain(i18n.t("tree:home.started"));
+});
+
+test("a new chat task reports the same queue or warning in the heading and its row", () => {
+  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const list = (status?: "queued" | "unclear" | null) => {
+    const tasks = [dto({ id: "T1", state: "doing" })];
+    if (status !== undefined) tasks.push(dto({ id: "T2", state: "doing", log: [chat] }));
+    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))) }));
+    if (status !== undefined) data.tasks.find(task => task.id === "T2")!.rowFacts.status = status && { kind: status };
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  };
+  const { container, rerender } = render(list());
+  for (const status of ["queued", null, "unclear"] as const) {
+    rerender(list(status));
+    const word = container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
+    expect(word).toBe(i18n.t(status === "unclear" ? "tree:status.unclear" : "tree:status.queued"));
+    const toggle = container.querySelector("[data-inbox-doing-toggle]")!;
+    expect(heading(container, "doing")).not.toContain(word);
+    fireEvent.click(toggle);
+    expect(heading(container, "doing")).toContain(word);
+    fireEvent.click(toggle);
+  }
+});
+
+test.each([false, true])("the conversation delivers once when the row becomes readable (reduced motion: %s)", async reduced => {
+  const media = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => query.includes("prefers-reduced-motion")
+    ? { ...media(query), matches: reduced } : media(query));
+  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const list = (phase?: "waiting" | "running") => {
+    const tasks = [dto({ id: "T1" })];
+    if (phase) tasks.unshift(dto({ id: "T2", title: "New work", log: [chat] }));
+    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
+      ...(phase === "running" && { runs: [run("R1", { taskId: "T2", state: "running", endedAt: null })], runningRuns: { T2: 1 } }) }));
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" />
+      <div data-coordinator-panel><ThreadArrival /></div>
+    </TestWorkspace>;
+  };
+  let sheetTop = 80;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.matches("[data-arrival-voice]")) return new DOMRect(20, 500, 250, 20);
+    if (this.matches("[data-coordinator-panel]")) return new DOMRect(10, sheetTop, 300, 550);
+    if (this.matches('[data-motion-key="T2"]')) return new DOMRect(10, 100, 300, 50);
+    return new DOMRect(0, 0, 320, 600);
+  });
+  const { container, rerender } = render(list());
+  const rail = () => document.querySelector<HTMLElement>("[data-arrival-rail]");
+  const voice = () => container.querySelector("[data-coordinator-panel]")!.textContent;
+  rerender(list("waiting"));
+  expect(voice()).toContain("New work");
+  expect(heading(container, "doing")).not.toContain("New work");
+  rerender(list("running"));
+  expect(voice()).toContain(i18n.t("tree:home.started"));
+  expect(rail()).toBeNull();
+  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
+  sheetTop = 110;
+  fireEvent.resize(window);
+  const label = container.querySelector('[data-row="T2"] [data-row-label]')!;
+  expect(getComputedStyle(label).visibility).toBe("visible");
+  expect(label.textContent).toContain("New work");
+  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
+  expect(rail()).toBeNull();
+  sheetTop = 140;
+  fireEvent.resize(window);
+  if (reduced) {
+    expect(rail()).toBeNull();
+  } else {
+    expect(getComputedStyle(label).visibility).toBe("visible");
+    expect(rail()?.style.top).toBe("125px");
+    expect(rail()?.style.height).toBe("385px");
+    await act(async () => {});
+  }
+  expect(container.querySelector('[data-row="T2"] [data-arrival-glow]')).toBeTruthy();
+  fireEvent.resize(window);
+  expect(rail()).toBeNull();
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

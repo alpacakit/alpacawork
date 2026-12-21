@@ -559,14 +559,75 @@ html[data-page-inbox-chat-held] [data-inbox] {
 
 /* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
+  position: relative;
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
 }
+[data-arrival="pending"] { visibility: hidden; }
+[data-motion-key] > [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
+
+[data-arrival]:not([data-arrival="pending"], [data-arrival-leaving]) { animation: arrival-in var(--motion-slow) var(--ease-out); }
+[data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-arrival-mark] > svg { animation: arrival-start var(--motion-slow) var(--ease-pop); }
+  [data-arrival-mark] > i { animation: motion-spin var(--motion-arrival-wait) var(--ease-linear) infinite; }
+  [data-inbox-doing-toggle]:has([data-arrival]:not([data-arrival="pending"])) [data-disclosure-count] {
+    animation: motion-rise var(--motion-base) var(--ease-out);
+  }
+}
+[data-inbox-doing-toggle]:has([data-arrival]) > :first-child { flex: none; }
+[data-inbox="sheet"] [data-inbox-doing-toggle]:has([data-arrival]) [data-folded-speed] { display: none; }
+[data-arrival-glow] {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: var(--inbox-hair) solid currentColor;
+  outline: 3px solid color-mix(in oklab, currentColor 18%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  @media (prefers-reduced-motion: no-preference) { animation: arrival-glow var(--motion-tint) var(--ease-out); }
+}
+@container inbox-left-stage (inline-size < 460px) {
+  [data-inbox-doing-toggle]:has([data-arrival]) [data-inbox-folded-bars] { display: none; }
+  [data-inbox-doing-toggle]:has([data-arrival]) [data-heading-agents]:has([data-agent] + [data-agent]) { display: none; }
+}
+[data-arrival-rail] {
+  position: fixed;
+  pointer-events: none;
+  z-index: var(--layer-coordinator);
+  display: flex;
+  justify-content: center;
+  width: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(transparent, color-mix(in oklab, var(--working) 45%, transparent), transparent);
+}
+[data-arrival-rail] > i {
+  flex: none;
+  width: 6px;
+  height: 46px;
+  border-radius: 3px;
+  transform-origin: top;
+  background: linear-gradient(var(--working), transparent);
+}
+@keyframes arrival-in {
+  from { opacity: 0; transform: translateX(calc(-1 * var(--motion-shift))); }
+}
+@keyframes arrival-start {
+  from { opacity: 0; transform: scale(.3) rotate(-90deg); }
+}
+@keyframes arrival-glow {
+  0%, 100% { opacity: 0; }
+  8%, 35% { opacity: 1; }
+}
+@keyframes arrival-out { to { opacity: 0; } }
+
 [data-inbox-doing-head] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
 }
 [data-inbox-doing-card] [data-inbox-doing-toggle] {
+  /* The tray keeps its old height while folding. The glow belongs to the toggle alone. */
+  position: relative;
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
   padding-inline: calc(var(--inbox-row-pad) - var(--inbox-hair));
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));

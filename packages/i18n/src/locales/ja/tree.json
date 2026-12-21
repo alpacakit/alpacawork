@@ -54,9 +54,11 @@
   },
   "home": {
     "awaited": "待機中",
+    "created": "「{{title}}」を作成しました",
     "finished": "完了",
     "held": "保留",
     "running": "作業中",
+    "started": "担当が作業を始めました",
     "todo": "未着手",
     "turn": "確認待ち",
     "turnNone": "確認待ちのタスクはありません",

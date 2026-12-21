@@ -137,7 +137,7 @@ export function sectionTops(rows: readonly Listed[], index: TaskIndex) {
 }
 
 /** A node's task as its row in the home list is drawn: with the section the row is listed in. */
-const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
+export const listedTask = ({ task, row }: Listed): Task => row ? { ...task, homeRow: row } : task;
 
 /** Opens a task from the task list, leaving any non-task face so the task screen takes center stage. */
 export function openListedTask(id: string) {

@@ -54,9 +54,11 @@
   },
   "home": {
     "awaited": "等待中",
+    "created": "已创建“{{title}}”",
     "finished": "已完成",
     "held": "已搁置",
     "running": "进行中",
+    "started": "负责人已开始工作",
     "todo": "未开始",
     "turn": "待验收",
     "turnNone": "没有待验收的任务",

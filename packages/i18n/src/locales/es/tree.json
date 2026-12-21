@@ -54,14 +54,16 @@
   },
   "home": {
     "awaited": "En espera",
+    "created": "Se creó «{{title}}»",
     "finished": "Completadas",
     "held": "En pausa",
     "running": "En curso",
+    "started": "El agente empezó a trabajar",
     "todo": "Sin iniciar",
     "turn": "Por revisar",
     "turnNone": "No hay tareas por revisar",
-    "unreadCount_one": "{{count}} sin leer por revisar",
     "unreadCount_many": "{{count}} sin leer por revisar",
+    "unreadCount_one": "{{count}} sin leer por revisar",
     "unreadCount_other": "{{count}} sin leer por revisar"
   },
   "row": {

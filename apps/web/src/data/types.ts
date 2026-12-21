@@ -59,6 +59,7 @@ export type Task = {
   updatedAt: string;
   createdAt?: string | null;
   movedAt: number;
+  createdInChat?: boolean;
   /** The automation that created it itself, as it was named then; absent for one a person or an agent created. */
   madeBy?: ProjectedIndexDTO["tasks"][number]["madeBy"];
 };
