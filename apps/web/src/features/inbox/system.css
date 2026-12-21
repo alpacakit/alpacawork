@@ -866,8 +866,7 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
-  border: var(--inbox-search-border, var(--inbox-hair)) solid;
-  @apply border-field-line;
+  border-width: var(--inbox-search-border, var(--inbox-hair));
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
   @apply shadow-none;

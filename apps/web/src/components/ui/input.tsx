@@ -12,7 +12,7 @@ const FIELD_CONTROL_BASE =
   "w-full min-w-0 min-h-control-md rounded-sm border border-field-line bg-lit px-2.5 text-base narrow:text-md placeholder:text-soft focus-visible:border-muted aria-invalid:border-warn read-only:text-muted";
 
 /** The shared frame for a toolbar input or a native filter beside it. */
-export const toolbarField = "h-control-md rounded-md border border-lit-line bg-field focus-within:border-ink";
+export const toolbarField = "h-control-md rounded-md border border-field-line bg-field focus-within:border-ink";
 
 export const fieldControl = `${FIELD_CONTROL_BASE} py-2`;
 

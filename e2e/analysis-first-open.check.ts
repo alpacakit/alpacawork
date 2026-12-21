@@ -224,12 +224,18 @@ test("analysis graph selections reuse their detail tab while different tasks ope
   await expect(page).toHaveURL(url => url.searchParams.get("drill") === "turnActivity" && url.searchParams.get("drillTab") === null);
   await expect(drill.locator('[data-unit-row="T111"]').first()).toBeVisible();
   await expect(drillTab).toHaveCount(1);
+  // A task opens beside the drill it was opened from, keeping the drill available.
+  const center = page.locator('[data-desk-slot="center.top"]');
+  const firstTask = center.locator('[data-desk-tab="task:T111"]').getByRole("tab");
+  const secondTask = center.locator('[data-desk-tab="task:T113"]').getByRole("tab");
   await drill.locator('[data-unit-row="T111"]').first().click();
-  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await expect(firstTask).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(url => url.searchParams.get("task") === "T111");
   await drillTab.getByRole("tab").click();
   await drill.locator('[data-unit-row="T113"]').first().click();
-  await expect(right.locator('[data-desk-tab="task:T113"]')).toHaveCount(1);
-  await expect(right.locator('[data-desk-tab="task:T111"]')).toHaveCount(1);
+  await expect(secondTask).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(url => url.searchParams.get("task") === "T113");
+  await expect(firstTask).toHaveAttribute("aria-selected", "false");
   await expect(drillTab).toHaveCount(1);
 });
 

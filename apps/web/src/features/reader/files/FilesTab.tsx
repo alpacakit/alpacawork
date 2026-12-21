@@ -112,7 +112,7 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
     {/* The chips fold within their own box, so the copy stays at the end of the first line. */}
     <div role="toolbar" aria-label={t("files.path")} className="flex items-start gap-1.5">
       <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
-        <Seg label={t("files.path")} items={folders} value={chip} onChange={onOpen} onAgain={() => onOpen(chip)} size="sm" dataKey="data-files-chip" />
+        <Seg label={t("files.path")} items={folders} value={chip} onChange={onOpen} onAgain={() => onOpen(chip)} size="sm" />
       </div>
       <Button variant="ghost" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} className={cn(HEAD_MARK, "flex-none")} onClick={() => copyLink(task.id, activeFolder)}>
         <Icon name="copy" className="size-3.5" />
