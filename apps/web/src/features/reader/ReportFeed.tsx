@@ -33,7 +33,7 @@ import { beforeWork } from "@/domain/before-work";
 import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
-import { TONE, stateWord } from "@/components/ui/tone";
+import { TONE } from "@/components/ui/tone";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -42,7 +42,7 @@ import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, use
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
-import type { Task, TaskDetail, TaskState } from "@/data/types";
+import type { Task, TaskDetail } from "@/data/types";
 import { isCurrentWait } from "@/domain/pending-report";
 import { FINISH_MARK, firstReportMedia, isInstruction, reportEvent, reportTone, turnRecord, type ReportEvent } from "@/domain/report-events";
 import { endAgents, type EndAgent, type EndAgentName } from "@/domain/end-agent";
@@ -109,7 +109,7 @@ import { TaskAbout, type ContextTask } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
-import { AgentNames, DayBase, FeedWords, Today, useFeedClock, useFeedWords } from "./feed-context";
+import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
@@ -1293,7 +1293,6 @@ type RecordProps = RowProps & { /** A jump landed on it (LIT). */ flash: boolean
 function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggle, task, gallery, onFollow, reply, passed, answers, handed, verdicts, endAbove, figures, turnHead, turnNumber, embeddedWork }: RecordProps & { turnHead?: TurnHead | null; turnNumber?: number }) {
   const { reader: t, ui, locale } = useFeedWords();
   // The request a jump names among those the reply tells, if any: only that reply is drawn again when the jump moves.
-  const stateWords = (state: TaskState) => stateWord(state, ui);
   const label = useFeedClock(true);
   const { report, sameTitle: same, outcome } = row;
   const home = report.taskId;
@@ -1311,11 +1310,15 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     : reply ? firstReportLine(report.description ?? "")
     : asked ? taskStatement(asked, home)
     : report.carriedOn ? carriedOnWords(report, names, t, ui)
-    : report.changed ? t("reportFeed.row.changedTo", { state: stateWords(report.changed) })
-    : report.cause ? causeReason(report.cause, ui)
-    : report.kind === "error" || report.kind === "run_end" ? t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") })
-    : report.kind === "answer" ? answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord
-    : recordHeading(report) || kindWord;
+    : historyRecordHeading({
+      changed: report.changed, body: report.note?.description ?? report.description, kind: kindWord,
+      title: () => {
+        if (report.cause) return causeReason(report.cause, ui);
+        if (report.kind === "error" || report.kind === "run_end") return t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") });
+        if (report.kind === "answer") return answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord;
+        return recordHeading(report);
+      },
+    }, t, ui);
   const received = report.consumedBy?.length ? t("reportFeed.received") : null;
   const context = { task, gallery, onFollow };
   // The other Task the row names: where an instruction passed on went, or the Task at either end of any other row.

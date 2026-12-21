@@ -80,25 +80,14 @@
     }
   },
   "reportForm": {
-    "approveDescription": "已验收结果。",
-    "approveTitle": "已完成",
     "chooseAgain": "任务已发生变化。请重新选择状态",
     "heading": "更改 {{id}} 的状态",
-    "holdDescription": "暂时搁置。",
-    "holdTitle": "已搁置",
-    "reportDescription": "写入历史的说明",
-    "reportDescriptionHint": "用 Markdown 写详情和图片",
-    "reportTitle": "写入历史的标题",
-    "reportTitleHint": "用一行写出报告的要点",
+    "memo": "写入历史的备注（选填）",
+    "memoHint": "原因或简短说明（支持 Markdown）",
     "restoreChoice": "取消搁置（状态：{{state}}）",
-    "restoreDescription": "如果搁置期间收到了结果或回答，工作将继续执行。",
-    "restoreTitle": "取消搁置",
     "statePick": "更改状态",
     "statePickHint": "更改 {{id}} 的状态",
-    "stopDescription": "停止此任务及其下的任务。",
-    "stopTitle": "已停止",
-    "submit": "更新",
-    "words": "写入历史的报告"
+    "submit": "更新"
   },
   "responsibleForm": {
     "change": "更改",

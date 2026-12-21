@@ -40,7 +40,7 @@ import { controlTreeSchema,type ControlTreeDTO } from "@alpacawork/contract/cont
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { headOf,TestWorkspace,at,homeFixture,screenData,taskFixture,tree,dto,logEntry,run,userBall } from "./fixtures";
-import { setupForms,written,submit,reportData,reportPopup,reportTitleField,reportDescriptionField } from "./forms-fixture";
+import { setupForms,written,submit,reportData,reportPopup,reportMemoField } from "./forms-fixture";
 import { problemResponse } from "./problem";
 
 
@@ -109,7 +109,7 @@ test("popup composition-end Escape is ignored, while plain Escape later closes i
   const data = reportData();
   render(<TestWorkspace data={data}><StateControl task={data.tasks[0]!} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Change state" }));
-  const field = reportTitleField();
+  const field = reportMemoField();
   fireEvent.change(field, { target: { value: "Typed report" } });
   fireEvent.compositionStart(field); fireEvent.compositionEnd(field);
   fireEvent.keyDown(field, { key: "Escape" });
@@ -118,7 +118,7 @@ test("popup composition-end Escape is ignored, while plain Escape later closes i
   fireEvent.keyDown(field, { key: "Escape" });
   await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Change state" }));
-  expect(reportTitleField().value).toBe(i18n.t("forms:reportForm.holdTitle"));
+  expect(reportMemoField().value).toBe("");
 });
 
 test("on a phone the task's Done at the foot is labelled, while it awaits your review, and ready without a conversation input", () => {
@@ -243,72 +243,27 @@ test("the state form offers only stateChoices, and saving writes that state dire
   const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
   const { reports } = withInput(data, reportPopup(data.tasks[0]!));
   // A review's decision carries its explanation as the user's words.
+  fireEvent.click(screen.getByRole("radio", { name: "On hold" }));
+  fireEvent.change(reportMemoField(), { target: { value: "The acceptance cases all passed." } });
   fireEvent.click(screen.getByRole("radio", { name: "Done" }));
-  fireEvent.change(reportTitleField(), { target: { value: "Verified all acceptance cases" } });
-  fireEvent.change(reportDescriptionField(), { target: { value: "The acceptance cases all passed." } });
   fireEvent.click(sendReport());
   await waitFor(() => expect(reports).toHaveLength(1));
   expect(reports[0]).toMatchObject({ task: "T1", decision: "adopted", expectedTaskHash: "a".repeat(64),
-    title: "Verified all acceptance cases", description: "The acceptance cases all passed." });
+    description: "The acceptance cases all passed." });
+  expect(reports[0]).not.toHaveProperty("title");
   expect(useDialogStore.getState().dialog).toBeNull();
 });
 
-test("each state choice fills the title and body with its own words; a choice moves only the words left as they were", async () => {
-  const words = (key: string) => [i18n.t(`forms:reportForm.${key}Title`), i18n.t(`forms:reportForm.${key}Description`)];
-  const shown = () => [reportTitleField().value, reportDescriptionField().value];
-  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-  const held = [logEntry(), reported, logEntry({ id: "L3", kind: "reported", fromState: "waiting", toState: "held" })];
-  const heldData = screenData(tree({ tasks: [taskFixture({ state: "held", baseState: "waiting", ball: review, log: held })] }));
-  withInput(heldData, reportPopup(heldData.tasks[0]!));
-  for (const [name, key] of [["Done", "approve"], ["Remove hold (state: Awaiting review)", "restore"], ["Stopped", "stop"]] as const) {
-    pick(name); expect(shown()).toEqual(words(key));
-  }
-  cleanup(); closeInput();
-  const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
-  withInput(data, reportPopup(data.tasks[0]!));
-  expect(shown()).toEqual(words("approve"));
-  pick("On hold"); expect(shown()).toEqual(words("hold"));
-  // What the person wrote stays, an emptied body too; only the field left as it was follows the choice.
-  fireEvent.change(reportTitleField(), { target: { value: "Waiting on the design" } });
-  pick("Stopped"); expect(shown()).toEqual(["Waiting on the design", words("stop")[1]]);
-  fireEvent.change(reportDescriptionField(), { target: { value: "" } });
-  pick("Done"); expect(shown()).toEqual(["Waiting on the design", ""]);
-  // Written words stay even when they read like another choice's default.
-  fireEvent.change(reportTitleField(), { target: { value: words("approve")[0] } });
-  fireEvent.change(reportDescriptionField(), { target: { value: words("approve")[1] } });
-  pick("On hold"); pick("Stopped"); expect(shown()).toEqual(words("approve"));
-  cleanup(); closeInput();
-  // As shown, the words go as they are.
-  const sent = withInput(data, reportPopup(data.tasks[0]!));
-  pick("On hold"); fireEvent.click(sendReport());
-  await waitFor(() => expect(sent.reports).toHaveLength(1));
-  expect(sent.reports[0]).toMatchObject({ task: "T1", state: "held", title: words("hold")[0], description: words("hold")[1] });
-  // Opened again, or for another task, the form starts from that task's first choice.
-  const doing = screenData(tree({ tasks: [taskFixture({ state: "doing" })] }));
-  cleanup(); closeInput();
-  withInput(doing, reportPopup(doing.tasks[0]!));
-  expect(shown()).toEqual(words("hold"));
-});
-
-test("a refused report comes back with what the person wrote kept apart from the words that follow the choice", () => {
-  const data = screenData(tree({ tasks: [taskFixture({ state: "waiting", ball: review, log: [logEntry(), reported] })] }));
-  const key = intentKey(data.info.root, "task/report", "T1");
-  const refused = (draft: Record<string, string>) => act(() => useWriteIntentStore.setState({ unavailable: false, entries: { [key]: {
-    status: "conflict", operationId: "op", transport: "receipt", payload: { task: "T1" }, draft, attempt: "a", at: new Date(0).toISOString() } } }));
-  const shown = () => [reportTitleField().value, reportDescriptionField().value];
-  const pick = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
-  try {
-    // Written words that read like Done's defaults stay through later choices; the unwritten body follows them.
-    refused({ choice: "approve", title: i18n.t("forms:reportForm.approveTitle") });
-    withInput(data, reportPopup(data.tasks[0]!));
-    expect(shown()).toEqual([i18n.t("forms:reportForm.approveTitle"), i18n.t("forms:reportForm.approveDescription")]);
-    pick("On hold"); expect(shown()).toEqual([i18n.t("forms:reportForm.approveTitle"), i18n.t("forms:reportForm.holdDescription")]);
-    cleanup(); closeInput();
-    // An emptied field comes back empty and stays so.
-    refused({ choice: "hold", description: "" });
-    withInput(data, reportPopup(data.tasks[0]!));
-    pick("Stopped"); expect(shown()).toEqual([i18n.t("forms:reportForm.stopTitle"), ""]);
-  } finally { act(() => useWriteIntentStore.setState({ entries: {} })); }
+test.each(["", "  "])("the state form sends no report words for a blank memo (%j)", async memo => {
+  const data = reportData();
+  const { reports } = withInput(data, reportPopup(data.tasks[0]!));
+  expect(reportMemoField().value).toBe("");
+  if (memo) fireEvent.change(reportMemoField(), { target: { value: memo } });
+  fireEvent.click(sendReport());
+  await waitFor(() => expect(reports).toHaveLength(1));
+  expect(reports[0]).toMatchObject({ task: "T1", state: "held" });
+  expect(reports[0]).not.toHaveProperty("title");
+  expect(reports[0]).not.toHaveProperty("description");
 });
 
 test("H holds the open task regardless of its ball; an already held task sends nothing", async () => {
@@ -411,8 +366,8 @@ test.each(["offline", "read-only"])("%s blocks sending and the inline frame refu
   cleanup();
   fetcher.mockClear();
   render(<TestWorkspace data={data}>{reportPopup(task)}</TestWorkspace>);
-  fireEvent.change(reportTitleField(), { target: { value: "Cannot send" } });
-  await act(async () => fireEvent.submit(reportTitleField().closest("form")!));
+  fireEvent.change(reportMemoField(), { target: { value: "Cannot send" } });
+  await act(async () => fireEvent.submit(reportMemoField().closest("form")!));
   expect(fetcher).not.toHaveBeenCalled(); expect(submit("Update").disabled).toBe(true);
 });
 
@@ -463,15 +418,15 @@ test('report openers stay available while reconnecting, but sending and unavaila
   // The state form stands at the reader's foot once opened; its own opener stays available too.
   const anchor = document.querySelector<HTMLButtonElement>('[data-state-anchor]')!;
   expect(anchor.disabled).toBe(false);
-  fireEvent.change(reportTitleField(), { target: { value: 'Prepared while reconnecting' } });
+  fireEvent.change(reportMemoField(), { target: { value: 'Prepared while reconnecting' } });
   expect(submit('Update').disabled).toBe(true);
-  await act(async () => { fireEvent.submit(reportTitleField().closest('form')!); });
+  await act(async () => { fireEvent.submit(reportMemoField().closest('form')!); });
   expect(reports).toEqual([]);
   await act(async () => { useConnection.setState({ state: 'live', offline: false }); });
   expect(submit('Update').disabled).toBe(false);
   fireEvent.click(submit('Update'));
   await waitFor(() => expect(reports).toHaveLength(1));
-  expect(reports[0]).toMatchObject({ task: task.id, expectedTaskHash: task.hash, title: 'Prepared while reconnecting' });
+  expect(reports[0]).toMatchObject({ task: task.id, expectedTaskHash: task.hash, description: 'Prepared while reconnecting' });
   await act(async () => {
     const query = readQuery(queryClient, resources.taskView(data.info.root, task.id).queryKey)!;
     refuseRead(query, readIndex(queryClient)); query.setState({});
