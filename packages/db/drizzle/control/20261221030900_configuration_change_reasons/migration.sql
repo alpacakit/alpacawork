@@ -163,3 +163,19 @@ CREATE UNIQUE INDEX change_history_model_version ON change_history(after_model_v
 CREATE TRIGGER change_history_requires_reason BEFORE INSERT ON change_history
 WHEN NEW.kind <> 'git' AND NEW.reason_id IS NULL
 BEGIN SELECT RAISE(ABORT,'configuration history requires a change reason'); END;
+--> statement-breakpoint
+-- A save has a reservation and, after review, may have a matching final receipt.
+-- A reservation occupied by an unrelated operation has no reliable owner to infer.
+CREATE TEMP TABLE configuration_operation_id_check (valid INTEGER NOT NULL CHECK(valid=1));
+--> statement-breakpoint
+INSERT INTO configuration_operation_id_check
+SELECT NOT EXISTS (
+  SELECT 1 FROM automation_save_requests a
+  WHERE EXISTS (SELECT 1 FROM file_operations f WHERE f.op_id=a.op_id)
+     OR EXISTS (
+       SELECT 1 FROM cli_operations c
+       WHERE c.op_id=a.op_id AND (c.operation NOT IN ('automation/new','automation/save') OR c.fingerprint<>a.fingerprint)
+     )
+);
+--> statement-breakpoint
+DROP TABLE configuration_operation_id_check;

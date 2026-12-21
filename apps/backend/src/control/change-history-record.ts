@@ -28,7 +28,7 @@ type ReasonSource = Extract<HistoryReason, { status: 'recorded' }>['source'];
 export function startChangeOperation(db: DatabaseSync, context: OperationContext) {
   let operationId: number | undefined;
   return {
-    addReason(input: { source: ReasonSource; text: string }): number {
+    addReason(input: { source: ReasonSource; text: unknown }): number {
       const body = parseInput(changeReasonSchema, input.text);
       if (!db.isTransaction) throw new Error('A change operation requires a write transaction');
       if (operationId === undefined) {
@@ -42,7 +42,7 @@ export function startChangeOperation(db: DatabaseSync, context: OperationContext
 }
 
 export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: unknown }): number {
-  return startChangeOperation(db, input).addReason({ source: 'user', text: parseInput(changeReasonSchema, input.reason) });
+  return startChangeOperation(db, input).addReason({ source: 'user', text: input.reason });
 }
 
 export type HistoryScope = { kind: ChangeHistoryKind; targetId: string; project: string | null };
