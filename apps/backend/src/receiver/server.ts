@@ -969,7 +969,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
         if (!file) {
           if (saveReservation) {
             const pending = db.prepare(`SELECT p.external_id AS project FROM automations a
-              LEFT JOIN tasks p ON p.id=a.project_task_id WHERE a.id=?`).get(saveReservation.automation_id);
+              LEFT JOIN tasks p ON p.id=a.project_task_id WHERE a.id=?`).get(String(saveReservation.automation_id));
             if (!pending) throw new Error('Automation save reservation has no automation');
             const { readScope } = authorize(db, caller, { name: 'automation.get' }, { task: null, quote: null });
             if (readScope !== null && pending.project !== null && readScope !== pending.project)

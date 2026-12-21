@@ -71,7 +71,7 @@ import { readTaskListView, readTaskView } from './control/task-views.js';
 import { readRunList } from './control/run-list.js';
 import { chooseFolder, listFolders, makeFolder } from './control/folders.js';
 import { resolveCaller, type CallerClaim } from './control/credentials.js';
-import { authorize, canReadHistoryScope, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
+import { authorize, canReadHistoryScope, canReadModelRule, commandAction, decide, isAutomationAiCaller, runMayDo, type AccessCommand, type Action, type Caller, type CommandFacts, type Decision } from './control/authorize.js';
 import { PlacementCommands } from './control/placement-commands.js';
 import { selectWorkspace } from './workspace.js';
 
@@ -948,7 +948,8 @@ export const taskCommands = {
       const caller = requireCaller(context);
       const { readScope } = authorize(db, caller, { name: 'task.list' }, { task: null, quote: null });
       if (input.project) authorize(db, caller, { name: 'task.read' }, { task: input.project, quote: null });
-      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined });
+      return modelRules(root, db).list({ ...input, project: input.project ?? readScope ?? undefined }, undefined,
+        key => canReadModelRule(db, caller, key));
     }),
   },
   'model/rules/get': {
@@ -959,7 +960,9 @@ export const taskCommands = {
       const project = key?.project ?? input.project;
       if (project) authorize(db, caller, { name: 'task.read' }, { task: project, quote: null });
       const rules = modelRules(root, db);
-      return rules.get(rules.commandKey({ ...input, key }), input.version, undefined, input.history === 'all',
+      const resolvedKey = rules.commandKey({ ...input, key });
+      if (!canReadModelRule(db, caller, resolvedKey)) throw new Problem(PROBLEM_CODE.notFound, 'Model rule does not exist');
+      return rules.get(resolvedKey, input.version, undefined, input.history === 'all',
         scope => canReadHistoryScope(db, caller, scope));
     }),
   },

@@ -551,7 +551,8 @@ export class ModelRules {
     } };
   }
 
-  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, path = process.env.PATH ?? '') {
+  list({ project, work, role, kind, text, available, editor }: ModelRuleListInput, path = process.env.PATH ?? '',
+    canRead: (key: ModelRuleKey) => boolean = () => true) {
     if (project !== undefined) catalogProjects(this.db, project);
     const scopes = project ? this.chain(project) : editor ? [null] : allCatalogProjects(this.db).map(scope => scope.id);
     const cache: ViewCache = { policies: new Map(), catalogs: new Map() };
@@ -560,7 +561,7 @@ export class ModelRules {
     const rows = scopes.flatMap(scope => this.latestIn(scope)).filter(({ key }) =>
       (kind === undefined || key.kind === kind) &&
       (role === undefined || key.kind === 'order' && key.role === role) &&
-      (work === undefined || key.kind === 'order' && (key.work ?? '*') === work))
+      (work === undefined || key.kind === 'order' && (key.work ?? '*') === work) && canRead(key))
       .map(row => this.rowView(row.key, row, cache))
       .filter(row => query === undefined || this.searchTerms(row).some(term => term.toLowerCase().includes(query)))
       .map(row => this.inspect(row, path, holds))
