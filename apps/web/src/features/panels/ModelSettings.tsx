@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,7 +28,7 @@ import {
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
 import { AgentMark } from '@/components/ui/agent-mark';
-import { Caret } from '@/components/ui/caret';
+import { DisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -74,22 +74,65 @@ function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKe
   return key ? { key } : undefined;
 }
 
-function ModelRowButton({ title, description, caption, open, onClick }: {
+function ModelRow({ title, description, order, leading, status, depth = 0, edit }: {
   title: string;
   description?: string;
-  caption?: ReactNode;
+  order: ReactNode;
+  leading?: ReactNode;
+  status?: string;
+  depth?: number;
+  edit?: { label: string; open: boolean; toggle: () => void };
+}) {
+  const label = <>
+    <span className="flex items-start gap-1.5 font-semibold">
+      <span className="min-w-0 wrap-anywhere">{title}</span>
+      {edit && <Icon name="edit" className="mt-0.5 size-4 flex-none text-muted" />}
+    </span>
+    {description && <span className="mt-1 block text-sm text-muted">{description}</span>}
+    {status && <span className="block text-xs text-muted">{status}</span>}
+  </>;
+  return (
+    <div className="grid min-w-0 gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,44cqi)_minmax(0,1fr)]">
+      <div className={`flex min-w-0 items-start gap-1 ${depth === 2 ? '@md/model-table:ms-5 @md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' :
+        depth === 1 ? '@md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' : ''}`}>
+        {leading}
+        <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={title}>
+          {edit
+            ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+                aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
+            : <span className="block px-2 py-2">{label}</span>}
+        </h3>
+      </div>
+      {order}
+    </div>
+  );
+}
+
+function ModelOrderButton({ label, open, onClick, agent, value, notes }: {
+  label: string;
   open: boolean;
   onClick: () => void;
+  agent?: string;
+  value: string;
+  notes: { text: string; warning?: boolean }[];
 }) {
+  const description = useId();
   return (
-    <button type="button" className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
-      aria-expanded={open} onClick={onClick}>
-      <span className="min-w-0 wrap-anywhere">
-        <span className="font-semibold">{title}</span>
-        {description && <span className="mt-1 block text-sm text-muted">{description}</span>}
-        {caption && <span className="mt-1 block text-sm text-muted">{caption}</span>}
+    <button type="button"
+      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+      aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
+      <span id={description} className="grid min-w-0 gap-0.5">
+        <span className="flex min-w-0 items-start gap-1.5 text-sm">
+          {agent && <AgentMark name={agent} className="mt-0.5 size-4 flex-none" />}
+          <span className={`min-w-0 font-medium ${open ? 'wrap-anywhere' : 'truncate'}`}>{value}</span>
+        </span>
+        {!!notes.length && <span className={`text-xs text-muted ${open ? 'wrap-anywhere' : 'truncate'}`}>
+          {notes.map(({ text, warning }, index) => (
+            <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
+          ))}
+        </span>}
       </span>
-      <Caret open={open} />
+      <DisclosureChevron open={open} />
     </button>
   );
 }
@@ -350,7 +393,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       agent: first.agent,
     } : { value: t('models.unavailable') };
   };
-  const orderCaption = (key: ModelOrderKey) => {
+  const orderButton = (key: ModelOrderKey, title: string) => {
     const current = table.resolve(key);
     const status = table.isDraft(key) ? t('models.draft')
       : scope && current && id(current.key) === id(key) ? t('models.local')
@@ -363,44 +406,21 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
     const fallback = current && activeStackRows(current.rows, agents).slice(1)
       .map(candidate => candidate.values.model || candidate.agent).join(' · ');
-    return { status, ...preview(key), deadline, fixed: current?.fixed, unavailable, fallback };
-  };
-  const orderButton = (key: ModelOrderKey, title?: string) => {
-    const { status, value, agent, deadline, fixed, unavailable, fallback } = orderCaption(key);
-    return (
-      <button type="button"
-        className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
-        aria-expanded={section === sectionOf(key) && !definitionOpen && same(target, key.target)}
-        onClick={() => openOrder(key)}>
-        <span className="grid min-w-0 gap-0.5 wrap-anywhere">
-          {title && <span className="text-sm font-medium">{title}</span>}
-          <span className="flex min-w-0 items-start gap-1.5 text-sm">
-            {agent && <AgentMark name={agent} className="mt-0.5 size-4 flex-none" />}
-            <span className="min-w-0 font-medium">{value}</span>
-          </span>
-          {fallback && <span className="text-xs text-muted">{t('models.fallbackModels', { models: fallback })}</span>}
-          <span className="flex flex-wrap gap-x-2 text-xs text-muted">
-            {status && <span>{status}</span>}
-            {fixed && <span>{t('models.fixed')}</span>}
-            {deadline && <span>{deadline}</span>}
-            {!!unavailable && <span className="text-warn">{t('models.unavailableCandidates', { count: unavailable })}</span>}
-          </span>
-        </span>
-        <Caret open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} />
-      </button>
-    );
+    const notes = [
+      ...(status ? [{ text: status }] : []),
+      ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
+      ...(current?.fixed ? [{ text: t('models.fixed') }] : []),
+      ...(deadline ? [{ text: deadline }] : []),
+      ...(fallback ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
+    ];
+    return <ModelOrderButton {...preview(key)} notes={notes} label={t('models.editOrder', { name: title })}
+      open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => {
     const open = section === sectionOf(key);
-    const { value, status, fallback } = orderCaption(key);
-    const caption = [status ?? (value !== t('models.unavailable') ? t('models.available') : ''), value].filter(Boolean).join(' · ');
     return (
       <section className="min-w-0 border-b border-line">
-        <h3 tabIndex={-1} aria-label={title}>
-          <ModelRowButton title={title} description={description}
-            caption={!open && <>{caption}{fallback && <span className="ms-2 text-xs">{t('models.fallbackModels', { models: fallback })}</span>}</>}
-            open={open} onClick={() => openOrder(key)} />
-        </h3>
+        <ModelRow title={title} description={description} order={orderButton(key, title)} />
         {open && <div className="grid min-w-0 gap-3 px-2 pb-3"><ModelRuleEditor rule={key} context={context} /></div>}
       </section>
     );
@@ -493,9 +513,20 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     return (
       <li key={work} className="min-w-0 border-b border-line last:border-b-0">
         <section className="min-w-0">
-          <div className="flex min-w-0 items-start gap-1">
-            {(children.length > 0 || checks.length > 0) && (
-              <Button type="button" size="bar" variant="quiet" className="my-1 flex-none"
+          <ModelRow title={definitionName} description={row.definition.description}
+            depth={row.definition.parent ? 1 : 0} order={orderButton(order, definitionName)}
+            status={row.definition.deleted ? t('models.deleting') : rowDirty && !table.isDraft(order) ? t('models.draft') : undefined}
+            edit={own ? {
+              label: t('models.editRow', { name: definitionName }),
+              open: active && definitionOpen,
+              toggle: () => {
+                expand(active && definitionOpen ? '' : sectionOf(order));
+                select(null);
+                showDefinition(true);
+              },
+            } : undefined}
+            leading={(children.length > 0 || checks.length > 0) && (
+              <Button type="button" size="bar" variant="quiet" className="flex-none"
                 aria-expanded={expanded} aria-controls={`model-children-${work}`}
                 aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
                 onClick={() => {
@@ -505,29 +536,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                 }} disabled={!!queryText}>
                 <Icon name={expanded ? 'down' : 'right'} className="size-4" />
               </Button>
-            )}
-            <div className="grid min-w-0 flex-1 gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-              <h3 tabIndex={-1} className="min-w-0" aria-label={definitionName}>
-                {own ? (
-                  <ModelRowButton title={definitionName} description={row.definition.description}
-                    open={active && definitionOpen} onClick={() => {
-                      expand(active && definitionOpen ? '' : sectionOf(order));
-                      select(null);
-                      showDefinition(true);
-                    }} />
-                ) : (
-                  <span className="block px-2 py-2">
-                    <span className="font-semibold">{definitionName}</span>
-                    {row.definition.description && <span className="mt-1 block text-sm text-muted">{row.definition.description}</span>}
-                  </span>
-                )}
-                {(row.definition.deleted || rowDirty && !table.isDraft(order)) && <span className="block px-2 text-xs text-muted">
-                  {t(row.definition.deleted ? 'models.deleting' : 'models.draft')}
-                </span>}
-              </h3>
-              <div className="min-w-0">{orderButton(order)}</div>
-            </div>
-          </div>
+            )} />
           {active && definitionOpen && own && (
             <div data-rule={id(row.key)} className="grid min-w-0 gap-3 px-2 pb-3">
               <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
@@ -556,15 +565,18 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           )}
           {active && !definitionOpen && !target && editOrder(null)}
         </section>
-        <div id={`model-children-${work}`} hidden={!expanded} className="ms-3 border-s border-line ps-2 sm:ms-5 sm:ps-3">
+        <div id={`model-children-${work}`} hidden={!expanded}
+          className="ms-3 border-s border-line ps-2 sm:ms-5 sm:ps-3 @md/model-table:ms-0 @md/model-table:border-s-0 @md/model-table:ps-0">
           {!!checks.length && (
             <ul className="list-none p-0">
-              {checks.map(item => (
-                <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
-                  {orderButton(modelOrderKey(scope, work, item), targetLabel(item))}
+              {checks.map(item => {
+                const title = targetLabel(item);
+                return <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
+                  <ModelRow title={title} depth={row.definition.parent ? 2 : 1}
+                    order={orderButton(modelOrderKey(scope, work, item), title)} />
                   {active && !definitionOpen && same(target, item) && editOrder(item)}
-                </li>
-              ))}
+                </li>;
+              })}
             </ul>
           )}
           {!!children.length && <ul className="list-none border-t border-line p-0">

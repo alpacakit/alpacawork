@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { modelOrderKey, modelRuleRowSchema, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState,
@@ -7,7 +7,9 @@ import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
+import { DisclosureSummary } from '@/components/ui/caret';
 import { FieldError } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { AiStack } from './AiStack';
@@ -36,6 +38,13 @@ export type EditorContext = {
 };
 export const summary = (rows: StackRowDraft[]) =>
   rows.map((row) => [row.values.model || row.agent, row.values.effort, row.values.fast].filter(Boolean).join(' ')).join(' → ');
+
+function ModelDisclosureSummary({ children }: { children: ReactNode }) {
+  return <DisclosureSummary className="gap-2 py-2 narrow:min-h-11">
+    <Icon name="down" className="size-3 flex-none text-muted group-open/model-details:rotate-180" />
+    <span className="min-w-0 wrap-anywhere">{children}</span>
+  </DisclosureSummary>;
+}
 
 export function Description({ value, update }: { value: string; update: (text: string) => void }) {
   const { t } = useTranslation('panels');
@@ -113,8 +122,8 @@ export function RowHistory({ view, context }: { view: ModelRuleView; context: Ed
   const { key, latest, latestVersion } = view;
   if (key.kind !== 'row' || !latest) return null;
   const row = modelRuleRowSchema.parse(latest.content);
-  return <details className="min-w-0 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer py-2">{row.name} <span className="font-mono text-xs text-muted">{key.work}</span></summary>
+  return <details className="group/model-details min-w-0 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
+    <ModelDisclosureSummary>{row.name} <span className="font-mono text-xs text-muted">{key.work}</span></ModelDisclosureSummary>
     {open && <RuleHistory rule={key} latest={latestVersion} render={version => {
       const definition = modelRuleRowSchema.parse(version.content);
       return <>
@@ -139,12 +148,12 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
     key.work &&
     (base?.active?.state === 'normal' || base?.active?.returnVersion);
   return (
-    <details className="min-w-0 text-sm" data-details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer py-2 text-muted">
+    <details className="group/model-details min-w-0 text-sm text-muted" data-details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <ModelDisclosureSummary>
         {t('models.advanced')}
         {row.state !== 'normal' && ' · ' + t('models.' + row.state)}
-      </summary>
-      <div className="grid min-w-0 gap-3 py-2">
+      </ModelDisclosureSummary>
+      <div className="grid min-w-0 gap-3 py-2 text-ink">
         {row.restore && <span>{t('models.restoring', { version: row.restore })}</span>}
         <NativeSelect
           data-mode
@@ -289,8 +298,8 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
             </Button>
           </div>
           {!!row.base?.latestVersion && (
-            <details>
-              <summary className="cursor-pointer text-sm">{t('models.history')}</summary>
+            <details className="group/model-details text-sm">
+              <ModelDisclosureSummary>{t('models.history')}</ModelDisclosureSummary>
               <History row={row} context={context} />
             </details>
           )}

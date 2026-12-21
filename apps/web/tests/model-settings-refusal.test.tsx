@@ -136,7 +136,7 @@ async function openModelsTab() {
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   useDialogStore.getState().open("settings", { tab: "models" });
   render(<TestWorkspace data={data}><SettingsDialog /><Toaster /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Default AI/ })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit model order for Default AI" })).toBeTruthy());
 }
 
 test("work_in_use refusal names the work and reference across all 5 locales, keeps drafts, and lets the user clear and re-save", async () => {
@@ -159,7 +159,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: /^Build/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit row Build" }));
   fireEvent.click(screen.getByRole("button", { name: "Delete this row" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -222,7 +222,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  fireEvent.click(screen.getByRole("button", { name: /^Coordinator AI/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit model order for Coordinator AI" }));
   const fixedCheckbox = screen.getByRole("checkbox", { name: /Fixed order/ });
   fireEvent.click(fixedCheckbox);
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Pin coordinator" } });
@@ -245,7 +245,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
 
-test("unedited unavailable rows omit the Available AI prefix while only edited rows show Draft", async () => {
+test("the model order controls show availability and mark only the order being edited as a draft", async () => {
   mockModelsApi({
     coordinatorAvailable: false,
     onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }),
@@ -254,11 +254,10 @@ test("unedited unavailable rows omit the Available AI prefix while only edited r
   await act(async () => { await activateLocale("en"); });
   await openModelsTab();
 
-  const defaultHeading = screen.getByRole("button", { name: /^Default AI/ });
-  const coordinatorHeading = screen.getByRole("button", { name: /^Coordinator AI/ });
-  expect(defaultHeading.textContent).toContain("Available AI");
+  const defaultHeading = screen.getByRole("button", { name: "Edit model order for Default AI" });
+  const coordinatorHeading = screen.getByRole("button", { name: "Edit model order for Coordinator AI" });
+  expect(defaultHeading.textContent).toContain("opus high");
   expect(coordinatorHeading.textContent).toContain("No AI available");
-  expect(coordinatorHeading.textContent).not.toContain("Available AI");
 
   // Edit only Default AI and collapse it: Draft appears only on Default AI, not on Coordinator AI.
   fireEvent.click(defaultHeading);
@@ -267,7 +266,6 @@ test("unedited unavailable rows omit the Available AI prefix while only edited r
 
   expect(defaultHeading.textContent).toContain("Draft");
   expect(coordinatorHeading.textContent).not.toContain("Draft");
-  expect(coordinatorHeading.textContent).not.toContain("Available AI");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 });
 
