@@ -3,7 +3,7 @@ import { act,cleanup,fireEvent,render,waitFor,within } from "@testing-library/re
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { historyCursor, historyEventKey } from "@alpacawork/contract";
 import { ReportFeed } from "../src/features/reader/ReportFeed";
-import { jumpFromInboxTurns, openInboxTurns, useInboxStore } from "../src/features/inbox/state";
+import { jumpFromInboxTurns, openInboxTurns, shownHistoryMove, useHistoryShowing, useInboxStore } from "../src/features/inbox/state";
 import { InboxDesk } from "@/features/inbox/CenterWorkspace";
 import { useDeskShape } from "@/features/inbox/DeskWorkspace";
 import { deskLayout } from "@/features/inbox/desk-preferences";
@@ -539,6 +539,7 @@ test("a History jump is made once: not again after it lands, nor when History co
 
   act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D0" }); });
   await waitFor(() => expect(scrollReport).toHaveBeenCalledTimes(1));
+  expect(scrollReport.mock.calls[0]![0]).toBe(document.querySelector('li[data-report-key$=":E0"]'));
   expect(pending()).toBeNull();
 
   // A turn still at work keeps its jump to follow the result, but only while this History stays in view.
@@ -550,6 +551,18 @@ test("a History jump is made once: not again after it lands, nor when History co
   act(() => openDeskTab("T1", { kind: "history" }));
   await waitFor(() => expect(pending()).toBeNull());
   expect(scrollReport).toHaveBeenCalledTimes(2);
+});
+
+test("a History jump still waiting is dropped when the reader turns to another task and back", async () => {
+  await inEnglish();
+  onTestFinished(() => useInboxStore.setState(useInboxStore.getInitialState()));
+  function Column({ task }: { task: string }) { useHistoryShowing(task); return null; }
+  const view = render(<Column task="T1" />);
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "D1" }); });
+  expect(shownHistoryMove("T1")(useInboxStore.getState())).not.toBeNull();
+  view.rerender(<Column task="T2" />);
+  view.rerender(<Column task="T1" />);
+  expect(useInboxStore.getState().historyMove).toBeNull();
 });
 
 test("History turn badges show the shared list hint on hover and keyboard focus", async () => {

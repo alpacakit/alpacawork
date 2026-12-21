@@ -106,15 +106,15 @@ export const shownHistoryMove = (taskId: string) => ({ historyMove: move, histor
   move && move.taskId === taskId && move.showing !== null && move.showing === historyShowing[taskId] ? move : null;
 
 let historyShowings = 0;
-/** Says this task's History is on screen: from when it shows (again) until it is hidden, covered by a phone panel or gone. */
+/** Says this task's History is on screen: from when it shows (again) until it is hidden, covered by a phone panel, turned to another task or gone. */
 export function useHistoryShowing(taskId: string) {
   const [instance] = useState(() => ++historyShowings);
   const reveal = useSurfaceReveal();
   const narrow = useNarrow();
   const covered = !!usePhonePanel() && narrow;
-  const [cover, setCover] = useState({ covered, times: 0 });
-  if (cover.covered !== covered) setCover({ covered, times: cover.times + 1 });
-  const showing = covered ? null : `${instance}:${reveal}:${cover.times}`;
+  const [shown, setShown] = useState({ taskId, covered, times: 0 });
+  if (shown.taskId !== taskId || shown.covered !== covered) setShown({ taskId, covered, times: shown.times + 1 });
+  const showing = covered ? null : `${instance}:${reveal}:${shown.times}`;
   useEffect(() => {
     if (!showing) return;
     useInboxStore.getState().showHistory(taskId, showing);

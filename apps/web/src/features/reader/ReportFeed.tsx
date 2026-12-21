@@ -744,6 +744,8 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     if (!historyMove || !heldPages || turnJump && !jumpHead) return;
     const { nonce } = historyMove;
     const result = jumpHead?.waiting ?? jumpHead?.result;
+    // The turn it landed on ended with no result to move on to.
+    if (landedMove.current === nonce && !result && !jumpHead?.live) { useInboxStore.getState().finishHistoryMove(nonce); return; }
     const address = result ?? jumpHead?.start;
     const destination = turnJump && turnJumpTarget(feedList.current, turnJump.turnKey, address?.key);
     const target = turnJump ? (result ? destination?.record : destination?.working ?? destination?.record)
@@ -758,11 +760,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     }
     if (!historyReady || !target || (!turnJump && (heldPages[0]?.at || history.isError))) return;
     const firstLanding = landedMove.current !== nonce;
-    if (!firstLanding && !result) {
-      // The turn it landed on ended with no result to move on to.
-      if (!jumpHead?.live) useInboxStore.getState().finishHistoryMove(nonce);
-      return;
-    }
+    if (!firstLanding && !result) return;
     const frame = requestAnimationFrame(() => {
       if (!target.isConnected || useInboxStore.getState().historyMove?.nonce !== nonce) return;
       landedMove.current = nonce;
