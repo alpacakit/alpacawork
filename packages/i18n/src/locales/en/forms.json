@@ -6,8 +6,8 @@
     "none": "None",
     "problem": {
       "invalid_value": "The previous {{row}}, {{previous}}, is no longer available. Choose again",
-      "no_models": "No model is available for this AI.",
-      "required_option": "A value for {{row}} is required, but none is available.",
+      "no_models": "No models are enabled for this AI. Enable a model in Settings → AI",
+      "required_option": "{{row}} is required, but no values are available. Set available values in Settings → AI",
       "null_required": "{{row}} can no longer be None. Choose a value",
       "removed": "{{row}} (previously {{previous}}) was removed from the settings, so this conversation cannot be continued. {{next}}",
       "unused": "{{row}} (previously {{previous}}) is no longer used by the launch options, so this conversation cannot be continued. {{next}}"

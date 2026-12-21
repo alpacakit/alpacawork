@@ -57,7 +57,7 @@ Depois de conectar o OpenCode Go, abra Configurações → IA. Em **Configuraç�
 
 Se você usa o OpenCode como agente de reserva, coloque-o depois dos outros agentes disponíveis. Quando a cota do OpenCode Go acaba, a execução termina sem passar para a próxima IA. Você pode adicionar o perfil do OpenCode e os modelos disponíveis em `config.yaml`. Escolha a ordem e o modelo de cada função em Configurações. [Exemplo de configuração do OpenCode Go](../opencode-go.yaml)
 
-Com o pi, você também pode criar um agente que roda com um modelo local. Para adicionar um modelo ou um agente, peça no campo de mensagem, e o coordenador configura (“Adicione um modelo novo ao Codex”).
+Com o pi, você também pode criar um agente que roda com um modelo local. Para ativar um modelo ou adicionar um agente, peça no campo de mensagem, e o coordenador configura (“Ative o novo modelo do Codex”).
 
 As IAs usam os planos e as configurações que você já tem. A cobrança também segue os seus planos.
 
@@ -65,7 +65,7 @@ As IAs usam os planos e as configurações que você já tem. A cobrança també
 
 Ao lado do botão de enviar do campo de mensagem aparece o modelo que a IA que é seu ponto de contato usa (por exemplo `opus(low)`). Ao tocar nele e depois na engrenagem, abre “IA com quem você fala no campo de mensagem (coordenador)” em “Configurações (engrenagem) → IA”, onde você escolhe essa IA e as IAs alternativas que continuam quando ela para. As IAs responsáveis são escolhidas em “IA das tarefas”, na mesma tela. Para usar outro modelo em um trabalho específico, escreva-o na solicitação ou na política (“Faça este trabalho com o opus”). Uma conversa que passou para uma IA alternativa por limite de uso ou de capacidade continua com essa IA. Para voltar à IA principal, pressione “Limpar conversa” ou mude essa linha nas configurações.
 
-Para adicionar um modelo novo, abra o cartão da IA em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”, acrescente o nome do modelo na linha `model` de “Valores disponíveis ao solicitar trabalho” e pressione “Salvar”.
+Para IAs com lista fixa de modelos (Claude Code, Codex, Antigravity e Grok Build), abra o cartão em “Configurações de cada agente”, em “Configurações (engrenagem) → IA”, ative os modelos que vai usar e escolha seus valores iniciais em “Valores disponíveis ao solicitar trabalho”, depois pressione “Salvar” (pressione “Atualizar” para buscar a lista mais recente). Se quiser escrever os valores manualmente, pressione “Editar” para duplicar a IA como uma IA personalizada. Para IAs em que você informa os modelos livremente (GitHub Copilot, pi, OpenCode e IAs personalizadas), acrescente os nomes na linha `model` e pressione “Salvar”.
 
 ## Passar uma chave de API
 

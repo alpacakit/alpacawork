@@ -57,7 +57,7 @@ After connecting OpenCode Go, open Settings → AI. Under **Settings for each ag
 
 Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
-With pi, you can also create an agent that runs on a local model. To add a model or an agent, ask in the input box and the coordinator sets it up ("Add a new model to Codex").
+With pi, you can also create an agent that runs on a local model. To enable a model or add an agent, ask in the input box and the coordinator sets it up ("Enable the new Codex model").
 
 Your current AI plans and settings are used as they are. Usage is billed under those plans.
 
@@ -65,7 +65,7 @@ Your current AI plans and settings are used as they are. Usage is billed under t
 
 Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "AI for the input box (coordinator)" in "Settings (the gear) → AI", where you choose that AI and the fallback AIs that take over when it stops. The AIs that take on tasks are chosen in "AI for tasks" on the same screen. To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
 
-To add a new model, open the AI's card under "Settings for each agent" in "Settings (the gear) → AI", add the model name to the `model` row of "Values available when requesting work", and press "Save".
+For AIs with a fixed model list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's card under "Settings for each agent" in "Settings (the gear) → AI", turn on the models you want to use and choose their initial values in "Values available when requesting work", then press "Save" (press "Refresh" to fetch the latest list). To write model or option values by hand, press "Edit" to duplicate the AI as a custom AI. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), add model names to the `model` row and press "Save".
 
 ## Pass an API key
 
