@@ -15,10 +15,9 @@ import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinat
 import { reserveAttempt } from '@alpacawork/backend/test-dist/runs/execution-control.js';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 // The fixture never starts a process, so the admission supplies the session.
-const config = stringify({ agents: { "fake": fixtureAgentSetting('claude') } });
-function fixture(t: TestContext) {
+function fixture(t: TestContext, adapter: 'claude' | 'agy' = 'claude') {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'coordinator-waiting-')));
-  initializeControlFixture(root); writeFileSync(join(root, 'config.yaml'), config);
+  initializeControlFixture(root); writeFileSync(join(root, 'config.yaml'), stringify({ agents: { "fake": fixtureAgentSetting(adapter) } }));
   const conversation = new CoordinatorConversation(root), id = conversation.read().id;
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
@@ -78,6 +77,14 @@ test('send-now is visible while queued, then the unsettled input owns the projec
   const handing = f.read().turns.find(turn => turn.id === next)!;
   assert.equal(handing.status, 'sending'); assert.equal(handing.joinRequested, undefined);
   assert.throws(() => f.conversation.withdraw(f.id, next), (error: any) => error.reason?.kind === 'message_has_already_been_sent');
+});
+
+test('the snapshot reports whether a waiting message can reach the working agent, and send-now refuses when it cannot', t => {
+  const f = fixture(t, 'agy'), first = f.ask(); f.running(first);
+  const next = f.ask();
+  assert.equal(f.read().takesInput, false);
+  assert.throws(() => f.conversation.sendNow(f.id, next), (error: any) => error.reason?.kind === 'message_cannot_reach_working_agent_it_remains_queued');
+  assert.equal(f.conversation.messageStatus(next).status, 'queued');
 });
 
 test('send-now before reservation can be cancelled, and neither send-now nor late ask revives that ID', t => {

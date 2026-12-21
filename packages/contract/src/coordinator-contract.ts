@@ -236,6 +236,8 @@ export type CoordinatorMessageStatus = z.infer<typeof coordinatorMessageStatusSc
 /** The bounded snapshot, including any active turns and the usage of the current session. */
 export const coordinatorConversationSchema = z.object({
   id: z.string().min(1), nextLaunch: coordinatorNextLaunchSchema.nullable(), busy: z.boolean(),
+  /** Whether a waiting message sent now can reach the working coordinator Run: one is running, its agent takes live input, and no reset is pending. */
+  takesInput: z.boolean(),
   turns: z.array(coordinatorTurnSchema),
   earlier: z.object({ count: z.number().int().positive(), before: coordinatorMessageId }).strict().nullable(),
   resets: z.array(coordinatorResetSchema), context: contextViewSchema.nullable(),

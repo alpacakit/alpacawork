@@ -32,10 +32,9 @@ function WaitingMessage({ turn, local, index, open }: {
 export function useWaiting() {
   const shown = useShownConversation();
   const waiting = shown.waiting;
-  const running = shown.thread.some(turn => turn.status === "running");
   // Sent from here behind work under way: it waits here from the press, as serve will queue it.
   const local = shown.localWaiting;
-  return { waiting, local, running, count: waiting.length + local.length };
+  return { waiting, local, count: waiting.length + local.length };
 }
 export type Waiting = ReturnType<typeof useWaiting>;
 

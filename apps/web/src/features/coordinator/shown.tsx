@@ -27,6 +27,8 @@ export type Shown = {
   /** The partition all conversation surfaces draw, using serve's waiting facts and local send stages. */
   thread: CoordinatorTurn[]; waiting: CoordinatorTurn[]; joined: ReadonlyMap<string, CoordinatorTurn[]>;
   localThread: LocalTurn[]; localWaiting: LocalTurn[]; tail: TailTurn[];
+  /** Whether a waiting message sent now can reach the working coordinator Run (serve's `takesInput`). */
+  takesInput: boolean;
   /** Draws `turn` as sending while `work` runs, in a transition; `work`'s result is returned. */
   send: <T>(turn: LocalTurn, work: () => Promise<T>) => Promise<T>;
   pressed: ReadonlyMap<string, Press['action']>;
@@ -99,6 +101,7 @@ export function ShownConversationProvider({ children }: { children: ReactNode })
   const turns = useConversation(state => state.conversation?.turns);
   const cancelled = useConversation(state => state.conversation?.cancelled);
   const busy = useConversation(state => state.conversation?.busy);
+  const takesInput = useConversation(state => state.conversation?.takesInput ?? false);
   const conversation = useMemo(() => id === undefined ? null : { id, turns: turns ?? [], cancelled: cancelled ?? [], busy: busy ?? false },
     [id, turns, cancelled, busy]);
   const root = useConversation(state => state.root);
@@ -139,18 +142,20 @@ export function ShownConversationProvider({ children }: { children: ReactNode })
     const pressed = new Map<string, Press['action']>();
     for (const each of presses) if (each.root === root && each.conversationId === conversation?.id) pressed.set(each.target, each.action);
     return { turns, local, ...partitionTurns(turns, local, conversation?.busy, rows), pressed, closing: pressed.get(conversation?.id ?? '') === 'clear',
+      takesInput,
       press: (target, action, work) => conversation ? press({ root, conversationId: conversation.id, target, action }, work, addPress) : Promise.resolve(),
       send: (turn, work) => new Promise((resolve, reject) => startTransition(async () => {
         addSending(turn);
         try { resolve(await work()); } catch (error) { reject(error); }
       })) };
-  }, [conversation, root, rows, addSending, presses, addPress]);
+  }, [conversation, root, rows, addSending, presses, addPress, takesInput]);
   return <ShownConversation.Provider value={value}>{children}</ShownConversation.Provider>;
 }
 /** Outside the card (a lone input in a test), what serve holds, with nothing drawn ahead of it. */
-const alone: Shown = { turns: [], local: [], ...partitionTurns([]), pressed: new Map(), closing: false, press: (_target, _action, work) => work(), send: (_turn, work) => work() };
+const alone: Shown = { turns: [], local: [], ...partitionTurns([]), takesInput: false, pressed: new Map(), closing: false, press: (_target, _action, work) => work(), send: (_turn, work) => work() };
 export function useShownConversation(fallback?: CoordinatorTurn[]): Shown {
   const shown = useContext(ShownConversation);
   const turns = useConversation(state => state.conversation?.turns);
-  return shown ?? { ...alone, turns: fallback ?? turns ?? [], ...partitionTurns(fallback ?? turns ?? []) };
+  const takesInput = useConversation(state => state.conversation?.takesInput ?? false);
+  return shown ?? { ...alone, takesInput, turns: fallback ?? turns ?? [], ...partitionTurns(fallback ?? turns ?? []) };
 }

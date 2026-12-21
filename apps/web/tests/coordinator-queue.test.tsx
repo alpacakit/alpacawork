@@ -71,7 +71,7 @@ test("withdraw and send now call the server for their own message; sending canno
 
 test("send now is absent without a running turn, and a rejected action refreshes the authoritative queue", async () => {
   const a = message('a', 'queued');
-  setConversationState({ conversation: state([a]) });
+  setConversationState({ conversation: { ...state([a]), takesInput: false } });
   const fetcher = vi.fn().mockResolvedValueOnce(new Response(snapshotJson({ error: { code: 'conflict', message: 'Already sent', retry: 'fix' } }), { status: 409 }))
     .mockResolvedValueOnce(reply([{ ...a, status: 'running', waiting: false }]));
   vi.stubGlobal('fetch', fetcher);
@@ -82,6 +82,18 @@ test("send now is absent without a running turn, and a rejected action refreshes
   // The refused withdrawal is checked by reading the queue again, which still holds the message.
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/api/coordinator/messages/withdraw', '/api/coordinator']);
   await waitFor(() => expect(document.querySelector('[data-coordinator-waiting]')).toBeNull());
+});
+
+test("send now is offered only while the working agent takes live input", () => {
+  const running = message('work', 'running'), waiting = message('next', 'queued');
+  setConversationState({ conversation: { ...state([running, waiting]), takesInput: false } });
+  const view = render(<TestWorkspace><QueueRows /></TestWorkspace>);
+  expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  view.unmount();
+  setConversationState({ conversation: state([running, waiting]) });
+  render(<TestWorkspace><QueueRows /></TestWorkspace>);
+  expect(screen.getByRole('button', { name: 'Send now' })).toBeTruthy();
 });
 
 test("an answer's slips stand midway between its words and its signature; with none, the signature keeps a head's room", () => {

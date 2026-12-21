@@ -1,12 +1,12 @@
 /** The queue's one ordered control table, shared by both queue surfaces and local/server rows. */
-export function rowControl(input: { closing: boolean; withdrawal?: 'live' | 'unknown'; deliveryError?: boolean; sending: boolean; requested: boolean; server: boolean; running: boolean }) {
+export function rowControl(input: { closing: boolean; withdrawal?: 'live' | 'unknown'; deliveryError?: boolean; sending: boolean; requested: boolean; server: boolean; takesInput: boolean }) {
   if (input.closing) return 'closing';
   if (input.withdrawal === 'live') return 'withdrawing';
   if (input.sending) return 'handing';
   if (input.withdrawal === 'unknown') return 'cancel';
   if (input.deliveryError) return 'cancel';
   if (input.requested) return 'requested';
-  return input.server && input.running ? 'send-now' : 'cancel';
+  return input.server && input.takesInput ? 'send-now' : 'cancel';
 }
 
 

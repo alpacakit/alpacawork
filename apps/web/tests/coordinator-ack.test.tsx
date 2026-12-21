@@ -98,17 +98,17 @@ test('ask and withdraw release only their own live attempt', () => {
 });
 
 test.each([
-  [{ closing: false, deliveryError: true, sending: false, requested: true, server: true, running: true }, 'cancel'],
-  [{ closing: false, deliveryError: true, sending: false, requested: false, server: true, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: 'unknown', sending: false, requested: true, server: true, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: 'unknown', sending: true, requested: true, server: true, running: true }, 'handing'],
-  [{ closing: true, withdrawal: 'live', sending: true, requested: true, server: true, running: true }, 'closing'],
-  [{ closing: false, withdrawal: 'live', sending: true, requested: true, server: true, running: true }, 'withdrawing'],
-  [{ closing: false, withdrawal: undefined, sending: true, requested: true, server: true, running: true }, 'handing'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: true, server: true, running: true }, 'requested'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, running: true }, 'send-now'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: false, running: true }, 'cancel'],
-  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, running: false }, 'cancel'],
+  [{ closing: false, deliveryError: true, sending: false, requested: true, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, deliveryError: true, sending: false, requested: false, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: 'unknown', sending: false, requested: true, server: true, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: 'unknown', sending: true, requested: true, server: true, takesInput: true }, 'handing'],
+  [{ closing: true, withdrawal: 'live', sending: true, requested: true, server: true, takesInput: true }, 'closing'],
+  [{ closing: false, withdrawal: 'live', sending: true, requested: true, server: true, takesInput: true }, 'withdrawing'],
+  [{ closing: false, withdrawal: undefined, sending: true, requested: true, server: true, takesInput: true }, 'handing'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: true, server: true, takesInput: true }, 'requested'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, takesInput: true }, 'send-now'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: false, takesInput: true }, 'cancel'],
+  [{ closing: false, withdrawal: undefined, sending: false, requested: false, server: true, takesInput: false }, 'cancel'],
 ] as const)('row control precedence %j → %s', (input, expected) => { expect(rowControl(input)).toBe(expected); });
 
 for (const end of ['running', 'cancelled', 'changed', 'requested'] as const) test(`send-now failure is silent when a read proves ${end}`, async () => {
