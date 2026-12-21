@@ -197,7 +197,8 @@ describe("change history grouping, folding, and pagination", () => {
 describe("change history formatting, Git labels, code diffs, and restore effects", () => {
   beforeAll(() => startI18n());
 
-  test("shows the model changes in settings terms and retains the configured order", () => {
+  test("shows the model changes in settings terms and retains the configured order", async () => {
+    await i18n.loadLanguages("ja");
     const t = i18n.getFixedT("ja", "changes");
     const policy = JSON.stringify({ works: ["公開前レビュー"], efforts: [], exclude: [] });
     expect(formatDiffValue({ label: "modelPolicy", before: null, after: policy }, "after", t, "ja"))
