@@ -21,40 +21,17 @@
     "disable": "Turn off"
   },
   "approval": {
-    "auto": "Apply automatically",
-    "description": {
-      "auto": "Edited versions are applied automatically while running. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval.",
-      "manual": "A person approves each edited version of this automation before it is turned on."
-    },
-    "globalDescription": {
-      "auto": "Edited versions of running automations are applied automatically. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval. Projects and individual automations can override this.",
-      "manual": "A person approves each edited version before it is turned on. Projects and individual automations can override this."
-    },
-    "inherit": "Inherit",
-    "inheritedFromGlobal": "Inherits the global setting (currently: {{value}}).",
-    "inheritedFromProject": "Inherits the setting from “{{project}}” (currently: {{value}}).",
-    "manual": "Approval required",
-    "projectDescription": {
-      "auto": "Edited versions of running automations in this project are applied automatically. First-time activation, resuming after turning off, and added permissions or destinations still need a person's approval. Individual automations can override this.",
-      "manual": "A person approves each edited version in this project before it is turned on. Individual automations can override this."
-    },
-    "readFailed": "Could not load the edit approval setting",
-    "save": "Save",
-    "settingLabel": "Applying automation edits",
-    "status": {
-      "applied": {
-        "auto": "The latest version was applied automatically.",
-        "person": "The latest version was applied with a person's approval.",
-        "system": "The latest version was applied by the system."
-      },
-      "awaiting": {
-        "manual": "The edited version is waiting for a person's approval.",
-        "not_running": "First-time activation and resuming after turning off need a person's approval.",
-        "permission_change": "The edit adds permissions or destinations, so a person must approve it.",
-        "unapplied": "This edited version was not applied automatically. A person must approve it."
-      }
-    },
-    "title": "Applying edits"
+    "alwaysSkip": "Switch this automation without review from now on",
+    "auto": "No review",
+    "followGlobal": "Same as global ({{value}})",
+    "followProject": "Same as “{{project}}” ({{value}})",
+    "globalHint": "When AI edits an automation, the previous version keeps running until you review the new version. Even when off, edits that add permissions or destinations still need review.",
+    "globalLabel": "Review new versions of automations before switching",
+    "manual": "Review first",
+    "permissionRequired": "This edit adds permissions or destinations, so it needs review.",
+    "projectLabel": "New version review for automations",
+    "readFailed": "Could not load the new version review setting",
+    "rowLabel": "New version review"
   },
   "ai": {
     "agent": "Agent run: {{ai}}",

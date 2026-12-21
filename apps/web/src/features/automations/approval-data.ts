@@ -61,20 +61,18 @@ export function useSetAutomationApproval(under: string | null) {
   });
 }
 
-/** Human-readable explanation of which ancestor setting is inherited and what effective mode it currently yields. */
-export function inheritedApprovalText(
+/** Options for a project or automation selector: the inherited option names its source and current effective value. */
+export function approvalChoices(
   t: TFunction<"automations">,
   inherited: AutomationInheritedApproval | null,
   projects: readonly { id: string; title: string }[],
-): string {
+): [AutomationApprovalSettingInput, string][] {
   const value = t(`approval.${inherited?.value ?? "manual"}`);
-  if (!inherited || inherited.source.kind === "global") {
-    return t("approval.inheritedFromGlobal", { value });
-  }
-  const projectId = inherited.source.project;
-  const matched = projects.find(project => project.id === projectId);
-  const name = matched ? matched.title : projectId;
-  return t("approval.inheritedFromProject", { project: name, value });
+  const source = inherited && inherited.source.kind !== "global" ? inherited.source.project : null;
+  const follow = source
+    ? t("approval.followProject", { project: projects.find(project => project.id === source)?.title ?? source, value })
+    : t("approval.followGlobal", { value });
+  return [["inherit", follow], ["manual", t("approval.manual")], ["auto", t("approval.auto")]];
 }
 
 export type { AutomationApprovalPolicy, AutomationApprovalSettingInput, AutomationInheritedApproval };

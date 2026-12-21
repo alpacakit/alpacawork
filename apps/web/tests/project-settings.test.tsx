@@ -493,10 +493,10 @@ test("project automation edit approval inherits by default and saves overrides w
   const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
   await openProject();
   const control = () => document.querySelector<HTMLElement>("[data-project-automation-approval]")!;
+  const select = () => control().querySelector<HTMLSelectElement>("select")!;
   expect(control().getAttribute("data-project-automation-approval")).toBe("inherit");
-  expect(document.getElementById("project-automation-approval-hint")?.textContent)
-    .toBe("Inherits the global setting (currently: Approval required).");
-  fireEvent.click(control().querySelector('[data-seg="auto"]')!);
+  expect(select().selectedOptions[0]?.textContent).toBe("Same as global (Review first)");
+  fireEvent.change(select(), { target: { value: "auto" } });
   expect(control().getAttribute("data-project-automation-approval")).toBe("auto");
   await waitFor(() => expect(save().disabled).toBe(false));
   fireEvent.click(save());

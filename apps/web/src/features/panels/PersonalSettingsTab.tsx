@@ -14,7 +14,6 @@ import { PushSection } from './PushSection';
 import { TelemetrySection } from '@/features/telemetry/Telemetry';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import { Seg } from '@/components/ui/tabs';
 import { ReadFailure } from "@/components/ui/loadable";
 import { useReadState, useWriteDisabled } from '@/data/queries';
 import { useAutomationApproval, useSetAutomationApproval } from '@/features/automations/approval-data';
@@ -167,17 +166,15 @@ function AutomationEditApprovalRow() {
   }
   const current = approval.data?.editApproval.effective ?? 'manual';
   const locked = writeDisabled || approval.isPending || save.isPending;
-  const label = t('automations:approval.settingLabel');
+  const label = t('automations:approval.globalLabel');
   return <SettingRow id="setting-automation-edit-approval" label={label}
-    hint={approval.isPending ? t('panels:settings.personal.loading') : t(`automations:approval.globalDescription.${current}`)}
+    hint={t('automations:approval.globalHint')}
     status={save.isPending ? t('panels:settings.personal.saving') : undefined}
-    error={save.isError ? problemText(save.error) : undefined}
-    className="narrow:grid-cols-1 narrow:gap-y-2">
-    <div data-global-automation-approval={current} className="justify-self-end narrow:justify-self-start">
-      <Seg size="sm" label={label} value={current} disabled={locked ? ['manual', 'auto'] : undefined}
-        items={[['manual', t('automations:approval.manual')], ['auto', t('automations:approval.auto')]]}
-        onChange={next => { save.reset(); save.mutate(next); }} />
-    </div>
+    error={save.isError ? problemText(save.error) : undefined}>
+    <span data-global-automation-approval={current}>
+      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === 'manual'} disabled={locked}
+        onCheckedChange={on => { save.reset(); save.mutate(on ? 'manual' : 'auto'); }} />
+    </span>
   </SettingRow>;
 }
 

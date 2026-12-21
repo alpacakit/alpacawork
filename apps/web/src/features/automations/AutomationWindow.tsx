@@ -39,7 +39,7 @@ import { clearFocusBeforeOn, clearFocusedRun, useFocusBeforeOn, useFocusedRun } 
 import { followTask } from "@/features/coordinator/follow-task";
 import { useTaskCardOn } from "@/features/coordinator/TaskCard";
 import { DestinationRows } from "./Destinations";
-import { inheritedApprovalText, type AutomationApprovalSettingInput } from "./approval-data";
+import { approvalChoices, type AutomationApprovalSettingInput } from "./approval-data";
 import { automationInDraft } from "@/features/coordinator/editor/draft";
 import { tokenText } from "@/domain/tokens";
 import { DeleteAutomationDialog } from "./DeleteAutomationDialog";
@@ -297,13 +297,26 @@ function failureSentence(text: string, end: string) {
 function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
+  const approvalAct = useAutomationAct();
   const writeDisabled = useWriteDisabled();
+  const busy = act.isPending || approvalAct.isPending;
   const latest = automation.latest;
-  const enable = () => needsBefore(latest, live) ? onRead() : act.mutate({ act: "enable", automation });
+  const [always, setAlways] = useState(false);
+  useEffect(() => { setAlways(false); }, [automation.id, latest.digest]);
+  const status = automation.editStatus;
+  const reason = status.state === "awaiting" ? status.reason : null;
+  const enable = () => needsBefore(latest, live) ? onRead()
+    : always ? approvalAct.mutate({ act: "approval", automation, approval: "auto" }, {
+      onSuccess: next => {
+        setAlways(false);
+        if (next) act.mutate({ act: "enable", automation: next });
+      },
+    })
+    : act.mutate({ act: "enable", automation });
   const [discarding, setDiscarding] = useState(false);
   const [diff, setDiff] = useState(false);
   return <BandFrame data-automation-band="awaiting" sticky={diff} title={t("band.awaitingTitle", { time: formatLogTime(latest.savedAt, i18n.language) })}
-    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || act.isPending} onClick={enable}>{t("band.switchVersion")}</Button>}>
+    action={<Button data-automation-band-act className={BAND_BUTTON} disabled={writeDisabled || busy} onClick={enable}>{t("band.switchVersion")}</Button>}>
     {latest.savedBy.kind === "coordinator" && latest.savedBy.request && <p className="m-0 text-sm text-muted">{t("band.madeByAsk", { words: latest.savedBy.request })}</p>}
     <p dir="auto" className="m-0 mb-2 text-sm">{wordChanges(live.docs.run.summary, latest.docs.run.summary).map((part, at) =>
       part.kind === "del" ? <del key={at} data-automation-differs className="text-muted">{part.text}</del>
@@ -311,7 +324,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         : part.text)}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="outline" data-automation-diff aria-expanded={diff} className={BAND_BUTTON} onClick={() => setDiff(!diff)}>{t("band.diff")}</Button>
-      <Button variant="ghost" data-automation-discard className={BAND_BUTTON} disabled={writeDisabled || act.isPending} onClick={() => setDiscarding(true)}>{t("band.discard")}</Button>
+      <Button variant="ghost" data-automation-discard className={BAND_BUTTON} disabled={writeDisabled || busy} onClick={() => setDiscarding(true)}>{t("band.discard")}</Button>
       {discarding && <Dialog open onOpenChange={open => { if (!open) setDiscarding(false); }}>
         <DialogContent data-automation-discard-confirm>
           <DialogHeading title={t("discard.title")} />
@@ -319,13 +332,20 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
             <p className="m-0">{t("discard.body")}</p>
             <DialogFooter>
               <Button variant="outline" className={BAND_BUTTON} onClick={() => setDiscarding(false)}>{t("cancel")}</Button>
-              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={act.isPending}
+              <Button data-automation-discard-yes className={BAND_BUTTON} disabled={busy}
                 onClick={() => act.mutate({ act: "discard", automation }, { onSuccess: () => setDiscarding(false) })}>{t("discard.do")}</Button>
             </DialogFooter>
           </DialogBody>
         </DialogContent>
       </Dialog>}
     </div>
+    {reason === "manual" && <label data-automation-always className="mt-2 flex items-center gap-2 text-sm narrow:min-h-11">
+      <input type="checkbox" checked={always} disabled={writeDisabled || busy}
+        onChange={event => setAlways(event.target.checked)} />
+      {t("approval.alwaysSkip")}
+    </label>}
+    {reason === "permission_change" && automation.editApproval.effective === "auto" &&
+      <p data-automation-why className="m-0 mt-2 text-sm text-muted">{t("approval.permissionRequired")}</p>}
     <DisclosureBody open={diff} release><VersionDiff id={automation.id} before={live.digest} after={latest.digest} /></DisclosureBody>
   </BandFrame>;
 }
@@ -504,36 +524,17 @@ function AutomationStatsSection({ stats }: { stats: Automation["stats"] }) {
 function EditApprovalSection({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const projects = useProjects();
-  const savedSetting: AutomationApprovalSettingInput = automation.editApproval.setting ?? "inherit";
-  const [draft, setDraft] = useState<AutomationApprovalSettingInput>(savedSetting);
-  useEffect(() => { setDraft(savedSetting); }, [savedSetting, automation.id]);
+  const saved: AutomationApprovalSettingInput = automation.editApproval.setting ?? "inherit";
   const act = useAutomationAct();
   const writeDisabled = useWriteDisabled();
-  const status = automation.editStatus;
-  const statusText = status.state === "applied"
-    ? t(`approval.status.applied.${status.by}`)
-    : t(`approval.status.awaiting.${status.reason}`);
-  const description = draft === "inherit"
-    ? inheritedApprovalText(t, automation.editApproval.inherited, projects)
-    : t(`approval.description.${draft}`);
-  return <section data-automation-approval data-edit-approval={automation.editApproval.effective}
-    data-edit-approval-setting={savedSetting}
-    data-edit-status={status.state} data-edit-reason={status.state === "awaiting" ? status.reason : undefined}
-    data-edit-by={status.state === "applied" ? status.by : undefined}
-    className="mt-4 border-t border-rule pt-3">
-    <h3 className="m-0 mb-1.5 text-xs font-semibold text-muted">{t("approval.title")}</h3>
-    <p data-automation-approval-description className="m-0 mb-2 text-sm text-muted">{description}</p>
-    <div className="flex flex-wrap items-center gap-2">
-      <Seg size="sm" label={t("approval.title")} value={draft} onChange={setDraft}
-        items={[["inherit", t("approval.inherit")], ["manual", t("approval.manual")], ["auto", t("approval.auto")]]} />
-      <Button type="button" data-automation-approval-save disabled={writeDisabled || act.isPending || draft === savedSetting}
-        className="narrow:min-h-11 narrow:px-4" onClick={() => act.mutate({ act: "approval", automation, approval: draft })}>
-        {t("approval.save")}
-      </Button>
-    </div>
-    <div className="mt-2 text-sm">
-      <p role="status" data-automation-edit-status-text className="m-0">{statusText}</p>
-    </div>
+  const id = `automation-approval-${automation.id}`;
+  return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
+    className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-rule pt-3">
+    <label htmlFor={id} className="text-sm">{t("approval.rowLabel")}</label>
+    <NativeSelect id={id} value={saved} disabled={writeDisabled || act.isPending} className="min-w-0 max-w-full text-sm narrow:min-h-11"
+      onChange={event => act.mutate({ act: "approval", automation, approval: event.target.value as AutomationApprovalSettingInput })}>
+      {approvalChoices(t, automation.editApproval.inherited, projects).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </NativeSelect>
   </section>;
 }
 

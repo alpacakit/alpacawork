@@ -14,6 +14,7 @@ import { AutomationAttentionRows } from "../src/features/automations/AttentionRo
 import { automationRuntimeModule } from "../src/features/automations/runtime-lazy";
 import { defineLazyModule } from "../src/lib/lazy-module";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
+import { approvalChoices } from "../src/features/automations/approval-data";
 import { dayCounts } from "../src/features/automations/words";
 import { automation, listOf, run, seedAutomations, seedOne, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import { at, logEntry, project, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
@@ -709,7 +710,29 @@ test("trial dialog counts distinct created tasks and distinguishes existing-task
   }
 });
 
-test("edit approval shows inherited source, switches across inherit/manual/auto, and saves its mode", async () => {
+test("approvalChoices names the inherited source and current value for global, project, and fallback cases", () => {
+  const t = i18n.getFixedT("en", "automations");
+  const projects = [{ id: "P1", title: "Accounting" }, { id: "P2", title: "Quarterly Reports" }];
+  expect(approvalChoices(t, null, projects)).toEqual([
+    ["inherit", "Same as global (Review first)"],
+    ["manual", "Review first"],
+    ["auto", "No review"],
+  ]);
+  expect(approvalChoices(t, { value: "auto", source: { kind: "global" } }, projects)[0]).toEqual([
+    "inherit",
+    "Same as global (No review)",
+  ]);
+  expect(approvalChoices(t, { value: "manual", source: { kind: "project", project: "P2" } }, projects)[0]).toEqual([
+    "inherit",
+    "Same as “Quarterly Reports” (Review first)",
+  ]);
+  expect(approvalChoices(t, { value: "auto", source: { kind: "project", project: "P999" } }, projects)[0]).toEqual([
+    "inherit",
+    "Same as “P999” (No review)",
+  ]);
+});
+
+test("edit approval row is a single select that names its inherited source and saves on change", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -727,50 +750,103 @@ test("edit approval shows inherited source, switches across inherit/manual/auto,
   const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
   expect(section().getAttribute("data-edit-approval")).toBe("manual");
   expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
-  expect(section().getAttribute("data-edit-status")).toBe("awaiting");
-  expect(section().querySelector('[data-seg="inherit"]')?.getAttribute("aria-current")).toBe("true");
-  expect(text("[data-automation-approval-description]")).toBe("Inherits the global setting (currently: Approval required).");
-  expect(text("[data-automation-edit-status-text]")).toBe("The edited version is waiting for a person's approval.");
-  const save = section().querySelector<HTMLButtonElement>("[data-automation-approval-save]")!;
-  expect(save.disabled).toBe(true);
+  expect(section().querySelector("button")).toBeNull();
+  expect(document.querySelector("[data-automation-approval-description]")).toBeNull();
+  expect(document.querySelector("[data-automation-edit-status-text]")).toBeNull();
+  const select = section().querySelector<HTMLSelectElement>("select")!;
+  expect(select.value).toBe("inherit");
+  expect(select.selectedOptions[0]?.textContent).toBe("Same as global (Review first)");
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
     return new Promise(() => {});
   });
-  fireEvent.click(section().querySelector('[data-seg="auto"]')!);
-  expect(save.disabled).toBe(false);
-  expect(section().querySelector('[data-seg="auto"]')?.getAttribute("aria-current")).toBe("true");
-  fireEvent.click(save);
+  fireEvent.change(select, { target: { value: "auto" } });
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
     .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto" }));
 });
 
-test("edit approval status tells automatic application apart from cases needing a person", () => {
-  const policy = (effective: "manual" | "auto") => ({
-    setting: effective,
-    effective,
-    source: { kind: "automation" as const },
-    inherited: { value: "manual" as const, source: { kind: "global" as const } },
+test("awaiting band checkbox saves no-review first and keeps state consistent if switching fails", async () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A31", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: null,
+      effective: "manual",
+      source: { kind: "global" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "manual" } });
+  const toServerVersion = (item: typeof live) => ({
+    ...item,
+    savedBy: { kind: "coordinator" as const, name: null },
+    sourceRequest: item.savedBy.request,
+    outsideEffects: [],
+    preview: null,
   });
-  const cases: Array<[string, "manual" | "auto", { state: "applied"; by: "auto" | "person" | "system" } |
-    { state: "awaiting"; reason: "manual" | "permission_change" | "not_running" | "unapplied" }, string]> = [
-    ["applied-auto", "auto", { state: "applied", by: "auto" }, "The latest version was applied automatically."],
-    ["applied-person", "manual", { state: "applied", by: "person" }, "The latest version was applied with a person's approval."],
-    ["permission", "auto", { state: "awaiting", reason: "permission_change" }, "The edit adds permissions or destinations, so a person must approve it."],
-    ["not-running", "auto", { state: "awaiting", reason: "not_running" }, "First-time activation and resuming after turning off need a person's approval."],
-    ["unapplied", "auto", { state: "awaiting", reason: "unapplied" }, "This edited version was not applied automatically. A person must approve it."],
-  ];
+  const afterApproval = {
+    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    editApproval: {
+      setting: "auto" as const,
+      effective: "auto" as const,
+      source: { kind: "automation" as const },
+      inherited: { value: "manual" as const, source: { kind: "global" as const } },
+    },
+    editStatus: { state: "awaiting" as const, reason: "unapplied" as const },
+    enabled: true, disabledReason: null, hash: "b".repeat(64),
+    latest: toServerVersion(latest), live: toServerVersion(live), lastEnabledDigest: live.digest,
+    awaitingEnable: true, everEnabled: true, needsBeforeEnable: false,
+    hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null,
+    attention: [], day: waiting.day, week: waiting.week, stats: waiting.stats, failureDetails: null,
+  };
   const data = screenData();
-  for (const [id, effective, editStatus, expected] of cases) {
-    const latest = version({ digest: "sha256:" + "2".repeat(64) });
-    const live = version({ digest: "sha256:" + "1".repeat(64) });
-    seedOne(data, automation({ id, name: id, enabled: true, live, latest, editApproval: policy(effective), editStatus }));
-    opened(id);
-    const view = windowOn(data, id);
-    expect(text("[data-automation-edit-status-text]")).toBe(expected);
-    view.unmount();
-  }
+  seedAutomations(data, listOf([waiting]));
+  const sent: { path: string; body?: unknown }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    sent.push({ path, body });
+    if (path.includes("automation/approval/set")) {
+      return { project: null, editApproval: afterApproval.editApproval, automation: afterApproval };
+    }
+    if (path.includes("automation/enable")) {
+      throw new ApiError("Switch failed", "internal", "later");
+    }
+    throw new Error(`Unexpected call: ${path}`);
+  });
+  opened("A31");
+  windowOn(data, "A31");
+  const checkbox = document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
+  expect(checkbox).not.toBeNull();
+  fireEvent.click(checkbox);
+  fireEvent.click(document.querySelector('[data-automation-band="awaiting"] [data-automation-band-act]')!);
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[0]!.path).toContain("automation/approval/set");
+  expect(sent[0]!.body).toEqual({ automation: "A31", expectedHash: waiting.hash, approval: "auto" });
+  expect(sent[1]!.path).toContain("automation/enable");
+  expect(sent[1]!.body).toEqual({ automation: "A31", expectedHash: afterApproval.hash });
+  await waitFor(() => {
+    expect(document.querySelector("[data-automation-approval]")?.getAttribute("data-edit-approval-setting")).toBe("auto");
+    expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
+    expect(document.querySelector("[data-automation-always]")).toBeNull();
+  });
+});
+
+test("awaiting band explains added permissions when the automation skips review and hides the always-skip checkbox", () => {
+  const live = version({ digest: "sha256:" + "1".repeat(64) });
+  const latest = version({ digest: "sha256:" + "2".repeat(64) });
+  const waiting = automation({ id: "A32", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
+    editApproval: {
+      setting: "auto",
+      effective: "auto",
+      source: { kind: "automation" },
+      inherited: { value: "manual", source: { kind: "global" } },
+    },
+    editStatus: { state: "awaiting", reason: "permission_change" } });
+  const data = screenData();
+  seedAutomations(data, listOf([waiting]));
+  opened("A32");
+  windowOn(data, "A32");
+  expect(document.querySelector("[data-automation-always]")).toBeNull();
+  expect(text("[data-automation-why]")).toBe("This edit adds permissions or destinations, so it needs review.");
 });
 
 test("BeforeOnBand shows coordinator access when uses.coordinator is declared and gates switching to a version that adds it", () => {

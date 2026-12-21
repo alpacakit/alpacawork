@@ -23,40 +23,17 @@
     "disable": "Desligar"
   },
   "approval": {
-    "auto": "Aplicar automaticamente",
-    "description": {
-      "auto": "As versões editadas são aplicadas automaticamente enquanto estiver em execução. A primeira ativação, a retomada após desativar e novos destinos ou permissões ainda exigem aprovação humana.",
-      "manual": "Uma pessoa precisa aprovar cada versão editada desta automação antes de ativá-la."
-    },
-    "globalDescription": {
-      "auto": "Versões editadas de automações em execução são aplicadas automaticamente. A primeira ativação, a retomada após desativar e novos destinos ou permissões ainda exigem aprovação humana. Projetos e automações individuais podem sobrescrever esta opção.",
-      "manual": "Uma pessoa precisa aprovar cada versão editada antes de ativá-la. Projetos e automações individuais podem sobrescrever esta opção."
-    },
-    "inherit": "Herdar",
-    "inheritedFromGlobal": "Herda a configuração global (atualmente: {{value}}).",
-    "inheritedFromProject": "Herda a configuração de “{{project}}” (atualmente: {{value}}).",
-    "manual": "Exige aprovação",
-    "projectDescription": {
-      "auto": "Versões editadas de automações em execução neste projeto são aplicadas automaticamente. A primeira ativação, a retomada após desativar e novos destinos ou permissões ainda exigem aprovação humana. Automações individuais podem sobrescrever esta opção.",
-      "manual": "Uma pessoa precisa aprovar cada versão editada neste projeto antes de ativá-la. Automações individuais podem sobrescrever esta opção."
-    },
-    "readFailed": "Não foi possível carregar a configuração de aprovação de edições",
-    "save": "Salvar",
-    "settingLabel": "Aplicação de edições de automações",
-    "status": {
-      "applied": {
-        "auto": "A versão mais recente foi aplicada automaticamente.",
-        "person": "A versão mais recente foi aplicada com aprovação de uma pessoa.",
-        "system": "A versão mais recente foi aplicada pelo sistema."
-      },
-      "awaiting": {
-        "manual": "A versão editada aguarda a aprovação de uma pessoa.",
-        "not_running": "A primeira ativação e a retomada após desativar exigem a aprovação de uma pessoa.",
-        "permission_change": "A edição adiciona permissões ou destinos, portanto uma pessoa precisa aprová-la.",
-        "unapplied": "Esta versão editada não foi aplicada automaticamente. Uma pessoa precisa aprová-la."
-      }
-    },
-    "title": "Aplicação de edições"
+    "alwaysSkip": "Trocar esta automação sem revisar daqui em diante",
+    "auto": "Sem revisão",
+    "followGlobal": "Igual à global ({{value}})",
+    "followProject": "Igual a “{{project}}” ({{value}})",
+    "globalHint": "Quando a IA edita uma automação, a versão anterior continua em execução até você revisar a nova versão. Mesmo desligada, edições que adicionam permissões ou destinos ainda exigem revisão.",
+    "globalLabel": "Revisar a nova versão das automações antes de trocar",
+    "manual": "Revisar antes",
+    "permissionRequired": "Esta edição adiciona permissões ou destinos, por isso precisa de revisão.",
+    "projectLabel": "Revisão da nova versão para automações",
+    "readFailed": "Não foi possível carregar a configuração de revisão da nova versão",
+    "rowLabel": "Revisão da nova versão"
   },
   "ai": {
     "agent": "Execução de agente: {{ai}}",

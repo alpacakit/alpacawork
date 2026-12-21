@@ -228,10 +228,12 @@ test('global automation edit approval loads from the server and saves immediatel
   const control = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-global-automation-approval="manual"]');
     expect(el).not.toBeNull();
-    expect(el!.querySelector<HTMLButtonElement>('[data-seg="auto"]')?.disabled).toBe(false);
-    return el!;
+    const toggle = el!.querySelector<HTMLButtonElement>('[role="switch"]');
+    expect(toggle?.disabled).toBe(false);
+    expect(toggle?.getAttribute('aria-checked')).toBe('true');
+    return toggle!;
   });
-  fireEvent.click(control.querySelector('[data-seg="auto"]')!);
+  fireEvent.click(control);
   await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
   const setCall = fetcher.mock.calls.find(([url]) => String(url).includes('/api/commands/automation/approval/set'));
   expect(JSON.parse(String(setCall?.[1]?.body))).toEqual({ approval: 'auto' });

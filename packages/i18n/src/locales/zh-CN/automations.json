@@ -19,40 +19,17 @@
     "disable": "关闭"
   },
   "approval": {
-    "auto": "自动应用",
-    "description": {
-      "auto": "运行中的编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。",
-      "manual": "此自动化的编辑版本需经人工批准后才会启用。"
-    },
-    "globalDescription": {
-      "auto": "运行中的自动化编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。各项目和单个自动化可覆盖此设置。",
-      "manual": "每个编辑版本需经人工批准后才会启用。各项目和单个自动化可覆盖此设置。"
-    },
-    "inherit": "继承",
-    "inheritedFromGlobal": "继承全局设置（当前：{{value}}）。",
-    "inheritedFromProject": "继承“{{project}}”的设置（当前：{{value}}）。",
-    "manual": "需要审批",
-    "projectDescription": {
-      "auto": "此项目中运行中的自动化编辑版本会自动应用。首次启用、停用后重新启用以及新增权限或发送目标时，仍需人工批准。单个自动化可覆盖此设置。",
-      "manual": "此项目中每个编辑版本需经人工批准后才会启用。单个自动化可覆盖此设置。"
-    },
-    "readFailed": "无法加载编辑版本的审批设置",
-    "save": "保存",
-    "settingLabel": "自动化编辑版本的应用方式",
-    "status": {
-      "applied": {
-        "auto": "最新版本已按设置自动应用。",
-        "person": "最新版本已由人工批准并应用。",
-        "system": "最新版本已由系统应用。"
-      },
-      "awaiting": {
-        "manual": "编辑版本正在等待人工批准。",
-        "not_running": "首次启用和停用后重新启用需要人工批准。",
-        "permission_change": "此次编辑新增了权限或发送目标，需要人工批准。",
-        "unapplied": "此编辑版本尚未自动应用，需要人工批准。"
-      }
-    },
-    "title": "编辑版本的应用方式"
+    "alwaysSkip": "此自动化以后无需确认直接切换",
+    "auto": "无需确认",
+    "followGlobal": "与全局设置相同（{{value}}）",
+    "followProject": "与“{{project}}”相同（{{value}}）",
+    "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
+    "globalLabel": "确认自动化的新版本后再切换",
+    "manual": "需先确认",
+    "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
+    "projectLabel": "自动化新版本的确认方式",
+    "readFailed": "无法加载新版本的确认设置",
+    "rowLabel": "新版本确认"
   },
   "ai": {
     "agent": "智能体运行：{{ai}}",
