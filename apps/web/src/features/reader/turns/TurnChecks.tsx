@@ -675,29 +675,15 @@ export function PastTurnCheckFooter({
   );
 }
 
-const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-2 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
+const TURN_INDEX_ACTION = "flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs leading-[1.125rem] text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink narrow:min-h-11";
 const TURN_INDEX_DETAILS = "px-0.5 pb-2.5";
 
 function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSelectItem: OpenCheck }) {
   const { t } = useTurnWords();
-  const [open, setOpen] = useState(false);
   if (!items.length) return null;
-  const toggle = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    keepPressedRow(event.currentTarget);
-    setOpen(value => !value);
-  };
   return (
-    <div data-turn-check-earlier className="turn-index-footer py-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className={`${TURN_INDEX_ACTION} justify-between text-left`}
-      >
-        <span>{t("turns.checklist.turnView.earlier", { n: items.length })}</span>
-        <DisclosureChevron open={open} />
-      </button>
-      <DisclosureBody open={open}>
+    <div data-turn-check-earlier>
+      <WidgetDisclosure label={t("turns.checklist.turnView.earlier", { n: items.length })}>
         <ul className={`m-0 flex list-none flex-col ${TURN_INDEX_DETAILS}`}>
           {items.map(item => (
             <CheckItemRow
@@ -710,7 +696,7 @@ function EarlierChecks({ items, onSelectItem }: { items: readonly Item[]; onSele
             />
           ))}
         </ul>
-      </DisclosureBody>
+      </WidgetDisclosure>
     </div>
   );
 }
@@ -882,7 +868,7 @@ export function TurnCheckIndexList({
           </button>
         </div>
       )}
-      {index.earlier.length > 0 && <EarlierChecks items={index.earlier} onSelectItem={onSelectItem} />}
+      {index.earlier.length > 0 && <EarlierChecks key={taskId} items={index.earlier} onSelectItem={onSelectItem} />}
     </>
   );
   return (

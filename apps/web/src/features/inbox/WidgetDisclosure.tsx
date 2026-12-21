@@ -1,13 +1,15 @@
 import { useState, type MouseEventHandler, type ReactNode } from "react";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 
+type DataAttributes = { [name: `data-${string}`]: string | number | boolean | undefined };
+
 /** A control for showing more of a widget, above or below the rows it reveals. */
 export function MoreLine({ label, open, fresh, onClick, ...attributes }: {
   label: string;
   open: boolean;
   fresh?: boolean;
   onClick: MouseEventHandler<HTMLButtonElement>;
-}) {
+} & DataAttributes) {
   return (
     <button
       {...attributes}
@@ -25,7 +27,7 @@ export function MoreLine({ label, open, fresh, onClick, ...attributes }: {
 }
 
 /** A widget subsection with a fixed heading and a body that unfolds below it. */
-export function WidgetDisclosure({ label, children, ...heading }: { label: string; children: ReactNode }) {
+export function WidgetDisclosure({ label, children, ...heading }: { label: string; children: ReactNode } & DataAttributes) {
   const [open, setOpen] = useState(false);
   return (
     <div data-widget-disclosure className="mt-(--inbox-sp-2) flex flex-col">

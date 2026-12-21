@@ -204,7 +204,7 @@
   margin-top: var(--inbox-sp-2);
 }
 
-[data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer) {
+[data-inbox] [data-widget-right] [data-turn-check-index] :is([data-turn-index-list], .turn-index-footer, [data-turn-check-earlier] ul) {
   margin-inline: calc(var(--inbox-row-inset) * -1);
 }
 
@@ -269,6 +269,18 @@
 [data-inbox] [data-widget-share] [data-part="turn"] { background: var(--turn); }
 [data-inbox] [data-widget-share] [data-part="error"] { background: var(--error); }
 
+[data-inbox] [data-widget-disclosure] > [data-widget-more] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--inbox-row-h);
+  padding: calc((var(--inbox-row-h) - var(--inbox-lh-body)) / 2) var(--inbox-row-inset);
+  background: color-mix(in oklab, var(--inbox-hover) 70%, transparent);
+  border-radius: var(--inbox-r-sm);
+  font-size: var(--inbox-fs-meta);
+  line-height: var(--inbox-lh-meta);
+  color: var(--inbox-ink-3);
+}
+
 /* Extend each side of the wash while keeping the row contents on the caption's line. */
 [data-inbox] [data-widget-right] :is([data-inbox-scan-row], [data-widget-more]) {
   box-sizing: border-box;
@@ -289,11 +301,6 @@
   font-size: var(--inbox-fs-meta);
   line-height: var(--inbox-lh-meta);
   color: var(--inbox-ink-3);
-}
-
-[data-inbox] [data-widget-disclosure] > [data-widget-more] {
-  background: color-mix(in oklab, var(--inbox-hover) 70%, transparent);
-  border-radius: var(--inbox-r-sm);
 }
 
 /* The folders of a section's files: tabs (system.css) that narrow the rows under them, every one in sight, so they
