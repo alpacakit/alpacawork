@@ -1,7 +1,8 @@
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
+import { TenantRail } from "../src/features/inbox/TenantRail";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
 import { afterEach,beforeAll,beforeEach,expect,test,vi } from "vitest";
-import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import { act,cleanup,fireEvent,render,screen,waitFor,within } from "@testing-library/react";
 import { i18n,startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { indexKey,resources } from "../src/data/resources";
@@ -135,49 +136,80 @@ test("the bar and tab use the project's name from the index", async () => {
   const data = screenData(tree());
   const named = (name: string) => ({ ...data, info: { ...data.info, projects: data.info.projects.map((project) => ({ ...project, title: name })) } });
   const view = render(<TestWorkspace data={data}><Title /><ProjectMenu /></TestWorkspace>);
-  expect(screen.getByRole("heading", { name: "default" })).toBeTruthy();
-  expect(screen.getAllByText("default")).toHaveLength(1);
+  const bar = () => within(screen.getByRole("heading", { level: 1 }));
+  expect(bar().getByRole("button", { name: "default" })).toBeTruthy();
   await waitFor(() => expect(document.title).toBe("default · alpacawork"));
   view.rerender(<TestWorkspace data={named("منصة البيانات")}><Title /><ProjectMenu /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByText("منصة البيانات").getAttribute("dir")).toBe("auto"));
-  expect(screen.getByRole("heading", { name: "منصة البيانات" })).toBeTruthy();
-  expect(screen.queryByText("default")).toBeNull();
-  expect(document.title).toBe("منصة البيانات · alpacawork");
+  expect(await bar().findByRole("button", { name: "منصة البيانات" })).toBeTruthy();
+  expect(bar().queryByRole("button", { name: "default" })).toBeNull();
+  await waitFor(() => expect(document.title).toBe("منصة البيانات · alpacawork"));
   const long = "A very long project name for another server";
   view.rerender(<TestWorkspace data={named(long)}><Title /><ProjectMenu /></TestWorkspace>);
-  await waitFor(() => expect(screen.getByRole("heading", { name: long })).toBeTruthy());
-  expect(document.title).toContain(long);
-  expect(screen.getByRole("heading", { name: long }).getAttribute("title")).toBe(long);
+  expect(await bar().findByRole("button", { name: long })).toBeTruthy();
+  await waitFor(() => expect(document.title).toContain(long));
+  expect(screen.getByRole("heading", { level: 1 }).title).toBe(long);
 });
 
-function mountSearch(query = '') {
+function mountSearch(query = '', { withRail = false, railMode = "hover" as "hover" | "pinned" } = {}) {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
   useViewStore.setState({ query, navigationReady: true }); useDialogStore.setState({ dialog: null });
   const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
   seedSearch(value.root, 'Invoice', ['T1']);
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
-    const visible = this.matches('[data-search-toggle]') || this.matches("[data-search-input]");
+    const visible = this.matches('[data-search-toggle]') || this.matches("[data-search-input]") || this.matches("[data-project-trigger]");
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
   });
-  return render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn ready coordinatorReady={false} /></TestWorkspace>);
+  return render(
+    <TestWorkspace data={screenData(value)}>
+      <Shortcuts />
+      <div data-inbox="columns" data-inbox-rail-mode={railMode}>
+        {withRail && <TenantRail />}
+        <LeftColumn ready coordinatorReady={false} />
+      </div>
+    </TestWorkspace>,
+  );
 }
 const visibleSearch = () => document.querySelector<HTMLInputElement>("[data-search-input]")!;
 
-test('compact search closes with Escape or its button after entering a query', async () => {
-  mountSearch();
+test('compact search closes with Escape or its button after entering a query without popping a closed hover rail', async () => {
+  mountSearch('', { withRail: true, railMode: 'hover' });
   expect(document.querySelector('[data-inbox-task-list]')).toBeTruthy();
+  expect(document.querySelector('[data-inbox-left-head] [data-search-toggle]')).toBeNull();
   fireEvent.keyDown(document, { key: 'k', metaKey: true });
+  expect(visibleSearch().placeholder).toBe('Search');
+  expect(visibleSearch().getAttribute('aria-label')).toBe('Search title, body or ID');
   fireEvent.change(visibleSearch(), { target: { value: 'Invoice' } });
   await waitFor(() => expect(document.querySelector('[data-result-list]')).toBeTruthy());
   fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
-  const toggle = document.querySelector<HTMLElement>('[data-search-toggle]')!;
-  await waitFor(() => expect(document.activeElement).toBe(toggle));
+  const projectTrigger = document.querySelector<HTMLElement>('[data-project-trigger]')!;
+  await waitFor(() => expect(document.activeElement).toBe(projectTrigger));
+  expect(document.querySelector('[data-inbox-rail]')?.hasAttribute('data-inbox-rail-open')).toBe(false);
   expect(document.documentElement.dataset.input).toBe('keyboard');
   expect(document.querySelector('[data-result-list]')).toBeNull();
-  fireEvent.click(toggle); fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
-  fireEvent.click(document.querySelector("[data-inbox-search] > button")!);
+  const railToggle = document.querySelector<HTMLElement>('[data-inbox-rail-foot] [data-search-toggle]')!;
+  fireEvent.click(railToggle);
+  fireEvent.change(visibleSearch(), { target: { value: "Invoice" } });
+  fireEvent.click(document.querySelector("[data-inbox-search-field] > button")!);
   expect(document.querySelector("[data-inbox-search]")).toBeNull();
+});
+
+test('closing search returns focus to the rail search button when the rail is pinned', async () => {
+  mountSearch('', { withRail: true, railMode: 'pinned' });
+  const railToggle = document.querySelector<HTMLElement>('[data-inbox-rail-foot] [data-search-toggle]')!;
+  fireEvent.click(railToggle);
+  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
+  // Clicking the active rail toggle again (which blurs the search input first) closes search cleanly instead of reopening.
+  fireEvent.blur(visibleSearch(), { relatedTarget: railToggle });
+  fireEvent.click(railToggle);
+  await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
+  expect(railToggle.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(railToggle);
+  expect(railToggle.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(visibleSearch(), { key: 'Escape' });
+  await waitFor(() => expect(document.querySelector('[data-inbox-search]')).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(railToggle));
+  expect(railToggle.getAttribute('aria-pressed')).toBe('false');
 });
 
 test('Escape cancels a delayed search', async () => {
@@ -189,6 +221,58 @@ test('Escape cancels a delayed search', async () => {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 250)); });
   expect(document.querySelector('[data-result-list]')).toBeNull();
   expect(document.querySelector('[data-inbox-search]')).toBeNull();
+});
+
+test('moving focus from empty search to history back keeps the search header mounted so Back can click', () => {
+  const nav = { canGoBack: true, canGoForward: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  Object.defineProperty(window, 'navigation', { value: nav, configurable: true });
+  const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+  try {
+    mountSearch();
+    fireEvent.keyDown(document, { key: 'k', metaKey: true });
+    const search = visibleSearch();
+    const back = document.querySelector<HTMLButtonElement>('[data-inbox-search] [data-history-back]')!;
+    expect(back).toBeTruthy();
+    fireEvent.blur(search, { relatedTarget: back });
+    expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
+    fireEvent.click(back);
+    expect(backSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    delete (window as unknown as { navigation?: unknown }).navigation;
+  }
+});
+
+test('opening the limits popover from an empty search header keeps search and the popover open', async () => {
+  const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
+  queryClient.setQueryData(resources.agentLimits(value.root).queryKey, {
+    agents: [{
+      adapter: 'claude',
+      state: 'ok',
+      account: null,
+      observedAt: new Date().toISOString(),
+      failedAt: null,
+      windows: [{ kind: 'weekly', minutes: 10_080, model: null, usedPercent: 42, resetsAt: null }],
+    }],
+    stack: [{ adapter: 'claude', model: null }],
+  });
+  useViewStore.setState({ query: '', navigationReady: true });
+  useDialogStore.setState({ dialog: null });
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
+    const visible = this.matches('[data-search-toggle]') || this.matches('[data-search-input]');
+    return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;
+  });
+  render(<TestWorkspace data={screenData(value)}><Shortcuts /><LeftColumn ready coordinatorReady={false} /></TestWorkspace>);
+  fireEvent.keyDown(document, { key: 'k', metaKey: true });
+  const trigger = document.querySelector<HTMLButtonElement>('[data-inbox-search] [data-limits-trigger]')!;
+  expect(trigger).toBeTruthy();
+  fireEvent.click(trigger);
+  await waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('true'));
+  const settingsBtn = document.querySelector<HTMLButtonElement>('[data-limits-settings]')!;
+  expect(settingsBtn).toBeTruthy();
+  // Moving focus into the portaled limits popover keeps the empty search header open via Popup's surfaceRef.
+  fireEvent.blur(trigger, { relatedTarget: settingsBtn });
+  expect(document.querySelector('[data-inbox-search]')).toBeTruthy();
+  expect(trigger.getAttribute('aria-expanded')).toBe('true');
 });
 
 test('search shortcut retains an existing query and results', async () => {

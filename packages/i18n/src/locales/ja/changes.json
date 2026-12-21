@@ -66,7 +66,7 @@
     "savedVersion": "保存版",
     "liveVersion": "稼働版",
     "modelOrder": "AI の優先順",
-    "modelPolicy": "詳細設定",
+    "modelRow": "作業の行",
     "modelState": "適用期間",
     "modelExpiry": "有効期限",
     "modelTrial": "試行の点検役",
@@ -165,12 +165,10 @@
     "openGeneralSettings": "一般設定を開く"
   },
   "diff": {
-    "field": "項目",
     "before": "変更前",
     "after": "変更後",
     "empty": "（なし）",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
-    "codeChanges": "+{{added}} / -{{removed}}行",
     "codeLines_other": "{{count}}行",
     "showCodeDiff": "差分を見る",
     "hideCodeDiff": "差分を隠す",

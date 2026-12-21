@@ -141,9 +141,9 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     fitInput(Math.max(0, bottom - top));
     const surface = footSurface(element);
     shape.current = surface && { ...surface, shape: surfaceShape(surface.element) };
-    const box = element.getBoundingClientRect();
     const inputBox = laidOutAcross(surface?.element ?? element);
-    const inputHeight = Math.max(0, Math.round(bottom - box.top));
+    // The card sits at the visual viewport's bottom. Its transform changes only what is drawn.
+    const inputHeight = element.offsetHeight;
     const below = inputHeight + BETWEEN;
     const room = Math.max(0, bottom - top - below);
     setFootSize(was => was.below === below && was.offset === offset && was.room === room ? was : { below, offset, room });

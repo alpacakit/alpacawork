@@ -38,8 +38,8 @@ test('task badge card closes on browser Back, with the conversation folded',asyn
  await unfold();
  // Exercise Back once the editor handoff has finished and the badge will stay mounted.
  await waitFor(() => expect(document.querySelector('[data-one-input]:not([data-editor-shell])')).toBeTruthy());
- fireEvent.click(document.querySelector('[data-label-editor] [data-label="task"] button')!);await flush();
- expect(document.querySelector('[data-badge-card]')).toBeTruthy();
+ fireEvent.click(document.querySelector('[data-label-editor] [data-label="task"] button')!);
+ await waitFor(() => expect(document.querySelector('[data-badge-card]')).toBeTruthy());
  await act(async()=>{history.back();await new Promise(resolve=>setTimeout(resolve,35));});await flush();
  expect(document.querySelector('[data-coordinator-card]:not([data-coordinator-folded])')).toBeNull();
  expect(document.querySelector('[data-badge-card]')).toBeNull();

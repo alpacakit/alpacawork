@@ -8,6 +8,7 @@ import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead } from "@/features/reader/turns/turn-checks";
@@ -63,12 +64,59 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
 }) {
   const { t } = useTranslation(["ui", "reader"]);
   const selected = activeTab ? tabs.findIndex((item) => item.id === activeTab.id) : -1;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [hiddenTabs, setHiddenTabs] = useState({ start: 0, end: 0 });
   const id = useId();
   const tabDomId = (index: number) => `${id}-tab-${index}`;
 
   useInboxTabEscape(!!activeTab, onDismiss);
+  // One scroll decision retracts the panel's header and tab rail together; its inner scrollport drives both.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const header = headerRef.current;
+    const footer = footerRef.current;
+    const sheet = header?.closest<HTMLElement>("[data-viewer-dock-sheet]");
+    if (!activeTab || !panel || !header || !footer || !sheet) return;
+    let headerHeight = header.offsetHeight;
+    const writeHidden = (hidden: boolean) => {
+      const next = hidden ? "hidden" : "shown";
+      if (sheet.dataset.panelChromeAway === next) return;
+      sheet.dataset.panelChromeAway = next;
+      header.inert = hidden;
+      footer.inert = hidden;
+    };
+    writeHidden(false);
+    const stopHeaderHeight = watchLayerHeight(header, measured => {
+      headerHeight = measured;
+      sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
+    });
+    const stopFooterHeight = watchLayerHeight(footer, measured => {
+      sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
+    });
+    const tracking = watchScrollAway({
+      source: document,
+      accepts: element => panel.contains(element)
+        && element.matches("[data-sheet-scroll]")
+        && !panel.contains(element.parentElement?.closest("[data-sheet-scroll]") ?? null),
+      height: () => headerHeight,
+      bottomRoom: () => SCROLL_AWAY_END_ROOM,
+      hidden: () => sheet.dataset.panelChromeAway === "hidden",
+      setHidden: writeHidden,
+      controls: () => [header, footer],
+    });
+    return () => {
+      tracking.stop();
+      stopHeaderHeight();
+      stopFooterHeight();
+      writeHidden(false);
+      delete sheet.dataset.panelChromeAway;
+      sheet.style.removeProperty("--phone-panel-header-h");
+      sheet.style.removeProperty("--phone-panel-footer-h");
+    };
+  }, [activeTab?.id]);
   useLayoutEffect(() => {
     const strip = bar.current;
     if (!strip || !activeTab) return;
@@ -142,7 +190,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
       {activeTab ? (
         <>
-          <header data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
+          <header ref={headerRef} data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
             <div data-viewer-dock-pill aria-hidden="true"><span /></div>
             <div data-viewer-dock-head>
               {renderTitle(`${id}-title`, activeTab)}
@@ -161,6 +209,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
             {headerExtra}
           </header>
           <div
+            ref={panelRef}
             data-phone-panel={activeTab.kind}
             id={`${id}-content`}
             role="tabpanel"
@@ -168,7 +217,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
           >
             {renderBody(activeTab)}
           </div>
-          <div data-phone-panel-footer>
+          <div ref={footerRef} data-phone-panel-footer>
             <div data-phone-tab-rail>
               <HiddenTabsButton edge="start" count={hiddenTabs.start} onReveal={reveal} />
               <div

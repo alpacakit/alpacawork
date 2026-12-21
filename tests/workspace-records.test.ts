@@ -1093,7 +1093,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
   });
   verifyStep('placements UPDATE model selection', 'placements', ['model_pick'], () => {
     h.db.prepare('UPDATE placements SET model_pick=? WHERE id=?').run(JSON.stringify({ project: null,
-      key: { role: 'make', work: null, target: null }, profile: null, userNamed: false, input: {} }), 'cov-pl-1');
+      key: { coordinator: false, work: null, target: null }, profile: null, userNamed: false, input: {} }), 'cov-pl-1');
   });
   const replaceRows = verifyStep('placements INSERT OR REPLACE', 'placements', ['id', 'task_id', 'revision'], () => {
     h.db.prepare(`INSERT OR REPLACE INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at)
@@ -1173,8 +1173,8 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
     h.db.prepare(`INSERT INTO requests(id,task_id,placement_id,placement_revision,task_hash,mode,body,purpose,author,submitted_at,delivery_state,model_pick)
       SELECT 'cov-req-1',task_id,placement_id,placement_revision,task_hash,mode,'Coverage req',purpose,'{"kind":"human"}',submitted_at,'queued',?
       FROM requests WHERE id='fixture-request-4'`).run(JSON.stringify({
-      project: 'P1', key: { role: 'owner', work: null, target: null },
-      workVersion: null, rootVersion: null, policyVersions: [], candidates: [], excluded: [], selected: null,
+      project: 'P1', key: { coordinator: false, work: null, target: null },
+      workVersion: null, rootVersion: null, candidates: [], excluded: [], selected: null,
       inputs: { request: {}, requestSelected: null, userNamed: false, automation: false, placement: null },
       summary: 'Workspace defaults',
     }));

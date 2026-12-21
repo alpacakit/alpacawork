@@ -26,6 +26,8 @@ import { Reader, readerBox } from "@/features/reader/Reader";
 import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
+import { ReadingFootContext } from "@/features/reader/reader-header-away";
+import { usePhoneChromeAway } from "./phone-chrome-away";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
@@ -41,12 +43,14 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const reader = useReaderOpen();
   const whole = useViewStore(state => state.reader.whole);
   const covered = reader && !!whole;
+  const pageRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
+  const readingFoot = usePhoneChromeAway(pageRef);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 
-  return <div data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
+  return <div ref={pageRef} data-page data-inbox="sheet" style={{ "--bar-h": `${height}px` } as React.CSSProperties}
     className="flex min-h-[calc(100dvh-1px)] flex-col bg-bg pr-(--screen-right) pl-(--screen-left)">
     <Bar>
       <PhoneListHeader ready={ready} />
@@ -58,7 +62,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
     <main ref={mainRef} id="main" className="@container flex min-h-0 w-full flex-1 flex-col pb-6">
       {regionReady ? <>
         <div inert={covered} className="contents"><PhoneFace widthTier={listTier} /></div>
-        <PhoneReader />
+        <ReadingFootContext value={readingFoot}><PhoneReader /></ReadingFootContext>
       </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />
@@ -96,9 +100,10 @@ function PhoneSheetSkeleton({ whole }: { whole: boolean }) {
 
 const PhoneListHeader = memo(function PhoneListHeader({ ready }: { ready: boolean }) {
   const [menu, setMenu] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const present = usePresenceActivity();
-  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu(true)}
-    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} />}
+  return <ListHeader ready={ready} scope="auto" onProjectOpen={() => setMenu((was) => !was)} menuOpen={menu} menuTriggerRef={triggerRef}
+    lead={<BarMenu open={menu} onOpenChange={setMenu} present={present} triggerRef={triggerRef} />}
     trailing={ready ? PHONE_INBOX_WAITING : PHONE_TRAILING_LOADING} />;
 });
 

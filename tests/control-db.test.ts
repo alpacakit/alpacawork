@@ -787,8 +787,8 @@ test('model_rule_versions enforces project FK and coordinator_refusals preserves
 
   // 1. model_rule_versions.project enforces FK to tasks(external_id) and project ID format.
   const insertRule = db.prepare(`INSERT INTO model_rule_versions
-    (kind, project, role, work, target, version, content, state, origin, reason, change_id, created_at)
-    VALUES ('policy', ?, NULL, NULL, NULL, ?, '{"works":[],"efforts":[],"exclude":[]}', 'normal', 'user', 'test', 'chg-1', ?)`);
+    (kind, project, coordinator, work, target, version, content, state, origin, reason, change_id, created_at)
+    VALUES ('order', ?, 0, NULL, NULL, ?, '{"prefix":[]}', 'normal', 'user', 'test', 'chg-1', ?)`);
   assert.throws(() => insertRule.run('P999999', 1, at), /FOREIGN KEY constraint failed/);
   assert.throws(() => insertRule.run(task.id, 1, at), /CHECK constraint failed/);
   assert.doesNotThrow(() => insertRule.run(null, 2, at));

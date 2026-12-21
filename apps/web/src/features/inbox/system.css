@@ -31,7 +31,8 @@ html[data-inbox-page] {
   --inbox-ink-3: oklch(47% 0.012 262);
   --inbox-ink-fill: oklch(24% 0.012 262);      /* tooltip only */
   --inbox-on-ink-fill: oklch(99.8% 0.001 260);
-  --inbox-on-status: oklch(99.8% 0.001 260);   /* digits on the count badge (its ground is the app's --turn) */
+  --inbox-on-status: oklch(99.8% 0.001 260);   /* digits on count badges (their grounds are --turn and --changed) */
+  --inbox-unread-badge: var(--changed);        /* unread waiting count on the inbox tray */
 
   /* Tint ("where I am") and neutral state washes. */
   --inbox-tint: oklch(91.5% 0.040 258);
@@ -84,9 +85,10 @@ html[data-inbox-page] {
   --inbox-row-inset: 8px;       /* row box → its content at the end; right-column rows hang out by this much */
   --inbox-gutter: 12px;         /* the one frame gap: window edge → sheet (top, bottom, end) and rail tile; rail tile → sheet and → the next tile */
   --inbox-rail-w: calc(var(--inbox-gutter) * 2 + var(--inbox-ctrl-h)); /* the far-left project rail: gutter, tile, gutter */
-  --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the frame gap while it stays out of the way (below) */
-  --inbox-rail-rest-in: 120ms;  /* the pointer rests this long on the window's edge before the rail comes out */
-  --inbox-rail-rest-out: 300ms; /* and the rail stays this long after the pointer leaves it */
+  --inbox-rail-flow: var(--inbox-rail-w); /* what the rail takes from the columns: its own width, or only the closed pull tab and its gap while it stays out of the way (below) */
+  --inbox-rail-tab-w: 16px;     /* the closed rail's pull tab at the window's edge */
+  --inbox-rail-tab-h: 36px;
+  --inbox-rail-tab-gap: 2px;    /* between the pull tab and the sheet */
   --inbox-composer-inset: calc(var(--inbox-sp-2) + var(--inbox-hair)); /* composer edge → its tool row; the rail's last button stands on that row */
   --inbox-pop-w: 288px;         /* a menu that holds a list of named rows (the rail's settings) */
   --inbox-strip-w: 44px;        /* the right column when it is not pinned */
@@ -157,12 +159,11 @@ html[data-theme="dark"][data-inbox-page] {
   --inbox-accent-line: oklch(74% 0.12 262 / 0.34);
 }
 
-/* The rail out of the way (TenantRail.tsx): the columns get its width, and the frame gap stands on both sides of the
-   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail
-   stays beside the list. */
+/* The rail out of the way (TenantRail.tsx): the columns keep only the closed pull tab's width and its gap from the
+   sheet. Only where a pointer can rest on the window's edge; elsewhere the rail stays beside the list. */
 @media (hover: hover) {
   html[data-inbox-page][data-page-inbox-rail-hover] {
-    --inbox-rail-flow: var(--inbox-gutter);
+    --inbox-rail-flow: calc(var(--inbox-rail-tab-w) + var(--inbox-rail-tab-gap));
   }
 }
 
@@ -173,7 +174,6 @@ html[data-theme="dark"][data-inbox-page] {
     --inbox-dur-panel-in: 1ms;
     --inbox-dur-panel-out: 1ms;
     --inbox-panel-shift: 0px;
-    --inbox-rail-rest-in: 0ms;
   }
 }
 
@@ -819,7 +819,7 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
 :is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
   min-height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-sp-3);
+  padding-inline: var(--inbox-button-pad, var(--inbox-sp-3));
 }
 /* The reader's own parts round History (its header, its title) keep their button looks; only the corner joins the
    screen's. */
@@ -859,16 +859,12 @@ html[data-inbox-page="columns"] :is([data-slot="popover-content"], [role="dialog
 /* Role: input (search field, fields in popovers). Focus is the border, not a halo. */
 [data-inbox-search] label,
 html[data-inbox-page="columns"] [data-slot="popover-content"] :is([data-slot="input"], [data-slot="textarea"]) {
-  border: var(--inbox-hair) solid var(--inbox-line-strong);
+  border: var(--inbox-search-border, var(--inbox-hair)) solid var(--inbox-line-strong);
   border-radius: var(--inbox-r-sm);
   background: var(--inbox-sheet);
   @apply shadow-none;
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
-}
-[data-inbox-search] label {
-  height: var(--inbox-ctrl-h);
-  padding-inline: var(--inbox-sp-3);
 }
 html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="input"] {
   height: var(--inbox-ctrl-h);

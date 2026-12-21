@@ -1,6 +1,6 @@
 import { resumeStatusInput, resumeStatusSchema } from './resume-continuation.js';
 import { modelRulesGetInput, modelRulesListInput, modelRulesPreviewInput, modelRulesPreviewResultSchema,
-  modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
+  modelRulesDeleteInput, modelRulesReadResultSchema, modelRulesRestoreInput, modelRulesResultSchema, modelRulesSetInput } from './model-rules.js';
 import { addVersionInput, declareInput, deliverableReceipt, deliverableReadResult, dropInput, exportInput, exportManifest, getDeliverableInput, updateInput } from './deliverables.js';
 import { checkListInput, checkGetInput, checkFolderInput, checkSetInput, checkDeleteInput, checkPromoteInput, checkFollowInput, checkUnfollowInput,
   checklistGetInput, checklistLinkInput, checklistAddInput, checklistExcludeInput, checklistReopenInput, checklistOkInput, checklistNgInput,
@@ -256,18 +256,17 @@ const decisionOptions = (choices: readonly string[] = TAKEN) => [
   ...causeOptions,
 ];
 const pickOptions = [
-  text('work', 'Work type listed in the model rules'),
+  text('work', 'Row name, path or ID from model rules list'),
   text('item', 'Main checklist item for the work, such as C1. Requires --work.'),
   json('exclude', 'Launch choices to exclude as a JSON array'),
   json('policyCandidates', 'Policy orders with their source project and work scope as a JSON array'),
 ];
 const ruleProject = text('project', 'Project ID');
-const ruleRole = text('role', 'Role: owner, make, review, coordinator or *');
-const ruleKind = text('kind', 'Rule kind: order or policy');
-const ruleWork = text('work', 'Work type, or * for all work');
+const ruleRole = text('role', 'Use coordinator for the workspace coordinator');
+const ruleWork = text('work', 'Row name, path or ID');
 const ruleKeyOptions = [
-  boolean('root', 'Use the workspace task order, or the coordinator order with --role coordinator'),
-  ruleProject, ruleRole, ruleWork, ruleKind,
+  boolean('root', 'Use the default order in this scope, or the workspace coordinator order with --role coordinator'),
+  ruleProject, ruleRole, ruleWork,
   text('folder', 'Full catalog folder path for a work rule'), text('check', 'Catalog check ID for a work rule, such as K1'),
 ];
 const modelWriteOptions = [
@@ -675,6 +674,7 @@ const definitions = {
     taskCreateInput, [
       text('title', 'Task title'),
       text('color', 'Project color: six lowercase hex digits #rrggbb. Pass it only when the user names a color; left out, the often-used color farthest from the other projects\' colors'),
+      text('alias', 'Optional short project alias (up to 12 characters) shown in narrow headers'),
       text('kind', `${taskKindSchema.options.join(' or ')}; task when left out`),
       text('parent', 'Parent Task ID, or none for a top project. Runs must name it. Other callers can omit it when one project resolves.',
         { cliDetail: 'See the cwd rule in alpacawork -h.' }),
@@ -700,6 +700,7 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
+    text('alias', 'Short project alias (up to 12 characters) for narrow headers; null clears it, omission keeps it', { nullable: true }),
     text('reason', 'Why the project policy changes; required for AI and program callers when the policy changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
@@ -916,26 +917,29 @@ const definitions = {
   'workspace/returns': command('write', 'Retry returns and wakes now', emptyInput, [], { output: workspaceReturnsSchema }),
   'workspace/url': command('read', 'Read the running workspace UI URL', emptyInput, [], { output: workspaceUrlSchema }),
   'model/rules/list': command('read', 'List and search model rules', modelRulesListInput,
-    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleRole, ruleWork, ruleKind, text('text', 'Find work, targets, agents or models'),
+    [text('editor', 'Include settings previews and visible check targets (settings)'), ruleProject, ruleWork, boolean('deleted', 'Show deleted rows with their IDs'), text('text', 'Find work, targets, agents or models'),
       boolean('available', 'Only orders with a candidate that can start now')], { output: modelRulesReadResultSchema }),
   'model/rules/get': command('read', 'Read one model rule and check the effective or specified version', modelRulesGetInput,
     [text('key', 'Rule key as JSON'), ...ruleKeyOptions, number('version', 'An earlier version of the named row'), text('history', 'Include version history (all)')], { output: modelRulesReadResultSchema }),
   'model/rules/preview': command('read', 'See which model and effort can start for a task, project or the workspace coordinator', modelRulesPreviewInput,
-    [taskId, ruleProject, text('role', 'Role: owner (default), make, review or coordinator'),
+    [taskId, ruleProject, ruleRole,
       ...pickOptions.map(option => ({ ...option, kind: 'text' as const })),
       text('aiStack', 'Direct AI order as JSON, with an optional final stop'), text('selected', 'Launch values as a JSON object to apply to the first candidate')],
     { output: modelRulesPreviewResultSchema, help: help(
-      'Use --task or --project for owner, make or review. Use --role coordinator without --task, --project, --work or --item for the workspace coordinator.') }),
+      'Use --task or --project to preview a project’s settings. Use --role coordinator without --task, --project, --work or --item for the workspace coordinator.') }),
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
       json('aiStack', 'Explicit order as JSON, with an optional final stop'),
       json('exclude', 'Launch choices to exclude as a JSON array'),
       list('preferTo', 'Projects whose policy candidates this work rule may precede'),
-      list('works', 'Work types registered by this policy'), json('efforts', 'Default effort by agent and model as a JSON array'),
-      text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
+      text('description', 'Describe when to use the row'), text('rename', 'New row name'),
+      text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
-    { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
+    { output: modelRulesResultSchema, help: help('Use --work with --expected-version 0 to add a row. A row can exist without a model order.',
       'Omitted content options keep the base version’s values. For a batch, one --reason covers all edits, or each edit can have its own reason.') }),
+  'model/rules/delete': command('write', 'Delete a work row whose references have been removed', modelRulesDeleteInput,
+    [ruleProject, ruleWork, number('expectedVersion', 'Latest version of the row definition'),
+      text('reason', 'Why the row was deleted (required for AI and program callers, up to 1,000 characters)')], { output: modelRulesResultSchema }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],

@@ -75,6 +75,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   'model rules.get': [{ label: 'Read workspace roots', action: { name: 'task.list' } }, ...readUp],
   'model rules.preview': [{ label: 'Preview the workspace coordinator', action: { name: 'task.list' } }, ...readUp],
   'model rules.set': [{ label: 'Append rule versions', action: { name: 'model.rules.write' } }],
+  'model rules.delete': [{ label: 'Delete a work row', action: { name: 'model.rules.write' } }],
   'model rules.restore': [{ label: 'Restore an earlier version', action: { name: 'model.rules.write' } }],
   'task.file-put': [...file, projectAddonFile], 'task.attachment-put': file, 'task.attachment-remove': file, 'task.attachment-move': file,
   'task.new': [
@@ -85,7 +86,7 @@ const accessExamples: Readonly<Record<string, readonly Example[]>> = {
   ],
   'task.update': [
     example('task.update', '--title / --values-file / --analysis-subject', { title: 'Title', values: {}, analysisSubject: { kind: 'cause', key: 'idle' } }),
-    example('task.update', '--cwd / --color / --from-user / --no-from-user', { cwd: '', color: '#39659b', fromUser: false }),
+    example('task.update', '--cwd / --color / --alias / --from-user / --no-from-user', { cwd: '', color: '#39659b', alias: 'AW', fromUser: false }),
   ],
   'task.report': [
     example('task.report', '--withdraw <id> (question\'s Task)', { withdraw: 'Q1' }),

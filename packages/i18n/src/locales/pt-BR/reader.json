@@ -27,6 +27,7 @@
     "gitUnavailable": "Não há alterações disponíveis para esta versão.",
     "itemList": "Itens da entrega",
     "itemTotal_one": "{{count}} item",
+    "itemTotal_many": "{{count}} itens",
     "itemTotal_other": "{{count}} itens",
     "itemSearch": "Filtrar por nome",
     "itemSearchClear": "Limpar filtro",
@@ -148,11 +149,22 @@
     "unreadable": "Não foi possível reconhecer a codificação de caracteres deste arquivo, por isso ele não é exibido como tabela."
   },
   "diff": {
+    "added": "Adicionado",
+    "collapseLines": "Mostrar menos",
     "copied": "Copiado",
     "deleted": "Excluído",
     "line": "Linha {{line}}",
     "new": "Novo",
-    "renamed": "Renomeado"
+    "removed": "Removido",
+    "renamed": "Renomeado",
+    "showChangesOnly": "Apenas alterações",
+    "showFull": "Mostrar texto completo",
+    "showMoreLines_one": "Mostrar mais {{count}} linha",
+    "showMoreLines_many": "Mostrar mais {{count}} linhas",
+    "showMoreLines_other": "Mostrar mais {{count}} linhas",
+    "showUnchangedLines_one": "Mostrar {{count}} linha sem alterações",
+    "showUnchangedLines_many": "Mostrar {{count}} linhas sem alterações",
+    "showUnchangedLines_other": "Mostrar {{count}} linhas sem alterações"
   },
   "diffCard": {
     "binary": "binário",

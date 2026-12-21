@@ -203,15 +203,17 @@ describe("ChangeHistoryFace screen behavior", () => {
     // Expanding a check row loads inline diff and shows affected projects.
     fireEvent.click(document.querySelector('[data-change-row-toggle="105"]')!);
     await waitFor(() => expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy());
-    expect(document.querySelector("[data-change-diff-before]")?.textContent).toContain("Old criteria");
-    expect(document.querySelector("[data-change-diff-after]")?.textContent).toContain("New criteria");
+    const passRow = document.querySelector('[data-change-detail="105"] [data-change-diff-row="pass"]');
+    expect(passRow?.querySelector("del")?.textContent).toContain("Old");
+    expect(passRow?.querySelector("ins")?.textContent).toContain("New");
+    expect(passRow?.textContent).toContain("criteria");
     expect(document.querySelector("[data-change-affected-projects]")).toBeTruthy();
 
     fireEvent.click(document.querySelector('[data-change-row-toggle="104"]')!);
     await waitFor(() => {
       const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
-      expect(row?.querySelector("[data-change-diff-before]")?.textContent).toContain("Version 2");
-      expect(row?.querySelector("[data-change-diff-after]")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+      expect(row?.querySelector("del")?.textContent).toContain("Version 2");
+      expect(row?.querySelector("ins")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
 
     // Expanding a Git row shows ExternalLinkLine and deliverable opener button.
@@ -876,9 +878,13 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.click(document.querySelector('[data-change-restore-undo="104"]')!);
     await waitFor(() => expect(document.querySelector('[data-restore-item="104"]')).toBeTruthy());
     expect(document.querySelector("[data-change-restore-minor]")).toBeNull();
-    expect(document.querySelector("[data-restore-current]")?.textContent).toContain("Version 2");
-    expect(document.querySelector("[data-restore-after]")?.textContent).toContain("Version 1");
-    expect(document.querySelector('[data-restore-diff-row="limits"]')?.textContent).toContain("Up to 2 a day");
+    const restoreVersionRow = document.querySelector('[data-restore-item="104"] [data-restore-diff-row="savedVersion"]');
+    expect(restoreVersionRow?.querySelector("del")?.textContent).toContain("Version 2");
+    expect(restoreVersionRow?.querySelector("ins")?.textContent).toContain("Version 1");
+    const restoreLimitsRow = document.querySelector('[data-restore-diff-row="limits"]');
+    expect(restoreLimitsRow?.textContent).toContain("Runs: Up to");
+    expect(restoreLimitsRow?.querySelector("del")?.textContent).toBe("2");
+    expect(restoreLimitsRow?.querySelector("ins")?.textContent).toBe("1");
     expect(document.querySelector("[data-restore-live-note]")?.textContent).toContain("Version 1");
 
     // Code diff starts collapsed with a concise summary and expands into DiffBlock on click.
@@ -901,12 +907,12 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
   test("shows recorded, missing and restricted reasons in details; links same-operation rows, model rules and folders", async () => {
     const at = nowOffset(0, 0);
-    const modelKey = { kind: "order" as const, project: "P1", role: "review" as const, work: null, target: null };
+    const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
       { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, minor: false },
       { seq: 202, at: at - 1000, target: { kind: "project-policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, minor: false },
       { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, minor: false },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › Review", action: "updated", actor: "user", task: null, minor: false },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Project Alpha › W4", action: "updated", actor: "user", task: null, minor: false },
       { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, minor: false },
       { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, minor: false },
     ];
@@ -999,7 +1005,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     const modelDetail = document.querySelector('[data-change-detail="204"]')!;
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Project Alpha");
-    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("Review");
+    expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toContain("W4");
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);

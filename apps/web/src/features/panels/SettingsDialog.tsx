@@ -122,7 +122,8 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
         navigation.leave(() => setTab(destination), destination);
       }}>
       <Bar>{tabList}</Bar>
-      <Body ref={body} description={tab in TAB_DESCRIPTION ? t(TAB_DESCRIPTION[tab as keyof typeof TAB_DESCRIPTION]) : undefined} examples version={<VersionLine />}>
+      <Body ref={body} description={tab in TAB_DESCRIPTION ? t(TAB_DESCRIPTION[tab as keyof typeof TAB_DESCRIPTION]) : undefined}
+        examples version={<VersionLine />}>
         {panels}
       </Body>
       {showsServerDraft(tab) && <ServerDraftFooter tab={tab} />}

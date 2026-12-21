@@ -737,7 +737,7 @@ export const taskCommands = {
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
       const commands = new ControlTaskCommands(root, requireActor(context));
-      const creation = { kind: input.kind, color: input.color, parentId, tasks: drafts,
+      const creation = { kind: input.kind, color: input.color, alias: input.alias, parentId, tasks: drafts,
         expectedParentHash: input.expectedParentHash, reason: () => validateChangeReason(caller, input.reason) };
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
@@ -758,7 +758,7 @@ export const taskCommands = {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
       const caller = requireCaller(context);
       const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
-        title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
+        title: input.title, values: input.values, color: input.color, alias: input.alias, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
         expectedTaskHash: input.expectedTaskHash, reason: () => validateChangeReason(caller, input.reason),
         trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
@@ -970,12 +970,12 @@ export const taskCommands = {
   'model/rules/preview': {
     run: (root, input, context) => readControl(root, db => {
       const caller = requireCaller(context);
-      const role = input.role ?? 'owner';
+      const role = input.role;
       const subject = input.task ?? input.project;
       if (role === 'coordinator') {
         if (subject || input.work !== undefined || input.item !== undefined)
           throw new Problem(PROBLEM_CODE.invalidInput, '--role coordinator does not take --task, --project, --work or --item');
-      } else if (!subject || input.task && input.project) {
+      } else if (input.task && input.project) {
         throw new Problem(PROBLEM_CODE.invalidInput, 'Choose --task or --project');
       }
       authorize(db, caller, { name: subject ? 'task.read' : 'task.list' }, { task: subject ?? null, quote: null });
@@ -987,8 +987,8 @@ export const taskCommands = {
       const options = modelPickInputs({ ...selection, work: input.work, item: input.item });
       const project = subject ? new TaskRepository(root, db).projectFor(subject) : null;
       const scope = role === 'coordinator' ? coordinatorModelScope()
-        : { project, key: rules.keyFor(input.task, project, role, options) };
-      return rules.preview({ ...scope, input: options, prefix: selection.aiStack,
+        : { project, key: rules.keyFor(input.task, project, options) };
+      return rules.preview({ ...scope, input: modelPickInputs(options, scope.key), workSelector: input.work, prefix: selection.aiStack,
         selected: selection.selected, requestSelected: selection.selected, userNamed: true });
     }),
   },
@@ -997,7 +997,17 @@ export const taskCommands = {
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
       const result = rules.set(rules.commandEdits(input), {
-        changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context), reason: input.changes ? input.reason : undefined,
+        changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context), reason: input.reason,
+      });
+      if (context.changed) context.afterCommit?.(context.changed);
+      return result;
+    }),
+  },
+  'model/rules/delete': {
+    act: () => ({ action: { name: 'model.rules.write' }, task: null }),
+    run: (root, input, context) => withControlWrite(root, (_tx, db) => {
+      const result = modelRules(root, db).delete(input, {
+        changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context),
       });
       if (context.changed) context.afterCommit?.(context.changed);
       return result;
@@ -1007,7 +1017,7 @@ export const taskCommands = {
     act: () => ({ action: { name: 'model.rules.write' }, task: null }),
     run: (root, input, context) => withControlWrite(root, (_tx, db) => {
       const rules = modelRules(root, db);
-      const result = rules.restore({ ...input, key: rules.commandKey(input) }, {
+      const result = rules.restore(input, {
         changeId: operationId(context), actor: requireActor(context), caller: requireCaller(context),
       });
       if (context.changed) context.afterCommit?.(context.changed);

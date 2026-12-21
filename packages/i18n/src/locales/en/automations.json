@@ -643,8 +643,9 @@
     "runCount_other": "{{count}} runs"
   },
   "search": {
-    "placeholder": "Search automations by name, ID, or condition",
-    "label": "Search automations"
+    "inputLabel": "Search automations by name, ID, or condition",
+    "label": "Search automations",
+    "placeholder": "Search"
   },
   "stats": {
     "calls": "Calls",

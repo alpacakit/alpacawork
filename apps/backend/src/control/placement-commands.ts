@@ -39,16 +39,16 @@ type Write = {
 export class PlacementCommands {
   private readonly transition = new TaskTransition();
   constructor(readonly root: string) {}
-  private plan(db: DatabaseSync, project: string, role: 'owner' | 'make', input: (PlaceAgentInput | PlaceMemberInput) & PlacementOptions,
+  private plan(db: DatabaseSync, project: string, input: (PlaceAgentInput | PlaceMemberInput) & PlacementOptions,
     actor: TaskActor) {
     const settings = readAgentsSettings(this.root);
     if (!settings.ok) throw settings.error;
     const placed = placementReason(input, actor, { given: givesLaunchValues(input), asked: true });
     const rules = new ModelRules(db, settings.config);
     if (!input.aiStack && input.profileKey) rules.requireProfile(input.profileKey);
-    const key = rules.keyFor(input.taskId, project, role, input);
+    const key = rules.keyFor(input.taskId, project, input);
     const userNamed = placed?.code === 'user' || actor.kind === 'human' || actor.kind === 'automation';
-    const pick: PlacementModelPick = { project, key, profile: input.profileKey ?? null, userNamed, input: modelPickInputs(input) };
+    const pick: PlacementModelPick = { project, key, profile: input.profileKey ?? null, userNamed, input: modelPickInputs(input, key) };
     const prefix = input.aiStack ?? (input.profileKey ? [{ agent: input.profileKey }] : undefined);
     const plan = rules.select({ project, key, prefix, input: pick.input, selected: input.selected, userNamed, preparingPlacement: true });
     const { agent: profileKey, values } = plan.rows[0]!;
@@ -114,7 +114,7 @@ export class PlacementCommands {
   /** Shares the caller's transaction with the task creation and request admission. */
   placeNewResponsibleIn(tx: ControlTx, input: PlaceAgentInput & PlacementOptions, actor: TaskActor) {
     return this.writeIn(tx, input.taskId, input.expectedTaskHash, actor, ({ db, project, store, record, handover }) => {
-      const { profileKey, launch, pick, placed, modelSummary } = this.plan(db, project, 'owner', input, actor);
+      const { profileKey, launch, pick, placed, modelSummary } = this.plan(db, project, input, actor);
       const result = input.replacePlacementId === undefined
         ? { ...store.createAndPlace({ taskId: input.taskId,
           profileKey, responsible: true }, result =>
@@ -150,7 +150,7 @@ export class PlacementCommands {
   }
   placeMember(input: PlaceMemberInput & PlacementOptions, actor: TaskActor) {
     return this.withResponsibleAt(input, actor, ({ db, project, store, record }) => {
-      const { profileKey, launch, pick, placed, modelSummary } = this.plan(db, project, 'make', input, actor);
+      const { profileKey, launch, pick, placed, modelSummary } = this.plan(db, project, input, actor);
       const recordCreation = (placement: PlacementRecord) =>
         record('placement_changed', placement, 'member', launch, input.aiStack, placed && { placed }, pick);
       if (input.agentId === undefined)

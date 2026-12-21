@@ -19,7 +19,7 @@ export function summarizeTask(bundle: Pick<TaskBundle, 'task' | 'fileVersion'>):
   const { path, meta, settings } = bundle.task;
   const { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject } = meta;
   return { id, parentId, kind, lifecycle, state, baseState, hold, title, userRequested, analysisSubject, path,
-    color: settings?.color, fileVersion: bundle.fileVersion };
+    color: settings?.color, alias: settings?.alias, fileVersion: bundle.fileVersion };
 }
 
 /** Facts that may scan the bundle are evaluated only by readers that need them. */

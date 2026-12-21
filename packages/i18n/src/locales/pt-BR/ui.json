@@ -520,6 +520,7 @@
     "otherHeading": "Outras tarefas",
     "searchOpen": "Pesquisar",
     "searchClose": "Fechar pesquisa",
+    "moreActions": "Mais ações",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"

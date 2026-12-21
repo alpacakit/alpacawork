@@ -91,8 +91,8 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
     const direct = await page.context().newPage();
     await direct.goto(runtime.origin + "/?agent=1&task=T112");
     await expect(direct.locator("[data-reader-head-row] [data-reader-task-id]")).toHaveText("T112");
-    await expect(back(direct)).toBeDisabled();
-    await expect(forward(direct)).toBeDisabled();
+    await expect(back(direct)).toHaveCount(0);
+    await expect(forward(direct)).toHaveCount(0);
     if (!phone) {
       const revision = await commandPost(direct.request, runtime.origin + "/api/commands/deliverable/add", {
         data: { id, change: "Revised draft" },
@@ -127,11 +127,11 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
 
     await open(page, runtime, "?agent=1");
     await expect(page.locator('[data-inbox-task-list="inbox"]')).toBeVisible();
-    await expect(back(page)).toBeDisabled();
-    const position = await back(page).boundingBox();
+    await expect(back(page)).toHaveCount(0);
     const inbox = await screen(page);
     await page.locator('[data-inbox-mode-bar] [data-seg="other"]').click();
     await expect(page.locator('[data-inbox-task-list="other"]')).toBeVisible();
+    const position = await back(page).boundingBox();
     await sameStep(page, inbox);
     await back(page).click();
     await expect.poll(() => screen(page)).toEqual(inbox);
@@ -201,9 +201,9 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await pin.click();
       await expect(pin).toHaveAttribute("aria-pressed", "true");
       await expect.poll(historyReceivesPresses).toBe(true);
-      expect(await back(page).boundingBox()).toEqual(position);
       await pin.click();
       await expect(pin).toHaveAttribute("aria-pressed", "false");
+      await expect.poll(() => back(page).boundingBox()).toEqual(position);
 
       const splitItem = await screen(page);
       const close = page.locator('[data-desk-tab^="deliverable:"] [data-inbox-tab-close]');

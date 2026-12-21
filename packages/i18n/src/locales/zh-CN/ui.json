@@ -494,6 +494,7 @@
     "otherHeading": "其他任务",
     "searchOpen": "搜索",
     "searchClose": "关闭搜索",
+    "moreActions": "更多操作",
     "right": {
       "ok": "OK {{n}}",
       "ng": "NG {{n}}"

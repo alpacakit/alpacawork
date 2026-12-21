@@ -18,13 +18,20 @@
 [data-inbox] [data-inbox-rail-pin] {
   display: none;
 }
+[data-inbox] [data-inbox-rail-handle] {
+  display: none;
+  appearance: none;
+  padding: 0;
+  border: 0;
+  font: inherit;
+}
 [data-inbox] [data-inbox-rail-pin][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 /* The rail out of the way: its place in the row is the frame gap at the window's start edge, where the pointer calls
    it. It comes out over the list once the pointer has rested there, and stays while the pointer is on it, while the
-   keyboard's focus is in it (its buttons stay in the tab order while it is away) and while its menu is open. */
+   keyboard's focus is in its body, while its handle has opened it and while its menu is open. */
 @media (hover: hover) {
   [data-inbox] [data-inbox-rail-pin] {
     display: flex;
@@ -32,29 +39,61 @@
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] {
     z-index: var(--layer-project-rail);
   }
-  /* What says the rail is there: a short bar in the gap, on the header row's line; in the colour of "your turn" when
-     another project waits on the person. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]::before {
-    content: "";
+  /* What says the rail opens from here: a thin pull tab at the window's edge, clear of the sheet by a small gap, on the
+     header row's line. Its raised face and small shadow lift it off the ground in either shade; its chevron points
+     into the sheet, and a small purple dot waits directly above it on the same axis when another project has unread
+     waiting Tasks. */
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] {
+    display: flex;
     position: absolute;
-    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-sp-6)) / 2);
-    inset-inline-start: calc((var(--inbox-gutter) - var(--inbox-sp-1)) / 2);
-    width: var(--inbox-sp-1);
-    height: var(--inbox-sp-6);
-    border-radius: var(--inbox-r-full);
-    background: var(--inbox-line-strong);
+    inset-block-start: calc(var(--inbox-gutter) + (var(--inbox-bar-h) - var(--inbox-rail-tab-h)) / 2);
+    inset-inline-start: 0;
+    z-index: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: var(--inbox-rail-tab-w);
+    height: var(--inbox-rail-tab-h);
+    border-block: var(--inbox-hair) solid var(--inbox-line-strong);
+    border-inline-end: var(--inbox-hair) solid var(--inbox-line-strong);
+    border-start-end-radius: var(--inbox-r-sm);
+    border-end-end-radius: var(--inbox-r-sm);
+    background: var(--inbox-raised);
+    color: var(--inbox-ink-2);
+    cursor: pointer;
+    @apply shadow-float;
+    transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
   }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting]::before {
-    background: var(--turn);
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle]::before {
+    content: "";
+    display: none;
+    width: var(--inbox-dot);
+    height: var(--inbox-dot);
+    border-radius: var(--inbox-r-full);
+    background: var(--changed);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-handle] svg {
+    width: var(--inbox-sp-3);
+    height: var(--inbox-sp-3);
+    margin: 0;
+    flex: none;
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is([data-inbox-rail-open], :has([data-inbox-rail-handle]:focus-visible)) [data-inbox-rail-handle] {
+    color: var(--inbox-ink);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-waiting] [data-inbox-rail-handle]::before {
+    display: block;
   }
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body] {
     position: absolute;
+    z-index: 1;
     inset-block: 0;
     inset-inline-start: 0;
     background: var(--inbox-ground);
     border-inline-end: var(--inbox-hair) solid var(--inbox-line);
     translate: -100% 0;
-    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+    transition: translate var(--inbox-dur-panel-out) var(--inbox-ease-in);
   }
   /* Shadow lives on a pseudo-element whose opacity animates on the compositor instead of repainting box-shadow per frame. */
   [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail-body]::after {
@@ -65,20 +104,15 @@
     z-index: -1;
     @apply shadow-float;
     opacity: 0;
-    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in) var(--inbox-rail-rest-out);
+    transition: opacity var(--inbox-dur-panel-out) var(--inbox-ease-in);
   }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body] {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body] {
     translate: 0 0;
-    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
+    transition: translate var(--inbox-dur-panel-in) var(--inbox-ease-out);
   }
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:hover, :has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body]::after {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] > [data-inbox-rail-body]::after {
     opacity: 1;
-    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out) var(--inbox-rail-rest-in);
-  }
-  /* The keyboard and the open menu do not wait. */
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body],
-  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail]:is(:has(:focus-visible), :has([data-inbox-rail-hold])) > [data-inbox-rail-body]::after {
-    transition-delay: 0ms;
+    transition: opacity var(--inbox-dur-panel-in) var(--inbox-ease-out);
   }
 }
 [data-inbox] [data-inbox-rail-projects] {
@@ -96,7 +130,7 @@
 }
 /* The dot sits on the tile's rounded corner, its centre on the curve, so it marks the tile without covering its
    letters; the ring of ground cuts it from the tile. The rail's gaps leave the ring clear of the tile above and of
-   the rail's edge. */
+   the rail's edge. Unread dots show on the active tile too so opening the rail reveals every unread project at once. */
 [data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
   position: absolute;
   inset-block-start: calc(var(--inbox-sp-0) * -1);
@@ -117,7 +151,7 @@
   border-radius: var(--inbox-r-sm);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox] [data-inbox-rail] button:hover {
+[data-inbox] [data-inbox-rail] button:where(:not([data-inbox-rail-handle])):hover {
   background: var(--inbox-hover);
 }
 [data-inbox] [data-inbox-settings][aria-expanded="true"],
@@ -126,7 +160,8 @@
   color: var(--inbox-ink);
 }
 [data-inbox] [data-inbox-settings][aria-current="page"],
-[data-inbox] [data-inbox-rail-add][aria-pressed="true"] {
+[data-inbox] [data-inbox-rail-add][aria-pressed="true"],
+[data-inbox] [data-inbox-rail-foot] [data-search-toggle][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
@@ -136,6 +171,20 @@
 [data-inbox] [data-inbox-rail] [data-project-tile] {
   border-radius: var(--inbox-r-sm);
   @apply shadow-none;
+}
+
+/* While the hover rail is out over the list on a computer, keep the left column's content clear of its tiles.
+   The margin is set as soon as the rail opens (including when unpinning) and held until the closing body is fully
+   away, for the same time as its slide, so the headings stay readable throughout without animating layout per frame.
+   TenantRail owns the hover rest before open and after leave. */
+@media (hover: hover) {
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail] ~ main#main [data-inbox-left] {
+    transition: padding-inline-start 0s linear var(--inbox-dur-panel-out);
+  }
+  [data-inbox][data-inbox-rail-mode="hover"] [data-inbox-rail][data-inbox-rail-open] ~ main#main [data-inbox-left] {
+    padding-inline-start: calc(var(--inbox-list-frame-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
+    transition-delay: 0ms;
+  }
 }
 
 /* Chat height intermediates stay on the panel that computes them, never cascading into its turns. */
@@ -220,107 +269,209 @@ html[data-page-inbox-chat-held] [data-inbox] {
   cursor: ns-resize;
   user-select: none;
 }
-/* The header and the search line reach the pane's edges, so their hairline meets the middle's. */
+/* The header and the search line reach the pane's edges, so their hairline meets the middle's.
+   Align the left anchor directly with the task list below (the hover rail overlays from the window edge when called). */
 [data-inbox-left] :is([data-inbox-left-head], [data-inbox-search]) {
   margin-inline: calc(-1 * var(--inbox-col-pad));
   padding-inline: var(--inbox-col-pad);
-  /* Keep the header controls clear of the rail when it opens over the list. */
-  padding-inline-start: calc(var(--inbox-col-pad) + var(--inbox-rail-w) - var(--inbox-rail-flow));
 }
+/* Frameless quiet history navigation: no outer box, no center divider, whitespace grouping only. */
 [data-history-buttons] {
-  --history-target: 27px;
-  position: relative;
-  border: 0;
-  width: calc(2 * var(--history-target));
-}
-[data-history-buttons]::before {
-  position: absolute;
-  z-index: -1;
-  content: "";
-  inset: 0;
-  border: var(--inbox-hair) solid var(--inbox-line);
-  border-radius: inherit;
+  gap: var(--inbox-history-gap, 2px);
 }
 [data-history-buttons] > button {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: var(--history-target);
-  block-size: var(--history-target);
-  border-radius: inherit;
+  inline-size: var(--inbox-history-target, 28px);
+  block-size: var(--inbox-ctrl-h);
+  border-radius: var(--inbox-r-sm);
   cursor: pointer;
+  transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-history-buttons] > button:not(:disabled):hover { background: var(--inbox-hover); color: var(--inbox-ink); }
-[data-history-buttons] > button:disabled { opacity: .36; cursor: default; }
-[data-history-buttons] > button:focus-visible { outline-offset: -2px; }
-[data-history-buttons] > button + button { border-inline-start: var(--inbox-hair) solid var(--inbox-line); }
-[data-inbox="sheet"] [data-history-buttons] { --history-target: 44px; }
-[data-inbox="sheet"] [data-history-buttons]::before { inset-block: 6px; }
-[data-inbox="sheet"] [data-history-buttons] > button + button {
-  border: 0;
-  position: relative;
+@media (hover: hover) {
+  [data-history-buttons] > button:not(:disabled):hover {
+    background: var(--inbox-hover);
+    color: var(--inbox-ink);
+  }
 }
-[data-inbox="sheet"] [data-history-buttons] > button + button::before {
-  content: "";
-  position: absolute;
-  inset-block: 6px;
-  inset-inline-start: 0;
-  border-inline-start: var(--inbox-hair) solid var(--inbox-line);
+[data-history-buttons] > button:not(:disabled):active {
+  background: var(--inbox-press);
+  color: var(--inbox-ink);
+}
+[data-history-buttons] > button:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+[data-history-buttons] > button:focus-visible {
+  outline-offset: -2px;
 }
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
-[data-inbox-left-head] {
-  --inbox-project-pad: var(--inbox-sp-3);
-  gap: var(--inbox-sp-1);
+/* Single-row header layout: `HEADER_SPECS` / `headerLayoutVars` in `header-layout.ts` owns every dimension on `<header>`,
+   so CSS reads those custom properties directly and never wraps `[data-inbox-left-head]` or `[data-inbox-search]`. */
+:is([data-inbox-left-head], [data-inbox-search]) {
+  flex-wrap: nowrap;
+  gap: var(--inbox-header-gap);
 }
-[data-inbox-left-head] [data-project-trigger] {
-  margin: 0;
+[data-inbox-header-status] {
+  gap: var(--inbox-header-cluster-gap);
+}
+[data-inbox-header-status]:empty {
+  display: none;
+}
+[data-inbox-left-head] > [data-project-heading] {
+  flex: 1 1 0%;
+  min-inline-size: var(--project-mark-only-min);
+}
+[data-inbox-header-actions] {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--inbox-actions-gap);
+  margin-inline-start: auto;
+}
+[data-inbox-header-trailing] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-header-cluster-gap);
+}
+[data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
+  flex: none;
   height: var(--inbox-ctrl-h);
-  max-width: 100%;
-  padding-inline: var(--inbox-project-pad);
-  border-radius: var(--inbox-r-sm);
+  min-height: 0;
+  padding-block: 0;
+  margin-inline: 0;
+}
+[data-inbox-header-status] [data-offline-mark] {
+  --inbox-button-pad: 0px;
+  width: var(--inbox-offline-w);
+  min-width: var(--inbox-offline-w);
+  padding-inline: 0;
+}
+[data-inbox-header-status] [data-limits-trigger] {
+  --inbox-button-pad: var(--inbox-limits-pad);
+  min-width: var(--inbox-limits-min-w);
+  gap: var(--inbox-header-cluster-gap);
+}
+[data-inbox-header-status] [data-limits-trigger][data-limits-has-stopped] {
+  gap: var(--inbox-limits-stopped-gap);
+  padding-inline-end: var(--inbox-limits-stopped-end-pad);
+}
+/* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
+[data-header-probe="project-full"] {
   font-size: var(--inbox-fs-lead);
   line-height: var(--inbox-lh-lead);
   font-weight: var(--inbox-fw-strong);
   letter-spacing: 0;
+}
+[data-header-probe="project-short"] {
+  font-weight: var(--inbox-fw-strong);
+  letter-spacing: 0;
+}
+[data-project-heading] {
+  --project-dot-size: 6px;
+  font-size: var(--inbox-fs-lead);
+  line-height: var(--inbox-lh-lead);
+  font-weight: var(--inbox-fw-strong);
+  letter-spacing: 0;
+}
+[data-inbox-left-head] [data-project-trigger] {
+  height: var(--inbox-ctrl-h);
+  min-height: var(--inbox-ctrl-sm-h);
+  max-width: calc(100% + var(--inbox-project-pad));
+  margin-inline-start: calc(-1 * var(--inbox-project-pad));
+  padding-inline: var(--inbox-project-pad);
+  gap: var(--project-gap);
+  border-radius: var(--inbox-r-sm);
+  font: inherit;
   color: var(--inbox-ink);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
 [data-inbox-left-head] [data-project-trigger]:hover {
   background: var(--inbox-hover);
 }
+/* The phone menu's unread dot sits on the menu icon's upper shoulder, opposite the inbox count's corner; when the
+   update mark shares that shoulder, the dot steps down to the lower one so both stay whole and apart. */
+[data-inbox-left-head] [data-project-trigger] [data-turn-elsewhere] {
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline-end: -2px;
+  z-index: 1;
+}
+[data-inbox-left-head] [data-project-trigger] [data-update-mark] ~ [data-turn-elsewhere] {
+  inset-block-start: auto;
+  inset-block-end: -1px;
+}
 [data-inbox-views] {
   background: transparent;
   border: 0;
   padding: 0;
   margin: 0;
-  gap: calc(var(--inbox-sp-1) + var(--inbox-sp-0));
+  gap: var(--inbox-header-cluster-gap);
+}
+[data-inbox] [data-header-overflow-trigger][data-active],
+[data-inbox] [data-header-overflow-trigger][data-active]:hover {
+  background: var(--inbox-tint);
+  color: var(--inbox-ink);
+}
+[data-inbox] [data-header-overflow-trigger][aria-expanded="true"]:not([data-active]) {
+  background: var(--inbox-hover);
+  color: var(--inbox-ink);
 }
 [data-inbox-view-count] {
   position: absolute;
-  inset-block-start: calc(var(--inbox-sp-1) * -1);
-  inset-inline-end: calc(var(--inbox-sp-1) * -1);
+  inset-block-start: calc(var(--inbox-sp-0) * -1);
+  inset-inline-end: -3px;
   z-index: 1;
-  height: var(--inbox-sp-4);
-  min-width: var(--inbox-sp-4);
+  height: 15px;
+  min-width: 15px;
   padding-inline: var(--inbox-sp-1);
   border-radius: var(--inbox-r-full);
   font-size: var(--inbox-fs-micro);
-  line-height: var(--inbox-lh-micro);
+  line-height: 15px;
   font-weight: var(--inbox-fw-strong);
   background: var(--turn);
   color: var(--inbox-on-status);
   outline: var(--inbox-ring) solid var(--inbox-here);
   pointer-events: none;
 }
-/* Shift the wider 99+ pill further toward the upper-right so the tray icon stays recognizable inside the bar. */
+[data-face="inbox"] [data-inbox-view-count] {
+  background: var(--inbox-unread-badge);
+}
+/* Keep the wider 99+ pill cleanly inside the bar's top and right safe edges. */
 [data-inbox-view-count][data-badge-capped] {
-  inset-block-start: calc(var(--inbox-sp-1) * -1 - var(--inbox-hair));
-  inset-inline-end: calc(var(--inbox-sp-2) * -1);
+  inset-block-start: -3px;
+  inset-inline-end: -5px;
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
-/* Search line: the field's look is in system.css; the input only drops its own chrome. */
+/* Single-row search header: `resolveHeaderLayout` owns field padding/gap, shortcut visibility, and right-side priority. */
+[data-inbox-search-field] {
+  flex: 1 1 0%;
+  min-inline-size: 0;
+  gap: var(--inbox-header-gap);
+}
+[data-inbox-search-field] > label {
+  height: var(--inbox-ctrl-h);
+  padding-inline: var(--inbox-search-pad);
+  gap: var(--inbox-search-gap);
+}
+[data-inbox-search-field] > label > svg {
+  width: var(--inbox-search-icon);
+  height: var(--inbox-search-icon);
+}
+[data-inbox-search][data-header-search-compact] [data-inbox-search-field] > label > svg {
+  display: none;
+}
+[data-inbox-search][data-header-search-compact] [data-search-input] {
+  font-size: 12px;
+}
+[data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
+  display: none;
+}
 [data-inbox-search] [data-search-input] {
   height: 100%;
   padding-inline: 0;
@@ -635,64 +786,41 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   }
 }
 
-/* Below 312px (where 32px controls crowd the project name), tighten trailing controls while keeping row-text alignment. */
-@container inbox-left-stage (inline-size < 312px) {
-  [data-inbox-left-head] {
-    --inbox-ctrl-h: var(--inbox-ctrl-sm-h);
-    gap: var(--inbox-sp-0);
-  }
-  [data-inbox-left-head] [data-project-trigger] {
-    font-size: var(--inbox-fs-body);
-    line-height: var(--inbox-lh-body);
-  }
-  [data-inbox-views] {
-    gap: var(--inbox-sp-1);
-  }
-}
-
-/* The phone frame lays the same controls over the list. Its larger targets are local to these two parts. */
+/* The phone frame lays the same controls over the list in a 48px single-row bar with fixed comfortable touch sizes. */
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search], [data-inbox-task-list], [data-inbox-list-skeleton]) {
   --spacing-list-mark: var(--inbox-list-mark);
   --spacing-list-lead: var(--inbox-list-lead);
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-ctrl-h: var(--inbox-bar-h);
-  --inbox-project-pad: var(--inbox-sp-2);
-  height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
   padding-inline: var(--inbox-gutter);
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: var(--inbox-fs-lead);
 }
-[data-inbox="sheet"] [data-inbox-left-head] :is([data-bar-menu-trigger], [data-limits-trigger], [data-offline-mark]) {
-  min-width: var(--inbox-ctrl-h);
-  height: var(--inbox-ctrl-h);
-  margin-inline: 0;
-}
-/* Phone inbox button: 44px touch target wrapping a 32px circular face that matches desktop's inbox view button and anchors the upper-right badge cleanly inside the bar. */
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
+/* Phone inbox button: 40px touch target wrapping a 32px circular face that anchors the upper-right badge inside safe bar bounds. */
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-icon-button][data-face="inbox"],
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
   background: transparent;
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-waiting-face] {
   width: var(--inbox-sp-8);
   height: var(--inbox-sp-8);
   border-radius: var(--inbox-r-row);
   color: var(--inbox-ink-2);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 @media (hover: hover) {
-  [data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
+  [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
   background: var(--inbox-press);
 }
 [data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
@@ -898,4 +1026,35 @@ html[data-inbox-page] {
 /* The folded composer's write button fills the sheet; it takes no corner of its own. */
 [data-inbox] [data-coordinator-capsule] [data-coordinator-write] {
   border-radius: var(--inbox-r-sm);
+}
+
+/* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
+   animating only compositor transforms (and fade opacity) while keeping reserved bar/foot heights unchanged. */
+[data-inbox="sheet"] [data-bar-inner],
+[data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded],
+[data-inbox="sheet"] [data-coordinator-fold-row] {
+  transform: translateY(0);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+[data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded]::after {
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
+  transform: translateY(calc(-100% - var(--screen-top, 0px)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-bar-away="hidden"] [data-scroll-fade]::before {
+  opacity: 0;
+}
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded] {
+  transform: translateY(calc(100% + var(--coordinator-viewport-foot)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-fold-row] {
+  transform: translateY(calc(var(--coordinator-foot) + var(--foot-gap)));
+  transition-timing-function: var(--ease-in-out);
+}
+[data-inbox="sheet"][data-foot-away="hidden"] [data-coordinator-card][data-coordinator-folded]::after {
+  opacity: 0;
+  transition-timing-function: var(--ease-in-out);
 }
