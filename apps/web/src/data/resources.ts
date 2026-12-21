@@ -595,8 +595,9 @@ function deliverableTask(key: QueryKey, data: unknown): string | undefined {
   return typeof owner === "string" ? owner : undefined;
 }
 
-function deliverableReadVersion(index: ProjectedIndexDTO, task: string) {
-  return Math.max(index.requiredPv.view[task] ?? 0, index.requiredPv.history[task] ?? 0);
+function deliverableReadVersion(index: ProjectedIndexDTO, task: string, key: QueryKey) {
+  const view = index.requiredPv.view[task] ?? 0;
+  return key[4] === 'turns' ? Math.max(view, index.requiredPv.history[task] ?? 0) : view;
 }
 
 function requestDeliverableRead(query: Query, requiredPv: number | undefined) {
@@ -614,8 +615,8 @@ export async function readDeliverable<T>(client: QueryClient, key: QueryKey, sig
   if (query && before && !deliverableTask(key, query.state.data)) {
     const task = deliverableTask(key, value);
     const after = readIndex(client);
-    if (task && after && deliverableReadVersion(before, task) !== deliverableReadVersion(after, task))
-      requestDeliverableRead(query, deliverableReadVersion(after, task));
+    if (task && after && deliverableReadVersion(before, task, key) !== deliverableReadVersion(after, task, key))
+      requestDeliverableRead(query, deliverableReadVersion(after, task, key));
   }
   return value;
 }
@@ -798,8 +799,8 @@ export function applyReadEvidence(client: QueryClient, evidence: ProjectedIndexD
   for (const read of client.getQueryCache().getAll()) {
     if (before && read.queryKey[0] === 'deliverables') {
       const task = deliverableTask(read.queryKey, read.state.data);
-      if (task && deliverableReadVersion(before, task) !== deliverableReadVersion(index, task)) {
-        requestDeliverableRead(read, deliverableReadVersion(index, task));
+      if (task && deliverableReadVersion(before, task, read.queryKey) !== deliverableReadVersion(index, task, read.queryKey)) {
+        requestDeliverableRead(read, deliverableReadVersion(index, task, read.queryKey));
       }
       continue;
     }

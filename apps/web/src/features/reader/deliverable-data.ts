@@ -50,7 +50,8 @@ export function useCheckItemHistory(task: string, item: string, seq?: number, ke
 
 export function deliverableReadOptions<T>(root: string, schema: z.ZodType<T>, params: Record<string, string>, task = params.task ?? null) {
   const search = new URLSearchParams(params).toString();
-  const queryKey = ["deliverables", root, search, task] as const;
+  const withTurns = params.turns === "true" || Object.is(schema, deliverableFrame);
+  const queryKey = ["deliverables", root, search, task, withTurns ? "turns" : "content"] as const;
   return {
     queryKey,
     // Reopen from cache unless a task update still needs a read after the last response.
@@ -307,7 +308,7 @@ export function useTaskDeliverables(task?: string) {
 export function useDeliverableHistory(id: string, task: string, filter: HistoryFilter) {
   const root = useWorkspaceInfo(info => info.root);
   return useInfiniteQuery({
-    queryKey: ["deliverables", root, id + "/history", task, filter],
+    queryKey: ["deliverables", root, id + "/history", task, "turns", filter],
     initialPageParam: 0,
     enabled: !!root,
     queryFn: ({ client, pageParam, queryKey, signal }) => {

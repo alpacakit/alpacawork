@@ -7,9 +7,9 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { Seg } from "@/components/ui/tabs";
-import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useDeliverableHistory, type HistoryFilter, type HistoryRow } from "./deliverable-data";
+import { useFeedClock } from "./feed-context";
 import { TurnRowHead } from "./turns/TurnRowHead";
 import { TurnWordsScope } from "./turns/task-facts";
 import { versionJournalGroups, type VersionGroupRows } from "./version-journal-groups";
@@ -22,15 +22,16 @@ function VersionRow({
   row,
   selected,
   onSelect,
-  showTurn,
+  showTime,
 }: {
   id: string;
   row: HistoryRow;
   selected: boolean;
-  showTurn?: boolean;
+  showTime?: boolean;
   onSelect: (n: number) => void;
 }) {
-  const { t, i18n } = useTranslation("reader");
+  const { t } = useTranslation("reader");
+  const clock = useFeedClock(true);
   const { ok: okCount, ng: ngCount } = row.verdict_counts;
   return (
     <li>
@@ -40,18 +41,8 @@ function VersionRow({
         data-version-row={row.number}
         aria-pressed={selected}
         onClick={() => onSelect(row.number)}
-        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 px-(--inbox-sp-2) py-1.5 text-left text-xs"
+        className="grid min-h-11 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs"
       >
-        {showTurn && row.turn && (
-          <span className="col-span-3 min-w-0">
-            <TurnRowHead
-              number={row.turn.number ?? t("deliverable.afterReport")}
-              live={row.turn.number !== null && row.turn.live}
-              at={row.created_at}
-              title=""
-            />
-          </span>
-        )}
         <span className="grid h-8 w-10 place-items-center overflow-hidden rounded-(--inbox-r-sm) border border-line bg-(--inbox-fill) text-muted">
           {row.thumbnail ? (
             <img
@@ -64,29 +55,29 @@ function VersionRow({
             <Icon name="file" className="size-3.5" />
           )}
         </span>
-        <span className="min-w-0">
-          <span className="flex flex-wrap items-baseline gap-x-1.5">
-            <b className="font-semibold tabular-nums text-ink">{t("deliverable.version", { n: row.number })}</b>
-            {(!showTurn || !row.turn) && <time className="tabular-nums text-soft" dateTime={row.created_at}>{formatLogTime(row.created_at, i18n.language)}</time>}
+        <span className="grid min-w-0 gap-0.5">
+          <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 tabular-nums">
+            <b className="whitespace-nowrap font-semibold text-ink">{t("deliverable.version", { n: row.number })}</b>
+            {(ngCount > 0 || okCount > 0) && (
+              <span data-version-verdicts="" className="flex flex-wrap items-center gap-1.5">
+                {ngCount > 0 && (
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
+                    <VerdictSquare kind="ng" />
+                    {ngCount > 1 && <span>{ngCount}</span>}
+                  </span>
+                )}
+                {okCount > 0 && (
+                  <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
+                    <VerdictSquare kind="ok" />
+                    {okCount > 1 && <span>{okCount}</span>}
+                  </span>
+                )}
+              </span>
+            )}
           </span>
-          {row.change && <span className="line-clamp-2 text-muted" title={row.change}>{row.change}</span>}
+          {showTime && <time className="tabular-nums text-soft" dateTime={row.created_at}>{clock(row.created_at)}</time>}
+          {row.change && <span className="line-clamp-2 break-words text-muted" title={row.change}>{row.change}</span>}
         </span>
-        {(ngCount > 0 || okCount > 0) && (
-          <span className="inline-flex items-center gap-1.5 tabular-nums">
-            {ngCount > 0 && (
-              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-(--sent-back)">
-                <VerdictSquare kind="ng" />
-                {ngCount > 1 && <span>{ngCount}</span>}
-              </span>
-            )}
-            {okCount > 0 && (
-              <span className="inline-flex items-center gap-(--inbox-sp-0) font-medium text-done">
-                <VerdictSquare kind="ok" />
-                {okCount > 1 && <span>{okCount}</span>}
-              </span>
-            )}
-          </span>
-        )}
       </button>
     </li>
   );
@@ -100,13 +91,24 @@ function VersionGroup({ id, group, selected, onSelect }: {
 }) {
   const { t } = useTranslation("reader");
   const [latest, ...earlier] = group;
+  const turn = latest.turn;
   const [expanded, setExpanded] = useState<boolean>();
   const open = expanded ?? earlier.some(row => row.number === selected);
 
   return (
-    <div data-version-turn={latest.turn?.number ?? undefined} className="border-b border-line p-(--inbox-sp-2) last:border-b-0">
+    <div data-version-turn={turn ? turn.number ?? "after-report" : undefined} className="border-b border-line p-(--inbox-sp-2) last:border-b-0">
+      {turn && (
+        <div className="px-(--inbox-sp-2) pb-1">
+          <TurnRowHead
+            number={turn.number ?? t("deliverable.afterReport")}
+            live={turn.number !== null && turn.live}
+            at={turn.number === null ? latest.created_at : turn.from}
+            title=""
+          />
+        </div>
+      )}
       <ol className="m-0 list-none p-0">
-        <VersionRow id={id} row={latest} selected={selected === latest.number} showTurn onSelect={onSelect} />
+        <VersionRow id={id} row={latest} selected={selected === latest.number} showTime={!turn} onSelect={onSelect} />
       </ol>
       {earlier.length > 0 && (
         <>
@@ -123,7 +125,7 @@ function VersionGroup({ id, group, selected, onSelect }: {
           </Button>
           <DisclosureBody open={open} release>
             <ol className="m-0 list-none border-s border-line ps-(--inbox-sp-2)">
-              {earlier.map(row => <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} onSelect={onSelect} />)}
+              {earlier.map(row => <VersionRow key={row.number} id={id} row={row} selected={selected === row.number} showTime onSelect={onSelect} />)}
             </ol>
           </DisclosureBody>
         </>
@@ -200,7 +202,7 @@ export function VersionJournal({
         <TurnWordsScope>
           {groups.map(group => (
             <VersionGroup
-              key={filter + ":" + (group[0].turn?.number ?? "version-" + group[0].number)}
+              key={filter + ":" + (group[0].turn ? group[0].turn.number ?? "after-report" : "version-" + group[0].number)}
               id={id}
               group={group}
               selected={selected}

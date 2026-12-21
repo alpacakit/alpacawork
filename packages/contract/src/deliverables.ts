@@ -60,19 +60,24 @@ export const deliverableGitDiffPath = (id: string, version: number, label: strin
   'deliverables/' + id + '/versions/' + version + '/git-diff/' + encodeURIComponent(label);
 export const deliverableGitDiff = z.object({ diff: z.string().nullable() });
 
-/** Where a version was added in History. Null means it predates the turn records. */
-export const deliverableTurnHead = z.strictObject({
+const numberedDeliverableTurn = z.strictObject({
   number: positive,
   from: z.string(),
   live: z.boolean(),
+});
+/** A numbered turn's start, live state and candidate headings for the overview. */
+export const deliverableTurnHead = numberedDeliverableTurn.extend({
   headings: z.array(turnHeadingSchema),
 });
-export const deliverableVersionTurn = z.union([deliverableTurnHead, z.strictObject({ number: z.null() })]);
-export type DeliverableVersionTurn = z.infer<typeof deliverableVersionTurn>;
+/** A version written after the last numbered turn's report waits here until another turn opens. */
+const afterReport = z.strictObject({ number: z.null() });
+export const deliverableOverviewTurn = z.union([deliverableTurnHead, afterReport]);
+export type DeliverableOverviewTurn = z.infer<typeof deliverableOverviewTurn>;
+const deliverableVersionTurn = z.union([numberedDeliverableTurn, afterReport]);
 const verdictCounts = z.object({ ok: z.number().int().nonnegative(), ng: z.number().int().nonnegative() });
 export const deliverableTurnVersion = z.object({
   number: positive, created_at: z.string(), change: z.string().nullable(),
-  thumbnail: label.nullable(), verdict_counts: verdictCounts, turn: deliverableVersionTurn,
+  thumbnail: label.nullable(), verdict_counts: verdictCounts, turn: deliverableOverviewTurn,
 });
 export const deliverableSummary = z.object({ id: deliverableId, name, note: z.string(), updated_at: z.string(), latest: positive.nullable(),
   primary_path: z.string().nullable().optional(),
@@ -100,7 +105,7 @@ export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),
   version: z.looseObject({ number: positive, based_on: positive.nullable(), change: z.string().nullable(), created_at: z.string(), source: z.string(),
-    turn: deliverableVersionTurn.nullable() }).nullable(), parts: z.array(deliverableStoredPart),
+    turn: z.strictObject({ number: positive.nullable() }).nullable() }).nullable(), parts: z.array(deliverableStoredPart),
   preceding: positive.nullable(), following: positive.nullable(), verdicts: z.array(verdictEvent), addresses: z.array(event),
   checkCount: z.number().int().nonnegative().optional(),
   itemChanges: deliverableItemChanges.optional(),

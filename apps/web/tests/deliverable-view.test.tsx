@@ -217,8 +217,8 @@ describe("comparison strip and pairLook", () => {
     });
     expect(view.options.map(option => option.label)).toEqual(["changed", "returned-changed", "added", "removed"]);
     expect(view.unchangedOptions).toEqual([
-      { label: "same" },
-      { label: "returned-same" },
+      { label: "same", mark: null },
+      { label: "returned-same", mark: "same" },
     ]);
     expect(view.noFileChanges).toBe(false);
     expect(view.selected).toBe("changed");

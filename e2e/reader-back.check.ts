@@ -147,6 +147,7 @@ for (const phone of [false, true]) test.describe(phone ? "phone history" : "desk
       await page.locator('[data-inbox-widget="artifacts"] [data-widget-fold-head]').click();
     }
 
+    await page.locator("[data-deliverable-earlier]").getByRole("button", { name: /Deliverables before these turns/ }).click();
     const overview = await screen(page);
     await page.locator(`[data-deliverable-row="${id}"]:visible`).click();
     await expect(opening(page)).toBeVisible();

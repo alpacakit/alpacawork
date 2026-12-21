@@ -68,7 +68,7 @@ const FRAME = (number: number) => ({
 const HISTORY = [
   {
     number: 60,
-    turn: { number: 3, from: "2026-12-13T14:45:00Z", live: false, headings: [] },
+    turn: { number: 3, from: "2026-12-13T14:45:00Z", live: false },
     source: "agent",
     change: "Latest adjustment",
     created_at: "2026-12-13T14:50:00Z",

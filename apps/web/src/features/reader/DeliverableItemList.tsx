@@ -34,7 +34,7 @@ function revealRow(scroll: HTMLElement | null, row: HTMLElement | null) {
 
 /**
  * One searchable selection control for a deliverable's items, shared by the wide sidebar and the compact popup.
- * Shows the items from the stage view and their changes since the previous turn, with arrow-key stepping.
+ * Presents the stage view's ordering and marks, with arrow-key stepping.
  */
 export function DeliverableItemList({ options, unchangedOptions, itemChanges, selected, onPick, layout, className }: DeliverableItemListProps) {
   const { t } = useTranslation("reader");
@@ -57,12 +57,12 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
   }, [itemChanges]);
   const filter = normalize(query.trim());
   const matches = (option: PartStripOption) => !filter || normalize(option.label).includes(filter);
-  const shownOptions = (itemChanges ? all : options).filter(matches);
-  const shownUnchanged = itemChanges ? [] : unchangedOptions.filter(matches);
+  const shownOptions = options.filter(matches);
+  const shownUnchanged = unchangedOptions.filter(matches);
   const changed = all.filter(option => marks.get(option.label) === "changed").length;
   const added = all.filter(option => marks.get(option.label) === "added").length;
   const summary = itemChanges && (
-    <p data-deliverable-turn-diff="" className="m-0 flex flex-none flex-wrap items-baseline justify-between gap-x-2 px-1.5 text-xs text-muted">
+    <p data-deliverable-turn-diff="" className="m-0 flex flex-none flex-wrap items-baseline justify-between gap-x-2 px-(--inbox-sp-2) text-xs text-muted">
       <span className="font-medium text-ink">{t("deliverable.itemTurnBase", { turn: itemChanges.turn, version: itemChanges.base })}</span>
       <span className="tabular-nums">{t("deliverable.itemTurnCounts", { changed, added })}</span>
     </p>
@@ -116,6 +116,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           onClick={() => pick(option.label)}
           className="flex min-h-(--inbox-ctrl-h) w-full justify-start gap-1.5 px-(--inbox-sp-2) py-1.5 text-left text-xs whitespace-normal narrow:min-h-11"
         >
+          {option.mark && <PartMark mark={option.mark} />}
           <span className="min-w-0 flex-1 break-words">{option.label}</span>
           {mark && (
             <span data-deliverable-turn-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
@@ -291,7 +292,7 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           search field's focus ring inside the sheet's scrollport, which starts right under the heading. */}
       <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-(--inbox-sp-2) pt-1">
         {search}
-        {summary}
+        {summary && <div className="flex-none px-1">{summary}</div>}
         {list}
       </div>
     </Popup>

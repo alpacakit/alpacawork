@@ -11,7 +11,7 @@ import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/wo
 import { ControlStore, openReadPointObserver } from '@alpacawork/db';
 import { compareDeliverableVersions, listDeliverables, listDeliverableVersions, readDeliverable,
   writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
-import { deliverableVersionTimes, itemChangesSincePreviousTurn, taskTurnVersions } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
+import { deliverableVersionSources, itemChangesSincePreviousTurn, taskTurnVersions } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
 import { classifyPair, effectiveStatus } from '@alpacawork/backend/test-dist/control/deliverable-compare.js';
 import { copyWorkspace, createOriginal, profiles, removeWorkspace } from '../scripts/dev-fixtures/fixture.ts';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
@@ -57,10 +57,10 @@ test('reads one representative per turn and marks changes against the previous t
   append(3, { parts: [file('old', 'updated'), { kind: 'pr', role: 'whole', label: 'pr', ref: 'https://example.invalid/pull/1' }] });
   append(4, { parts: [file('new', 'added')] });
   const head = (number: number) => ({ number, from: at(number), live: false, headings: [] });
-  const turns = new Map([[at(1), head(1)], [at(2), head(1)], [at(3), head(3)], [at(4), head(3)]]);
   const current = readDeliverable(store, human, id, 4);
   store.read(db => {
-    const versions = deliverableVersionTimes(db, [id]);
+    const versions = deliverableVersionSources(db, [id]);
+    const turns = new Map(versions.map(version => [version.key, head(version.number <= 2 ? 1 : 3)]));
     const rows = taskTurnVersions(db, versions, turns).get(id)!;
     assert.deepEqual(rows.map(row => [row.turn.number, row.number]), [[3, 4], [1, 2]]);
     assert.deepEqual(itemChangesSincePreviousTurn(db, current.parts, 4, head(3), versions, turns),

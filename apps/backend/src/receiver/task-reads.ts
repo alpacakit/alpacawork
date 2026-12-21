@@ -1,9 +1,10 @@
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
 import { questionApplicable, questionSnapshot } from '../control/question-rules.js';
 
-import { answerPicks, type DeliverableVersionTurn, type FiguresVersions, type ReadRunRecord, type RunId, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import { answerPicks, type DeliverableOverviewTurn, type FiguresVersions, type ReadRunRecord, type RunId, reviewClosure, PARENT_VISIBLE_EVENTS, compareHistoryEvents, currentReview, eventOf, historyCount, historyCursor, renderContext, type TaskValues } from '@alpacawork/contract';
+import type { DeliverableTurnInput } from '../entries.js';
 import { HISTORY_WINDOW_MAX, HISTORY_WINDOW_SIZE, historyWindowRequestSchema, viewReportLog, CONVERSATION_LIST_LIMIT, type HistoryWindowRequest, type TaskHistoryWindowDTO, type TaskProjectedViewDTO, type ControlIndexDTO, type ControlRunDTO, type ControlTreeDTO, type HistoryCrewDTO, type LiveTurnStartDTO, type LiveWorkingTurnDTO, type PlacementDTO, type TaskHistoryDTO, type TaskPageRowDTO, type TaskRowDTO, type TaskViewDTO } from '@alpacawork/contract/control';
-import { carrierOf, isRunEnded, isRunMoving, compactionCut, recordedConversationChanges } from '@alpacawork/contract/run';
+import { carrierOf, isRunEnded, isRunMoving, compactionCut, recordedConversationChanges, runIdOf } from '@alpacawork/contract/run';
 import { runErrorCause } from '../runs/error-cause.js';
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { closureOf, openQuestions, questionsOf, type TaskActor } from '@alpacawork/raw';
@@ -18,7 +19,6 @@ import { observeRecords, readsUnchanged, type ObservedRead } from './observed-re
 import { replyOf, taskViewRun } from './screen-derive.js';
 import { viewedRow } from './index-rows.js';
 import { nameConversationReports, recordedRequests, recordedRun } from './projected-records.js';
-import { deliverableTurnAt, deliverableTurnTimeline } from './deliverable-turns.js';
 import { historyTurnBoundaries } from './history-turn-boundaries.js';
 import { turnCauseSteps, turnRunChangeSteps, type TurnCauses } from './history-turn-causes.js';
 import { advanceTurnRuns, turnRecordSteps, type HistoryTurnRecords } from './history-turn-records.js';
@@ -845,32 +845,30 @@ export class ProjectedHistory {
     return { window, part: event => parts.get(event), head: key => heads.get(key), live, figures };
   }
 
-  /** Resolve version timestamps against the same History turns used by checks. */
-  async versionTurns(frame: PublishedFrame, id: string, times: readonly string[]): Promise<ReadonlyMap<string, DeliverableVersionTurn>> {
-    const result = new Map<string, DeliverableVersionTurn>();
-    if (!times.length || isProject(frame, id)) return result;
-    const history = await finishRecordsAsync(this.eventSteps(frame, id));
-    if (!history.events.length) return result;
-    const order = await finishRecordsAsync(this.turnSteps(frame, id, history));
+  /** Start with the writer's History turn; its report closes that slot for new versions. */
+  async versionTurns(frame: PublishedFrame, id: string, versions: readonly DeliverableTurnInput[]): Promise<ReadonlyMap<number, DeliverableOverviewTurn>> {
+    const result = new Map<number, DeliverableOverviewTurn>();
+    if (!versions.some(version => version.run_id !== null) || isProject(frame, id)) return result;
+    const order = await finishRecordsAsync(this.turnSteps(frame, id));
     const boundaries = order.boundaries.boundaries;
-    const timeline = deliverableTurnTimeline(boundaries);
-    const heads = new Map<number, DeliverableVersionTurn>();
-    for (const at of new Set(times)) {
-      const index = deliverableTurnAt(timeline, at);
-      if (index === null) continue;
-      if (index === timeline.length) {
-        result.set(at, { number: null });
-        continue;
-      }
+    const heads = new Map<number, DeliverableOverviewTurn>();
+    for (const { key, created_at: at, run_id } of versions) {
+      if (run_id === null) continue;
+      const run = runIdOf(run_id);
+      if (!order.causes.runs.has(run)) continue;
+      const source = order.boundaries.turnOf(undefined, run, at)?.turn;
+      if (!source) continue;
+      const index = source.result && Date.parse(at) > Date.parse(source.result.at) ? source.order + 1 : source.order;
       let head = heads.get(index);
       if (!head) {
-        const boundary = boundaries[index]!;
-        const summary = this.turn(order, id, boundary.key)!.head;
-        const { number, from, live, waiting, result, ask } = summary;
-        head = { number, from, live, headings: [waiting?.heading, result?.heading, ask].filter(heading => heading !== undefined) };
+        const boundary = boundaries[index];
+        if (boundary) {
+          const { number, from, live, waiting, result, ask } = this.turn(order, id, boundary.key)!.head;
+          head = { number, from, live, headings: [waiting?.heading, result?.heading, ask].filter(heading => heading !== undefined) };
+        } else head = { number: null };
         heads.set(index, head);
       }
-      result.set(at, head);
+      result.set(key, head);
     }
     return result;
   }

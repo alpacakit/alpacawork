@@ -1,9 +1,9 @@
-import type { DeliverableVersionTurn } from "@alpacawork/contract";
+import type { DeliverableOverviewTurn } from "@alpacawork/contract";
 import type { DeliverableSummary } from "./side-shared";
 
 export type TurnVersion = NonNullable<DeliverableSummary["turnVersions"]>[number];
 export type TurnDeliverable = { item: DeliverableSummary; version: TurnVersion };
-export type DeliverableTurn = { turn: DeliverableVersionTurn; rows: TurnDeliverable[] };
+export type DeliverableTurn = { turn: DeliverableOverviewTurn; rows: TurnDeliverable[] };
 export type DeliverableTurnIndex = { turns: DeliverableTurn[]; earlier: DeliverableSummary[] };
 
 /** Arrange the server's representatives by turn. Unassigned deliverables stand at the end of the overview. */

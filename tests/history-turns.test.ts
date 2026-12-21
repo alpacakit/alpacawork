@@ -1043,19 +1043,34 @@ test('deliverable versions follow report boundaries even when the next turn has 
       run('R4', 'T2', 'owner', 'pending', 16, 19, { state: 'running', ended_at: null })] };
   const point = frame(new FakeRecords([bundle('P1'), current]));
   const history = new ProjectedHistory();
-  const versions = await history.versionTurns(point, 'T2', [0, 2, 4, 5, 8, 9, 13, 15, 17].map(at));
-  assert.deepEqual([...versions].map(([time, turn]) => [time, turn.number]),
-    [[2, 1], [4, 1], [5, 2], [8, 2], [9, 3], [13, 3], [15, 4], [17, 4]].map(([time, turn]) => [at(time!), turn]));
+  const version = (time: number, run_id: number) => ({ key: time, created_at: at(time), run_id });
+  const versions = await history.versionTurns(point, 'T2',
+    [version(2, 1), version(4, 1), version(5, 1), version(8, 2), version(9, 2),
+      version(13, 3), version(15, 3), version(17, 4), version(18, 1)]);
+  assert.deepEqual([...versions].map(([key, turn]) => [key, turn.number]),
+    [[2, 1], [4, 1], [5, 2], [8, 2], [9, 3], [13, 3], [15, 4], [17, 4], [18, 2]]);
   // The later version at 13 must not pull 5 out of turn 2. A deliverable whose latest version is
   // at 9 still belongs to turn 3, even though several turns have passed and it has no later anchor.
-  assert.equal(versions.get(at(5))?.number, 2);
-  assert.equal((await history.versionTurns(point, 'T2', [at(9)])).get(at(9))?.number, 3);
-  const live = versions.get(at(17));
+  assert.equal((await history.versionTurns(point, 'T2', [version(9, 2)])).get(9)?.number, 3);
+  const live = versions.get(17);
   assert.ok(live && live.number !== null && live.live);
 
   const reported = { ...current, requests: current.requests.slice(0, 3), runs: current.runs.slice(0, 3) };
-  const after = await new ProjectedHistory().versionTurns(frame(new FakeRecords([bundle('P1'), reported])), 'T2', [at(15)]);
-  assert.deepEqual(after.get(at(15)), { number: null });
+  const after = await new ProjectedHistory().versionTurns(frame(new FakeRecords([bundle('P1'), reported])), 'T2', [version(15, 3)]);
+  assert.deepEqual(after.get(15), { number: null });
+});
+
+test('a version with no writer Run stays outside the turns even between a report and the next request', async () => {
+  const current = { ...bundle('T2', 'P1', [report('first', 4, 'R1')]),
+    placements: [place('T2', 'owner')],
+    requests: [request('first-ask', 'T2', 'owner', 1, human, 'R1'), request('next-ask', 'T2', 'owner', 6, human, 'R2')],
+    runs: [run('R1', 'T2', 'owner', 'first-ask', 1, 5), run('R2', 'T2', 'owner', 'next-ask', 6, 9)] };
+  const point = frame(new FakeRecords([bundle('P1'), current]));
+  const turns = await new ProjectedHistory().versionTurns(point, 'T2', [
+    { key: 1, created_at: at(5), run_id: null },
+    { key: 2, created_at: at(5), run_id: 1 },
+  ]);
+  assert.deepEqual([...turns].map(([key, turn]) => [key, turn.number]), [[2, 2]]);
 });
 
 test('TurnHead.number keeps the canonical 1-based turn index across paged History reads and live turns', () => {

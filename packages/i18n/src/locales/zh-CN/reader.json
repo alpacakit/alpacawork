@@ -72,7 +72,7 @@
     "allVersions": "全部",
     "verdictOnly": "仅含判定",
     "intermediateVersions_other": "{{count}} 个中间版本",
-    "itemTurnBase": "与第 {{turn}} 轮的版本 {{version}} 相比",
+    "itemTurnBase": "与第 {{turn}} 回合的第 {{version}} 版相比",
     "itemTurnCounts": "已更改 {{changed}} · 新增 {{added}}",
     "itemChanged": "已更改",
     "itemAdded": "新增",

@@ -309,9 +309,9 @@ export function DeliverableStage(props: DeliverableStageProps) {
   const compareBaseOptions = resolveCompareBaseOptions(current);
   // Hide the part strip when change mode already displays every change part (gallery or vertical stack).
   const stripItems = options.length + (unchangedOptions.length > 0 ? 1 : 0);
-  const showPartStrip = (stripItems > 0 && !!data.itemChanges) || (!noFileChanges && (mode === "compare"
+  const showPartStrip = !noFileChanges && (mode === "compare"
     ? stripItems > 1
-    : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length)));
+    : options.length > 1 && !(mode === "change" && visibleChangeParts.length === changeParts.length));
 
   const sourceToggle = canToggleSource ? (
     <SourceViewToggle
@@ -831,6 +831,7 @@ function DeliverableStageContent({
     ignoreZero: true,
   });
   const showWideItems = showPartStrip && wideItems;
+  const itemChanges = mode === "whole" ? data.itemChanges : undefined;
   return (
     <div ref={bodyFrame} data-deliverable-items-layout={showPartStrip ? (wideItems ? "wide" : "compact") : undefined} className="min-w-0">
       {metadata && current && (
@@ -846,11 +847,11 @@ function DeliverableStageContent({
         </div>
       )}
       {showPartStrip && !wideItems && (
-        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={data.itemChanges} selected={selected} onPick={onPickPart} />
+        <DeliverableItemList layout="compact" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
       )}
       <div className={cn("min-w-0", showWideItems && "grid grid-cols-[minmax(11.5rem,13.5rem)_minmax(0,1fr)] items-start gap-(--inbox-sp-4)")}>
         {showWideItems && (
-          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={data.itemChanges} selected={selected} onPick={onPickPart} />
+          <DeliverableItemList layout="sidebar" options={options} unchangedOptions={unchangedOptions} itemChanges={itemChanges} selected={selected} onPick={onPickPart} />
         )}
         <div ref={readingColumn} data-reading-column={wide ? "wide" : ""} className={cn("min-w-0", !wide && useReadingColumn && COLUMN.body)}>
         {showChangeNote && current?.change && (

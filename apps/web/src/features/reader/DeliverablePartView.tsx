@@ -83,7 +83,7 @@ const PART_MARK_CLASS: Record<PairMark, string> = {
 
 /** The small dot that carries a comparison part's status in the strip, headings, counts and tags. */
 export function PartMark({ mark }: { mark: PairMark }) {
-  return <span aria-hidden="true" className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
+  return <span aria-hidden="true" data-part-mark={mark} className={cn("size-1.5 flex-none rounded-full", PART_MARK_CLASS[mark])} />;
 }
 
 function PairTagView({ tag }: { tag: PairTag }) {

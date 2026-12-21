@@ -1065,7 +1065,7 @@ function ArtifactsWidgetCard({
   const hasDeliverableEntities = entities.length > 0;
   const artifactFiles = detail && shelves ? { task: detail, shelves } : null;
   const otherFilesCount = artifactFiles ? artifactFiles.shelves.folder.length + artifactFiles.shelves.work.length : 0;
-  const moreCount = hasDeliverableEntities || !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
+  const moreCount = !artifactFiles ? card.rest.length : filesBeyondRows(card, artifactFiles.shelves);
   const restFresh = card.rest.some((item) => arrived(card.key, item.key));
 
   const arrivedForFile = useCallback((name: string) => arrived(card.key, name), [arrived, card.key]);

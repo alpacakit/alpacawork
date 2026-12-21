@@ -78,7 +78,7 @@
     "verdictOnly": "With verdicts",
     "intermediateVersions_one": "{{count}} intermediate version",
     "intermediateVersions_other": "{{count}} intermediate versions",
-    "itemTurnBase": "Since turn {{turn}}, version {{version}}",
+    "itemTurnBase": "Compared with version {{version}} of turn {{turn}}",
     "itemTurnCounts": "Changed {{changed}} · New {{added}}",
     "itemChanged": "Changed",
     "itemAdded": "New",

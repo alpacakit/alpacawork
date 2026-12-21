@@ -325,7 +325,7 @@ export function toSliderImages(
   }));
 }
 
-export type PartStripOption = { label: string };
+export type PartStripOption = { label: string; mark?: PairMark | null };
 
 const STATUS_ORDER: Record<DeliverableComparisonStatus, number> = { changed: 0, added: 1, removed: 2, unchanged: 3 };
 
@@ -418,10 +418,10 @@ export function resolveDeliverableView<P extends DeliverablePartLike>({
     STATUS_ORDER[effectiveStatus(a.status, a.earlier)] - STATUS_ORDER[effectiveStatus(b.status, b.earlier)]);
   const compareOptions: PartStripOption[] = sortedCompare
     .filter(pair => effectiveStatus(pair.status, pair.earlier) !== "unchanged")
-    .map(pair => ({ label: pair.label }));
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
   const unchangedOptions: PartStripOption[] = (mode === "compare" ? sortedCompare : [])
     .filter(pair => effectiveStatus(pair.status, pair.earlier) === "unchanged")
-    .map(pair => ({ label: pair.label }));
+    .map(pair => ({ label: pair.label, mark: pairMark(pair) }));
   const noFileChanges = mode === "compare" && pairs.length > 0
     && pairs.every(pair => pair.status === "unchanged");
   const defaultCompareLabel = compareOptions[0]?.label ?? pairs[0]?.label ?? null;

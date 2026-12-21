@@ -28,9 +28,9 @@ it("shows server-assigned representatives by descending turn and date, with unas
 });
 
 it("keeps the newest row and its intermediate versions together even across pages, leaving unassigned versions separate", () => {
-  const rows = [version(6, "", null), version(5, "", 2), version(4, "", 2), version(3, "", 2), version(2, "", 1), version(1, "", 1)]
+  const rows = [version(7, "", null), version(6, "", null), version(5, "", 2), version(4, "", 2), version(3, "", 2), version(2, "", 1), version(1, "", 1)]
     .map(row => ({ ...row, source: "person", run_id: null }));
   const unassigned = [2, 1].map(number => ({ ...rows.find(row => row.number === number)!, turn: null }));
-  const history = versionJournalGroups([...rows.slice(0, 4), ...unassigned]);
-  expect(history.map(group => group.map(row => row.number))).toEqual([[6], [5, 4, 3], [2], [1]]);
+  const history = versionJournalGroups([...rows.slice(0, 5), ...unassigned]);
+  expect(history.map(group => group.map(row => row.number))).toEqual([[7, 6], [5, 4, 3], [2], [1]]);
 });

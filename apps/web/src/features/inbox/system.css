@@ -815,9 +815,9 @@ html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
-/* Secondary deliverable bar buttons use the smaller control size. */
-:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
-html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"]) {
+/* Deliverable mode bars size their controls and item rows align with their comparison summary. */
+:is([data-inbox="columns"], [data-coordinator-card]) [data-slot="button"]:not([data-size="icon"], [data-variant="ref"], [data-deliverable-item]):not(:where([data-inbox-center] *, [data-deliverable-modebar] *)),
+html[data-inbox-page="columns"] [data-slot="popover-content"] [data-slot="button"]:not([data-size="icon"], [data-variant="ref"], [data-deliverable-item]) {
   min-height: var(--inbox-ctrl-h);
   padding-inline: var(--inbox-button-pad, var(--inbox-sp-3));
 }
