@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { cn } from "@/lib/utils";
+import { Icon } from "@/components/ui/icon";
 import { LineRows, type Band, type Line } from "../viewer/LineRows";
 import { DIFF_DEL_CLASS, DIFF_INS_CLASS, DiffPieces } from "./DiffPieces";
 import type { TextDiffLine, TextDiffModel } from "./text-diff";
@@ -78,7 +78,7 @@ export function TextDiff({
   });
 
   if (model.kind === "empty") {
-    return <span className="text-soft">{emptyLabel}</span>;
+    return <span className="text-sm text-soft">{emptyLabel}</span>;
   }
 
   if (model.kind === "whole") {
@@ -92,12 +92,9 @@ export function TextDiff({
       <div
         data-text-diff="whole"
         data-text-diff-side={model.side}
-        className={cn(
-          "min-w-0 border-s-3",
-          added ? "border-done bg-diff-add/50" : "border-error bg-diff-del/50",
-        )}
+        className="min-w-0 text-sm text-ink"
       >
-        <div className="px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
           {added ? (
             <ins className="no-underline">{visibleText}</ins>
           ) : (
@@ -110,8 +107,12 @@ export function TextDiff({
             data-text-diff-whole-toggle=""
             aria-expanded={!folded}
             onClick={() => setWholeExpanded((current) => !current)}
-            className="flex w-full cursor-pointer items-center gap-1.5 border-t border-rule/80 bg-well/60 px-2.5 py-1 text-left text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-10"
+            className="group mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-sm border border-line bg-lit px-2.5 py-1 text-left text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10"
           >
+            <Icon
+              name={folded ? "unfold" : "fold"}
+              className="size-3.5 text-soft transition-colors group-hover:text-ink"
+            />
             <span>
               {folded
                 ? t("diff.showMoreLines", { count: remaining })
@@ -127,10 +128,10 @@ export function TextDiff({
     return (
       <div
         data-text-diff="replace"
-        className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
+        className="min-w-0 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
       >
         <del data-diff-piece="del" className={DIFF_DEL_CLASS}>{model.before}</del>
-        <span aria-hidden="true" className="mx-1.5 select-none text-muted">→</span>
+        <span aria-hidden="true" className="mx-2 select-none text-soft">→</span>
         <ins data-diff-piece="add" className={DIFF_INS_CLASS}>{model.after}</ins>
       </div>
     );
@@ -140,7 +141,7 @@ export function TextDiff({
     return (
       <div
         data-text-diff="inline"
-        className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
+        className="min-w-0 text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-ink"
       >
         <DiffPieces pieces={showFullInline ? model.pieces : model.excerptPieces} />
       </div>
@@ -163,7 +164,10 @@ export function TextDiff({
         onClick: () => openFold(block.id, firstId),
         content: (
           <>
-            <span aria-hidden="true" className="shrink-0 select-none">⋯</span>
+            <Icon
+              name="unfold"
+              className="size-3.5 text-soft transition-colors group-hover:text-ink"
+            />
             <span className="min-w-0 truncate">
               {t("diff.showUnchangedLines", { count: block.rows.length })}
             </span>
@@ -185,7 +189,7 @@ export function TextDiff({
         signs="gutter"
         maxNumber={model.maxLineNumber}
         hideNumbersOnNarrow={!compact}
-        className="font-sans text-xs text-ink [--pad:--spacing(2.5)] narrow:[--pad:--spacing(2.5)]"
+        className="font-sans text-sm text-ink [--pad:--spacing(3)] narrow:[--pad:--spacing(2.5)] [&>[data-line]>*]:py-0.5"
       />
     </div>
   );

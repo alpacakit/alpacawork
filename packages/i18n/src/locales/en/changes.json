@@ -173,7 +173,6 @@
     "after": "After",
     "empty": "(none)",
     "noFieldChanges": "No field-level diff recorded for this entry.",
-    "codeChanges": "+{{added}} / -{{removed}} lines",
     "codeLines_one": "{{count}} line",
     "codeLines_other": "{{count}} lines",
     "showCodeDiff": "Show diff",

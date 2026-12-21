@@ -2,9 +2,10 @@ import type { HistoryValue } from "@alpacawork/contract";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureChevron } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { DiffBlock } from "@/features/reader/diff/DiffBlock";
 import { DIFF_DEL_CLASS, DIFF_INS_CLASS } from "@/features/reader/diff/DiffPieces";
-import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
+import { DIFF_FILE_HEAD, DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { TextDiff } from "@/features/reader/diff/TextDiff";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { cn } from "@/lib/utils";
@@ -61,28 +62,30 @@ export function FieldDiffList({
   return (
     <div data-change-diff-list={variant} className="space-y-2">
       {items.length > 0 && (
-        <div className="overflow-hidden rounded-md border border-line bg-bg text-xs">
+        <div className="space-y-1.5">
           {hasComparison && (
             <div
               data-change-diff-legend=""
-              className="flex flex-wrap items-center gap-1.5 border-b border-rule bg-well/60 px-2.5 py-1 text-micro text-muted"
+              className="flex flex-wrap items-center gap-1.5 px-0.5 text-xs text-muted"
             >
               <del className={DIFF_DEL_CLASS}>{beforeLabel}</del>
-              <span aria-hidden="true">→</span>
+              <span aria-hidden="true" className="text-soft">→</span>
               <ins className={DIFF_INS_CLASS}>{afterLabel}</ins>
             </div>
           )}
-          <div className="divide-y divide-rule">
-            {items.map(({ change, model }, index) => (
-              <FieldDiffRow
-                key={`${change.label}-${index}`}
-                change={change}
-                model={model}
-                variant={variant}
-                compact={compact}
-                showWholeBadge={hasComparison}
-              />
-            ))}
+          <div className="overflow-hidden rounded-md border border-line bg-lit">
+            <div className="divide-y divide-rule">
+              {items.map(({ change, model }, index) => (
+                <FieldDiffRow
+                  key={`${change.label}-${index}`}
+                  change={change}
+                  model={model}
+                  variant={variant}
+                  compact={compact}
+                  showWholeBadge={hasComparison}
+                />
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -125,7 +128,6 @@ function FieldDiffRow({
     model.kind === "lines"
       ? foldIds.length > 0 && foldIds.every((id) => openedFolds.has(id))
       : showAllInline;
-  const fullBleed = model.kind === "lines" || model.kind === "whole";
 
   const toggleFull = () => {
     if (model.kind === "lines") {
@@ -144,32 +146,79 @@ function FieldDiffRow({
     });
   };
 
-  const stats =
-    model.kind === "lines" ? (
-      <DiffLineCounts
-        added={model.added + model.changed}
-        deleted={model.removed + model.changed}
-      />
-    ) : model.kind === "whole" && showWholeBadge ? (
-      <span className={cn("font-medium", model.side === "add" ? "text-done" : "text-error")}>
-        {model.side === "add" ? t("reader:diff.added") : t("reader:diff.removed")}
-      </span>
-    ) : null;
+  const label = fieldLabel(t, change.label);
+  const rowAttr =
+    variant === "detail"
+      ? { "data-change-diff-row": change.label }
+      : { "data-restore-diff-row": change.label };
+
+  if (model.kind === "lines") {
+    return (
+      <div {...rowAttr} className="min-w-0">
+        <div
+          className={cn(
+            DIFF_FILE_HEAD,
+            "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 narrow:px-2.5",
+          )}
+        >
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+            <span className="font-semibold text-ink [overflow-wrap:anywhere]">{label}</span>
+            <span data-change-diff-stats="" className="inline-flex shrink-0 items-center font-medium">
+              <DiffLineCounts
+                added={model.added + model.changed}
+                deleted={model.removed + model.changed}
+              />
+            </span>
+          </span>
+          {canToggleFull && (
+            <button
+              type="button"
+              data-text-diff-full-toggle=""
+              aria-pressed={isShowingFull}
+              onClick={toggleFull}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-line bg-lit px-2 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
+            >
+              <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
+              <span>
+                {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
+              </span>
+            </button>
+          )}
+        </div>
+        <TextDiff
+          model={model}
+          openedFolds={openedFolds}
+          onOpenFold={openFold}
+          compact={compact}
+          emptyLabel={t("diff.empty")}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
-      data-change-diff-row={variant === "detail" ? change.label : undefined}
-      data-restore-diff-row={variant === "restore" ? change.label : undefined}
-      className="min-w-0"
+      {...rowAttr}
+      className={cn(
+        "min-w-0 space-y-1 px-3 py-2.5 narrow:px-2.5",
+        model.kind === "whole" &&
+          (model.side === "add"
+            ? "border-s-2 border-s-diff-add-line bg-diff-add"
+            : "border-s-2 border-s-diff-del-line bg-diff-del"),
+      )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 bg-well/40 px-2.5 py-1.5">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="font-medium text-muted [overflow-wrap:anywhere]">
-            {fieldLabel(t, change.label)}
-          </span>
-          {stats && (
-            <span data-change-diff-stats="" className="inline-flex shrink-0 items-center text-xs">
-              {stats}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+          <span className="font-medium text-muted [overflow-wrap:anywhere]">{label}</span>
+          {model.kind === "whole" && showWholeBadge && (
+            <span
+              data-change-diff-stats=""
+              className={cn(
+                "inline-flex shrink-0 items-center rounded-xs border bg-lit px-1.5 text-xs font-medium",
+                model.side === "add" ? "border-diff-add-line text-done" : "border-diff-del-line text-error",
+              )}
+            >
+              {model.side === "add" ? t("reader:diff.added") : t("reader:diff.removed")}
             </span>
           )}
         </span>
@@ -179,22 +228,21 @@ function FieldDiffRow({
             data-text-diff-full-toggle=""
             aria-pressed={isShowingFull}
             onClick={toggleFull}
-            className="shrink-0 cursor-pointer rounded-xs px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-sm border border-line bg-side px-2 py-0.5 text-xs font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-8"
           >
-            {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
+            <Icon name={isShowingFull ? "fold" : "unfold"} className="size-3 text-soft" />
+            <span>
+              {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
+            </span>
           </button>
         )}
       </div>
-      <div className={cn("border-t border-rule/70", !fullBleed && "px-2.5 py-2")}>
-        <TextDiff
-          model={model}
-          showFullInline={model.kind === "inline" ? showAllInline : undefined}
-          openedFolds={model.kind === "lines" ? openedFolds : undefined}
-          onOpenFold={model.kind === "lines" ? openFold : undefined}
-          compact={compact}
-          emptyLabel={t("diff.empty")}
-        />
-      </div>
+      <TextDiff
+        model={model}
+        showFullInline={model.kind === "inline" ? showAllInline : undefined}
+        compact={compact}
+        emptyLabel={t("diff.empty")}
+      />
     </div>
   );
 }
@@ -211,25 +259,30 @@ function CodeDiffDisclosure({
   const diff = useMemo(() => buildCodeDiff(change.before, change.after), [change.before, change.after]);
   const wholeOnly = change.before === null || change.after === null;
   const lineCount = wholeOnly ? Math.max(diff.added, diff.removed) : 0;
-  const summary = wholeOnly
-    ? t("diff.codeLines", { count: lineCount })
-    : t("diff.codeChanges", { added: diff.added, removed: diff.removed });
   const toggleText = wholeOnly
     ? open ? t("diff.hideCode") : t("diff.showCode")
     : open ? t("diff.hideCodeDiff") : t("diff.showCodeDiff");
 
   return (
-    <div data-change-diff-row="code" className="overflow-hidden rounded-md border border-line bg-bg text-xs">
+    <div data-change-diff-row="code" className="overflow-hidden rounded-md border border-line bg-lit text-xs">
       <button
         type="button"
         data-change-code-toggle
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 bg-well/50 px-2.5 py-1.5 text-left text-xs text-muted hover:bg-hover narrow:min-h-10"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 bg-well px-3 py-2 text-left text-xs text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10 narrow:px-2.5"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <span className="font-medium text-ink">{fieldLabel(t, "code")}</span>
-          <span className="truncate text-muted tabular-nums">{summary}</span>
+          <span className="font-semibold text-ink">{fieldLabel(t, "code")}</span>
+          {wholeOnly ? (
+            <span className="truncate text-muted tabular-nums">
+              {t("diff.codeLines", { count: lineCount })}
+            </span>
+          ) : (
+            <span className="shrink-0 font-medium">
+              <DiffLineCounts added={diff.added} deleted={diff.removed} />
+            </span>
+          )}
         </span>
         <span className="inline-flex flex-none items-center gap-1 text-muted">
           <span>{toggleText}</span>
@@ -237,7 +290,7 @@ function CodeDiffDisclosure({
         </span>
       </button>
       {open && (
-        <div data-change-code-diff className="border-t border-rule p-2">
+        <div data-change-code-diff className="border-t border-rule p-2.5 narrow:p-2">
           {diff.patch ? <DiffBlock text={diff.patch} /> : <span className="text-soft">{t("diff.empty")}</span>}
         </div>
       )}

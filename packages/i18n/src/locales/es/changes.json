@@ -177,7 +177,6 @@
     "after": "Después",
     "empty": "(ninguno)",
     "noFieldChanges": "No hay diferencias de campos registradas para esta entrada.",
-    "codeChanges": "+{{added}} / -{{removed}} líneas",
     "codeLines_one": "{{count}} línea",
     "codeLines_many": "{{count}} líneas",
     "codeLines_other": "{{count}} líneas",

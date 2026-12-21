@@ -169,7 +169,6 @@
     "after": "变更后",
     "empty": "（无）",
     "noFieldChanges": "此记录没有字段级差异。",
-    "codeChanges": "+{{added}} / -{{removed}} 行",
     "codeLines_other": "{{count}} 行",
     "showCodeDiff": "查看差异",
     "hideCodeDiff": "隐藏差异",

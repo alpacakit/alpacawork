@@ -21,10 +21,10 @@ export type Line = {
 /** A band across the rows: a hunk's start, or an interactive fold band when `onClick` is provided. */
 export type Band = { kind: "band"; id: string; content: ReactNode; onClick?: () => void };
 
-const SIGN = { add: "+", del: "−", change: "·" } as const;
-const GROUND = { add: "bg-diff-add", del: "bg-diff-del" } as const;
+const SIGN = { add: "+", del: "−", change: "~" } as const;
+const GROUND = { add: "bg-diff-add", del: "bg-diff-del", change: "bg-row-hover" } as const;
 /** A changed row's number and +/−, a step deeper than its letters' ground, so a run of changes reads down the edge. */
-const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number" } as const;
+const EDGE = { add: "bg-diff-add-number", del: "bg-diff-del-number", change: "bg-row-picked" } as const;
 const FLAG_GROUND = { ng: "bg-verdict-ng-wash", ok: "bg-verdict-ok-wash" } as const;
 const FLAG_EDGE = { ng: "border-l-2 border-(--sent-back)", ok: "border-l-2 border-done" } as const;
 const NUMBER = "select-none pe-2 text-end font-mono text-aside tabular-nums";
@@ -79,10 +79,7 @@ export function LineRows({
             data-line-band=""
             data-line-band-id={row.id}
             onClick={row.onClick}
-            className={cn(
-              BAND_LINE,
-              "flex w-full cursor-pointer items-center gap-1.5 text-left hover:bg-hover active:bg-press last:border-b-0 narrow:min-h-10",
-            )}
+            className="group col-span-full flex w-full min-w-0 cursor-pointer items-center gap-1.5 border-y border-rule bg-side px-(--pad) py-1.5 text-left text-xs text-muted transition-colors first:border-t-0 last:border-b-0 hover:bg-hover hover:text-ink active:bg-press narrow:min-h-10"
           >
             {row.content}
           </button>
@@ -91,6 +88,7 @@ export function LineRows({
         );
       }
       const { tone } = row;
+      const rowTone = tone === "add" || tone === "del" || tone === "change" ? tone : undefined;
       const diffTone = tone === "add" || tone === "del" ? tone : undefined;
       const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : tone === "change" ? "text-muted" : undefined;
       return <div
@@ -101,13 +99,13 @@ export function LineRows({
         data-diff-flagged={row.flag}
         className={cn(
           "col-span-full grid min-h-[1lh] grid-cols-subgrid",
-          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : diffTone && GROUND[diffTone],
+          row.flag ? cn(FLAG_GROUND[row.flag], FLAG_EDGE[row.flag]) : tone === "raw" ? "text-aside" : rowTone && GROUND[rowTone],
           row.focusable && "focus:outline-none focus-visible:outline-2 focus-visible:outline-ink focus-visible:-outline-offset-2",
         )}
       >
         {tone !== "raw" && <>
-          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, diffTone && EDGE[diffTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
-          {gutter && <span aria-hidden="true" className={cn("select-none text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", diffTone && EDGE[diffTone],
+          {row.numbers.map((number, i) => <span key={i} className={cn(NUMBER, rowTone && EDGE[rowTone], i < columns - narrowColumns && "narrow:hidden")}>{number}</span>)}
+          {gutter && <span aria-hidden="true" className={cn("select-none text-center font-mono", columns === 0 ? "ps-(--pad)" : narrowColumns === 0 && "narrow:ps-(--pad)", rowTone && EDGE[rowTone],
             signColour)}>{tone && SIGN[tone]}</span>}
         </>}
         <span className={cn("min-w-0 pe-(--pad)", tone === "raw" ? "col-span-full ps-(--pad)" : !columns && !gutter ? "ps-(--pad)" : patch && columns > 0 && "ps-2",

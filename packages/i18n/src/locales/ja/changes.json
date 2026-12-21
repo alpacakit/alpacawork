@@ -169,7 +169,6 @@
     "after": "変更後",
     "empty": "（なし）",
     "noFieldChanges": "この変更には項目ごとの差分がありません。",
-    "codeChanges": "+{{added}} / -{{removed}}行",
     "codeLines_other": "{{count}}行",
     "showCodeDiff": "差分を見る",
     "hideCodeDiff": "差分を隠す",
