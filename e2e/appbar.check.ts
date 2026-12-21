@@ -153,16 +153,53 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height and alignment at ${width}px`);
   }
 
-  // Wide shows all controls inline; narrow folds secondary controls into the overflow menu without duplicates.
+  // Wide shows all controls inline; narrow folds secondary controls into the overflow menu without duplicates,
+  // and the right-anchored inbox button never jumps horizontally across the fold-views <-> full boundary (e.g. 405 -> 406px).
   await setWidth(520);
   await expect(overflowTrigger).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeVisible();
+  const inboxRightInset = () => header.evaluate(head => {
+    const inbox = head.querySelector<HTMLElement>('[data-face="inbox"]');
+    if (!inbox) return NaN;
+    return head.getBoundingClientRect().right - inbox.getBoundingClientRect().right;
+  });
+  const baseInboxInset = await inboxRightInset();
+  await setWidth(405);
+  await expect(header).toHaveAttribute("data-header-mode", "fold-views");
+  const inbox405 = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const inset405 = await inboxRightInset();
+  await setWidth(406);
+  await expect(header).toHaveAttribute("data-header-mode", "full");
+  const inbox406 = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const inset406 = await inboxRightInset();
+  expect(Math.abs(inset405 - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(inset406 - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(inbox406.x - inbox405.x)).toBeLessThanOrEqual(2);
+
   await setWidth(360);
   await expect(overflowTrigger).toBeVisible();
   await expect(header.locator('[data-face="inbox"]')).toBeVisible();
   await expect(header.locator('[data-face="analysis"]')).toHaveCount(0);
+  expect(Math.abs((await inboxRightInset()) - baseInboxInset)).toBeLessThanOrEqual(0.5);
+
+  // Keyboard focus survives width transitions that remove `⋯` (360 -> 520) or promote a focused overflow item inline (300 -> 360).
   await overflowTrigger.click();
   const overflowMenu = page.locator("[data-header-overflow-menu]");
+  await expect(overflowMenu).toBeVisible();
+  await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeFocused();
+  await setWidth(520);
+  await expect(overflowMenu).toHaveCount(0);
+  await expect(header.locator('[data-face="analysis"]')).toBeFocused();
+
+  await setWidth(300);
+  await expect(overflowTrigger).toBeVisible();
+  await overflowTrigger.click();
+  await expect(overflowMenu.locator("[data-header-overflow-search]")).toBeFocused();
+  await setWidth(360);
+  await expect(overflowMenu).toHaveCount(0);
+  await expect(header.locator("[data-search-toggle]")).toBeFocused();
+
+  await overflowTrigger.click();
   await expect(overflowMenu).toBeVisible();
   await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeVisible();
   await expect(overflowMenu.locator("[data-header-overflow-search]")).toHaveCount(0);
@@ -210,6 +247,9 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     const searchHeader = page.locator("[data-inbox-search]");
     await expect(searchHeader).toBeVisible();
     await expectFits(`search header at ${width}px offline with two limit rings`, "[data-inbox-search]");
+    await expectSingleRow(`search header single-row at ${width}px`, "[data-inbox-search]");
+    if (width >= 300) await expect(searchHeader.locator('[data-face="inbox"]')).toBeVisible();
+    else await expect(searchHeader.locator('[data-face="inbox"]')).toHaveCount(0);
     const input = searchHeader.locator("[data-search-input]");
     const box = await input.boundingBox();
     expect(box, `search input at ${width}px`).not.toBeNull();
@@ -305,7 +345,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
       await phone.setViewportSize({ width, height: 900 });
       await expectHeaderFits(phone, `phone stopped without history, ${width}px`);
       await expectSingleRow(phone, `phone stopped single-row without history, ${width}px`);
-      await expectStoppedWholeIfShown(phone, `phone stopped without history, ${width}px`);
+      await expect(phone.locator("[data-limits-stopped]")).toHaveCount(0);
     }
     await phone.locator("[data-inbox-open-other]").click();
     await expect(phone.locator("[data-history-back]")).toBeEnabled();
@@ -313,7 +353,7 @@ test("with every agent stopped, the header stays single-row across desktop and p
       await phone.setViewportSize({ width, height: 900 });
       await expectHeaderFits(phone, `phone stopped with history, ${width}px`);
       await expectSingleRow(phone, `phone stopped single-row with history, ${width}px`);
-      await expectStoppedWholeIfShown(phone, `phone stopped with history, ${width}px`);
+      await expect(phone.locator("[data-limits-stopped]")).toHaveCount(0);
     }
     await expect(phone.locator("header [data-limits-trigger]")).toHaveAttribute("aria-label", /Stopped until /);
     await phone.locator("[data-list-scroll]").first().evaluate(element => { element.scrollTop = 0; element.dispatchEvent(new Event("scroll")); });

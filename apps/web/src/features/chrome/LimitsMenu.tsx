@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,8 @@ import { notify } from "@/lib/notify";
 import { Popup } from "@/components/ui/popup";
 import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
-import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, STOPPED_FORMS, stoppedWords, type StoppedForm, windowLabel } from "@/domain/limits";
+import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
+import { HEADER_STOPPED_FORMS, type HeaderStoppedForm } from "./header-layout";
 import { AGENT_NAMES } from "@/domain/agent-names";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
@@ -33,8 +34,8 @@ export function useBarLimitsData() {
   const stopped = shown?.kind === "stopped" ? shown.window : null;
   const bar = data && shown ? (stopped ? [shown] : barLimits(data, now)) : [];
   const stoppedLabels = stopped
-    ? Object.fromEntries(STOPPED_FORMS.map(form =>
-      [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<StoppedForm, string>
+    ? Object.fromEntries(HEADER_STOPPED_FORMS.map(form =>
+      [form, stoppedWords(stopped, now, i18n.language, t, form)])) as Record<HeaderStoppedForm, string>
     : null;
   return { data, agents, shown, bar, stopped, stoppedLabels, now };
 }
@@ -139,7 +140,7 @@ function BarAgent({ limit }: { limit: BarLimit }) {
  * time beside the ring only when the header layout Owner (`stoppedForm`) grants surplus room; otherwise the full time
  * stays in `aria-label` and opens in the popup. Nothing shows until some agent's limits are known.
  */
-export function LimitsMenu({ stoppedForm }: { stoppedForm?: StoppedForm | null }) {
+export function LimitsMenu({ stoppedForm }: { stoppedForm?: HeaderStoppedForm | null }) {
   const { t, i18n } = useTranslation("chrome");
   const { data, agents, shown, bar, stoppedLabels, now } = useBarLimitsData();
   // A refresh asks every agent again now: no model is called, so it costs no tokens, only a second or two.
@@ -156,9 +157,8 @@ export function LimitsMenu({ stoppedForm }: { stoppedForm?: StoppedForm | null }
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>
-    <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger
+    <Button ref={trigger} variant="ghost" size="bar" data-limits-trigger data-header-action="limits"
       data-limits-has-stopped={stoppedLabel ? "" : undefined}
-      style={{ "--limits-ring-count": bar.length } as CSSProperties}
       aria-haspopup="dialog" aria-expanded={open} aria-label={label} title={label} onClick={() => setOpen(value => !value)}
       className={cn("relative w-auto min-w-0 gap-1 px-1 narrow:w-auto narrow:min-w-9", stoppedLabel && "gap-1.5 pr-2.5")}>
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps

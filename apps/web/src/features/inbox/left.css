@@ -276,16 +276,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 /* Frameless quiet history navigation: no outer box, no center divider, whitespace grouping only. */
 [data-history-buttons] {
-  --history-target: var(--inbox-history-target, 28px);
-  --history-block: var(--inbox-ctrl-h);
-  gap: var(--inbox-sp-0);
+  gap: var(--inbox-history-gap, 2px);
 }
 [data-history-buttons] > button {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: var(--history-target);
-  block-size: var(--history-block);
+  inline-size: var(--inbox-history-target, 28px);
+  block-size: var(--inbox-ctrl-h);
   border-radius: var(--inbox-r-sm);
   cursor: pointer;
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
@@ -307,73 +305,59 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-history-buttons] > button:focus-visible {
   outline-offset: -2px;
 }
-[data-inbox="sheet"] [data-history-buttons] {
-  --history-target: 34px;
-  --history-block: 40px;
-  gap: 0;
-}
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
+/* Single-row header layout: `HEADER_SPECS` / `headerLayoutVars` in `header-layout.ts` owns every dimension on `<header>`,
+   so CSS reads those custom properties directly and never wraps `[data-inbox-left-head]` or `[data-inbox-search]`. */
 :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-project-pad: 4px;
-  --inbox-header-gap: 6px;
-  --project-gap: 4px;
-  --project-menu-sep: 6px;
-  --project-chevron-size: 0.875rem;
-  --project-menu-size: 18px;
-  --usage-ring-size: 24px;
-  --inbox-history-target: 28px;
+  flex-wrap: nowrap;
   gap: var(--inbox-header-gap);
 }
 [data-inbox-header-status] {
-  gap: var(--inbox-sp-1);
+  gap: var(--inbox-header-cluster-gap);
 }
 [data-inbox-header-status]:empty {
   display: none;
 }
-/* Single-row header layout: `resolveHeaderLayout` owns progressive folding, stopped-limit wording, and project stages,
-   so the CSS keeps fixed comfortable control sizes and never wraps `[data-inbox-left-head]`. */
-[data-inbox-left-head] {
-  flex-wrap: nowrap;
-}
 [data-inbox-left-head] > [data-project-heading] {
   flex: 1 1 0%;
-  min-inline-size: calc(24px + var(--project-gap) + var(--project-chevron-size) + var(--inbox-project-pad));
-}
-[data-inbox="sheet"] [data-inbox-left-head] > [data-project-heading] {
-  min-inline-size: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
+  min-inline-size: var(--project-mark-only-min);
 }
 [data-inbox-header-actions] {
   display: flex;
   flex: none;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--inbox-header-gap);
+  gap: var(--inbox-actions-gap);
   margin-inline-start: auto;
 }
 [data-inbox-header-trailing] {
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--inbox-sp-1);
+  gap: var(--inbox-header-cluster-gap);
 }
 [data-inbox-header-status] :is([data-offline-mark], [data-limits-trigger]) {
   flex: none;
   height: var(--inbox-ctrl-h);
   min-height: 0;
   padding-block: 0;
+  margin-inline: 0;
 }
 [data-inbox-header-status] [data-offline-mark] {
   --inbox-button-pad: 0px;
-  width: 28px;
+  width: var(--inbox-offline-w);
+  min-width: var(--inbox-offline-w);
+  padding-inline: 0;
 }
 [data-inbox-header-status] [data-limits-trigger] {
-  --inbox-button-pad: var(--inbox-sp-1);
-  gap: var(--inbox-sp-1);
+  --inbox-button-pad: var(--inbox-limits-pad);
+  min-width: var(--inbox-limits-min-w);
+  gap: var(--inbox-header-cluster-gap);
 }
 [data-inbox-header-status] [data-limits-trigger][data-limits-has-stopped] {
-  gap: 6px;
-  padding-inline-end: 10px;
+  gap: var(--inbox-limits-stopped-gap);
+  padding-inline-end: var(--inbox-limits-stopped-end-pad);
 }
 /* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
 [data-header-probe="project-full"] {
@@ -425,7 +409,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border: 0;
   padding: 0;
   margin: 0;
-  gap: var(--inbox-sp-1);
+  gap: var(--inbox-header-cluster-gap);
 }
 [data-inbox] [data-header-overflow-trigger][data-active],
 [data-inbox] [data-header-overflow-trigger][data-active]:hover {
@@ -463,30 +447,14 @@ html[data-page-inbox-chat-held] [data-inbox] {
   padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
 
-/* Keep enough space to type. The controls wrap together onto a tidy second line only when search is expanded and narrow. */
-[data-inbox] [data-inbox-search] {
-  flex-wrap: wrap;
-  min-block-size: var(--inbox-bar-h);
-  block-size: auto;
-  padding-block-start: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2);
-  padding-block-end: calc((var(--inbox-bar-h) - var(--inbox-ctrl-h)) / 2 - var(--inbox-hair));
-  align-content: center;
-  row-gap: var(--inbox-sp-1);
-}
+/* Single-row search header: `resolveHeaderLayout` drops lower-priority right accessories before the input can cramp. */
 [data-inbox-search-field] {
-  flex: 1 1 13rem;
-  min-inline-size: min(13rem, 100%);
+  flex: 1 1 0%;
+  min-inline-size: 0;
   gap: var(--inbox-header-gap);
 }
 [data-inbox-search-field] > label {
   height: var(--inbox-ctrl-h);
-}
-[data-inbox-search] [data-inbox-header-actions] {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--inbox-header-gap);
-  margin-inline-start: auto;
 }
 [data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
   display: none;
@@ -753,55 +721,34 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --spacing-list-text: calc(var(--inbox-list-lead) + var(--spacing-list-icon) * 4 / 24);
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
-  --inbox-bar-h: 48px;
-  --inbox-ctrl-h: 40px;
-  --inbox-header-gap: 6px;
-  --inbox-project-pad: 6px;
-  --project-gap: 4px;
-  --project-menu-sep: 6px;
   padding-inline: var(--inbox-gutter);
-}
-[data-inbox="sheet"] [data-inbox-header-actions] {
-  gap: var(--inbox-sp-1);
 }
 [data-inbox="sheet"] [data-inbox-search] input {
   font-size: 16px;
 }
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-offline-mark] {
-  width: 36px;
-  min-width: 36px;
-  height: var(--inbox-ctrl-h);
-  padding-inline: 0;
-  margin-inline: 0;
-}
-[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-limits-trigger] {
-  min-width: 36px;
-  height: var(--inbox-ctrl-h);
-  margin-inline: 0;
-}
 /* Phone inbox button: 40px touch target wrapping a 32px circular face that anchors the upper-right badge inside safe bar bounds. */
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"],
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-icon-button][data-face="inbox"],
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-icon-button][data-face="inbox"]:is(:hover, :active, [aria-pressed="true"]) {
   background: transparent;
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-inbox-waiting-face] {
   width: var(--inbox-sp-8);
   height: var(--inbox-sp-8);
   border-radius: var(--inbox-r-row);
   color: var(--inbox-ink-2);
   transition: background-color var(--inbox-dur) var(--inbox-ease-out), color var(--inbox-dur) var(--inbox-ease-out);
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"][aria-pressed="true"] [data-inbox-waiting-face] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }
 @media (hover: hover) {
-  [data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
+  [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"]:not([aria-pressed="true"]):hover [data-inbox-waiting-face] {
     background: var(--inbox-hover);
     color: var(--inbox-ink);
   }
 }
-[data-inbox="sheet"] [data-inbox-left-head] [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
+[data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) [data-face="inbox"]:not([aria-pressed="true"]):active [data-inbox-waiting-face] {
   background: var(--inbox-press);
 }
 [data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {

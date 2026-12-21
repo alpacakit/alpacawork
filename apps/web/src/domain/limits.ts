@@ -143,12 +143,17 @@ export function stoppedWords(window: LimitWindow, now: number, locale: string, t
 }
 
 /** The first stopped wording in `forms` that fits the room the header has for it, or null when none fits. */
+export function resolveStoppedForm(room: number, widths: Readonly<Record<StoppedForm, number>>): StoppedForm | null;
+export function resolveStoppedForm<F extends StoppedForm>(room: number, widths: Readonly<Record<F, number>>, forms: readonly F[]): F | null;
 export function resolveStoppedForm(
   room: number,
-  widths: Readonly<Record<StoppedForm, number>>,
+  widths: Readonly<Partial<Record<StoppedForm, number>>>,
   forms: readonly StoppedForm[] = STOPPED_FORMS,
 ): StoppedForm | null {
-  return forms.find(form => Number.isFinite(widths[form]) && widths[form] <= room + 0.1) ?? null;
+  return forms.find(form => {
+    const width = widths[form];
+    return width !== undefined && Number.isFinite(width) && width <= room + 0.1;
+  }) ?? null;
 }
 
 /** When the menu's figures were read: the oldest of the agents whose latest read worked. One whose latest read failed

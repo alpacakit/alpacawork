@@ -18,6 +18,7 @@ import { usePreloadWhenOpen, preloadOnIntent } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
+import { HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "./menu-move";
 import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
@@ -135,8 +136,9 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
   const resolved: ProjectHeaderDisplay = display ?? { stage: 1, label: name || null };
+  const spec = HEADER_SPECS[onOpen ? "phone" : "desktop"];
   const showAllMark = kind === "all" && (!onOpen || resolved.stage === 3);
-  const markSize = resolved.stage === 3 ? 24 : 20;
+  const markSize = resolved.stage === 3 ? spec.projectTileMarkOnlySize : spec.projectTileSize;
   const desktopTip = !onOpen
     ? activeProject
       ? `${activeProject.title} (${activeProject.id})`
@@ -145,7 +147,6 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   return <>
     <h1
       data-project-heading
-      data-project-marked={kind === "single" || !onOpen || undefined}
       className={cn("relative min-w-0", className)}
       title={name || undefined}
     >

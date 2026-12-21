@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { resolveHeaderLayout, type HeaderLayoutInput } from "../src/features/chrome/header-layout";
+import {
+  HEADER_SPECS,
+  headerLayoutVars,
+  resolveHeaderLayout,
+  type HeaderLayoutInput,
+} from "../src/features/chrome/header-layout";
 
 const ACCOUNT_PROJECT = {
   kind: "single" as const,
@@ -28,7 +33,6 @@ const STOPPED_WIDTHS = {
   compact: 132,
   short: 92,
   brief: 38,
-  word: 54,
 };
 
 function desktop(width: number, overrides: Partial<HeaderLayoutInput> = {}) {
@@ -44,11 +48,27 @@ function desktop(width: number, overrides: Partial<HeaderLayoutInput> = {}) {
   });
 }
 
+test("headerLayoutVars exports the exact dimensions owned by HEADER_SPECS", () => {
+  const desktopVars = headerLayoutVars("desktop") as Record<string, string>;
+  expect(desktopVars["--inbox-bar-h"]).toBe(`${HEADER_SPECS.desktop.barHeight}px`);
+  expect(desktopVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.desktop.controlSize}px`);
+  expect(desktopVars["--inbox-header-gap"]).toBe(`${HEADER_SPECS.desktop.sectionGap}px`);
+  expect(desktopVars["--inbox-header-cluster-gap"]).toBe(`${HEADER_SPECS.desktop.clusterGap}px`);
+  expect(desktopVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.desktop.offlineWidth}px`);
+
+  const phoneVars = headerLayoutVars("phone") as Record<string, string>;
+  expect(phoneVars["--inbox-bar-h"]).toBe(`${HEADER_SPECS.phone.barHeight}px`);
+  expect(phoneVars["--inbox-ctrl-h"]).toBe(`${HEADER_SPECS.phone.controlSize}px`);
+  expect(phoneVars["--inbox-history-target"]).toBe(`${HEADER_SPECS.phone.historyTarget}px`);
+  expect(phoneVars["--inbox-offline-w"]).toBe(`${HEADER_SPECS.phone.offlineWidth}px`);
+});
+
 test("wide desktop columns keep every control inline without an overflow trigger", () => {
   const wide = desktop(504); // 520px column minus 16px horizontal padding
   expect(wide.mode).toBe("full");
   expect(wide.showSearchInline).toBe(true);
   expect(wide.showSecondaryViewsInline).toBe(true);
+  expect(wide.showInboxInline).toBe(true);
   expect(wide.showOverflowMenu).toBe(false);
   expect(wide.projectStage).toBe(1);
   expect(wide.projectLabel).toBe("Accounting Operations");
@@ -60,6 +80,7 @@ test("medium desktop columns fold secondary views first, then search, then histo
   expect(col360.mode).toBe("fold-views");
   expect(col360.showSearchInline).toBe(true);
   expect(col360.showSecondaryViewsInline).toBe(false);
+  expect(col360.showInboxInline).toBe(true);
   expect(col360.showOverflowMenu).toBe(true);
   expect(col360.projectStage).toBe(2);
   expect(col360.projectLabel).toBe("AC");
@@ -108,14 +129,13 @@ test("narrow desktop columns drop to mark-only rather than truncating a project 
   expect(railOpen.projectLabel).toBeNull();
 });
 
-test("stopped limits spend only surplus width on reset text and otherwise collapse to ring-only", () => {
-  // 520px desktop (content 504px) without history: has surplus room for compact/short stopped wording
+test("stopped limits spend only surplus width on desktop reset text and collapse to ring-only on phone", () => {
+  // 520px desktop (content 504px) without history: has surplus room for timed stopped wording
   const wideStopped = desktop(504, { limits: { kind: "stopped", widths: STOPPED_WIDTHS } });
   expect(wideStopped.mode).toBe("full");
   expect(wideStopped.stoppedForm).not.toBeNull();
-  expect(wideStopped.stoppedForm).not.toBe("word");
 
-  // 360px desktop (content 344px) with history + stopped: folds search, keeps single row with short/brief or ring-only
+  // 360px desktop (content 344px) with history + stopped: keeps single row as ring-only
   const midStopped = desktop(344, {
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
@@ -134,7 +154,7 @@ test("stopped limits spend only surplus width on reset text and otherwise collap
   expect(narrowStopped.stoppedForm).toBeNull();
 });
 
-test("phone keeps a single-row layout without an overflow menu and shortens project + stopped text cleanly", () => {
+test("phone keeps a single-row layout without an overflow menu and always shows stopped limits as ring-only", () => {
   // 390px phone (content 366px) normal: shows formal name
   const phone390 = resolveHeaderLayout({
     width: 366,
@@ -148,19 +168,19 @@ test("phone keeps a single-row layout without an overflow menu and shortens proj
   expect(phone390.showOverflowMenu).toBe(false);
   expect(phone390.projectStage).toBe(1);
 
-  // 390px phone (content 366px) with stopped limits and a long unaliased name: stopped wording never drops the name to mark-only
+  // 390px phone (content 366px) with stopped limits: ring-only preserves full name room instead of squeezing with "Until ..."
   const phone390Stopped = resolveHeaderLayout({
     width: 366,
     surface: "phone",
     searchOpen: false,
     hasHistory: false,
     offline: false,
-    limits: { kind: "stopped", widths: { full: 196, compact: 118, short: 72, brief: 38, word: 54 } },
-    project: { kind: "single", fullLabel: "Synthetic development project", fullWidth: 224 },
+    limits: { kind: "stopped", widths: { full: 196, compact: 118, short: 72, brief: 38 } },
+    project: { kind: "single", fullLabel: "Synthetic development", fullWidth: 210 },
   });
-  expect(phone390Stopped.projectStage).toBe(2);
-  expect(phone390Stopped.projectLabel).toBe("Synthetic development project");
-  expect(phone390Stopped.stoppedForm).toBe("short");
+  expect(phone390Stopped.stoppedForm).toBeNull();
+  expect(phone390Stopped.projectStage).toBe(1);
+  expect(phone390Stopped.projectLabel).toBe("Synthetic development");
 
   // 320px phone (content 296px) with history + offline + 2 rings: drops to mark-only with room to spare
   const phone320Worst = resolveHeaderLayout({
@@ -191,13 +211,68 @@ test("phone keeps a single-row layout without an overflow menu and shortens proj
   expect(phone320Stopped.projectStage).toBe(2);
 });
 
-test("search open suppresses overflow and stopped wording while preserving inline history", () => {
-  const layout = desktop(224, {
+test("search open stays single-row, keeps inbox directly visible whenever typing room allows, and drops lower-priority items first", () => {
+  // Desktop 520px (content 504px): keeps inbox, status, and history inline
+  const wideSearch = desktop(504, {
+    searchOpen: true,
+    hasHistory: true,
+    offline: true,
+    limits: { kind: "rings", count: 2 },
+  });
+  expect(wideSearch.showInboxInline).toBe(true);
+  expect(wideSearch.showStatusInline).toBe(true);
+  expect(wideSearch.showHistoryInline).toBe(true);
+  expect(wideSearch.showOverflowMenu).toBe(false);
+  expect(wideSearch.stoppedForm).toBeNull();
+
+  // Desktop 300px (content 284px): keeps inbox directly visible while dropping status and history
+  const midSearch = desktop(284, {
+    searchOpen: true,
+    hasHistory: true,
+    offline: true,
+    limits: { kind: "rings", count: 2 },
+  });
+  expect(midSearch.showInboxInline).toBe(true);
+  expect(midSearch.showStatusInline).toBe(false);
+  expect(midSearch.showHistoryInline).toBe(false);
+
+  // Desktop 240px (content 224px): hides inbox so the search input keeps >= 120px typing room on one row
+  const narrowSearch = desktop(224, {
     searchOpen: true,
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
   });
-  expect(layout.showHistoryInline).toBe(true);
-  expect(layout.showOverflowMenu).toBe(false);
-  expect(layout.stoppedForm).toBeNull();
+  expect(narrowSearch.showInboxInline).toBe(false);
+  expect(narrowSearch.showStatusInline).toBe(false);
+  expect(narrowSearch.showHistoryInline).toBe(false);
+  expect(narrowSearch.showOverflowMenu).toBe(false);
+  expect(narrowSearch.stoppedForm).toBeNull();
+
+  // Phone 390px (content 366px): keeps inbox and status inline during search
+  const phone390Search = resolveHeaderLayout({
+    width: 366,
+    surface: "phone",
+    searchOpen: true,
+    hasHistory: true,
+    offline: false,
+    limits: { kind: "rings", count: 2 },
+    project: ACCOUNT_PROJECT,
+  });
+  expect(phone390Search.showInboxInline).toBe(true);
+  expect(phone390Search.showStatusInline).toBe(true);
+  expect(phone390Search.showHistoryInline).toBe(false);
+
+  // Phone 320px (content 296px): keeps inbox inline while dropping status to protect input width
+  const phone320Search = resolveHeaderLayout({
+    width: 296,
+    surface: "phone",
+    searchOpen: true,
+    hasHistory: true,
+    offline: false,
+    limits: { kind: "rings", count: 2 },
+    project: ACCOUNT_PROJECT,
+  });
+  expect(phone320Search.showInboxInline).toBe(true);
+  expect(phone320Search.showStatusInline).toBe(false);
+  expect(phone320Search.showHistoryInline).toBe(false);
 });

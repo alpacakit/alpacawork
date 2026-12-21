@@ -1,4 +1,6 @@
-import { resolveStoppedForm, STOPPED_FORMS, type StoppedForm } from "@/domain/limits";
+import type { CSSProperties } from "react";
+import type { ProjectTileSize } from "@/components/ui/project-tile";
+import { resolveStoppedForm, type StoppedForm } from "@/domain/limits";
 import {
   PROJECT_LABEL_TRUNCATE_MIN,
   resolveProjectHeaderDisplay,
@@ -7,34 +9,32 @@ import {
 } from "./project-header-display";
 
 /**
- * Single authoritative Owner for responsive single-row header layout across desktop and phone.
+ * Single authoritative Owner for responsive single-row header layout and geometry across desktop and phone.
  *
- * Every width decision — progressive folding into the desktop overflow menu (`⋯`), inline vs. menu
- * history navigation (`< >`), stopped-limit wording vs. ring-only, and 3-stage project heading
- * shortening — is computed here from the header's own content width and measured intrinsic text
- * widths, with zero CSS wrapping and zero feedback loops between sibling components.
- *
- * Control dimensions mirror `left.css` and `system.css` (fixed comfortable sizes, never cramped):
- * - Desktop (44px bar, 32px controls): gap 6px, cluster gap 4px, icon 32px, history 58px (28+2+28),
- *   offline 28px, limits 32px (1 ring) / 60px (2 rings), project overhead 46px.
- * - Phone (48px bar, 40px touch controls): gap 6px, cluster gap 4px, inbox 40px, history 68px (34+34),
- *   offline 36px, limits 36px (1 ring) / 60px (2 rings), project overhead 54px (mark) / 56px (single) / 30px (all).
+ * Every dimension (exposed to CSS via `headerLayoutVars`) and every width decision — progressive folding into the
+ * desktop overflow menu (`⋯`), inline vs. menu history navigation (`< >`), desktop-only stopped-limit wording vs.
+ * ring-only, single-row search-open preservation of the right-anchored inbox tray, and 3-stage project heading
+ * shortening — is computed here from one shared geometry table and measured intrinsic text widths.
  */
 export type HeaderSurface = "desktop" | "phone";
 
+/** Stopped-limit forms the desktop header can display beside the ring (never the timeless `word` fallback). */
+export const HEADER_STOPPED_FORMS = ["full", "compact", "short", "brief"] as const satisfies readonly StoppedForm[];
+export type HeaderStoppedForm = typeof HEADER_STOPPED_FORMS[number];
+
 /**
  * Progressive desktop layout modes from widest to narrowest:
- * - `full`: all actions inline (no `⋯` button)
- * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; Search, Inbox, and `< >` stay inline
- * - `fold-tools`: Search also folds into `⋯`; Inbox and `< >` stay inline
- * - `fold-all`: `< >` also folds into `⋯`; only primary status (`Offline`, `Limits`), `Inbox`, and `⋯` stay inline
+ * - `full`: all actions inline (no `⋯` button); inbox anchored at the far right
+ * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; Search, `⋯`, Inbox, and `< >` stay inline
+ * - `fold-tools`: Search also folds into `⋯`; `⋯`, Inbox, and `< >` stay inline
+ * - `fold-all`: `< >` also folds into `⋯`; only primary status (`Offline`, `Limits`), `⋯`, and `Inbox` stay inline
  */
 export type HeaderMode = "full" | "fold-views" | "fold-tools" | "fold-all";
 
 export type HeaderLimitsMetric =
   | { kind: "none" }
   | { kind: "rings"; count: number }
-  | { kind: "stopped"; widths: Readonly<Record<StoppedForm, number>> };
+  | { kind: "stopped"; widths: Readonly<Record<HeaderStoppedForm, number>> };
 
 export interface HeaderProjectMetric {
   kind: ProjectHeaderKind;
@@ -58,30 +58,39 @@ export interface HeaderLayoutInput {
 export interface HeaderLayout {
   mode: HeaderMode;
   showHistoryInline: boolean;
+  showStatusInline: boolean;
   showSearchInline: boolean;
   showSecondaryViewsInline: boolean;
+  showInboxInline: boolean;
   showOverflowMenu: boolean;
   projectStage: ProjectHeaderStage;
   projectLabel: string | null;
-  stoppedForm: StoppedForm | null;
+  stoppedForm: HeaderStoppedForm | null;
 }
 
-interface SurfaceMetrics {
+/** Shared pixel geometry for one header surface; both layout math and CSS custom properties read from this table. */
+export interface HeaderSpec {
+  barHeight: number;
+  controlSize: number;
   sectionGap: number;
   clusterGap: number;
-  historyWidth: number;
+  actionsGap: number;
+  historyTarget: number;
+  historyGap: number;
   offlineWidth: number;
-  limitsOneRing: number;
-  limitsTwoRings: number;
-  /** Extra horizontal chrome (gap + trailing pad) added when stopped text appears beside the single ring. */
-  stoppedTextChrome: number;
-  searchWidth: number;
-  inboxWidth: number;
-  secondaryViewsWidth: number;
-  moreWidth: number;
-  projectMarkOnly: number;
-  projectLabelOverhead: (kind: ProjectHeaderKind) => number;
-  /** Minimum heading room required to keep `full` (all 7 buttons inline) looking balanced. */
+  usageRingSize: number;
+  limitsPad: number;
+  limitsMinWidth: number;
+  stoppedTextGap: number;
+  stoppedTextEndPad: number;
+  projectPad: number;
+  projectGap: number;
+  projectChevronSize: number;
+  projectMenuSize: number;
+  projectMenuSep: number;
+  projectTileSize: ProjectTileSize;
+  projectTileMarkOnlySize: ProjectTileSize;
+  /** Minimum heading room required to keep `full` (all actions inline) looking balanced. */
   fullModeHeadingFloor: number;
   /** Minimum heading room required to keep `fold-views` (Search inline) looking balanced. */
   foldViewsHeadingFloor: number;
@@ -91,70 +100,115 @@ interface SurfaceMetrics {
   stoppedProtectText: number;
 }
 
-const DESKTOP_METRICS: SurfaceMetrics = {
-  sectionGap: 6,
-  clusterGap: 4,
-  historyWidth: 58, // 28 + 2 + 28
-  offlineWidth: 28,
-  limitsOneRing: 32, // 4 + 24 + 4
-  limitsTwoRings: 60, // 4 + 24 + 4 + 24 + 4
-  stoppedTextChrome: 12, // 6px ring-to-text gap + 6px extra right pad
-  searchWidth: 32,
-  inboxWidth: 32,
-  secondaryViewsWidth: 104, // 32 + 4 + 32 + 4 + 32
-  moreWidth: 32,
-  projectMarkOnly: 46, // 24 tile + 4 gap + 14 chevron + 4 right pad
-  projectLabelOverhead: () => 46, // 20 tile + 4 gap + 4 gap + 14 chevron + 4 right pad
-  fullModeHeadingFloor: 112,
-  foldViewsHeadingFloor: 104,
-  inlineHistoryCushion: 8,
-  stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
+export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
+  desktop: {
+    barHeight: 44,
+    controlSize: 32,
+    sectionGap: 6,
+    clusterGap: 4,
+    actionsGap: 6,
+    historyTarget: 28,
+    historyGap: 2,
+    offlineWidth: 28,
+    usageRingSize: 24,
+    limitsPad: 4,
+    limitsMinWidth: 32,
+    stoppedTextGap: 6,
+    stoppedTextEndPad: 10,
+    projectPad: 4,
+    projectGap: 4,
+    projectChevronSize: 14,
+    projectMenuSize: 0,
+    projectMenuSep: 0,
+    projectTileSize: 20,
+    projectTileMarkOnlySize: 24,
+    fullModeHeadingFloor: 112,
+    foldViewsHeadingFloor: 104,
+    inlineHistoryCushion: 8,
+    stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
+  },
+  phone: {
+    barHeight: 48,
+    controlSize: 40,
+    sectionGap: 6,
+    clusterGap: 4,
+    actionsGap: 4,
+    historyTarget: 34,
+    historyGap: 0,
+    offlineWidth: 36,
+    usageRingSize: 24,
+    limitsPad: 4,
+    limitsMinWidth: 36,
+    stoppedTextGap: 0,
+    stoppedTextEndPad: 4,
+    projectPad: 6,
+    projectGap: 4,
+    projectChevronSize: 0,
+    projectMenuSize: 18,
+    projectMenuSep: 6,
+    projectTileSize: 20,
+    projectTileMarkOnlySize: 24,
+    fullModeHeadingFloor: 0,
+    foldViewsHeadingFloor: 0,
+    inlineHistoryCushion: 0,
+    stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
+  },
 };
 
-const PHONE_METRICS: SurfaceMetrics = {
-  sectionGap: 6,
-  clusterGap: 4,
-  historyWidth: 68, // 34 + 34
-  offlineWidth: 36,
-  limitsOneRing: 36,
-  limitsTwoRings: 60, // 4 + 24 + 4 + 24 + 4
-  stoppedTextChrome: 10, // 6px ring-to-text gap + 4px extra right pad
-  searchWidth: 0,
-  inboxWidth: 40,
-  secondaryViewsWidth: 0,
-  moreWidth: 0,
-  projectMarkOnly: 58, // 18 menu + 6 sep + 4 gap + 24 tile + 6 right pad
-  projectLabelOverhead: (kind) => (kind === "all" ? 34 : 60),
-  fullModeHeadingFloor: 0,
-  foldViewsHeadingFloor: 0,
-  inlineHistoryCushion: 0,
-  stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
-};
+const SECONDARY_VIEW_COUNT = 3;
+/** Minimum search input width preserved before hiding right-side header accessories during search. */
+const SEARCH_INPUT_MIN = 124;
+/** Fixed horizontal chrome inside `<SearchField>` (`px-2` 16 + borders 2 + search icon 16 + `gap-2` 8). */
+const SEARCH_FIELD_CHROME = 42;
+/** Extra width inside `<SearchField>` when the desktop `⌘ K` hint is visible (`> 280px` stage width). */
+const SEARCH_SHORTCUT_WIDTH = 34;
+const SEARCH_SHORTCUT_HIDE_AT = 280;
 
-const TIMED_STOPPED_FORMS: readonly StoppedForm[] = STOPPED_FORMS.filter((form) => form !== "word");
-
-function baseLimitsWidth(limits: HeaderLimitsMetric, metrics: SurfaceMetrics): number {
-  if (limits.kind === "none") return 0;
-  if (limits.kind === "stopped") return metrics.limitsOneRing;
-  return limits.count >= 2 ? metrics.limitsTwoRings : metrics.limitsOneRing;
+function historyWidth(spec: HeaderSpec): number {
+  return spec.historyTarget * 2 + spec.historyGap;
 }
 
-function statusWidth(offline: boolean, limits: HeaderLimitsMetric, metrics: SurfaceMetrics): number {
-  const lim = baseLimitsWidth(limits, metrics);
-  const off = offline ? metrics.offlineWidth : 0;
-  if (off > 0 && lim > 0) return off + metrics.clusterGap + lim;
+function baseLimitsWidth(limits: HeaderLimitsMetric, spec: HeaderSpec): number {
+  if (limits.kind === "none") return 0;
+  const oneRing = Math.max(spec.limitsMinWidth, spec.usageRingSize + spec.limitsPad * 2);
+  if (limits.kind === "stopped" || limits.count < 2) return oneRing;
+  return Math.max(spec.limitsMinWidth, spec.usageRingSize * 2 + spec.clusterGap + spec.limitsPad * 2);
+}
+
+function statusWidth(offline: boolean, limits: HeaderLimitsMetric, spec: HeaderSpec): number {
+  const lim = baseLimitsWidth(limits, spec);
+  const off = offline ? spec.offlineWidth : 0;
+  if (off > 0 && lim > 0) return off + spec.clusterGap + lim;
   return off + lim;
 }
 
-function trailingWidth(mode: HeaderMode, surface: HeaderSurface, metrics: SurfaceMetrics): number {
-  if (surface === "phone") return metrics.inboxWidth;
+function projectMarkOnlyWidth(surface: HeaderSurface): number {
+  const spec = HEADER_SPECS[surface];
+  if (surface === "phone") {
+    return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectTileMarkOnlySize + spec.projectPad;
+  }
+  return spec.projectTileMarkOnlySize + spec.projectGap + spec.projectChevronSize + spec.projectPad;
+}
+
+function projectLabelOverhead(surface: HeaderSurface, kind: ProjectHeaderKind): number {
+  const spec = HEADER_SPECS[surface];
+  if (surface === "phone") {
+    if (kind === "all") return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + spec.projectPad;
+    return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap * 2 + spec.projectTileSize + spec.projectPad;
+  }
+  return spec.projectTileSize + spec.projectGap * 2 + spec.projectChevronSize + spec.projectPad;
+}
+
+function trailingWidth(mode: HeaderMode, surface: HeaderSurface, spec: HeaderSpec): number {
+  if (surface === "phone") return spec.controlSize;
+  const secondary = spec.controlSize * SECONDARY_VIEW_COUNT + spec.clusterGap * (SECONDARY_VIEW_COUNT - 1);
   if (mode === "full") {
-    return metrics.searchWidth + metrics.clusterGap + metrics.inboxWidth + metrics.clusterGap + metrics.secondaryViewsWidth;
+    return spec.controlSize + spec.clusterGap + secondary + spec.clusterGap + spec.controlSize;
   }
   if (mode === "fold-views") {
-    return metrics.searchWidth + metrics.clusterGap + metrics.inboxWidth + metrics.clusterGap + metrics.moreWidth;
+    return spec.controlSize + spec.clusterGap + spec.controlSize + spec.clusterGap + spec.controlSize;
   }
-  return metrics.inboxWidth + metrics.clusterGap + metrics.moreWidth;
+  return spec.controlSize + spec.clusterGap + spec.controlSize;
 }
 
 /** Total width consumed by right-side actions plus the gap separating them from the project heading. */
@@ -164,41 +218,41 @@ function actionsTotalWidth(
   hasHistory: boolean,
   offline: boolean,
   limits: HeaderLimitsMetric,
-  metrics: SurfaceMetrics,
+  spec: HeaderSpec,
 ): number {
   const parts: number[] = [];
   const showHistory = surface === "phone" ? hasHistory : hasHistory && mode !== "fold-all";
-  if (showHistory) parts.push(metrics.historyWidth);
-  const status = statusWidth(offline, limits, metrics);
+  if (showHistory) parts.push(historyWidth(spec));
+  const status = statusWidth(offline, limits, spec);
   if (status > 0) parts.push(status);
-  const trailing = trailingWidth(mode, surface, metrics);
+  const trailing = trailingWidth(mode, surface, spec);
   if (trailing > 0) parts.push(trailing);
   if (parts.length === 0) return 0;
-  const internalGaps = (parts.length - 1) * (surface === "phone" ? metrics.clusterGap : metrics.sectionGap);
-  return metrics.sectionGap + parts.reduce((sum, part) => sum + part, 0) + internalGaps;
+  const internalGaps = (parts.length - 1) * spec.actionsGap;
+  return spec.sectionGap + parts.reduce((sum, part) => sum + part, 0) + internalGaps;
 }
 
-function chooseDesktopMode(input: HeaderLayoutInput, metrics: SurfaceMetrics): HeaderMode {
+function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMode {
   const { width, hasHistory, offline, limits, project } = input;
-  const overhead = metrics.projectLabelOverhead(project.kind);
+  const overhead = projectLabelOverhead("desktop", project.kind);
   const readableTarget = overhead + PROJECT_LABEL_TRUNCATE_MIN;
   const fullNeed = overhead + project.fullWidth;
   const shortNeed = project.shortWidth !== undefined ? overhead + project.shortWidth : Infinity;
 
-  const fullRemaining = width - actionsTotalWidth("full", "desktop", hasHistory, offline, limits, metrics);
-  if (fullRemaining >= Math.max(metrics.fullModeHeadingFloor, Math.min(fullNeed, readableTarget))) {
+  const fullRemaining = width - actionsTotalWidth("full", "desktop", hasHistory, offline, limits, spec);
+  if (fullRemaining >= Math.max(spec.fullModeHeadingFloor, Math.min(fullNeed, readableTarget))) {
     return "full";
   }
 
-  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", hasHistory, offline, limits, metrics);
-  if (foldViewsRemaining >= Math.max(metrics.foldViewsHeadingFloor, Math.min(fullNeed, shortNeed, readableTarget))) {
+  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", hasHistory, offline, limits, spec);
+  if (foldViewsRemaining >= Math.max(spec.foldViewsHeadingFloor, Math.min(fullNeed, shortNeed, readableTarget))) {
     return "fold-views";
   }
 
   if (!hasHistory) return "fold-tools";
 
-  const foldToolsRemaining = width - actionsTotalWidth("fold-tools", "desktop", true, offline, limits, metrics);
-  if (foldToolsRemaining >= metrics.projectMarkOnly + metrics.inlineHistoryCushion) {
+  const foldToolsRemaining = width - actionsTotalWidth("fold-tools", "desktop", true, offline, limits, spec);
+  if (foldToolsRemaining >= projectMarkOnlyWidth("desktop") + spec.inlineHistoryCushion) {
     return "fold-tools";
   }
 
@@ -208,45 +262,71 @@ function chooseDesktopMode(input: HeaderLayoutInput, metrics: SurfaceMetrics): H
 function chooseStoppedForm(
   headingRoom: number,
   input: HeaderLayoutInput,
-  metrics: SurfaceMetrics,
-): { form: StoppedForm | null; width: number } {
-  if (input.limits.kind !== "stopped") return { form: null, width: 0 };
+  spec: HeaderSpec,
+): { form: HeaderStoppedForm | null; width: number } {
+  // Phone always collapses stopped limits to the ring-only indicator; full reset details live in the limits sheet.
+  if (input.surface === "phone" || input.limits.kind !== "stopped") return { form: null, width: 0 };
   if (!Number.isFinite(headingRoom)) return { form: "full", width: 0 };
-  const overhead = metrics.projectLabelOverhead(input.project.kind);
+  const overhead = projectLabelOverhead(input.surface, input.project.kind);
   const fullNeed = overhead + input.project.fullWidth;
   const shortNeed = input.project.shortWidth !== undefined ? overhead + input.project.shortWidth : Infinity;
   const protectedHeading = Math.max(
-    metrics.projectMarkOnly,
-    Math.min(fullNeed, shortNeed, overhead + metrics.stoppedProtectText),
+    projectMarkOnlyWidth(input.surface),
+    Math.min(fullNeed, shortNeed, overhead + spec.stoppedProtectText),
   );
-  const budget = headingRoom - protectedHeading - metrics.stoppedTextChrome;
+  const stoppedTextChrome = spec.stoppedTextGap + (spec.stoppedTextEndPad - spec.limitsPad);
+  const budget = headingRoom - protectedHeading - stoppedTextChrome;
   if (!(budget > 0)) return { form: null, width: 0 };
-  const form = resolveStoppedForm(budget, input.limits.widths, TIMED_STOPPED_FORMS);
+  const form = resolveStoppedForm(budget, input.limits.widths, HEADER_STOPPED_FORMS);
   if (!form) return { form: null, width: 0 };
-  return { form, width: metrics.stoppedTextChrome + input.limits.widths[form] };
+  return { form, width: stoppedTextChrome + input.limits.widths[form] };
+}
+
+/**
+ * Single-row layout while search is expanded: keep the search input comfortably editable (`>= 120px`) while retaining
+ * the right-anchored inbox tray first, then status marks, then history buttons as room allows.
+ */
+function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): HeaderLayout {
+  const shortcutShown = input.surface === "desktop" && input.width > SEARCH_SHORTCUT_HIDE_AT;
+  const searchFieldMin = SEARCH_INPUT_MIN + SEARCH_FIELD_CHROME + (shortcutShown ? SEARCH_SHORTCUT_WIDTH : 0)
+    + spec.sectionGap + spec.controlSize;
+  let used = 0;
+  const reserve = (partWidth: number): boolean => {
+    if (partWidth <= 0) return true;
+    const extra = used === 0 ? spec.sectionGap + partWidth : spec.actionsGap + partWidth;
+    if (input.width - (used + extra) < searchFieldMin) return false;
+    used += extra;
+    return true;
+  };
+  const showInboxInline = reserve(spec.controlSize);
+  const status = statusWidth(input.offline, input.limits, spec);
+  const showStatusInline = showInboxInline && reserve(status);
+  const showHistoryInline = input.hasHistory && showInboxInline && reserve(historyWidth(spec));
+
+  return {
+    mode: "full",
+    showHistoryInline,
+    showStatusInline,
+    showSearchInline: false,
+    showSecondaryViewsInline: false,
+    showInboxInline,
+    showOverflowMenu: false,
+    projectStage: 1,
+    projectLabel: input.project.fullLabel,
+    stoppedForm: null,
+  };
 }
 
 export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
-  if (input.searchOpen) {
-    return {
-      mode: "full",
-      showHistoryInline: input.hasHistory,
-      showSearchInline: false,
-      showSecondaryViewsInline: false,
-      showOverflowMenu: false,
-      projectStage: 1,
-      projectLabel: input.project.fullLabel,
-      stoppedForm: null,
-    };
-  }
+  const spec = HEADER_SPECS[input.surface];
+  if (input.searchOpen) return resolveSearchHeaderLayout(input, spec);
 
-  const metrics = input.surface === "phone" ? PHONE_METRICS : DESKTOP_METRICS;
-  const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, metrics);
-  const baseRight = actionsTotalWidth(mode, input.surface, input.hasHistory, input.offline, input.limits, metrics);
+  const mode: HeaderMode = input.surface === "phone" ? "full" : chooseDesktopMode(input, spec);
+  const baseRight = actionsTotalWidth(mode, input.surface, input.hasHistory, input.offline, input.limits, spec);
   const headingRoomBeforeStopped = Math.max(0, input.width - baseRight);
-  const stopped = chooseStoppedForm(headingRoomBeforeStopped, input, metrics);
+  const stopped = chooseStoppedForm(headingRoomBeforeStopped, input, spec);
   const headingRoom = Math.max(0, headingRoomBeforeStopped - stopped.width);
-  const textRoom = Math.max(0, headingRoom - metrics.projectLabelOverhead(input.project.kind));
+  const textRoom = Math.max(0, headingRoom - projectLabelOverhead(input.surface, input.project.kind));
 
   const projectDisplay = resolveProjectHeaderDisplay(
     textRoom,
@@ -261,8 +341,10 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   return {
     mode,
     showHistoryInline: input.hasHistory && (!isDesktop || mode !== "fold-all"),
+    showStatusInline: true,
     showSearchInline: isDesktop && (mode === "full" || mode === "fold-views"),
     showSecondaryViewsInline: isDesktop && mode === "full",
+    showInboxInline: true,
     showOverflowMenu: isDesktop && mode !== "full",
     projectStage: projectDisplay.stage,
     projectLabel: projectDisplay.label,
@@ -274,11 +356,48 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
   return (
     a.mode === b.mode
     && a.showHistoryInline === b.showHistoryInline
+    && a.showStatusInline === b.showStatusInline
     && a.showSearchInline === b.showSearchInline
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
+    && a.showInboxInline === b.showInboxInline
     && a.showOverflowMenu === b.showOverflowMenu
     && a.projectStage === b.projectStage
     && a.projectLabel === b.projectLabel
     && a.stoppedForm === b.stoppedForm
   );
+}
+
+const SURFACE_STYLE_CACHE: Readonly<Record<HeaderSurface, CSSProperties>> = {
+  desktop: buildHeaderVars("desktop"),
+  phone: buildHeaderVars("phone"),
+};
+
+function buildHeaderVars(surface: HeaderSurface): CSSProperties {
+  const spec = HEADER_SPECS[surface];
+  return {
+    "--inbox-bar-h": `${spec.barHeight}px`,
+    "--inbox-ctrl-h": `${spec.controlSize}px`,
+    "--inbox-header-gap": `${spec.sectionGap}px`,
+    "--inbox-header-cluster-gap": `${spec.clusterGap}px`,
+    "--inbox-actions-gap": `${spec.actionsGap}px`,
+    "--inbox-history-target": `${spec.historyTarget}px`,
+    "--inbox-history-gap": `${spec.historyGap}px`,
+    "--inbox-offline-w": `${spec.offlineWidth}px`,
+    "--usage-ring-size": `${spec.usageRingSize}px`,
+    "--inbox-limits-pad": `${spec.limitsPad}px`,
+    "--inbox-limits-min-w": `${spec.limitsMinWidth}px`,
+    "--inbox-limits-stopped-gap": `${spec.stoppedTextGap}px`,
+    "--inbox-limits-stopped-end-pad": `${spec.stoppedTextEndPad}px`,
+    "--inbox-project-pad": `${spec.projectPad}px`,
+    "--project-gap": `${spec.projectGap}px`,
+    "--project-chevron-size": `${spec.projectChevronSize}px`,
+    "--project-menu-size": `${spec.projectMenuSize}px`,
+    "--project-menu-sep": `${spec.projectMenuSep}px`,
+    "--project-mark-only-min": `${projectMarkOnlyWidth(surface)}px`,
+  } as CSSProperties;
+}
+
+/** Stable inline CSS custom properties tying rendered header geometry directly to `HEADER_SPECS`. */
+export function headerLayoutVars(surface: HeaderSurface): CSSProperties {
+  return SURFACE_STYLE_CACHE[surface];
 }

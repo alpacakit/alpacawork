@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
@@ -26,7 +26,7 @@ import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-heig
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { CountBadge, InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
-import { ListHeader, ListSearchButton } from "./ListHeader";
+import { ListHeader, ListSearchButton, type HeaderOverflowHandle, type HeaderTrailingControls } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
@@ -44,7 +44,9 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
   const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
   const renderTrailing = useCallback(
-    (layout: HeaderLayout) => <DesktopHeaderTrailing ready={ready} layout={layout} />,
+    (layout: HeaderLayout, controls: HeaderTrailingControls) => (
+      <DesktopHeaderTrailing ready={ready} layout={layout} registerOverflow={controls.registerOverflow} />
+    ),
     [ready],
   );
 
@@ -135,13 +137,15 @@ function useSecondaryViewItems(): { items: SecondaryViewItem[]; attention: numbe
   return { items, attention, anyActive: items.some((item) => item.pressed) };
 }
 
-const ListViewButtons = memo(function ListViewButtons({ showSecondary }: { showSecondary: boolean }) {
+const ListViewButtons = memo(function ListViewButtons({ showSecondary, showInbox }: {
+  showSecondary: boolean;
+  showInbox: boolean;
+}) {
   const { t } = useTranslation("ui");
   const { items } = useSecondaryViewItems();
 
   return (
     <div data-inbox-views role="group" aria-label={t("face.label", { ns: "chrome" })} className="flex flex-none items-center">
-      <InboxWaitingButton />
       {showSecondary && items.map((item) => (
         <InboxViewButton
           key={item.id}
@@ -153,6 +157,7 @@ const ListViewButtons = memo(function ListViewButtons({ showSecondary }: { showS
           automationsAttention={item.id === "automations"}
         />
       ))}
+      {showInbox && <InboxWaitingButton />}
     </div>
   );
 });
@@ -163,23 +168,43 @@ const OVERFLOW_VIEW_SURFACES = [analysisViewSurface, automationsFaceSurface, cha
  * Progressive desktop overflow menu (`⋯`): hosts only the actions folded off the single-row header by `resolveHeaderLayout`,
  * never duplicating controls that remain inline. Uses the shared `Popup`, `menuRow`, and `Icon` primitives.
  */
-const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout: HeaderLayout }) {
+const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerOverflow }: {
+  layout: HeaderLayout;
+  registerOverflow: (handle: HeaderOverflowHandle | null) => void;
+}) {
   const { t } = useTranslation(["ui", "chrome", "reader"]);
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const { back, forward } = useHistoryReach();
   const { items, attention, anyActive } = useSecondaryViewItems();
-  usePreloadWhenOpen(open, OVERFLOW_VIEW_SURFACES);
 
   const showHistory = !layout.showHistoryInline && (back || forward);
   const showSearch = !layout.showSearchInline;
   const showViews = !layout.showSecondaryViewsInline;
+  const canShow = layout.showOverflowMenu && (showHistory || showSearch || showViews);
+  const isOpen = open && canShow;
+  usePreloadWhenOpen(isOpen, OVERFLOW_VIEW_SURFACES);
 
   useEffect(() => {
-    if (!layout.showOverflowMenu && open) setOpen(false);
-  }, [layout.showOverflowMenu, open]);
+    if (open && !canShow) setOpen(false);
+  }, [open, canShow]);
 
-  if (!showHistory && !showSearch && !showViews) return null;
+  useLayoutEffect(() => {
+    registerOverflow({
+      close: () => setOpen(false),
+      contains: (node) => Boolean(node && menuRef.current?.contains(node)),
+      focusFirst: () => {
+        const first = menuRef.current?.querySelector<HTMLElement>("[data-header-overflow-action]:not(:disabled)");
+        if (!first) return false;
+        first.focus({ preventScroll: true });
+        return true;
+      },
+    });
+    return () => registerOverflow(null);
+  }, [registerOverflow]);
+
+  if (!canShow) return null;
 
   const close = () => setOpen(false);
   const moreLabel = t("ui:inbox.moreActions");
@@ -195,9 +220,10 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
         type="button"
         data-inbox-icon-button
         data-header-overflow-trigger=""
+        data-header-action="overflow"
         data-active={triggerActive || undefined}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         aria-label={triggerLabel}
         onClick={() => setOpen((was) => !was)}
         className="relative flex flex-none cursor-pointer items-center justify-center"
@@ -206,7 +232,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
         <Icon name="more" className="size-(--inbox-sp-4)" />
         {showViews && <CountBadge count={attention} automationsAttention />}
       </button>
-      {open && (
+      {isOpen && (
         <Popup
           open
           onOpenChange={setOpen}
@@ -215,13 +241,14 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
           align="end"
           className="w-56 p-1"
         >
-          <div role="menu" aria-label={moreLabel} data-header-overflow-menu="" onKeyDown={moveMenuFocus}>
+          <div ref={menuRef} role="menu" aria-label={moreLabel} data-header-overflow-menu="" onKeyDown={moveMenuFocus}>
             {showHistory && (
               <div role="group" aria-label={t("reader:readerHeader.navigation")}>
                 <button
                   type="button"
                   role="menuitem"
                   data-header-overflow-back=""
+                  data-header-overflow-action="back"
                   disabled={!back}
                   onClick={() => {
                     close();
@@ -237,6 +264,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
                   type="button"
                   role="menuitem"
                   data-header-overflow-forward=""
+                  data-header-overflow-action="forward"
                   disabled={!forward}
                   onClick={() => {
                     close();
@@ -256,6 +284,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
                   type="button"
                   role="menuitem"
                   data-header-overflow-search=""
+                  data-header-overflow-action="search"
                   onClick={() => {
                     countUse("search");
                     openSearchAndFocus(close);
@@ -281,6 +310,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
                     aria-checked={item.pressed}
                     aria-label={item.label}
                     data-header-overflow-face={item.id}
+                    data-header-overflow-action={item.id}
                     {...preloadOnIntent(item.surface)}
                     onClick={() => {
                       close();
@@ -311,32 +341,39 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout }: { layout
   );
 });
 
-const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layout }: {
+const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layout, registerOverflow }: {
   ready: boolean;
   layout: HeaderLayout;
+  registerOverflow: (handle: HeaderOverflowHandle | null) => void;
 }) {
-  const skeletonCount = layout.showSecondaryViewsInline ? 4 : 1;
+  const showViewsGroup = layout.showSecondaryViewsInline || layout.showInboxInline;
+  const skeletonCount = (layout.showSecondaryViewsInline ? 3 : 0) + (layout.showInboxInline ? 1 : 0);
   return (
     <>
       {layout.showSearchInline && DESKTOP_SEARCH_BUTTON}
       {ready ? (
-        <ListViewButtons showSecondary={layout.showSecondaryViewsInline} />
+        <HeaderOverflowMenu layout={layout} registerOverflow={registerOverflow} />
       ) : (
-        <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
-          {Array.from({ length: skeletonCount }, (_, index) => (
-            <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
-              <Bar className="size-(--inbox-sp-4) rounded-full" />
-            </span>
-          ))}
-        </div>
-      )}
-      {layout.showOverflowMenu && (
-        ready ? (
-          <HeaderOverflowMenu layout={layout} />
-        ) : (
+        layout.showOverflowMenu && (
           <span aria-hidden="true" className="animate-placeholder flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
             <Bar className="size-(--inbox-sp-4) rounded-full" />
           </span>
+        )
+      )}
+      {showViewsGroup && (
+        ready ? (
+          <ListViewButtons
+            showSecondary={layout.showSecondaryViewsInline}
+            showInbox={layout.showInboxInline}
+          />
+        ) : (
+          <div aria-hidden="true" data-inbox-views className="animate-placeholder flex flex-none items-center">
+            {Array.from({ length: skeletonCount }, (_, index) => (
+              <span key={index} className="flex size-(--inbox-ctrl-h) flex-none items-center justify-center">
+                <Bar className="size-(--inbox-sp-4) rounded-full" />
+              </span>
+            ))}
+          </div>
         )
       )}
     </>
