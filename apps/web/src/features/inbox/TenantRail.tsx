@@ -14,7 +14,7 @@ import { useAllProjectCounts, useProjects } from "@/data/queries";
 import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
-import { commandKey } from "@/features/chrome/ProjectMenu";
+import { commandKey } from "@/features/chrome/shortcut-label";
 import { focusSearchInput, isListSearchOpen, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
@@ -473,15 +473,16 @@ export function RailSettingsControl({ onHoldChange }: { onHoldChange?: (held: bo
   const { t: tc } = useTranslation("chrome");
   const [open, setOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
+  const openingHow = useRef(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    onHoldChange?.(open || howOpen);
+    onHoldChange?.(open || howOpen || openingHow.current);
   }, [open, howOpen, onHoldChange]);
   useEffect(() => () => onHoldChange?.(false), [onHoldChange]);
 
   const present = usePresenceActivity();
-  const { presence, until, short, title, busy, pauses, mute, resume, here, away } =
+  const { presence, short, title, busy, pauses, mute, resume, here, away } =
     usePresenceControls({ open, anchorRef, present, onClose: () => setOpen(false) });
   const openSettings = useOpenSettingsFromGear();
   const gear = useGearLabel();
@@ -529,30 +530,36 @@ export function RailSettingsControl({ onHoldChange }: { onHoldChange?: (held: bo
           sideOffset={10}
           data-inbox-popover
           aria-label={tc("presence.menuLabel")}
+          onCloseAutoFocus={event => {
+            if (!openingHow.current) return;
+            openingHow.current = false;
+            event.preventDefault();
+            // Let the next popup remember the gear as its opener after this menu has left.
+            anchorRef.current?.focus({ preventScroll: true });
+            setHowOpen(true);
+          }}
           className="w-(--inbox-pop-w) p-(--inbox-sp-1) text-(length:--inbox-fs-body)/[var(--inbox-lh-body)]"
         >
           {/* Notification status & quick controls */}
           <div className="px-(--inbox-sp-2) py-(--inbox-sp-1)">
             <div className="flex items-center justify-between gap-(--inbox-sp-2)">
-              <span className="text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] font-medium text-soft">{t("inbox.notifySection")}</span>
+              {presence.state !== "muted" &&
+                <span className="text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] font-medium text-soft">{t("inbox.notifySection")}</span>}
               <span className="inline-flex items-center gap-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] font-medium text-ink">
                 <PresenceGlyph state={presence.state} className="size-(--inbox-list-icon) text-muted" />
-                <span>{short}</span>
+                <span>{presence.state === "muted" ? title : short}</span>
               </span>
             </div>
           </div>
 
           <div role="group" aria-label={t("inbox.notifySection")} className="flex flex-col gap-(--inbox-sp-0)">
             {presence.state === "muted" ? (
-              <>
-                <div className="px-(--inbox-sp-2) py-(--inbox-sp-1) text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-muted">{tc("presence.pausedUntil", { until })}</div>
-                <MenuItem
-                  disabled={busy}
-                  icon={<PresenceGlyph state="present" className="size-(--inbox-sp-4) text-muted" />}
-                  label={tc("presence.resume")}
-                  onClick={resume}
-                />
-              </>
+              <MenuItem
+                disabled={busy}
+                icon={<PresenceGlyph state="present" className="size-(--inbox-sp-4) text-muted" />}
+                label={tc("presence.resume")}
+                onClick={resume}
+              />
             ) : (
               <>
                 <MenuItem
@@ -610,8 +617,8 @@ export function RailSettingsControl({ onHoldChange }: { onHoldChange?: (held: bo
                 icon={<Icon name="info" className="size-(--inbox-sp-4) text-muted" />}
                 label={t("inbox.howItWorks")}
                 onClick={() => {
+                  openingHow.current = true;
                   setOpen(false);
-                  setHowOpen(true);
                 }}
               />
             )}

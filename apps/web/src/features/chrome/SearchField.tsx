@@ -5,6 +5,7 @@ import { useTypingPause } from "@/components/ui/typing-pause";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
 import { registerSearchClose } from "./search-ref";
+import { commandKey } from "./shortcut-label";
 
 export type SearchScope = "auto" | "tasks" | "automations";
 
@@ -80,7 +81,7 @@ export function SearchField({ className, scope = "auto", compact = false, showSh
         aria-label={label}
         className={cn("h-control-sm w-full min-w-0 border-0 bg-transparent px-0.5 py-px text-sm text-ink outline-none", compact && "h-6 text-xs")}
       />
-      {!compact && showShortcut && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">⌘ K</span>}
+      {!compact && showShortcut && activeScope && <span data-search-shortcut className="flex-none text-xs whitespace-nowrap text-soft narrow:hidden">{commandKey()}K</span>}
     </label>
   );
 }

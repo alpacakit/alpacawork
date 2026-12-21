@@ -127,7 +127,6 @@
   },
   "presence": {
     "ariaAway": "Notificações: enviadas imediatamente enquanto você está ausente",
-    "ariaMuted": "Notificações pausadas {{until}}",
     "ariaPresent": "Notificações: não enviadas enquanto você está presente",
     "away": "Ausente",
     "menuLabel": "Status das notificações",

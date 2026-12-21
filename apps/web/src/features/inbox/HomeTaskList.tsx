@@ -557,7 +557,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
               <RowKindWord task={task} />
             </span>
           )}
-          {section === "awaited" && <AwaitedNote task={task} />}
           {isStoppedDone && (
             <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
               {stateWord("stopped", t)}
@@ -567,6 +566,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
             {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
           </span>
           <RowProjectTile project={task.projectId} />
+          {section === "awaited" && <AwaitedNote task={task} />}
           {progress && (
             <span data-row-progress className="flex-none tabular-nums">
               {t("people:line.children", progress)}

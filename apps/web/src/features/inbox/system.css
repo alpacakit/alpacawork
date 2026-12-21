@@ -609,6 +609,9 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 [data-inbox] :is([data-inbox-scan-row], [data-widget-more]) {
   border-radius: var(--inbox-r-row);
 }
+[data-inbox] li[data-row] {
+  background-color: var(--row-mention, transparent);
+}
 /* Multi-line right-column rows (deliverables with thumbnails, two-line checks) take box corners rather than pill ends. */
 [data-inbox] [data-inbox-scan-row="card"] {
   border-radius: var(--inbox-r-md);
@@ -639,7 +642,7 @@ html:not([data-page-inbox-tabbar]) [data-inbox] main#main :is([data-inbox-left-h
 [data-inbox] :is(li[data-row][data-picked], [data-inbox-scan-row][data-active]) :is([data-widget-meta], [data-widget-total], [data-widget-caption-count]) {
   color: var(--inbox-ink-2);
 }
-[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more]):not(:disabled):active {
+[data-inbox] :is(li[data-row]:not([data-picked]), [data-inbox-scan-row]:not([data-active]), [data-widget-more]):not(:disabled):is(:active, [data-touch-press]) {
   background: var(--inbox-press);
   transition-duration: 0s;
 }

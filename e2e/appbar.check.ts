@@ -750,6 +750,30 @@ test.describe("phone", () => {
     await expect(page.locator("[data-bar-menu-trigger]")).toBeFocused();
   });
 
+  test("phone list controls show press feedback before a touch ends", async ({ page, runtime }) => {
+    const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
+      windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };
+    await page.route("**/api/limits*", route => route.fulfill({ json: { stack: [{ adapter: "claude", model: null }], agents: [agent] } }));
+    await page.goto(runtime.origin);
+    const session = await page.context().newCDPSession(page);
+    try {
+      for (const control of [page.locator("[data-inbox-mode-bar] [data-seg=other]"), page.locator("header [data-limits-trigger]")]) {
+        await expect(control).toBeVisible();
+        const { x, y, width, height } = (await control.boundingBox())!;
+        const background = () => control.evaluate(element => getComputedStyle(element).backgroundColor);
+        const resting = await background();
+        await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+        await expect.poll(background).not.toBe(resting);
+        await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+        await expect.poll(background).toBe(resting);
+      }
+      await expect(page.locator("[data-inbox-mode-bar] [data-seg=inbox]")).toHaveAttribute("aria-current", "true");
+      await expect(page.locator("[data-limits-menu]")).toHaveCount(0);
+    } finally {
+      await session.detach();
+    }
+  });
+
   test("the limits sheet rests where its grip is dragged, can fill the screen, and closes by pulling down", async ({ page, runtime }) => {
     const agent: AgentLimits = { adapter: "claude", state: "ok", account: null, observedAt: new Date().toISOString(), failedAt: null,
       windows: [{ kind: "weekly", minutes: 10_080, model: null, usedPercent: 30, resetsAt: null }] };

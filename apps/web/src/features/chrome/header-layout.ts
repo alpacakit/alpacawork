@@ -174,8 +174,8 @@ export const SEARCH_FIELD_SPEC = {
   gap: 8,
   iconSize: 16,
   borderWidth: 1,
-  /** Reserved horizontal room inside `<SearchField>` for the desktop `⌘ K` hint (`gap + chip` with font slack). */
-  shortcutReserveWidth: 40,
+  /** Room for the desktop search shortcut, including the gap and the wider Ctrl+K label. */
+  shortcutReserveWidth: 52,
 } as const;
 
 const SEARCH_FIELD_CHROME =

@@ -28,6 +28,7 @@ import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskL
 import { ListPane } from "@/features/inbox/ListPane";
 import { ReadingFootContext } from "@/features/reader/reader-header-away";
 import { usePhoneChromeAway } from "./phone-chrome-away";
+import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
 import { sheetShare } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
@@ -47,6 +48,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, dialogs, guide }:
   const mainRef = useRef<HTMLElement>(null);
   const listTier = useListWidthTier(mainRef, { initialWidth: PHONE_FALLBACK_WIDTH });
   const readingFoot = usePhoneChromeAway(pageRef);
+  usePhoneTouchPress(pageRef);
   useInboxPage("sheet");
   usePageFlag("data-page-reader-sheet", !regionReady && reader);
 

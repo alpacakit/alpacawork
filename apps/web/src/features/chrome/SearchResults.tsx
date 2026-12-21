@@ -8,7 +8,7 @@ import { TaskIcon } from "@/components/ui/state-label";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { useFinishWords } from "@/features/people/labels";
 import { cn } from "@/lib/utils";
-import { usePeopleFor, useReadIds, useIsTaskRead, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
+import { usePeopleFor, useReadIds, useIsTaskRead, useProjects, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
 import type { Task } from "@/data/types";
 import { pathTo } from "@/domain/tasks";
 import { useMarkShownRead } from "@/features/shell/actions";
@@ -22,11 +22,14 @@ import { TaskId } from "@/components/ui/task-id";
 import { useListNavigationSource } from "@/features/tree/list-navigation";
 import { ReadFailure } from "@/components/ui/loadable";
 import { TextMark } from "@/components/ui/text-mark";
+import { ProjectTile } from "@/components/ui/project-tile";
+
+const CONDITION_CHIP = "inline-flex min-w-0 max-w-60 items-center gap-1.5 rounded-full border border-line px-2.5 text-ink narrow:max-w-32 narrow:px-2";
 
 /** All task based entrances render the same list and selection. */
 export function SearchResults() {
   const { t } = useTranslation("chrome");
-  const { tasks, lines, words, loading, error, total, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, nextPageError, fetchNextPage, refetch, loadNext } = useGathered();
+  const { tasks, lines, words, project, loading, error, total, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, nextPageError, fetchNextPage, refetch, loadNext } = useGathered();
   const navigation = useMemo(() => ({ ids: [...new Set(tasks?.map(task => task.id) ?? [])], open: openGathered, total,
     loadNext: hasNextPage && !isFetching && !isFetchingNextPage ? loadNext : undefined }), [tasks, total, hasNextPage, isFetching, isFetchingNextPage, loadNext]);
   useListNavigationSource(navigation);
@@ -36,6 +39,7 @@ export function SearchResults() {
   const selected = useCurrentReader(reader => reader.task);
   const readIds = useReadIds();
   const index = useTaskIndex();
+  const scope = useProjects().find(({ id }) => id === project);
   const markShownRead = useMarkShownRead();
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -54,10 +58,14 @@ export function SearchResults() {
   // The conditions, the count and what acts on them head the results and scroll away with them: only the bar (with the
   // search's own field) stays over the list, so a row reached by the keyboard is brought into view below the bar alone.
   return <div data-result-list>
-    <div data-results-head className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line py-2 text-sm text-muted">
+    <div data-results-head className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line py-2 text-sm text-muted narrow:gap-x-1">
       {words && <QueryChip query={words} />}
-      <span role={error || loading ? "status" : undefined} className="tabular-nums">{error ? null : loading ? t("search.loading") : t("search.count", { count: total })}</span>
-      <span className="ml-auto flex items-center gap-1">
+      <span role={error || loading ? "status" : undefined} className="shrink-0 tabular-nums">{error ? null : loading ? t("search.loading") : t("search.count", { count: total })}</span>
+      {scope && <span data-search-project className={cn(CONDITION_CHIP, "py-1")} title={scope.title}>
+        <ProjectTile name={scope.title} color={scope.color} size={16} />
+        <span dir="auto" className="min-w-0 truncate">{scope.alias?.trim() || scope.title}</span>
+      </span>}
+      <span className="ms-auto flex items-center gap-1">
         {tasks?.some((task) => !readIds.has(task.id)) && <Button variant="quiet" onClick={() => { countUse('markAllRead'); markShownRead(tasks); }}>{t("gathered.markAllRead")}</Button>}
         <Button variant="quiet" onClick={() => useViewStore.getState().clearSearch()}>{t("search.clear")}</Button>
       </span>
@@ -84,10 +92,12 @@ export function SearchResults() {
 function QueryChip({ query }: { query: string }) {
   const { t } = useTranslation("chrome");
   const label = t("search.queryCondition", { query });
-  return <Button variant="outline" data-condition="q" title={t("search.removeCondition")} aria-label={t("search.removeNamedCondition", { name: label })}
-    onClick={() => useViewStore.getState().setQuery("")} className="min-h-control-xs max-w-60 gap-1.5 rounded-full px-2.5 text-sm text-ink narrow:min-h-8 narrow:max-w-32">
-    <span className="flex min-w-0 items-center gap-1.5 truncate">{label}</span><Icon name="close" className="size-2.5 flex-none text-muted" />
-  </Button>;
+  return <button type="button" data-condition="q" title={t("search.removeCondition")} aria-label={t("search.removeNamedCondition", { name: label })}
+    onClick={() => useViewStore.getState().setQuery("")}
+    className={cn(CONDITION_CHIP, "min-h-control-xs cursor-pointer bg-lit text-sm hover:bg-hover focus-visible:-outline-offset-2 narrow:min-h-8")}>
+    <span className="min-w-0 truncate">{label}</span>
+    <Icon name="close" className="size-2.5 flex-none text-muted" />
+  </button>;
 }
 
 /** `text` with each place the normalized search `needle` is in it marked. */
@@ -119,8 +129,8 @@ const ResultRow = memo(function ResultRow({ task, current, hit, needle, place }:
   // End words are made from its state and records, so they stand in its word's place only while it is said by its
   // state's word; a Task said as waiting, as an error over its state or as a question is said as everywhere else.
   const known = useFinishWords(task.id), finish = stated ? known : null;
-  return <li><Button variant="ghost" data-result={task.id} aria-current={current || undefined}
-    className="relative flex w-full items-start justify-normal gap-2.5 rounded-none border-b border-solid border-line px-2 py-2.5 text-left whitespace-normal before:absolute before:inset-y-0 before:left-0 before:w-0.5 aria-[current]:bg-hover aria-[current]:before:bg-ink"
+  return <li className="border-b border-line"><button type="button" data-result={task.id} aria-current={current || undefined}
+    className="relative flex w-full cursor-pointer items-start gap-2.5 rounded-(--inbox-r-md) px-2 py-2.5 text-start text-sm focus-visible:-outline-offset-2 not-aria-[current]:hover:bg-hover not-aria-[current]:active:bg-press aria-[current]:bg-(--inbox-tint)"
     onClick={() => openGathered(task.id)}>
     <TextMark className="self-baseline"><TaskIcon task={task} className="size-3.5" /></TextMark>
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 self-baseline">
@@ -134,5 +144,5 @@ const ResultRow = memo(function ResultRow({ task, current, hit, needle, place }:
       {hit && <small data-hit className="block truncate text-sm text-muted"><Marked text={hit} needle={needle} /></small>}
       {place && <small className="block truncate text-xs text-muted">{place}</small>}
     </span>
-  </Button></li>;
+  </button></li>;
 });

@@ -20,6 +20,7 @@ import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "./menu-move";
+import { commandKey } from "./shortcut-label";
 import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
@@ -63,9 +64,6 @@ function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCoun
     </span>}
   </span>;
 }
-
-/** ⌘ on a Mac, Ctrl elsewhere: the shortcut the menu names. */
-export const commandKey = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 /** ⌘0 shows every project, ⌘1–⌘9 the first nine (as the menu lists them). */
 export function useProjectShortcuts() {
@@ -202,6 +200,9 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   </>;
 }
 
+export const MENU_ACTION_SPACE = "gap-2.5 px-2.5 narrow:gap-3";
+export const MENU_ACTION_MARK = "flex w-3.5 flex-none items-center justify-center text-muted narrow:w-5";
+
 /**
  * The project menu's rows: every project, its unread waiting and running numbers, and Create project and the settings
  * at the end. The header's menu and any other place that chooses the project show these same rows.
@@ -221,7 +222,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const row = (value: string | null, label: ReactNode, count: ProjectCounts, unreadCount: number, shortcut: number, depth = 0, mark?: string) =>
     <Button key={value ?? ""} variant="ghost" role="menuitemradio" aria-checked={project === value} data-project-item={value ?? "all"}
       onClick={() => choose(value)}
-      className={cn("min-h-9 w-full flex-wrap justify-start gap-2.5 px-2.5 font-normal whitespace-normal", project === value && "bg-hover font-semibold")}>
+      className="min-h-9 w-full flex-wrap justify-start gap-2.5 px-2.5 font-normal whitespace-normal aria-checked:bg-(--inbox-tint) aria-checked:font-semibold aria-checked:hover:bg-(--inbox-tint)">
       <span className="flex w-3.5 flex-none justify-center">{project === value && <Icon name="check" className="size-3.5" />}</span>
       {/* A project is always marked here: the menu shows projects themselves. */}
       <span className="flex min-w-[10rem] flex-1 items-center gap-2 text-start" style={depth ? { paddingInlineStart: `${Math.min(depth, 3)}em` } : undefined}>
@@ -238,8 +239,9 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
         onDone();
         requestAnimationFrame(() => { focusBack?.current?.focus({ preventScroll: true }); open(); });
       }}
-      className="h-9 w-full justify-start gap-2.5 px-2.5 font-normal text-muted">
-      <Icon name={icon} className="size-3.5" /><span className="flex min-w-0">{label}</span>
+      className={cn("h-9 w-full justify-start font-normal text-muted", MENU_ACTION_SPACE)}>
+      <span className={MENU_ACTION_MARK}><Icon name={icon} className="size-3.5" /></span>
+      <span className="flex min-w-0">{label}</span>
     </Button>;
   return <>
     {projects.length > 1 && <div role="group" className="border-b border-line pb-1">
