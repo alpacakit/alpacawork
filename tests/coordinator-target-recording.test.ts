@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { ControlStore } from '@alpacawork/db';
 import { linkRecord } from '@alpacawork/backend/test-dist/coordinator/message-tasks.js';
-import { call, callerWorkspace, claudeConversation, run } from './coordinator-caller.fixture.ts';
+import { call, callerWorkspace, run } from './coordinator-caller.fixture.ts';
 
 function workspace(t: Parameters<typeof callerWorkspace>[0], words: string, session: string) {
   const w = callerWorkspace(t), head = w.screenRun({ words, session });
@@ -15,7 +15,7 @@ function workspace(t: Parameters<typeof callerWorkspace>[0], words: string, sess
   };
   const shown = () => control(db => db.prepare(`SELECT t.external_id AS id FROM task_dialogues d JOIN tasks t ON t.id=d.task_uuid
     WHERE d.request_id=? ORDER BY 1`).all(head.requestId).map(row => String(row.id)));
-  return { ...w, head, control, shown, env: claudeConversation(session) };
+  return { ...w, head, control, shown, env: head.env };
 }
 const create = async (url: string, project: string, env: Record<string, string>) => (await call(url, ['task', 'new', '--from-user',
   '--parent', project, '--title', 'Written for the message', '--op-id', randomUUID()], env)).task.id as string;
@@ -28,7 +28,7 @@ test('a message is shown under the Tasks its writes left a record on, and an URL
   assert.equal(currentTaskLog(w.root, created).at(-1)!.actor.message, w.head.requestId);
   assert.deepEqual(w.shown(), [created]);
   w.control(db => linkRecord(db, String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(w.project)!.id),
-    { actor: { kind: 'main', provider: 'claude', conversationId: 'written', message: w.head.requestId }, originCauseId: 'L1' }));
+    { actor: { kind: 'main', provider: 'screen', conversationId: w.head.conversation, message: w.head.requestId }, originCauseId: 'L1' }));
   assert.deepEqual(w.shown(), [created], 'a record another record caused says nothing of the message');
 });
 

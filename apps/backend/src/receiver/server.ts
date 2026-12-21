@@ -768,8 +768,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
       if (fileRead) mcpReads.set(request, fileRead);
       return api.fetch(request);
     },
-    authorizeUpload: (claim, task, path) => {
-      const caller = identify(root, claim);
+    identify: claim => identify(root, claim),
+    authorizeUpload: (caller, task, path) => {
       readControl(db => authorizeFileWrite(db, caller, task, path));
     },
   });
@@ -831,8 +831,8 @@ export async function startServer(root: string, port: number, options: ServerOpt
     }
     if(!['/api/update/status','/api/update/review','/api/update/confirm','/api/update/cancel','/api/runtime/readiness','/api/runtime/preflight','/api/runtime/quiesce','/api/runtime/reserve-update','/api/runtime/recovery'].includes(url.pathname)&&releaseAdmission(root)==='maintenance')
       throw new Problem(PROBLEM_CODE.unavailable,'Release maintenance is incomplete',undefined,{reason:{kind:'release_maintenance_incomplete'}});
-    // A command's caller is resolved before it runs: a refused claim reads and writes nothing, and a coordinator Run's
-    // session is imported before its write begins (resolveCaller). The screen's routes ask when they need.
+    // Resolve a CLI caller before the command runs. Identifying an outside conversation may import managed sessions.
+    // Screen routes identify the caller when they need it.
     if (cli) {
       preflightEntryClaim(root, routeActs.get(`${c.req.method} ${c.req.path}`), scopeOf(c.req.raw).claim);
       callerOf(c.req.raw);
@@ -1124,12 +1124,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                 ? canonicalTriggerJson(identity as AutomationSignalData) : JSON.stringify(identity)).digest('hex');
               const authorizeWrite = () => {
                 const db = control.connection;
-                // Keep the HTTP-start Run pinned; a newer Run in the same session never inherits this operation.
                 const current = identifyIn(root, db, claim);
-                if (pinned?.kind === 'coordinator' && pinned.source === 'screen' &&
-                    (current.kind !== 'coordinator' || current.source !== 'screen' || current.runId !== pinned.runId))
-                  throw new Problem(PROBLEM_CODE.forbidden, 'Coordinator Run changed while the operation waited', undefined,
-                    { reason: { kind: 'coordinator_run_changed' } });
                 screenRunning(db, current);
                 const sourceRequest = values && typeof values === 'object' && 'sourceRequest' in values
                   ? values.sourceRequest as string | undefined : undefined;

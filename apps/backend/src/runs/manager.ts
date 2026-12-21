@@ -5,6 +5,7 @@ import { lstatSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { digestBytes, groupIdentity, platform, processIdentity, publishImmutable } from '@alpacawork/core';
 import { RUN_FILES } from '@alpacawork/contract/run';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import type { LaunchSnapshot, RunCommand, RunEvent } from '@alpacawork/contract/run-protocol';
 import { AgentCommandUnavailable, launchAgent, runScope } from './launch-agent.js';
 import { EventJournal, executionFolder, identityOf, readLaunch, readCommands, names, resumePermission } from './execution-files.js';
@@ -36,7 +37,7 @@ export async function manageRun(root: string, id: string, attempt: string, stop?
 async function observeRun(root: string, id: string, attempt: string, externalStop?: AbortSignal): Promise<void> {
   await platform.run.receiveManagerLock();
   const snapshot = readLaunch(root, id, attempt), identity = identityOf(snapshot);
-  // Serve reserves a coordinator's turn, and only it, without a Run credential; this process reads no Run record.
+  // Only a screen coordinator has no Task or automation credential in its execution snapshot.
   const coordinator = snapshot.credential === null;
   const adapter = runtimeAdapter(snapshot.invocation.launch.adapter);
   const adapterInvocation = { mode: snapshot.invocation.mode, session: snapshot.invocation.session?.id ?? null,
@@ -123,15 +124,23 @@ async function observeRun(root: string, id: string, attempt: string, externalSto
   if (!coordinator) recordConditions(folder, () => observeConditions({ adapter: snapshot.invocation.launch.adapter,
     cwd: snapshot.cwd, version: snapshot.version, release: snapshot.release }));
   try {
-    // Without a Run credential the agent calls as the conversation it speaks for, with the server alone.
+    const identityEnv: Record<string, string> = {};
+    if (snapshot.credential === null) {
+      const token = process.env[COORDINATOR_RUN_TOKEN_ENV];
+      if (!token) throw new Error('Missing screen coordinator credential');
+      identityEnv[COORDINATOR_RUN_TOKEN_ENV] = token;
+    } else {
+      identityEnv.ALPACAWORK_RUN = id;
+      identityEnv.ALPACAWORK_RUN_TOKEN = snapshot.credential;
+    }
     launched = await launchAgent<string>({ invocation: snapshot.invocation, folder, root, cwd: snapshot.cwd,
       ...(resumeSession && adapter.resumeProbe && { checkArgv: (argv: readonly string[]) => {
         const input = adapter.resumeProbe!(argv, resumeSession, attempt);
         if (input === null) throw new Error('Agent arguments do not establish an exact conversation');
         probe = input;
       } }),
-      release: snapshot.release, autoCompaction: snapshot.autoCompaction, instructions: snapshot.instructions, env: { ...(snapshot.credential === null ? {} : { ALPACAWORK_RUN: id, ALPACAWORK_RUN_TOKEN: snapshot.credential }),
-        ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
+      release: snapshot.release, autoCompaction: snapshot.autoCompaction, instructions: snapshot.instructions,
+      env: { ...identityEnv, ...(snapshot.server ? { ALPACAWORK_SERVER: snapshot.server } : {}) } });
   } catch (error) {
     console.error('Invocation launch failed', error);
     notSent(snapshot.initialInputId);

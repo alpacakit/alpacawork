@@ -1,18 +1,25 @@
 import { PROBLEM_CODE, Problem } from '@alpacawork/core';
 import { problemSchema } from '@alpacawork/contract/problem';
+import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
+
+const runCredentialPattern = /^R[1-9][0-9]*:[a-f0-9]{64}$/;
 
 export function runCredentialHeaders(env: NodeJS.ProcessEnv, required = false): Headers {
   const headers = new Headers();
   const run = env.ALPACAWORK_RUN, token = env.ALPACAWORK_RUN_TOKEN;
   if ((run === undefined) !== (token === undefined))
     throw new Problem(PROBLEM_CODE.invalidInput, 'ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must be supplied together');
-  if (run !== undefined && token !== undefined) {
-    if (!/^R[1-9][0-9]*$/.test(run) || !/^[a-f0-9]{64}$/.test(token))
+  if (required && run === undefined)
+    throw new Problem(PROBLEM_CODE.invalidInput, '--run requires ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN');
+  const screen = env[COORDINATOR_RUN_TOKEN_ENV];
+  if (run !== undefined && screen !== undefined)
+    throw new Problem(PROBLEM_CODE.invalidInput, 'Ambiguous Run credential');
+  const credential = run === undefined ? screen : `${run}:${token}`;
+  if (credential !== undefined) {
+    if (!runCredentialPattern.test(credential))
       throw new Problem(PROBLEM_CODE.invalidInput, 'Invalid Run credential');
-    headers.set('Authorization', `Alpacawork-Run ${run}:${token}`);
-    return headers;
+    headers.set('Authorization', `Alpacawork-Run ${credential}`);
   }
-  if (required) throw new Problem(PROBLEM_CODE.invalidInput, '--run requires ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN');
   return headers;
 }
 

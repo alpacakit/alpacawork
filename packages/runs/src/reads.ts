@@ -85,8 +85,8 @@ export interface StoredRequest {
 }
 /** A stored Request without its body, the longest text of a Request: every fact the Request rules decide from. */
 export type StoredRequestFacts = Omit<StoredRequest, 'body'>;
-/** Who holds a conversation session: a Task's Run, an automation Run, the coordinator conversation (its latest Run with it), or nobody. */
-type SessionOwner = 'task_run' | 'automation_run' | { coordinator: string; runId: RunId } | null;
+/** Which kind of managed Run owns an agent session, if any. */
+type SessionOwner = 'task_run' | 'automation_run' | 'coordinator_run' | null;
 export interface StoredAgent { id: string; createdAt: string }
 export function parseStoredAgent(row: Record<string, unknown>): StoredAgent {
   return { id: String(row.id), createdAt: String(row.created_at) };
@@ -734,24 +734,14 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       return storageOperation(() => connection().prepare(`SELECT id, record FROM runs WHERE state IN (${UNFINISHED_SQL}) AND ${condition} ORDER BY id`)
         .all(...parameters).map(parseRuntimeRow));
     },
-    /**
-     * Who holds any of these conversation sessions. Any non-coordinator Run's session (Task or automation) wins over a
-     * coordinator Run's: a session a Task or automation Run works in never speaks as a coordinator. A running
-     * coordinator Run owns its session ahead of queued or joined messages sharing it; their Requests are delivered
-     * into that Run, not new executions.
-     */
-    sessionOwner(sessionIds: readonly string[]): SessionOwner {
+    /** A managed session cannot call as an outside conversation. Task and automation Runs take precedence. */
+    sessionOwner(sessionId: string): SessionOwner {
       return storageOperation(() => {
-        const db = connection();
-        let owner: SessionOwner = null;
-        for (const id of sessionIds) {
-          const row = db.prepare(`SELECT id, task_id, conversation_id FROM runs WHERE session_id = ?
-            ORDER BY conversation_id IS NOT NULL, state='running' DESC, id DESC LIMIT 1`).get(id);
-          if (!row) continue;
-          if (row.conversation_id === null) return row.task_id !== null ? 'task_run' : 'automation_run';
-          owner ??= { coordinator: String(row.conversation_id), runId: runIdOf(Number(row.id)) };
-        }
-        return owner;
+        const row = connection().prepare(`SELECT task_id, conversation_id FROM runs WHERE session_id=?
+          ORDER BY conversation_id IS NOT NULL, id DESC LIMIT 1`).get(sessionId);
+        if (!row) return null;
+        if (row.task_id !== null) return 'task_run';
+        return row.conversation_id !== null ? 'coordinator_run' : 'automation_run';
       });
     },
     /** Returns addressed to one Task, retaining the caller's project boundary when supplied. */

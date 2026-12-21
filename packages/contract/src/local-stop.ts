@@ -4,12 +4,13 @@ import { readdirSync } from 'node:fs';
 import { publishImmutable, readImmutable, strictJson, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { z } from 'zod';
 import { launchSchema, localStopSchema, PROTOCOL_LIMITS } from './run-protocol.js';
+import { COORDINATOR_RUN_TOKEN_ENV } from './agent-environment.js';
 import { isAbsolutePath } from './paths.js';
 export const workspaceIdentitySchema = z.object({ protocol: z.literal(1), workspaceId: z.uuid() }).strict();
 export const localStopCaller = {
   allows: (env: Readonly<Record<string, string | undefined>>): boolean =>
-    !env.ALPACAWORK_RUN && !env.ALPACAWORK_RUN_TOKEN,
-  help: 'Local human outside a Run only; ALPACAWORK_RUN and ALPACAWORK_RUN_TOKEN must both be absent or empty.',
+    !env.ALPACAWORK_RUN && !env.ALPACAWORK_RUN_TOKEN && !env[COORDINATOR_RUN_TOKEN_ENV],
+  help: 'Local human outside a Run only; Run credential values must be absent or empty.',
 };
 export function stopLocal(root: string, run: string, opId: string, env: NodeJS.ProcessEnv = process.env) {
   if (!localStopCaller.allows(env)) throw new Problem(PROBLEM_CODE.forbidden, 'stop-local requires a local human outside a Run');

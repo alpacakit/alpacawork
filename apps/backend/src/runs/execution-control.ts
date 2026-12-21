@@ -69,8 +69,8 @@ function withInstructions(build: (limit?: number) => string, launch: Omit<Launch
 }
 /**
  * Fixes what one attempt launches. A Task's Run calls alpacawork with its own credential, below its callers, in its
- * own directory, for `run_minutes`. A coordinator's Run gets no credential and no callers (its agent is the user's direct
- * caller), works in its empty folder, and runs for at most a coordinator turn and uses the scheduler's bound invocation.
+ * own directory, for `run_minutes`. A screen coordinator has no callers, works in its own empty folder, and uses the
+ * scheduler's bound invocation and the credential passed to its launch environment.
  * An automation Run gets its own Run credential (never speaking as the screen coordinator), works in its per-Run empty
  * directory, has no Task instructions or compaction, and runs until its overall ceiling (`automation.deadlineAt`
  * via `automationRunMinutes`), never relying on `limits.run_minutes`.
