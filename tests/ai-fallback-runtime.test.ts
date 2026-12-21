@@ -423,13 +423,15 @@ test('a request near the prompt limit switches the same way in either candidate 
   ]);
 });
 
-test('a coordinator replacement waiting to start moves off an AI another Run found at its limit', async t => {
+test('coordinator fallback renders the selected skills for each replacement without changing the sent message', async t => {
   const h = await setup(t);
   h.pauseProjection();
-  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, }, { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'plain', values: {} }] }, { aliasDuplicateObjects: false });
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), { ...h.config, agents: { ...h.config.agents, pi: fixtureAgentSetting('pi') } },
+    { coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }, { agent: 'pi', values: {} }] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID();
-  conversation.ask({ id, conversationId: conversation.read().id, text: JSON.stringify({ sessionLimit: true, output: 'Reply' }),
-    attachments: [] });
+  const text = JSON.stringify({ sessionLimit: true, output: 'Reply' }) + '\nUse /preview and /review';
+  conversation.ask({ id, conversationId: conversation.read().id, text,
+    skills: ['preview', 'review'], attachments: [] });
   await h.tick();
   const importer = new RunEventImporter(h.store);
   const first = () => h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && (run.attempt ?? 0) === 0);
@@ -437,6 +439,8 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
   const replacement = h.store.read().find(run => isCoordinatorRun(run) && run.requestId === id && run.attempt === 1)!;
   assert.equal(replacement?.agent, 'codex');
   assert.equal(replacement.state, 'queued');
+  const prompt = () => String(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt);
+  assert.ok(prompt().includes('Use $preview and $review'));
   // Before it starts, another conversation's turn on Codex ends at its limit.
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
@@ -455,8 +459,35 @@ test('a coordinator replacement waiting to start moves off an AI another Run fou
   });
   await h.tick();
   const started = h.store.runtimeGet(replacement.id)!;
-  assert.equal(started.agent, 'plain');
+  assert.equal(started.agent, 'pi');
+  assert.ok(prompt().startsWith('/skill:preview '));
+  assert.ok(prompt().includes('Use preview and review'));
+  assert.equal(h.store.connection.prepare('SELECT body FROM requests WHERE id=?').get(id)?.body, text);
   assert.equal(started.state, 'running');
+});
+
+test('a queued coordinator replacement with no recorded predecessor moves with its saved prompt', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  const rows = ['claude', 'codex', 'plain'].map(agent => ({ agent, values: {} }));
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config, { coordinator: rows }, { aliasDuplicateObjects: false });
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  const codex = coordinatorLaunchSnapshot(settings.config, 'codex', 'start', h.path);
+  assert.ok(codex.ok);
+  const conversation = new CoordinatorConversation(h.root), conversationId = conversation.read().id;
+  const requestId = randomUUID(), prompt = 'Saved coordinator prompt';
+  conversation.ask({ id: requestId, conversationId, text: prompt, attachments: [] });
+  const first = h.store.coordinatorHead(conversationId)!;
+  const replacement = h.store.write(tx => {
+    tx.update({ ...first, state: 'cancelled', reason: 'stopped', ended_at: new Date().toISOString() });
+    return tx.createCoordinatorRun({ requestId, conversationId, attempt: 1, firstRunId: first.id,
+      agent: 'codex', resumes: null, session: null, cwd: first.cwd, launch: codex.launch, message: first.message }, prompt);
+  });
+  holdAi(h, 'codex');
+  await h.tick();
+  assert.equal(h.store.runtimeGet(replacement.id)?.agent, 'plain');
+  assert.equal(h.store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(replacement.id))?.prompt, prompt);
 });
 
 test('a worker uses a named model just for its request and retains the prior conversation on fallback', async t => {

@@ -16,6 +16,22 @@ import { jsonRecord } from './json-value.js';
 import { contextViewSchema, conversationBoundaryPolicySchema } from './agent-context.js';
 import { sha256Utf8 } from './options-base.js';
 
+/** The wire and clipboard recognize the same complete skill mentions. */
+export const PI_SKILL_INVOCATION = '/skill:';
+export const skillInvocationSchema = z.enum([PI_SKILL_INVOCATION, '/', '$', '@']);
+export type SkillInvocation = z.infer<typeof skillInvocationSchema>;
+export const SKILL_NAME_PATTERN = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_:.-]*`;
+export const SKILL_TOKEN_PATTERN = `(?:${skillInvocationSchema.options.map(mark => mark.replace('$', '\\$')).join('|')})${SKILL_NAME_PATTERN}`;
+const skillName = new RegExp(`^${SKILL_NAME_PATTERN}$`, 'u');
+export function parseSkillToken(text: string, names?: ReadonlySet<string>, mark?: SkillInvocation): { invocation: SkillInvocation; name: string } | null {
+  for (const invocation of mark ? [mark] : skillInvocationSchema.options) {
+    if (!text.startsWith(invocation)) continue;
+    const name = text.slice(invocation.length);
+    if (skillName.test(name) && (!names || names.has(name))) return { invocation, name };
+  }
+  return null;
+}
+
 const COORDINATOR_ATTACHMENT_LIMIT = 20;
 /** Immutable historical operation data. This is not an executable input contract. */
 export const recordedOperationSchema = z.record(z.string(), jsonRecord);

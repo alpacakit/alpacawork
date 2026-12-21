@@ -5,7 +5,6 @@ import type { ContextUpdate } from '@alpacawork/contract/agent-context';
 import type { AgentExit, ReaderResult } from '../../runs/readers/result.js';
 import type { RunFailure } from '@alpacawork/contract/run-failure';
 import type { ActivityEvent } from '../../runs/activity-events.js';
-import type { CatalogInput } from '../../coordinator/skill-catalog/context.js';
 import type { CompactionLaunch, CompactionOutcome } from '@alpacawork/contract/run-protocol';
 import type { ResumeIdentity, TimedLimit } from '@alpacawork/contract';
 
@@ -29,7 +28,6 @@ export type AdapterObservation = { outcome: ReaderResult; session: string | null
   runFailure?: RunFailure;
   toolsSettled?: boolean; toolsUsed?: boolean; turnCompleted?: boolean; usageEvidence?: RunUsageEvidence; compaction: CompactionOutcome | null;
   timedLimit?: TimedLimit; identity?: ResumeIdentity; answered?: boolean };
-export type SkillCatalogContext = Pick<CatalogInput, 'env' | 'session'> & { kind: 'claude' | 'codex' };
 /**
  * How an agent reports its account's plan limits and who it is signed in as, without a conversation or a model call: the
  * arguments after the agent's launch prefix, what to write to its stdin, and the translation of what it prints (null when
@@ -63,6 +61,5 @@ export type AgentAdapter = {
   skipActivityLine?(line: Buffer): boolean;
   /** Reads a Run's main conversation fill from its output rows. */
   contextReader(): (value: unknown) => ContextUpdate | null;
-  skillCatalogContext(input: Pick<CatalogInput, 'argv' | 'env' | 'session'>): SkillCatalogContext;
   limits: LimitsProbe | null;
 };

@@ -10,6 +10,7 @@ import { addAutomationStats, controlDatabasePath, currentControlConnection, inTr
 import { RUN_ENDED_STATES, RUN_RESULT_LIMIT, RUN_ROLE, automationRunCwd, automationRunRecordSchema, coordinatorRunRecordSchema,
   isAutomationRun, isCoordinatorRun, isTaskRun, runFolder, runNumber, runRecordSchema, runtimeRunRecordSchema,
   type AutomationRunRecord, type CoordinatorRunRecord, type RunRecord, type RunResultState, type RuntimeRunRecord, type ScreenRunRecord } from '@alpacawork/contract/run';
+import type { SkillInvocation } from '@alpacawork/contract/coordinator';
 import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE, actorSchema, requestPurposeSchema, type DeliveryState, type RequestMode } from '@alpacawork/contract/control';
 import { isSeatContinuation, runUsage, runUsageMs, runUsageSource, runUsageTokens, totalTokenCounters, type AiRow, type AiStackPrefix, type RequestModelPick } from '@alpacawork/contract';
@@ -31,7 +32,7 @@ export type NewRequest = Omit<StoredRequest, 'runId' | 'aboutRunId'> & {
 /** A person's message to the coordinator conversation: a Request with no Task or placement, always the person's own. */
 interface StoredConversationRequest {
   id: string; conversationId: string; headRunId: RunId | null; mode: RequestMode; body: string;
-  submittedAt: string; deliveryState: DeliveryState; replyTo?: string | null; coordinatorInput?: { text: string; language: string }; aiStack?: readonly AiRow[]; aiExplicit?: boolean;
+  submittedAt: string; deliveryState: DeliveryState; replyTo?: string | null; coordinatorInput?: { text: string; language: string; skillBody?: { offset: number; invocation: SkillInvocation } }; aiStack?: readonly AiRow[]; aiExplicit?: boolean;
 }
 /** What a coordinator Run is created with; it has no Task, placement or caller and never continues work by itself. */
 export type CreateCoordinatorRunFields = Pick<CoordinatorRunRecord, 'conversationId' | 'requestId' | 'agent' | 'resumes' | 'session' |

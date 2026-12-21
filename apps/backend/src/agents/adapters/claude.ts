@@ -7,7 +7,6 @@ import { usageLimitAvailability, type RunAvailability, type RunFailure } from '@
 import { claudeActivity, ToolResults } from './activity.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, scanOutput } from './output.js';
-import { catalogContext } from './skills.js';
 import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 import { resumeIdentitySchema, type ResumeIdentity, type TimedLimit } from '@alpacawork/contract';
@@ -282,7 +281,6 @@ export const claudeAdapter: AgentAdapter = {
   input: claudeInput, acceptsLiveInput: true, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,
-  skillCatalogContext: input => catalogContext('claude', input),
   resumeProbe: claudeResumeProbe,
   readyToResume: claudeResumeReady,
   read(invocation, folder, exit, collect) {

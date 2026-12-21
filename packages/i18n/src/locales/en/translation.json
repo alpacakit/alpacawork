@@ -306,6 +306,7 @@
       "logical_parent_cannot_read": "Could not read the logical parent",
       "logical_parent_cycle": "The task parent-child relationship forms a loop",
       "logical_task_depth_exceeds_32_levels": "The task hierarchy exceeds the 32-level limit",
+      "one_skill_command_per_message": "Choose one skill per message for this agent.",
       "managed_skills_version": "Skill {{skill}} requires version {{expectedVersion}}. Run this on the computer where the alpacawork server runs, then send again after updating: {{command}}",
       "member_needs_expected_responsible_revision": "A member needs --expected-responsible-revision",
       "message_already_sent_again": "The message has already been sent again",
