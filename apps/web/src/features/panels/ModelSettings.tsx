@@ -95,7 +95,7 @@ function ModelRow({ title, description, order, leading, status, depth = 0, edit 
     <div className="grid min-w-0 items-start gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,44cqi)_minmax(0,1fr)]">
       <div className={`flex min-w-0 items-start gap-1 ${depth === 2 ? '@md/model-table:ms-5 @md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' :
         depth === 1 ? '@md/model-table:border-s @md/model-table:border-line @md/model-table:ps-5' : ''}`}>
-        {leading}
+        <span className="w-8 flex-none narrow:w-11">{leading}</span>
         <h3 tabIndex={-1} className="min-w-0 flex-1" aria-label={title}>
           {edit
             ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
