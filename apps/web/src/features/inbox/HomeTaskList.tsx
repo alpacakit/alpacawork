@@ -49,7 +49,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
-import { ArrivalStatus, type Joined, useListArrival } from "./ChatArrival";
+import { ArrivalGlow, ArrivalStatus, type Joined, useListArrival } from "./ChatArrival";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -243,7 +243,10 @@ function DoingSection({
             truncate
             className="min-w-0 flex-1 gap-(--inbox-sp-3)"
           >
-            {!open && arrival && <ArrivalStatus key={arrival.task.id} arrival={arrival} heading />}
+            {!open && arrival && <>
+              <ArrivalStatus key={arrival.task.id} arrival={arrival} heading />
+              <ArrivalGlow arrival={arrival} />
+            </>}
             {workingTops.length > 0 && (
               <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
                 <HeadingAgents tops={workingTops} />
@@ -505,10 +508,10 @@ const InboxTaskRow = memo(function InboxTaskRow({
     <li
       {...rowProps}
       data-motion-key={task.id}
-      data-arriving={arrival?.stage}
       data-picked={selected || undefined}
       className="relative flex items-stretch"
     >
+      {arrival && <ArrivalGlow arrival={arrival} />}
       <div
         data-row-label
         onClick={(event) => {
@@ -535,7 +538,7 @@ const InboxTaskRow = memo(function InboxTaskRow({
               {task.title}
             </span>
           </button>
-          <span id={timeId} data-inbox-row-time className={cn(!arrival && "relative z-1", "flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums")}>
+          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
             <SentArc task={task} />
             {arrival ? <ArrivalStatus arrival={arrival} /> : <StatusTime task={task} />}
           </span>

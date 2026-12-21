@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { duration } from "@/lib/motion";
 
 type Phase = "created" | "waiting" | "running";
-type Arrival = { id: string; phase: Phase; stage: "flight" | "shown" | "leaving" | "hidden" };
+type Arrival = { id: string; phase: Phase; stage: "pending" | "shown" | "leaving" | "hidden" };
 const useArrival = create<Arrival | null>(() => null);
 
 /** The list and the folded conversation share one clock. Keep following a hidden task until its first start. */
@@ -27,11 +27,11 @@ export function announceArrival(id: string, phase: Phase) {
   const previous = trackedArrival();
   const same = previous?.id === id;
   if (same && previous.phase === phase) return;
-  const fly = phase !== "created" && (!same || previous.phase === "created" || previous.stage === "flight");
-  show({ id, phase, stage: fly ? "flight" : "shown" });
+  const pending = phase !== "created" && (!same || previous.phase === "created" || previous.stage === "pending");
+  show({ id, phase, stage: pending ? "pending" : "shown" });
 }
 
 export function landArrival() {
   const next = trackedArrival();
-  if (next?.stage === "flight") show({ ...next, stage: "shown" });
+  if (next?.stage === "pending") show({ ...next, stage: "shown" });
 }

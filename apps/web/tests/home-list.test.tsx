@@ -126,7 +126,10 @@ test("a new chat task reports the same queue or warning in the heading and its r
   }
 });
 
-test("the open conversation delivers once to the new row when the sheet uncovers it", async () => {
+test.each([false, true])("the conversation delivers once when the row becomes readable (reduced motion: %s)", async reduced => {
+  const media = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => query.includes("prefers-reduced-motion")
+    ? { ...media(query), matches: reduced } : media(query));
   const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
   const list = (phase?: "waiting" | "running") => {
     const tasks = [dto({ id: "T1" })];
@@ -154,11 +157,23 @@ test("the open conversation delivers once to the new row when the sheet uncovers
   expect(voice()).toContain(i18n.t("tree:home.started"));
   expect(rail()).toBeNull();
   expect(container.querySelector("[data-arrival-glow]")).toBeNull();
-  sheetTop = 300;
+  sheetTop = 110;
   fireEvent.resize(window);
-  expect(rail()?.style.top).toBe("125px");
-  expect(rail()?.style.height).toBe("385px");
-  await act(async () => {});
+  const label = container.querySelector('[data-row="T2"] [data-row-label]')!;
+  expect(getComputedStyle(label).visibility).toBe("visible");
+  expect(label.textContent).toContain("New work");
+  expect(container.querySelector("[data-arrival-glow]")).toBeNull();
+  expect(rail()).toBeNull();
+  sheetTop = 140;
+  fireEvent.resize(window);
+  if (reduced) {
+    expect(rail()).toBeNull();
+  } else {
+    expect(getComputedStyle(label).visibility).toBe("visible");
+    expect(rail()?.style.top).toBe("125px");
+    expect(rail()?.style.height).toBe("385px");
+    await act(async () => {});
+  }
   expect(container.querySelector('[data-row="T2"] [data-arrival-glow]')).toBeTruthy();
   fireEvent.resize(window);
   expect(rail()).toBeNull();

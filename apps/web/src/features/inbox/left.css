@@ -564,17 +564,15 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: var(--inbox-r-md);
   background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
 }
-/* Reserve the destination while the light travels. The row stays when its temporary status fades. */
-[data-arrival="flight"], [data-arriving="flight"] > [data-row-label] { visibility: hidden; }
-[data-arriving="shown"] > [data-row-label] { animation: arrival-in var(--motion-slow) var(--ease-out); }
-[data-arriving] [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
+[data-arrival="pending"] { visibility: hidden; }
+[data-motion-key] > [data-arrival-glow] { border-radius: var(--inbox-r-sm); }
 
-[data-arrival]:not([data-arrival="flight"], [data-arrival-leaving]) { animation: arrival-in var(--motion-slow) var(--ease-out); }
+[data-arrival]:not([data-arrival="pending"], [data-arrival-leaving]) { animation: arrival-in var(--motion-slow) var(--ease-out); }
 [data-arrival-leaving] { animation: arrival-out var(--motion-base) var(--ease-in) forwards; }
 @media (prefers-reduced-motion: no-preference) {
   [data-arrival-mark] > svg { animation: arrival-start var(--motion-slow) var(--ease-pop); }
   [data-arrival-mark] > i { animation: motion-spin var(--motion-arrival-wait) var(--ease-linear) infinite; }
-  [data-inbox-doing-toggle]:has([data-arrival]:not([data-arrival="flight"])) [data-disclosure-count] {
+  [data-inbox-doing-toggle]:has([data-arrival]:not([data-arrival="pending"])) [data-disclosure-count] {
     animation: motion-rise var(--motion-base) var(--ease-out);
   }
 }
