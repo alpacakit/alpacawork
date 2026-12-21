@@ -1,0 +1,12 @@
+# Apply the initial model row layout
+
+The schema migration converts existing work types to top-level rows. This one-time patch moves six workspace rows into their approved parent rows and sets the browser row to `claude-chrome` with a final stop. It preserves row IDs, so placements, requests, versions, and overrides keep their references.
+
+1. Build the candidate with `pnpm build`. For a rehearsal, follow [the development fixture guide](../dev-fixtures/README.md). Use separate workspace, XDG config and state directories, and a loopback server address outside the production port.
+2. Wait for Runs to finish and stop the workspace service. Back up the stopped workspace with `cp -a /absolute/workspace /absolute/pre-migration-backup`. Use a new destination on storage with room for the whole workspace. Keep that snapshot until verification is complete.
+3. Run the candidate backend's `workspace maintenance --mode migrate` with the same explicit workspace. Once the migration finishes, back up the whole workspace again with `cp -a /absolute/workspace /absolute/post-migration-backup`. This is the return point for the patch alone.
+4. From the built checkout, run `node scripts/data-patches/model-row-tree.ts /absolute/workspace`. Review the workspace path, six IDs and destinations. In production, confirm the model orders are empty before applying this patch. If a prerequisite is missing or a destination exists, resolve the conflict before continuing.
+5. Run the same command with `--apply`. The six row versions, the browser order and their history are saved in one transaction.
+6. Start the workspace service. Use `alpacawork model rules list`, `alpacawork model rules get --work '実行する/ブラウザ操作' --history all` and `alpacawork model rules preview --work '実行する/ブラウザ操作'` against that service. Confirm the ID still matches the preview in step 4 and the order contains only the browser profile and the stop. If that profile is unavailable, preview reports the unavailable candidate without selecting a different AI.
+
+To undo the patch before resuming work, stop the workspace, move the patched directory aside and copy the post-migration backup to its original workspace path. To return to the prior schema before resuming work, restore the pre-migration backup with its matching release. Keep the moved directory until verification succeeds. Restoring an earlier copy after work resumes discards subsequent writes.
