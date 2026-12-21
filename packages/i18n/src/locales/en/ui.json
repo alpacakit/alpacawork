@@ -359,6 +359,11 @@
     "viewing": "Viewing"
   },
   "loading": "Loading",
+  "resume": {
+    "autoResumed": "Continued automatically",
+    "exhausted": "Continued automatically {{tries}} times, and each time it stopped on the limit again. To go on, press “Continue with the same AI”.",
+    "scheduled": "Continues automatically with the same AI at {{when}}."
+  },
   "role": {
     "coordinator": "Coordinator",
     "coordinatorDescription": "Coordinates agents on your behalf"

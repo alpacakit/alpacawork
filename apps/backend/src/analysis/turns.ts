@@ -1,4 +1,4 @@
-import { eventOf, type RunContribution, type RunId } from '@alpacawork/contract';
+import { eventOf, isSeatContinuation, type RunContribution, type RunId } from '@alpacawork/contract';
 import { compareRunIds, type CoordinatorRunRecord, type DeepReadonly } from '@alpacawork/contract/run';
 import type { AnalysisTurnLink } from '@alpacawork/contract/analysis';
 import type { TaskActor, TaskLog } from '@alpacawork/raw';
@@ -435,9 +435,9 @@ export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: 
   }
   // A person's own Request is its turn's words; a coordinator's quotes them.
   const said = records.requestBodies([...requests.values()].flatMap(request =>
-    request.purpose !== 'return_continuation' && request.author.kind === 'human' ? [request.id] : []));
+    !isSeatContinuation(request.purpose) && request.author.kind === 'human' ? [request.id] : []));
   for (const request of requests.values()) {
-    if (request.purpose === 'return_continuation') continue;
+    if (isSeatContinuation(request.purpose)) continue;
     const message = isMessage(request.author);
     const origin = message ? facts.origin(message) : isDirect(request.author)
       ? { id: request.id, at: request.submittedAt, kind: request.answersQuestion ? 'answer' as const : 'request' as const,
@@ -529,7 +529,7 @@ export function* turnIndex(records: Pick<RecordsReader, 'requestBodies'>, unit: 
   const fromLog = (log: TurnLog) => originOf(logEdge(log));
 
   for (const request of requests.values()) {
-    if (request.purpose === 'return_continuation') continue;
+    if (isSeatContinuation(request.purpose)) continue;
     for (const id of fromRequest(request.id).origins) {
       const turn = turnFor(id)!;
       if (turn.origin.kind === 'message' && !facts.referenced(id)) continue;

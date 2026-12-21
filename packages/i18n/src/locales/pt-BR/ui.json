@@ -371,6 +371,11 @@
     "viewing": "Em exibição"
   },
   "loading": "Carregando",
+  "resume": {
+    "autoResumed": "Continuou automaticamente",
+    "exhausted": "Continuou automaticamente {{tries}} vezes e, em todas, parou de novo por causa do limite. Para continuar, clique em “Continuar com a mesma IA”.",
+    "scheduled": "Continuará automaticamente com a mesma IA ({{when}})."
+  },
   "role": {
     "coordinator": "Coordenador",
     "coordinatorDescription": "Coordena os agentes em seu nome"

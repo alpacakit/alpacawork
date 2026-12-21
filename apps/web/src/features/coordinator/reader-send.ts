@@ -10,6 +10,7 @@ import type { CoordinatorIntent } from '@alpacawork/contract/coordinator';
 import type { Task } from '@/data/types';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import { crewOf, type PeopleIndex } from '@/domain/people';
+import { titleTurn } from '@/domain/lead';
 import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTurnHeld, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
 import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
@@ -215,7 +216,12 @@ function intentLine(action: SentIntent['action'], id: string) {
  */
 export function intentAbout(task: Task, action: SentIntent['action'], people: PeopleIndex): SentIntent {
   const turn = userTurn(task.ball), revision = crewOf(task.id, people).responsible?.revision;
+  const failed = action === 'retry' ? titleTurn(task) : null;
+  const failure = failed?.reason === 'failed' ? task.stateLog.find(entry => entry.id === failed.key) : undefined;
   return { task: task.id, action, ...(turn?.reason === 'review' ? { result: turn.key } : {}),
+    ...(failure && failure.runId && revision !== undefined && {
+      resumeFrom: { failureLogId: failure.id, runId: failure.runId, placementRevision: revision },
+    }),
     ...(turn?.questionId ? { question: turn.questionId } : {}), expectedTaskHash: task.hash,
     ...(revision === undefined ? {} : { expectedPlacementRevision: revision }) };
 }

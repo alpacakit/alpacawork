@@ -31,6 +31,7 @@ import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
 import { bindUnheldAi } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
 import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
+import { acceptDueResume } from '../control/auto-resume.js';
 
 /**
  * Workspace-wide concurrency pool for automation AI Runs (`agent.run` and `coordinator.run`), separate from Task
@@ -135,6 +136,15 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
           run.stop_requested ? 'automation_stopped_before_launch' : 'automation_deadline_before_launch');
         result.closed.push(run.id);
         continue;
+      }
+      if (isTaskRun(run) && attempt.resumeIdentity) {
+        const start = queuedStart(store, tx, run);
+        if (start.kind === 'wait') continue;
+        if (start.kind === 'reject') {
+          failUnlaunched(store, tx, run.id, attempt.attemptId, start.code, 'stopped');
+          result.closed.push(run.id);
+          continue;
+        }
       }
       // Recovery reuses the saved release; the same release operation lock covers reservation through spawn.
       const releaseLock = holdLaunchRelease(context, attempt.entry);
@@ -337,10 +347,12 @@ export async function settleTransaction(store: RunStore, settings: AgentsSetting
 export const managerScript = backendEntry('run-manager');
 
 /** The reservation and original never-spawn cause close atomically, both for preparation and spawn faults. */
-function failUnlaunched(store: RunStore, tx: RunTransaction, id: RunId, attempt: string, cause: unknown): void {
+function failUnlaunched(store: RunStore, tx: RunTransaction, id: RunId, attempt: string, cause: unknown,
+  reason: 'launch' | 'stopped' = 'launch'): void {
   const run = tx.runtimeGet(id);
   if (run?.state !== 'running') return;
-  tx.update({ ...run, state: 'failed', reason: 'launch', ended_at: new Date().toISOString() });
+  tx.update({ ...run, ...(reason === 'launch' ? { state: 'failed' as const, reason } : { state: 'cancelled' as const, reason }),
+    ended_at: new Date().toISOString() });
   releaseReserved(store.connection, attempt, { evidence: 'manager_spawn_failed_before_transfer' });
   settleCompaction(store.connection, attempt, null, new Date().toISOString());
   const fault = cause instanceof Error ? { message: cause.message, code: 'code' in cause ? String(cause.code) : null }
@@ -418,6 +430,7 @@ export async function settle(store: RunStore, write?: Write, canLaunch?: () => b
   importLocalStops(store);
   const imported = new RunEventImporter(store).pass();
   const recovered = await recoverExecution(store, reviews);
+  if (canLaunch?.() !== false && releaseAdmission(store.root) === 'accepting') acceptDueResume(store, Date.now());
   planInputs(store);
   publishCommands(store);
   const result = canLaunch?.() === false ? summary()

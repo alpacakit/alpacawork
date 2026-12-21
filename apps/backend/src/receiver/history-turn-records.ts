@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { eventOf, type ReadRunRecord, type RunId } from '@alpacawork/contract';
+import { eventOf, isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { conversationChangesByRun, recordedConversationChanges, type ConversationChange } from '@alpacawork/contract/run';
 import { isRequestLog, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts, StoredReturn } from '@alpacawork/runs';
@@ -165,7 +165,7 @@ export function* turnRecordSteps(records: RecordsReader, id: string, { boundarie
   }
   for (const request of requests.values()) {
     yield;
-    if (request.purpose === 'return_continuation' || request.deliveryState === 'aborted') continue;
+    if (isSeatContinuation(request.purpose) || request.deliveryState === 'aborted') continue;
     if (!jobOfRequest.has(request.id) && !request.runId)
       assign(request.id, request.taskId, turnOf(request.id, creator.get(request.id)?.id)?.turn.key, [request]);
   }

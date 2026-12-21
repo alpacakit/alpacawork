@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useReaderPeople } from "@/data/queries";
 import type { Task } from "@/data/types";
 import type { ReasonedTurn } from "@/domain/lead";
-import { causeSentence, type ErrorCause } from "@/domain/run-labels";
+import { causeSentence, isUsageLimit, type ErrorCause } from "@/domain/run-labels";
 import { problemReasonText } from "@/data/client";
 import { intentAbout, sendIntent, useIntentReady } from "@/features/coordinator/reader-send";
 import { focusCoordinator, intendInDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from "@/features/coordinator/editor/draft";
@@ -13,6 +13,7 @@ import { hasReaderOperation } from "@/features/coordinator/editor/document";
 import { Icon } from "@/components/ui/icon";
 import { useReaderCard } from "./next-question";
 import { useNow } from "@/state/clock";
+import { AutoResumeLine } from "./AutoResume";
 
 /** A refused wake's code (wakeBlock's), as its words are named; another code is a refusal said in general. */
 const blockKeys: Record<string, string> = {
@@ -47,7 +48,9 @@ export function TurnReason({ turn, task, cause, className }: { turn: ReasonedTur
   const actions = task ? turnActions(turn) : [];
   // The buttons stand on their own row under the sentence, so the sentence keeps its line height to its last line.
   return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined} className={className}>
-    {actions.length ? <><span className="block">{words}</span><TurnActions actions={actions} task={task!} /></> : words}
+    {actions.length ? <><span className="block">{words}</span>
+      {turn.reason === "failed" && cause && isUsageLimit(cause.cause) && <AutoResumeLine task={task!} />}
+      <TurnActions actions={actions} task={task!} /></> : words}
   </span>;
 }
 

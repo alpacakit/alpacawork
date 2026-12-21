@@ -61,7 +61,7 @@ export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session
 
 /** An agent this process started: its child, its exit, and its stdin when the agent takes input. */
 type LaunchedAgent<Id extends string = string> =
-  { child: ChildProcess; group: ProcessGroup; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number };
+  { child: ChildProcess; group: ProcessGroup; exited: Promise<AgentExit>; channel: AgentInputChannel<Id>; spawnedAt: number; argv: readonly string[] };
 
 export class AgentCommandUnavailable extends Error {}
 
@@ -109,10 +109,12 @@ export async function launchAgent<Id extends string>(input: {
   invocation: AgentInvocation; folder: string; root: string; cwd: string;
   env?: Record<string, string>; release?: string | null; autoCompaction?: LaunchSnapshot['autoCompaction'];
   instructions?: string;
+  checkArgv?: (argv: readonly string[]) => void;
 }): Promise<LaunchedAgent<Id>> {
   const { invocation, folder, root, cwd, autoCompaction } = input;
   const argv = launchArgv(invocation, folder, autoCompaction,
     input.instructions === undefined ? undefined : writeInstructions(folder, input.instructions));
+  input.checkArgv?.(argv);
   const adapter = requireRuntimeAdapter(invocation.launch.adapter);
   const entry = fileURLToPath(import.meta.url);
   const release = input.release === undefined ? releaseForEntry(entry) : input.release;
@@ -162,6 +164,6 @@ export async function launchAgent<Id extends string>(input: {
     if (!group) throw new Error('Agent did not receive a process group');
     const channel = new AgentInputChannel<Id>(child.stdin!, adapter.input, adapter.skipOutputLine);
 
-    return { child, group, exited, channel, spawnedAt: performance.now() };
+    return { child, group, exited, channel, spawnedAt: performance.now(), argv };
   } finally { closeSync(stdout); if (stderr >= 0) closeSync(stderr); }
 }
