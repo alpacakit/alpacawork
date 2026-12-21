@@ -600,7 +600,7 @@ function requestDeliverableRead(query: Query, requiredPv: number | undefined) {
   requestRead(query, requiredPv);
 }
 
-/** The checked result can be displayed right away. Its owner's view marker can ask for another read. */
+/** The checked result can be displayed right away. Its owner's view marker can only ask for another read. */
 export async function readDeliverable<T>(client: QueryClient, key: QueryKey, signal: AbortSignal, fetch: () => Promise<T>): Promise<T> {
   const query = readQuery(client, key);
   const before = readIndex(client);

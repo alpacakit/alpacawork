@@ -1,4 +1,4 @@
-import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { checklistId, fileKind, type ChecklistItem } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
 import type { ControlStore } from '@alpacawork/db';
@@ -70,27 +70,20 @@ export type TaskChecklistVerdictVersion = {
   name: string;
 };
 
-/** Earliest version of a deliverable that exposes the same stored part under the same label. */
-export function partBoundVersionReader(db: DatabaseSync) {
-  const query = db.prepare(`SELECT v.number AS n FROM deliverable_versions v
-    JOIN version_parts vp ON vp.version_id=v.id
-    WHERE v.deliverable_id=? AND vp.label=? AND vp.part_id=?
-    ORDER BY v.number LIMIT 1`);
-  return (deliverableId: number, label: string, partId: SQLOutputValue) => {
-    const row = query.get(deliverableId, label, partId);
-    return row ? Number(row.n) : undefined;
-  };
-}
+type PartBinding = { deliverableId: number; label: string; partId: number };
 
-export function partBoundVersions(db: DatabaseSync, deliverableId: number, parts: readonly Record<string, SQLOutputValue>[]) {
-  const bound = new Map<string, number>();
-  if (!parts.length) return bound;
-  const read = partBoundVersionReader(db);
-  for (const part of parts) {
-    const label = String(part.label), version = read(deliverableId, label, part.part_id!);
-    if (version !== undefined) bound.set(label, version);
-  }
-  return bound;
+/** Earliest version exposing each stored part under the same label, in the input's order. */
+export function partBoundVersions(db: DatabaseSync, bindings: readonly PartBinding[]) {
+  if (!bindings.length) return [];
+  const key = ({ deliverableId, partId, label }: PartBinding) => `${deliverableId}:${partId}:${label}`;
+  const distinct = new Map(bindings.map(binding => [key(binding), binding]));
+  const rows = db.prepare(`SELECT b.key AS binding, (
+    SELECT v.number FROM deliverable_versions v JOIN version_parts vp ON vp.version_id=v.id
+    WHERE v.deliverable_id=b.value->>'$.deliverableId' AND vp.label=b.value->>'$.label' AND vp.part_id=b.value->>'$.partId'
+    ORDER BY v.number LIMIT 1
+  ) AS number FROM json_each(?) b`).all(JSON.stringify(Object.fromEntries(distinct)));
+  const versions = new Map(rows.map(row => [String(row.binding), row.number === null ? undefined : Number(row.number)]));
+  return bindings.map(binding => versions.get(key(binding)));
 }
 
 /** Count of subject verdicts attached to any version of this deliverable. */

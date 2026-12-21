@@ -309,6 +309,14 @@ test("the first deliverable list and review reads reflect a newer full index rec
   });
   await view.findByText("Updated list entry");
   await view.findByText("Updated review");
+  await act(async () => receiveFullIndex(queryClient, {
+    ...index, rev: index.rev + 2, requiredPv: {
+      ...index.requiredPv, view: { ...index.requiredPv.view, T1: projectionVersionSchema.parse(1) },
+      history: { ...index.requiredPv.history, T1: projectionVersionSchema.parse(2) },
+    },
+  }));
+  expect(listCalls()).toHaveLength(2);
+  expect(reviewCalls()).toHaveLength(2);
   view.rerender(<TestWorkspace data={data}>{null}</TestWorkspace>);
   view.rerender(<TestWorkspace data={data}><ReviewPanel /></TestWorkspace>);
   await view.findByText("Updated review");

@@ -1,14 +1,13 @@
 /** Owns catch-up, its fixed arrival floors, and the single atomic publication of records and derived facts. */
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import type { DatabaseSync } from 'node:sqlite';
 import { retryDelay } from './retry-delay.js';
 import { structuralFallback } from './projection-fallback.js';
 import { controlSchemaDifference, controlSchemaFingerprint, ControlStore, controlWriteMark, openReadPointObserver, recordSequence, sameWriteMark, shippedControlSchemaFingerprint, type ChangeKey, type ChangeLog, type ChangeSeq, type ReadPointMarks, type ReadPointObserver, type WriteMark } from '@alpacawork/db';
 import { deepFreeze, faultReason, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { livePlacementOf, liveRunOf, type IndexPatchDTO, type LiveTurnStartDTO, type ProjectedIndexDTO, type ProjectionVersion, type RequiredPvDTO } from '@alpacawork/contract/control';
 import { runPresentationParts } from './projection-contract.js';
-import { FACETS, type TaskDerived, type PublishedFrame, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution, type VersionTurnAnswers } from './projection-contract.js';
+import { FACETS, type TaskDerived, type PublishedFrame, type RoutingWorkSet, type AffectedSet, type Facet, type AggregateContribution } from './projection-contract.js';
 import { DerivationReader, ProofRecorder, verifyTaskProof, type TaskProof } from './projection-proof.js';
 import { emptyWorkspaceRecords, pinReadPoint, type ChangeResult, type DatabaseWorkspaceRecords, type DeltaFallbackReason, type HeldTaskRecords, type FrozenTaskRecords, type MarkComparison, type WorkspaceObservations } from './workspace-records.js';
 import { resetRecordWatch } from './workspace-records-sql.js';
@@ -31,7 +30,6 @@ import { atFrozenReadPoint, FrozenReadOutsideOperation, FrozenRecordsMoved } fro
 import { holdingKeys, type HeldNotice } from './push.js';
 import { finishRecordsAsync, type RecordWork } from './record-work.js';
 import { controlTaskView } from '../control/task-dto.js';
-import { taskVersionTurnSources } from '../control/deliverable-reads.js';
 
 export type ProjectionMeta = Required<IndexPatchDTO['meta']>;
 export type PersonalProjection = Pick<ProjectionMeta, 'person' | 'presence' | 'host' | 'coordinatorWork'> & { errors?: ProjectionMeta['errors']; migrationVerify?: boolean };
@@ -56,7 +54,6 @@ const emptyPatch = (): IndexPatchDTO['requiredPv'] => ({ view: { upsert: {}, rem
 type HeldTurnStart = { readonly pv: number; readonly value: LiveTurnStartDTO | undefined };
 type HeldFrame = PublishedFrame & { readonly records: DatabaseWorkspaceRecords; readonly aggregate: AggregateSnapshot;
   readonly values: RecordsMap<TaskDerived>; readonly proofs: RecordsMap<TaskProof>; readonly rebuiltProofs: Map<string, TaskProof>; readonly clearedC9Marks: Set<string>;
-  readonly deliverableTurns: RecordsMap<VersionTurnAnswers>;
   readonly liveTurns: RecordsMap<HeldTurnStart>; readonly structural: RecordsMap<AggregateContribution>; readonly good: RecordsMap<HeldTaskRecords>;
   readonly lastFrozen: RecordsMap<FrozenTaskRecords>; readonly failedTasks: ReadonlyMap<string, TaskFailure>; readonly notices: RecordsMap<Map<string, HeldNotice>>; readonly meta: ProjectionMeta; readonly rev: number; readonly marksDay: string };
 type ReadableHeldFrame = Omit<HeldFrame, 'records'> & { readonly records: DatabaseWorkspaceRecords | DerivationReader };
@@ -685,22 +682,13 @@ export class ProjectionOwner {
     for (const id of notices.keys()) if (!records.summary(id)) notices = notices.delete(id);
     let next: HeldFrame = { generation: this.options.generation, pv, applied: through, records, values, proofs, rebuiltProofs, clearedC9Marks,
       structural, good, lastFrozen, failedTasks: taskFailures, notices, aggregate,
-      deliverableTurns: full ? new RecordsMap<VersionTurnAnswers>() : before!.deliverableTurns,
       liveTurns: full ? new RecordsMap<HeldTurnStart>() : before!.liveTurns,
       derived: derivedOf(values, records), projectedSummary: projectedSummaryOf(values),
       proof: proofOf(proofs, rebuiltProofs), hasC9Mark: c9MarkOf(records, clearedC9Marks),
       requiredPv: required.next, patch: null, meta, marksDay, rev: (before?.rev ?? 0) + 1 };
     const candidates = patchCandidates(effects, changed);
     const readFrame = this.forRead(next);
-    const history = new ProjectedHistory();
-    const affected = full ? null : [...effects.tasks].filter(([, facets]) => facets.has('history') || facets.has('view')).map(([id]) => id);
-    const turns = await finishRecordsAsync(this.deliverableTurnSteps(db, next, readFrame, affected, history));
-    const view = Object.fromEntries(turns.changed.filter(id => required.next.view[id] !== pv).map(id => [id, pv]));
-    if (Object.keys(view).length) {
-      Object.assign(required.patch.view.upsert, view);
-      required.next.view = { ...required.next.view, ...view };
-    }
-    next = { ...next, deliverableTurns: turns.answers, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates, history)) };
+    next = { ...next, liveTurns: await finishRecordsAsync(this.liveTurnSteps(next, readFrame, candidates)) };
     // Publish only after the assembly transaction has ended.
     return { kind: 'publish', publish: () => {
       records.seal(this.reader.connection, this.observer);
@@ -710,7 +698,7 @@ export class ProjectionOwner {
       const patch = this.patcher.patch(source);
       next = { ...next, patch: full ? null : patch, rev: patch || full ? next.rev : before!.rev };
       this.frame = next;
-      this.history.published(this.forRead(next));
+      this.history.published(readFrame);
       this.globalFailure = undefined;
       this.outsideChanges = false;
       this.taskFailures = taskFailures;
@@ -745,33 +733,8 @@ export class ProjectionOwner {
     if (this.pendingWork(Date.now())) this.schedule();
   }
   get auditInterval(): number { return Math.max(500, 300_000 * 16 / Math.max(1, this.frame?.values.size ?? 1)); }
-
-  /** History can read a whole subtree, while a Task's view only needs the turn facts its deliverables actually use. */
-  private *deliverableTurnSteps(db: DatabaseSync, frame: HeldFrame, readFrame: PublishedFrame, affected: readonly string[] | null,
-    history: ProjectedHistory): RecordWork<{ answers: HeldFrame['deliverableTurns']; changed: string[] }> {
-    let answers = frame.deliverableTurns;
-    const changed: string[] = [];
-    const sources = taskVersionTurnSources(db, affected);
-    for (const id of affected ?? sources.keys()) {
-      yield;
-      const versions = sources.get(id);
-      let current: VersionTurnAnswers | undefined;
-      if (versions) {
-        try { current = yield* history.versionTurnSteps(readFrame, id, versions); }
-        catch (error) {
-          if (error instanceof FrozenRecordsMoved || error instanceof FrozenReadOutsideOperation) throw error;
-          // Let the ordinary resource read report unavailable History without blocking the workspace index.
-          this.options.fault?.(error);
-        }
-      }
-      if (isDeepStrictEqual(answers.get(id), current)) continue;
-      answers = current ? answers.set(id, current) : answers.delete(id);
-      changed.push(id);
-    }
-    return { answers, changed };
-  }
-
-  private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>, history: ProjectedHistory): RecordWork<HeldFrame['liveTurns']> {
+  private *liveTurnSteps(frame: HeldFrame, readFrame: PublishedFrame, candidates: Iterable<string>): RecordWork<HeldFrame['liveTurns']> {
+    const history = new ProjectedHistory();
     let starts = frame.liveTurns;
     for (const id of candidates) {
       yield;

@@ -17,7 +17,6 @@ import type { RunId } from '@alpacawork/contract';
 import { settlesResult, type TaskActor, type TaskLog } from '@alpacawork/raw';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { HistoryEvent } from './task-reads.js';
-import type { Boundary } from './history-turn-boundaries.js';
 
 const order: TurnSeatRole[] = ['user', 'coordinator', 'parent', 'owner', 'member', 'child'];
 /** `here`: whose line it is, those who only asked from it included; `placements`: whose work it lists. */
@@ -239,15 +238,6 @@ function runDecisions(index: HistoryTurnRecords, run: TurnRun | undefined, inclu
 }
 
 type IndexedTurn = NonNullable<ReturnType<HistoryTurnRecords['turns']['get']>>;
-export function turnHeadLabels(index: HistoryTurnRecords, boundary: Boundary) {
-  const { order, from, start, asks: [ask], result, waiting, key } = boundary;
-  const work = index.turns.get(key);
-  const live = !!work && (work.coordinator.some(run => isLiveTurnJobRun(index, run)) ||
-    work.jobs.some(({ run }) => run && isLiveTurnJobRun(index, run)));
-  return { number: order + 1, from, live, ...(start && { start }), ...(ask && { ask: heading(ask) }),
-    ...(result && { result: replyHead(result) }), ...(waiting && waiting !== result && { waiting: replyHead(waiting) }) };
-}
-
 function ownDecisions(index: HistoryTurnRecords, { boundary: { result }, answers }: IndexedTurn) {
   if (!result || result.kind === 'question') return [...answers].sort(inOrder);
   const job = result.runId ? index.jobOfRun.get(result.runId) : undefined;
@@ -362,9 +352,11 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
     if (placement) seats.get(key)!.placements.add(placement);
   };
   const seated = (role: Lane, task: string) => [...seats.values()].filter(seat => seat.role === role && seat.task === task);
+  let live = false;
   const observe = (run: TurnRun) => {
     mark(runMark(run));
-    if (!isLiveTurnJobRun(index, run) && run.pids.agent !== null) {
+    if (!isRunEnded(run.state) && !endedByPlacementAt(index, run)) live = true;
+    else if (run.pids.agent !== null) {
       const ready = index.records.tallyReady?.(run.id) ?? false;
       readiness.set(run.id, ready);
       mark(ready);
@@ -446,8 +438,11 @@ export function turnSummary(index: HistoryTurnRecords, id: string, key: string, 
   facts.decisions.forEach(decide);
   const takenLine = turnTakenLine(facts.decisions.map(decision => decision.taken));
   const version = createHash('sha256').update(JSON.stringify(versionInputs)).digest('base64url');
-  const head: TurnHead = { ...turnHeadLabels(index, boundary), to: turn.to, seats: seats.size, tokens: facts.tokens, version, reasons: facts.reasons,
-    ...(takenLine && { takenLine }),
+  const { result, start, asks, waiting } = boundary;
+  const ask = asks[0];
+  const head: TurnHead = { number: boundary.order + 1, from: boundary.from, to: turn.to, seats: seats.size, tokens: facts.tokens, version, live, reasons: facts.reasons,
+    ...(takenLine && { takenLine }), ...(start && { start }), ...(ask && { ask: heading(ask) }),
+    ...(result && { result: replyHead(result) }), ...(waiting && waiting !== result && { waiting: replyHead(waiting) }),
   };
   return { head, dependencies, readiness };
 }

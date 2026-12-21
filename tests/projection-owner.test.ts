@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { AsyncResource } from 'node:async_hooks';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setImmediate as turn } from 'node:timers/promises';
+import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises';
 import { Session } from 'node:inspector/promises';
 import { constants, DatabaseSync } from 'node:sqlite';
 import {
@@ -16,7 +16,7 @@ import { productWrite, rawControlWrite } from './helpers/product-write.ts';
 import { coordinatorRecord } from './runs-fixtures.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { appendVersion, prepareVersion } from '@alpacawork/backend/test-dist/control/deliverable-versions.js';
-import { deliverableVersionSources } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
+import { deliverableVersionSources, taskTurnVersions } from '@alpacawork/backend/test-dist/control/deliverable-reads.js';
 import { writeChecklist } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { checklistView } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { emptyWorkspaceRecords } from '@alpacawork/backend/test-dist/receiver/workspace-records.js';
@@ -30,6 +30,8 @@ import { deriveTask } from '@alpacawork/backend/test-dist/receiver/screen-derive
 import { randomUUID } from 'node:crypto';
 import { RunStore } from '@alpacawork/runs';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
+import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { ReturnRouter } from '@alpacawork/backend/test-dist/control/return-router.js';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { answerOnFrame, requireListedTask } from '@alpacawork/backend/test-dist/receiver/task-read-entries.js';
@@ -823,7 +825,7 @@ test('stopped admission avoids ordinary catch-up diagnostics until the one final
   assert.equal(faults, 0);
 });
 
-test('child work invalidates a parent deliverable only when its turn changes', async t => {
+test('a child Run can start without invalidating the parent deliverable’s working status', async t => {
   const h = workspace(t, 'projection-live-history');
   const child = 'T3', parent = 'T2';
   const runRow = h.db.prepare("SELECT id FROM runs WHERE json_extract(record, '$.task')=? LIMIT 1").get(child);
@@ -847,7 +849,8 @@ test('child work invalidates a parent deliverable only when its turn changes', a
     assert.ok(assigned?.number != null);
     return assigned;
   };
-  assert.equal((await version(initial)).live, false);
+  const initialVersion = await version(initial);
+  assert.equal(initialVersion.live, false);
 
   const noted = await owner.read(h.title(child, 'Notes for the payment guide'));
   assert.ok(noted.requiredPv.history[parent]! > (initial.requiredPv.history[parent] ?? 0));
@@ -860,8 +863,8 @@ test('child work invalidates a parent deliverable only when its turn changes', a
       WHERE id=?`).run('2026-11-16T00:00:00.000Z', runRow.id);
   });
   const running = await owner.read(h.log.latest);
-  assert.ok(running.requiredPv.view[parent]! > (noted.requiredPv.view[parent] ?? 0));
-  assert.equal((await version(running)).live, true);
+  assert.equal(running.requiredPv.view[parent], noted.requiredPv.view[parent]);
+  assert.deepEqual(await version(running), { ...initialVersion, live: true });
   const runningIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((running.requiredPv.history[task] ?? 0) > (initial.requiredPv.history[task] ?? 0));
@@ -874,15 +877,13 @@ test('child work invalidates a parent deliverable only when its turn changes', a
   }
   assert.ok(!('workingTurns' in runningIndex));
 
-  h.productWrite([{ kind: 'task', id: child }, { kind: 'run', id: runId }], db => {
-    db.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(child);
+  h.productWrite([{ kind: 'run', id: runId }], db => {
     db.prepare(`UPDATE runs
       SET record=json_set(record,'$.state','succeeded','$.ended_at',?,'$.exit',0),result='Final output',result_state='present'
       WHERE id=?`).run('2026-11-16T00:01:00.000Z', runRow.id);
   });
   const finished = await owner.read(h.log.latest);
-  assert.ok(finished.requiredPv.view[parent]! > running.requiredPv.view[parent]!);
-  assert.equal((await version(finished)).live, false);
+  assert.deepEqual(await version(finished), initialVersion);
   const finishedIndex = JSON.parse(owner.index());
   for (const task of [parent, child]) {
     assert.ok((finished.requiredPv.history[task] ?? 0) > (running.requiredPv.history[task] ?? 0));
@@ -893,6 +894,68 @@ test('child work invalidates a parent deliverable only when its turn changes', a
   const renamed = await owner.read(h.title(child, 'Archived notes for the payment guide'));
   assert.ok(renamed.requiredPv.history[parent]! > finished.requiredPv.history[parent]!);
   assert.equal(renamed.requiredPv.view[parent], finished.requiredPv.view[parent]);
+});
+
+test('task writes refresh its deliverable turns as work starts, reports and continues', async t => {
+  const flow = await taskFlow(t);
+  const task = await flow.task('Publish the guide', { userRequested: true });
+  const child = await flow.plan('Collect feedback', { parentId: task.id });
+  await flow.person(child, 'stopped');
+  const closeWriter = openServerWriter(flow.root);
+  const journal = keepControlChanges(flow.root);
+  const store = new ControlStore(flow.root);
+  const owner = new ProjectionOwner({ root: flow.root, generation: 'deliverable-turns', log: journal.log,
+    personal, locations: () => ({}), published: () => {} });
+  try {
+    await owner.start();
+    let frame = owner.current!;
+    const refresh = async <T>(write: () => T | Promise<T>) => {
+      const before = frame.requiredPv.view[task.id] ?? 0;
+      const value = await write();
+      frame = await owner.read(journal.log.latest);
+      assert.ok(frame.requiredPv.view[task.id]! > before);
+      return value;
+    };
+
+    const run = await refresh(() => flow.request(task));
+    await refresh(() => flow.start(run));
+    const caller = { kind: 'run', runId: run.runId, taskId: task.id, placementId: run.placementId,
+      role: 'owner', responsible: true } as const;
+    const add = (target: { task: string; name: string } | { id: number }, change: string) =>
+      writeDeliverable(store, caller, randomUUID(), { kind: 'add', target, ...prepareVersion(flow.root, { change }) });
+    const { body: { id } } = await refresh(() => add({ task: task.id, name: 'Usage guide' }, 'First draft'));
+    const history = new ProjectedHistory();
+    const read = async () => {
+      const sources = store.read(db => deliverableVersionSources(db, [id]));
+      const turns = await withFrozenReads(() => history.versionTurns(frame, task.id, sources));
+      return store.read(db => taskTurnVersions(db, sources, turns).get(id)!.map(({ number, turn }) => [number, turn]));
+    };
+    assert.deepEqual(await read(), [[1, 1]]);
+
+    await refresh(() => flow.report(run, 'done'));
+    // A version and its report can otherwise have the same millisecond timestamp.
+    await delay(2);
+    await refresh(() => add({ id }, 'Updated examples after the report'));
+    assert.deepEqual(await read(), [[2, null], [1, 1]]);
+    await refresh(() => flow.end(run));
+    assert.deepEqual(await read(), [[2, null], [1, 1]]);
+
+    const before = frame;
+    const childHash = (await flow.get(child)).hash;
+    withControlWrite(flow.root, tx => comment(tx, { actor: { kind: 'human' }, runId: null, taskId: child,
+      opId: randomUUID(), expectedTaskHash: childHash, title: 'Feedback recorded' }));
+    frame = await owner.read(journal.log.latest);
+    assert.ok(frame.requiredPv.history[task.id]! > before.requiredPv.history[task.id]!);
+    assert.equal(frame.requiredPv.view[task.id], before.requiredPv.view[task.id]);
+
+    await refresh(() => flow.request(task));
+    assert.deepEqual(await read(), [[2, 2], [1, 1]]);
+  } finally {
+    await owner.close();
+    store.close();
+    journal.close();
+    closeWriter();
+  }
 });
 
 test('liveTurnStarts matches History live turn when a newer instruction arrives while a Run waits on an open question', async t => {
