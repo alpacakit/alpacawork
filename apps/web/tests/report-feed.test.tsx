@@ -1178,11 +1178,18 @@ test("a question that says what stopping means offers Stop after its choices, an
     const entry = Object.values(useDraftStore.getState().entries).find(each => each.values.doc?.includes("answerLabel"));
     return entry ? answersIn(documentSchema.parse(JSON.parse(entry.values.doc!)), "T1") : [];
   };
+  const questionNumber = (n: string) => document.querySelector(`[data-question="${n}"] [data-question-number]`)!.textContent;
+  expect(questionNumber("1")).not.toContain("Draft");
   fireEvent.click(stop);
   await waitFor(() => expect(answers()).toEqual([{ question: "Q1", task: "T1", n: "1", name: "Stop", answer: "1-stop" }]));
   expect(stop.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(within(group("2")).getByRole("button", { name: "Other" }));
   await waitFor(() => expect(answers().map(answer => answer.answer)).toEqual(["1-stop", "2-other"]));
+  expect(questionNumber("1")).toContain("Draft");
+  expect(questionNumber("2")).toContain("Draft");
+  fireEvent.click(stop);
+  await waitFor(() => expect(questionNumber("1")).not.toContain("Draft"));
+  expect(questionNumber("2")).toContain("Draft");
 });
 
 test("a question's choice, read from what was fixed when it was asked, goes into the instruction composer naming that question", async () => {

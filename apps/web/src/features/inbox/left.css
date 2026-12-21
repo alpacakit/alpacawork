@@ -1063,21 +1063,21 @@ html[data-inbox-page] {
   & [data-coordinator-card] [data-composer-frame] [data-placeholder] {
     color: var(--inbox-ink-3);
   }
-  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not([data-ask-send]), [data-coordinator-status]) {
+  & [data-coordinator-card] [data-composer-frame] :is([data-composer-tools] button:not(:is([data-ask-send], [data-coordinator-setup])), [data-coordinator-status]) {
     border-radius: var(--inbox-r-sm);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send] {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]) {
     border-radius: var(--inbox-r-sm);
     background: var(--inbox-accent);
     border-color: transparent;
     color: var(--inbox-on-accent);
     transition: background-color var(--inbox-dur) var(--inbox-ease-out), transform var(--inbox-dur) var(--inbox-ease-out);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):hover {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]):not(:disabled):hover {
     background: var(--inbox-accent-hover);
     color: var(--inbox-on-accent);
   }
-  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) [data-ask-send]:not(:disabled):active {
+  & [data-coordinator-card] :is([data-composer-frame], [data-coordinator-capsule]) :is([data-ask-send], [data-coordinator-setup]):not(:disabled):active {
     transform: translateY(var(--inbox-hair));
   }
   /* Nothing to send yet: no fill, so the filled button means "this will be sent". */

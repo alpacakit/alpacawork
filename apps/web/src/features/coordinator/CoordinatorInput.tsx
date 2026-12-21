@@ -22,7 +22,7 @@ import { crewOf } from '@/domain/people';
 import { decideOf } from '@/domain/questions';
 import { useWriteDisabled, useWorkspaceWritable } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
-import { CoordinatorStatus } from './CoordinatorStatus';
+import { CoordinatorSetup, CoordinatorStatus } from './CoordinatorStatus';
 import { attachmentsOf } from '@/domain/attachments';
 import { useComposerFiles } from '@/features/reader/Attachments';
 import { useConversation } from './coordinator';
@@ -348,6 +348,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   }, [canSend, answerTasks, missingKey, revision]);
   const answerDraft = !!draftFacts.answeredKey;
   const content = draftFacts.hasWords || files.attachments.attached.length > 0;
+  const needsAi = writing && launch.ready && !launch.next && content;
   const narrow = useNarrow();
   const placeholder = useInputPlaceholder(draftKey);
   const newSnippets = useNewSnippets();
@@ -397,15 +398,16 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
               needs before the ground does (grow-9), and keeps at least a finger's width beside the send (basis-22): narrower
               than that, the two go to the next line together. */}
           <span className="ml-auto flex min-w-0 max-w-max grow-9 basis-22 items-center justify-end gap-1 max-[23.24rem]:gap-0">
-          {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} /></span>}
+          {launch.ready && <span className="flex min-w-0 flex-1"><CoordinatorStatus next={launch.next} contextOnly={needsAi} /></span>}
           <span className="flex flex-none">
-          {/* Initial release: voice.enabled && !content ? <VoiceInput voice={voice} disabled={unreachable} round className={cn(inputSpeak, inputFinger)} /> : */}<Button type="submit" data-ask-send className={cn(action, answerDraft && 'w-auto gap-1 px-2.5 narrow:w-auto pointer-coarse:w-auto')}
-            aria-label={t('coordinatorCard.send')}
-            // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
-            // conversation is clearing, the button says why it waits, at the usual delay.
-            title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable} onClick={steady.press()}>
-            <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
-          </Button>
+          {needsAi ? <CoordinatorSetup className="h-8 narrow:h-11 pointer-coarse:h-11" />
+            : <Button type="submit" data-ask-send className={cn(action, answerDraft && 'w-auto gap-1 px-2.5 narrow:w-auto pointer-coarse:w-auto')}
+                aria-label={t('coordinatorCard.send')}
+                // The Enter-to-send hint shows only after a long hover on this button, not on the input. While the
+                // conversation is clearing, the button says why it waits, at the usual delay.
+                title={t(closing ? 'coordinatorCard.clearingHint' : inputHintTitleKey(surface))} {...!closing && SLOW_TIP} disabled={launch.ready && !launch.next || steady.disabled || !content || storageUnavailable} onClick={steady.press()}>
+                <Icon name="plane" className="size-4 flex-none" />{answerDraft && <span className="cap-box">{t('coordinatorCard.send')}</span>}
+              </Button>}
           </span>
           </span>
         </div>}

@@ -132,7 +132,7 @@ test('the folded answer is marked as a draft and offers setup while sending is u
   draft(doc(answer));
   const view = render(<CoordinatorCapsule />, { wrapper });
   expect(view.getByText('Draft')).toBeTruthy();
-  expect((view.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(view.queryByRole('button', { name: 'Send' })).toBeNull();
   try {
     fireEvent.click(view.getByRole('button', { name: 'Set up AI' }));
     expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'models', focus: 'coordinatorAi' });

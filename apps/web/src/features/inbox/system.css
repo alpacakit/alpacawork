@@ -1013,7 +1013,7 @@ html[data-inbox-page] [data-inbox-title-tip] {
 :root[data-input="keyboard"] [data-inbox] :is([data-coordinator-capsule] [data-coordinator-write], [data-composer-frame] [data-one-input]):focus-visible {
   outline: none;
 }
-:root[data-input="keyboard"] [data-inbox] [data-coordinator-capsule] [data-ask-send]:focus-visible {
+:root[data-input="keyboard"] [data-inbox] [data-coordinator-capsule] :is([data-ask-send], [data-coordinator-setup]):focus-visible {
   outline-offset: var(--inbox-hair);
 }
 html:not([data-input="keyboard"]) :is([data-inbox="columns"], [data-inbox-controls]) :is(button, a, [role="button"], [role="tab"], [role="radio"], [tabindex="0"]):focus-visible,
