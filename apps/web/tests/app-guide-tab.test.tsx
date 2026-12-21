@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { AppGuideTab } from "../src/features/panels/AppGuideTab";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -15,7 +15,7 @@ vi.mock("../src/lib/clipboard", () => ({
 beforeAll(() => startI18n());
 beforeEach(async () => { await i18n.changeLanguage("en"); clip.texts = []; Object.assign(query, {
   data: { status: "serving", publicUrl: null, localUrl: "http://127.0.0.1:5682/" }, isPending: false, isError: false }); query.refetch.mockClear(); });
-afterEach(() => { cleanup(); useDialogStore.setState(useDialogStore.getInitialState()); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); useDialogStore.setState(useDialogStore.getInitialState()); });
 
 const part = (name: string) => screen.getByRole("region", { name });
 const prompt = () => document.querySelector("[data-ask-prompt]");
@@ -29,6 +29,25 @@ test("in a browser the desktop part shows where Install is; an installed app's w
   render(<AppGuideTab />);
   expect(within(part("Use as a desktop app")).queryByRole("img")).toBeNull();
   expect(part("Use as a desktop app").textContent).toContain("installed app");
+});
+
+test("the install illustration shows only the applied theme and follows changes to it", async () => {
+  const root = document.documentElement;
+  const previous = root.dataset.theme;
+  try {
+    root.dataset.theme = "dark";
+    render(<AppGuideTab />);
+    const illustration = within(part("Use as a desktop app")).getByRole("img");
+    expect(illustration.querySelectorAll("img")).toHaveLength(1);
+    const image = illustration.querySelector("img")!;
+    expect(image.getAttribute("src")).toMatch(/install-en-dark\.png$/);
+    expect(image.getAttribute("loading")).not.toBe("lazy");
+    root.dataset.theme = "light";
+    await waitFor(() => expect(illustration.querySelector("img")?.getAttribute("src")).toMatch(/install-en-light\.png$/));
+  } finally {
+    if (previous === undefined) delete root.dataset.theme;
+    else root.dataset.theme = previous;
+  }
 });
 
 test("without a published URL, the instruction for an AI copies as shown and no QR is drawn", async () => {

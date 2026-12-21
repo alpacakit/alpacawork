@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { useDesktopApp } from "@/lib/desktop-app";
 import { useMobileAccess } from "@/data/mobile-access";
 import { useDialogStore } from "@/state/dialog-store";
+import { appliedTheme, subscribeAppliedTheme } from "@/state/theme";
 import installEnDark from "./app-guide/install-en-dark.png";
 import installEnLight from "./app-guide/install-en-light.png";
 import installJaDark from "./app-guide/install-ja-dark.png";
@@ -40,6 +41,8 @@ const installCaptures = new Map([
   ["en", defaultInstallCapture],
   ["ja", { light: installJaLight, dark: installJaDark }],
 ]);
+const subscribeInstallTheme = (notify: () => void) => subscribeAppliedTheme(document, notify);
+const installTheme = () => appliedTheme(document);
 
 /**
  * While the browser offers to install the page, the page's own button asks it; otherwise the browser's own Install is
@@ -48,6 +51,7 @@ const installCaptures = new Map([
 function DesktopApp() {
   const { t, i18n } = useTranslation("panels");
   const app = useDesktopApp();
+  const theme = useSyncExternalStore(subscribeInstallTheme, installTheme);
   const capture = installCaptures.get(i18n.language) ?? defaultInstallCapture;
   return <Part id="app-guide-desktop" title={t("settings.apps.desktopTitle")}>
     {app?.kind === "installed" ? <p>{t("settings.apps.desktopInstalled")}</p> : app?.kind === "prompt" ? <>
@@ -57,8 +61,7 @@ function DesktopApp() {
       <p><Trans t={t} i18nKey="settings.apps.desktopBody" components={{ ui: <UiName /> }} /></p>
       {/* Drawn at half its pixels (a capture at twice the scale), and never wider than the tab. */}
       <div role="img" aria-label={t("settings.apps.desktopImage")} className="mt-3 w-fit max-w-full overflow-hidden rounded-sm border border-line">
-        <img src={capture.light} alt="" width={418} height={44} className="block h-auto max-w-full dark:hidden" />
-        <img src={capture.dark} alt="" width={418} height={44} loading="lazy" className="hidden h-auto max-w-full dark:block" />
+        <img src={capture[theme]} alt="" width={418} height={44} className="block h-auto max-w-full" />
       </div>
       <FieldHint className="mt-3"><Trans t={t} i18nKey="settings.apps.desktopOther" components={{ ui: <UiName /> }} /></FieldHint>
     </>}
