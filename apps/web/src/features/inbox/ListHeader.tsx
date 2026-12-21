@@ -84,17 +84,15 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           <RegionSkeleton shape="title" className="min-w-0 flex-1 px-(--inbox-project-pad)" />
         </div>
       )}
-      <div data-inbox-header-actions className="contents">
+      <div data-inbox-header-actions>
         <HistoryButtons />
-        <div data-inbox-header-tools className="flex items-center">
-          {(offline || ready) && (
-            <div data-inbox-header-status className="flex items-center">
-              {offline && <OfflineMark />}
-              {ready && <LimitsMenu />}
-            </div>
-          )}
-          {!open && trailing && <div data-inbox-header-trailing className="contents">{trailing}</div>}
-        </div>
+        {(offline || ready) && (
+          <div data-inbox-header-status className="flex items-center">
+            {offline && <OfflineMark />}
+            {ready && <LimitsMenu />}
+          </div>
+        )}
+        {!open && trailing && <div data-inbox-header-trailing>{trailing}</div>}
       </div>
       {!open && lead}
     </header>

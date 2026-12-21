@@ -405,7 +405,7 @@ function RailTileButton({
           <span
             aria-hidden="true"
             data-inbox-rail-dot="unread"
-            className="rounded-full bg-changed"
+            className="rounded-full bg-(--inbox-unread-badge)"
           />
         )}
         {!active && !hasUnread && runningCount > 0 && (

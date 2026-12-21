@@ -24,12 +24,16 @@ import { projectHeaderLabelMin } from "./project-header-display";
 const identityWidth = (width: number) => width;
 const px = (value: string) => { const size = parseFloat(value); return Number.isFinite(size) ? size : 0; };
 const drawn = (element: Element | null): element is HTMLElement => !!element && element.getClientRects().length > 0;
+interface StoppedCandidate {
+  room: number;
+  requireClock: boolean;
+}
 interface StoppedRooms {
   /** Candidate widths in order of layout compactness: one row with a heading label, one row with mark only,
    *  and — when the header allows wrapping — a wrapped row beside trailing buttons, then its own wrapped row. */
-  candidates: readonly number[];
+  candidates: readonly StoppedCandidate[];
 }
-const ROOMLESS: StoppedRooms = { candidates: [Infinity] };
+const ROOMLESS: StoppedRooms = { candidates: [{ room: Infinity, requireClock: false }] };
 
 /** The width the header has for the stopped words, with every other control at its own size. Single-row layouts
  *  share the row with the project heading first; when a wrapping desktop header cannot fit any reset time on one row,
@@ -60,7 +64,9 @@ function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
   const headerWidth = contentWidth(header);
   const full = headerWidth - headingFloor - historyWidth - offlineWidth - trailingWidth - chrome - gaps;
   const preferred = full - (projectHeaderLabelMin(headingFloor) - headingFloor);
-  if (headerStyle.flexWrap !== "wrap") return { candidates: [preferred, full] };
+  if (headerStyle.flexWrap !== "wrap") {
+    return { candidates: [{ room: preferred, requireClock: false }, { room: full, requireClock: false }] };
+  }
   const actions = header.querySelector<HTMLElement>("[data-inbox-header-actions]");
   const status = trigger.closest<HTMLElement>("[data-inbox-header-status]");
   const actionGap = actions ? px(getComputedStyle(actions).columnGap) : gap;
@@ -69,7 +75,14 @@ function stoppedRoom(trigger: HTMLButtonElement): StoppedRooms {
   const wrappedOwn = headerWidth - historyWidth - offlineWidth - chrome - ownGaps;
   const trailingGaps = trailingItems.length > 0 ? actionGap + gap * (trailingItems.length - 1) : 0;
   const wrappedRow = wrappedOwn - trailingWidth - trailingGaps;
-  return { candidates: [preferred, full, wrappedRow, wrappedOwn] };
+  return {
+    candidates: [
+      { room: preferred, requireClock: false },
+      { room: full, requireClock: false },
+      { room: wrappedRow, requireClock: true },
+      { room: wrappedOwn, requireClock: true },
+    ],
+  };
 }
 
 /** Follows the header's layout, so a changed width, history or connection state picks a wording that still fits. */
@@ -82,8 +95,11 @@ function useStoppedRoom(trigger: RefObject<HTMLButtonElement | null>, active: bo
     const measure = () => {
       const next = stoppedRoom(element);
       setRoom(current => next.candidates.length === current.candidates.length
-        && next.candidates.every((value, index) => value === current.candidates[index]
-          || Math.abs(value - current.candidates[index]!) < 0.25)
+        && next.candidates.every((candidate, index) => {
+          const prev = current.candidates[index]!;
+          return candidate.requireClock === prev.requireClock
+            && (candidate.room === prev.room || Math.abs(candidate.room - prev.room) < 0.25);
+        })
         ? current : next);
     };
     measure();
@@ -239,8 +255,8 @@ export function LimitsMenu() {
   };
   // Prefer keeping one row (any dated wording); once wrapping is needed, keep the clock time on the wrapped row.
   const stoppedForm: StoppedForm | null = stoppedLabels
-    ? rooms.candidates.map((room, index) => fitForm(room, index >= 2)).find(form => form !== null)
-      ?? resolveStoppedForm(rooms.candidates.at(-1) ?? Infinity, widths)
+    ? rooms.candidates.map(candidate => fitForm(candidate.room, candidate.requireClock)).find(form => form !== null)
+      ?? resolveStoppedForm(rooms.candidates.at(-1)?.room ?? Infinity, widths)
     : null;
   const stoppedLabel = stoppedLabels && stoppedForm ? stoppedLabels[stoppedForm] : null;
   if (!shown || !limits.data) return null;

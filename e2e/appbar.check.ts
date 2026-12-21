@@ -219,6 +219,14 @@ test("with every agent stopped, the project switch, history and limit controls s
     await page.locator("main#main").evaluate((main, width) => main.style.setProperty("--inbox-left-w", `${width}px`), width);
     await expectHeaderFits(page, `desktop stopped with history, left ${width}px`);
     await expectStoppedReading(page, `desktop stopped with history, left ${width}px`, width <= 300);
+    await expect.poll(() => header.evaluate(element => {
+      const buttons = [...element.querySelectorAll<HTMLElement>("button")].filter(button => button.getClientRects().length);
+      const center = (button: HTMLElement) => { const box = button.getBoundingClientRect(); return (box.top + box.bottom) / 2; };
+      const back = element.querySelector<HTMLElement>("[data-history-back]");
+      if (!back) return true;
+      const backY = center(back);
+      return buttons.some(button => button !== back && !button.closest("[data-history-buttons]") && Math.abs(center(button) - backY) <= 2);
+    }), { message: `history stays aligned with its row when stopped at ${width}px` }).toBe(true);
   }
   await expect(trigger).toHaveAttribute("aria-label", /Stopped until /);
   await trigger.click();

@@ -323,9 +323,6 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --project-menu-size: 18px;
   gap: var(--inbox-header-gap);
 }
-[data-inbox-header-tools] {
-  gap: var(--inbox-header-gap);
-}
 [data-inbox-header-status] {
   gap: calc(var(--inbox-header-gap) / 2);
 }
@@ -342,7 +339,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --project-heading-min: calc(var(--project-menu-size) + var(--project-menu-sep) + var(--project-gap) + 24px + var(--inbox-project-pad));
   min-inline-size: var(--project-heading-min);
 }
-[data-inbox-left-stage] [data-inbox-header-actions] {
+[data-inbox-header-actions] {
   display: flex;
   flex: 0 0 auto;
   min-inline-size: 0;
@@ -350,7 +347,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
   align-items: center;
   gap: var(--inbox-header-gap);
 }
-:is([data-inbox-left-head], [data-inbox-search]) :is([data-inbox-header-tools], [data-inbox-header-status], [data-limits-trigger]) {
+[data-inbox-header-trailing] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--inbox-header-gap);
+}
+:is([data-inbox-left-head], [data-inbox-search]) :is([data-inbox-header-status], [data-limits-trigger]) {
   flex: 0 1 auto;
   min-inline-size: 0;
 }
@@ -467,7 +470,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
   gap: var(--inbox-header-gap);
   margin-inline-start: auto;
 }
-[data-inbox-search] :is([data-limits-stopped], [data-inbox-header-tools]:empty) {
+[data-inbox-search] :is([data-limits-stopped], [data-inbox-header-actions]:empty) {
   display: none;
 }
 [data-inbox-search] [data-search-input] {
@@ -757,13 +760,13 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 /* Single-row desktop header by default at every width: the project heading yields down to its mark first, and the
    controls scale with the column. Only when active controls together exceed the narrow column's width does the action
-   group wrap cleanly onto a second line, while a single row keeps the exact --inbox-bar-h height and alignment. */
+   group wrap cleanly onto a second line, keeping history aligned with its row while a single row stays at --inbox-bar-h. */
 [data-inbox-left] [data-inbox-left-head] {
   flex-wrap: wrap;
   height: auto;
   min-block-size: var(--inbox-bar-h);
-  padding-block-start: var(--inbox-sp-1);
-  padding-block-end: calc(var(--inbox-sp-1) - var(--inbox-hair));
+  padding-block-start: var(--inbox-sp-0);
+  padding-block-end: calc(var(--inbox-sp-0) - var(--inbox-hair));
   align-content: center;
   row-gap: var(--inbox-sp-1);
 }
@@ -771,18 +774,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
   flex: 1 1 var(--project-heading-min);
 }
 [data-inbox-left] [data-inbox-left-head] > [data-inbox-header-actions] {
-  margin-inline-start: auto;
-  justify-content: flex-end;
-}
-[data-inbox-left] [data-inbox-header-tools] {
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-[data-inbox-left] [data-inbox-header-trailing] {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--inbox-header-gap);
+  row-gap: var(--inbox-sp-1);
+  margin-inline-start: auto;
 }
 
 /* The phone frame lays the same controls over the list in a 48px bar with a unified left anchor. */

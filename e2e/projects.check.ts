@@ -112,7 +112,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await menu.locator(`[data-project-item="${mob.project}"]`).click();
 
   await expect(page.locator("h1")).toHaveText("Mobile rewrite");
-  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-count]`)).toHaveText("2");
+  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-dot="unread"]`)).toBeVisible();
   await expect(page.locator("li[data-row]")).toHaveCount(2);
   for (const id of mob.tasks) await expect(row(page, id)).toBeVisible();
   // The header's name carries no dot: the sample project's waits sit on its rail row when the rail opens, and on the
@@ -123,13 +123,12 @@ test("a second project's tasks join the list under their own IDs; the header's m
   await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("aria-description", "Another project has unread tasks awaiting review");
   await page.locator("[data-inbox-rail]").hover();
   const sampleRow = page.locator(`[data-rail-project="${SAMPLE_PROJECT.id}"]`);
-  const sampleRowCount = sampleRow.locator("[data-inbox-rail-count]");
-  await expect(sampleRowCount).toBeVisible();
-  await expect(sampleRowCount).toHaveText("3");
+  const sampleRowDot = sampleRow.locator('[data-inbox-rail-dot="unread"]');
+  await expect(sampleRowDot).toBeVisible();
   await expect(sampleRow).toHaveAttribute("aria-description", "3 unread to review");
   await expect(sampleRow).toHaveAttribute("data-inbox-tip", new RegExp(`${SAMPLE_PROJECT.id}\\) · 3 unread to review$`));
-  await expect.poll(() => countDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-count]`)).toBe(true);
-  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-count]`)).toHaveText("2");
+  await expect.poll(() => countDrawnWhole(page, `[data-rail-project="${SAMPLE_PROJECT.id}"] [data-inbox-rail-dot="unread"]`)).toBe(true);
+  await expect(page.locator(`[data-rail-project="${mob.project}"] [data-inbox-rail-dot="unread"]`)).toBeVisible();
   await expect(page.locator('[data-section="review"] h2')).toContainText("2");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(mob.project);
   await page.reload();
@@ -262,15 +261,14 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
   await page.mouse.move(700, 450);
   await expect.poll(bodyX).toBeLessThanOrEqual(0);
   expect(await dot()).toMatchObject({ display: "block", width: "6px", height: "6px" });
-  expect((await dot()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-count]').evaluate(element => getComputedStyle(element).backgroundColor));
+  expect((await dot()).color).toBe(await page.locator('[data-rail-project="P1"] [data-inbox-rail-dot="unread"]').evaluate(element => getComputedStyle(element).backgroundColor));
 
   await page.mouse.move(5, 300);
   await expect.poll(bodyX).toBeGreaterThanOrEqual(-0.01);
-  const waitingCount = page.locator('[data-rail-project="P1"] [data-inbox-rail-count]');
-  await expect(waitingCount).toBeVisible();
-  await expect(waitingCount).toHaveText("3");
-  await expect.poll(() => countDrawnWhole(page, '[data-rail-project="P1"] [data-inbox-rail-count]')).toBe(true);
-  await waitingCount.click();
+  const waitingDot = page.locator('[data-rail-project="P1"] [data-inbox-rail-dot="unread"]');
+  await expect(waitingDot).toBeVisible();
+  await expect.poll(() => countDrawnWhole(page, '[data-rail-project="P1"] [data-inbox-rail-dot="unread"]')).toBe(true);
+  await page.locator('[data-rail-project="P1"]').click();
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
 
   await visit(mob.project);
@@ -286,7 +284,7 @@ test("the collapsed rail shows a pull handle and opens from the pointer or keybo
     await page.keyboard.press("Tab");
   }
   await expect(page.locator('[data-rail-project="P1"]')).toBeFocused();
-  await expect(waitingCount).toBeVisible();
+  await expect(waitingDot).toBeVisible();
   await page.keyboard.press("Enter");
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(SAMPLE_PROJECT.id);
   await expect(page.locator("[data-inbox-left-head] [data-project-trigger]")).toBeFocused();
