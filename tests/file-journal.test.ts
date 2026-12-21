@@ -17,7 +17,7 @@ async function fixture(run: (root: string, task: string) => void | Promise<void>
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'alpacawork-file-journal-'));
   try {
     await initializeWorkspace(root);
-    const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+    const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
       tasks: [{ title: 'Files' }] })).tasks[0].id;
     await run(root, task);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -80,7 +80,7 @@ test('a new write is authorized in the transaction that reserves it; a saved one
 test('a file write goes only by a grant for its own Task, and a refused one leaves nothing', () => fixture(async (root, task) => {
   const { saveTaskAttachment, removeTaskAttachment, moveTaskAttachments } =
     await import('@alpacawork/backend/test-dist/control/task-files.js');
-  const other = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+  const other = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Other' }] })).tasks[0].id;
   const journal = new FileJournal(root), bytes = Buffer.from('granted');
   // authorize grants a write for one Task (AuthorizedWriter); the journal writes no other Task's files by it.

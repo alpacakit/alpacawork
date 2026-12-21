@@ -61,7 +61,7 @@ async function workspace(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(AGENTS)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const tasks = new ControlTaskStore(root);
   const create = async (title: string, parentId: string, kind: 'task' | 'project' = 'task') => {
     if (kind === 'task' && (await tasks.get(parentId)).meta.kind === 'task') responsibleOf(root, parentId);

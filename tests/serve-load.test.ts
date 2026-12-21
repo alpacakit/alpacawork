@@ -165,7 +165,7 @@ test('Push\'s pass asks for the read marks without reading their file again unti
 
 test('bounded audit discovers an unannounced hand edit without changing unrelated task facts', async t => {
   const { root, project, start } = workspace(t);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const mobile = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Mobile' }] })).tasks[0];
   const edited = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Default work' }] })).tasks[0];
   const unrelated = (await commands.create({ parentId: mobile.id, userRequested: null, tasks: [{ title: 'Mobile work' }] })).tasks[0];
@@ -187,7 +187,7 @@ test('bounded audit discovers an unannounced hand edit without changing unrelate
 
 test('project field changes reach nested tasks while preserving the root project detail version', async t => {
   const { root, project, start } = workspace(t);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const mobile = (await commands.create({ kind: 'project', color: '#39659b', parentId: project, userRequested: null, tasks: [{ title: 'Mobile' }] })).tasks[0];
   const child = (await commands.create({ parentId: mobile.id, userRequested: null, tasks: [{ title: 'Mobile work' }] })).tasks[0];
   const server = await start();
@@ -204,7 +204,7 @@ test('project field changes reach nested tasks while preserving the root project
 
 test('a Run cannot read the screen\'s index of every project: its project scope holds on the screen\'s reads', async t => {
   const { root, project, start } = workspace(t);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const secret = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Other project secret' }] })).tasks[0];
   const mobile = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Mobile' }] })).tasks[0];
   const own = (await commands.create({ parentId: mobile.id, userRequested: null, tasks: [{ title: 'Own project' }] })).tasks[0];
@@ -249,7 +249,7 @@ test('a failed records read is retried without another write and keeps the last 
 
 test('a file observation survives a failed records read before its publication', async t => {
   const { root, project, start } = workspace(t);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Files' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Files' }] })).tasks[0];
   fs.mkdirSync(join(root, 'tasks', task.id), { recursive: true });
   const server = await start();
   const advance = DatabaseWorkspaceRecords.prototype.advance;

@@ -239,7 +239,7 @@ async function initializeServerTask(root: string): Promise<string> {
   const writer = new FileWriter(root);
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  return (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' })
+  return (await new ControlTaskCommands(root, { kind: 'human' })
     .create({ parentId: project, userRequested: false, tasks: [{ title: 'Runtime fixture' }] })).tasks[0].id;
 }
 

@@ -156,7 +156,7 @@ async function fixture(t: TestContext, limit = 20, sleepy = false) {
   }
   symlinkSync('/bin/ps', join(root, 'agent-bin/ps'));
   process.env.PATH = join(root, 'agent-bin');
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }), tasks = new ControlTaskStore(root);
+  const commands = new ControlTaskCommands(root, { kind: 'human' }), tasks = new ControlTaskStore(root);
   // A question asks the decide section of its Task's body.
   const create = async (title: string, parentId: string, userRequested: boolean) => (await commands.create({ parentId,
     userRequested, tasks: [{ title, values: { decide: [{ decide_kind: 'choose', decide_question: 'Which way?' }] } }] })).tasks[0];

@@ -47,7 +47,7 @@ test('formal reports accept small and large GIFs and reject forgery, incomplete 
   const root = join(temp, 'workspace'); copyWorkspace(original.root, root);
   let server: Awaited<ReturnType<typeof startServer>> | undefined;
   t.after(async () => { await server?.close(); removeWorkspace(root); removeWorkspace(original.root); rmSync(temp, { recursive: true, force: true }); });
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
     tasks: [{ title: 'Media report fixture' }] })).tasks[0]!;
   const folder = join(root, 'tasks', task.id); mkdirSync(folder, { recursive: true });
   const png = readFileSync('e2e/fixture/wide-report.png');

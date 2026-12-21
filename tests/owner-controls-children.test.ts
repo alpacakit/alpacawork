@@ -64,7 +64,7 @@ async function setup(t: TestContext) {
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: {
     zeta: { ...fixtureAgentSetting('claude'), params: { model: ['large', 'small'], effort: [] } },
   } }));
-  const commands = new ControlTaskCommands(root, human, human);
+  const commands = new ControlTaskCommands(root, human);
   const parent = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0];
   const owner = (await new PlacementCommands(root).placeNewResponsible({ taskId: parent.id, profileKey: 'zeta',
     expectedTaskHash: parent.hash }, human)).placement;
@@ -73,7 +73,7 @@ async function setup(t: TestContext) {
   const asOwner = { kind: 'placement', placementId: owner.id } as const;
   const ownerCaller = { kind: 'run', runId: run.id, placementId: owner.id, taskId: parent.id, role: 'owner',
     responsible: true } as const;
-  const runCommands = new ControlTaskCommands(root, asOwner, { kind: 'run' });
+  const runCommands = new ControlTaskCommands(root, asOwner);
   const child = (await runCommands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Child' }],
     expectedParentHash: await hash(root, parent.id) })).tasks[0];
   const sibling = (await runCommands.create({ parentId: parent.id, userRequested: false, tasks: [{ title: 'Sibling' }],
@@ -190,7 +190,7 @@ test('HTTP run stop from the parent responsible Run stops a child and records wh
   const placed = await new PlacementCommands(h.root).placeNewResponsible({ placedAs: 'default', taskId: h.child.id,
     expectedTaskHash: await hash(h.root, h.child.id) }, h.asOwner);
   const childRun = runningRun(h.root, h.child.id, placed.placement.id);
-  const grandchild = (await new ControlTaskCommands(h.root, human, human).create({ parentId: h.child.id, userRequested: false,
+  const grandchild = (await new ControlTaskCommands(h.root, human).create({ parentId: h.child.id, userRequested: false,
     tasks: [{ title: 'Grandchild' }] })).tasks[0];
   const grandOwner = await new PlacementCommands(h.root).placeNewResponsible({ taskId: grandchild.id,
     profileKey: 'zeta', expectedTaskHash: await hash(h.root, grandchild.id) }, human);

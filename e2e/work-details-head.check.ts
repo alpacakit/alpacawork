@@ -21,7 +21,7 @@ test('work details keeps its summary and column labels readable at phone and PC 
   const placements = new PlacementCommands(scene.root), reports = new TaskReportService(scene.root);
   const hash = async () => (await taskStore.get(made.id)).hash;
   const revision = (placement: string) => store.write(tx => tx.getPlacement(placement)!.revision);
-  const made = (await new ControlTaskCommands(scene.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: scene.project, userRequested: true, tasks: [{ title: 'Compare the invoices' }] })).tasks[0]!;
+  const made = (await new ControlTaskCommands(scene.root, { kind: 'human' }).create({ parentId: scene.project, userRequested: true, tasks: [{ title: 'Compare the invoices' }] })).tasks[0]!;
   const owner = await assignResponsible(scene.root, await taskStore.get(made.id), 'fake');
   const accepted = (result: { outcome: unknown }) => (result.outcome as { request: { runId: string } }).request.runId;
   let ownerRun = accepted(await requests.request({ task: made.id, body: 'Compare the invoices', opId: randomUUID(), expectedTaskHash: await hash(),

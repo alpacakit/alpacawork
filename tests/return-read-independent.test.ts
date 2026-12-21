@@ -46,7 +46,7 @@ for (const stage of ['prepare', 'step'] as const) for (const busy of [true, fals
 
 test('placement reads return detached values, reread each project on the same handle, and expire after success', async t => {
   const { root, project: local } = fixture(t);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const task = (await commands.create({ parentId: local, userRequested: false, tasks: [{ title: 'Local' }] })).tasks[0];
   const people = new PlacementStore(root);
   let placed;
@@ -83,7 +83,7 @@ test('empty Task reconciliations skip placement reads even with project placemen
       return callback(tx);
     });
   });
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   // Only the project Tasks: no Task to work on yet.
   assert.equal(reconcileLinks(root, project).tasks.filter(task => task.meta.kind !== 'project').length, 0);
   const task = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Outside supplied snapshot' }] })).tasks[0];

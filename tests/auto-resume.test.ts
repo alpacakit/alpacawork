@@ -93,7 +93,7 @@ test('a timed limit continues by itself once, after its release, across a receiv
 });
 
 async function placedChild(h: Awaited<ReturnType<typeof setup>>) {
-  const { tasks: [child] } = await new ControlTaskCommands(h.root, human, human)
+  const { tasks: [child] } = await new ControlTaskCommands(h.root, human)
     .create({ parentId: h.taskId, userRequested: false, tasks: [{ title: 'Child work' }] });
   assert.ok(child);
   const placements = new PlacementStore(h.root);

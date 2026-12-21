@@ -18,7 +18,7 @@ async function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-task-get-http-')));
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), AGENTS_TEMPLATE, { mode: 0o600 });
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Current Run facts' }] })).tasks[0]!;
   const writer = new RunStore(root, { busyTimeoutMs: 0 });
   const created = writer.write(tx => createFixtureRun(writer, tx, fields({ task: task.id }), 'Current input'));

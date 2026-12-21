@@ -34,7 +34,7 @@ async function setup(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), config);
-  const task = (await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: false,
+  const task = (await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Selected responsible' }] })).tasks[0];
   const commands = new PlacementCommands(root);
   const hash = () => currentTaskHash(root, task.id);

@@ -22,7 +22,7 @@ async function fixture(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const task = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Owner' }] })).tasks[0];
   const people = new PlacementStore(root);
   const owner = people.place({ taskId: task.id, agentId: people.createAgent().id, profileKey: 'fake', responsible: true });
@@ -43,7 +43,7 @@ test('real child-Task delegation still rejects a ninth Run level', async t => {
   let parentRun = await h.request(), parentPlacement = h.owner.id;
   h.start(parentRun.runId);
   for (let level = 2; level <= 9; level++) {
-    const child = (await new ControlTaskCommands(h.root, { kind: 'placement', placementId: parentPlacement }, { kind: 'run' }).create({ parentId: parentTask.id, userRequested: false,
+    const child = (await new ControlTaskCommands(h.root, { kind: 'placement', placementId: parentPlacement }).create({ parentId: parentTask.id, userRequested: false,
       tasks: [{ title: `Level ${level}` }] })).tasks[0];
     const people = new PlacementStore(h.root);
     const placement = people.place({ taskId: child.id,

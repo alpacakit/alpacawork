@@ -12,7 +12,7 @@ import { commandFetch } from './helpers/command-fetch.ts';
 
 test('change history reads committed settings and protects a confirmed restore across edits and retries', async t => {
   const fixture = callerWorkspace(t);
-  const commands = new ControlTaskCommands(fixture.root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(fixture.root, { kind: 'human' });
   const own = (await commands.create({ parentId: fixture.project, userRequested: false,
     tasks: [{ title: 'Review the release process' }] })).tasks[0]!;
   const placement = await assignResponsible(fixture.root, own, 'codex');
@@ -48,13 +48,25 @@ test('change history reads committed settings and protects a confirmed restore a
 
   await save('Ask for a sign-off before the release.');
   const coordinator = conversationHeaders(randomUUID());
+  await ok(post('commands/task/update', {
+    task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_policy: 'Ask for a sign-off before the release.' },
+  }, randomUUID(), coordinator));
+  await ok(post('commands/task/update', {
+    task: project, expectedTaskHash: currentTaskHash(fixture.root, project), values: { project_summary: 'Review the release process.' },
+  }, randomUUID(), coordinator));
   const update = { task: project, expectedTaskHash: currentTaskHash(fixture.root, project),
     values: { project_policy: 'Ask for a sign-off before the canary and the release.' } };
+  assert.equal((await post('commands/task/update', update, randomUUID(), { authorization })).status, 403);
   const refused = await post('commands/task/update', update, randomUUID(), coordinator);
   assert.equal(refused.status, 400);
   assert.equal((await refused.json()).error.issues[0].path, 'reason');
-  assert.equal((await list(10)).entries.length, 1, 'the first policy save and the reason-less no-op are the only entries');
-  assert.equal((await new ControlTaskStore(fixture.root).get(project)).values.project_policy, 'Ask for a sign-off before the release.');
+  const refusedCreation = await post('commands/task/new', {
+    kind: 'project', parent: project, color: '#39659b', title: 'Project with a policy', values: update.values,
+  }, randomUUID(), coordinator);
+  assert.equal(refusedCreation.status, 400);
+  assert.equal((await refusedCreation.json()).error.issues[0].path, 'reason');
+  assert.equal((await list(10)).entries.length, 1, 'only the first save changed the policy');
+  assert.equal(await current(), 'Ask for a sign-off before the release.');
   await ok(post('commands/task/update', update));
   const page = await list(1);
   assert.equal(page.entries.length, 1);

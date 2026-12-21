@@ -75,7 +75,7 @@ else event({type:'result',session_id:session,is_error:false,result:'synthetic re
     removeWorkspace(workspace); removeWorkspace(original); rmSync(root, { recursive: true, force: true });
   });
   const store = new RunStore(workspace, { busyTimeoutMs: 3000 }); stores.push(store);
-  const task = (await new ControlTaskCommands(workspace, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
+  const task = (await new ControlTaskCommands(workspace, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
     tasks: [{ title: 'Synthetic release startup' }] })).tasks[0]!;
   const people = new PlacementStore(workspace);
   const placement = people.createAndPlace({ taskId: task.id, profileKey: 'fake', responsible: true }).placement; people.close();

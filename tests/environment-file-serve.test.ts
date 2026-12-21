@@ -61,7 +61,7 @@ async function workspace(t: TestContext) {
     } finally { writer.close(); }
     const project = initializeControlFixture(root);
     const agentPath = installAgentStub(root, 'claude', [process.execPath, fake, '--root', root, '--format', 'claude']);
-    const tasks = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null,
+    const tasks = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
       tasks: [{ title: 'Keyed' }, { title: 'Plain' }] })).tasks;
     const people = new PlacementStore(root);
     try {

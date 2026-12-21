@@ -1,4 +1,3 @@
-import type { Caller } from '@alpacawork/contract/command-access';
 import { directionReason, type DirectionOptions } from './action-reasons.js';
 import { assertDependencyAcyclic, dependencyStatus, replaceDependencies } from './dependencies.js';
 import { projectShelfIn, taskShelfIn } from './project-shelf.js';
@@ -21,13 +20,15 @@ import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
 import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
 import { TaskTransition, returnsAt, withControlWrite, tasksIn, type ControlTx } from './task-transition.js';
-import { saveChangeReason, validateChangeReason } from './change-history-record.js';
+import { saveChangeReason } from './change-history-record.js';
 
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
+/** The entry validates the reason only if the write changes a project's policy. */
+type PolicyReason = () => string | null;
 type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
-  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: unknown };
+  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: PolicyReason };
 /** What each lifecycle action makes the Task, and the record it writes. */
 const LIFECYCLE = {
   archive: { lifecycle: 'archived', record: 'archived' },
@@ -72,7 +73,7 @@ function mayRemoveMark(task: ControlTask): void {
 export class ControlTaskCommands {
   private readonly transition = new TaskTransition();
   /** `actor` is the one authorize decided for the command; nothing here asks who may make it. */
-  constructor(readonly root: string, readonly actor: TaskActor, readonly caller: Pick<Caller, 'kind'>) {}
+  constructor(readonly root: string, readonly actor: TaskActor) {}
 
   /** One write: the Task store and the Run store's transaction on the same connection, as TaskTransition takes them. */
   private write<T>(execute: (writer: TaskRepository, tx: ControlTx) => T): Promise<T> {
@@ -150,7 +151,7 @@ export class ControlTaskCommands {
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
     let policyReasonId: number | null | undefined;
     const policyReason = (at: string) => policyReasonId === undefined ? policyReasonId = saveChangeReason(tx.store.connection, {
-      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: validateChangeReason(this.caller, input.reason),
+      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason?.() ?? null,
     }) : policyReasonId;
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
@@ -166,12 +167,12 @@ export class ControlTaskCommands {
   static createAutomationTask(tx: ControlTx, input: { project: string; title: string; origin: AutomationOrigin;
     awaitReview: boolean }) {
     const { automationId, revision, runNumber } = input.origin;
-    return new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber }, { kind: 'program' })
+    return new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber })
       .createIn(tx, { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] }, input.origin)
       .tasks[0]!;
   }
   /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
-  static createTaskInTx(tx: ControlTx, actor: TaskActor, caller: Caller, input: { project: string; title: string; awaitReview: boolean }) {
+  static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
     const writer = new TaskRepository(tx.store.root, tx.store.connection);
     let parent: ControlTask;
     try { parent = writer.get(input.project); }
@@ -183,7 +184,7 @@ export class ControlTaskCommands {
     }
     if (parent.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
-    const commands = new ControlTaskCommands(tx.store.root, actor, caller);
+    const commands = new ControlTaskCommands(tx.store.root, actor);
     const createInput: CreateTasks = { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] };
     return commands.createUnder(writer, tx, parent, createInput, commands.prepareCreate(createInput)).tasks[0]!;
   }
@@ -275,7 +276,7 @@ export class ControlTaskCommands {
    * nothing.
    */
   update(input: { id: string; title?: string; values?: unknown; color?: string; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
-    expectedTaskHash: string; reason?: unknown } & DirectionOptions) {
+    expectedTaskHash: string; reason?: PolicyReason } & DirectionOptions) {
     return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
       if (input.color !== undefined) validateTaskSettings(task.meta.kind, { ...task.settings, color: input.color });
@@ -294,7 +295,7 @@ export class ControlTaskCommands {
       const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
         ? this.record('body_updated') : undefined;
       const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
-        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: validateChangeReason(this.caller, input.reason),
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason?.() ?? null,
       });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));

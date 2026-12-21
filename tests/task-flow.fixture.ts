@@ -44,7 +44,7 @@ export async function taskFlow(t: { after(cleanup: () => void): unknown }) {
   // These synthetic requests deliberately admit no model or effort. Keep that absence explicit.
   setting.params = Object.fromEntries(Object.keys(setting.params).map(key => [key, []]));
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: setting } }), { mode: 0o600 });
-  const commands = new ControlTaskCommands(root, human, human), tasks = new ControlTaskStore(root);
+  const commands = new ControlTaskCommands(root, human), tasks = new ControlTaskStore(root);
   const get = (id: string) => tasks.get(id);
   const state = async (id: string) => (await get(id)).meta.state;
   const reconcile = () => reconcileLinks(root, project);

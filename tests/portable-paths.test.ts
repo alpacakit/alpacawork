@@ -55,7 +55,7 @@ test('POSIX hosts preserve existing POSIX filenames, case sensitivity, and attac
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({
     parentId: project, userRequested: null, tasks: [{ title: 'Naming' }],
   })).tasks[0]!;
   const journal = new FileJournal(root);

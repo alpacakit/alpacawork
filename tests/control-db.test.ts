@@ -38,7 +38,7 @@ async function fixture(run: (root: string) => Promise<void> | void) {
 }
 
 test('one database owns Task, placement, request and Run; hash is derived', async () => fixture(async root => {
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const created = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'One' }] })).tasks[0];
   // The workspace starts with its root project P1; one number sequence names the task below it T2.
   assert.equal(created.id, 'T2');
@@ -91,7 +91,7 @@ test('HTTP operation shares one connection and caught nested failure rolls back 
     let checks = 0;
     const receipt = await control.writeOperationAsync({ opId: 'one', operation: 'task/new', fingerprint: 'same' },
       async () => {
-        const created = await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' })
+        const created = await new ControlTaskCommands(root, { kind: 'human' })
           .create({ parentId: 'P1', userRequested: null, tasks: [{ title: 'Kept' }] });
         const nested = new ControlStore(root);
         try {
@@ -125,7 +125,7 @@ test('a read session keeps only the connections it opened, and nested reads borr
 }));
 
 test('instruction callback failure leaves no Request, Run, Task log or consumed Run number', async () => fixture(async root => {
-  const created = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+  const created = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'One' }] })).tasks[0];
   const placement = (await new PlacementCommands(root).placeNewResponsible({ taskId: created.id,
     profileKey: 'codex', expectedTaskHash: created.hash }, { kind: 'human' })).placement;
@@ -146,7 +146,7 @@ test('instruction callback failure leaves no Request, Run, Task log or consumed 
 }));
 
 test('failed shared write rolls back Task, Request, Run number and receipt', async () => fixture(async root => {
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'One' }] })).tasks[0];
   const control = new ControlStore(root);
   try {
@@ -171,7 +171,7 @@ test('failed shared write rolls back Task, Request, Run number and receipt', asy
 }));
 
 test('Run witness update cannot move a Run to another Task placement or request', async () => fixture(async root => {
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   for (const title of ['First', 'Second']) {
     const created = (await commands.create({ parentId: 'P1', userRequested: null, tasks: [{ title }] })).tasks[0];
     const placement = (await new PlacementCommands(root).placeNewResponsible({ taskId: created.id,
@@ -203,7 +203,7 @@ test('Run witness update cannot move a Run to another Task placement or request'
 }));
 
 test('replacing and releasing a responsible placement retains its ended responsibility', async () => fixture(async root => {
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'One' }] })).tasks[0];
   const commands = new PlacementCommands(root);
   const first = (await commands.placeNewResponsible({ taskId: task.id, profileKey: 'codex',
@@ -236,7 +236,7 @@ test('replacing and releasing a responsible placement retains its ended responsi
 async function schedulerFixture(root: string) {
   writeFileSync(join(root, 'config.yaml'), stringify({ limits: { parallel: 2, run_minutes: 1 },
     agents: { plain: fixtureAgentSetting('codex') } }));
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: null,
     tasks: [{ title: 'Run start' }] })).tasks[0];
   const placements = new PlacementStore(root);
   const owner = placements.createAndPlace({ taskId: task.id, profileKey: 'plain', responsible: true }).placement;

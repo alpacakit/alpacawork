@@ -58,7 +58,7 @@ async function fixture(t: TestContext, { children = 0, userRequested = false, pr
   const writer = new FileWriter(root);
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); } finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const create = async (title: string, parentId: string, marked = false): Promise<{ id: string }> =>
     (await commands.create({ parentId, userRequested: marked, tasks: [{ title, values: decide }] })).tasks[0];
   const place = (taskId: string, profileKey = 'fake', responsible = true): Placement => {

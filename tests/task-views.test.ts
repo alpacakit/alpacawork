@@ -81,7 +81,7 @@ async function setup(t: TestContext) {
         writer.close();
     }
     t.after(async () => { await (await servers.get(root))?.close(); servers.delete(root); rmSync(root, { recursive: true, force: true }); });
-    const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+    const commands = new ControlTaskCommands(root, { kind: 'human' });
     const create = async (title: string, parentId: string) =>
         (await commands.create({ parentId, userRequested: parentId === project ? null : false, tasks: [{ title }] })).tasks[0];
     const top = await create('Top', project);

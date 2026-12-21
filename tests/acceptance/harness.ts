@@ -175,7 +175,7 @@ export async function setup(t: TestContext, parallel = 8, initialize = true, pro
       process.env.PATH = path;
     }
     finally { writer.close(); }
-    task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Acceptance' }] })).tasks[0];
+    task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Acceptance' }] })).tasks[0];
     const people = new PlacementStore(root);
     try { placement = people.place({ taskId: task.id, agentId: people.createAgent('Acceptance agent').id,
       profileKey: profile, responsible: true }); }

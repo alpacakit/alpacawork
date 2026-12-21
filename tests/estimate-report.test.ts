@@ -33,7 +33,7 @@ async function fixture(t: TestContext) {
   writeFileSync(join(root, 'config.yaml'),
     stringify({ agents: { "fake": fixtureAgentSetting('codex') } }));
   const tasks = new ControlTaskStore(root);
-  const created = (await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: false,
+  const created = (await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Estimate' }] })).tasks[0];
   const owner = await assignResponsible(root, await tasks.get(created.id), 'fake');
   const { outcome: { request } } = await new TaskRequestService(root).request({ task: created.id, body: 'Estimate the work',

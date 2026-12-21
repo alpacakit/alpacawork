@@ -38,7 +38,7 @@ async function fixture(t: { after: (fn: () => Promise<void> | void) => void }) {
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Files' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Files' }] })).tasks[0];
   const folder = join(root, new FileJournal(root).taskLocation(task.id).folder);
   assert.equal(folder, join(root, 'tasks', task.id));
   mkdirSync(folder, { recursive: true });
@@ -83,7 +83,7 @@ function runningOn(root: string, task: string) {
 
 test('a Run credential changes files only on its current Task', async t => {
   const { root, project, task: own, start } = await fixture(t);
-  const other = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({
+  const other = (await new ControlTaskCommands(root, { kind: 'human' }).create({
     parentId: project, userRequested: null, tasks: [{ title: 'Other Task' }],
   })).tasks[0];
   const { auth } = runningOn(root, own.id);
@@ -339,7 +339,7 @@ test('a file route takes only its own query: an old ?project= is refused, never 
 test('a Run reaches no entry of the screen, and reads a saved operation only of its own project\'s Tasks', async t => {
   const { root, task: own, start } = await fixture(t);
   // P1 is the root project: a Task right below it belongs to another project than the Run's.
-  const outside = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({
+  const outside = (await new ControlTaskCommands(root, { kind: 'human' }).create({
     parentId: 'P1', userRequested: null, tasks: [{ title: 'Elsewhere' }] })).tasks[0];
   const run = runningOn(root, own.id);
   const server = await start();
@@ -380,7 +380,7 @@ test('existing file URLs remain readable through archive, restore and delete', a
   assert.equal((await fetch(video, { method: 'PUT', headers: {
     ...operation(), 'X-Alpacawork-Content-Digest': fileDigest(videoBytes),
   }, body: new Uint8Array(videoBytes) })).status, 200);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const archived = (await commands.lifecycle({ id: task.id, action: 'archive', expectedTaskHash: task.hash })).task;
   assert.equal(await (await fetch(url)).text(), 'kept');
   const ranged = await fetch(video, { headers: { range: 'bytes=4-7' } });
@@ -499,7 +499,7 @@ test('a child Task serves files by its T number from its own folder', async t =>
   // A task with children keeps its responsible.
   const people = new PlacementStore(root);
   try { people.createAndPlace({ taskId: parent.id, profileKey: 'codex', responsible: true }); } finally { people.close(); }
-  const created = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({
+  const created = (await new ControlTaskCommands(root, { kind: 'human' }).create({
     parentId: parent.id, userRequested: false, tasks: [{ title: 'Child files' }], expectedParentHash: parent.hash,
   })).tasks[0];
   const childFolder = new FileJournal(root).taskLocation(created.id).folder;

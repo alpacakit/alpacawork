@@ -21,7 +21,7 @@ async function setup(t: TestContext) {
   const writer = new FileWriter(root);
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   const first = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'First' }] })).tasks[0].id;
   const second = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Second' }] })).tasks[0].id;
   const store = new PlacementStore(root);

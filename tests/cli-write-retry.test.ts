@@ -142,7 +142,7 @@ test('initial partial success and redirect do not resend',async t=>{
 
 test('a real screen authorization refusal makes one request and keeps one Problem snapshot', async t => {
   const w = callerWorkspace(t);
-  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: w.project,
+  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({ parentId: w.project,
     userRequested: true, tasks: [{ title: 'Refused report' }] })).tasks[0];
   const screen = w.screenRun({ words: `Report ${task.id}`, session: 'refused-screen' });
   const target = await w.start(); await w.startScreenRun(target, screen);
@@ -166,7 +166,7 @@ test('explicit ID with different input is 409; CLI never fetches an unrelated ol
 
 test('run stop after lost response records one stop and replays its receipt',async t=>{
   const w=callerWorkspace(t);
-  const task=(await new ControlTaskCommands(w.root,{kind:'human'},{kind:'human'}).create({parentId:w.project,userRequested:null,tasks:[{title:'Stop'}]})).tasks[0];
+  const task=(await new ControlTaskCommands(w.root,{kind:'human'}).create({parentId:w.project,userRequested:null,tasks:[{title:'Stop'}]})).tasks[0];
   const {assignResponsible}=await import('./helpers/control-fixture.ts');
   const placement=await assignResponsible(w.root,task,'codex');
   const held=w.heldRun({task:task.id,placementId:placement.id,attempt:true});
@@ -180,7 +180,7 @@ test('run stop after lost response records one stop and replays its receipt',asy
 
 test('the same report ID from another active Run conflicts instead of replaying old success',async t=>{
   const w=callerWorkspace(t);
-  const task=(await new ControlTaskCommands(w.root,{kind:'human'},{kind:'human'}).create({parentId:w.project,userRequested:null,tasks:[{title:'Report identity'}]})).tasks[0];
+  const task=(await new ControlTaskCommands(w.root,{kind:'human'}).create({parentId:w.project,userRequested:null,tasks:[{title:'Report identity'}]})).tasks[0];
   const {assignResponsible}=await import('./helpers/control-fixture.ts');
   const {PlacementStore}=await import('@alpacawork/backend/test-dist/control/placements.js');
   const owner=await assignResponsible(w.root,task,'codex');
@@ -245,7 +245,7 @@ for(const corruption of ['unsupported','extra','null','broken'] as const)test(`C
 
 test('a repeated file operation keeps its byte and expected-digest input while caller claims stay server-owned', async t => {
   const w = callerWorkspace(t), target = await w.start(), p = await proxy(t, target, []), op = randomUUID();
-  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: w.project,
+  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({ parentId: w.project,
     userRequested: true, tasks: [{ title: 'Pinned file precondition' }] })).tasks[0];
   const source = w.file('same-file-input.txt', 'same bytes');
   const args = ['task', 'file', 'put', '--task', task.id, '--path', 'same.txt', '--file', source, '--op-id', op];

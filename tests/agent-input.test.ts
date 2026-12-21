@@ -117,7 +117,7 @@ async function setup(t: TestContext) {
   const writer = new FileWriter(root);
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  const taskId: string = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project,
+  const taskId: string = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project,
     userRequested: null, tasks: [{ title: 'Steer fixture' }] })).tasks[0].id;
   const people = new PlacementStore(root);
   let placementId: string;

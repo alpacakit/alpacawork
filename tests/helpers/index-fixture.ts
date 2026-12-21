@@ -38,7 +38,7 @@ export async function setupIndexFixture(t: TestContext) {
   // A responsible needs a launch profile; this one is never launched.
   writeFileSync(join(root, 'config.yaml'),
     stringify({ agents: { "fake": fixtureAgentSetting('codex') } }));
-  const tasks = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const tasks = new ControlTaskCommands(root, { kind: 'human' });
   const parent = (await tasks.create({ parentId: projectId, userRequested: null, tasks: [{ title: 'Parent' }] })).tasks[0];
   // A task with a child keeps its responsible, so Parent has one before Child is created below it.
   await assignResponsible(root, parent, 'fake');

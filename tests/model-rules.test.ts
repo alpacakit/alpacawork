@@ -242,7 +242,7 @@ test('coordinator falls back to the configured default order before automatic co
 
 test('a project Run can read the ancestor rule version listed by the CLI and is denied sibling rules', async t => {
   const w = callerWorkspace(t);
-  const other = (await new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' }).create({
+  const other = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({
     kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Other project' }],
   })).tasks[0]!.id;
   const task = seedFixtureTask(w.root, w.project, 'List model rules');

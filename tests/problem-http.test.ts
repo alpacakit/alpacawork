@@ -10,7 +10,7 @@ import { assignResponsible } from './helpers/control-fixture.ts';
 test('current HTTP errors keep their status and retry advice', async () => {
   // The synthetic root is the project P1. Depth 33 is refused by the real Task command; a task with a child has a
   // responsible, so each one gets one before its child is created.
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' });
   let parent = 'P1';
   for (let depth = 2; depth <= 32; depth++) {
     const task = (await commands.create({ parentId: parent, userRequested: false, tasks: [{ title: `Depth ${depth}` }] })).tasks[0];

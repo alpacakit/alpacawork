@@ -22,7 +22,7 @@ test("production assets are served, RAW files are not, and browser snapshots mat
       stringify({ agents: { "fake": fixtureAgentSetting('codex') } })));
     project = initializeControlFixture(root);
   } finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: "human" }, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: "human" });
   const initialized = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: "Browser contract" }] })).tasks[0];
   // A task with a child has its responsible.
   await assignResponsible(root, initialized, "fake");

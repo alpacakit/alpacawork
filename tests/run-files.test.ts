@@ -33,7 +33,7 @@ async function setup(t: TestContext, seed = true, seedResult?: string) {
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
-  const taskId = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' })
+  const taskId = (await new ControlTaskCommands(root, { kind: 'human' })
     .create({ parentId: project, userRequested: false, tasks: [{ title: 'Run files' }] })).tasks[0].id;
   let id = 'R1';
   if (seed) {

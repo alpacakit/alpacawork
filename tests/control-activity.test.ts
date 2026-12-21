@@ -27,7 +27,7 @@ async function setup(t: TestContext) {
   let project: string;
   try { project = initializeControlFixture(root); writer.save('config.yaml', null, Buffer.from(AGENTS_TEMPLATE)); }
   finally { writer.close(); }
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
     tasks: [{ title: 'Owner task' }] })).tasks[0];
   const placements = new PlacementStore(root);
   const agent = placements.createAgent();

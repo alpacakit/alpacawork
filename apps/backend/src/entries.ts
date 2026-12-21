@@ -17,6 +17,7 @@ import { readRunSummary } from './analysis/run-summary-read.js';
 import { managedInstallation } from './installation/setup.js';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { controlTaskHead } from './control/task-dto.js';
+import { validateChangeReason } from './control/change-history-record.js';
 /** Server implementations of shared commands and the local CLI’s workspace administration. */
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -418,7 +419,7 @@ type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checkli
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {
     act: input => taskAct(`task.${action}`, input),
-    run: (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).lifecycle({
+    run: (root, input, context) => new ControlTaskCommands(root, requireActor(context)).lifecycle({
       id: input.task, action, expectedTaskHash: input.expectedTaskHash,
     }),
   };
@@ -547,7 +548,7 @@ export const taskCommands = {
     run: (root, input, context) => {
       const actor = requireActor(context);
       return withControlWrite(root, tx => {
-        const created = ControlTaskCommands.createTaskInTx(tx, actor, requireCaller(context), {
+        const created = ControlTaskCommands.createTaskInTx(tx, actor, {
           project: input.projectId,
           title: input.title,
           awaitReview: input.awaitReview ?? false,
@@ -591,7 +592,7 @@ export const taskCommands = {
       const actor = requireActor(context);
       try {
         return withControlWrite(root, tx => {
-          const created = ControlTaskCommands.createTaskInTx(tx, actor, requireCaller(context), {
+          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
             project: input.projectId,
             title: input.title,
             awaitReview: input.awaitReview ?? false,
@@ -741,18 +742,15 @@ export const taskCommands = {
         creationParent(root, db, input.parent, caller, context.cwd ?? null));
       const drafts = input.plan ?? [{ title: input.title!, values: input.values, analysisSubject: input.analysisSubject }];
       for (const draft of drafts) authorizeAnalysisSubject(root, context, draft.analysisSubject);
+      const commands = new ControlTaskCommands(root, requireActor(context));
+      const creation = { kind: input.kind, color: input.color, parentId, tasks: drafts,
+        expectedParentHash: input.expectedParentHash, reason: () => validateChangeReason(caller, input.reason) };
       if (caller.kind === 'automation_coordinator_run') {
         const tasks = withCoordinatorTaskBudget(root, caller, { additionalCount: drafts.length }, (tx, _db, { origin }) =>
-          new ControlTaskCommands(root, requireActor(context), caller).createIn(tx, {
-            kind: input.kind, color: input.color, parentId,
-            userRequested: caller.awaitReview, tasks: drafts,
-            expectedParentHash: input.expectedParentHash, reason: input.reason,
-          }, origin).tasks);
+          commands.createIn(tx, { ...creation, userRequested: caller.awaitReview }, origin).tasks);
         return input.plan !== undefined ? { tasks } : { task: tasks[0]! };
       }
-      const { tasks } = await new ControlTaskCommands(root, requireActor(context), caller).create({ kind: input.kind, color: input.color, parentId,
-        userRequested: input.fromUser ?? null, tasks: drafts,
-        expectedParentHash: input.expectedParentHash, reason: input.reason });
+      const { tasks } = await commands.create({ ...creation, userRequested: input.fromUser ?? null });
       if (input.plan !== undefined) return { tasks };
       const task = tasks[0]!;
       if (input.cwd !== undefined) await writeProjectLocation(root, task.id, input.cwd, locationOperation(context));
@@ -764,9 +762,11 @@ export const taskCommands = {
     act: input => taskAct('task.update', input),
     run: async (root, input, context) => {
       authorizeAnalysisSubject(root, context, input.analysisSubject);
-      const { task, result } = await new ControlTaskCommands(root, requireActor(context), requireCaller(context)).update({ id: input.task,
+      const caller = requireCaller(context);
+      const { task, result } = await new ControlTaskCommands(root, requireActor(context)).update({ id: input.task,
         title: input.title, values: input.values, color: input.color, userRequested: input.fromUser, analysisSubject: input.analysisSubject,
-        expectedTaskHash: input.expectedTaskHash, reason: input.reason, trigger: input.trigger, triggerNote: input.triggerNote });
+        expectedTaskHash: input.expectedTaskHash, reason: () => validateChangeReason(caller, input.reason),
+        trigger: input.trigger, triggerNote: input.triggerNote });
       if (input.cwd !== undefined) await writeProjectLocation(root, input.task, input.cwd, locationOperation(context));
       return { task, ...(result && { ignoredTrigger: true as const }) };
     },
@@ -825,11 +825,11 @@ export const taskCommands = {
   },
   'dependency/set': {
     act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).dependencies(input),
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies(input),
   },
   'dependency/clear': {
     act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).dependencies({ ...input, after: [] }),
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies({ ...input, after: [] }),
   },
   'task/move': {
     act: (input, { root, db }) => {
@@ -837,7 +837,7 @@ export const taskCommands = {
       const tasks = new TaskRepository(root, db), tree = new TaskTree(tasks.branch(tasks.projectFor(input.parent)));
       return taskAct('task.move', input, { to: [input.parent, ...tree.ancestors(input.parent).map(task => task.id)] });
     },
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).move({ id: input.task,
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).move({ id: input.task,
     parentId: input.parent === 'none' ? null : input.parent, expectedTaskHash: input.expectedTaskHash }),
   },
   'agent/assign': {
@@ -926,7 +926,7 @@ export const taskCommands = {
       const actor = requireActor(context);
       const { result } = requestStop(root, input, context.opId);
       for (const [taskId, runIds] of stoppedByTask(root, [...result.cancelled, ...result.stop_requested]))
-        await new ControlTaskCommands(root, actor, requireCaller(context)).recordRunStop({ id: taskId, runIds });
+        await new ControlTaskCommands(root, actor).recordRunStop({ id: taskId, runIds });
       return result;
     },
   },
@@ -936,7 +936,7 @@ export const taskCommands = {
   },
   'field/use': {
     act: input => ({ action: { name: 'field.use' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).setSchema({ task: input.task,
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).setSchema({ task: input.task,
     fields: input.inherit ? null : input.fields!, expectedTaskHash: input.expectedTaskHash }),
   },
   'field/list': {

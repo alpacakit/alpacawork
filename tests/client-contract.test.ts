@@ -43,7 +43,7 @@ test('the receivers refuse mismatched or missing CLI contracts before reads, com
   t.after(async () => { await server?.close(); rmSync(root, { recursive: true, force: true }); });
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude') } }));
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Synthetic contract check' }] })).tasks[0]!;
   const folder = join(root, 'tasks', task.id, 'work');
   mkdirSync(folder, { recursive: true });

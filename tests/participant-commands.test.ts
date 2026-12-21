@@ -30,7 +30,7 @@ async function setup(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(AGENTS_TEMPLATE)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Team' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Team' }] })).tasks[0];
   const people = new PlacementStore(root);
   const owner = people.place({ taskId: task.id, agentId: people.createAgent().id,
     profileKey: 'codex', responsible: true });
@@ -114,7 +114,7 @@ test('member with a queued Run cannot be released', async t => {
 
 test('HTTP member assignment binds authorization to the request, not a shared server context', async t => {
   const w = callerWorkspace(t), tasks = new ControlTaskStore(w.root);
-  const commands = new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' });
+  const commands = new ControlTaskCommands(w.root, { kind: 'human' });
   const ownTask = (await commands.create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Team' }] })).tasks[0]!;
   const otherTask = (await commands.create({ parentId: w.project, userRequested: false,

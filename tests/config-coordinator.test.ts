@@ -83,7 +83,7 @@ for (const identity of ['claude', 'codex', 'screen'] as const) {
 }
 
 test('responsible and member Runs cannot save configuration, even with a current hash', async t => {
-  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' });
+  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, { kind: 'human' });
   const task = (await commands.create({ parentId: w.project, userRequested: null, tasks: [{ title: 'Configuration caller' }] })).tasks[0];
   const owner = await assignResponsible(w.root, task, 'codex');
   const member = (await new PlacementCommands(w.root).placeMember({ taskId: task.id, profileKey: 'codex',

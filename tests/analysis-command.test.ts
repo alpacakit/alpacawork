@@ -1289,7 +1289,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       });
     } finally { await app.close(); }
 
-    const { tasks: [task] } = await new ControlTaskCommands(root, actor, actor).create({
+    const { tasks: [task] } = await new ControlTaskCommands(root, actor).create({
       parentId: project, userRequested: true, tasks: [{ title: 'Awaiting a synthetic acceptance' }],
     });
     const id = task!.id;
@@ -1608,7 +1608,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
         const query = { period: '7d', bucket: 'day', timeZone: 'UTC' } as const;
         t.mock.timers.enable({ apis: ['Date'], now: waitStart - 60_000 });
         try {
-          const { tasks: [openWait] } = await new ControlTaskCommands(root, actor, actor).create({
+          const { tasks: [openWait] } = await new ControlTaskCommands(root, actor).create({
             parentId: project, userRequested: true, tasks: [{ title: 'Open waiting task for today bin' }],
           });
           const openId = openWait!.id;

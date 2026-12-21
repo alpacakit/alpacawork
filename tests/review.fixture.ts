@@ -57,7 +57,7 @@ async function setupReview(t: TestContext, { userRequested }: { userRequested: b
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(inertAgentTemplate(root))); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }), tasks = new ControlTaskStore(root);
+  const commands = new ControlTaskCommands(root, { kind: 'human' }), tasks = new ControlTaskStore(root);
   const created = (await commands.create({ parentId: project, userRequested, tasks: [{ title: 'Review target' }] })).tasks[0];
   const placement = await assignResponsible(root, created, 'claude');
   const human = { kind: 'human' } as const;

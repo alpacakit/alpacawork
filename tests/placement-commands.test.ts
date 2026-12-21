@@ -22,7 +22,7 @@ async function setup(t: TestContext) {
   const writer = new FileWriter(root);
   try { writer.save('config.yaml', null, Buffer.from(AGENTS_TEMPLATE));  } finally { writer.close(); }
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Work' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Work' }] })).tasks[0];
   return { root, project, task, commands: new PlacementCommands(root) };
 }
 
