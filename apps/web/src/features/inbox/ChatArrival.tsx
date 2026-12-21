@@ -90,7 +90,9 @@ function deliver(target: HTMLElement, expires: number, fresh: boolean) {
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
     const viewport = scroll?.getBoundingClientRect();
-    const floor = Math.max(0, viewport?.top ?? 0);
+    // The phone list scrolls behind its header.
+    const inset = scroll ? parseFloat(getComputedStyle(scroll).scrollPaddingTop) || 0 : 0;
+    const floor = Math.max(0, (viewport?.top ?? 0) + inset);
     const ceiling = Math.min(innerHeight, panel?.getBoundingClientRect().top ?? from.top, viewport?.bottom ?? innerHeight);
     const visible = from.width && to.width && from.height && from.top >= 0 && from.bottom <= innerHeight &&
       to.height && Math.min(to.bottom, ceiling) - Math.max(to.top, floor) >= to.height / 2;
