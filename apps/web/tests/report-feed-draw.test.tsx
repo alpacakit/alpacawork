@@ -581,7 +581,7 @@ test("a turn jump that first lands on the fallback working card opens the enclos
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
   // Jump while the older page holding Q1's turn head has not arrived yet: lands on the fallback WorkingCard.
-  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "turn-delayed", openChecks: true }); });
+  act(() => { useInboxStore.getState().moveHistoryTo("T1", { kind: "turn", turnKey: "turn-delayed" }); });
   expect(document.querySelector('[data-working-row][data-turn="turn-delayed"] [data-working-turn-checks]')).not.toBeNull();
   expect(questionToggle().getAttribute("aria-expanded")).toBe("false");
 
