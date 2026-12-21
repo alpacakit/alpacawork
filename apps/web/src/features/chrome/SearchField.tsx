@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { toolbarField } from "@/components/ui/input";
 import { useTypingPause } from "@/components/ui/typing-pause";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { cn } from "@/lib/utils";
@@ -58,7 +59,7 @@ export function SearchField({ className, scope = "auto", compact = false, showSh
     setDraft(nextActive ? state.query : "");
   }), [scope]);
   return (
-    <label className={cn("flex h-control-md min-w-0 items-center gap-2 rounded-md border border-lit-line bg-field px-2 text-muted focus-within:border-ink", className)}>
+    <label className={cn(toolbarField, "flex min-w-0 items-center gap-2 px-2 text-muted", className)}>
       <Icon name="search" className={compact ? "size-3.5 flex-none" : undefined} />
       <input
         ref={(input) => registerSearchClose(input, () => { cancel(); setDraft(""); })}

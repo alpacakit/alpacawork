@@ -12,7 +12,7 @@ export function DecisionFigures({ decisions, by, open }: {
   const { t } = useTranslation("analysis");
   const source = { source: "decisions", decisionBy: by } as const;
   if (!decisions.taken.length) return <p className="text-sm text-muted">{t("overview.empty")}</p>;
-  return <div className="grid gap-x-7 gap-y-3 sm:grid-cols-3">
+  return <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-7 gap-y-3">
     <div>{decisions.taken.map(({ kind, count }) => <Figure key={kind} label={t(`overview.decision.${kind}`)} value={format("plain", count)}
       open={() => open({ ...source, decisionCode: kind })} />)}</div>
     <div>{decisions.causes.map(({ kind, count }) => <Figure key={kind} label={t(`cause.${kind}`)} value={format("plain", count)}

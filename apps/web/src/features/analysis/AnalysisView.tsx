@@ -62,21 +62,22 @@ function AnalysisBody({ place, mode }: Props) {
   return <>
     <ListScroll ref={setRoot} overlaid className="-mx-3 overflow-x-hidden overflow-y-auto px-3">
       <div className="@container/analysis pb-12">
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 narrow:justify-between">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-1 pb-7 @max-[36rem]/analysis:justify-between">
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
             items={PERIODS.map(each => [each, t(`period.${each}`)] as const)} />
-          <div className="flex items-center gap-0.5 whitespace-nowrap narrow:order-last narrow:w-full">
+          <div className="flex items-center gap-0.5 whitespace-nowrap @max-[36rem]/analysis:order-last @max-[36rem]/analysis:w-full">
             <StepButton direction="left" next={earlier} step={showSpan} />
-            <b className="min-w-[13em] px-1.5 text-center font-semibold narrow:min-w-0 narrow:flex-1">
+            <b className="min-w-[13em] px-1.5 text-center font-semibold @max-[36rem]/analysis:min-w-0 @max-[36rem]/analysis:flex-1">
               {days ? `${spanLabel(days.from, days.to)}${length > 1 && !preset ? `${t("sep")}${t("period.days", { count: length })}` : ""}` : " "}
             </b>
             <StepButton direction="right" next={later} step={showSpan} />
           </div>
-          <RebuildAnalysisButton />
-          <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold"
-            onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
-            <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
-          </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <RebuildAnalysisButton />
+            <Button variant="outline" onClick={() => useViewStore.getState().showAnalysis({ ...place, card: cardSpanOf(span) })}>
+              <Icon name={shareIcon()} className="size-3.5" />{t("card.make")}
+            </Button>
+          </div>
         </div>
         <section ref={core.ref} data-analysis-section="core">
           <ReadPart set={set} skeleton={<OverviewSkeleton core />}>

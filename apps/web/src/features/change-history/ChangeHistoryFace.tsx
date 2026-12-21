@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
+import { toolbarField } from "@/components/ui/input";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -302,7 +303,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
 
             {/* Filter controls: search + kind + day (responsive at 375 / 768 / 1280) */}
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex h-control-md min-w-44 flex-1 items-center gap-2 rounded-md border border-lit-line bg-field px-2.5 text-muted focus-within:border-ink narrow:min-w-full narrow:h-10">
+              <label className={cn(toolbarField, "flex min-w-44 flex-1 items-center gap-2 px-2.5 text-muted narrow:h-10 narrow:min-w-full")}>
                 <Icon name="search" className="size-4 flex-none" />
                 <input
                   type="search"
@@ -349,7 +350,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                       kind: (event.target.value || undefined) as ChangeHistoryKind | undefined,
                     })
                   }
-                  className="h-control-md min-w-36 narrow:min-w-0 narrow:flex-1 narrow:h-10"
+                  className={cn(toolbarField, "min-w-36 narrow:h-10 narrow:min-w-0 narrow:flex-1")}
                 >
                   <option value="">{t("filters.kindAll")}</option>
                   {CHANGE_HISTORY_KINDS.map((kind) => (
@@ -366,7 +367,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                   onChange={(event) =>
                     updateChangeHistory({ day: event.target.value || undefined })
                   }
-                  className="h-control-md min-w-36 narrow:min-w-0 narrow:flex-1 narrow:h-10"
+                  className={cn(toolbarField, "min-w-36 narrow:h-10 narrow:min-w-0 narrow:flex-1")}
                 >
                   <option value="">{t("filters.dayAll")}</option>
                   {CHANGE_HISTORY_DAY_PRESETS.map((preset) => (
@@ -469,6 +470,7 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                               <div key={chunk.id} data-change-minor-group={chunk.id} className="bg-well/55">
                                 <button
                                   type="button"
+                                  data-change-disclosure
                                   data-change-minor-toggle={chunk.id}
                                   aria-expanded={minorExpanded}
                                   onClick={() => {
@@ -530,30 +532,31 @@ export function ChangeHistoryFace({ place }: { place: ChangeHistoryPlace }) {
                     >
                       <button
                         type="button"
+                        data-change-disclosure
                         data-change-day-toggle={group.dayKey}
                         aria-expanded={dayOpen}
                         onClick={() => {
                           captureAnchor(`[data-change-day-toggle="${group.dayKey}"]`);
                           setOpenDays((prev) => ({ ...prev, [group.dayKey]: !dayOpen }));
                         }}
-                        className="flex w-full cursor-pointer items-center justify-between gap-3 bg-well/50 px-3.5 py-2.5 text-left hover:bg-row-hover narrow:min-h-11 narrow:px-3"
+                        className="block w-full cursor-pointer bg-well/50 px-3.5 text-left hover:bg-row-hover narrow:px-3"
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="flex min-h-10 items-center justify-between gap-2 narrow:min-h-11">
+                          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                             <span className="text-xs font-semibold text-ink">{headingText}</span>
                             <span className="text-xs text-muted tabular-nums">
                               {truncated
                                 ? t("day.countMore", { count: group.entries.length })
                                 : t("day.count", { count: group.entries.length })}
                             </span>
-                          </div>
-                          {!dayOpen && group.entries[0] && (
-                            <p className="m-0 mt-0.5 truncate text-xs text-soft">
-                              {historyEntryTitle(group.entries[0], t, projectNames)}
-                            </p>
-                          )}
-                        </div>
-                        <DisclosureChevron open={dayOpen} />
+                          </span>
+                          <DisclosureChevron open={dayOpen} />
+                        </span>
+                        {!dayOpen && group.entries[0] && (
+                          <span className="block truncate pb-2.5 text-xs text-soft">
+                            {historyEntryTitle(group.entries[0], t, projectNames)}
+                          </span>
+                        )}
                       </button>
 
                       {dayOpen && (
@@ -702,25 +705,26 @@ function TimelineRow({
     <div data-change-row={entry.seq} data-change-kind={entry.target.kind}>
       <button
         type="button"
+        data-change-disclosure
         data-change-row-toggle={entry.seq}
         aria-expanded={expanded}
         onClick={onToggle}
         className={cn(
-          "flex w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-row-hover narrow:flex-wrap narrow:gap-x-2 narrow:gap-y-1 narrow:px-3 narrow:min-h-11",
-          expanded && "bg-row-picked",
+          "grid w-full cursor-pointer grid-cols-[3rem_auto_minmax(0,1fr)_auto_auto] items-center gap-3 px-3.5 py-2.5 text-left transition-colors narrow:min-h-11 narrow:grid-cols-[3rem_auto_minmax(0,1fr)_auto] narrow:gap-x-2 narrow:gap-y-1 narrow:px-3",
+          expanded ? "bg-row-picked" : "hover:bg-row-hover",
         )}
       >
-        <span className="w-12 flex-none font-mono text-xs text-soft tabular-nums">
+        <span className="font-mono text-xs text-soft tabular-nums">
           {formatEntryClock(entry.at, i18n.language)}
         </span>
-        <span className="inline-flex flex-none items-center gap-1 rounded-sm border border-line bg-well px-1.5 py-0.5 text-xs text-muted">
+        <span className="inline-flex items-center gap-1 rounded-sm border border-line bg-well px-1.5 py-0.5 text-xs text-muted">
           <Icon name={kindIcon(entry.target.kind)} className="size-3.5 flex-none" />
           <span>{kindLabel(t, entry.target.kind)}</span>
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink narrow:order-last narrow:basis-full narrow:whitespace-normal narrow:[overflow-wrap:anywhere]">
+        <span className="min-w-0 truncate text-sm font-medium text-ink narrow:col-span-full narrow:row-start-2 narrow:whitespace-normal narrow:[overflow-wrap:anywhere]">
           {historyEntryTitle(entry, t, projectNames)}
         </span>
-        <Tag className="flex-none">{actionLabel(t, entry.action)}</Tag>
+        <Tag className="justify-self-start whitespace-normal">{actionLabel(t, entry.action)}</Tag>
         <DisclosureChevron open={expanded} />
       </button>
 

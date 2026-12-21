@@ -35,7 +35,7 @@ export function RebuildAnalysisButton() {
   }
 
   return <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-    <Button variant="outline" className="flex-none gap-1.5 rounded-full px-3.5 font-semibold"
+    <Button variant="outline"
       onClick={rebuild} disabled={state.kind === "running"}>
       <Icon name="reload" className={state.kind === "running" ? "size-3.5 motion-safe:animate-spin" : "size-3.5"} />
       {state.kind === "failed" && state.reason !== "permission" ? t("rebuild.retry") : t("rebuild.action")}

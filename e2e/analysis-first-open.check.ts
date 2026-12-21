@@ -528,6 +528,13 @@ test.describe("phone", () => {
     await noSidewaysSlide(page, runtime.origin);
   });
 
+  test("the close button on a phone's check details is reachable below the header", async ({ page, runtime }) => {
+    await page.goto(`${runtime.origin}/?face=analysis&check=fixture-check`);
+    const details = page.getByRole("dialog", { name: "Check details" });
+    await details.getByRole("button", { name: "Close", exact: true }).tap({ timeout: 5000 });
+    await expect(details).toHaveCount(0);
+  });
+
   test("flicking the share card down closes it and keeps the analysis open", async ({ page, runtime }) => {
     await page.goto(`${runtime.origin}/?face=analysis`);
     await page.getByRole("button", { name: "Share", exact: true }).tap();

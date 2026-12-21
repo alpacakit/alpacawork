@@ -10,7 +10,7 @@ import { daysBetween, dayLabel, format, splitFigure, inUnit, monthLabel, numberT
 import { axisLabels } from "./charts";
 import { useWidthBucket } from "@/lib/element-width";
 import { OpenMark, tipAround } from "./parts";
-import { ANALYSIS_GRID, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
+import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
@@ -26,11 +26,11 @@ type Days = { from: string; to: string };
 
 /**
  * The rows' grid: the left (names and numbers) and the chart. On a wide page the left is as wide as one of the four lead
- * numbers above (a quarter, less their gaps); narrower (a window beside it), a third. It never goes under 15rem, the room
- * its names keep to one line each beside their numbers: below that the chart gives up its width instead.
+ * numbers above (a quarter, less their gaps); narrower (a window beside it), a third. Below 36rem the chart and its
+ * legend stack so each has room to be read.
  */
 export const GRID = ANALYSIS_GRID;
-export const LEFT = "col-start-1", RIGHT = "col-start-2 min-w-0";
+const LEFT = "col-start-1";
 
 /** Four numbers across the top, three columns each; on a phone two by two. */
 export function Leads({ children }: { children: ReactNode }) {
@@ -85,12 +85,12 @@ export function Parts({ items = [], line }: { items?: PartItem[]; line?: Lines<L
       {items.map(item => {
         const cells = <>
           <span className={name}>{item.color && <TextMark className="me-2"><i aria-hidden className={cn("inline-block size-2 flex-none rounded-xs", item.color)} /></TextMark>}{item.name}</span>
-          <span data-part-col="value" className={value}>{item.value}{item.onOpen ? <OpenMark /> : <i aria-hidden className="inline-block size-3 flex-none" />}</span>
+          <span data-part-col="value" className={value}>{item.value}{item.onOpen ? <OpenMark /> : <i aria-hidden className="inline-block size-3.5 flex-none" />}</span>
           <span data-part-col="share" className={cn(share, "text-soft tabular-nums")}>{item.share ?? ""}</span>
         </>;
         // A part that opens its tasks: the whole line takes the press and the keys, as one way in.
         return item.onOpen ? <button key={item.name} type="button" data-part-index={item.index} onClick={item.onOpen}
-          className={cn(row, "group/open -mx-1.5 rounded-sm px-1.5 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px")}>{cells}</button>
+          className={cn(row, "group/open -mx-1.5 rounded-sm px-1.5 text-start hover:bg-hover focus-visible:bg-hover active:translate-y-px pointer-coarse:min-h-9")}>{cells}</button>
           : <div key={item.name} className={row}>{cells}</div>;
       })}
       {linesOf(line).map((item, index) => <Fragment key={item.name}>
@@ -151,7 +151,7 @@ export function Row({ row, left, children, className }: { row?: number; left: Re
         from the first, the room of the tallest of the span's numbers and every day's legend (each unseen but the one
         shown), so pointing at a day never makes the row taller nor runs it into the next. */}
     <RowSpanLeft row={row} left={left} />
-    {children && <div className={cn(RIGHT, "row-start-1 narrow:mt-3")}>{children}</div>}
+    {children && <div className={ANALYSIS_GRID_BODY}>{children}</div>}
     {/* After the chart, so the keys go from the chart to its day's parts; drawn over the left's room. Escape there
         lets go of the day and gives the focus to the chart. */}
     <RowDayOverlay row={row} />
@@ -255,7 +255,7 @@ export type Changes = ChangeMark[] | "reading" | "failed";
  * What the group's charts are drawn from, the same while a day is pointed at, so pointing redraws none of their bars.
  * `pointedNow`: the day pointed at as of now, for what a key or a press does.
  */
-type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean;
+type GroupState = { bins: Bin[]; span: Days; bucket: Bucket; rows: RowSay[]; narrow: boolean; stacked: boolean;
   pointedNow: () => Pointed | null; dayName: (at: number) => string; names: string[]; openDay: (list: (bin: Bin) => DayList) => void;
   /** Shows a day (null: none) at once, dropping a day waiting to be shown. */
   point: (at: number | null, row?: number, box?: Box) => void;
@@ -338,6 +338,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     return () => { removeEventListener("scroll", close, true); removeEventListener("pointerdown", away, true); };
   }, [pointed, narrow]);
   const self = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
   // The first resize observation has the group's layout. Later commits also measure when the chart content changes
   // (never when only the hovered day moves).
   useLayoutEffect(() => {
@@ -353,6 +354,8 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       // Growing or replacing the charts can change the group's height without affecting the number columns.
       if (next === width) return;
       width = next;
+      // The same container query as the row grid decides where day columns can receive the pointer.
+      if (!narrow) setStacked(getComputedStyle(root).getPropertyValue("--analysis-stacked") === "1");
       measureParts(root, true);
     });
     watch.observe(root);
@@ -361,7 +364,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     if (document.fonts?.status === "loading")
       void document.fonts.ready.then(() => { if (live) measureParts(root, true); });
     return () => { live = false; watch.disconnect(); };
-  }, []);
+  }, [narrow]);
   const chartOf = (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null;
   // A list gives the focus back to what opened it, as every window does (Layers: only when the focus was in it or is
   // gone, never taking it from where the person moved it). What opens a list from here is a chart: it takes the focus
@@ -433,11 +436,11 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
     const widths = self.current && measuredParts.get(self.current)?.widths;
     return widths ? { "--part-value": widths.value, "--part-share": widths.share } as CSSProperties : undefined;
   };
-  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, narrow, names, dayName: (at: number) => names[at]!,
+  const group = useMemo<GroupState>(() => ({ bins, span, bucket, rows, narrow, stacked, names, dayName: (at: number) => names[at]!,
     pointedNow: () => now.current, cancel, chartOf: (row: number) => self.current?.querySelector<HTMLElement>(`[data-row="${row}"] [data-chart-row]`) ?? null,
     partStyle,
     point: (...args) => acts.current.point(...args), pointSoon: (...args) => acts.current.pointSoon(...args),
-    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, names, cancel]);
+    press: (...args) => acts.current.press(...args), openDay: list => acts.current.openDay(list) }), [bins, span, bucket, rows, narrow, stacked, names, cancel]);
   const hover = useMemo<PointedState>(() => ({ hovered: passing ?? shown?.at ?? null, chosen: chosen < 0 ? null : chosen }), [passing, shown, chosen]);
   // Index chart `[data-bin]` nodes once per bin/content commit (excluding ChangeStrip, which lights its own diamonds),
   // so following the pointer toggles only the previously and newly lit bin elements with zero querySelectorAll walks.
@@ -456,7 +459,7 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       }
     }
     binIndex.current = index;
-  }, [bins, narrow, children]);
+  }, [bins, narrow, stacked, children]);
   useLayoutEffect(() => {
     const apply = (name: string, kept: { current: HTMLElement[] }, days: number[]) => {
       for (const element of kept.current) element.removeAttribute(name);
@@ -472,13 +475,13 @@ export function ChartGroup({ bins, span, today, bucket, rows, open, children }: 
       : hover.chosen === null || hover.chosen === hover.hovered ? [hover.hovered] : [hover.hovered, hover.chosen];
     apply("data-lit", litNodes, litDays);
     apply("data-chosen", chosenNodes, hover.chosen === null ? [] : [hover.chosen]);
-  }, [hover.hovered, hover.chosen, bins, narrow, children]);
+  }, [hover.hovered, hover.chosen, bins, narrow, stacked, children]);
   return <GroupContext value={group}><PointedContext value={hover}><PointedRowContext value={shown}>
     {!narrow && <span aria-live="polite" className="sr-only">{said}</span>}
-    <div ref={self} className="relative" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
-      {!narrow && <Columns layer="back" />}
+    <div ref={self} className="relative @max-[36rem]/analysis:[--analysis-stacked:1]" onMouseLeave={narrow ? undefined : close} onKeyDownCapture={cancel} onFocusCapture={cancel}>
+      {!narrow && !stacked && <Columns layer="back" />}
       <div className="relative">{children}</div>
-      {!narrow && <Columns layer="front" />}
+      {!narrow && !stacked && <Columns layer="front" />}
     </div>
     {narrow && shown?.box && <MobileDayWindow bins={bins} day={dayName(shown.at)} say={rows[shown.row]!} room={roomOf(rows[shown.row]!)} at={shown.at} box={shown.box}
       onList={listOf(shown.at, shown.row) ? () => press(shown.at, shown.row) : null}
@@ -507,8 +510,8 @@ function under(x: number, y: number, self: Element) {
 }
 
 /**
- * The group's day columns over the charts' nine grid columns, through every row (a computer's). Behind the charts:
- * the chosen span's band and the day pointed at. In front: a column a day that takes the pointer and the press.
+ * Day columns run through the group when charts sit beside their legends. When they stack, each chart gets its
+ * own columns so the front layer cannot cover the metric buttons above it.
  */
 const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
   const group = useGroup();
@@ -523,9 +526,10 @@ const Columns = memo(function Columns({ layer }: { layer: "back" | "front" }) {
     if (same && dayIntent(from, trace) === "wait") group.pointSoon(at, row);
     else group.point(at, row);
   };
-  return <div aria-hidden={layer === "back"} className={cn(GRID, "pointer-events-none absolute inset-x-0 top-6 bottom-6", layer === "front" && "z-1")}>
+  return <div aria-hidden={layer === "back"} className={cn("pointer-events-none absolute",
+    group.stacked ? "inset-0 grid" : cn(GRID, "inset-x-0 top-6 bottom-6"), layer === "front" && "z-1")}>
     {/* Leaving the day columns lets go of the day, unless for the same row (its legend, on the left). */}
-    <div className={cn(RIGHT, "grid auto-cols-[minmax(0,1fr)] grid-flow-col")} onMouseLeave={layer === "front" ? event => {
+    <div className={cn("grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col", !group.stacked && "col-start-2")} onMouseLeave={layer === "front" ? event => {
       group.cancel();
       const row = group.pointedNow()?.row, to = event.relatedTarget;
       if (!(to instanceof Element && row !== undefined && to.closest(`[data-row="${row}"]`))) group.point(null);
@@ -672,7 +676,7 @@ function DayLegend({ say, at, day, onList, still }: { say: RowSay; at: number; d
     <Parts items={(say.parts?.(at) ?? []).map((part, index) => ({ color: part.color, name: part.name, share: part.share, index,
       value: figure(part.value), onOpen: part.list ? () => onList(part.list!) : undefined }))}
       line={linesOf(say.line).map(line => ({ ...line,
-        value: <>{figure(line.value(at))}<i aria-hidden className="inline-block size-3 flex-none" /></>, base: line.base?.(at) }))} />
+        value: <>{figure(line.value(at))}<i aria-hidden className="inline-block size-3.5 flex-none" /></>, base: line.base?.(at) }))} />
   </div>;
 }
 
@@ -732,7 +736,9 @@ function Frame({ row, scale, lines, height, children }: { row: number; scale: Sc
     <div className={cn("relative", height)}>
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-t border-rule" />
       <i aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-rule" />
+      {!group.narrow && group.stacked && <Columns layer="back" />}
       <div className="absolute inset-0 border-b border-lit-line">{children}</div>
+      {!group.narrow && group.stacked && <Columns layer="front" />}
     </div>
   </div></>;
 }

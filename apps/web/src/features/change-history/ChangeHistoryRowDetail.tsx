@@ -137,7 +137,7 @@ export function ChangeHistoryRowDetail({
   return (
     <div
       data-change-detail={entry.seq}
-      className="space-y-3 border-t border-rule bg-well/60 px-3.5 py-3 text-sm text-ink narrow:px-3"
+      className="flex flex-col gap-3 border-t border-rule bg-well/60 px-3.5 py-3 text-sm text-ink narrow:px-3"
     >
       {/* Factual metadata row: actor, target ID, live version, affected projects, Git ref/status */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
@@ -254,43 +254,44 @@ export function ChangeHistoryRowDetail({
         </div>
       )}
 
-      {/* Action footer */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-rule/80 pt-2.5">
-        {detail.canUndo && (
-          <Button
-            type="button"
-            variant="outline"
-            data-change-restore-undo={entry.seq}
-            className="narrow:min-h-10"
-            onClick={() => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)}
-          >
-            {t("detail.restoreUndo")}
-          </Button>
-        )}
-        {detail.canRestorePoint && (
-          <Button
-            type="button"
-            variant="outline"
-            data-change-restore-point={entry.seq}
-            className="narrow:min-h-10"
-            onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
-          >
-            {t("detail.restorePoint")}
-          </Button>
-        )}
-        {canOpenTarget && (
-          <Button
-            type="button"
-            variant="ghost"
-            data-change-open-target={entry.seq}
-            className="ms-auto gap-1.5 narrow:ms-0 narrow:min-h-10"
-            onClick={openLinkedTarget}
-          >
-            <Icon name={targetOpenIcon(entry.target.kind)} className="size-3.5 flex-none" />
-            <span>{openTargetLabel}</span>
-          </Button>
-        )}
-      </div>
+      {(detail.canUndo || detail.canRestorePoint || canOpenTarget) && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-rule/80 pt-2.5">
+          {detail.canUndo && (
+            <Button
+              type="button"
+              variant="outline"
+              data-change-restore-undo={entry.seq}
+              className="narrow:min-h-10"
+              onClick={() => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)}
+            >
+              {t("detail.restoreUndo")}
+            </Button>
+          )}
+          {detail.canRestorePoint && (
+            <Button
+              type="button"
+              variant="outline"
+              data-change-restore-point={entry.seq}
+              className="narrow:min-h-10"
+              onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
+            >
+              {t("detail.restorePoint")}
+            </Button>
+          )}
+          {canOpenTarget && (
+            <Button
+              type="button"
+              variant="ghost"
+              data-change-open-target={entry.seq}
+              className="ms-auto gap-1.5 narrow:ms-0 narrow:min-h-10"
+              onClick={openLinkedTarget}
+            >
+              <Icon name={targetOpenIcon(entry.target.kind)} className="size-3.5 flex-none" />
+              <span>{openTargetLabel}</span>
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
