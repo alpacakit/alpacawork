@@ -8,7 +8,7 @@ import { AgentMark } from "@/components/ui/agent-mark";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
 import { useWorkspaceSelector } from "@/data/workspace-store";
-import type { Listed } from "@/features/tree/listed-tasks";
+import { listedTask, type Listed } from "@/features/tree/listed-tasks";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { useViewStore } from "@/state/view-store";
 
@@ -49,8 +49,9 @@ export function useListArrival({ todo, doing }: Rows, tasks: ReadonlyMap<string,
   }, [project, tasks, doing, todo]);
 
   const arrival = useChatArrival();
-  const task = arrival && tasks.get(arrival.id);
-  return task && arrival.phase !== "created" ? { task, phase: arrival.phase, stage: arrival.stage } : null;
+  if (!arrival || arrival.phase === "created") return null;
+  const listed = doing.find(row => row.task.id === arrival.id);
+  return listed ? { task: listedTask(listed), phase: arrival.phase, stage: arrival.stage } : null;
 }
 
 /** Draw outside the scroll clip. Read both endpoints once, then move only the light, never the list. */
