@@ -10,7 +10,7 @@ import { isEarlier, sectionDays, useSections } from "./section-fold";
 import { isDatedRead, subscribeReads } from '@/data/read-model';
 import type { ReadAssessment } from '@/data/read-model';
 import { rowTask } from '@/data/map';
-import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useCallback, useSyncExternalStore, useEffect, useMemo, useRef, type RefObject } from "react";
 import { useQueryClient, useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 import type { TaskProjectedPageDTO, TaskPageRowDTO } from "@alpacawork/contract/control";
 import { useClosedCounts, useHomeList, useIsTaskRead, readerTask, useReadState, useTaskChildProgress, useTaskIndex, useWorkspaceInfo } from "@/data/queries";
@@ -47,7 +47,8 @@ function useSelectedSection(rows: readonly HomeRow[], index: TaskIndex, root: st
     const row = rows.find(row => row.taskId === id);
     const task = readerTask(client, root, id) ?? index.byId.get(id);
     const section = homeTaskSection(row?.section, task?.state);
-    return section === "review" && task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : section;
+    if (section === "review") return task && row && isEarlier(waitingAt({ task, row }), today) ? "review/earlier" : undefined;
+    return section;
   });
 }
 
@@ -94,10 +95,10 @@ export function useListedTasks(mode: "inbox" | "other") {
   return { bySection, reviewDays, finished, finishedRead, home, index, closedCounts, openSections, toggleSection };
 }
 
-export function PageTail({ page, read, root, style }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null>; style?: CSSProperties }) {
+export function PageTail({ page, read, root }: { page: PageRead; read: ReadView; root: RefObject<HTMLDivElement | null> }) {
   const sentinel = useRef<HTMLDivElement>(null);
   usePageSentinel(sentinel, page, root);
-  return <div ref={sentinel} data-page-tail style={style} className="sticky left-0 min-h-2 text-xs text-muted">
+  return <div ref={sentinel} data-page-tail className="sticky left-0 min-h-2 text-xs text-muted">
     {(page.isPending && page.isFetching || page.isFetchingNextPage) && <RegionSkeleton shape="rows" />}
     <PageReadFailure page={page} read={read} />
   </div>;

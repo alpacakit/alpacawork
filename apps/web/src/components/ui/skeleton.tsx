@@ -29,7 +29,7 @@ export function HeldWords({ words, shown = false }: { words: string; shown?: boo
 const LENGTHS = ["w-3/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
 const length = (row: number) => LENGTHS[row % LENGTHS.length];
 
-/** One row of the icon-free, single-rail inbox task list: flush-left two-line title and metadata. */
+/** One row of the icon-free, single-rail inbox task list: flush-left two-line title and aligned micro-grid metadata. */
 function InboxListRow({ row }: { row: number }) {
   return (
     <li className="min-w-0 px-(--inbox-row-pad) py-(--inbox-row-py)">
@@ -37,9 +37,9 @@ function InboxListRow({ row }: { row: number }) {
         <Bar className={cn("h-3.5", length(row))} />
         <Bar className="ms-auto h-3 w-10 flex-none" />
       </div>
-      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-2.5">
-        <Bar className="h-3 w-12 flex-none" />
-        <Bar className="h-3 w-9 flex-none" />
+      <div className="mt-(--inbox-sp-1) flex h-4 items-center gap-(--inbox-sp-2)">
+        <div className="w-(--inbox-col-status) flex-none"><Bar className="h-3 w-12" /></div>
+        <div className="w-(--inbox-col-id) flex-none"><Bar className="h-3 w-8" /></div>
         <Bar className="h-3 w-16 flex-none" />
       </div>
     </li>
@@ -56,19 +56,22 @@ function InboxListFace() {
       <div data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
         <section data-inbox-section="doing">
           <div data-inbox-doing-card>
-            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-2) px-(--inbox-row-pad)">
+            <div data-inbox-doing-head className="flex items-center justify-between gap-(--inbox-sp-3) px-[calc(var(--inbox-row-pad)-var(--inbox-hair))]">
               <div className="flex items-center gap-(--inbox-sp-1)">
                 <Bar className="h-3.5 w-14" />
                 <Bar className="h-3 w-4" />
               </div>
-              <div className="flex items-center gap-(--inbox-sp-2)">
+              <div className="flex items-center gap-(--inbox-sp-3)">
                 <Bar className="h-3 w-8" />
-                <Bar className="h-3 w-12" />
+                <div className="flex items-center gap-(--inbox-sp-2)">
+                  <Bar className="h-3 w-12" />
+                  <Bar className="h-3 w-(--inbox-col-bars)" />
+                </div>
               </div>
             </div>
           </div>
         </section>
-        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-2)">
+        <div data-inbox-mode-bar className="flex items-center gap-(--inbox-sp-1)">
           <Bar className="h-(--inbox-ctrl-sm-h) w-22 rounded-(--inbox-r-sm)" />
           <Bar className="h-(--inbox-ctrl-sm-h) w-24 rounded-(--inbox-r-sm)" />
         </div>

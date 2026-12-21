@@ -270,7 +270,7 @@ html[data-page-inbox-chat-held] [data-inbox] {
 :dir(rtl) [data-history-buttons] svg { transform: scaleX(-1); }
 
 [data-inbox-left-head] {
-  --inbox-project-pad: var(--inbox-sp-2);
+  --inbox-project-pad: var(--inbox-sp-3);
   gap: var(--inbox-sp-1);
 }
 [data-inbox-left-head] [data-project-trigger] {
@@ -335,9 +335,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 }
 
 /* ── The task list ──
-   Waiting-first, icon-free, single-rail editorial hierarchy (zero section indentation):
-   - Outer box edge (0px): In progress strip/card, active Seg pill, hovered/selected row pill, composer box
-   - Single inner text rail (--inbox-row-pad = 12px): In progress title, Seg label, day/section headers, and every task title & line-2 status word */
+   Waiting-first, icon-free, single-rail editorial grid (zero section indentation):
+   - Outer box rail (0px): project trigger, In progress card, active Seg pill, row pill, coordinator pill, composer box
+   - Single inner text rail (--inbox-row-pad = 12px): project title, In progress label, Seg label, day/section headings,
+     every task title & line-2 status word, and coordinator trigger
+   - Micro-grid column tracks: aligned status word, task ID, and right-hand live telemetry (agents, rate, waveform bars) */
 [data-inbox-task-list] [data-inbox-list-scroll] { overflow-anchor: none; }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-list-scroll-room: var(--inbox-sp-3);
@@ -345,6 +347,12 @@ html[data-page-inbox-chat-held] [data-inbox] {
   --inbox-row-py: var(--inbox-sp-2);
   --inbox-row-title-lh: var(--inbox-lh-body);
   --inbox-shelf-line: color-mix(in oklab, var(--inbox-line) 75%, transparent);
+  --inbox-col-status: 5.25rem;
+  --inbox-col-id: 2.75rem;
+  --inbox-col-agents: 2.75rem;
+  --inbox-col-rate: 3.75rem;
+  --inbox-col-rate-compact: 2.75rem;
+  --inbox-col-bars: 48px;
   margin-inline-end: calc(-1 * var(--inbox-list-frame-pad));
 }
 :is([data-inbox-task-list], [data-inbox-list-skeleton]) [data-inbox-list-scroll] {
@@ -398,15 +406,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
   outline-offset: calc(-1 * var(--inbox-ring));
 }
 
-/* In progress: quiet hairline-framed live telemetry strip when folded; unfolds into a recessed tray with 0px shift. */
+/* In progress: hairline-framed live telemetry drawer with constant opaque fill so `data-fold-surface` glides cleanly without flashing. */
 [data-inbox-doing-card] {
   border: var(--inbox-hair) solid var(--inbox-line);
   border-radius: var(--inbox-r-md);
-  background: color-mix(in oklab, var(--inbox-fill) 45%, transparent);
-  transition: background-color var(--inbox-dur) var(--inbox-ease-out);
-}
-[data-inbox-doing-card][data-open] {
-  background: var(--inbox-fill);
+  background: color-mix(in oklab, var(--inbox-fill) 65%, var(--inbox-here));
 }
 [data-inbox-doing-head] {
   min-height: calc(var(--inbox-subbar-h) - 2 * var(--inbox-hair));
@@ -417,9 +421,10 @@ html[data-page-inbox-chat-held] [data-inbox] {
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair));
   color: var(--inbox-ink-2);
 }
+/* Open toggle right padding (8px) + head gap (4px) = 12px (--inbox-sp-3), matching folded gap so agents stay at 0px shift. */
 [data-inbox-doing-card][data-open] [data-inbox-doing-toggle] {
   border-radius: calc(var(--inbox-r-md) - var(--inbox-hair)) calc(var(--inbox-r-md) - var(--inbox-hair)) 0 0;
-  padding-inline-end: var(--inbox-sp-1);
+  padding-inline-end: var(--inbox-sp-2);
 }
 [data-inbox-doing-toggle] [data-disclosure-name] {
   font-size: var(--inbox-fs-ui);
@@ -429,25 +434,35 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-doing-speed] {
   padding-inline-end: calc(var(--inbox-row-pad) - var(--inbox-hair));
 }
-/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail title alignment. */
+[data-inbox-doing-speed]:empty {
+  display: none;
+}
+/* Concentric tray inset: hair (1px) border + (sp-1 - hair) (3px) body padding + sp-2 (8px) row padding = sp-3 (12px) exact single-rail alignment. */
 [data-inbox-doing-body] {
   --inbox-row-pad: var(--inbox-sp-2);
   border-top: var(--inbox-hair) solid var(--inbox-line);
   padding: calc(var(--inbox-sp-1) - var(--inbox-hair));
 }
+[data-inbox-task-list]:not([data-width-tier="wide"]) [data-inbox-doing-body] {
+  --inbox-col-id: 2.25rem;
+  --inbox-col-agents: 2rem;
+}
+[data-inbox-doing-meta] [data-row-running-runs] {
+  min-inline-size: var(--inbox-col-agents);
+}
 [data-inbox] [data-inbox-doing-body] li[data-row] {
   border-radius: var(--inbox-r-sm);
 }
 
-/* Shared Seg mode switcher directly above the list it controls, aligned flush to the outer edge & inner text rail. */
+/* Shared Seg mode switcher directly above the list it controls; constant top gap keeps fold glides jump-free. */
 [data-inbox-mode-bar] {
   margin-block-end: var(--inbox-sp-4);
 }
 [data-inbox-section="doing"] + [data-inbox-mode-bar] {
   margin-block-start: var(--inbox-sp-4);
 }
-[data-inbox-section="doing"][data-doing-tray="open"] + [data-inbox-mode-bar] {
-  margin-block-start: var(--inbox-sp-5);
+[data-inbox-view][data-view-enter="switch"] {
+  animation: motion-rise var(--motion-base) var(--ease-out) backwards;
 }
 [data-inbox-mode-bar] [data-seg] {
   padding-inline: var(--inbox-row-pad);
@@ -484,11 +499,11 @@ html[data-page-inbox-chat-held] [data-inbox] {
 [data-inbox-day-line] + ul[data-inbox-rows] {
   margin-block-start: var(--inbox-sp-1);
 }
-ul[data-inbox-rows] + [data-inbox-day-line] {
+ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   margin-block-start: var(--inbox-sp-6);
 }
-[data-inbox-day-line] + [data-inbox-day-line] {
-  margin-block-start: var(--inbox-sp-3);
+[data-inbox-earlier-body] {
+  padding-block-start: var(--inbox-sp-3);
 }
 [data-inbox-day-line] [data-disclosure-name] {
   font-weight: var(--inbox-fw-medium);
@@ -533,8 +548,8 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
   margin-inline: var(--inbox-row-pad);
   border-bottom: var(--inbox-hair) solid var(--inbox-shelf-line);
 }
-[data-inbox-other-sections] [data-section] + ul[data-inbox-rows] {
-  margin-block-start: var(--inbox-sp-1);
+[data-inbox-other-sections] [data-inbox-section-body] {
+  padding-block-start: var(--inbox-sp-1);
 }
 [data-inbox-shelved-list] {
   margin-block-start: var(--inbox-sp-6);
@@ -598,8 +613,12 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 [data-inbox-row-meta] button::before {
   inset-block: calc(-1 * var(--inbox-hair)) calc(-1 * var(--inbox-row-py));
 }
+/* Line-2 metadata micro-grid: review status words and task IDs share quiet minimum tracks so columns align vertically. */
+[data-inbox-section="review"] [data-inbox-status-word] {
+  min-inline-size: var(--inbox-col-status);
+}
 [data-inbox] [data-inbox-task-list] [data-inbox-row-id] {
-  min-inline-size: 0;
+  min-inline-size: var(--inbox-col-id);
   color: inherit;
 }
 [data-inbox-task-list] [data-picked] :is([data-inbox-row-id], [data-inbox-row-meta], [data-inbox-row-time]) {
@@ -639,6 +658,7 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 [data-inbox="sheet"] :is([data-inbox-left-head], [data-inbox-search]) {
   --inbox-ctrl-h: var(--inbox-bar-h);
+  --inbox-project-pad: var(--inbox-sp-2);
   height: calc(var(--inbox-ctrl-h) + 2 * var(--inbox-hair));
   padding-inline: var(--inbox-gutter);
 }
@@ -677,7 +697,6 @@ ul[data-inbox-rows] + [data-inbox-day-line] {
 }
 [data-inbox="sheet"] :is([data-inbox-task-list], [data-inbox-list-skeleton]) {
   --inbox-row-h: var(--inbox-bar-h);
-  --inbox-chip-h: var(--inbox-subbar-h);
   --inbox-ctrl-sm-h: var(--inbox-subbar-h);
   --inbox-row-py: calc(var(--inbox-sp-2) + var(--inbox-sp-0));
   --inbox-row-title-lh: var(--inbox-lh-read);
@@ -748,8 +767,8 @@ html[data-inbox-page="columns"] {
     color: var(--inbox-ink-2);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill]:not([data-coordinator-pill-split]) {
-    /* Its mark stands on the rows' mark line. */
-    padding-inline: var(--inbox-list-lead) var(--inbox-sp-3);
+    /* Align on the task list's single inner text rail (--inbox-sp-3). */
+    padding-inline: var(--inbox-sp-3);
   }
   @media (hover: hover) {
     & [data-coordinator-fold-area] :is([data-coordinator-pill]:not([data-coordinator-pill-split]), [data-coordinator-queue-button], [data-coordinator-take-back-parked]):not(:disabled):hover {
@@ -763,7 +782,7 @@ html[data-inbox-page="columns"] {
     gap: var(--inbox-sp-1);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-expand] {
-    padding-inline: var(--inbox-list-lead) var(--inbox-sp-2);
+    padding-inline: var(--inbox-sp-3) var(--inbox-sp-2);
     color: var(--inbox-ink-2);
   }
   & [data-coordinator-fold-area] [data-coordinator-pill-split] [data-coordinator-cancel-unsent] {

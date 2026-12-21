@@ -1,6 +1,7 @@
 import { isFinished } from "@alpacawork/contract/branch";
 import { Fragment, memo, useId, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { DisclosureBody } from "@/components/ui/disclosure";
 import { Seg } from "@/components/ui/tabs";
 import { TaskId } from "@/components/ui/task-id";
 import { TONE, stateWord, taskLook } from "@/components/ui/tone";
@@ -12,7 +13,6 @@ import type { Task } from "@/data/types";
 import type { TaskSection } from "@/domain/tasks";
 import { TodayMarks } from "@/features/analysis/TodayMarks";
 import { AutomationAttentionRows } from "@/features/automations/AttentionRows";
-import { useSentMark } from "@/features/coordinator/sent-mark";
 import { useWaitedWord } from "@/features/reader/StartOrder";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
@@ -44,12 +44,7 @@ import { type Day, useDayWords } from "@/features/tree/section-fold";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { SentArc, SentWord } from "@/features/tree/SentArc";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
-import {
-  HeadingAgents,
-  HeadingSpeedUnit,
-  HeadingTokenSpeed,
-  RowTokenSpeed,
-} from "@/features/tree/token-speed";
+import { HeadingAgents, HeadingTokenSpeed, RowTokenSpeed } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -60,7 +55,10 @@ export type ListWidthTier = "stacked" | "compact" | "wide";
 
 export const DEFAULT_LIST_WIDTH = 520;
 
-export function listWidthTier(width: number): ListWidthTier {
+const OTHER_SECTIONS = ["awaited", "todo", "held", "done"] as const;
+type OtherSection = (typeof OTHER_SECTIONS)[number];
+
+function listWidthTier(width: number): ListWidthTier {
   return width < 400 ? "stacked" : width < 430 ? "compact" : "wide";
 }
 
@@ -77,9 +75,10 @@ export function useListWidthTier(
 
 /**
  * Waiting-first, icon-free, single-rail task list for desktop and phone:
- * - Top collapsible In progress live telemetry bar (agents + tok/s + 60s waveform when folded; unfolds cleanly into a tray).
- * - Shared Seg mode switcher directly above the list it controls (Waiting for you | Others).
- * - Zero horizontal section indentation: every heading, day divider, and task row aligns on one flush-left rail.
+ * - Top collapsible In progress live telemetry drawer (`DisclosureBody` + `data-fold-surface`) with aligned tracks.
+ * - Shared `Seg` mode switcher directly above the list it controls (`Waiting for you` | `Others`).
+ * - Zero horizontal section indentation: headings, day shelves, and two-line micro-grid rows align on one rail.
+ * - Compositor-only motion: `DisclosureBody` owns folds, CSS `motion-rise` owns mode switches, `AnimatedRows` owns live row moves.
  */
 export function HomeTaskList({ mode, overlaid = false, widthTier }: {
   mode: TaskList;
@@ -96,132 +95,260 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 
   const { home, index, closedCounts, reviewDays, openSections, toggleSection, bySection, finished, finishedRead } =
     useListedTasks(mode);
-  const { doing: doingOpen, "review/earlier": earlierOpen } = openSections;
   const scrollRoot = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const initialMode = useRef(mode);
+  const modeSwitched = useRef(false);
+  if (mode !== initialMode.current) modeSwitched.current = true;
   useLayoutEffect(() => { if (scrollRoot.current) scrollRoot.current.scrollTop = 0; }, [mode]);
-  const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
 
+  const workingTops = useMemo(() => sectionTops(bySection.doing, index), [bySection.doing, index]);
   const visibleOthers = useMemo(
-    () => (["awaited", "todo", "held", "done"] as const).filter(
-      (sec) => (sec === "done" ? closedCounts.finished > 0 : bySection[sec].length > 0),
-    ),
+    () => OTHER_SECTIONS.filter((sec) => (sec === "done" ? closedCounts.finished > 0 : bySection[sec].length > 0)),
     [bySection, closedCounts.finished],
   );
   const activeReviewDays = useMemo(
     () => reviewDays.days.filter((day) => day.rows.length > 0),
     [reviewDays.days],
   );
-  const earlierDays = earlierOpen ? reviewDays.earlier?.days : undefined;
+  const earlierOpen = openSections["review/earlier"];
   const navigation = useMemo(() => {
     const nodes: Listed[] = [];
     if (openSections.doing) nodes.push(...bySection.doing);
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
     } else {
-      for (const day of [...activeReviewDays, ...(earlierDays ?? [])]) nodes.push(...day.rows);
+      const earlierDays = earlierOpen ? reviewDays.earlier?.days ?? [] : [];
+      for (const day of [...activeReviewDays, ...earlierDays]) nodes.push(...day.rows);
     }
     return { ids: drawnTaskIds({ nodes }), open: openListedTask };
-  }, [mode, visibleOthers, openSections, bySection, activeReviewDays, earlierDays]);
+  }, [mode, visibleOthers, openSections, bySection, activeReviewDays, earlierOpen, reviewDays.earlier]);
   useListNavigationSource(navigation);
-  useListMotion(sheet, [navigation]);
 
   const otherCount =
     home.counts.awaited + home.counts.todo + home.counts.held + closedCounts.finished + closedCounts.shelved;
 
-  const dated = isDatedRead(finishedRead.assessment);
-  const rowsOf = (rows: readonly Listed[], section: TaskSection) => (
-    <ul data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
-      {rows.map(({ task, row }) => (
-        <InboxTaskRow
-          key={task.id}
-          task={task}
-          row={row}
-          dated={!row && dated}
-          section={section}
-          compactSpeed={compactSpeed}
-        />
-      ))}
-    </ul>
-  );
-
-  const other = mode === "other";
-  const doingCount = bySection.doing.length;
-  const doingShown = doingOpen && doingCount > 0;
-  const showDayCounts = activeReviewDays.length > 1 || Boolean(reviewDays.earlier);
-
-  const doingSection = doingCount === 0 ? null : (
-    <section
-      data-inbox-section="doing"
-      data-doing-tray={doingShown ? "open" : "folded"}
+  return (
+    <div
+      data-inbox-task-list={mode}
+      data-width-tier={widthTier}
+      data-inbox-controls
+      className="flex min-h-0 flex-1 flex-col animate-read-appearance"
     >
-      <div data-inbox-doing-card data-open={doingShown || undefined}>
+      <ListScroll
+        ref={scrollRoot}
+        overlaid={overlaid}
+        fade={overlaid ? "start" : "both"}
+        data-inbox-list-scroll
+        tabIndex={overlaid ? 0 : undefined}
+        className={overlaid ? "isolate overscroll-y-none" : "pb-(--inbox-sp-4)"}
+      >
+        <div ref={sheet} className="relative">
+          {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
+          <DoingSection
+            rows={bySection.doing}
+            workingTops={workingTops}
+            open={openSections.doing}
+            compactSpeed={compactSpeed}
+            onToggle={() => toggleSection("doing")}
+          />
+          <div data-inbox-mode-bar className="flex flex-none items-center">
+            <Seg
+              size="sm"
+              label={t("inbox.view.inbox")}
+              value={mode}
+              onChange={setListMode}
+              items={[
+                ["inbox", sectionName(tt, "review"), waitingCount],
+                ["other", t("inbox.otherHeading"), otherCount],
+              ]}
+              className="gap-(--inbox-sp-1)"
+            />
+          </div>
+          <div
+            key={mode}
+            data-inbox-view={mode}
+            data-view-enter={modeSwitched.current ? "switch" : "initial"}
+          >
+            {mode === "other" ? (
+              <OtherView
+                sections={visibleOthers}
+                bySection={bySection}
+                openSections={openSections}
+                closedCounts={closedCounts}
+                finished={finished}
+                finishedRead={finishedRead}
+                dated={isDatedRead(finishedRead.assessment)}
+                scrollRoot={scrollRoot}
+                compactSpeed={compactSpeed}
+                onToggle={toggleSection}
+              />
+            ) : (
+              <InboxView
+                stacked={stacked}
+                waitingCount={waitingCount}
+                activeDays={activeReviewDays}
+                earlier={reviewDays.earlier}
+                earlierOpen={earlierOpen}
+                compactSpeed={compactSpeed}
+                onToggleEarlier={() => toggleSection("review/earlier")}
+              />
+            )}
+          </div>
+        </div>
+      </ListScroll>
+    </div>
+  );
+}
+
+/** Collapsible In progress telemetry drawer with `data-fold-surface` so card border, rows, and tabs glide together. */
+function DoingSection({
+  rows,
+  workingTops,
+  open,
+  compactSpeed,
+  onToggle,
+}: {
+  rows: readonly Listed[];
+  workingTops: readonly Task[];
+  open: boolean;
+  compactSpeed: boolean;
+  onToggle: () => void;
+}) {
+  const { t: tt } = useTranslation("tree");
+  if (rows.length === 0) return null;
+  return (
+    <section data-inbox-section="doing">
+      <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
         <div
           data-section="doing"
           data-inbox-doing-head
-          className={cn("flex items-center", doingShown && "gap-(--inbox-sp-2)")}
+          className={cn("flex items-center", open && "gap-(--inbox-sp-1)")}
         >
           <DisclosureButton
             data-inbox-doing-toggle
             name={sectionName(tt, "doing")}
-            count={doingCount}
-            open={doingShown}
-            onToggle={() => toggleSection("doing")}
+            count={rows.length}
+            open={open}
+            onToggle={onToggle}
             quiet
             truncate
-            className={cn(
-              "min-w-0 flex-1",
-              doingShown ? "gap-(--inbox-sp-2)" : "gap-(--inbox-sp-3)",
-            )}
+            className="min-w-0 flex-1 gap-(--inbox-sp-3)"
           >
             {workingTops.length > 0 && (
               <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
                 <HeadingAgents tops={workingTops} />
-                {!doingShown && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
+                {!open && <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} folded />}
               </span>
             )}
           </DisclosureButton>
           {/* Expanded speed includes the interactive SpeedHelp button, so it sits beside rather than inside DisclosureButton. */}
-          {doingShown && workingTops.length > 0 && (
-            <span data-inbox-doing-speed className="flex flex-none items-baseline gap-(--inbox-sp-1)">
+          {open && workingTops.length > 0 && (
+            <span data-inbox-doing-speed className="flex flex-none items-baseline">
               <HeadingTokenSpeed tops={workingTops} compact={compactSpeed} />
-              {compactSpeed && <HeadingSpeedUnit tops={workingTops} />}
             </span>
           )}
         </div>
-        {doingShown && (
+        <DisclosureBody open={open} release>
           <div data-inbox-doing-body>
-            {rowsOf(bySection.doing, "doing")}
+            <AnimatedRows rows={rows} section="doing" dated={false} compactSpeed={compactSpeed} />
           </div>
-        )}
+        </DisclosureBody>
       </div>
     </section>
   );
+}
 
-  const modeTabs = (
-    <div data-inbox-mode-bar className="flex flex-none items-center">
-      <Seg
-        size="sm"
-        label={t("inbox.view.inbox")}
-        value={mode}
-        onChange={setListMode}
-        items={[
-          ["inbox", sectionName(tt, "review"), waitingCount],
-          ["other", t("inbox.otherHeading"), otherCount],
-        ]}
-        className="gap-(--inbox-sp-1)"
-      />
-    </div>
+/** Waiting-for-you view: active days open by default, older days behind a compositor-animated disclosure. */
+function InboxView({
+  stacked,
+  waitingCount,
+  activeDays,
+  earlier,
+  earlierOpen,
+  compactSpeed,
+  onToggleEarlier,
+}: {
+  stacked: boolean;
+  waitingCount: number;
+  activeDays: readonly Day<Listed>[];
+  earlier: { count: number; days: Day<Listed>[] } | null;
+  earlierOpen: boolean;
+  compactSpeed: boolean;
+  onToggleEarlier: () => void;
+}) {
+  const { t: tt } = useTranslation("tree");
+  const showDayCounts = activeDays.length > 1 || Boolean(earlier);
+  return (
+    <section data-inbox-section="review">
+      <AutomationAttentionRows stacked={stacked} />
+      {waitingCount === 0 ? (
+        <p data-inbox-empty-review className="m-0 text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-soft">
+          {tt("home.turnNone")}
+        </p>
+      ) : (
+        <>
+          {activeDays.map((day) => (
+            <Fragment key={day.key}>
+              <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
+              <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+            </Fragment>
+          ))}
+          {earlier && (
+            <div data-inbox-earlier>
+              <DayLine count={earlier.count} fold={{ open: earlierOpen, onToggle: onToggleEarlier }} />
+              <DisclosureBody open={earlierOpen} release>
+                <div data-inbox-earlier-body>
+                  {earlier.days.map((day) => (
+                    <Fragment key={day.key}>
+                      <DayLine day={day} />
+                      <AnimatedRows rows={day.rows} section="review" dated={false} compactSpeed={compactSpeed} />
+                    </Fragment>
+                  ))}
+                </div>
+              </DisclosureBody>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
+}
 
-  const content = other ? (
+/** Secondary status sections (Waiting, Not started, Held, Finished) with smooth compositor folds. */
+function OtherView({
+  sections,
+  bySection,
+  openSections,
+  closedCounts,
+  finished,
+  finishedRead,
+  dated,
+  scrollRoot,
+  compactSpeed,
+  onToggle,
+}: {
+  sections: readonly OtherSection[];
+  bySection: ReturnType<typeof useListedTasks>["bySection"];
+  openSections: ReturnType<typeof useListedTasks>["openSections"];
+  closedCounts: ReturnType<typeof useListedTasks>["closedCounts"];
+  finished: ReturnType<typeof useListedTasks>["finished"];
+  finishedRead: ReturnType<typeof useListedTasks>["finishedRead"];
+  dated: boolean;
+  scrollRoot: RefObject<HTMLDivElement | null>;
+  compactSpeed: boolean;
+  onToggle: (section: OtherSection) => void;
+}) {
+  const { t } = useTranslation("ui");
+  const { t: tt } = useTranslation("tree");
+  return (
     <div data-inbox-other-sections>
-      {visibleOthers.length === 0 && !closedCounts.shelved ? (
+      {sections.length === 0 && !closedCounts.shelved ? (
         <p className="m-0 px-(--inbox-sp-4) py-(--inbox-sp-8) text-center text-(length:--inbox-fs-body)/[var(--inbox-lh-body)] text-soft">
           {t("inbox.none")}
         </p>
       ) : (
-        visibleOthers.map((sec) => {
+        sections.map((sec) => {
           const items = bySection[sec];
           const isOpen = openSections[sec];
           const count = sec === "done" ? closedCounts.finished : items.length;
@@ -233,12 +360,16 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 name={sectionName(tt, sec)}
                 count={count}
                 open={isOpen}
-                onToggle={() => toggleSection(sec)}
+                onToggle={() => onToggle(sec)}
               >
                 {sec === "done" && <span className="ms-auto flex flex-none items-center"><TodayMarks /></span>}
               </SectionHead>
-              {isOpen && rowsOf(items, sec)}
-              {isOpen && sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
+              <DisclosureBody open={isOpen} release>
+                <div data-inbox-section-body>
+                  <AnimatedRows rows={items} section={sec} dated={sec === "done" && dated} compactSpeed={compactSpeed} />
+                  {sec === "done" && <PageTail page={finished} read={finishedRead} root={scrollRoot} />}
+                </div>
+              </DisclosureBody>
             </section>
           );
         })
@@ -249,58 +380,36 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
         </ul>
       )}
     </div>
-  ) : (
-    <section data-inbox-section="review">
-      <AutomationAttentionRows stacked={stacked} />
-      {waitingCount === 0 ? (
-        <p data-inbox-empty-review className="m-0 text-(length:--inbox-fs-meta)/[var(--inbox-lh-meta)] text-soft">
-          {tt("home.turnNone")}
-        </p>
-      ) : (
-        <>
-          {activeReviewDays.map((day) => (
-            <Fragment key={day.key}>
-              <DayLine day={day} count={showDayCounts ? day.rows.length : undefined} />
-              {rowsOf(day.rows, "review")}
-            </Fragment>
-          ))}
-          {reviewDays.earlier && (
-            <>
-              <DayLine
-                count={reviewDays.earlier.count}
-                fold={{ open: earlierOpen, onToggle: () => toggleSection("review/earlier") }}
-              />
-              {earlierDays?.map((day) => (
-                <Fragment key={day.key}>
-                  <DayLine day={day} />
-                  {rowsOf(day.rows, "review")}
-                </Fragment>
-              ))}
-            </>
-          )}
-        </>
-      )}
-    </section>
   );
+}
 
+/** Open-section row list with its own `useListMotion` owner, separate from `DisclosureBody` folds and mode switches. */
+function AnimatedRows({
+  rows,
+  section,
+  dated,
+  compactSpeed,
+}: {
+  rows: readonly Listed[];
+  section: TaskSection;
+  dated: boolean;
+  compactSpeed: boolean;
+}) {
+  const listRef = useRef<HTMLUListElement>(null);
+  useListMotion(listRef, [rows]);
   return (
-    <div data-inbox-task-list={mode} data-width-tier={widthTier} data-inbox-controls className="flex min-h-0 flex-1 flex-col">
-      <ListScroll
-        ref={scrollRoot}
-        overlaid={overlaid}
-        fade={overlaid ? "start" : "both"}
-        data-inbox-list-scroll
-        tabIndex={overlaid ? 0 : undefined}
-        className={overlaid ? "isolate overscroll-y-none" : "pb-(--inbox-sp-4)"}
-      >
-        <div ref={sheet} className="relative">
-          {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
-          {doingSection}
-          {modeTabs}
-          {content}
-        </div>
-      </ListScroll>
-    </div>
+    <ul ref={listRef} data-inbox-rows={section} className="m-0 flex list-none flex-col p-0">
+      {rows.map(({ task, row }) => (
+        <InboxTaskRow
+          key={task.id}
+          task={task}
+          row={row}
+          dated={!row && dated}
+          section={section}
+          compactSpeed={compactSpeed}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -349,7 +458,7 @@ function DayLine({ day, count, fold }: { day?: Day<Listed>; count?: number; fold
  * - Zero leading status icon and zero section indentation: title and line-2 metadata align flush with headings.
  * - Unread dot sits quietly inside the row's left padding with 0px title shift; pending arc sits beside the time.
  * - Line 1: readable full-width task title + right-aligned time.
- * - Line 2: aligned semantic status word (only colored text on the row), quiet ID, subtle project swatch + name, and live work figures.
+ * - Line 2: aligned micro-grid tracks for status word, quiet ID, project swatch + name, and right-aligned live telemetry.
  */
 const InboxTaskRow = memo(function InboxTaskRow({
   task: rawTask,
@@ -367,7 +476,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
   const { t } = useTranslation(["ui", "people"]);
   const { task, selected, progress, unread: changed, rowProps, titleProps } = useListedRow({ task: rawTask, row, dated });
   const waited = useWaitedWord(task);
-  const sent = useSentMark(task);
   const parentInView = useTaskExists(!dated ? task.parent : null, true);
   const metaId = useId();
   const timeId = useId();
@@ -384,7 +492,6 @@ const InboxTaskRow = memo(function InboxTaskRow({
       {...rowProps}
       data-motion-key={task.id}
       data-picked={selected || undefined}
-      data-inbox-row-section={section}
       className="relative flex items-stretch"
     >
       <div
@@ -399,66 +506,70 @@ const InboxTaskRow = memo(function InboxTaskRow({
         className="relative min-w-0 flex-1 cursor-pointer"
       >
         {changed && <i data-unread aria-hidden="true" />}
-        <div data-inbox-row-content className="min-w-0">
-          <div data-inbox-row-top className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
-            <button
-              type="button"
-              ref={titleRef}
-              data-inbox-line-open
-              {...titleProps}
-              aria-describedby={`${metaId} ${timeId}`}
-              className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
-            >
-              <SentWord task={task} />
-              <span data-inbox-row-title data-quiet-title={quietTitle || undefined} dir="auto">
-                {task.title}
-              </span>
-            </button>
-            <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
-              {sent && <SentArc task={task} say={false} />}
-              <StatusTime task={task} />
-            </span>
-          </div>
-
-          <div
-            id={metaId}
-            data-inbox-row-meta
-            className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-2) text-xs"
+        <div className="flex min-w-0 items-baseline gap-(--inbox-sp-3)">
+          <button
+            type="button"
+            ref={titleRef}
+            data-inbox-line-open
+            {...titleProps}
+            aria-describedby={`${metaId} ${timeId}`}
+            className="min-w-0 flex-1 cursor-pointer truncate text-left after:absolute after:inset-0 after:content-['']"
           >
-            {reviewTone && (
-              <span
-                data-inbox-status-word={reviewTone}
-                className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
-              >
-                <RowKindWord task={task} />
-              </span>
-            )}
-            {section === "awaited" && <AwaitedNote task={task} />}
-            {isStoppedDone && (
-              <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
-                {stateWord("stopped", t)}
-              </span>
-            )}
-            <span data-inbox-row-id className="flex-none tabular-nums">
-              {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
+            <SentWord task={task} />
+            <span data-inbox-row-title data-quiet-title={quietTitle || undefined} dir="auto">
+              {task.title}
             </span>
-            <RowProjectTile project={task.projectId} />
-            {progress && (
-              <span data-row-progress className="flex-none tabular-nums">
-                {t("people:line.children", progress)}
-              </span>
-            )}
-            <WaitedNote waited={waited} />
-            <StatusNotes task={task} />
-            <MadeByMark task={task} />
-            {section === "doing" && (
-              <span data-inbox-doing-meta className="relative z-1 ms-auto flex flex-none items-baseline gap-x-(--inbox-sp-2)">
-                <ReportTime task={task} />
-                <RunningRuns task={task} />
-                <RowTokenSpeed task={task} inline={compactSpeed} />
-              </span>
-            )}
-          </div>
+          </button>
+          <span id={timeId} data-inbox-row-time className="relative z-1 flex flex-none items-center gap-(--inbox-sp-1) text-xs tabular-nums">
+            <SentArc task={task} />
+            <StatusTime task={task} />
+          </span>
+        </div>
+
+        <div
+          id={metaId}
+          data-inbox-row-meta
+          className="flex min-w-0 flex-nowrap items-baseline gap-x-(--inbox-sp-2) text-xs"
+        >
+          {reviewTone && (
+            <span
+              data-inbox-status-word={reviewTone}
+              className={cn("inline-flex flex-none items-baseline gap-(--inbox-sp-1) font-medium", TONE[reviewTone])}
+            >
+              <RowKindWord task={task} />
+            </span>
+          )}
+          {section === "awaited" && <AwaitedNote task={task} />}
+          {isStoppedDone && (
+            <span data-inbox-status-word="stopped" className="flex-none font-medium text-stopped">
+              {stateWord("stopped", t)}
+            </span>
+          )}
+          <span data-inbox-row-id className="flex-none tabular-nums">
+            {parentInView && `${task.parent} › `}<TaskId data-row-own-id id={task.id} />
+          </span>
+          <RowProjectTile project={task.projectId} />
+          {progress && (
+            <span data-row-progress className="flex-none tabular-nums">
+              {t("people:line.children", progress)}
+            </span>
+          )}
+          <WaitedNote waited={waited} />
+          <StatusNotes task={task} />
+          <MadeByMark task={task} />
+          {section === "doing" && (
+            <span
+              data-inbox-doing-meta
+              className={cn(
+                "relative z-1 ms-auto flex flex-none items-baseline",
+                compactSpeed ? "gap-x-(--inbox-sp-2)" : "gap-x-(--inbox-sp-3)",
+              )}
+            >
+              <ReportTime task={task} />
+              <RunningRuns task={task} className="justify-end" />
+              <RowTokenSpeed task={task} inline={compactSpeed} />
+            </span>
+          )}
         </div>
       </div>
     </li>

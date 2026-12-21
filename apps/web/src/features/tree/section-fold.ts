@@ -6,7 +6,7 @@ import { calendarDayOffset, calendarDays } from "@/domain/time";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
 const defaults = {
-  doing: false, review: true, awaited: true, todo: true, held: true, done: false, "review/earlier": false,
+  doing: false, awaited: true, todo: true, held: true, done: false, "review/earlier": false,
 };
 type Section = keyof typeof defaults;
 type Choices = Partial<Record<Section, boolean>>;
@@ -21,10 +21,7 @@ export function useSections(target: Section | undefined) {
   const [revealed, reveal] = useState<Choices>({});
   useLayoutEffect(() => {
     if (!target) return;
-    const earlier = target === "review/earlier";
-    const section = earlier ? "review" : target;
-    const opened = earlier ? { review: true, "review/earlier": true } : { [section]: true };
-    reveal(opened);
+    reveal({ [target]: true });
   }, [target]);
   const openSections = useMemo(() => ({ ...defaults, ...stored, ...revealed }), [stored, revealed]);
   const toggleSection = (key: Section) => {

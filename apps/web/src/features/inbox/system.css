@@ -72,7 +72,6 @@ html[data-inbox-page] {
   --inbox-chip-h: 24px;         /* pills; a section heading's fold button */
   --inbox-gap-seg: var(--inbox-sp-0); /* between touching filled controls (view icons, tabs) */
   --inbox-dot: 6px;             /* new / unread dot */
-  --inbox-mark: 8px;            /* square status marks */
   --inbox-ring: 2px;            /* focus outline width and offset; the count badge's ring */
   --inbox-col-pad: var(--inbox-sp-2); /* the list's pane edge → row box, conversation and input, on every side (the side column's rows hang out the same) */
   --inbox-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
