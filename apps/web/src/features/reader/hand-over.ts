@@ -61,7 +61,7 @@ function measuredSpan(words: HTMLElement): number {
 
 /** Finds the body `[data-disclosure-body]` paired with `words` outside its trigger/head button. */
 function findPairedDisclosure(words: HTMLElement): HTMLElement | null {
-  const trigger = words.closest<HTMLElement>("button, [data-row-whole]") ?? words;
+  const trigger = words.closest<HTMLElement>("[data-record-head], button, [data-row-whole]") ?? words;
   let current: HTMLElement | null = trigger;
   for (let depth = 0; depth < 3 && current; depth++) {
     let next = current.nextElementSibling;

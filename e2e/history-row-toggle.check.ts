@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, open, readOnlyTest, settleMotion } from './fixtures.ts';
 import { seedInstruction } from './fixture/instruction.ts';
+import { questionRow } from './fixture/list-rows.ts';
 import { patchTask } from './fixture/task-state.ts';
 
 /**
@@ -121,3 +122,72 @@ test("a closed History row's tags draw their words whole, each mark on its words
     expect(tag.off, tag.words).toBeLessThanOrEqual(0.3);
   }
 });
+
+// Regression: toggling a waiting question card with a turn badge and folding footer line must not shift the turn badge
+// or nest block disclosures inside the trigger button.
+const waitingTurnQuestion = readOnlyTest(root => {
+  seedInstruction(root);
+  questionRow(root, 'T111');
+});
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  waitingTurnQuestion(`a waiting question card's turn badge stays still across open and close frames, at ${width}px`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, runtime, '?agent=1&task=T111');
+    const reader = page.locator('aside[data-reader-mode]:visible');
+    const row = reader.locator('[data-report-feed] li[data-report-key]').filter({ has: page.locator('[data-history-turn-trigger]') }).filter({ hasText: 'Waiting for your answer' }).first();
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-row-foot]')).toBeVisible();
+    const footDisclosure = row.locator('[data-disclosure-body]').filter({ has: page.locator('[data-row-foot]') }).first();
+    await expect(footDisclosure).toHaveAttribute('data-open', 'true');
+    const toggle = head(row);
+    // Start closed so the first pass opens the card and folds its waiting-answer foot line.
+    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+    await settleMotion(page);
+    await row.scrollIntoViewIfNeeded();
+    await settleMotion(page);
+
+    const sampleTrigger = (target: Locator) => target.evaluate(item => new Promise<{ top: number[]; left: number[]; footHeights: number[] }>(done => {
+      const trigger = item.querySelector<HTMLElement>('[data-history-turn-trigger]')!;
+      const foot = item.querySelector<HTMLElement>('[data-row-foot]')?.closest<HTMLElement>('[data-disclosure-body]') ?? null;
+      const top: number[] = [];
+      const left: number[] = [];
+      const footHeights: number[] = [];
+      const baseTop = item.getBoundingClientRect().top;
+      const baseLeft = item.getBoundingClientRect().left;
+      const record = () => {
+        const rect = trigger.getBoundingClientRect();
+        top.push(rect.top - baseTop);
+        left.push(rect.left - baseLeft);
+        if (foot) footHeights.push(foot.getBoundingClientRect().height);
+      };
+      record();
+      const start = performance.now();
+      const tick = () => {
+        record();
+        if (performance.now() - start < 450) requestAnimationFrame(tick);
+        else done({ top, left, footHeights });
+      };
+      item.querySelector<HTMLButtonElement>('article button[aria-expanded]')!.click();
+      requestAnimationFrame(tick);
+    }));
+
+    const maxDrift = (values: number[]) => Math.max(...values.map(value => Math.abs(value - values[0]!)));
+
+    const opening = await sampleTrigger(row);
+    await settleMotion(page);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(footDisclosure).toHaveAttribute('data-open', 'false');
+    expect(maxDrift(opening.top)).toBeLessThanOrEqual(0.5);
+    expect(maxDrift(opening.left)).toBeLessThanOrEqual(0.5);
+
+    const closing = await sampleTrigger(row);
+    await settleMotion(page);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(footDisclosure).toHaveAttribute('data-open', 'true');
+    expect(maxDrift(closing.top)).toBeLessThanOrEqual(0.5);
+    expect(maxDrift(closing.left)).toBeLessThanOrEqual(0.5);
+    // Confirm the waiting-answer foot actually folded/unfolded during this run.
+    expect(Math.max(...opening.footHeights) - Math.min(...opening.footHeights)).toBeGreaterThan(5);
+    expect(Math.max(...closing.footHeights) - Math.min(...closing.footHeights)).toBeGreaterThan(5);
+  });
+}

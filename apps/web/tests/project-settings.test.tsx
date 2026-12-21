@@ -94,7 +94,6 @@ test("name, colour, goal and extracts are saved with one task update; config.yam
   fireEvent.click(document.querySelector('#project-color [data-swatch="teal"]')!);
   fireEvent.change(body(), { target: { value: "# My goal\n" } });
   expect(reasonField()).not.toBeNull();
-  expect(save().disabled).toBe(true);
   fireEvent.change(reasonField()!, { target: { value: "  Align the goal  " } });
   expect(save().disabled).toBe(false);
   fireEvent.click(save());
@@ -105,7 +104,7 @@ test("name, colour, goal and extracts are saved with one task update; config.yam
   expect(reasonField()).toBeNull();
 });
 
-test("initial setup asks for a person's reason when a policy is entered", async () => {
+test("initial setup can save a project policy with a blank reason", async () => {
   const fetcher = serve([written(goal("# Setup policy\n", SAVED_1))], () => goalView("", OPEN));
   const onFinish = vi.fn(async () => {});
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("", OPEN)] }))}>
@@ -122,14 +121,10 @@ test("initial setup asks for a person's reason when a policy is entered", async 
   const reason = document.getElementById("setup-project-reason") as HTMLInputElement;
   const finish = document.querySelector<HTMLButtonElement>("[data-setup-finish]")!;
   expect(reason).not.toBeNull();
-  expect(finish.disabled).toBe(true);
-  fireEvent.change(reason, { target: { value: "   " } });
-  expect(finish.disabled).toBe(true);
-  fireEvent.change(reason, { target: { value: "Write the setup policy" } });
   expect(finish.disabled).toBe(false);
   fireEvent.click(finish);
   await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
-  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Setup policy\n" }, reason: "Write the setup policy", expectedTaskHash: OPEN });
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, values: { project_policy: "# Setup policy\n" }, reason: "", expectedTaskHash: OPEN });
   await waitFor(() => expect(onFinish).toHaveBeenCalled());
 });
 

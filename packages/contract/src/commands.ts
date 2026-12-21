@@ -168,7 +168,7 @@ const checkDefinitionOptions = [text('text', 'What to verify'), text('pass', 'Pa
   text('how', 'How to verify: review, self or test'), text('command', 'Default test command')];
 const checkCatalogOptions = [checkPath, checkWhen, ...checkDefinitionOptions, list('sourceTasks', 'Tasks whose instructions showed the check is needed')];
 const checkCause = text('because', 'ID of the decision, request or answer that prompted this change');
-const checkReason = text('reason', 'Why the check changes');
+const checkReason = text('reason', 'Why the check changes (required for AI and program callers)');
 const checkPin = [number('version', 'Item version when the check started'), number('generation', 'Generation when the check started', { allowZero: true })];
 const localParts = (key: string, description: string): CommandOption =>
   ({ key, description, kind: 'list', local: true, literalList: true, cliDetail: 'Repeatable.' });
@@ -271,7 +271,7 @@ const ruleKeyOptions = [
 const modelWriteOptions = [
   number('expectedVersion', 'Latest number from model rules get, or 0 for a new row', { allowZero: true }),
   number('expectedActiveVersion', 'Effective version ID from model rules get, or null', { nullable: true }),
-  text('reason', 'Why the rule changed (up to 1,000 characters)'),
+  text('reason', 'Why the rule changed (required for AI and program callers, up to 1,000 characters)'),
   boolean('replaceTemporary', 'Confirm replacement of a current temporary or trial version'),
 ];
 const placementOptions = [
@@ -317,7 +317,7 @@ const automationEventFile = {
 const automationId = text('automation', 'Automation ID (A<number>)');
 const automationUnder = text('under', 'Project ID (P<number>)');
 const automationName = text('name', 'Automation name');
-const automationReason = text('reason', 'Why this setting is changed');
+const automationReason = text('reason', 'Why this setting is changed (required for AI and program callers)');
 const destinationSecret = (key: 'url' | 'header', description: string) =>
   text(key, description, { fileAlternative: AUTOMATION_DESTINATION_MAX_CHARS * 4 });
 
@@ -676,7 +676,7 @@ const definitions = {
       file('plan', MAX_CONTROL_BODY, 'Sibling Tasks made at once under the parent, with one mark: ' +
         'a JSON array of {"title", "values"?, "analysisSubject"?}', { jsonFile: true }),
       json('analysisSubject', subjectOption),
-      text('reason', 'Why the project policy changes; required when the project is created with a policy'),
+      text('reason', 'Why the project policy changes; required for AI and program callers when creating a project with a policy'),
       fromUser, quote, sourceRequest,
     ], { rules: taskCreateRules, output: z.union([taskWriteResultSchema, taskPlanResultSchema]), help: help(
       'A Run creates below its own Task, with --parent and --expected-parent-hash; its Tasks are internal.',
@@ -692,7 +692,7 @@ const definitions = {
     valuesFile('Changed field values', PROJECT_VALUES_GUIDE),
     text('cwd', 'A project\'s code location on this PC (absolute, or ~/…); empty turns it off; null inherits', { nullable: true }),
     text('color', 'Project color: six lowercase hex digits #rrggbb; omitted keeps the current color'),
-    text('reason', 'Why the project policy changes; required when the policy actually changes'),
+    text('reason', 'Why the project policy changes; required for AI and program callers when the policy changes'),
     ...directionOptions, fromUser, quote, sourceRequest, expectedTaskHash,
   ], { rules: taskUpdateRules, output: taskWriteResultSchema.extend({ ignoredTrigger: z.literal(true).optional() }), help: help(
     '--quote records the user’s words; permission to carry out their decision is governed by the skill.',
@@ -927,7 +927,7 @@ const definitions = {
       text('until', 'Expiry date and time with an offset. A temporary policy can only change exclusions'), json('trial', 'Trial reviewer as JSON'),
       text('origin', 'user or approved'), json('changes', 'Atomic batch of complete rule edits')],
     { output: modelRulesResultSchema, help: help('Use --kind policy, --works or --efforts to edit a policy. Otherwise the default kind is order.',
-      'Omitted content options keep the base version’s values. For a batch, pass --changes with one --reason or give each edit its own reason.') }),
+      'Omitted content options keep the base version’s values. For a batch, one --reason covers all edits, or each edit can have its own reason.') }),
   'model/rules/restore': command('write', 'Append a normal version from an earlier version', modelRulesRestoreInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, number('to', 'Earlier version number to restore')], { output: modelRulesResultSchema }),
   'config/get': command('read', 'Read saved limits, agents and AI stacks', emptyInput, [],

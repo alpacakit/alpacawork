@@ -83,7 +83,6 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
   const confirm = () => {
     if (!asking || act.isPending) return;
     const text = changeReasonText(reason);
-    if (!text) return;
     act.mutate({ act: asking, automation, reason: text }, {
       onSuccess: () => {
         setAsking(null);
@@ -126,7 +125,7 @@ export function AutomationToggle({ automation, variant, onNeedSetup }: {
           {act.error && <FieldError className="mt-type-block">{problemText(act.error)}</FieldError>}
           <DialogFooter>
             <Button variant="outline" disabled={act.isPending} onClick={close}>{t("cancel")}</Button>
-            <Button data-automation-toggle-confirm-yes disabled={act.isPending || changeReasonText(reason) === ""}
+            <Button data-automation-toggle-confirm-yes disabled={act.isPending}
               onClick={confirm}>
               {t(asking === "enable" ? "band.turnOn" : "actions.disable")}
             </Button>

@@ -117,9 +117,9 @@
     "loadingMore": "加载中..."
   },
   "reason": {
-    "label": "更改原因（必填）",
-    "placeholder": "填写此次更改的原因",
-    "required": "请输入更改原因。"
+    "label": "更改原因（选填）",
+    "customLabel": "{{label}}（选填）",
+    "placeholder": "填写此次更改的原因"
   },
   "empty": {
     "title": "尚无变更记录",

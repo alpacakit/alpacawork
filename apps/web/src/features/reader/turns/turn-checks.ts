@@ -89,9 +89,17 @@ export type TurnCheckSpan = { from: string; to?: string; inclusive?: boolean };
 /** Why an existing check is in a turn: it was left open, reopened, or checked again. Added checks have `"added"`. */
 export type TurnOriginKind = "added" | "reopened" | "carry-ng" | "carry-un" | "rechecked";
 
+export type CheckSender = TaskChecklistView["senders"][string];
+
+/** Resolves the Run sender recorded on an OK/NG verdict event, or null when unchecked or unrecorded. */
+export function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
+  if (!event || (event.kind !== "ok" && event.kind !== "ng") || !event.run || !senders) return null;
+  return senders[event.run] ?? null;
+}
+
 /**
  * One active check in a turn, with the facts the turn view needs: its state at the end, before the turn, how it came
- * into the turn, its NG history in the span and up to the end, and when its latest counted event stood.
+ * into the turn, its NG history in the span and up to the end, when its latest counted event stood, and who sent it.
  */
 export type TurnCheckEntry = {
   item: Item;
@@ -104,6 +112,7 @@ export type TurnCheckEntry = {
   ngTotalByEnd: number;
   /** Which of the item's results stands at the end (as `tries` numbers them, "3rd: NG"); null while none does. */
   result: Try | null;
+  sender: CheckSender | null;
   latestAt: string | null;
   latestSeq: number;
 };
@@ -185,6 +194,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     const ngCountInSpan = inSpan.reduce((count, event) => count + Number(event.kind === "ng"), 0);
     const hadValidActivity = inSpan.some(event => event.kind === "reopened" || event.kind === "ok" || event.kind === "ng");
     const status = entryStatus(endEvent);
+    const result = tries(item).find(each => each.event === endEvent) ?? null;
     const base = {
       item,
       status,
@@ -192,7 +202,8 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       hadNgInSpan,
       ngCountInSpan,
       ngTotalByEnd,
-      result: tries(item).find(each => each.event === endEvent) ?? null,
+      result,
+      sender: senderForEvent(result?.event ?? null, list.senders),
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
     };
