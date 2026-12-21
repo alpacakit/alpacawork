@@ -53,7 +53,7 @@ export function ChangeReasonDialog({
           {error && <FieldError className="mt-type-block">{error}</FieldError>}
           <DialogFooter>
             <Button variant="outline" disabled={pending} onClick={close}>{cancelLabel ?? t("restore.cancel")}</Button>
-            <Button {...confirmData} disabled={pending || text === ""} onClick={() => { if (text) onConfirm(text); }}>
+            <Button {...confirmData} disabled={pending} onClick={() => onConfirm(text)}>
               {confirmLabel}
             </Button>
           </DialogFooter>

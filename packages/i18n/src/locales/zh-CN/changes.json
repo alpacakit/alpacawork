@@ -3,7 +3,8 @@
   "openItemHistory": "查看此项的变更历史",
   "join": "、",
   "scope": {
-    "allProjects": "所有项目"
+    "allProjects": "所有项目",
+    "global": "全局"
   },
   "tabs": {
     "backToTimeline": "返回更改记录",
@@ -119,9 +120,9 @@
     "loadingMore": "加载中..."
   },
   "reason": {
-    "label": "更改原因（必填）",
-    "placeholder": "填写此次更改的原因",
-    "required": "请输入更改原因。"
+    "label": "更改原因（选填）",
+    "customLabel": "{{label}}（选填）",
+    "placeholder": "填写此次更改的原因"
   },
   "empty": {
     "title": "尚无变更记录",

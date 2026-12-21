@@ -50,10 +50,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
       const answer = capture();
       const was = base.draft, sent = { ...valid, title: valid.title.trim(), cwd: valid.cwd.trim() };
       const approvalChanged = includeApproval && sent.editApproval !== was.editApproval;
-      const needsReason = projectPolicyChanged(was, sent) || approvalChanged;
-      const trimmedReason = reason.trim();
-      if (needsReason && !trimmedReason) return false;
-      const change = projectChange(was, sent, trimmedReason);
+      const change = projectChange(was, sent, reason);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
       if (sent.cwd !== was.cwd) {
@@ -86,7 +83,7 @@ export function useProjectSave(project: Project, options?: { includeApproval?: b
           saved = { hash: task.hash, draft: { ...sent, cwd: saved.draft.cwd, fields: saved.draft.fields, ownFields: saved.draft.ownFields, editApproval: saved.draft.editApproval } };
         }
         if (approvalChanged) {
-          await saveAutomationApproval(client, root, { under: project.id, approval: sent.editApproval, reason: trimmedReason }, crypto.randomUUID());
+          await saveAutomationApproval(client, root, { under: project.id, approval: sent.editApproval, reason: reason.trim() }, crypto.randomUUID());
           if (!answer.sameDraft()) return;
           saved = { ...saved, draft: { ...saved.draft, editApproval: sent.editApproval } };
         }

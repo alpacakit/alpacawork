@@ -537,13 +537,13 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
 
   const project = h.f.project;
   const listed = async () => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${project}&under=Code`))).text);
-  const noReasonFolder = await h.call('human', post('/api/commands/checklist/folder/set', {
+  const noReasonFolder = await h.call('coordinator', post('/api/commands/checklist/folder/set', {
     project, path: 'Code', when: 'Code changes', expectedRevision: 0,
   }));
   assert.equal(noReasonFolder.status, 400);
   assert.equal((await listed()).projects.at(-1).revision, 0);
-  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', reason: 'Add Code folder', expectedRevision: 0 });
-  const noReasonCheck = await h.call('human', post('/api/commands/checklist/set', {
+  await send('human', '/api/commands/checklist/folder/set', { project, path: 'Code', when: 'Code changes', expectedRevision: 0 });
+  const noReasonCheck = await h.call('C', post('/api/commands/checklist/set', {
     project, path: 'Code', text: 'No reason check', pass: 'Holds', how: 'self', when: 'Code changes',
     sourceTasks: [h.C.id], expectedRevision: (await listed()).projects.at(-1).revision,
   }));
@@ -554,7 +554,10 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
     expectedRevision: (await listed()).projects.at(-1).revision });
   const auto = await check('Run on its own')('C');
   await check('Run asked', { source: 'instruction' })('C');
-  await check('Person')('human');
+  await check('Person', { reason: undefined })('human');
+  const checkHistory = await h.call('human', get(`/api/change-history?project=${project}&kind=check&limit=1`));
+  const checkSeq = JSON.parse(checkHistory.text).entries[0].seq;
+  assert.deepEqual(JSON.parse((await h.call('human', get(`/api/change-history/${checkSeq}`))).text).reason, { status: 'missing' });
   await send('human', '/api/commands/checklist/set', { project, check: auto.entry, text: 'Run on its own, edited',
     reason: 'Edit check wording', expectedRevision: (await listed()).projects.at(-1).revision });
   assert.deepEqual((await listed()).checks.map(({ text, auto }: { text: string; auto?: true }) => [text, auto]),
@@ -562,7 +565,7 @@ test('a snippet or check an AI adds on its own judgment is marked for good; one 
 
   // A global check an AI makes on its own from checks the user asked for is the AI's, as every project sees it.
   const revisions = async (scope: string) => JSON.parse((await h.call('human', get(`/api/commands/checklist/list?project=${scope}`))).text).projects;
-  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', reason: 'Add Code folder', expectedRevision: 0 });
+  await send('human', '/api/commands/checklist/folder/set', { project: h.other, path: 'Code', when: 'Code changes', expectedRevision: 0 });
   const sources: { entry: string; revision: number }[] = [];
   for (const [scope, task] of [[project, h.C.id], [h.other, h.F.id]]) sources.push(await send('coordinator', '/api/commands/checklist/set', {
     project: scope, path: 'Code', text: `Shared ${scope}`, pass: 'Holds', how: 'self', when: 'Code changes', sourceTasks: [task],

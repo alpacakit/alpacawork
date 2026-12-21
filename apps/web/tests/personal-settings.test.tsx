@@ -246,9 +246,8 @@ test('global automation edit approval hides the switch while loading, loads from
   });
   expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/automation/approval/set'))).toHaveLength(0);
   const confirm = dialog.querySelector<HTMLButtonElement>('[data-global-automation-approval-confirm-yes]')!;
-  expect(confirm.disabled).toBe(true);
-  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Trust routine edits  ' } });
   expect(confirm.disabled).toBe(false);
+  fireEvent.change(dialog.querySelector<HTMLInputElement>('input[data-change-reason-input]')!, { target: { value: '  Trust routine edits  ' } });
   fireEvent.click(confirm);
   await waitFor(() => expect(document.querySelector('[data-global-automation-approval="auto"]')).not.toBeNull());
   const setCall = fetcher.mock.calls.find(([url]) => String(url).includes('/api/commands/automation/approval/set'));

@@ -62,7 +62,7 @@ function saveRoots(root: string, changes: ModelRuleEdit[], reason: string) {
   const settings = readAgentsSettings(root);
   if (!settings.ok) throw settings.error;
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
-  try { return store.write(db => new ModelRules(db, settings.config).set(changes, { actor: 'human', reason })); }
+  try { return store.write(db => new ModelRules(db, settings.config).set(changes, { actor: 'human', caller: { kind: 'human' }, reason })); }
   finally { store.close(); }
 }
 
@@ -144,7 +144,7 @@ test.each([
       return refused === 'config' ? refusal(409) : answer(await saveServerSettings(root, configSetInput.parse(input)));
     if (path === '/api/commands/model/rules/set') {
       const { changes, reason } = modelRulesSetInput.parse(input);
-      expect(reason).toBe('Prefer Codex');
+      expect(reason).toBe('');
       return refused === 'AI order' ? refusal(409) : answer(saveRoots(root, changes!, reason!));
     }
     throw new Error(`Unexpected setup request: ${path}`);
@@ -157,8 +157,8 @@ test.each([
     return button!;
   });
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
-  expect(next.disabled).toBe(true);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Prefer Codex' } });
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'AI priority order · Change reason (optional)' }).value).toBe('');
+  expect(next.disabled).toBe(false);
   fireEvent.click(next);
 
   const t = i18n.getFixedT(null, 'panels');

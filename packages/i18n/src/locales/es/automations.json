@@ -29,6 +29,7 @@
     "followProject": "Igual que «{{project}}» ({{value}})",
     "globalHint": "Cuando la IA edita una automatización, la versión anterior sigue en ejecución hasta que revises la versión nueva. Aunque esté desactivada, las ediciones que añaden permisos o destinos siguen requiriendo revisión.",
     "globalLabel": "Revisar la versión nueva de las automatizaciones antes de cambiar",
+    "inherit": "Igual que el ajuste superior",
     "manual": "Revisar antes",
     "permissionRequired": "Esta edición añade permisos o destinos, por lo que requiere revisión.",
     "projectLabel": "Revisión de la versión nueva en automatizaciones",

@@ -25,6 +25,7 @@
     "followProject": "「{{project}}」のまま（{{value}}）",
     "globalHint": "AI が自動化を直したとき、あなたが確認するまで前の版のまま動かします。オフでも、使える権限や送信先が増える直しは確認します。",
     "globalLabel": "自動化の新しい版を確認してから切り替える",
+    "inherit": "上の設定のまま",
     "manual": "確認する",
     "permissionRequired": "使える権限や送信先が増えるため、確認が要ります。",
     "projectLabel": "自動化の新しい版の確認",

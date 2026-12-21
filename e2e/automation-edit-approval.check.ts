@@ -73,7 +73,7 @@ test("new version band checkbox skips future review, auto-switches next edit, an
 
   // 1. Check the band checkbox, enter a reason, and switch: sets this automation to no review and applies v2.
   const switchButton = band.locator("[data-automation-band-act]");
-  await expect(switchButton).toBeDisabled();
+  await expect(switchButton).toBeEnabled();
   await band.locator(`#automation-switch-reason-${created.id}`).fill("Allow future edits without review");
   const alwaysCheckbox = band.locator('[data-automation-always] input[type="checkbox"]');
   await alwaysCheckbox.check();
@@ -99,7 +99,7 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   const reasonDialog = page.locator('[data-automation-approval-confirm="inherit"]');
   await expect(reasonDialog).toBeVisible();
   const confirmButton = reasonDialog.locator("[data-automation-approval-confirm-yes]");
-  await expect(confirmButton).toBeDisabled();
+  await expect(confirmButton).toBeEnabled();
   await reasonDialog.locator("[data-change-reason-input]").fill("Restore inherited review policy");
   await expect(confirmButton).toBeEnabled();
   await confirmButton.click();

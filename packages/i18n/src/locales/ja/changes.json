@@ -3,7 +3,8 @@
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
-    "allProjects": "すべてのプロジェクト"
+    "allProjects": "すべてのプロジェクト",
+    "global": "全体"
   },
   "tabs": {
     "backToTimeline": "変更履歴へ戻る",
@@ -119,9 +120,9 @@
     "loadingMore": "読み込み中..."
   },
   "reason": {
-    "label": "変更理由（必須）",
-    "placeholder": "変更する理由を入力",
-    "required": "変更理由を入力してください。"
+    "label": "変更理由（任意）",
+    "customLabel": "{{label}}（任意）",
+    "placeholder": "変更する理由を入力"
   },
   "empty": {
     "title": "まだ変更履歴はありません",

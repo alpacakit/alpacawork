@@ -200,7 +200,7 @@ test('migration removes AI review schema and review runs cleanly and approval lo
   mkdirSync(metaDir, { recursive: true });
   const dbPath = join(metaDir, 'alpacawork.sqlite');
 
-  // Seed a pre-migration database just before 20261221040000_automation_edit_approval with review data and a historical review Run.
+  // Seed a pre-migration database just before 20261221070000_automation_edit_approval with review data and a historical review Run.
   const seed = new DatabaseSync(dbPath);
   try {
     seed.exec('PRAGMA foreign_keys = ON;');
@@ -209,7 +209,7 @@ test('migration removes AI review schema and review runs cleanly and approval lo
     const now = '2026-12-19T00:00:00.000Z';
     const record = seed.prepare('INSERT INTO __drizzle_migrations(hash,created_at,name,applied_at) VALUES (?,?,?,?)');
     for (const migration of packagedMigrationFiles('control')) {
-      if (migration.name === '20261221040000_automation_edit_approval') break;
+      if (migration.name === '20261221070000_automation_edit_approval') break;
       for (const sql of migration.sql) seed.exec(sql);
       record.run(migration.hash, migration.folderMillis, migration.name, now);
     }

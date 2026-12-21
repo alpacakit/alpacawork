@@ -25,6 +25,7 @@
     "followProject": "与“{{project}}”相同（{{value}}）",
     "globalHint": "当 AI 修改自动化时，在你确认前仍会继续运行旧版本。即使关闭，新增权限或发送目标的修改仍需确认。",
     "globalLabel": "确认自动化的新版本后再切换",
+    "inherit": "与上级设置相同",
     "manual": "需先确认",
     "permissionRequired": "此次修改新增了权限或发送目标，因此需要确认。",
     "projectLabel": "自动化新版本的确认方式",

@@ -56,6 +56,8 @@ alpacawork model rules set --root \
   --reason "Set the workspace task order"
 ```
 
+When changing model rules, pass `--reason "<why>"`.
+
 For a new order use `--expected-version 0 --expected-active-version null`. Otherwise use the numbers returned in the row. Leave `[]` to complete the entire order from the enabled agents, or put `"stop"` last to limit launches to the rows listed. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 
 `config get` also shows the two saved orders and version stamps. Executables, offered models and launch parameters are still set in the `agents` section. To find project rules, use `model rules list`. To see the first candidate that can start now, use `model rules preview` with the task or project and its work type.

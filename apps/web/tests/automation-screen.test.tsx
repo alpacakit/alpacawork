@@ -111,11 +111,8 @@ test("a draft is turned on from its before-on band instead of the header toggle"
   opened("A9");
   windowOn(data, "A9");
   expect(document.querySelector("[data-automation-toggle]")).toBeNull();
-  const reason = document.querySelector<HTMLInputElement>('[data-automation-band="before-on"] [data-change-reason-input]')!;
-  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")!.disabled).toBe(true);
-  fireEvent.change(reason, { target: { value: "Reviewed the instruction" } });
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "Reviewed the instruction" }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "" }));
 });
 
 test("a new version waits beside the one running, what differs marked; dropping it puts back the one running", async () => {
@@ -138,17 +135,14 @@ test("a new version waits beside the one running, what differs marked; dropping 
   await waitFor(() => expect(text('[data-automation-source-diff] [data-line="del"]')).toContain("old()"));
   expect(text('[data-automation-source-diff] [data-line="add"]')).toContain("new()");
   expect(useViewStore.getState().automation?.pane).toBe("about");
-  expect(document.querySelector<HTMLButtonElement>("[data-automation-band-act]")?.disabled).toBe(true);
   expect(document.querySelector<HTMLInputElement>('[data-automation-band="awaiting"] [data-change-reason-input]')).not.toBeNull();
-  // Asked once before it goes: nothing is sent until the dialog says so, with the reason.
+  // Asked once before it goes: nothing is sent until the dialog is confirmed.
   fireEvent.click(document.querySelector("[data-automation-discard]")!);
   expect(sent.some(call => call.path.includes("automation/restore"))).toBe(false);
   const discardYes = document.querySelector<HTMLButtonElement>("[data-automation-discard-yes]")!;
-  expect(discardYes.disabled).toBe(true);
-  fireEvent.change(document.querySelector('[data-automation-discard-confirm] [data-change-reason-input]')!, { target: { value: "Keep the running version" } });
   expect(discardYes.disabled).toBe(false);
   fireEvent.click(discardYes);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest, reason: "Keep the running version" }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/restore"))?.body).toEqual({ automation: "A3", expectedHash: waiting.hash, version: live.digest, reason: "" }));
 });
 
 test("the code tab can show a saved version and compare it with the running version", async () => {
@@ -791,9 +785,8 @@ test("edit approval row is a single select that names its inherited source, asks
   });
   expect(sent).toHaveLength(0);
   const confirm = dialog.querySelector<HTMLButtonElement>("[data-automation-approval-confirm-yes]")!;
-  expect(confirm.disabled).toBe(true);
-  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "  Skip routine edits  " } });
   expect(confirm.disabled).toBe(false);
+  fireEvent.change(dialog.querySelector<HTMLInputElement>("input[data-change-reason-input]")!, { target: { value: "  Skip routine edits  " } });
   fireEvent.click(confirm);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
     .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto", reason: "Skip routine edits" }));
@@ -913,12 +906,11 @@ test("awaiting band checkbox sends the same reason to approval save and enable, 
   opened("A31");
   windowOn(data, "A31");
   const switchButton = document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!;
-  expect(switchButton.disabled).toBe(true);
+  expect(switchButton.disabled).toBe(false);
   fireEvent.change(document.getElementById("automation-switch-reason-A31")!, { target: { value: "  Routine copy update  " } });
   const checkbox = document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
   expect(checkbox).not.toBeNull();
   fireEvent.click(checkbox);
-  expect(switchButton.disabled).toBe(false);
   fireEvent.click(switchButton);
   await waitFor(() => expect(sent).toHaveLength(2));
   expect(sent[0]!.path).toContain("automation/approval/set");
@@ -1151,9 +1143,8 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
   const disableDialog = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
   const disableYes = disableDialog.querySelector<HTMLButtonElement>("[data-automation-toggle-confirm-yes]")!;
-  expect(disableYes.disabled).toBe(true);
-  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
   expect(disableYes.disabled).toBe(false);
+  fireEvent.change(disableDialog.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
   fireEvent.click(Array.from(disableDialog.querySelectorAll("button")).find(button => button.textContent === "Cancel")!);
   expect(document.querySelector('[data-automation-toggle-confirm="disable"]')).toBeNull();
   expect(onSwitch.getAttribute("aria-checked")).toBe("true");
@@ -1161,9 +1152,8 @@ test("list rows toggle on/off without opening detail, omit switches for drafts, 
   fireEvent.click(onSwitch);
   const reopened = document.querySelector<HTMLElement>('[data-automation-toggle-confirm="disable"]')!;
   expect(reopened.querySelector<HTMLInputElement>("[data-change-reason-input]")!.value).toBe("");
-  fireEvent.change(reopened.querySelector("[data-change-reason-input]")!, { target: { value: "Pause while editing" } });
   fireEvent.click(reopened.querySelector("[data-automation-toggle-confirm-yes]")!);
-  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2", reason: "Pause while editing" }));
+  await waitFor(() => expect(sent.find(call => call.path.includes("automation/disable"))?.body).toEqual({ automation: "A2", reason: "" }));
   expect(useViewStore.getState().automation).toBeNull();
 
   const offSwitch = document.querySelector<HTMLButtonElement>('[data-automation-row-toggle="A4"]')!;
@@ -1388,7 +1378,7 @@ test("top-bar help menu starts the opt-in guide (switching from history to list)
   expect(document.querySelector("[data-automation-guide-balloon]")).toBeNull();
 });
 
-test("switching to a new version asks for its reason inline", async () => {
+test("switching to a new version accepts an inline reason", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A31", name: "Next version", latest, live, awaitingEnable: true });
@@ -1403,7 +1393,6 @@ test("switching to a new version asks for its reason inline", async () => {
   windowOn(data, "A31");
   const band = '[data-automation-band="awaiting"]';
   const button = document.querySelector<HTMLButtonElement>(`${band} [data-automation-band-act]`)!;
-  expect(button.disabled).toBe(true);
   fireEvent.change(document.querySelector(`${band} [data-change-reason-input]`)!, { target: { value: "Use the improved version" } });
   expect(button.disabled).toBe(false);
   fireEvent.click(button);
@@ -1412,7 +1401,7 @@ test("switching to a new version asks for its reason inline", async () => {
   }));
 });
 
-test("deleting an automation asks for a reason before it sends", async () => {
+test("deleting an automation can be confirmed with a blank reason", async () => {
   const retiring = automation({ id: "A30", name: "Retire me", enabled: false, everEnabled: true, live: null });
   const data = screenData();
   seedAutomations(data, listOf([retiring]));
@@ -1426,11 +1415,9 @@ test("deleting an automation asks for a reason before it sends", async () => {
   fireEvent.click(document.querySelector("[data-automation-delete]")!);
   const dialog = document.querySelector<HTMLElement>("[data-automation-delete-confirm]")!;
   const yes = dialog.querySelector<HTMLButtonElement>("[data-automation-delete-yes]")!;
-  expect(yes.disabled).toBe(true);
-  fireEvent.change(dialog.querySelector("[data-change-reason-input]")!, { target: { value: "No longer needed" } });
   expect(yes.disabled).toBe(false);
   fireEvent.click(yes);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/delete"))?.body).toEqual({
-    automation: "A30", expectedHash: retiring.hash, reason: "No longer needed",
+    automation: "A30", expectedHash: retiring.hash, reason: "",
   }));
 });

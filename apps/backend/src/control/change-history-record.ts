@@ -1,7 +1,8 @@
+import type { Caller } from '@alpacawork/contract/command-access';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
-import { changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
+import { changeReasonInputSchema, changeReasonSchema, type ChangeHistoryKind, type HistoryEntry, type HistoryReason } from '@alpacawork/contract';
 import type { AutomationEditApproval } from '@alpacawork/contract/automation-program';
-import { parseInput } from '@alpacawork/core';
+import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checkFieldsAt, type Scope } from './check-catalog-state.js';
 
 /** The actor text shared by change-history writers; the screen translates human/system and shows others as recorded. */
@@ -24,6 +25,16 @@ export function normalizeHistoryActor(actor: unknown): string | null {
 }
 
 type OperationContext = { at: number; actor: unknown; kind: string };
+export function validateChangeReason(caller: Pick<Caller, 'kind'>, reason: unknown): string | null {
+  const text = parseInput(changeReasonInputSchema, reason);
+  if (text) return text;
+  if (caller.kind === 'human') return null;
+  const message = 'Provide a change reason';
+  throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, {
+    reason: { kind: 'validation_error' }, issues: [{ path: 'reason', code: 'required', message }],
+  });
+}
+
 type ReasonSource = Extract<HistoryReason, { status: 'recorded' }>['source'];
 
 export function startChangeOperation(db: DatabaseSync, context: OperationContext) {
@@ -42,7 +53,8 @@ export function startChangeOperation(db: DatabaseSync, context: OperationContext
   };
 }
 
-export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: unknown }): number {
+export function saveChangeReason(db: DatabaseSync, input: OperationContext & { reason: string | null }): number | null {
+  if (input.reason === null) return null;
   return startChangeOperation(db, input).addReason({ source: 'user', text: input.reason });
 }
 
@@ -130,7 +142,7 @@ type EntryInput = {
   taskVersionId?: number | null;
   gitJson?: string | null;
   sourceKey?: string | null;
-  reasonId?: number;
+  reasonId?: number | null;
   beforeModelVersionId?: number | null;
   afterModelVersionId?: number;
   beforeApprovalVersionId?: number | null;
@@ -155,7 +167,7 @@ export function recordProjectPolicyHistory(db: DatabaseSync, input: {
   project: string;
   projectTitle: string;
   versionId: number;
-  reasonId: number;
+  reasonId: number | null;
   at: number;
   actor: unknown;
   action: 'created' | 'removed' | 'updated' | 'restored';
@@ -179,7 +191,7 @@ export function recordAutomationHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   action: HistoryEntry['action'];
-  reasonId: number | (() => number);
+  reasonId: number | null | (() => number | null);
 }): number | null {
   const { before, after } = input;
   if (before && sameAutomationState(before, after)) return null;
@@ -214,7 +226,7 @@ export function recordAutomationApprovalHistory(db: DatabaseSync, input: {
   after: AutomationEditApproval | null;
   at: number;
   actor: unknown;
-  reasonId: number;
+  reasonId: number | null;
 }): number | null {
   if (input.before === input.after) return null;
   const previous = db.prepare(`SELECT v.id,v.edit_approval
@@ -246,7 +258,7 @@ export function recordCheckHistory(db: DatabaseSync, input: {
   at: number;
   actor: unknown;
   task: string | null;
-  reasonId: number;
+  reasonId: number | null;
 }): number {
   const common = {
     at: input.at, kind: 'check' as const, targetId: input.entry, project: input.scope.id,
@@ -280,7 +292,7 @@ export function recordModelRuleHistory(db: DatabaseSync, input: {
   action: HistoryEntry['action'];
   beforeVersionId: number | null;
   afterVersionId: number;
-  reasonId: number;
+  reasonId: number | null;
 }): number {
   return insertHistoryEntry(db, {
     at: input.at, kind: 'model-rule', targetId: input.targetId, project: input.project,

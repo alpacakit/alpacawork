@@ -12,14 +12,14 @@ import { authorize, type Caller } from './authorize.js';
 import { TaskTransition, withControlWrite } from './task-transition.js';
 import { allCatalogProjects, catalogProjects, catalogRevision, catalogState, catalogView, globalScope, registeredCheck, storedCheck, visibleFolders,
   type CatalogEvent, type CheckSnapshot, type Definition, type Entry, type Folder, type Method, type Scope } from './check-catalog-state.js';
-import { recordCheckHistory, saveChangeReason } from './change-history-record.js';
+import { recordCheckHistory, saveChangeReason, validateChangeReason } from './change-history-record.js';
 
 /** What promoting saves: with `to`, the one source follows that existing global check rather than making one. */
 type Promote = Omit<z.output<typeof checkPromoteInput>, 'project' | 'expectedRevision' | 'text' | 'when' | 'pass' | 'reason'>
   & Partial<Pick<z.output<typeof checkPromoteInput>, 'text' | 'when' | 'pass'>> & { to?: string };
 type PromotionSource = Entry & { definition: Definition };
 /** One change to the check catalog shares one reason across every catalog event, folder and inherited check it records. */
-export type CatalogWrite = { reason: unknown } & (
+export type CatalogWrite = { reason?: unknown } & (
   | { kind: 'folder'; path: string; when: string }
   | { kind: 'added'; definition: Definition; source?: 'instruction' }
   | { kind: 'changed'; check: string; definition: Partial<Definition> }
@@ -179,7 +179,7 @@ function checkDuplicate(definition: Pick<Definition, 'text'>, checks: readonly C
 }
 
 function catalogChange(db: DatabaseSync, input: {
-  actor: TaskActor; caller: Caller; at?: string; reason: () => number;
+  actor: TaskActor; caller: Caller; at?: string; reason: () => number | null;
 }) {
   const { actor, caller } = input;
   const at = input.at ?? now();
@@ -189,8 +189,8 @@ function catalogChange(db: DatabaseSync, input: {
     VALUES (?,?,?,?,?,?,?,?,?)`);
   let sequence = Number(db.prepare('SELECT coalesce(max(seq),0) AS seq FROM check_catalog_events').get()!.seq);
   const state: { lastEventSeq: number; lastHistorySeq: number | null } = { lastEventSeq: 0, lastHistorySeq: null };
-  let reasonId: number | undefined;
-  const reason = () => reasonId ??= input.reason();
+  let reasonId: number | null | undefined;
+  const reason = () => reasonId === undefined ? reasonId = input.reason() : reasonId;
   return { at, run, state, append(scope: Scope, event: CatalogEvent, id?: string) {
     const seq = ++sequence, entry = id ?? 'K' + seq;
     const previousSeq = Number(db.prepare('SELECT max(seq) AS seq FROM check_catalog_events WHERE entry=? AND project_task_id IS ?')
@@ -377,8 +377,9 @@ export function writeCatalog(root: string, projectId: string, expectedRevision: 
     const owned = folders.get(scope.uuid) ?? new Map<string, Folder>();
     checkRevision(db, scope, expectedRevision);
     const at = now();
+    const reason = validateChangeReason(caller, input.reason);
     const change = catalogChange(db, { actor, caller, at, reason: () => saveChangeReason(db, {
-      at: Date.parse(at), actor, kind: 'check', reason: input.reason,
+      at: Date.parse(at), actor, kind: 'check', reason,
     }) });
     const t = caller.kind === 'run' ? serverText(savedHistoryLocale(root)) : undefined;
     /** What a Run's change records in its Task's History. */
@@ -539,7 +540,7 @@ export function appendRestoredChecks(db: DatabaseSync, input: {
   checks: readonly { entry: string; scope: Scope; snapshot: CheckSnapshot }[];
   actor: TaskActor;
   at: string;
-  reasonId: number;
+  reasonId: number | null;
 }): Map<string, number> {
   const applied = new Map<string, number>();
   if (!input.checks.length) return applied;

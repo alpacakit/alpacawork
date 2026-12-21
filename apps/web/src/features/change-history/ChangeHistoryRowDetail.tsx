@@ -25,6 +25,7 @@ import {
   formatEntryClock,
   formatVersionNumber,
   gitStatusLabel,
+  historyEntryTitle,
   kindLabel,
   modelRuleTargetLabel,
   targetOpenIcon,
@@ -76,6 +77,7 @@ export function ChangeHistoryRowDetail({
   // A check catalog folder is recorded with its path as the target ID (it starts with `/`).
   const isFolderEntry = entry.target.kind === "check" && entry.target.id.startsWith("/");
   const isModelRule = entry.target.kind === "model-rule";
+  const isGlobalApproval = entry.target.kind === "automation-approval" && entry.target.id === "global";
 
   const openLinkedTarget = () => {
     if (entry.target.kind === "check") {
@@ -143,7 +145,7 @@ export function ChangeHistoryRowDetail({
     >
       {/* Factual metadata row: actor, target ID, live version, affected projects, Git ref/status */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
-        {!isModelRule && <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>}
+        {!isModelRule && !isGlobalApproval && <span className="font-mono tabular-nums text-soft">{entry.target.id}</span>}
         <span>{t("detail.actor", { actor: formatActor(entry.actor, t) })}</span>
         {entry.project && (
           <span>{t("detail.project", { project: projectNames.get(entry.project) ?? entry.project })}</span>
@@ -242,7 +244,7 @@ export function ChangeHistoryRowDetail({
           <p className="m-0 mb-1.5 text-xs font-medium text-muted">
             {t("detail.sameOperationTitle")}
           </p>
-          <RelatedEntryButtons entries={sameOperation} showAction onSelectEntry={onSelectEntry} />
+          <RelatedEntryButtons entries={sameOperation} showAction projectNames={projectNames} onSelectEntry={onSelectEntry} />
         </div>
       )}
 
@@ -252,13 +254,13 @@ export function ChangeHistoryRowDetail({
           <p className="m-0 mb-1.5 text-xs font-medium text-muted">
             {t("detail.relatedTitle", { count: taskRelated.length })}
           </p>
-          <RelatedEntryButtons entries={taskRelated} onSelectEntry={onSelectEntry} />
+          <RelatedEntryButtons entries={taskRelated} projectNames={projectNames} onSelectEntry={onSelectEntry} />
         </div>
       )}
 
       {/* Action footer */}
       <div className="flex flex-wrap items-center gap-2 border-t border-rule/80 pt-2.5">
-        {entry.target.kind !== "git" && !isFolderEntry && !isModelRule && (
+        {detail.canUndo && (
           <Button
             type="button"
             variant="outline"
@@ -269,15 +271,17 @@ export function ChangeHistoryRowDetail({
             {t("detail.restoreUndo")}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="outline"
-          data-change-restore-point={entry.seq}
-          className="narrow:min-h-10"
-          onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
-        >
-          {t("detail.restorePoint")}
-        </Button>
+        {detail.canRestorePoint && (
+          <Button
+            type="button"
+            variant="outline"
+            data-change-restore-point={entry.seq}
+            className="narrow:min-h-10"
+            onClick={() => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)}
+          >
+            {t("detail.restorePoint")}
+          </Button>
+        )}
         {canOpenTarget && (
           <Button
             type="button"
@@ -298,10 +302,12 @@ export function ChangeHistoryRowDetail({
 function RelatedEntryButtons({
   entries,
   showAction = false,
+  projectNames,
   onSelectEntry,
 }: {
   entries: readonly HistoryEntry[];
   showAction?: boolean;
+  projectNames: ReadonlyMap<string, string>;
   onSelectEntry: (seq: number) => void;
 }) {
   const { t, i18n } = useTranslation("changes");
@@ -319,7 +325,7 @@ function RelatedEntryButtons({
               {formatEntryClock(related.at, i18n.language)}
             </span>
             <span className="flex-none text-muted">{kindLabel(t, related.target.kind)}</span>
-            <span className="min-w-0 truncate">{related.title}</span>
+            <span className="min-w-0 truncate">{historyEntryTitle(related, t, projectNames)}</span>
             {showAction && <span className="flex-none text-soft">{actionLabel(t, related.action)}</span>}
           </button>
         </li>

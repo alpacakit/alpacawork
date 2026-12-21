@@ -58,8 +58,7 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const policyChanged = base !== null && projectPolicyChanged(base.draft, draft);
   const approvalChanged = base !== null && (draft.editApproval ?? "inherit") !== base.draft.editApproval;
-  const reasonRequired = policyChanged || approvalChanged;
-  const reasonMissing = reasonRequired && !reason.trim();
+  const showReason = policyChanged || approvalChanged;
   useEffect(() => onUnsaved(dirty || saving), [dirty, saving, onUnsaved]);
   useEffect(() => () => onUnsaved(false), [onUnsaved]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
@@ -112,12 +111,12 @@ export function ProjectSettings({ project, projects, actions, onUnsaved, onArchi
         onArchived={onArchived} />
     </div>
     {actions && (keepIdleActions || dirty || saving || issues || isSubmitSuccessful) && createPortal(<div data-project-save>
-      {reasonRequired && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
+      {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={status}
         issues={issues &&
           <SettingsSaveError form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || reasonMissing}
+        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked}
           label={t("settings.server.save")} onClick={() => void form.save()} />
       </SettingsActions>
     </div>, actions)}

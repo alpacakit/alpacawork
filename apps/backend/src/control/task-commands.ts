@@ -25,8 +25,15 @@ import { saveChangeReason } from './change-history-record.js';
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
 /** One Task to create: its title and the values it starts with (a write's values, checked against its schema). */
 type TaskDraft = { title: string; values?: unknown; analysisSubject?: AnalysisSubject };
+/** The entry validates the reason only if the write changes a project's policy. */
+type PolicyReason = () => string | null;
+/** A policy write that reaches here without the entry's decision is a bug: it must not pass as "no reason". */
+function policyReasonOf(reason: PolicyReason | undefined): string | null {
+  if (!reason) throw new Error('Project policy change requires a reason decision');
+  return reason();
+}
 type CreateTasks = { kind?: TaskKind; color?: string; parentId: string | null;
-  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: unknown };
+  userRequested: boolean | null; tasks: readonly TaskDraft[]; expectedParentHash?: string; reason?: PolicyReason };
 /** What each lifecycle action makes the Task, and the record it writes. */
 const LIFECYCLE = {
   archive: { lifecycle: 'archived', record: 'archived' },
@@ -147,10 +154,10 @@ export class ControlTaskCommands {
     const schema = kind === 'project' ? PROJECT_VALUES : schemaAlong(parent ? writer.ancestry(parent.id) : [], fields.schemas);
     const settings = kind === 'project' ? { color: input.color ?? listedColorsApart(tx) } : null;
     const origin = automationOrigin ?? (parent?.meta.kind === 'task' ? taskOrigin(parent.meta.log) : undefined);
-    let policyReasonId: number | undefined;
-    const policyReason = (at: string) => policyReasonId ??= saveChangeReason(tx.store.connection, {
-      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason,
-    });
+    let policyReasonId: number | null | undefined;
+    const policyReason = (at: string) => policyReasonId === undefined ? policyReasonId = saveChangeReason(tx.store.connection, {
+      at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
+    }) : policyReasonId;
     const ids = input.tasks.map(draft => writer.create(kind, id => {
       const meta = initialControlDocument(id, parent?.id ?? null, draft.title, { kind, userRequested, actor: this.actor, origin, analysisSubject: draft.analysisSubject });
       const values = draft.values === undefined ? {} : patchedValues(id, {}, draft.values, schema, fields.catalog);
@@ -274,7 +281,7 @@ export class ControlTaskCommands {
    * nothing.
    */
   update(input: { id: string; title?: string; values?: unknown; color?: string; userRequested?: boolean; analysisSubject?: AnalysisSubject | null;
-    expectedTaskHash: string; reason?: unknown } & DirectionOptions) {
+    expectedTaskHash: string; reason?: PolicyReason } & DirectionOptions) {
     return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
       if (input.color !== undefined) validateTaskSettings(task.meta.kind, { ...task.settings, color: input.color });
@@ -293,7 +300,7 @@ export class ControlTaskCommands {
       const bodyUpdated = values !== undefined || settings !== undefined || analysisSubject !== undefined
         ? this.record('body_updated') : undefined;
       const changeReason = (at: string) => saveChangeReason(tx.store.connection, {
-        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: input.reason,
+        at: Date.parse(at), actor: this.actor, kind: 'project-policy', reason: policyReasonOf(input.reason),
       });
       const records: TaskLog[] = [];
       if (title !== undefined) records.push(this.record('retitled'));
@@ -308,7 +315,7 @@ export class ControlTaskCommands {
     });
   }
   /** Restore a single project policy as a normal values edit in the caller's transaction. */
-  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null, reasonId: number): number {
+  restoreProjectPolicy(tx: ControlTx, project: string, value: string | null, reasonId: number | null): number {
     const db = tx.store.connection;
     const task = tasksIn(tx).get(project);
     assertActive(task);

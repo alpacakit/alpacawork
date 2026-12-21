@@ -356,11 +356,11 @@ CREATE TABLE change_history_new (
   CHECK(CASE kind
     WHEN 'check' THEN after_check_seq IS NOT NULL AND before_version_id IS NULL AND after_version_id IS NULL AND task_version_id IS NULL AND git_json IS NULL
     WHEN 'automation' THEN after_version_id IS NOT NULL AND before_check_seq IS NULL AND after_check_seq IS NULL AND task_version_id IS NULL AND git_json IS NULL
-    WHEN 'automation-approval' THEN after_approval_version_id IS NOT NULL AND reason_id IS NOT NULL
+    WHEN 'automation-approval' THEN after_approval_version_id IS NOT NULL
       AND before_check_seq IS NULL AND after_check_seq IS NULL AND before_version_id IS NULL
       AND after_version_id IS NULL AND task_version_id IS NULL AND git_json IS NULL
     WHEN 'project-policy' THEN task_version_id IS NOT NULL AND before_check_seq IS NULL AND after_check_seq IS NULL AND before_version_id IS NULL AND after_version_id IS NULL AND git_json IS NULL
-    WHEN 'model-rule' THEN after_model_version_id IS NOT NULL AND reason_id IS NOT NULL
+    WHEN 'model-rule' THEN after_model_version_id IS NOT NULL
       AND before_check_seq IS NULL AND after_check_seq IS NULL AND before_version_id IS NULL
       AND after_version_id IS NULL AND task_version_id IS NULL AND git_json IS NULL
     WHEN 'git' THEN git_json IS NOT NULL AND before_check_seq IS NULL AND after_check_seq IS NULL AND before_version_id IS NULL AND after_version_id IS NULL AND task_version_id IS NULL
@@ -417,7 +417,3 @@ CREATE INDEX change_history_project_kind_timeline ON change_history(project, kin
 CREATE INDEX change_history_reason ON change_history(reason_id) WHERE reason_id IS NOT NULL;
 --> statement-breakpoint
 CREATE UNIQUE INDEX change_history_model_version ON change_history(after_model_version_id) WHERE after_model_version_id IS NOT NULL;
---> statement-breakpoint
-CREATE TRIGGER change_history_requires_reason BEFORE INSERT ON change_history
-WHEN NEW.kind <> 'git' AND NEW.reason_id IS NULL
-BEGIN SELECT RAISE(ABORT,'configuration history requires a change reason'); END;

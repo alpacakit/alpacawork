@@ -718,7 +718,7 @@ test('edits require a person by default, and automatic setting applies only a ru
   assert.equal(last.kind, 'enabled');
   assert.equal(last.actor, 'system');
   assert.equal(last.digest, v3.latest.digest);
-  assert.equal((JSON.parse(String(last.acknowledgement)) as { source?: string }).source, 'auto');
+  assert.deepEqual(JSON.parse(String(last.acknowledgement)), { source: 'auto' });
   assert.ok(changes.some(row => row.kind === 'approval_changed'));
   const history = bundleNowRead(f.root, db => db.prepare(`SELECT h.action,h.actor FROM change_history h WHERE h.kind='automation' AND h.target_id=? ORDER BY h.seq DESC LIMIT 1`).get(v1.id));
   assert.deepEqual({ ...history }, { action: 'activated', actor: 'system' });

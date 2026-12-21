@@ -3,7 +3,8 @@
   "openItemHistory": "Historial de cambios de este elemento",
   "join": ", ",
   "scope": {
-    "allProjects": "Todos los proyectos"
+    "allProjects": "Todos los proyectos",
+    "global": "Global"
   },
   "tabs": {
     "backToTimeline": "Volver a los cambios",
@@ -125,9 +126,9 @@
     "loadingMore": "Cargando..."
   },
   "reason": {
-    "label": "Motivo del cambio (obligatorio)",
-    "placeholder": "Motivo de este cambio",
-    "required": "Introduce el motivo del cambio."
+    "label": "Motivo del cambio (opcional)",
+    "customLabel": "{{label}} (opcional)",
+    "placeholder": "Motivo de este cambio"
   },
   "empty": {
     "title": "Aún no hay cambios registrados",
