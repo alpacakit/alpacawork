@@ -23,7 +23,6 @@ import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { PinIcon } from "./ui/pin-icon";
-import { BADGE_COUNT_MAX, formatBadgeCount } from "./badge-count";
 import { inboxTip } from "./ui/tooltip";
 
 /**
@@ -381,7 +380,7 @@ function RailTileButton({
 } & Record<`data-${string}`, string>) {
   const { t } = useTranslation("tree");
   const tip = unreadCount > 0 ? `${label} · ${t("home.unreadCount", { count: unreadCount })}` : label;
-  const count = formatBadgeCount(unreadCount);
+  const hasUnread = unreadCount > 0;
   return (
     <div className="relative flex w-full items-center justify-center">
       {active && (
@@ -395,27 +394,24 @@ function RailTileButton({
         type="button"
         {...rest}
         aria-label={label}
-        aria-description={unreadCount > 0 ? t("home.unreadCount", { count: unreadCount }) : runningCount > 0 ? t("home.running") : undefined}
+        aria-description={hasUnread ? t("home.unreadCount", { count: unreadCount }) : runningCount > 0 ? t("home.running") : undefined}
         aria-pressed={active}
         onClick={onClick}
         className="relative flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center"
         {...inboxTip(tip, "right")}
       >
         {children}
-        {count && (
+        {hasUnread && (
           <span
             aria-hidden="true"
-            data-inbox-rail-count
-            data-badge-capped={Math.floor(unreadCount) > BADGE_COUNT_MAX || undefined}
-            className="tabular-nums"
-          >
-            {count}
-          </span>
+            data-inbox-rail-dot="unread"
+            className="rounded-full bg-changed"
+          />
         )}
-        {!active && !count && runningCount > 0 && (
+        {!active && !hasUnread && runningCount > 0 && (
           <span
             aria-hidden="true"
-            data-inbox-rail-dot
+            data-inbox-rail-dot="running"
             className="rounded-full bg-working"
           />
         )}

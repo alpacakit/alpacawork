@@ -129,32 +129,9 @@
   width: var(--inbox-sp-0);
   height: var(--inbox-sp-5);
 }
-/* The unread count sits off the tile's top-right corner, mostly over the rail's gap, so the tile's letters stay
-   whole. It is drawn for the active tile too: opening the rail shows every unread project's count at once. The ring
-   of ground keeps the pill clear of the tile while clicking the number presses the tile. */
-[data-inbox] [data-inbox-rail] [data-inbox-rail-count] {
-  position: absolute;
-  inset-block-start: calc(var(--inbox-sp-0) * -2 - var(--inbox-hair));
-  inset-inline-end: calc(var(--inbox-sp-2) * -1 - var(--inbox-hair));
-  z-index: 1;
-  min-width: 15px;
-  height: 14px;
-  padding-inline: var(--inbox-sp-1);
-  border-radius: var(--inbox-r-full);
-  background: var(--inbox-unread-badge);
-  color: var(--inbox-on-status);
-  outline: var(--inbox-ring) solid var(--inbox-ground);
-  font-size: var(--inbox-fs-micro);
-  line-height: 14px;
-  font-weight: var(--inbox-fw-strong);
-  text-align: center;
-}
-[data-inbox] [data-inbox-rail] [data-inbox-rail-count][data-badge-capped] {
-  padding-inline: calc(var(--inbox-sp-1) - var(--inbox-hair));
-}
 /* The dot sits on the tile's rounded corner, its centre on the curve, so it marks the tile without covering its
    letters; the ring of ground cuts it from the tile. The rail's gaps leave the ring clear of the tile above and of
-   the rail's edge. */
+   the rail's edge. Unread dots show on the active tile too so opening the rail reveals every unread project at once. */
 [data-inbox] [data-inbox-rail] [data-inbox-rail-dot] {
   position: absolute;
   inset-block-start: calc(var(--inbox-sp-0) * -1);
