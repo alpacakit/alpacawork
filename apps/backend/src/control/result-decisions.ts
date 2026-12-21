@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { currentReview, isReviewMark } from '@alpacawork/contract';
+import { currentReview, isReviewMark, isSeatContinuation } from '@alpacawork/contract';
 import { ANSWER_DECISIONS, ANSWER_DECISION_GUIDE } from '@alpacawork/contract/inputs';
 import { compareRunIds, runIdOf, runNumber } from '@alpacawork/contract/run';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
@@ -104,13 +104,16 @@ function previousResult(tx: ControlTx, context: DecisionContext, input: Extract<
   if (!report) return undefined;
   const subject = subjectOf(tx, report);
   const ownerRun = subject.subjectRun === null ? null : tx.runs.get(subject.subjectRun);
-  // A return continuation is the task's own Run. Its earlier caller leads to the instruction it continued.
+  // A seat's continuation follows its caller back to the instruction it continued.
   let requesting = ownerRun;
-  while (requesting?.caller && tx.runs.get(requesting.caller.run)?.task === task.id &&
-      tx.runs.getRequest(requesting.requestId)?.purpose === 'return_continuation')
-    requesting = tx.runs.get(requesting.caller.run);
+  let request = requesting && tx.runs.getRequest(requesting.requestId);
+  while (requesting?.caller && request && isSeatContinuation(request.purpose)) {
+    const caller = tx.runs.get(requesting.caller.run);
+    if (caller?.task !== task.id) break;
+    requesting = caller;
+    request = tx.runs.getRequest(caller.requestId);
+  }
   const callerTask = requesting?.caller ? tx.runs.get(requesting.caller.run)?.task ?? null : null;
-  const request = requesting && tx.runs.getRequest(requesting.requestId);
   const fromSeat = actor.kind === 'placement' ? callerTask === seat : request?.author.kind !== 'placement';
   // A user's review can receive an ordinary instruction without a verdict on its submission.
   const reviewing = input.origin === 'request' && speaksForUser(actor) && currentReview(task.meta) === report;

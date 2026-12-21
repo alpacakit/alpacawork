@@ -14,7 +14,7 @@ import { routingRequests, type RoutingTasks } from './routing-work.js';
 import { returnHold } from '@alpacawork/runs';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { isSeatContinuation, type RESOLUTION_REASONS } from '@alpacawork/contract';
+import type { RESOLUTION_REASONS } from '@alpacawork/contract';
 import { terminal, TASK_POLICY, evaluate } from '@alpacawork/contract/task-policy';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { carrierOf, compareRunIds, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
@@ -591,8 +591,8 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
   }
   /**
    * Aborts the continuations still queued with returns for a seat that wake.seatFailed says is failed, and carries their
-   * deliveries, so a failed seat is not woken; the server's own Request (wake.isServerRequest, W0) goes on, and so does
-   * a continuation that carries none: a turn continued after a usage limit, whose seat failed by that very stop.
+   * deliveries, so a failed seat is not woken. The server's own Request (wake.isServerRequest, W0) can still go on.
+   * Usage-limit continuations are guarded by the stop they continue, even if they carry pending returns.
    * Only the work set's seats are considered. ReturnRouter calls it after reconciliation.
    */
   abortStaleContinuations(work: RoutingTasks): void {
@@ -604,7 +604,7 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     let aborted = false;
     for (const run of this.records) {
       const request = requests.get(run.requestId), task = tasks.get(run.task);
-      if (!work.tasks.has(run.task) || run.state !== 'queued' || !request || !isSeatContinuation(request.purpose) || !task ||
+      if (!work.tasks.has(run.task) || run.state !== 'queued' || request?.purpose !== 'return_continuation' || !task ||
         !seatFailed(task.meta, seatRunBefore(this.tx.conversationRuns(run.placementId), run))) continue;
       const carried = this.rows.filter(row => row.deliveries.some(delivery => delivery.wakeRequestId === request.id && !delivery.releasedAt));
       if (!carried.length || !failedDeliveryBlocked(true, carried)) continue;

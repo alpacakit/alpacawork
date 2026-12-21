@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { ReadRunRecord, RunId } from '@alpacawork/contract';
+import { isSeatContinuation, type ReadRunRecord, type RunId } from '@alpacawork/contract';
 import { carrierOf, compareRunIds } from '@alpacawork/contract/run';
 import type { StoredRequestFacts } from '@alpacawork/runs';
 import type { RecordsReader } from './projection-contract.js';
@@ -59,7 +59,8 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     let prior: string | undefined;
     for (const run of list.sort(byCreated)) {
       rememberRequestRun(creator, run.requestId, run);
-      if (requests.get(run.requestId)?.purpose !== 'return_continuation') prior = run.requestId;
+      const request = requests.get(run.requestId);
+      if (!request || !isSeatContinuation(request.purpose)) prior = run.requestId;
       if (prior) instruction.set(run.id, prior);
       yield;
     }
@@ -80,7 +81,7 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     took.set(admitted.id, list);
   }
   for (const list of took.values()) list.reverse().sort((a, b) => sameInstant(b.submittedAt, a.submittedAt));
-  const continues = (request: StoredRequestFacts | undefined) => request?.purpose === 'return_continuation';
+  const continues = (request: StoredRequestFacts | undefined) => !!request && isSeatContinuation(request.purpose);
   /** Causal context when a Run wrote a record, independent of the list of instructions its work displays. */
   const requestOf = (run: RunId, at?: string): string | undefined =>
     took.get(run)?.find(request => !continues(request) && (at === undefined || sameInstant(request.submittedAt, at) <= 0))?.id ?? instruction.get(run);
@@ -88,7 +89,7 @@ export function* turnCauseSteps(records: RecordsReader, id: string) {
     instructions(run: RunId): StoredRequestFacts[] {
       return (took.get(run) ?? []).filter(request => !continues(request)).reverse();
     },
-    /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when returns woke it. */
+    /** For the Task's own owner: each thing a Run had been given by a time, and when — a request, or whatever was asked last when it continued by itself. */
     givenTo(run: RunId, at?: string): { request: string | null; at: string }[] | undefined {
       const held = runs.get(run);
       if (!held || held.task !== id || held.role === 'worker') return undefined;

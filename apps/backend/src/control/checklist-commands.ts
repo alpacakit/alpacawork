@@ -3,7 +3,7 @@ import { checklistDeliverableReferences, linkDeliverable, recordVerdictVersions,
 import type { DatabaseSync } from 'node:sqlite';
 import { type CatalogCheck, type CheckPin, type ChecklistDefinition, type ChecklistItem, checklistNumber,
   type checklistAddInput, type checklistExcludeInput, type checklistReopenInput, type checklistOkInput,
-  type checklistTestInput, type ChecklistWarning, foldSnippet } from '@alpacawork/contract';
+  type checklistTestInput, type ChecklistWarning, foldSnippet, isSeatContinuation, type RequestPurpose } from '@alpacawork/contract';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { serverText } from '@alpacawork/i18n/server';
@@ -151,7 +151,7 @@ function cause(db: DatabaseSync, task: string, run: string, explicit: string | u
     const requests = receivedRequests(db, run);
     if (requests.length !== 1) return null;
     const request = requests[0]!;
-    if (request.purpose !== 'return_continuation') return String(request.id);
+    if (!isSeatContinuation(request.purpose as RequestPurpose)) return String(request.id);
     const rows = db.prepare(`SELECT DISTINCT CASE WHEN r.outcome='answer' THEN r.cause_log_id
         WHEN EXISTS (SELECT 1 FROM result_decisions x WHERE x.source_id=r.cause_log_id) THEN r.cause_log_id
         ELSE r.request_id END AS cause
@@ -177,15 +177,14 @@ function cause(db: DatabaseSync, task: string, run: string, explicit: string | u
 
 function instructionSource(db: DatabaseSync, because: string | null) {
   if (!because) return;
-  const row = db.prepare(`SELECT l.id,l.task_id,coalesce(q.submitted_at,l.at) AS at,
+  const row = db.prepare(`SELECT l.id,l.task_id,l.kind,q.purpose,coalesce(q.submitted_at,l.at) AS at,
       CASE WHEN q.id IS NOT NULL OR json_extract(asked.entry,'$.askedTo') IS NULL
         THEN coalesce(q.author,json_extract(l.entry,'$.actor')) END AS actor
     FROM task_log l LEFT JOIN requests q ON q.id=l.request_id
     LEFT JOIN task_log_question link ON link.log_id=l.id
     LEFT JOIN task_log asked ON asked.id=link.question_log_id
-    WHERE l.id=coalesce((SELECT source_id FROM result_decisions WHERE id=?),?)
-      AND (q.purpose<>'return_continuation' OR l.kind='answered')`).get(because, because);
-  if (!row) return;
+    WHERE l.id=coalesce((SELECT source_id FROM result_decisions WHERE id=?),?)`).get(because, because);
+  if (!row || row.kind !== 'answered' && (row.purpose === null || isSeatContinuation(row.purpose as RequestPurpose))) return;
   const actor: TaskActor | null = row.actor ? JSON.parse(String(row.actor)) : null;
   return { id: String(row.id), task: String(row.task_id), at: String(row.at),
     user: actor?.kind === 'human' || actor?.kind === 'main' && !!actor.quote };

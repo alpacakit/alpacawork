@@ -5,13 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { RunStore } from '@alpacawork/runs';
+import { stringify } from 'yaml';
+import { RunStore, unclosedSent } from '@alpacawork/runs';
 import { migrateDatabaseConnection, packagedMigrationFiles, standardMigrationHistorySQL } from '@alpacawork/db';
 import { commandPath } from '@alpacawork/contract/command-path';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { RequestService } from '@alpacawork/backend/test-dist/control/requests.js';
 import { TaskReportService } from '@alpacawork/backend/test-dist/control/report.js';
 import { TaskRepository } from '@alpacawork/backend/test-dist/control/task-store.js';
+import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
+import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
+import { stopRunsIn } from '@alpacawork/backend/test-dist/runs/entry.js';
 import { PlacementCommands } from '@alpacawork/backend/test-dist/control/placement-commands.js';
 import { RunEventImporter } from '@alpacawork/backend/test-dist/runs/event-importer.js';
 import { executionFolder, names } from '@alpacawork/backend/test-dist/runs/execution-files.js';
@@ -86,6 +90,85 @@ test('a timed limit continues by itself once, after its release, across a receiv
   } finally { await restarted.close(); t.mock.timers.reset(); }
   h.arrive(minutes(60));
   assert.deepEqual(h.counts(), { requests: 2, runs: 2, launches: 2, inputs: 2 });
+});
+
+async function placedChild(h: Awaited<ReturnType<typeof setup>>) {
+  const { tasks: [child] } = await new ControlTaskCommands(h.root, human)
+    .create({ parentId: h.taskId, userRequested: false, tasks: [{ title: 'Child work' }] });
+  assert.ok(child);
+  const placements = new PlacementStore(h.root);
+  try {
+    const { placement } = placements.createAndPlace({ taskId: child.id, profileKey: 'claude', responsible: true });
+    return { task: child.id, placementId: placement.id, role: 'owner' as const };
+  } finally { placements.close(); }
+}
+
+test('a child continues under its original caller and can still be stopped by the parent Run', { timeout: 30_000 }, async t => {
+  const h = await setup(t, { depth: 2 });
+  const child = await placedChild(h);
+  const parent = h.create('claude', { gate: h.gate('parent') });
+  const source = h.create('claude', { weeklyLimit: true }, {
+    ...child, caller: { run: parent.id }, session: { provider: 'claude', id: randomUUID() },
+  });
+  await h.tick(); await h.waitState(source, 'failed'); await h.pass();
+  const db = h.store.connection;
+  const failure = h.store.readReturns().find(row => row.requestId === source.requestId);
+  assert.equal(failure?.outcome, 'failed');
+  assert.equal(failure.toTaskId, h.taskId);
+  acceptDueResume(h.store, Date.parse(minutes(1)));
+  const continued = h.store.read().filter(run => run.task === child.task).at(-1)!;
+  assert.notEqual(continued.id, source.id);
+  assert.deepEqual(continued.caller, { run: source.id });
+  assert.deepEqual(unclosedSent(db, h.root, [child.task]).get(child.task), []);
+  const settings = readAgentsSettings(h.root);
+  assert.ok(settings.ok);
+  h.store.prepareFolder(continued.id);
+  h.store.write(tx => {
+    const running = { ...continued, state: 'running' as const, started_at: now() };
+    tx.update(running);
+    reserveAttempt(h.store, tx, running, new URL('../apps/backend/dist/backend.js', import.meta.url).pathname, settings.config.limits);
+  });
+
+  const task = () => new TaskRepository(h.root, db).get(child.task);
+  const result = await new TaskReportService(h.root).report({
+    task: child.task, state: 'done', title: 'Finished after continuing', description: 'The child result is ready.',
+    opId: randomUUID(), expectedTaskHash: task().hash,
+  }, { kind: 'placement', placementId: child.placementId }, {
+    kind: 'run', runId: continued.id, placementId: child.placementId, taskId: child.task, role: 'owner', responsible: true,
+  });
+  assert.equal(result.task.state, 'done');
+  await assert.rejects(new RequestService(h.root).request({
+    taskId: child.task, body: 'Revise this result', requestId: randomUUID(), expectedTaskHash: task().hash,
+    expectedPlacementRevision: 1,
+  }, { purpose: 'instruction', actor: { kind: 'placement', placementId: parent.placementId }, actorRunId: parent.id }),
+  { message: /Choose --decision/ });
+  const stopped = h.store.write(tx => stopRunsIn(h.store, tx, [parent.id]));
+  assert.ok(stopped.result.stop_requested.includes(continued.id));
+});
+
+test('the scheduled message is hidden while automatic requests are disabled', { timeout: 30_000 }, async t => {
+  const h = await stopped(t);
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config, limits: { ...h.config.limits, automatic_per_placement: 0 } }));
+  assert.equal(h.status(), null);
+  h.arrive(minutes(1));
+  assert.equal(h.counts().requests, 1);
+});
+
+test('a failed automatic admission leaves other queued work able to start', { timeout: 30_000 }, async t => {
+  const h = await stopped(t);
+  h.pauseProjection();
+  const other = h.create('claude', {}, await placedChild(h));
+  const db = h.store.connection;
+  const due = db.prepare('SELECT attempt_id FROM run_attempts WHERE resume_due_at IS NOT NULL').get()!;
+  db.prepare('UPDATE run_attempts SET resume_due_at=? WHERE attempt_id=?').run(new Date(0).toISOString(), due.attempt_id!);
+  db.exec(`CREATE TRIGGER fail_auto_resume BEFORE INSERT ON resume_acceptances
+    BEGIN SELECT RAISE(ABORT, 'fixture admission fault'); END`);
+  const log = t.mock.method(console, 'error', () => {});
+  const settled = await h.tick();
+  assert.equal(h.counts().requests, 1, 'the partial admission is rolled back');
+  assert.equal(h.status(), null, 'the failed deadline is cleared');
+  assert.ok(log.mock.calls.some(call => String(call.arguments[0]).includes(String(due.attempt_id))));
+  assert.ok(settled.launched.includes(other.id));
 });
 
 test('a continuation that stops on the limit again is retried with longer waits, then left for a person', { timeout: 60_000 }, async t => {
@@ -273,7 +356,7 @@ test('an existing database keeps its Requests and Runs, and starts with nothing 
   assert.equal(db.prepare(`SELECT count(*) AS n FROM run_attempts WHERE resume_evidence IS NOT NULL OR resume_due_at IS NOT NULL
     OR resume_spawn IS NOT NULL OR resume_input IS NOT NULL`).get()!.n, 0, 'nothing recorded earlier becomes due');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
-  const later = schema(), widened = new Set(['requests', 'run_attempts']);
-  assert.deepEqual([...earlier].filter(([name, sql]) => !widened.has(name) && later.get(name) !== sql).map(([name]) => name), [],
-    'every index and trigger the rebuild dropped is back as it was');
+  const later = schema(), changed = new Set(['requests', 'run_attempts', 'task_request_reference']);
+  assert.deepEqual([...earlier].filter(([name, sql]) => !changed.has(name) && later.get(name) !== sql).map(([name]) => name), [],
+    'the rebuild preserves every other index and trigger');
 });

@@ -190,6 +190,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
     .map(entry => [entry.id, entry]));
   for (const request of context.requestsByTask.get(task.id) ?? []) {
     yield;
+    // Wakes appear with their returns. Usage-limit continuations get their own labeled history row.
     if (request.purpose === 'return_continuation') continue;
     const record = references.get(request.id);
     const recipient = placements.get(request.placementId);

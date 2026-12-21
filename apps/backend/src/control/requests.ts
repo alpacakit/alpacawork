@@ -11,7 +11,7 @@ import { assertRunReservation } from '../release/journal.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import { Problem, PROBLEM_CODE, type ProblemCode, type ProblemReason } from '@alpacawork/core';
-import { aiStackPrefixSchema, requestModelPickSchema, currentReview, reviewTarget, startsEstimateRound, type ChecklistWarning, type ResumeTarget } from '@alpacawork/contract';
+import { aiStackPrefixSchema, requestModelPickSchema, currentReview, isSeatContinuation, reviewTarget, startsEstimateRound, type ChecklistWarning, type ResumeTarget } from '@alpacawork/contract';
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
@@ -327,15 +327,16 @@ export class RequestService {
               { kind: 'continued_conversation_must_use_previous_run_directory' });
           if (mode === 'continue' && head && continuationSessionUnavailable(head))
             refuse(PROBLEM_CODE.notResumable, 'Conversation session is unavailable', { kind: 'conversation_session_unavailable' });
-          // A seat going on by itself is called by the Task's last owner Run at any placement (not a joined one, nor
-          // one whose Request was withdrawn), so it adds no depth and a stop of that Run reaches it.
-          const caller = context.purpose === 'return_continuation'
-            ? tx.runsOfTask(task.id).filter(run => run.role === 'owner' && run.state !== 'joined' &&
-              requestsById.get(run.requestId)?.deliveryState !== DELIVERY_STATE.aborted).map(run => ({ run: run.id })).at(-1) ?? null
-            : callerRun ? { run: callerRun.id } : null;
+          // A seat going on by itself follows the stopped Run or the last owner Run, so stopping that Run reaches it.
+          const continues = isSeatContinuation(context.purpose);
+          const callingRun = continues
+            ? fixed?.source ?? tx.runsOfTask(task.id).filter(run => run.role === 'owner' && run.state !== 'joined' &&
+              requestsById.get(run.requestId)?.deliveryState !== DELIVERY_STATE.aborted).at(-1)
+            : callerRun;
+          const caller = callingRun ? { run: callingRun.id } : null;
           // The authorized caller, current settings, and committed Run graph are
           // all known here. Decide before inserting a Request or staging a Run.
-          const limit = checkRunLimits(tx.forAdmission(caller?.run), { caller, continues: context.purpose === 'return_continuation',
+          const limit = checkRunLimits(tx.forAdmission(caller?.run), { caller, continues,
             task: task.id, role: placement.responsible ? 'owner' : 'worker',
             resumes: mode === 'continue' ? head!.id : null }, limits);
           if (limit === PROBLEM_CODE.tooDeep) refuse(limit, 'This request would exceed the allowed child-run depth; continue in an existing run or simplify the delegation chain.',

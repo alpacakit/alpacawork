@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { requestHeading } from '@alpacawork/contract';
+import { isSeatContinuation, requestHeading, type RequestPurpose } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
 import { readValuesAt } from '../control/task-values-store.js';
 import { runIdOf, RUN_FILES, runFolder, type RunRecord } from '@alpacawork/contract/run';
@@ -71,7 +71,7 @@ function requestsOf(db: DatabaseSync, tasks: readonly string[]): Map<string, Tra
   return new Map(rows.map(row => {
     const author = JSON.parse(String(row.author)) as { kind: string };
     const by = author.kind !== 'placement' ? 'user' : row.author_task === row.task ? 'owner' : 'parent';
-    const purpose = row.purpose === 'review_send_back' ? 'send-back' : row.purpose === 'return_continuation' ? 'return' : 'instruction';
+    const purpose = row.purpose === 'review_send_back' ? 'send-back' : isSeatContinuation(row.purpose as RequestPurpose) ? 'return' : 'instruction';
     return [String(row.id), { id: String(row.id), task: String(row.task), at: Date.parse(String(row.at)), by, purpose,
       authorTask: row.author_task === null ? null : String(row.author_task),
       resultRun: runIdOf(row.boundary_run_id) ?? (row.log_run === null ? null : String(row.log_run)),

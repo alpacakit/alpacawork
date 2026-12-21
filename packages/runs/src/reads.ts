@@ -24,7 +24,7 @@ import { runIdSchema, type RunId } from '@alpacawork/contract/fields';
 import { AWAITING_RECEIPT_STATES, UNSETTLED_INPUT_STATES } from '@alpacawork/contract/run-protocol';
 import { DELIVERY_STATE, actorSchema, deliveryStateSchema, requestModeSchema, requestPurposeSchema,
   type DeliveryState, type RequestMode, type RequestPurpose } from '@alpacawork/contract/control';
-import { RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
+import { isSeatContinuation, RESOLUTION_REASONS, RETURN_OUTCOMES, type ReturnOutcome } from '@alpacawork/contract';
 import { requestActionReasonSchema, type RequestActionReason, type TaskActor } from '@alpacawork/raw';
 import { parseRecord, runsUnavailable, storageOperation } from './record-codec.js';
 
@@ -311,11 +311,14 @@ export function closedRequestIds(db: DatabaseSync, ids: readonly string[]): Set<
     .all(JSON.stringify(ids)).map(row => String(row.request_id)));
 }
 
+const continuationPurposes = JSON.stringify(requestPurposeSchema.options.filter(isSeatContinuation));
 function sentFromDatabase(db: DatabaseSync, seats: readonly string[]): Map<string, string[]> {
   const result = new Map(seats.map(seat => [seat, [] as string[]]));
   for (const row of db.prepare(`SELECT caller.task_id,r.request_id FROM runs caller JOIN runs r ON r.caller_run='R'||caller.id
-    JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose<>'return_continuation' AND caller.task_id IN (SELECT value FROM json_each(?))
-      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id) ORDER BY r.id`).all(JSON.stringify(seats)))
+    JOIN requests q ON q.id=r.request_id WHERE r.attempt=0 AND q.purpose NOT IN (SELECT value FROM json_each(?))
+      AND caller.task_id IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM returns closed WHERE closed.request_id=r.request_id) ORDER BY r.id`)
+    .all(continuationPurposes, JSON.stringify(seats)))
     result.get(String(row.task_id))!.push(String(row.request_id));
   return result;
 }

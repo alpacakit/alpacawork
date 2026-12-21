@@ -12,7 +12,7 @@ import { questionSnapshot, questionApplicable } from './question-rules.js';
 import { lastStateReport } from './last-state-report.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
-import { awaitsReview } from '@alpacawork/contract';
+import { awaitsReview, isSeatContinuation } from '@alpacawork/contract';
 import { activeBelow, type FinishedBranchIssue } from '@alpacawork/contract/branch';
 import type { RunId } from '@alpacawork/contract/fields';
 import { digest, openQuestions, questionsOf, speaksForUser, taskMetadata, validateAnalysisSubject, userRequestedOf, type TaskBaseState, type ControlMetadata, type ControlTask, type ProjectSettings,
@@ -238,7 +238,7 @@ export class TaskTransition {
     const placement = tx.runs.getPlacement(request.placementId);
     if (!placement) throw new Error('An admitted Request needs its placement');
     const role = placement.responsible ? 'owner' : 'worker';
-    if (request.purpose !== 'return_continuation') meta.log.push(requestEvent(request, role, task.meta.state, note));
+    if (!isSeatContinuation(request.purpose)) meta.log.push(requestEvent(request, role, task.meta.state, note));
     this.write(read, [{ task, meta, ...(role === 'owner' ? { replyInput: 'request' as const } : {}) }], null, { id: request.id, at: request.submittedAt, actor: request.author }, false);
     return { ...task, meta };
   }

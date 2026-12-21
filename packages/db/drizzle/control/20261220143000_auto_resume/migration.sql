@@ -223,7 +223,7 @@ END;
 CREATE TRIGGER task_request_reference BEFORE INSERT ON task_log
 WHEN NEW.request_id IS NOT NULL BEGIN
   SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM requests q JOIN tasks t ON t.external_id=q.task_id
-    WHERE q.id=NEW.request_id AND t.id=NEW.task_id AND q.purpose <> 'return_continuation')
+    WHERE q.id=NEW.request_id AND t.id=NEW.task_id AND q.purpose IN ('instruction','review_send_back'))
     THEN RAISE(ABORT,'request reference must belong to the same Task and an explicit instruction') END;
 END;
 --> statement-breakpoint
