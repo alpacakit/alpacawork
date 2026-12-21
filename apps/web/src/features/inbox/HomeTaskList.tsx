@@ -49,6 +49,7 @@ import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { type TaskList, useViewStore } from "@/state/view-store";
+import { ArrivalTitle, CreationLine, useChatArrival } from "./ChatArrival";
 
 /** Layout tier derived from the list's own width: telemetry density and touch spacing. */
 export type ListWidthTier = "stacked" | "compact" | "wide";
@@ -147,6 +148,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
           {overlaid && <ListPull scroll={scrollRoot} sheet={sheet} />}
           <DoingSection
             rows={bySection.doing}
+            todo={bySection.todo}
+            tasks={index.byId}
             workingTops={workingTops}
             open={openSections.doing}
             compactSpeed={compactSpeed}
@@ -204,6 +207,8 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
 /** Collapsible In progress telemetry drawer with `data-fold-surface` so card border, rows, and tabs glide together. */
 function DoingSection({
   rows,
+  todo,
+  tasks,
   workingTops,
   open,
   compactSpeed,
@@ -211,14 +216,19 @@ function DoingSection({
 }: {
   rows: readonly Listed[];
   workingTops: readonly Task[];
+  todo: readonly Listed[];
+  tasks: ReadonlyMap<string, Task>;
   open: boolean;
   compactSpeed: boolean;
   onToggle: () => void;
 }) {
   const { t: tt } = useTranslation("tree");
-  if (rows.length === 0) return null;
+  const arrival = useChatArrival({ doing: rows, todo }, tasks);
+  const creation = arrival && <CreationLine {...arrival} />;
+  if (rows.length === 0) return creation;
   return (
     <section data-inbox-section="doing">
+      {creation}
       <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
         <div
           data-section="doing"
@@ -235,6 +245,7 @@ function DoingSection({
             truncate
             className="min-w-0 flex-1 gap-(--inbox-sp-3)"
           >
+            {arrival?.joined && <ArrivalTitle key={arrival.task.id} {...arrival} />}
             {workingTops.length > 0 && (
               <span className="ms-auto flex min-w-0 flex-none items-baseline gap-(--inbox-sp-3)">
                 <HeadingAgents tops={workingTops} />

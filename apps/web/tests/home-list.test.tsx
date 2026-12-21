@@ -9,7 +9,7 @@ import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { LeftColumn } from "../src/features/inbox/LeftColumn";
 import { Reader } from "../src/features/reader/Reader";
 import { useViewStore } from "../src/state/view-store";
-import { TestWorkspace,at,dto,homeFixture,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
+import { TestWorkspace,at,dto,homeFixture,logEntry,narrowScreen,project,run,screenData,taskFixture,tree,userBall } from "./fixtures";
 import { problemResponse } from "./problem";
 
 /**
@@ -54,6 +54,29 @@ test("a row's summary is the server's: its children finished of all", () => {
     home: homeFixture([{ taskId: "T1", section: "doing", summary: { done: 1, total: 3 } }]) }));
   const { container } = render(<TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>);
   expect(container.querySelector('[data-row="T1"] [data-row-progress]')?.textContent).toBe(i18n.t("people:line.children", { done: 1, total: 3 }));
+});
+
+test("the folded heading announces only a new screen coordinator task and follows it into work", () => {
+  const at = new Date().toISOString();
+  const chat = logEntry({ at, actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const tasks = [dto({ id: "T1", title: "Existing", log: [chat] })];
+  const list = (running = false) => {
+    const data = screenData(tree({ tasks: [...tasks], home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))),
+      ...(running && { runs: [run("R1", { taskId: "T3", state: "running", endedAt: null })], runningRuns: { T3: 1 } }) }));
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  };
+  const { container, rerender } = render(list());
+  expect(heading(container, "doing")).not.toContain("Existing");
+  tasks.push(dto({ id: "T2", title: "Manual", log: [logEntry({ at })] }));
+  rerender(list());
+  expect(heading(container, "doing")).not.toContain("Manual");
+  tasks.push(dto({ id: "T3", title: "Fix invoices", log: [chat] }));
+  rerender(list());
+  expect(heading(container, "doing")).toContain("Fix invoices");
+  const waiting = heading(container, "doing");
+  rerender(list(true));
+  expect(heading(container, "doing")).toContain("Fix invoices");
+  expect(heading(container, "doing")).not.toBe(waiting);
 });
 
 test("the In progress heading counts agents by logo both when open and when folded", () => {

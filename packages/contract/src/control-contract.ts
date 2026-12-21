@@ -512,6 +512,8 @@ export const taskRowSchema = z.object({
    * an agent created below one carries its origin in its History, not here.
    */
   madeBy: automationOriginSchema.optional(),
+  /** The screen coordinator created this task. No conversation or message content travels with the row. */
+  createdInChat: z.literal(true).optional(),
 }).strict();
 /** A closed Task's list row, with only its current state and latest report marks. */
 export const taskPageRowSchema = taskRowSchema.omit({ stateLog: true, ball: true, question: true, startOrder: true }).extend({
@@ -721,11 +723,12 @@ export function taskRowFields(task: ControlTaskDTO) {
   task.log.forEach((entry, position) => {
     if (NOTICED_LOG_KINDS.has(entry.kind)) lastNoticed = { position, kind: entry.kind, title: entry.title, at: entry.at };
   });
+  const created = task.log.find(entry => entry.kind === 'created');
   return {
     ...(Object.fromEntries(TASK_ROW_COPIED.map(key => [key, task[key]])) as Pick<ControlTaskDTO, typeof TASK_ROW_COPIED[number]>),
     createdAt: task.log[0]?.at ?? null, updatedAt: task.log.at(-1)?.at ?? null,
-    ...(() => { const created = task.log.find(entry => entry.kind === 'created');
-      return created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}; })(),
+    ...(created?.actor.kind === 'automation' && created.origin ? { madeBy: created.origin } : {}),
+    ...(created?.actor.kind === 'main' && created.actor.provider === 'screen' ? { createdInChat: true as const } : {}),
     stateLog: task.log.filter(entry => entry.toState !== null || entry.estimateMinutes !== undefined ||
       STATE_LOG_KINDS.has(entry.kind) || entry.startsEstimateRound === true).map(entry => ({
       id: entry.id, kind: entry.kind, at: entry.at, actor: { kind: entry.actor.kind }, fromState: entry.fromState, toState: entry.toState,

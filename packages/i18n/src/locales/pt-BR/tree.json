@@ -54,15 +54,18 @@
   },
   "home": {
     "awaited": "Aguardando",
+    "created": "A tarefa “{{title}}” foi criada",
     "finished": "Concluídas",
     "held": "Adiadas",
     "running": "Em andamento",
+    "started": "O agente começou a trabalhar",
     "todo": "Não iniciadas",
     "turn": "Aguardando revisão",
     "turnNone": "Nenhuma tarefa aguardando revisão",
-    "unreadCount_one": "{{count}} não lida para revisar",
     "unreadCount_many": "{{count}} não lidas para revisar",
-    "unreadCount_other": "{{count}} não lidas para revisar"
+    "unreadCount_one": "{{count}} não lida para revisar",
+    "unreadCount_other": "{{count}} não lidas para revisar",
+    "waitingToStart": "Aguardando início"
   },
   "row": {
     "review": "Revisar"

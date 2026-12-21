@@ -54,14 +54,17 @@
   },
   "home": {
     "awaited": "Waiting",
+    "created": "Created “{{title}}”",
     "finished": "Done",
     "held": "On hold",
     "running": "In progress",
+    "started": "The agent started work",
     "todo": "Not started",
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
     "unreadCount_one": "{{count}} unread to review",
-    "unreadCount_other": "{{count}} unread to review"
+    "unreadCount_other": "{{count}} unread to review",
+    "waitingToStart": "Waiting to start"
   },
   "row": {
     "review": "Review"

@@ -54,13 +54,16 @@
   },
   "home": {
     "awaited": "待機中",
+    "created": "「{{title}}」を作成",
     "finished": "完了",
     "held": "保留",
     "running": "作業中",
+    "started": "担当が作業を始めました",
     "todo": "未着手",
     "turn": "確認待ち",
     "turnNone": "確認待ちのタスクはありません",
-    "unreadCount_other": "未読の確認待ち {{count}}件"
+    "unreadCount_other": "未読の確認待ち {{count}}件",
+    "waitingToStart": "開始待ち"
   },
   "row": {
     "review": "レビュー"

@@ -117,6 +117,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
       : waiting ? <i aria-hidden="true" className="size-2 flex-none rounded-full border border-muted" />
       : unread ? <UnreadMark data-coordinator-unseen label={t("coordinatorCard.newAnswer")} className="size-4 flex-none" />
       : <Icon name="chat" className="size-4 flex-none text-muted" />}
+    <span data-chat-arrival-slot className="min-w-0 cap-truncate empty:hidden" />
     {/* At work only its dot pulses: the words stay as legible as the rest. */}
     <span className={cn("min-w-0 flex-1 cap-truncate", running ? "text-muted tabular-nums" : unread ? "font-medium text-ink" : "text-muted")}>
       {running ? saying : said ?? t("coordinatorCard.expand")}</span>
