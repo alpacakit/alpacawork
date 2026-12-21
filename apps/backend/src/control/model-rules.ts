@@ -3,7 +3,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, compileAgentSetting,
-  modelCheckStages, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, selectionOffer,
+  modelWorkOrderStages, modelOrderKey, modelRowNameSchema, modelEffortLevels, restoredModelContent, hasModelRuleReasons, modelRulesResultSchema, selectionOffer,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -317,10 +317,9 @@ export class ModelRules {
     return edits;
   }
 
-  private findStage(project: string | null, work: string | null, target: OrderKey['target'],
-    coordinator: boolean, expired: { expired: ModelRuleVersion; active: ModelRuleVersion | null }[]) {
-    for (const scope of this.chain(project)) {
-      const latest = this.find(modelOrderKey(scope, work, target, coordinator));
+  private findStage(key: OrderKey, expired: { expired: ModelRuleVersion; active: ModelRuleVersion | null }[]) {
+    for (const scope of this.chain(key.project)) {
+      const latest = this.find({ ...key, project: scope });
       const active = this.effective(latest);
       if (latest?.expiresAt && latest.expiresAt <= this.now) expired.push({ expired: latest, active });
       if (active) return active;
@@ -337,21 +336,20 @@ export class ModelRules {
     const { coordinator } = key;
     const placing = placement && !('provenance' in placement) ? placement : undefined;
     const expired: { expired: ModelRuleVersion; active: ModelRuleVersion | null }[] = [];
-    const stage = (work: string | null, check: OrderKey['target'] = null, screen = false) =>
-      this.findStage(project, work, check, screen, expired);
+    const find = (key: OrderKey | undefined) => key ? this.findStage(key, expired) : null;
     const selectedRow = key.work ? this.definition(key.work) : null;
     if (key.work && !focus) this.resolveWork(project, key.work);
     const parent = selectedRow ? rowOf(selectedRow).parent : null;
     const focusKey = focus?.key.kind === 'order' ? focus.key : null;
     const rootFocus = focusKey !== null && focusKey.work === null;
-    const work = focus ? rootFocus ? null : focus : key.work ? stage(key.work) : null;
-    const orderProject = coordinator ? null : project;
-    const root = focus && rootFocus && !focusKey.coordinator ? focus : this.findStage(orderProject, null, null, false, expired);
-    const beforeParent = focus ? [work] : [
-      ...modelCheckStages(target).map(check => stage(key.work, check)), work,
-    ];
+    const hierarchy = modelWorkOrderStages(coordinator ? null : project, key.work, target, parent);
+    const stageKey = (kind: (typeof hierarchy)[number]['kind']) => hierarchy.find(stage => stage.kind === kind)?.key;
+    const work = focus ? rootFocus ? null : focus : find(stageKey('work'));
+    const root = focus && rootFocus && !focusKey.coordinator ? focus : find(stageKey('default'));
+    const beforeParent = focus ? [work] : hierarchy.flatMap(stage =>
+      stage.kind === 'work' ? [work] : stage.kind === 'check' ? [find(stage.key)] : []);
     const rootStages = [
-      ...(coordinator ? [rootFocus ? focus! : this.findStage(null, null, null, true, expired)] : []), root,
+      ...(coordinator ? [rootFocus ? focus! : find(modelRootKey(true))] : []), root,
     ];
     const requestPolicies = candidatesOf(input, key, project), placementPolicies = candidatesOf(placing?.input ?? {}, key, project);
     const chain = this.chain(project);
@@ -372,7 +370,7 @@ export class ModelRules {
           filter: { scope: kind === 'root' ? 'root' : 'work', version: version.id, rules: order.exclude } }];
       });
     const specific = orderStages(beforeParent, preferWork ? 'preferred_work' : 'work');
-    const parentStage = !focus && parent ? stage(parent) : null;
+    const parentStage = focus ? null : find(stageKey('parent'));
     const defaults = [...specific.flatMap(row => explicitRows(row.prefix)),
       ...explicitRows(orderOf(parentStage).prefix), ...rootStages.flatMap(row => explicitRows(orderOf(row).prefix))];
     const policyStages = [

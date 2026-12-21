@@ -205,10 +205,16 @@ export function modelOrderKey(project: string | null, work: string | null = null
   return { kind: 'order', project, coordinator, work, target };
 }
 
-export function modelCheckStages(target: ModelOrderKey['target']): ModelOrderKey['target'][] {
-  const targets: ModelOrderKey['target'][] = [];
-  if (target?.kind === 'check') targets.push(target);
-  for (let folder = target?.folder; folder; folder = folder.split('/').slice(0, -1).join('/'))
-    targets.push({ kind: 'folder', folder });
-  return targets;
+export function modelWorkOrderStages(project: string | null, work: string | null,
+  target: ModelOrderKey['target'], parent: string | null) {
+  const stages: { kind: 'check' | 'work' | 'parent' | 'default'; key: ModelOrderKey }[] = [];
+  if (work) {
+    if (target?.kind === 'check') stages.push({ kind: 'check', key: modelOrderKey(project, work, target) });
+    for (let folder = target?.folder; folder; folder = folder.split('/').slice(0, -1).join('/'))
+      stages.push({ kind: 'check', key: modelOrderKey(project, work, { kind: 'folder', folder }) });
+    stages.push({ kind: 'work', key: modelOrderKey(project, work) });
+    if (parent) stages.push({ kind: 'parent', key: modelOrderKey(project, parent) });
+  }
+  stages.push({ kind: 'default', key: modelOrderKey(project) });
+  return stages;
 }

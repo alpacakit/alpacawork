@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import {
-  modelCheckStages,
   modelExpirySchema,
-  modelOrderKey,
+  modelWorkOrderStages,
   modelRuleEditSchema,
   modelRuleKeySchema,
   modelRuleOrderSchema,
@@ -92,11 +91,8 @@ export function modelTable(rows: ModelRuleView[], drafts: Map<string, Draft>, sc
   };
   const resolve = (key: ModelOrderKey, chain = scopes, skipSelf = false) => {
     const parent = key.work ? definition(key.work)?.definition.parent : null;
-    const stages = key.coordinator ? [key] : [
-      ...modelCheckStages(key.target).map(target => ({ ...key, target })),
-      ...(key.work ? [{ ...key, target: null }, ...(parent ? [modelOrderKey(key.project, parent)] : [])] : []),
-      modelOrderKey(key.project),
-    ];
+    const stages = key.coordinator ? [key] :
+      modelWorkOrderStages(key.project, key.work, key.target, parent ?? null).map(stage => stage.key);
     for (const stage of stages)
       for (const project of key.coordinator ? [null] : chain) {
         const match = { ...stage, project };
