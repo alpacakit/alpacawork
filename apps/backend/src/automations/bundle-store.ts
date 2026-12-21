@@ -24,8 +24,9 @@ import { bundleEventReader, startingBundlePosition } from './bundle-readers.js';
 import { requestBundleStop, settleBundleSignalReceipts } from './bundle-runs.js';
 import { AUTOMATION_AI_CALL_OPERATIONS_SQL, bundleProject, bundleRunScope } from './bundle-run-scope.js';
 import {
-  recordAutomationApprovalHistory, recordAutomationHistory, saveChangeReason, startChangeOperation,
+  recordAutomationApprovalHistory, recordAutomationHistory, saveChangeReason, startChangeOperation, systemChangeReason,
 } from '../control/change-history-record.js';
+export { systemChangeReason } from '../control/change-history-record.js';
 export { bundleProject } from './bundle-run-scope.js';
 
 export type BundleReviewer = TaskActor | { kind: 'system' };
@@ -33,7 +34,6 @@ type Row = Record<string, SQLOutputValue>;
 export type BundleChange = 'created' | 'saved' | 'enabled' | 'disabled' | 'restored' | 'deleted' | 'renamed' |
   'hook_created' | 'hook_rotated' | 'hook_deleted' | 'approval_changed';
 export type AutomationChangeReason = string | null | { readonly system: string };
-export const systemChangeReason = (code: string): AutomationChangeReason => ({ system: code });
 export const AUTOMATION_SYSTEM_REASONS = {
   consecutiveFailures: 'consecutive_failures',
   programContractChanged: 'program_contract_changed',

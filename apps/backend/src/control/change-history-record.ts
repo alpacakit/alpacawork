@@ -37,6 +37,8 @@ export function validateChangeReason(caller: Pick<Caller, 'kind'>, reason: unkno
 
 type ReasonSource = Extract<HistoryReason, { status: 'recorded' }>['source'];
 
+export const systemChangeReason = (code: string) => ({ system: code } as const);
+
 export function startChangeOperation(db: DatabaseSync, context: OperationContext) {
   let operationId: number | undefined;
   return {

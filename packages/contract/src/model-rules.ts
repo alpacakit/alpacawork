@@ -96,8 +96,9 @@ export const modelRulesPreviewInput = z.strictObject({
   work: modelPickShape.work, item: modelPickShape.item,
   exclude: jsonQuery, policyCandidates: jsonQuery, aiStack: jsonQuery, selected: jsonQuery,
 });
+export const MAX_MODEL_RULE_EDITS = 100;
 export const modelRulesSetInput = z.strictObject({
-  changes: z.array(modelRuleEditSchema).min(1).max(100).optional(),
+  changes: z.array(modelRuleEditSchema).min(1).max(MAX_MODEL_RULE_EDITS).optional(),
   ...ruleKeyFields, content: z.union([modelRuleOrderSchema, modelRuleRowSchema]).optional(),
   aiStack: modelOrderPrefixSchema.optional(), exclude: modelRuleOrderSchema.shape.exclude.removeDefault().optional(),
   preferTo: modelRuleOrderSchema.shape.preferTo.removeDefault().optional(),
@@ -158,9 +159,18 @@ const modelAvailability = z.strictObject({
   first: availableLaunch.nullable(), candidates: z.array(launchStatus), invalid: z.array(pickExclusion),
 });
 const inspectedRule = modelRuleViewSchema.extend({ availability: modelAvailability.nullable() });
+const recommendedModelRow = z.strictObject({
+  path: z.union([z.tuple([modelRowNameSchema]), z.tuple([modelRowNameSchema, modelRowNameSchema])]),
+  description: modelRuleRowSchema.shape.description,
+  prefix: modelOrderPrefixSchema,
+});
+export type RecommendedModelRow = z.infer<typeof recommendedModelRow>;
 export const modelRulesReadResultSchema = z.strictObject({
   editor: z.strictObject({
     nextWork: modelRowIdSchema,
+    related: z.array(modelRuleViewSchema).optional(),
+    recommended: z.array(recommendedModelRow).optional(),
+    restoration: z.array(z.strictObject({ base: modelRuleViewSchema, version: ruleVersion })).optional(),
     targets: z.array(z.strictObject({ target: modelRuleTargetSchema, text: z.string() })),
     previews: z.array(z.strictObject({ key: modelRuleKeySchema, first: availableLaunch.nullable() })),
   }).optional(),

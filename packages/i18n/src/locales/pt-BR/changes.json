@@ -150,6 +150,7 @@
     "reason": "Motivo da alteração",
     "systemReason": "O sistema atualizou esta configuração",
     "systemReasons": {
+      "seed_model_recommendations": "As configurações de modelos recomendadas foram adicionadas",
       "consecutive_failures": "Interrompida após falhas consecutivas de execução",
       "program_contract_changed": "Interrompida porque o contrato da automação mudou",
       "program_disabled": "O programa de automação solicitou a interrupção",

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { modelOrderKey, modelRuleRowSchema, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState,
-  type ModelRuleView, type ModelRuleKey } from '@alpacawork/contract';
+import { modelRuleId, modelOrderKey, modelRuleRowSchema, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState,
+  type ModelRuleKey } from '@alpacawork/contract';
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
@@ -19,9 +19,7 @@ import { AiStack } from './AiStack';
 import { activeStackRows, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
 import {
-  id,
   draftOf,
-  clearedOrder,
   fromVersion,
   rootOrder,
   type Draft,
@@ -81,7 +79,7 @@ function RuleHistory({ rule, latest, render }: { rule: ModelRuleKey; latest: num
   const { t } = useTranslation('panels');
   const { t: changes } = useTranslation('changes');
   const root = useWorkspaceInfo((info) => info.root);
-  const key = id(rule);
+  const key = modelRuleId(rule);
   const history = useQuery({
     queryKey: ['model-history', root, key, latest],
     queryFn: ({ signal }) =>
@@ -123,28 +121,6 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
         <Button variant="ref" disabled={context.dirty} onClick={() => context.change(snap)}>{t('models.restore')}</Button>}
     </>;
   }} />;
-}
-
-export function RowHistory({ view, context }: { view: ModelRuleView; context: EditorContext }) {
-  const { t } = useTranslation('panels');
-  const [open, setOpen] = useState(false);
-  const { key, latest, latestVersion } = view;
-  if (key.kind !== 'row' || !latest) return null;
-  const row = modelRuleRowSchema.parse(latest.content);
-  return <details className="group/model-details min-w-0 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
-    <ModelDisclosureSummary>{row.name} <span className="font-mono text-xs text-muted">{key.work}</span></ModelDisclosureSummary>
-    {open && <RuleHistory rule={key} latest={latestVersion} render={version => {
-      const definition = modelRuleRowSchema.parse(version.content);
-      return <>
-        <p className="text-muted">{definition.name}</p>
-        {definition.description && <p className="text-muted">{definition.description}</p>}
-        {!definition.deleted && <Button variant="ref" disabled={context.dirty}
-          onClick={() => context.change({ key, base: view, definition, restore: version.version })}>
-          {t('models.restore')}
-        </Button>}
-      </>;
-    }} />}
-  </details>;
 }
 
 function Advanced({ row, context }: { row: OrderDraft; context: EditorContext }) {
@@ -248,7 +224,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
   const { table, agents, change, name, orderSource } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
-  const local = active && id(active.key) === id(rule);
+  const local = active && modelRuleId(active.key) === modelRuleId(rule);
   const inherited = local ? table.resolve(rule, true) : active;
   const kind = rule.coordinator ? 'coordinator' : 'tasks';
   const common = rootOrder(rule);
@@ -267,7 +243,6 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
     {t('models.continuation', { names: continuation.map(key => t('models.quotedName', { name: orderSource(key) })).join(' → ') })}
     {shared?.order.prefix.length && shared.rows.length ? <span className="block">{summary(shared.rows)}</span> : null}
   </p>;
-  const clear = () => change({ ...(draftOf(rule, row.base, null)), order: clearedOrder });
   const copy = () => {
     const source = inherited ?? draftOf(rule);
     change({
@@ -283,7 +258,7 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
     });
   };
   return (
-    <div className="grid min-w-0 gap-2" data-rule={id(rule)}>
+    <div className="grid min-w-0 gap-2" data-rule={modelRuleId(rule)}>
       {row.base?.expiry === 'expired' && <div className="text-sm text-muted">{t('models.expired')}</div>}
       {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
       {showInherited ? (
@@ -343,15 +318,6 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
           </label>
           {row.fixed && !visible.length && (
             <FieldError className="mt-0">{t('models.unavailable')}</FieldError>
-          )}
-          {!common && local && (
-            <div>
-              <Button variant="outline" onClick={clear}>
-                {inherited && inherited.key.project !== rule.project
-                  ? t('models.revert', { name: name(inherited.key.project) })
-                  : t('models.clear')}
-              </Button>
-            </div>
           )}
           <Advanced row={row} context={context} />
         </>

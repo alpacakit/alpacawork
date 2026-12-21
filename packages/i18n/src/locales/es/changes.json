@@ -150,6 +150,7 @@
     "reason": "Motivo del cambio",
     "systemReason": "El sistema actualizó esta configuración",
     "systemReasons": {
+      "seed_model_recommendations": "Se añadieron los ajustes de modelos recomendados",
       "consecutive_failures": "Se detuvo tras varios fallos de ejecución consecutivos",
       "program_contract_changed": "Se detuvo porque cambió el contrato de automatización",
       "program_disabled": "El programa de automatización solicitó detenerse",
