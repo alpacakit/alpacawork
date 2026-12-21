@@ -273,8 +273,7 @@ test('explicit adapter context finds the same catalog for a renamed binary and r
 
 test('adapter skills accept contract-prepared Codex fast and verbosity without widening discovery', async t => {
  const f = fixture(t); f.skill(join(f.codex, 'skills/bridge'), 'bridge');
- const setting = defaultAgentSetting('codex');
- setting.params.verbosity = ['high'];
+ const setting = { ...defaultAgentSetting('codex'), params: { model: ['synthetic-model'], fast: ['-', 'fast'], verbosity: ['high'] } };
  setting.options = { base: 'a'.repeat(64),
   start: '[-m {model}] [-c service_tier={fast}] [-c model_verbosity={verbosity}] -o {result}',
   resume: '[-m {model}] [-c service_tier={fast}] [-c model_verbosity={verbosity}] resume -o {result} -- {session}' };

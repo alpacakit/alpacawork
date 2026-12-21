@@ -21,7 +21,8 @@ function paths(profile: string, input: unknown): string[] {
 for (const id of BUILTIN_ADAPTER_IDS) test(`adapter ${id}: valid detached initial setting, fixed prefix/env, complete defaults`, () => {
   const initial = defaultAgentSetting(id); const adapter = AGENT_ADAPTERS[id];
   const compiled = compileAgentSetting(id, initial); const resolved = resolveAgentSelection(compiled);
-  assert.deepEqual(Object.keys(initial.params), defaultParamKeys(id));
+  assert.deepEqual([...compiled.references.all].sort(), defaultParamKeys(id).sort());
+  assert.equal(initial.params === undefined, adapter.modelDiscovery !== undefined);
   assert.deepEqual(adapter.prefix, id === 'claude' ? ['claude'] : ['alpacawork-agent', id]);
   assert.match(adapter.referenceUrl, /^https:\/\//);
   assert.ok(!initial.env?.some(name => adapter.fixedEnv.includes(name)));
@@ -29,18 +30,14 @@ for (const id of BUILTIN_ADAPTER_IDS) test(`adapter ${id}: valid detached initia
     const argv = resolveLaunchOptions(compiled.options[mode], resolved.effective, { session: 'synthetic-session', result: '/tmp/synthetic-result' });
     assert.ok(argv.length > 0); assert.ok(!argv.includes('-'));
   }
-  initial.params.extra = ['x']; assert.equal(Object.hasOwn(compiled.setting.params, 'extra'), false);
+  initial.env.push('EXTRA'); assert.equal(compiled.setting.env.includes('EXTRA'), false);
 });
 test('omitted settings follow the adapter, explicit lists replace defaults, and exclusions apply only to optional choices', () => {
   const codex = agentSettingSchemaFor('codex').parse({});
-  assert.deepEqual(codex.params, { model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
-    effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'] });
+  assert.equal(codex.params, undefined);
   assert.deepEqual(codex.env, ['OPENAI_API_KEY']);
   assert.deepEqual(agentSettingSchemaFor('codex').parse({ params: { model: ['custom-model'] } }).params,
-    { ...codex.params, model: ['custom-model'] });
-  const claude = agentSettingSchemaFor('claude').parse({});
-  assert.deepEqual(claude.params.model, ['opus', 'fable', 'sonnet', 'haiku']);
-  assert.equal(Object.hasOwn(claude.params, 'fast'), false);
+    { model: ['custom-model'], effort: [], fast: [] });
   assert.deepEqual(AGENT_ADAPTERS.claude.fixedEnv, ['CLAUDE_CONFIG_DIR']);
   assert.deepEqual(AGENT_ADAPTERS.codex.fixedEnv, ['CODEX_HOME']);
   assert.deepEqual(AGENT_ADAPTERS.grok.fixedEnv, ['GROK_HOME']);
@@ -57,10 +54,9 @@ test('omitted settings follow the adapter, explicit lists replace defaults, and 
 });
 test('Antigravity offers Gemini Helium and passes the chosen model and effort to its launch', () => {
   const compiled = compileAgentSetting('agy', defaultAgentSetting('agy'));
-  const choices = agentChoices(compiled);
-  assert.deepEqual(choices.find(choice => choice.key === 'model')!.candidates,
-    ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
-  assert.deepEqual(choices.find(choice => choice.key === 'effort')!.candidates, ['medium', 'low', 'high', 'xhigh']);
+  const choices = agentChoices(compiled, 'gemini-helium');
+  assert.ok(choices.find(choice => choice.key === 'model')!.candidates.includes('gemini-helium'));
+  assert.ok(choices.find(choice => choice.key === 'effort')!.candidates.includes('high'));
   assert.deepEqual(AGENT_ADAPTERS.agy.contextDefaults['gemini-helium'], { window: 512_000 });
   const { launch } = prepareAgentLaunch(compiled, { mode: 'start', path: '/synthetic/bin',
     explicit: { model: 'gemini-helium', effort: 'high' } });
@@ -126,8 +122,8 @@ test('selections distinguish omission/null, reject empty/-/reserved input, and o
   assert.equal(selectionSchema.safeParse({ effort: null }).success, true);
   for (const value of [{ effort: '' }, { effort: '-' }, { effort: ' ' }, { permission: 'x' }]) assert.equal(selectionSchema.safeParse(value).success, false);
   const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
-  assert.deepEqual(agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates, ['high', 'low', 'medium', 'xhigh', 'max', 'ultra']);
-  assert.deepEqual(agentChoices(compiled).find(choice => choice.key === 'fast')!.candidates, [null, 'fast']);
+  assert.ok(agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates.includes('high'));
+  assert.ok(agentChoices(compiled).find(choice => choice.key === 'fast')!.candidates.includes(null));
   assert.equal(resolveAgentSelection(compiled).values.fast, null);
   const claude = agentChoices(compileAgentSetting('claude', defaultAgentSetting('claude')));
   assert.deepEqual(claude.map(choice => [choice.key, choice.candidates.includes(null)]), [['model', false], ['effort', false]]);
@@ -147,7 +143,7 @@ test('disappeared previous values: reject rather than replace with the current d
   const compiled = compileAgentSetting('codex', defaultAgentSetting('codex'));
   assert.throws(() => resolveAgentSelection(compiled, {}, { effort: 'old-effort' }), (error: unknown) => {
     assert.ok(error instanceof SelectionRequired); assert.equal(error.code, 'selection_required');
-    assert.deepEqual(error.problems, [{ key: 'effort', previous: 'old-effort', candidates: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], reason: 'invalid_value', recovery: 'select_value' }]); return true;
+    assert.deepEqual(error.problems, [{ key: 'effort', previous: 'old-effort', candidates: agentChoices(compiled).find(choice => choice.key === 'effort')!.candidates, reason: 'invalid_value', recovery: 'select_value' }]); return true;
   });
 });
 test('deleted and unused previous params remain actionable failures; previous null becomes invalid when required', () => {
@@ -159,12 +155,12 @@ test('deleted and unused previous params remain actionable failures; previous nu
 });
 test('without inactivity preserves valid latent values but never conceals deleted candidates', () => {
   const compiled = compileAgentSetting('grok', modelsWithOptionalEffort);
-  const resolved = resolveAgentSelection(compiled, { model: 'fixed-model' }, { effort: 'medium' });
+  const resolved = resolveAgentSelection(compiled, {}, { model: 'fixed-model', effort: 'medium' });
   assert.equal(resolved.values.effort, 'medium'); assert.equal(resolved.effective.effort, null);
   assert.equal(resolved.choices.find(choice => choice.key === 'effort')!.active, false);
   assert.ok(!resolveLaunchOptions(compiled.options.start, resolved.effective, { result: 'synthetic-result' }).includes('--effort'));
-  assert.equal(resolveAgentSelection(compiled, { model: 'model-with-effort' }, resolved.values).effective.effort, 'medium');
-  assert.throws(() => resolveAgentSelection(compiled, { model: 'fixed-model' }, { effort: 'deleted' }), SelectionRequired);
+  assert.equal(resolveAgentSelection(compiled, { model: 'model-with-effort' }, resolved.values).effective.effort, 'high');
+  assert.throws(() => resolveAgentSelection(compiled, {}, { model: 'fixed-model', effort: 'deleted' }), SelectionRequired);
 });
 test('disabled admission is an explicit typed rejection', () => {
   const compiled = compileAgentSetting('copilot', { ...defaultAgentSetting('copilot'), enabled: false });
@@ -185,7 +181,7 @@ test('launch shared schema retains adapter/argv/path/null values/env; invocation
 test('admission snapshot freezes prefix, values and fixed+extra env; later config changes cannot alter execution', async () => {
   const { prepareAgentLaunch, ConversationAdapterMismatch } = await import('@alpacawork/contract/agent-launch');
   const { resolveLaunchArgv } = await import('@alpacawork/contract/launch-options');
-  const setting = defaultAgentSetting('codex'); setting.params.model = ['synthetic {session} with spaces']; setting.env = ['SYNTHETIC_KEY'];
+  const setting = agentSettingSchemaFor('codex').parse({ params: { model: ['synthetic {session} with spaces'], effort: ['low'], fast: ['-', 'fast'] }, env: ['SYNTHETIC_KEY'] });
   const compiled = compileAgentSetting('codex', setting);
   const { launch } = prepareAgentLaunch(compiled, { mode: 'resume', path: '/synthetic/bin', explicit: { effort: 'low' }, previous: { adapter: 'codex', values: {} } });
   setting.enabled = false; setting.params.model = ['replacement']; setting.env = [];

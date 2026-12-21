@@ -358,7 +358,7 @@ export const baselines = (tasks = [dto()]): ReadBaselines => ({
 });
 export function serverSettingsFixture(overrides: Partial<ServerSettings> = {}): ServerSettings {
   return {
-    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(),
+    hash: 'a'.repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: 'agents: {}\n', agents: {}, catalog: adapterCatalog(), modelLists: {},
     aiStack: [], coordinatorAiStack: [],
     modelRoots: { tasks: { latestVersion: 0, activeVersion: null }, coordinator: { latestVersion: 0, activeVersion: null } },
     ...overrides,
@@ -503,9 +503,13 @@ export function openReference(reference: Element) {
  */
 export function launchProfile(key: string, rows: Record<string, string[]>, optional: readonly string[] = [],
   without: Record<string, string[]> = {}): ControlTreeDTO["profiles"][number] {
-  return { key, without, choices: Object.entries(rows).map(([row, values]) => {
+  const choices = Object.entries(rows).map(([row, values]) => {
     const required = !optional.includes(row);
     const candidates = values.length || required ? values.map(value => value === "-" ? null : value) : [null];
     return { key: row, candidates, initial: candidates[0] ?? null, required, active: true };
-  }) };
+  });
+  const model = choices.find(choice => choice.key === "model");
+  return { key, offer: { model, params: Object.keys(rows),
+    models: Object.fromEntries((model?.candidates ?? [null]).map(value => [value ?? "-", choices.filter(choice => choice !== model)
+      .map(choice => ({ ...choice, active: !Object.hasOwn(without, value ?? "-") || !without[value ?? "-"]!.includes(choice.key) }))])) } };
 }

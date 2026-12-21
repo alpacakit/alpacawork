@@ -78,9 +78,16 @@ export function fixturePath(root: string): string {
   return directories.join(delimiter);
 }
 
-export function fixtureAgentSetting(adapter: BuiltinAdapterId, options?: { start: string; resume: string }): AgentSetting {
-  const { params, env, without } = defaultAgentSetting(adapter);
-  return { params, adapter, ...(env.length ? { env } : {}), ...(Object.keys(without).length ? { without } : {}),
+const fixtureParams: Partial<Record<BuiltinAdapterId, Record<string, string[]>>> = {
+  claude: { model: ['opus', 'fable', 'sonnet', 'haiku'], effort: ['medium', 'high', 'low', 'xhigh', 'max'] },
+  codex: { model: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.1-terra', 'gpt-6-luna'],
+    effort: ['high', 'low', 'medium', 'xhigh', 'max', 'ultra'], fast: ['-', 'fast'] },
+  agy: { model: ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium'], effort: ['medium', 'low', 'high', 'xhigh'] },
+  grok: { model: ['grok-4.7'], effort: ['-', 'high', 'low', 'medium', 'xhigh'] },
+};
+export function fixtureAgentSetting(adapter: BuiltinAdapterId, options?: { start: string; resume: string }): AgentSetting & { params: Record<string, string[]> } {
+  const { params, env } = defaultAgentSetting(adapter);
+  return { params: structuredClone(fixtureParams[adapter] ?? params ?? {}), adapter, ...(env.length ? { env } : {}),
     ...(options ? { options: { base: optionsBase(adapter), ...options } } : {}) };
 }
 export function installAgentStub(root: string, command: 'claude' | 'alpacawork-agent', argv: string[] = ['/usr/bin/false']) {

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { compileAgentSetting } from "@alpacawork/contract/agent-settings";
-import { agentChoices, resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
+import { resolveAgentSelection, selectionOffer } from "@alpacawork/contract/agent-selection";
 import { agentOffers } from "../src/features/forms/agent-offers";
 import { launchProfile } from "./fixtures";
 import { launchSelection } from "../src/features/forms/launch-selection";
@@ -35,7 +35,7 @@ test("for an agent whose models omit rows, what the choice shows is what admissi
   const setting = { params: { model: ["model-with-effort", "fixed-first"], effort: ["high", "low"] }, without: { "fixed-first": ["effort"] } };
   const served = compileAgentSetting("pi", setting);
   // As serve lists it: the rows and each model's omitted rows.
-  const [offer] = agentOffers([{ key: "pi", choices: agentChoices(served), without: setting.without }]);
+  const [offer] = agentOffers([{ key: "pi", offer: selectionOffer(served) }]);
   const tries: Record<string, string | null>[] = [{}, { model: "fixed-first" }, { model: "fixed-first", effort: "low" }];
   for (const changes of tries) {
     const view = launchSelection(offer!.offer, changes);
