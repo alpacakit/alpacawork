@@ -590,9 +590,8 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
     return true;
   }
   /**
-   * Aborts the continuations still queued with returns for a seat that wake.seatFailed says is failed, and carries their
-   * deliveries, so a failed seat is not woken. The server's own Request (wake.isServerRequest, W0) can still go on.
-   * Usage-limit continuations are guarded by the stop they continue, even if they carry pending returns.
+   * Aborts the return continuations still queued for a seat that wake.seatFailed says is failed, and carries their
+   * deliveries, so a failed seat is not woken; the server's own Request (wake.isServerRequest, W0) goes on.
    * Only the work set's seats are considered. ReturnRouter calls it after reconciliation.
    */
   abortStaleContinuations(work: RoutingTasks): void {
@@ -606,8 +605,8 @@ export class ReturnLifecycle extends ReturnLifecycleRead {
       const request = requests.get(run.requestId), task = tasks.get(run.task);
       if (!work.tasks.has(run.task) || run.state !== 'queued' || request?.purpose !== 'return_continuation' || !task ||
         !seatFailed(task.meta, seatRunBefore(this.tx.conversationRuns(run.placementId), run))) continue;
-      const carried = this.rows.filter(row => row.deliveries.some(delivery => delivery.wakeRequestId === request.id && !delivery.releasedAt));
-      if (!carried.length || !failedDeliveryBlocked(true, carried)) continue;
+      if (!failedDeliveryBlocked(true, this.rows.filter(row => row.deliveries.some(delivery => delivery.wakeRequestId === request.id &&
+        !delivery.releasedAt)))) continue;
       this.tx.abortRequest(run, request.id);
       for (const row of this.rows) for (const delivery of row.deliveries)
         if (delivery.wakeRequestId === request.id) this.release(row.id, request.id, 'seat_failed');
