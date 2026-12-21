@@ -20,7 +20,7 @@ const coordinator = claudeConversation(conversation);
 
 /** Historical fixture only: no production workspace, and no synthetic Run. All transitions under test use CLI/HTTP. */
 async function historical(w: Workspace, title = 'Earlier review equivalent', options: { parentId?: string; userRequested?: boolean } = {}) {
-  const task = (await new ControlTaskCommands(w.root, human).create({ parentId: options.parentId ?? w.project,
+  const task = (await new ControlTaskCommands(w.root, human, human).create({ parentId: options.parentId ?? w.project,
     userRequested: options.userRequested ?? options.parentId === undefined, tasks: [{ title, body: 'Previously completed and independently checked.' }] })).tasks[0];
   patchTask(w.root, task.id, { state: 'done', logs: [{ id: randomUUID(), kind: 'reported', at: new Date().toISOString(),
     title: 'Historical completion', description: null, actor: human, fromState: 'todo', toState: 'done' }] });
@@ -112,11 +112,11 @@ test('both snapshot operations replay unchanged, conflict on different input, an
 
 test('hash changes refuse submission and approval; a Task review rejects any supplied Run identity', async t => {
   const { w, task, url } = await opened(t);
-  const changed = await new ControlTaskCommands(w.root, human).update({ id: task.id, title: 'Revised historic result', expectedTaskHash: task.hash });
+  const changed = await new ControlTaskCommands(w.root, human, human).update({ id: task.id, title: 'Revised historic result', expectedTaskHash: task.hash });
   await refused(url, reportArgs(task.id, 'waiting', task.hash));
   const waiting = await call(url, reportArgs(task.id, 'waiting', changed.task.hash));
   await refused(url, [...reportArgs(task.id, 'done', waiting.task.hash), '--result', 'R999999', '--expected-placement-revision', '1']);
-  const updated = await new ControlTaskCommands(w.root, human).update({ id: task.id, title: 'Changed since shown', expectedTaskHash: waiting.task.hash });
+  const updated = await new ControlTaskCommands(w.root, human, human).update({ id: task.id, title: 'Changed since shown', expectedTaskHash: waiting.task.hash });
   await refused(url, reportArgs(task.id, 'done', waiting.task.hash));
   assert.equal((await get(url, task.id)).task.hash, updated.task.hash);
 });
@@ -168,7 +168,7 @@ test('hold and unhold preserve a Task snapshot review instead of converting it i
 test('snapshot review does not erase the user-request boundary or unfinished children', async t => {
   const w = callerWorkspace(t);
   const internal = await historical(w, 'Internal task', { userRequested: false });
-  const commands = new ControlTaskCommands(w.root, human);
+  const commands = new ControlTaskCommands(w.root, human, human);
   const unfinished = (await commands.create({ parentId: w.project, userRequested: true,
     tasks: [{ title: 'Has unfinished child' }] })).tasks[0];
   await assignResponsible(w.root, unfinished, 'codex');
@@ -185,7 +185,7 @@ test('snapshot review does not erase the user-request boundary or unfinished chi
 
 for (const role of ['owner', 'worker'] as const) test(`a normal ${role} Run cannot manage another completed Task or confirm its snapshot`, async t => {
   const w = callerWorkspace(t), target = await historical(w);
-  const own = (await new ControlTaskCommands(w.root, human).create({ parentId: w.project, userRequested: false,
+  const own = (await new ControlTaskCommands(w.root, human, human).create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Ordinary agent work' }] })).tasks[0];
   const placement = await assignResponsible(w.root, own, 'codex');
   const held = w.heldRun({ task: own.id, placementId: placement.id, role });
@@ -219,7 +219,7 @@ test('a queued unfinished Run blocks snapshot submission even when the recorded 
 });
 
 test('a historical completed parent still needs a responsible before snapshot review even when every child is done', async t => {
-  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, human);
+  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, human, human);
   const parent = (await commands.create({ parentId: w.project, userRequested: true,
     tasks: [{ title: 'Completed parent with a completed child' }] })).tasks[0];
   const owner = await assignResponsible(w.root, parent, 'codex');

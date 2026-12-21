@@ -79,7 +79,7 @@ test('seeded real operations cover writers and every committed row change has it
   const observed = observeWriteSites(inventory); after(observed.close);
   const control = new ControlStore(root); after(() => control.close());
   const runs = new RunStore(root, { busyTimeoutMs: 1000 }); after(() => runs.close());
-  const commands = new ControlTaskCommands(root, { kind: 'human' }), tasks = new ControlTaskStore(root);
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }), tasks = new ControlTaskStore(root);
   const pending: string[] = [];
   const step = async <T>(name: string, work: () => T | Promise<T>, kinds: string[] = []) => {
     const checked = await audit.step(name, work, kinds); pending.push(...checked.pending); return checked.result;
@@ -353,7 +353,7 @@ export async function run(event, context) {
     text: 'Inspect the synthetic task', attachments: [] }));
   const messageRun = coordinatorRunFor(runs, messageId);
   await step('write a record for the message', async () => new ControlTaskCommands(root, { kind: 'main', provider: 'claude',
-    conversationId: conversation.id, message: messageId }).update({ id: second.id, title: 'Written for the message',
+    conversationId: conversation.id, message: messageId }, { kind: 'coordinator' }).update({ id: second.id, title: 'Written for the message',
     expectedTaskHash: (await tasks.get(second.id)).hash }));
   await step('set the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [first.id, second.id] })));
   await step('replace some of the Tasks of a message', () => control.write(db => setMessageTasks(db, { message: archivedMessage, tasks: [second.id, 'T2'] })));

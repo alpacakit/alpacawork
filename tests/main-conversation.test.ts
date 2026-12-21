@@ -176,7 +176,7 @@ test('outside quote records neither grant authority nor require matching a previ
 
 test('Run markers the CLI cannot send whole, and a Task Run\'s own conversation, never act as main', async t => {
   const w = callerWorkspace(t);
-  const task = (await new ControlTaskCommands(w.root, person).create({ parentId: w.project, userRequested: true,
+  const task = (await new ControlTaskCommands(w.root, person, person).create({ parentId: w.project, userRequested: true,
     tasks: [{ title: 'Owned by Run' }] })).tasks[0];
   const placement = await assignResponsible(w.root, task, 'codex');
   const sessionId = 'registered-run-conversation';
@@ -218,7 +218,7 @@ test('Run markers the CLI cannot send whole, and a Task Run\'s own conversation,
 
 test('a Run is its credential\'s only while a current placement, an owner only as the responsible; its report resent under the same operation ID passes after it ended', async t => {
   const w = callerWorkspace(t);
-  const task = (await new ControlTaskCommands(w.root, person).create({ parentId: w.project, userRequested: true,
+  const task = (await new ControlTaskCommands(w.root, person, person).create({ parentId: w.project, userRequested: true,
     tasks: [{ title: 'Run work' }] })).tasks[0];
   const responsible = await assignResponsible(w.root, task, 'codex');
   const member = (await new PlacementCommands(w.root).placeMember({ taskId: task.id, profileKey: 'codex',
@@ -276,7 +276,7 @@ test('a Run is its credential\'s only while a current placement, an owner only a
 
 test('a conversation calling before its Run\'s session is imported is still told apart: a Task Run\'s is refused, the screen\'s is the coordinator\'s', async t => {
   const w = callerWorkspace(t);
-  const task = (await new ControlTaskCommands(w.root, person).create({ parentId: w.project, userRequested: false,
+  const task = (await new ControlTaskCommands(w.root, person, person).create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Run work' }] })).tasks[0];
   const placement = await assignResponsible(w.root, task, 'codex');
   const taskRun = w.heldRun({ task: task.id, placementId: placement.id, session: null, attempt: true });

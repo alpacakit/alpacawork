@@ -943,7 +943,7 @@ for (const fixed of [false, true]) {
       { ...stamp, key: modelRootKey('*'), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
         exclude: [], preferTo: [] } },
       { ...stamp, key: workKey, content: { prefix: workOrder, exclude: [], preferTo: [] } },
-    ])).rows;
+    ], { caller: { kind: 'human' } })).rows;
 
     const person = { kind: 'human' } as const;
     const admitted = await new TaskRequestService(h.root).request({
@@ -964,7 +964,7 @@ for (const fixed of [false, true]) {
     assert.equal(preview.workVersion, versions[2]?.activeVersion);
     assert.equal(preview.availability.first?.agent ?? null, fixed ? null : 'codex');
     assert.equal(preview.availability.first?.effective.effort ?? null, fixed ? null : 'low');
-    assert.deepEqual(live.list({ project, role: 'owner', work, available: true }, h.path).rows, []);
+    assert.deepEqual(live.list({ project, role: 'owner', work, available: true }, () => true, h.path).rows, []);
 
     const requestId = h.store.get(runId)!.requestId;
     const modelPick = () => h.store.connection.prepare('SELECT model_pick FROM requests WHERE id=?').get(requestId)?.model_pick;

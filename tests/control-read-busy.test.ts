@@ -17,7 +17,7 @@ test('parallel tree/event reads use committed DB state during a file writer lock
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
   let project: string;
   try { project = initializeControlFixture(root); } finally { initializer.close(); }
-  await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
+  await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null,
     tasks: [{ title: 'No agent fixture' }] });
   server = await startServer(root, 0);
   const url = (path: string) => new URL(path, server!.url);

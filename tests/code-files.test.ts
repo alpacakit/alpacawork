@@ -38,7 +38,7 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }, prepare:
   let project: string;
   try { project = initializeControlFixture(root); } finally { writer.close(); }
   writeFileSync(join(root, 'config.yaml'), `agents: {}\nprojects:\n  ${project}:\n    cwd: ${prepare({ base, repo, outside })}\n`);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Code' }] })).tasks[0]!;
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Code' }] })).tasks[0]!;
   const active = server = await startServer(root, 0);
   const read = async (path: string) => {
     const response = await fetch(new URL(`/api/tasks/${task.id}/code?path=${encodeURIComponent(path)}`, active.url));

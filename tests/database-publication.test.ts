@@ -33,7 +33,7 @@ test('first writer publishes one baseline for Task and Run readers', async t => 
     assert.equal(db.prepare('PRAGMA integrity_check').get()!.integrity_check, 'ok');
   } finally { db.close(); }
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null,
     tasks: [{ title: 'Saved' }] })).tasks[0];
   const runs = new RunStore(root, { busyTimeoutMs: 0 });
   try {

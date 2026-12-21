@@ -314,7 +314,7 @@ for (const width of [1440, 390]) {
 
 runningRunsTest('moving a new turn into History and ending the last Run preserve disclosure, content and position at PC and phone widths', async ({ page, runtime, scene }) => {
   const store = new RunStore(scene.root, { busyTimeoutMs: 1000 });
-  const commands = new ControlTaskCommands(scene.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(scene.root, { kind: 'human' }, { kind: 'human' });
   const taskStore = new ControlTaskStore(scene.root);
   const requests = new TaskRequestService(scene.root);
   const reports = new TaskReportService(scene.root);

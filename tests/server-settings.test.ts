@@ -135,7 +135,7 @@ test('saving agent settings preserves the explicit order even when a candidate b
 test('a project\'s name, values and fields are its Task\'s; config.yaml and its hash stay', async t => {
   const { root, project } = setup(t);
   const before = await readServerSettings(root);
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const hash = async (id: string) => (await new ControlTaskStore(root).get(id)).hash;
   const nested = (await commands.create({ kind: 'project', color: '#39659b', parentId: project, userRequested: null, tasks: [{ title: 'Nested' }] })).tasks[0];
   const task = (await commands.create({ parentId: nested.id, userRequested: null, tasks: [{ title: 'Work' }] })).tasks[0];

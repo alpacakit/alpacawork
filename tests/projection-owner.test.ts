@@ -408,7 +408,7 @@ test('a task whose first assembly failed cannot be opened even if it has finishe
 
 test('a Task the index cannot send never precedes a shown home row, at startup or after its project leaves the list', async t => {
   const h = workspace(t, 'projection-unsent-predecessor');
-  const tasks = new ControlTaskCommands(h.root, { kind: 'human' });
+  const tasks = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const nested = (await tasks.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Nested' }] })).tasks[0]!;
   const make = async (parentId: string, title: string) => (await tasks.create({ parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!;
   // The failing Task sorts first (Error before Not started), so a stale order would name it before the healthy one.
@@ -1787,7 +1787,7 @@ test('ordinary product write flows (task, state, placement, request, run, delive
     // 2. Update Task title/fields via ControlTaskCommands.
     await step('update task', async () => {
       const current = await flow.get(created.id);
-      await new ControlTaskCommands(flow.root, human).update({ id: created.id, title: 'Updated product flow task', expectedTaskHash: current.hash });
+      await new ControlTaskCommands(flow.root, human, human).update({ id: created.id, title: 'Updated product flow task', expectedTaskHash: current.hash });
     });
 
     // 3. Assign placement + create Request + start Run.

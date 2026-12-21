@@ -36,7 +36,7 @@ async function setup(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(AGENTS_TEMPLATE)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const parent = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0];
   const other = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Other' }] })).tasks[0];
   // A task with a child keeps its responsible, so the parent has one before its child is created.
@@ -253,7 +253,7 @@ async function launchChoices(t: TestContext) {
     zeta: { ...fixtureAgentSetting('claude'), params: { model: ['large', 'small'], effort: ['high', 'low'] } },
     alpha: { ...fixtureAgentSetting('claude'), params: { model: ['two', 'one'], effort: [] } },
   } }));
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: true,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: true,
     tasks: [{ title: 'Choices' }] })).tasks[0];
   const hash = async () => (await new ControlTaskStore(root).get(task.id)).hash;
   const place = async (profileKey = 'zeta') => (await new PlacementCommands(root).placeNewResponsible({ taskId: task.id,

@@ -24,10 +24,10 @@ export function normalizeHistoryActor(actor: unknown): string | null {
 }
 
 type OperationContext = { at: number; actor: unknown; kind: string };
-export function validateChangeReason(caller: Pick<Caller, 'kind'> | undefined, reason: unknown): string | null {
+export function validateChangeReason(caller: Pick<Caller, 'kind'>, reason: unknown): string | null {
   const text = parseInput(changeReasonInputSchema, reason);
   if (text) return text;
-  if (caller?.kind === 'human') return null;
+  if (caller.kind === 'human') return null;
   const message = 'Provide a change reason';
   throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, {
     reason: { kind: 'validation_error' }, issues: [{ path: 'reason', code: 'required', message }],

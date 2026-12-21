@@ -556,7 +556,7 @@ export function applyChangeRestore(tx: ControlTx, input: HistoryRestoreApply, ca
     if (internal.kind === 'check') {
       restored.push(checked.get(internal.entry)!);
     } else if (internal.kind === 'project-policy') {
-      const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor });
+      const commands = new ControlTaskCommands(tx.store.root, { kind: storedActor }, caller);
       restored.push(commands.restoreProjectPolicy(tx, internal.project, internal.value, reasonId));
     } else {
       restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId));

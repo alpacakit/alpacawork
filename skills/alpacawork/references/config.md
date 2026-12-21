@@ -56,7 +56,7 @@ alpacawork model rules set --root \
   --reason "Set the workspace task order"
 ```
 
-When changing model rules, pass `--reason "<why>"`. A person may omit the reason when changing settings directly.
+When changing model rules, pass `--reason "<why>"`.
 
 For a new order use `--expected-version 0 --expected-active-version null`. Otherwise use the numbers returned in the row. Leave `[]` to complete the entire order from the enabled agents, or put `"stop"` last to limit launches to the rows listed. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 

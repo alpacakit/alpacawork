@@ -25,7 +25,7 @@ test('CLI and REST record one analysis subject and show open work within the pro
     copyWorkspace(original, root);
     copied = true;
     const actor = { kind: 'human' } as const;
-    const commands = new ControlTaskCommands(root, actor);
+    const commands = new ControlTaskCommands(root, actor, actor);
     const cause = { kind: 'cause', key: 'long-wait' } as const;
     const period = { kind: 'period', from: '2026-11-01', to: '2026-11-07' } as const;
     const aboutTask = { kind: 'task', task: 'T2' } as const;

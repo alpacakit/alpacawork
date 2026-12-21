@@ -446,7 +446,7 @@ test('the CLI reads a code location\'s operation as pending until it is publishe
 test('a new conversation starts at --cwd, else the code location its project inherits on this PC, else the data directory; \'\' turns it off', async t => {
   const { base, root, project } = workspace(t);
   const codeA = join(base, 'code-a'), codeB = join(base, 'code-b');
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const projectBelow = async (title: string, parentId: string): Promise<string> =>
     (await commands.create({ kind: 'project', color: '#39659b', parentId, userRequested: null, tasks: [{ title }] })).tasks[0].id;
   const mobile = await projectBelow('Mobile', 'P1');
@@ -474,7 +474,7 @@ test('an accepted request replays after its project\'s code location changes', a
   const { base, root, project } = workspace(t);
   const codeA = join(base, 'code-a'), codeB = join(base, 'code-b');
   await writeProjectLocation(root, project, codeA, randomUUID());
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Work' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Work' }] })).tasks[0];
   const service = new RequestService(root), human = { purpose: 'instruction', actor: { kind: 'human' } } as const;
   const input = { taskId: task.id, body: 'Start', requestId: randomUUID(), expectedTaskHash: task.hash,
     expectedPlacementRevision: place(root, task.id).revision };
@@ -599,7 +599,7 @@ test('project field updates preserve color; one Task save plus local cwd refresh
   assert.deepEqual(after.projects.find((p: { id: string }) => p.id === parent.id), {
     ...initial.projects.find((p: { id: string }) => p.id === parent.id), title: 'Changed together', color: '#abcdef', cwd: join(h.base, 'code-b') });
   assert.equal(after.projects.find((p: { id: string }) => p.id === child.id).color, '#39659b', 'nested projects own their color');
-  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const update = async (id: string, fields: { title?: string; color?: string; values?: object }) => commands.update({ ...fields, reason: 'Project test update', id, expectedTaskHash: await h.hash(id) });
   await update(child.id, { values: { project_policy: 'Child goal' } });
   assert.deepEqual((await get(child.id)).settings, { color: '#39659b' }, 'a values write keeps the color');

@@ -12,7 +12,7 @@ const coordinator = codexConversation(conversation);
 const policy = 'Manage Tasks and their placements';
 
 async function nested(w: ReturnType<typeof callerWorkspace>) {
-  const commands = new ControlTaskCommands(w.root, human), tasks = new ControlTaskStore(w.root);
+  const commands = new ControlTaskCommands(w.root, human, human), tasks = new ControlTaskStore(w.root);
   await commands.update({ id: w.project, values: { project_policy: policy }, reason: 'Set project policy', expectedTaskHash: (await tasks.get(w.project)).hash });
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0]!;
   await assignResponsible(w.root, parent, 'codex');

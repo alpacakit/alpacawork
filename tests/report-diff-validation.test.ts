@@ -19,7 +19,7 @@ test('the report writer accepts UTF-8 diff/patch and refuses missing, linked, in
     try { unlinkSync(join(root, 'tasks', task.id, 'diffs', 'linked.diff')); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     removeWorkspace(root); removeWorkspace(original.root); rmSync(temp, { recursive: true, force: true });
   });
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: 'P1', userRequested: false,
     tasks: [{ title: 'Diff report fixture' }] })).tasks[0]!;
   const folder = join(root, 'tasks', task.id); mkdirSync(join(folder, 'diffs'), { recursive: true });
   writeFileSync(join(folder, 'diffs', 'valid.diff'), '--- a/文書.md\n+++ b/文書.md\n@@ -1 +1 @@\n-前\n+後\n');

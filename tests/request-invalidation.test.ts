@@ -110,7 +110,7 @@ for (const closeBefore of [true, false]) test(`target move normal closing ${clos
 test('invalidated worker result keeps HTTP finish receipt guard and legal idempotent completion', { timeout: 120_000 }, async t => {
   const h = await handlingFixture(t), owner = await h.human(); await h.start(owner.runId);
   const worker = await h.delegate(owner.runId); h.end(owner.runId); h.reconcile();
-  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const b = (await commands.create({ parentId: h.project, tasks: [{ title: 'B' }], userRequested: false })).tasks[0];
   await assignResponsible(h.root, b, 'fake');
   await commands.move({ id: h.task.id, parentId: b.id, expectedTaskHash: (await h.current()).hash });
@@ -144,7 +144,7 @@ test('invalidated worker result keeps HTTP finish receipt guard and legal idempo
 
 test('a stale continuation releases its undelivered result and routes a fresh valid wake once', async t => {
   const h = await handlingFixture(t), delivered = await h.deliver(false);
-  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const b = (await commands.create({ parentId: h.project, tasks: [{ title: 'B' }], userRequested: false })).tasks[0];
   await assignResponsible(h.root, b, 'fake');
   await commands.move({ id: h.task.id, parentId: b.id, expectedTaskHash: (await h.current()).hash });

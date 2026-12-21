@@ -34,7 +34,7 @@ async function setup(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), config);
-  const task = (await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: false,
+  const task = (await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Selected responsible' }] })).tasks[0];
   const commands = new PlacementCommands(root);
   const hash = () => currentTaskHash(root, task.id);
@@ -95,7 +95,7 @@ test('an implicit profile follows the latest work version and earlier requests k
       key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
       expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
       reason: 'Change implementation model',
-    }]).rows[0]!);
+    }], { caller: human }).rows[0]!);
   const v1 = change('large');
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), work: '実装' }, human);
   assert.equal(placement.profileKey, 'choice');

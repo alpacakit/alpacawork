@@ -35,7 +35,7 @@ test('an imported completion routes even when state/result counts do not move',a
 });
 test('routing one project does not consume another project completion',async t=>{
  const {h,complete,dirty}=await pending(t);complete();
- const mobile=(await new ControlTaskCommands(h.root,{kind:'human'}).create({kind:'project', color: '#39659b',parentId:null,userRequested:null,tasks:[{title:'Mobile'}]})).tasks[0];
+ const mobile=(await new ControlTaskCommands(h.root,{kind:'human'},{kind:'human'}).create({kind:'project', color: '#39659b',parentId:null,userRequested:null,tasks:[{title:'Mobile'}]})).tasks[0];
  await new ReturnRouter(h.root).pass(undefined,{project:mobile.id});
  assert.equal(dirty(),1,'unvisited completion stays dirty');
  await new ReturnRouter(h.root).pass(undefined,'changed');assert.equal(dirty(),0);

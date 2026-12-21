@@ -62,7 +62,7 @@ test('a marked review, including a held review, must be decided before moving un
 
 test('a parent moving work under itself already knows, so it gets no work_changed', async t => {
   const f = await taskFlow(t), parent = await f.task('Parent'), task = await f.plan('Moving');
-  await new ControlTaskCommands(f.root, { kind: 'placement', placementId: parent.placementId })
+  await new ControlTaskCommands(f.root, { kind: 'placement', placementId: parent.placementId }, { kind: 'run' })
     .move({ id: task, parentId: parent.id, expectedTaskHash: (await f.get(task)).hash });
   assert.deepEqual(f.store(runs => runs.readReturns()), []);
 });
@@ -229,7 +229,7 @@ test('a worker Request alone never turns a child hold or release into a notice t
 for (const self of [false, true]) test(`moving a child with an open parent Request and its own worker ${self ? 'does not notify its acting new parent' : 'notifies its new parent once'}`, async t => {
   const { f, parent: oldParent, child, workerRequestId, open } = await withWorker(t, true);
   const parent = await f.task('New parent'), before = await f.get(child.id);
-  const commands = self ? new ControlTaskCommands(f.root, { kind: 'placement', placementId: parent.placementId }) : f.commands;
+  const commands = self ? new ControlTaskCommands(f.root, { kind: 'placement', placementId: parent.placementId }, { kind: 'run' }) : f.commands;
   await commands.move({ id: child.id, parentId: parent.id, expectedTaskHash: before.hash });
   const moved = (await f.get(child.id)).meta.log.findLast(log => log.kind === 'moved')!;
   const notices = f.store(runs => runs.readReturns().filter(row => row.outcome === 'work_changed'));

@@ -25,7 +25,7 @@ async function setup(t:any) {
  const root=realpathSync(mkdtempSync(join(tmpdir(),'command-probe-')));
  let project:string;
  const writer=new FileWriter(root); try {writer.save('config.yaml',null,Buffer.from(AGENTS_TEMPLATE));project=initializeControlFixture(root);} finally {writer.close();}
- const commands=new ControlTaskCommands(root,{kind:'human'});
+ const commands=new ControlTaskCommands(root,{kind:'human'},{kind:'human'});
  const task=(await commands.create({parentId:project,userRequested:null,tasks:[{title:'Parent'}]})).tasks[0];
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  return {root,commands,task,service:new TaskReportService(root)};

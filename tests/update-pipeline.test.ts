@@ -51,7 +51,7 @@ async function fixture(t: TestContext, options: ServerOptions = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'update-boundary-')));
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { "codex": fixtureAgentSetting('codex') } }));
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Original' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null, tasks: [{ title: 'Original' }] })).tasks[0];
   const app = await startServer(root, 0, options);
   const expiry = setTimeout(() => void app.close(), 60_000);
   t.after(async () => { clearTimeout(expiry); await app.close(); rmSync(root, { recursive: true, force: true }); });
@@ -138,7 +138,7 @@ test('a failed catch-up preserves its published frame and current GETs fail unti
   const made = await post(h.app.url, 'commands/task/new', { kind: 'project', color: '#39659b', parent: ROOT_PROJECT, title: 'Other' });
   assert.equal(made.status, 200);
   const other = String(made.body.task.id);
-  const otherTask = (await new ControlTaskCommands(h.root, { kind: 'human' }).create({ parentId: other, userRequested: null,
+  const otherTask = (await new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: other, userRequested: null,
     tasks: [{ title: 'Other old' }] })).tasks[0];
   await read(h.app.url, 'workspace/live');
   const before = h.app.feed()!.current!;
@@ -498,7 +498,7 @@ test('completion routing acknowledges only its captured protocol progress withou
   assert.equal(made.status, 200);
   const other = String(made.body.task.id);
   const runs = new RunStore(h.root, { busyTimeoutMs: 1000 }); t.after(() => runs.close());
-  const otherTask = (await new ControlTaskCommands(h.root, { kind: 'human' }).create({ parentId: other, userRequested: null, tasks: [{ title: 'Other Task' }] })).tasks[0];
+  const otherTask = (await new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: other, userRequested: null, tasks: [{ title: 'Other Task' }] })).tasks[0];
   const { run, launch } = runs.write(tx => {
     const run = createFixtureRun(runs, tx, fields({ agent: 'codex', task: h.task.id }), 'protocol completion fixture; no process');
     const launch = reserveAttempt(runs, tx, run, managerScript, DEFAULT_LIMITS);
@@ -542,7 +542,7 @@ test('completion routing acknowledges only its captured protocol progress withou
 });
 
 test('Task snapshot batches parent/history reads and shares the exact targeted codec', async t => {
-  const h = await fixture(t), commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const h = await fixture(t), commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   // A task with children has a responsible.
   await assignResponsible(h.root, h.task, 'codex');
   for (let i = 0; i < 3; i++) await commands.create({ parentId: h.task.id, userRequested: false, tasks: [{ title: 'Child ' + i }] });
@@ -587,7 +587,7 @@ test('Task creation validates the branch and parent without reading unrelated hi
   });
   const top = await post(h.app.url, 'commands/task/new', { parent: h.project, title: 'No unrelated history' });
   assert.equal(top.status, 200, 'a Task below its project needs the branch, not every existing history');
-  const commands = new ControlTaskCommands(h.root, { kind: 'placement', placementId: owner.id });
+  const commands = new ControlTaskCommands(h.root, { kind: 'placement', placementId: owner.id }, { kind: 'run' });
   const child = (await commands.create({ parentId: h.task.id, userRequested: false,
     tasks: [{ title: 'With current parent' }], expectedParentHash: parent.hash })).tasks[0];
   assert.equal(child.parentId, h.task.id);

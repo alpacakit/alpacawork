@@ -41,7 +41,7 @@ export async function handlingFixture(t: { after(cleanup: () => void): unknown }
   const project = initializeControlFixture(root);
   // No agent process runs here: use an adapter whose start assigns its session at admission.
   writeFileSync(join(root, 'config.yaml'), stringify({ "limits":{"automatic_per_placement":2000}, agents: { "fake": fixtureAgentSetting('claude') } }));
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   // A question asks its Task's decide value.
   const task = (await commands.create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Owner', values: { decide: [{ decide_kind: 'choose', decide_question: 'Please decide' }] } }] })).tasks[0]!;

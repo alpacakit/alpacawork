@@ -25,7 +25,7 @@ async function fixture(t: TestContext, count: number, stride = 1) {
   let project: string;
   try { files.save('config.yaml', null, Buffer.from('agents: {}\n')); project = initializeControlFixture(root); }
   finally { files.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const tasks = [];
   for (let i = 0; i < count; i++) tasks.push((await commands.create({ parentId: project, userRequested: false, tasks: [{ title: `Task ${i}` }] })).tasks[0]);
   const placements = new PlacementStore(root);
@@ -106,7 +106,7 @@ test('routing a fixed seat set reads the same number of rows as unrelated projec
     const stride = 2, { root, project, tasks } = await fixture(t, count, stride);
     const selected = tasks.slice(0, 4).map(task => task.id);
     // Both the same project's unrelated placements and another project's placement are outside this work set.
-    const commands = new ControlTaskCommands(root, { kind: 'human' });
+    const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
     const other = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Other' }] })).tasks[0].id;
     const outside = (await commands.create({ parentId: other, userRequested: false, tasks: [{ title: 'Outside' }] })).tasks[0];
     const people = new PlacementStore(root);
@@ -166,7 +166,7 @@ test('placement set reads observe inserts, revision, release, reassignment and r
 
 test('placement set reads keep separate projects apart, including one with no responsible owner', async t => {
   const { root, project: first } = await fixture(t, 1);
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   // Beside the fixture's project, below the root project P1.
   const second = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Other' }] })).tasks[0].id;
   const otherTask = await commands.create({ parentId: second, userRequested: false, tasks: [{ title: 'Other' }] });

@@ -81,7 +81,7 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
   });
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { codex: fixtureAgentSetting('codex') } }));
-  const tasks = new ControlTaskCommands(root, { kind: 'human' });
+  const tasks = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const { tasks: [task] } = await tasks.create({ parentId: project, userRequested: false, tasks: [{ title: 'MCP fixture' }] });
   const { tasks: [foreign] } = await tasks.create({ kind: 'project', color: '#39659b', parentId: project,
     userRequested: null, tasks: [{ title: 'Another project' }] });

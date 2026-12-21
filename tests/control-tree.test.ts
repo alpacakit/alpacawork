@@ -31,7 +31,7 @@ async function setup(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(fakeConfig)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const parent = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Parent' }] })).tasks[0];
   // A task with a child has a responsible.
   await assignResponsible(root, parent, 'codex');

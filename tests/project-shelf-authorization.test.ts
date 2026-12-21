@@ -6,7 +6,7 @@ import { callerWorkspace, run } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
 
 test('project catalog uses screen authorization over HTTP and CLI while project-scoped task reads remain allowed', { timeout: 60_000 }, async t => {
-  const h = callerWorkspace(t), commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const h = callerWorkspace(t), commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const own = (await commands.create({ parentId: h.project, userRequested: false,
     tasks: [{ title: 'Own Run task' }] })).tasks[0]!;
   const foreign = (await commands.create({ kind: 'project', color: '#aa2244', parentId: 'P1', userRequested: false,

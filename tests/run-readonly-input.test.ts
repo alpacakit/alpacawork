@@ -69,7 +69,7 @@ test('mutable Run snapshots remain detached and writable', async t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-mutable-run-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'Mutable snapshot' }] })).tasks[0]!;
   const store = new RunStore(root, { busyTimeoutMs: 1000 });
   try {

@@ -635,7 +635,7 @@ test('automation Runs share a workspace-wide concurrency pool of 4, independent 
   // - project P2 scope sees Task + P2 automation Runs (excludes unsaved preview with projectId: null)
   // - another project scope sees none of P2's automation Runs
   // - --under <taskId> excludes automation Runs
-  const otherProject = (await new ControlTaskCommands(h.root, { kind: 'human' })
+  const otherProject = (await new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' })
     .create({ parentId: 'P1', userRequested: false, kind: 'project', color: '#39659b', tasks: [{ title: 'Other' }] } as never)).tasks[0]!.id;
   const allList = readRunList(h.root, {}, null);
   const a1Row = allList.runs.find(r => r.id === a1.id);

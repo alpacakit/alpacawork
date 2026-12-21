@@ -140,7 +140,7 @@ test('synthetic fixture logs reach the live index while opened views carry durab
   writeFileSync(join(h.root, 'config.yaml'), 'agents: {}\n');
   let project: string;
   try { project = initializeControlFixture(h.root); } finally { writer.close(); }
-  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const task = (await commands.create({ parentId: project, userRequested: false, tasks: [{ title: 'Failure display' }] })).tasks[0]!;
   const store = new RunStore(h.root, { busyTimeoutMs: 0 });
   t.after(() => store.close());

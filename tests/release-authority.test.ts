@@ -39,7 +39,7 @@ async function setup(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const project = initializeControlFixture(root);
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { "zeta": fixtureAgentSetting('codex') } }));
-  const task = (await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: true,
+  const task = (await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: true,
     tasks: [{ title: 'Release' }] })).tasks[0]!;
   const current = async () => new ControlTaskStore(root).get(task.id);
   const placements = new PlacementCommands(root);

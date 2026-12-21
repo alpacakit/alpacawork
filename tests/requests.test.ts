@@ -40,7 +40,7 @@ async function setup(t: TestContext, limits: Record<string, number> = {}) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(config)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Request target' }] })).tasks[0];
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false, tasks: [{ title: 'Request target' }] })).tasks[0];
   const placements = new PlacementStore(root);
   const agent = placements.createAgent();
   const placement = placements.place({ taskId: task.id, agentId: agent.id, profileKey: 'claude', responsible: true });
@@ -282,7 +282,7 @@ const route = (h: { root: string; project: string }): Promise<{ acceptedRequestI
 
 test('child creation emits no notice; a marked child is refused without consuming a Task ID', async t => {
   const h = await setup(t);
-  const commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const quiet = (await commands.create({ parentId: h.task.id, userRequested: false, tasks: [{ title: 'Planned' }] })).tasks[0];
   await assert.rejects(commands.create({ parentId: h.task.id, userRequested: true, tasks: [{ title: 'Added by the user' }] }),
     { code: 'invalid_input', reason: { kind: 'user_request_belongs_to_top' } });

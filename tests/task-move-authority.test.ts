@@ -17,7 +17,7 @@ async function lastRecord(url: string, id: string) {
 
 test('the parent owner moves direct children inside its subtree via CLI and HTTP; other seats and outside targets stay refused', { timeout: 30000 }, async t => {
   const w = callerWorkspace(t);
-  const commands = new ControlTaskCommands(w.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' });
   const make = async (title: string, parentId: string) => (await commands.create({ parentId, userRequested: false, tasks: [{ title }] })).tasks[0];
   const parent = await make('Parent', w.project);
   const owner = await assignResponsible(w.root, parent, 'codex');
@@ -82,7 +82,7 @@ test('the parent owner moves direct children inside its subtree via CLI and HTTP
 
 test('a coordinator moves across owner subtrees only with verified user words; CLI and HTTP keep tree, version, claims and audit checks', { timeout: 30000 }, async t => {
   const w = callerWorkspace(t);
-  const commands = new ControlTaskCommands(w.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' });
   const make = async (title: string, parentId: string) => (await commands.create({ parentId, userRequested: false, tasks: [{ title }] })).tasks[0];
   const parent = await make('Old parent', w.project);
   await assignResponsible(w.root, parent, 'codex');
@@ -147,7 +147,7 @@ test('a coordinator moves across owner subtrees only with verified user words; C
 });
 
 test('a coordinator can carry project policy words on move without becoming a Task parent', { timeout: 15000 }, async t => {
-  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, { kind: 'human' });
+  const w = callerWorkspace(t), commands = new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' });
   const policy = 'Move tasks within this project when instructed';
   await commands.update({ id: w.project, values: { project_policy: `- 方針: ${policy}` }, reason: 'Set project policy for move test', expectedTaskHash: (await new ControlTaskStore(w.root).get(w.project)).hash });
   const parent = (await commands.create({ parentId: w.project, userRequested: false, tasks: [{ title: 'Parent' }] })).tasks[0];

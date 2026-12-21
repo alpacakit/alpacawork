@@ -418,7 +418,7 @@ type LocalCommands = Exclude<JsonCommandName, `deliverable/${string}` | `checkli
 function lifecycleCommand(action: 'archive' | 'delete' | 'restore'): ServerCommand<CommandInput<'task/archive'>> {
   return {
     act: input => taskAct(`task.${action}`, input),
-    run: (root, input, context) => new ControlTaskCommands(root, requireActor(context)).lifecycle({
+    run: (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).lifecycle({
       id: input.task, action, expectedTaskHash: input.expectedTaskHash,
     }),
   };
@@ -547,7 +547,7 @@ export const taskCommands = {
     run: (root, input, context) => {
       const actor = requireActor(context);
       return withControlWrite(root, tx => {
-        const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+        const created = ControlTaskCommands.createTaskInTx(tx, actor, requireCaller(context), {
           project: input.projectId,
           title: input.title,
           awaitReview: input.awaitReview ?? false,
@@ -591,7 +591,7 @@ export const taskCommands = {
       const actor = requireActor(context);
       try {
         return withControlWrite(root, tx => {
-          const created = ControlTaskCommands.createTaskInTx(tx, actor, {
+          const created = ControlTaskCommands.createTaskInTx(tx, actor, requireCaller(context), {
             project: input.projectId,
             title: input.title,
             awaitReview: input.awaitReview ?? false,
@@ -825,11 +825,11 @@ export const taskCommands = {
   },
   'dependency/set': {
     act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies(input),
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).dependencies(input),
   },
   'dependency/clear': {
     act: input => ({ action: { name: 'dependency.write' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).dependencies({ ...input, after: [] }),
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).dependencies({ ...input, after: [] }),
   },
   'task/move': {
     act: (input, { root, db }) => {
@@ -837,7 +837,7 @@ export const taskCommands = {
       const tasks = new TaskRepository(root, db), tree = new TaskTree(tasks.branch(tasks.projectFor(input.parent)));
       return taskAct('task.move', input, { to: [input.parent, ...tree.ancestors(input.parent).map(task => task.id)] });
     },
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).move({ id: input.task,
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).move({ id: input.task,
     parentId: input.parent === 'none' ? null : input.parent, expectedTaskHash: input.expectedTaskHash }),
   },
   'agent/assign': {
@@ -926,7 +926,7 @@ export const taskCommands = {
       const actor = requireActor(context);
       const { result } = requestStop(root, input, context.opId);
       for (const [taskId, runIds] of stoppedByTask(root, [...result.cancelled, ...result.stop_requested]))
-        await new ControlTaskCommands(root, actor).recordRunStop({ id: taskId, runIds });
+        await new ControlTaskCommands(root, actor, requireCaller(context)).recordRunStop({ id: taskId, runIds });
       return result;
     },
   },
@@ -936,7 +936,7 @@ export const taskCommands = {
   },
   'field/use': {
     act: input => ({ action: { name: 'field.use' }, task: input.task, quote: input.quote }),
-    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context)).setSchema({ task: input.task,
+    run: async (root, input, context) => new ControlTaskCommands(root, requireActor(context), requireCaller(context)).setSchema({ task: input.task,
     fields: input.inherit ? null : input.fields!, expectedTaskHash: input.expectedTaskHash }),
   },
   'field/list': {

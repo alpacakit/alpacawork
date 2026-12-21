@@ -20,7 +20,7 @@ async function subject(t: TestContext, start = startServer) {
   const clock = receiverClock(t);
   let server: Server | undefined; t.after(async () => { await server?.close(); });
   const w = callerWorkspace(t);
-  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }).create({ parentId: w.project, userRequested: false,
+  const task = (await new ControlTaskCommands(w.root, { kind: 'human' }, { kind: 'human' }).create({ parentId: w.project, userRequested: false,
     tasks: [{ title: 'Synthetic pending conversation' }] })).tasks[0];
   const placement = await assignResponsible(w.root, task, 'codex');
   const run = w.heldRun({ task: task.id, placementId: placement.id, session: null, attempt: true });

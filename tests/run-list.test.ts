@@ -29,7 +29,7 @@ async function workspace(t: TestContext) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'config.yaml'), 'agents: {}\n');
   const project = initializeControlFixture(root);
-  const commands = new ControlTaskCommands(root, human);
+  const commands = new ControlTaskCommands(root, human, human);
   const create = async (parentId: string, title: string, kind?: 'project') => kind
     ? (await commands.create({ parentId, userRequested: false, kind, color: '#39659b', tasks: [{ title }] } as never)).tasks[0]!.id
     : seedFixtureTask(root, parentId, title).id;

@@ -57,7 +57,7 @@ async function setup(t: TestContext) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(AGENTS)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const commands = new ControlTaskCommands(root, { kind: 'human' });
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' });
   const parent = (await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Parent' }] })).tasks[0];
   const people = new PlacementStore(root);
   try { people.createAndPlace({ taskId: parent.id, profileKey: 'codex', responsible: true }); } finally { people.close(); }
@@ -367,7 +367,7 @@ test('stalled POST bodies cannot starve periodic delivery or an external SSE upd
     let current = await hold();
     const beforeEdit = periodicCalls;
     const started = performance.now();
-    await new ControlTaskCommands(h.root, { kind: 'human' }).update({ id: h.child.id,
+    await new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' }).update({ id: h.child.id,
       title: 'External edit during held POST', expectedTaskHash: h.child.hash });
     let updated: Awaited<ReturnType<typeof nextSnapshot>> | undefined;
     const publication = nextSnapshot().then(value => { updated = value; });

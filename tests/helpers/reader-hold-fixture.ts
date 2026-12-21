@@ -23,7 +23,7 @@ try {
   // A responsible needs a launch profile; no agent is launched here.
   writeFileSync(join(root, 'config.yaml'), stringify({ agents: { fake: fixtureAgentSetting('codex') } }));
   const project = initializeControlFixture(root);
-  const commands = new ControlTaskCommands(root, { kind: 'human' }), tasks = new ControlTaskStore(root);
+  const commands = new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }), tasks = new ControlTaskStore(root);
   const reports = new TaskReportService(root), person = { kind: 'human' } as const;
   const asked: string[] = [];
   for (let n = 0; n < 2; n++) {

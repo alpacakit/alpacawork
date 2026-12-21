@@ -27,7 +27,7 @@ async function setup(t: TestContext) {
   try { writer.save('config.yaml', null, Buffer.from(AGENTS_TEMPLATE));  }
   finally { writer.close(); }
   const project = initializeControlFixture(root);
-  const task = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
+  const task = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: null,
     tasks: [{ title: 'Synthetic core regression' }] })).tasks[0];
   mkdirSync(join(root, taskFolder(task.id)), { recursive: true });
   return { root, task };

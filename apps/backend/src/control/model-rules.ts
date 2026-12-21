@@ -125,7 +125,7 @@ type SolveInput = {
 };
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
-type RuleWrite = { changeId?: string; actor?: unknown; caller?: Caller };
+type RuleWrite = { changeId?: string; actor?: unknown; caller: Caller };
 type RulePatch = Partial<ModelRuleOrder & ModelRulePolicy>;
 type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { prefix: AiStackPrefix }>, 'prefix'> & { patch: RulePatch });
 type ViewCache = {
@@ -749,7 +749,7 @@ export class ModelRules {
     return row;
   }
 
-  set(changes: RuleEdit[], { changeId = randomUUID(), actor, caller, reason }: RuleWrite & { reason?: string } = {}) {
+  set(changes: RuleEdit[], { changeId = randomUUID(), actor, caller, reason }: RuleWrite & { reason?: string }) {
     const shared = reason?.trim();
     if (shared && changes.some(edit => edit.reason?.trim()))
       throw invalid('Provide one change reason or reasons for individual rules');
@@ -800,7 +800,7 @@ export class ModelRules {
   }
 
   restore(input: Pick<ModelRuleEdit, 'key' | 'expectedActiveVersion' | 'expectedVersion' | 'reason' | 'replaceTemporary'> & { to: number },
-    write: RuleWrite = {}) {
+    write: RuleWrite) {
     const { rows, changeId } = this.set([input], write);
     return { rows, changeId };
   }

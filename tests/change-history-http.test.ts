@@ -12,7 +12,7 @@ import { commandFetch } from './helpers/command-fetch.ts';
 
 test('change history reads committed settings and protects a confirmed restore across edits and retries', async t => {
   const fixture = callerWorkspace(t);
-  const commands = new ControlTaskCommands(fixture.root, { kind: 'human' });
+  const commands = new ControlTaskCommands(fixture.root, { kind: 'human' }, { kind: 'human' });
   const own = (await commands.create({ parentId: fixture.project, userRequested: false,
     tasks: [{ title: 'Review the release process' }] })).tasks[0]!;
   const placement = await assignResponsible(fixture.root, own, 'codex');

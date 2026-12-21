@@ -49,7 +49,7 @@ async function setup(t: TestContext, userRequested: boolean) {
   let project: string;
   try { writer.save('config.yaml', null, Buffer.from(fakeConfig)); project = initializeControlFixture(root); }
   finally { writer.close(); }
-  const created = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested,
+  const created = (await new ControlTaskCommands(root, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested,
     tasks: [{ title: 'Request' }] })).tasks[0];
   const owner = await assignResponsible(root, created, 'codex');
   const task = await new ControlTaskStore(root).get(created.id);
@@ -104,7 +104,7 @@ test('CLI task request reads a UTF-8 brief file and refuses a person\'s instruct
 });
 
 test('CLI task request returns the original instruction after review waiting and body edits', async t => {
-  const h = await setup(t, true), commands = new ControlTaskCommands(h.root, { kind: 'human' });
+  const h = await setup(t, true), commands = new ControlTaskCommands(h.root, { kind: 'human' }, { kind: 'human' });
   const operationId = randomUUID(), body = 'Original instruction';
   const first = await new TaskRequestService(h.root).request({ task: h.task.id, body, opId: operationId,
     expectedTaskHash: h.task.hash, expectedPlacementRevision: h.owner.revision }, human, human);
@@ -289,7 +289,7 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
     expectedTaskHash: current.hash, expectedPlacementRevision: member.revision }, actor, owner);
   assert.equal(review.outcome.kind, 'request_accepted');
   const reviewRun = review.outcome.request.runId, memberEnv = keepRunning(t, h.root, reviewRun);
-  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: task, userRequested: false,
+  const child = (await new ControlTaskCommands(h.root, human, human).create({ parentId: task, userRequested: false,
     tasks: [{ title: 'Child task' }] })).tasks[0]!;
   const server = await h.start();
   const cli = async (args: string[], env?: NodeJS.ProcessEnv) => {
@@ -419,7 +419,7 @@ test('global checks merge into each project and retain the checklist snapshots a
   const h = await setup(t, true), own = h.task.meta.parentId!;
   const settings = createPersonSettings(h.root);
   await settings.set('ai.language', 'ja-JP', settings.get().revision);
-  const tasks = new ControlTaskCommands(h.root, human);
+  const tasks = new ControlTaskCommands(h.root, human, human);
   const project = async (parentId: string | null, title: string) =>
     (await tasks.create({ kind: 'project', parentId, userRequested: false, tasks: [{ title }] })).tasks[0]!.id;
   const task = async (parentId: string, title: string) =>
@@ -584,7 +584,7 @@ test('excluding a checklist item requires approval when its source is a user ins
   assert.equal(first.outcome.kind, 'request_accepted');
   const parent = { kind: 'run', runId: first.outcome.request.runId, taskId: h.task.id, placementId: h.owner.id,
     role: 'owner', responsible: true } as const;
-  const child = (await new ControlTaskCommands(h.root, human).create({ parentId: h.task.id, userRequested: false,
+  const child = (await new ControlTaskCommands(h.root, human, human).create({ parentId: h.task.id, userRequested: false,
     tasks: [{ title: 'Child check' }] })).tasks[0]!;
   const member = await assignResponsible(h.root, child, 'codex');
   const childTask = await new ControlTaskStore(h.root).get(child.id);

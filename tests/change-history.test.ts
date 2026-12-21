@@ -263,7 +263,7 @@ test('a followed check uses the effective global wording and protects its projec
   }, reason: 'Add signup email check' }, human, caller, 'op-local');
   const store = new ControlStore(root);
   t.after(() => store.close());
-  const other = (await new ControlTaskCommands(root, human).create({
+  const other = (await new ControlTaskCommands(root, human, human).create({
     kind: 'project', parentId: 'P1', userRequested: false, tasks: [{ title: 'Second test project' }],
   })).tasks[0]!.id;
   const otherFolder = await writeCatalog(root, other, 0, { kind: 'folder', path: 'Signup', when: 'Before release', reason: 'Add Signup folder' }, human, caller, 'op-other-folder');

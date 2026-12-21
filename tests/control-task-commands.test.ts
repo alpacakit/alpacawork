@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { controlDatabasePath, prepareControlConnection } from '@alpacawork/db';
 import { questionsOf, type TaskActor } from '@alpacawork/raw';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
+import type { Caller } from '@alpacawork/contract/command-access';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { readValuesChange } from '@alpacawork/backend/test-dist/control/task-values-store.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
@@ -48,22 +49,23 @@ test('projects and tasks share one numbering; a task belongs to its nearest proj
 test('the user request mark belongs to project-level Tasks, including every sibling of a plan', async t => {
   const f = await taskFlow(t);
   const parent = await f.task('Parent');
-  const create = async (actor: TaskActor, userRequested: boolean | null, titles: string[], parentId = f.project) =>
-    (await new ControlTaskCommands(f.root, actor).create({ parentId, userRequested,
+  const create = async (actor: TaskActor, caller: Pick<Caller, 'kind'>, userRequested: boolean | null, titles: string[], parentId = f.project) =>
+    (await new ControlTaskCommands(f.root, actor, caller).create({ parentId, userRequested,
       tasks: titles.map(title => ({ title })) })).tasks;
   const coordinator = { kind: 'main', provider: 'codex', conversationId: 'C1' } as const;
-  const marks = async (actor: TaskActor, userRequested: boolean | null) =>
-    (await create(actor, userRequested, ['One']))[0]!.userRequested;
-  assert.deepEqual([await marks(human, null), await marks(human, false), await marks(coordinator, true),
-    await marks(coordinator, false), await marks({ kind: 'placement', placementId: parent.placementId }, null)],
+  const coordinatorCaller = { kind: 'coordinator' } as const;
+  const marks = async (actor: TaskActor, caller: Pick<Caller, 'kind'>, userRequested: boolean | null) =>
+    (await create(actor, caller, userRequested, ['One']))[0]!.userRequested;
+  assert.deepEqual([await marks(human, human, null), await marks(human, human, false), await marks(coordinator, coordinatorCaller, true),
+    await marks(coordinator, coordinatorCaller, false), await marks({ kind: 'placement', placementId: parent.placementId }, { kind: 'run' }, null)],
   [true, false, true, false, false]);
-  const plan = await create(coordinator, true, ['A', 'B', 'C']);
+  const plan = await create(coordinator, coordinatorCaller, true, ['A', 'B', 'C']);
   assert.ok(plan.every(task => task.userRequested && task.parentId === f.project));
   assert.deepEqual(plan.map(task => Number(task.id.slice(1))),
     [0, 1, 2].map(offset => Number(plan[0]!.id.slice(1)) + offset));
   const before = (await new ControlTaskStore(f.root).snapshot()).tasks.length;
   for (const titles of [['Child'], ['A', 'B']])
-    await assert.rejects(create(coordinator, true, titles, parent.id),
+    await assert.rejects(create(coordinator, coordinatorCaller, true, titles, parent.id),
       { code: 'invalid_input', reason: { kind: 'user_request_belongs_to_top' } });
   await assert.rejects(f.commands.create({ parentId: parent.id, userRequested: false,
     expectedParentHash: 'a'.repeat(64), tasks: [{ title: 'D' }, { title: 'E' }] }), { code: 'conflict' });
@@ -272,7 +274,7 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
   const owner = await f.task('Owner');
   await assert.rejects(f.commands.update({ id: owner.id, values, expectedTaskHash: (await f.get(owner.id)).hash }),
     (error: { reason?: { kind: string } }) => error.reason?.kind === 'values_invalid');
-  const run = new ControlTaskCommands(f.root, { kind: 'placement', placementId: owner.placementId });
+  const run = new ControlTaskCommands(f.root, { kind: 'placement', placementId: owner.placementId }, { kind: 'run' });
   await run.setSchema({ task: f.project, fields: DEFAULT_SCHEMA.filter(id => id !== 'policy'), expectedTaskHash: (await f.get(f.project)).hash });
   assert.deepEqual((await f.get(f.project)).values, { ...values, project_policy: long.trim() });
 });
@@ -280,7 +282,7 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
 test('direction triggers apply to rewrites and the exact value versions remain readable', async t => {
   const f = await taskFlow(t);
   const task = await f.task('Task');
-  const commands = new ControlTaskCommands(f.root, { kind: 'placement', placementId: task.placementId });
+  const commands = new ControlTaskCommands(f.root, { kind: 'placement', placementId: task.placementId }, { kind: 'run' });
   const update = async (values: object, trigger?: 'found' | 'refine') =>
     commands.update({ id: task.id, values, trigger, expectedTaskHash: (await f.get(task.id)).hash });
   await update({ goal: 'Deliver a useful preview' });

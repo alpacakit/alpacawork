@@ -72,7 +72,7 @@ function mayRemoveMark(task: ControlTask): void {
 export class ControlTaskCommands {
   private readonly transition = new TaskTransition();
   /** `actor` is the one authorize decided for the command; nothing here asks who may make it. */
-  constructor(readonly root: string, readonly actor: TaskActor, readonly caller?: Caller) {}
+  constructor(readonly root: string, readonly actor: TaskActor, readonly caller: Pick<Caller, 'kind'>) {}
 
   /** One write: the Task store and the Run store's transaction on the same connection, as TaskTransition takes them. */
   private write<T>(execute: (writer: TaskRepository, tx: ControlTx) => T): Promise<T> {
@@ -166,12 +166,12 @@ export class ControlTaskCommands {
   static createAutomationTask(tx: ControlTx, input: { project: string; title: string; origin: AutomationOrigin;
     awaitReview: boolean }) {
     const { automationId, revision, runNumber } = input.origin;
-    return new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber })
+    return new ControlTaskCommands(tx.store.root, { kind: 'automation', automationId, revision, runNumber }, { kind: 'program' })
       .createIn(tx, { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] }, input.origin)
       .tasks[0]!;
   }
   /** Opens no transaction: external SDK callers commit creation directly or atomically with placement and request. */
-  static createTaskInTx(tx: ControlTx, actor: TaskActor, input: { project: string; title: string; awaitReview: boolean }) {
+  static createTaskInTx(tx: ControlTx, actor: TaskActor, caller: Caller, input: { project: string; title: string; awaitReview: boolean }) {
     const writer = new TaskRepository(tx.store.root, tx.store.connection);
     let parent: ControlTask;
     try { parent = writer.get(input.project); }
@@ -183,7 +183,7 @@ export class ControlTaskCommands {
     }
     if (parent.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'Tasks must be created directly below a project');
-    const commands = new ControlTaskCommands(tx.store.root, actor);
+    const commands = new ControlTaskCommands(tx.store.root, actor, caller);
     const createInput: CreateTasks = { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] };
     return commands.createUnder(writer, tx, parent, createInput, commands.prepareCreate(createInput)).tasks[0]!;
   }

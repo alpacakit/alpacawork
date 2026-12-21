@@ -22,7 +22,7 @@ let area: string, project: string, firstTask: string, secondTask: string;
 beforeEach(async () => {
   area = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-runs-')));
   project = initializeControlFixture(area);
-  [firstTask, secondTask] = (await new ControlTaskCommands(area, { kind: 'human' }).create({ parentId: project, userRequested: false,
+  [firstTask, secondTask] = (await new ControlTaskCommands(area, { kind: 'human' }, { kind: 'human' }).create({ parentId: project, userRequested: false,
     tasks: [{ title: 'First' }, { title: 'Second' }] })).tasks.map(task => task.id);
 });
 afterEach(() => rmSync(area, { recursive: true, force: true }));
@@ -612,7 +612,7 @@ test('a session is a Task Run\'s before it is the coordinator conversation\'s la
 });
 
 test('a list read names the project whose own rows it reads, a nested project\'s apart; without one it reads them all', async () => {
-  const commands = new ControlTaskCommands(area, { kind: 'human' });
+  const commands = new ControlTaskCommands(area, { kind: 'human' }, { kind: 'human' });
   const nested = (await commands.create({ kind: 'project', color: '#39659b', parentId: project, userRequested: null,
     tasks: [{ title: 'Nested' }] })).tasks[0].id;
   const nestedTask = (await commands.create({ parentId: nested, userRequested: false, tasks: [{ title: 'Nested work' }] })).tasks[0].id;

@@ -34,7 +34,7 @@ function workspace(): { root: string; project: string } {
 const human = { kind: 'human' } as never;
 async function serve(t: { after: (fn: () => Promise<void> | void) => void }) {
   const { root, project } = workspace();
-  const { tasks: [task] } = await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: null, tasks: [{ title: 'Work' }] } as never);
+  const { tasks: [task] } = await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: null, tasks: [{ title: 'Work' }] } as never);
   const server = await startServer(root, 0);
   t.after(async () => { await server.close(); rmSync(root, { recursive: true, force: true }); });
   return { root, server, task: task!.id };
@@ -90,7 +90,7 @@ function runningRun(t: { after: (fn: () => void) => void }, root: string, task: 
 }
 async function serveWithRun(t: Parameters<typeof serve>[0], session: { provider: 'codex'; id: string } | null) {
   const { root, project } = workspace();
-  const { tasks: [task] } = await new ControlTaskCommands(root, human).create({ parentId: project, userRequested: null, tasks: [{ title: 'Work' }] } as never);
+  const { tasks: [task] } = await new ControlTaskCommands(root, human, human).create({ parentId: project, userRequested: null, tasks: [{ title: 'Work' }] } as never);
   const headers = runningRun(t, root, task!.id, session);
   const server = await startServer(root, 0);
   t.after(async () => { await server.close(); rmSync(root, { recursive: true, force: true }); });
@@ -118,7 +118,7 @@ test('a conversation an import could change is resolved on the main thread, as b
 
 test('a Run\'s own project bounds what the thread answers', async t => {
   const { root, project } = workspace();
-  const commands = new ControlTaskCommands(root, human);
+  const commands = new ControlTaskCommands(root, human, human);
   const { tasks: [task] } = await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Work' }] } as never);
   const top = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Other' }] } as never)).tasks[0]!;
   const { tasks: [other] } = await commands.create({ parentId: top.id, userRequested: null, tasks: [{ title: 'Elsewhere' }] } as never);
@@ -162,7 +162,7 @@ test('what a running Task\'s work folder holds reaches the screen without openin
 
 test('a Task folder that cannot be read keeps its own project out, not the others', { skip: process.getuid?.() === 0 }, async t => {
   const { root, project } = workspace();
-  const commands = new ControlTaskCommands(root, human);
+  const commands = new ControlTaskCommands(root, human, human);
   const { tasks: [broken] } = await commands.create({ parentId: project, userRequested: null, tasks: [{ title: 'Broken' }] } as never);
   const top = (await commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null, tasks: [{ title: 'Other' }] } as never)).tasks[0]!;
   const { tasks: [fine] } = await commands.create({ parentId: top.id, userRequested: null, tasks: [{ title: 'Fine' }] } as never);
