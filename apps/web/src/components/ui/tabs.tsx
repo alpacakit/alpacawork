@@ -18,9 +18,8 @@ export const TAB_ROW = "relative flex flex-none items-center gap-1 overflow-x-au
  * `aria-current` among the reader's panes) is bold ink, and a button whose panel is open (`aria-expanded`) is ink.
  * The area a finger presses reaches past what is drawn, above and below.
  */
-export const TAB = ["relative inline-flex h-7 flex-none cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm whitespace-nowrap text-muted",
-  "after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] narrow:h-8 narrow:after:-inset-y-2 hover:text-ink",
-  "aria-expanded:text-ink aria-selected:font-semibold aria-selected:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"].join(" ");
+const TAB_BUTTON = "relative inline-flex flex-none cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-muted hover:text-ink aria-expanded:text-ink aria-selected:font-semibold aria-selected:text-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink";
+export const TAB = cn(TAB_BUTTON, "h-7 whitespace-nowrap after:absolute after:-inset-x-0.5 after:-inset-y-1.5 after:content-[''] narrow:h-8 narrow:after:-inset-y-2");
 
 /** A count beside a tab's name, on a chip; on the tab shown it takes the surface's own ground, off the mark's grey. */
 export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nums group-aria-[current=page]:bg-lit";
@@ -198,8 +197,8 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
 }
 
 /**
- * One shape for every segmented switch across the app, reusing the tab row: 28px high, 6px corners, the chosen one
- * bold on the grey ground that slides to it.
+ * Segmented switches share the tabs' appearance. Each button contains its own hit area so wrapped rows cannot steal
+ * presses from one another, even on touch.
  */
 function Seg<K extends string>({ label, items, value, onChange, onAgain, className, disabled, size = "base" }: {
   label: string; items: readonly (readonly [K, string] | readonly [K, string, number])[]; value: K; onChange: (next: K) => void;
@@ -217,9 +216,12 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}
-      className={cn(TAB, size === "base" && "text-base", "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft")}>
+      className={cn(TAB_BUTTON, "max-w-full min-w-0 py-1 text-left wrap-anywhere",
+        "[--seg-height:--spacing(7)] narrow:[--seg-height:--spacing(8)] pointer-coarse:[--seg-touch-height:--spacing(11)] min-h-[max(var(--seg-height),var(--seg-touch-height,0px))]",
+        size === "base" && "text-base",
+        "aria-[current=true]:font-semibold aria-[current=true]:text-ink disabled:cursor-default disabled:text-soft disabled:hover:text-soft")}>
       <TabLabel>{name}</TabLabel>
-      {count !== undefined && <span data-seg-count className="text-xs font-normal tabular-nums text-soft">{count}</span>}
+      {count !== undefined && <span data-seg-count className="shrink-0 text-xs font-normal tabular-nums text-soft">{count}</span>}
     </button>)}
   </div>;
 }

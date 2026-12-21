@@ -308,28 +308,22 @@
   }
 }
 [data-inbox="columns"] :is([data-widget-page] [data-run-stats], [data-files-folders], [data-version-journal-filter], [data-deliverable-modes]) [role="group"] button {
-  height: var(--inbox-ctrl-sm-h);
+  --seg-height: var(--inbox-ctrl-sm-h);
   padding-inline: var(--inbox-sp-2);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
 }
 [data-inbox="columns"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button {
-  height: calc(var(--inbox-ctrl-sm-h) - 4px);
+  --seg-height: calc(var(--inbox-ctrl-sm-h) - 4px);
+  padding-block: 0;
   border-radius: calc(var(--inbox-r-sm) - 2px);
 }
 [data-inbox="sheet"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button {
-  position: relative;
-  height: calc(var(--inbox-ctrl-h) - 4px);
+  --seg-height: calc(var(--inbox-ctrl-h) - 4px);
   padding-inline: var(--inbox-sp-2);
   border-radius: calc(var(--inbox-r-sm) - 2px);
   font-size: var(--inbox-fs-ui);
   line-height: var(--inbox-lh-ui);
-}
-[data-inbox="sheet"] :is([data-deliverable-modes], [data-version-journal-filter]) [role="group"] button::after {
-  content: "";
-  position: absolute;
-  inset-block: calc((var(--inbox-ctrl-h) - 4px - var(--inbox-bar-h)) / 2);
-  inset-inline: 0;
 }
 [data-inbox] [data-deliverable-frame] [data-deliverable-modes] [role="group"] button {
   font-size: var(--inbox-fs-meta);
@@ -340,7 +334,7 @@
   padding-inline: var(--inbox-sp-1);
 }
 [data-inbox="sheet"] [data-files-folders] [data-seg] {
-  min-height: var(--inbox-bar-h);
+  --seg-height: var(--inbox-bar-h);
 }
 [data-inbox] :is([data-widget-page] [data-run-stats], [data-files-folders], [data-version-journal-filter], [data-deliverable-modes]) [data-tab-marker] {
   display: none;

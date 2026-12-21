@@ -901,7 +901,7 @@ ul[data-inbox-rows] + :is([data-inbox-day-line], [data-inbox-earlier]) {
   --inbox-row-title-lh: var(--inbox-lh-read);
 }
 [data-inbox="sheet"] [data-inbox-mode-bar] [data-seg] {
-  height: var(--inbox-subbar-h);
+  --seg-height: var(--inbox-subbar-h);
   padding-inline: var(--inbox-row-pad);
 }
 [data-inbox="sheet"] [data-inbox-doing-head],

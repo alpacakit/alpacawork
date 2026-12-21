@@ -146,3 +146,28 @@ test("folder tabs unfolded in the right column keep their sides whole", async ({
     return true;
   })).toBe(true);
 });
+
+test.describe("file folders on a touch screen", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 360, height: 800 } });
+
+  test("a wrapped folder switch remains readable and taps stay on their row", async ({ page, runtime }) => {
+    const name = "FolderWithANameLongEnoughToWrapWithinTheFileToolbar";
+    const folder = join(taskFolder(runtime.root, "T111"), name);
+    mkdirSync(folder);
+    writeFileSync(join(folder, "plan.md"), "# Plan\n");
+    await open(page, runtime, `?task=T111&tab=files&path=${name}%2F`);
+
+    const folders = page.locator("[data-files-folders]");
+    const all = folders.getByRole("button", { name: /Task files/ });
+    const long = folders.getByRole("button", { name: new RegExp(name) });
+    await expect(long).toHaveAttribute("aria-current", "true");
+    const [area, upper, lower] = await Promise.all([folders.boundingBox(), all.boundingBox(), long.boundingBox()]);
+    if (!area || !upper || !lower) throw new Error("The folder buttons are not visible");
+    expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
+    expect.soft(lower.x + lower.width).toBeLessThanOrEqual(area.x + area.width + 0.5);
+    expect.soft(await long.evaluate(button => button.scrollWidth)).toBeLessThanOrEqual(Math.ceil(lower.width));
+    await all.tap({ position: { x: upper.width / 2, y: upper.height - 1 } });
+    await expect(all).toHaveAttribute("aria-current", "true");
+    await expect(page).toHaveURL(url => !url.searchParams.has("path"));
+  });
+});

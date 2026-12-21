@@ -111,7 +111,7 @@ function Tiles({ status, sample, now }: { status: Measured; sample: Sample; now:
     // Three to a line where the page has room for a value and its whole beside it ("178 GB / 915 GB"), else two: asked of
     // the page's width, which Settings' side list narrows on a computer as a phone's screen does.
     <div className="@container/host-tiles">
-      <div className="-mb-2 grid grid-cols-3 gap-x-2 @max-[36rem]/host-tiles:grid-cols-2">
+      <div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
         {tiles}
       </div>
     </div>
@@ -149,7 +149,7 @@ function Tile({ label, value, side, tight, chart, note = [], gpu, className }: {
   const { t } = useTranslation("panels");
   return (
     <div data-host-meter data-host-gpu={gpu} data-tight={tight || undefined}
-      className={cn("row-span-3 mb-2 grid min-w-0 grid-rows-subgrid rounded-lg border px-3 pt-2 pb-2.5",
+      className={cn("row-span-3 grid min-w-0 grid-rows-subgrid gap-y-0 rounded-lg border px-3 pt-2 pb-2.5",
         tight ? "border-warn bg-strain" : "border-line", className)}>
       <div>
         <span className={cn("flex min-w-0 items-baseline gap-1 text-xs", tight ? "text-warn" : "text-muted")}>
