@@ -82,7 +82,7 @@ function ModelRowButton({ title, description, caption, open, onClick }: {
   onClick: () => void;
 }) {
   return (
-    <button type="button" className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+    <button type="button" className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start font-normal hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
       aria-expanded={open} onClick={onClick}>
       <span className="min-w-0 wrap-anywhere">
         <span className="font-semibold">{title}</span>
@@ -339,9 +339,10 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       if (first) return { value: summary([first]), agent: first.agent };
     }
     const match = editor.previews.find((entry) => id(entry.key) === id(key));
-    if (!match && key.target) {
-      const source = table.resolve(key)?.key;
-      return preview({ ...key, target: source?.kind === 'order' && !same(source.target, key.target) ? source.target : null });
+    if (!match && (key.target || key.work)) {
+      const lower = resolved && (resolved.key.work !== key.work || !same(resolved.key.target, key.target))
+        ? modelOrderKey(key.project, resolved.key.work, resolved.key.target) : modelOrderKey(key.project, key.target ? key.work : null);
+      return preview(lower);
     }
     const first = match?.first;
     return first ? {
@@ -357,7 +358,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         ? t('models.inherit', { name: current.key.work === key.work && same(current.key.target, key.target)
           ? name(current.key.project) : current.key.target ? targetLabel(current.key.target) : orderSource(current.key) })
         : undefined;
-    const unavailable = table.read(key).base?.unavailable.length;
+    const unavailable = current?.base?.unavailable.length;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
     const fallback = current && activeStackRows(current.rows, agents).slice(1)
@@ -444,6 +445,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         expand(sectionOf(key));
         select(null);
         showDefinition(true);
+        go({ key });
         add(null);
         setName('');
       }}>
@@ -539,7 +541,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               </fieldset>
               {!row.restore && (
                 <div className="flex flex-wrap items-center gap-2">
-                  {!row.definition.parent && !row.definition.deleted &&
+                  {!row.definition.parent && !row.definition.deleted && adding?.parent !== work &&
                     <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>
                       {t('models.addChild')}
                     </Button>}
@@ -597,7 +599,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     <div ref={top} className="min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
         <div className="mb-4 grid min-w-0 gap-2">
-          <label className="grid min-w-0 gap-1 text-sm text-muted">
+          <label className="grid min-w-0 gap-1 text-sm text-muted sm:max-w-sm">
             {t('models.scope')}
             <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
               setScope(event.target.value || null);
@@ -624,9 +626,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <h2 className="text-lg font-semibold">{t('models.works')}</h2>
               <p className="text-sm text-muted">{t('models.workGuide')}</p>
             </div>
-            <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(null)}>
-              {t('models.add')}
-            </Button>
+            {adding?.parent !== null && <Button type="button" variant="outline" className="narrow:min-h-11"
+              onClick={() => startRow(null)}>{t('models.add')}</Button>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1"
@@ -660,7 +661,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere">
                 {drafts.size > 1 && (
-                  <label className="mb-2 flex items-center gap-2 text-sm">
+                  <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" disabled={pending || uncertain} checked={separate}
                       onChange={(event) => setSeparate(event.target.checked)} />
                     {t('models.separateReasons')}

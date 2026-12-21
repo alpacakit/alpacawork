@@ -90,6 +90,7 @@ function makeModelRows() {
 
 function mockModelsApi(options: {
   coordinatorAvailable?: boolean;
+  nextWork?: () => string;
   onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
 }) {
   const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
@@ -114,7 +115,7 @@ function mockModelsApi(options: {
       return answer({
         rows,
         editor: {
-          nextWork: "W2",
+          nextWork: options.nextWork?.() ?? "W2",
           targets: [],
           previews: [
             { key: modelOrderKey(null), first: available },
@@ -268,4 +269,45 @@ test("unedited unavailable rows omit the Available AI prefix while only edited r
   expect(coordinatorHeading.textContent).not.toContain("Draft");
   expect(coordinatorHeading.textContent).not.toContain("Available AI");
   expect(coordinatorHeading.textContent).toContain("No AI available");
+});
+
+test("reload after a row ID conflict keeps new parents, children, and the reason together", async () => {
+  let next = "W2";
+  const bodies: Array<{ changes: Array<{ key: ModelRuleKey; content?: unknown }> }> = [];
+  mockModelsApi({
+    nextWork: () => next,
+    onSet: (body) => {
+      bodies.push(body);
+      if (bodies.length > 1) return answer({ rows: [], hidden: [], changeId: "saved" });
+      next = "W3";
+      return problemResponse("conflict", "New row IDs changed", { kind: "model_row_allocation", nextWork: next });
+    },
+  });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  const add = () => screen.getByRole("button", { name: "+ Add row", exact: true });
+  const name = () => screen.getByRole("textbox", { name: "Row name" });
+  fireEvent.click(add());
+  fireEvent.change(name(), { target: { value: "Publish" } });
+  fireEvent.click(add());
+  fireEvent.click(screen.getByRole("button", { name: "Add a row inside" }));
+  const names = screen.getAllByRole("textbox", { name: "Row name" });
+  fireEvent.change(names.at(-1)!, { target: { value: "Release notes" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "+ Add row", exact: true }).at(-1)!);
+  const reason = screen.getByRole("textbox", { name: "Change reason (required)" });
+  fireEvent.change(reason, { target: { value: "Add a publication workflow" } });
+  const save = screen.getByRole("button", { name: "Save", exact: true }) as HTMLButtonElement;
+  fireEvent.click(save);
+  expect((await screen.findByRole("alert")).textContent).toContain("Reload the settings before saving again.");
+  expect(save.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Reload settings" }));
+  await waitFor(() => expect(save.disabled).toBe(false));
+  expect((reason as HTMLInputElement).value).toBe("Add a publication workflow");
+  fireEvent.click(save);
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[1]?.changes).toMatchObject([
+    { key: { work: "W3" }, content: { name: "Publish", parent: null } },
+    { key: { work: "W4" }, content: { name: "Release notes", parent: "W3" } },
+  ]);
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
 });
