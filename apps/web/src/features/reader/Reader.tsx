@@ -55,7 +55,7 @@ import { ReaderCardContext, useReaderShelf, useShowCard, useSitting, type Reader
 import { BottomSheetFrame, SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { usePageFlag } from "@/features/inbox/inbox-page";
-import { useInboxStore } from "@/features/inbox/state";
+import { useHistoryShowing, useInboxStore } from "@/features/inbox/state";
 import { keepFocusInside, SHEET_SURFACE, SheetControlContext, StandingGrip, useCloseOnPressBehind, useSheetControl, useTaskSheet } from "./TaskSheet";
 
 export type ReaderMode = "sheet" | "embedded";
@@ -392,6 +392,7 @@ function ReadingColumn({
 }) {
   const { t } = useTranslation("reader");
   const follow = openTaskLink;
+  useHistoryShowing(task.id);
   const { detail, failure, query: view, presentation, retry: retryRead } = detailRead;
   const { retry: retryReading, noteScroll } = useReaderRestoration(content, true, task.id, "task", null, detail?.id, viewSettled, resetHeader, onStart, placing);
   useEffect(() => {
