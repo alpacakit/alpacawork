@@ -25,7 +25,7 @@ function ModelOption({ row, full, update, id }: {
   const { t } = useTranslation('panels');
   const keyName = row.key === 'fast' ? t('agentModels.speed') : row.key;
   const noChoices = row.candidates.length < 2;
-  const reasons = noChoices ? t('agentModels.singleChoice') : undefined;
+  const reasons = row.candidates.length === 1 ? t('agentModels.singleChoice') : undefined;
   return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
     <span id={id} className="text-sm text-muted">{keyName}</span>
     <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-1 rounded-sm bg-lit p-1 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:gap-0.5 narrow:row-start-2">
@@ -110,9 +110,11 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
   if (!offer?.model && !catalog) return null;
   const listed = !!catalog;
   const available = offer?.model?.candidates ?? [];
-  const models = catalog?.list.models.map(model => model.id) ?? available.filter(model => model !== null);
+  const configured = offer?.models ?? {};
+  const models = catalog?.list.models.map(model => model.id) ?? Object.keys(configured).filter(model => model !== unset);
   const fresh = (model: string) => listed && isNewModel({ ...agent, models: savedAgent?.models }, model);
-  const visible = models.filter(model => available.includes(model) || fresh(model));
+  const enabled = (model: string) => Object.hasOwn(configured, model) || isNewModel(agent, model) && USE_NEW_MODELS;
+  const visible = models.filter(model => enabled(model) || fresh(model));
   const unused = listed ? models.filter(model => !visible.includes(model)) : [];
   const removed = agent.initialModel && agent.initialModel !== unset && catalog && !models.includes(agent.initialModel);
   const canDuplicate = available.some(value => value !== null);
@@ -128,10 +130,11 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
 
   const render = (model: string) => <ModelRow key={model} model={model} agent={agent}
     aliases={catalog?.list.models.find(entry => entry.id === model)?.aliases}
-    choices={(offer?.models[model] ?? []).filter(choice => choice.active && choice.candidates.length > 0)}
-    listed={listed} enabled={available.includes(model) || isNewModel(agent, model) && USE_NEW_MODELS}
+    choices={(configured[model] ?? []).filter(choice => choice.active)}
+    listed={listed} enabled={enabled(model)}
     fresh={fresh(model)} onChange={onChange} />;
-  const hasRows = listed || visible.some(model => offer?.models[model]?.some(choice => choice.active && choice.candidates.some(value => value !== null)));
+  const hasRows = listed || visible.some(model => configured[model]?.some(choice =>
+    choice.active && (choice.required || choice.candidates.some(value => value !== null))));
 
   return <section aria-labelledby={`${id}-heading`} className="min-w-0 space-y-2 border-t border-line pt-4">
     {listed && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">

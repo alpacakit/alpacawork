@@ -244,6 +244,29 @@ test('config get keeps readable lists but omits offers when the config cannot ad
   assert.deepEqual(settings.offers, {});
 });
 
+test('config get offers only models whose required options can be selected', async t => {
+  const { root } = setup(t, stringify({ agents: { pi: {
+    params: { model: ['alpha', 'beta'], effort: ['high'] },
+    options: { base: 'a'.repeat(64), start: '--model {model} --thinking {effort} -o {result}',
+      resume: '--model {model} --thinking {effort} -o {result} --session {session}' },
+    initialModel: 'alpha', models: { alpha: { off: ['high'] } },
+  } } }));
+  const { offers } = await readServerSettings(root);
+  const settings = readAgentsSettings(root);
+  assert.ok(settings.ok);
+  const ids = ['alpha', 'beta'].filter(model => {
+    try { validateAgentSelection(settings.config, 'pi', { model }); return true; }
+    catch (error) {
+      assert.ok(error instanceof Problem && error.reason?.kind === 'invalid_selection');
+      return false;
+    }
+  });
+  assert.deepEqual(ids, ['beta']);
+  assert.deepEqual(offers.pi?.model?.candidates, ids);
+  assert.equal(offers.pi?.model?.initial, 'beta');
+  assert.doesNotThrow(() => validateAgentSelection(settings.config, 'pi', {}));
+});
+
 test('config refresh-models returns the same choices as config get, including a profile without a model', async t => {
   const { root } = setup(t, 'agents:\n  pi: {}\n  claude: {}\n');
   // The only listed profile has no executable in the isolated PATH.

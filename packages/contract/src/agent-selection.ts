@@ -62,12 +62,10 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
   if (params && modelValues.length === 0 && !references.required.has('model')) modelValues.push(null);
   const recommendedModel = setting.initialModel !== undefined ? candidate(setting.initialModel)
     : (params ? modelValues[0] : modelList?.recommendedModel) ?? modelValues[0] ?? null;
-  const model = references.all.has('model') && keys.includes('model') ?
-    choice('model', modelValues, recommendedModel,
-      !params || references.required.has('model')) : undefined;
-  const models = Object.fromEntries((model ? modelValues : [null]).map(modelId => {
-    const entry = listed.find(entry => entry.id === (model ? modelId : recommendedModel)) ?? (!model ? listed[0] : undefined);
-    const key = modelKey(model ? modelId : entry?.id ?? null);
+  const hasModel = references.all.has('model') && keys.includes('model');
+  const models = Object.fromEntries((hasModel ? modelValues : [null]).map(modelId => {
+    const entry = listed.find(entry => entry.id === (hasModel ? modelId : recommendedModel)) ?? (!hasModel ? listed[0] : undefined);
+    const key = modelKey(hasModel ? modelId : entry?.id ?? null);
     const edited: ModelSetting = setting.models && Object.hasOwn(setting.models, key) ? setting.models[key]! : {};
     const hidden = setting.without && Object.hasOwn(setting.without, key) ? setting.without[key]! : [];
     const choices = activeKeys.map(key => {
@@ -84,6 +82,12 @@ export function selectionOffer(compiled: CompiledAgentSetting): SelectionOffer {
     });
     return [modelKey(modelId), choices];
   }));
+  // Keep option rows in settings so an excluded required value can be restored.
+  const required = !params || references.required.has('model');
+  const candidates = hasModel ? modelValues.filter(modelId => (!required || modelId !== null) &&
+    models[modelKey(modelId)]!.every(option => !option.required || option.initial !== null)) : [];
+  const model: AgentChoice | undefined = hasModel ? { key: 'model', candidates,
+    initial: candidates.includes(recommendedModel) ? recommendedModel : candidates[0] ?? null, required, active: true } : undefined;
   return { ...(model && { model }), models, params: keys };
 }
 export function offeredChoices(offer: SelectionOffer, model = offer.model?.initial ?? null): AgentChoice[] {
@@ -104,18 +108,19 @@ export function editOfferedSelection(offer: SelectionOffer, before: Selection, u
 export function duplicateListedAgent(compiled: CompiledAgentSetting): WrittenAgentSetting {
   const offer = selectionOffer(compiled);
   const modelsInUse = offer.model?.candidates.filter((value): value is string => value !== null) ?? [];
+  const choicesByModel = (offer.model?.candidates ?? [null]).map(id => [modelKey(id), offer.models[modelKey(id)]!] as const);
   const union = new Map<string, Set<string>>();
   for (const key of offer.params) if (key !== 'model') union.set(key, new Set());
-  for (const choices of Object.values(offer.models)) for (const selected of choices) {
+  for (const [, choices] of choicesByModel) for (const selected of choices) {
     if (selected.active) for (const value of selected.candidates) union.get(selected.key)!.add(value ?? '-');
   }
   const params = { model: modelsInUse, ...Object.fromEntries([...union].map(([key, values]) =>
     [key, [...values].sort((a, b) => Number(b === '-') - Number(a === '-'))])) };
-  const without = Object.fromEntries(Object.entries(offer.models).flatMap(([model, choices]) => {
+  const without = Object.fromEntries(choicesByModel.flatMap(([model, choices]) => {
     const keys = choices.filter(selected => !selected.active).map(selected => selected.key);
     return model !== '-' && keys.length ? [[model, keys]] : [];
   }));
-  const models = Object.fromEntries(Object.entries(offer.models).map(([model, choices]) => {
+  const models = Object.fromEntries(choicesByModel.map(([model, choices]) => {
     const active = choices.filter(selected => selected.active);
     const off = [...new Set(active.flatMap(selected => [...union.get(selected.key)!].filter(value =>
       !selected.candidates.includes(candidate(value)))))];

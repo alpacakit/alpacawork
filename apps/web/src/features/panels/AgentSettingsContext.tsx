@@ -15,13 +15,13 @@ import { agentDraftIssueText } from './agent-settings-issues';
 export type ReportedContext = ServerSettings['reportedContext'];
 
 /**
- * The models a window can be written for: the draft's model candidates (`-` among them when a Run may choose none, and
- * alone when it lists none), then any model a window is still written for that the candidates no longer list, so it can
+ * The models a window can be written for: the draft's configured models (`-` among them when a Run may choose none, and
+ * alone when it lists none), then any model a window is still written for that the settings no longer list, so it can
  * be cleared.
  */
 export function contextModelKeys(agent: AgentDraft): string[] {
-  const catalog = agent.listed
-    ? agentOffer(agent)?.model?.candidates.map(model => model ?? '-') : undefined;
+  const offer = agent.listed ? agentOffer(agent) : undefined;
+  const catalog = offer?.model ? Object.keys(offer.models) : undefined;
   const listed = catalog ?? (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
   const candidates = listed.length ? [...listed.filter(value => value !== '-'), ...listed.includes('-') ? ['-'] : []] : ['-'];
   return [...candidates, ...Object.keys(agent.context ?? {}).filter(model => !candidates.includes(model))];
