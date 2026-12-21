@@ -103,6 +103,24 @@ test("the folded heading announces only a new screen coordinator task and follow
   expect(pill().textContent).not.toContain(i18n.t("tree:home.started"));
 });
 
+test("a new chat task reports the same queue or warning in the heading and its row", () => {
+  const chat = logEntry({ at: new Date().toISOString(), actor: { kind: "main", provider: "screen", conversationId: "chat", message: "request" } });
+  const list = (status?: "queued" | "unclear" | null) => {
+    const tasks = [dto({ id: "T1", state: "doing" })];
+    if (status !== undefined) tasks.push(dto({ id: "T2", state: "doing", log: [chat] }));
+    const data = screenData(tree({ tasks, home: homeFixture(tasks.map(task => ({ taskId: task.id, section: "doing" }))) }));
+    if (status !== undefined) data.tasks.find(task => task.id === "T2")!.rowFacts.status = status && { kind: status };
+    return <TestWorkspace data={data}><HomeTaskList mode="inbox" widthTier="wide" /></TestWorkspace>;
+  };
+  const { container, rerender } = render(list());
+  for (const status of ["queued", null, "unclear"] as const) {
+    rerender(list(status));
+    const word = container.querySelector('[data-row="T2"] [data-row-status]')?.textContent;
+    expect(word).toBe(i18n.t(status === "unclear" ? "tree:status.unclear" : "tree:status.queued"));
+    expect(heading(container, "doing")).toContain(word);
+  }
+});
+
 test("the In progress heading counts agents by logo both when open and when folded", () => {
   const profiles = ["claude", "claude-chrome", "claude", "codex", "codex"];
   const ids = profiles.map((_, i) => `T${i + 1}`);

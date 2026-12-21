@@ -3,7 +3,7 @@ import { useServerSettings } from "@/data/queries";
 import { agentColor, agentKind } from "@/domain/agent-mark";
 import { AGENT_LOGOS } from "@/components/ui/agent-logos";
 import { announceArrival, clearArrival, landArrival, trackedArrival, useChatArrival } from "@/state/chat-arrival";
-import { useTranslation } from "react-i18next";
+import { useRowStatus } from "@/features/tree/RowStatus";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
@@ -83,7 +83,7 @@ function sendLight(head: HTMLElement, land: () => void) {
 type Joined = NonNullable<ReturnType<typeof useListArrival>>;
 
 export function ArrivalTitle({ task, phase, stage }: Joined) {
-  const { t } = useTranslation("tree");
+  const status = useRowStatus(task);
   const look = useTaskLook(task);
   const running = phase === "running";
   const agent = useWorkspaceSelector(data => running ? data.people.runsByTask.get(task.id)?.find(run => run.state === "running")?.agent : undefined);
@@ -108,7 +108,7 @@ export function ArrivalTitle({ task, phase, stage }: Joined) {
         {agent ? <AgentMark name={agent} className="size-3.5" /> : <i className="size-3 rounded-full border border-dashed border-muted" />}
       </span>
       <bdi className="truncate text-ink">{task.title}</bdi>
-      <span className={`shrink-0 whitespace-nowrap ${running ? TONE[look.tone] : "text-muted"}`}>{running ? look.word : t("status.queued")}</span>
+      <span className={`shrink-0 whitespace-nowrap ${running ? TONE[look.tone] : "text-muted"}`}>{running ? look.word : status?.word}</span>
     </span>
   </>;
 }

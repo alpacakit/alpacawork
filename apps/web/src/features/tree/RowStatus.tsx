@@ -65,22 +65,33 @@ const statusAttrs = (status: string, tone: StatusTone) => ({
   "data-status-tone": tone,
 });
 
+/** The heading uses the same words as the row, without its clock or interactive tips. */
+export function useRowStatus(task: Task) {
+  const { t } = useTranslation("tree");
+  const { status, warning } = task.rowFacts;
+  const order = useOrderWord(task);
+  const work = representedWork(task);
+  if (!saysRuns(task) || work || status?.kind === "running") {
+    const empty = work ?? "running";
+    return { kind: "work", empty, word: t(`status.${empty}`) } as const;
+  }
+  // Prerequisites replace a queue or an empty status, never work, a warning or a stop time.
+  if (order && (!status || status.kind === "queued")) return { kind: "order", word: order.shown, items: order.items } as const;
+  if (!status || !saysStatus(task, status.kind)) return null;
+  if (status.kind === "since") return { kind: "since", at: status.at, word: null } as const;
+  return { kind: status.kind, word: status.kind === "unclear" ? warningWord(warning, t) : t("status.queued") } as const;
+}
+
 export function StatusTime({ task }: { task: Task }) {
   const { t } = useTranslation("tree");
-  const { status } = task.rowFacts;
-  const working = representedWork(task) || status?.kind === "running";
-  const visible = status && saysStatus(task, status.kind) ? status : null;
-  const elapsed = useClockValue(now => !working && visible?.kind === "since" ? length(now - visible.at, t) : null);
-  const order = useOrderWord(task);
-  if (!saysRuns(task)) return <WorkTime task={task} />;
-  // A task that waits for others to finish says which, in place of "Queued" (or of nothing, before it is asked to
-  // work); a Run running, here or below it, an unclear state or a stop's time keep their place. Its press lists them by title.
-  if (order && !working && (!status || status.kind === "queued")) return <TimeTip data={statusAttrs("order", "ink")} shown={order.shown} heading={t("reader:order.tip")}
-    long={order.shown} body={close => <OrderTipBody items={order.items} onFollow={id => followOrder(close, id)} />} className={STATUS_TONE_CLASS.ink} />;
-  if (working) return <WorkTime task={task} />;
-  if (!visible) return null;
-  const { kind } = visible;
-  const shown = kind === "queued" ? t("status.queued") : kind === "unclear" ? warningWord(task.rowFacts.warning, t) : elapsed;
+  const status = useRowStatus(task);
+  const elapsed = useClockValue(now => status?.kind === "since" ? length(now - status.at, t) : null);
+  if (!status) return null;
+  if (status.kind === "work") return <WorkTime task={task} status={status} />;
+  if (status.kind === "order") return <TimeTip data={statusAttrs("order", "ink")} shown={status.word} heading={t("reader:order.tip")}
+    long={status.word} body={close => <OrderTipBody items={status.items} onFollow={id => followOrder(close, id)} />} className={STATUS_TONE_CLASS.ink} />;
+  const { kind } = status;
+  const shown = status.word ?? elapsed;
   if (shown === null) return null;
   const quiet = kind === "since";
   const tone: StatusTone = quiet ? "muted" : "ink";
@@ -107,7 +118,7 @@ export function RunningRuns({ task, className }: { task: Task; className?: strin
  * only adds the running Runs' time to it, so a tick never walks the tree. Before any Run has started there is no time
  * yet, and a working row says it runs; an Awaiting review row with no time says nothing.
  */
-function WorkTime({ task }: { task: Task }) {
+function WorkTime({ task, status }: { task: Task; status: Extract<ReturnType<typeof useRowStatus>, { kind: "work" }> }) {
   const { t } = useTranslation("tree");
   const review = rowSection(task) === "review";
   const index = useTaskIndexFor(task.id);
@@ -121,8 +132,7 @@ function WorkTime({ task }: { task: Task }) {
   const now = useClockValue(now => !hasTime ? null : still ? receivedAt : ticking ? now : 0);
   if (now === null) {
     if (review) return null;
-    const empty = representedWork(task) ?? "running";
-    const shown = t(`status.${empty}`);
+    const { empty, word: shown } = status;
     const emptyTone: StatusTone = empty === "queued" && !still ? "ink" : "muted";
     return <TimeTip data={statusAttrs(empty, emptyTone)} shown={shown} heading={null} long={shown} className={STATUS_TONE_CLASS[emptyTone]} />;
   }
