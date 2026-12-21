@@ -116,9 +116,9 @@ function ModelRow({ title, description, order, toggle, tag, status, edit, childr
   </>;
   return (
     <section className="min-w-0">
-      <div className="relative grid min-w-0 items-start grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] py-1 @sm/model-table:gap-x-2">
+      <div className="relative grid min-w-0 items-start py-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:gap-x-2">
         {toggle && <div className="absolute end-full top-1 w-(--model-tree-step)">{toggle}</div>}
-        <h3 tabIndex={-1} className="col-span-2 min-w-0 @sm/model-table:col-span-1" aria-label={tag ? undefined : title}>
+        <h3 tabIndex={-1} className="min-w-0" aria-label={tag ? undefined : title}>
           {edit
             ? <button type="button" className="w-full cursor-pointer rounded-sm px-2 py-2 text-start font-normal enabled:hover:bg-hover narrow:min-h-11"
                 aria-label={edit.label} aria-expanded={edit.open} onClick={edit.toggle}>{label}</button>
@@ -149,12 +149,12 @@ function ModelOrderButton({ label, open, onClick, preview, inherited, notes }: {
   const description = useId();
   return (
     <button type="button"
-      className="col-start-2 flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start enabled:hover:bg-hover narrow:min-h-11"
+      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-2 text-start enabled:hover:bg-hover narrow:min-h-11"
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="grid min-w-0 gap-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
-          {inherited && <Tag className="max-w-full whitespace-normal">{inherited}</Tag>}
+          {inherited && <Tag className="max-w-full" title={inherited}><span className="truncate">{inherited}</span></Tag>}
         </span>
         {!!notes.length && <span className="text-xs text-muted wrap-anywhere @xl/model-table:truncate">
           {notes.map(({ text, warning }, index) => (
@@ -688,7 +688,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
           </label>
           <p className="text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
         </div>
-        <div className="min-w-0 ps-(--model-tree-step) [--model-tree-step:--spacing(7)] narrow:[--model-tree-step:--spacing(8)] [--model-value-width:62cqi] @sm/model-table:[--model-value-width:max(10rem,34cqi)] @xl/model-table:[--model-value-width:40cqi]">
+        <div className="min-w-0 ps-(--model-tree-step) [--model-tree-step:--spacing(7)] narrow:[--model-tree-step:--spacing(8)] @sm/model-table:[--model-value-width:max(10.5rem,34cqi)] @xl/model-table:[--model-value-width:40cqi]">
           {!scope && <div className="mb-5">
             {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
           </div>}
