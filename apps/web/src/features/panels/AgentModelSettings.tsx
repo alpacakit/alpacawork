@@ -10,6 +10,7 @@ import { StatusDot } from '@/components/ui/status-dot';
 import { Tag } from '@/components/ui/tag';
 import { USE_NEW_MODELS } from '@alpacawork/contract';
 import type { AgentChoice } from '@alpacawork/contract/agent-selection';
+import { useChoiceText } from '@/features/forms/choice-text';
 import { agentOffer, type AgentDraft } from './agent-settings-draft';
 import { catalogForAgent, changeModel, isNewModel, withoutExcludedValues } from './agent-model-draft';
 
@@ -23,18 +24,19 @@ function ModelOption({ row, full, update, id }: {
   row: AgentChoice; full: AgentChoice; update: (value: string | null, toggle?: boolean) => void; id: string;
 }) {
   const { t } = useTranslation('panels');
-  const keyName = row.key === 'fast' ? t('agentModels.speed') : row.key;
+  const text = useChoiceText();
+  const keyName = text.row(row.key);
   const noChoices = row.candidates.length < 2;
   const reasons = row.candidates.length === 1 ? t('agentModels.singleChoice') : undefined;
   return <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center gap-y-2 py-1">
     <span id={id} className="text-sm text-muted">{keyName}</span>
-    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-1 rounded-sm bg-lit p-1 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:gap-0.5 narrow:row-start-2">
+    <div role="group" aria-labelledby={id} className="flex w-fit min-w-0 flex-wrap gap-0.5 rounded-md border border-line bg-bg p-0.5 narrow:col-span-full narrow:w-max narrow:max-w-full narrow:row-start-2">
       {full.candidates.filter(value => value !== null).map(value => {
         const active = row.candidates.includes(value);
         const locked = active && row.candidates.length === 1;
         return <Button key={value} type="button" variant="ghost" aria-pressed={active}
           aria-disabled={locked || undefined} title={locked ? t('agentModels.keepChoice') : undefined}
-          className="border border-transparent text-muted aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:font-semibold aria-pressed:text-ink narrow:px-1"
+          className="border border-transparent text-soft font-medium aria-pressed:border-lit-line aria-pressed:bg-raised aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:hover:bg-raised narrow:px-1"
           onClick={() => { if (!locked) update(value, true); }}>{value}</Button>;
       })}
     </div>
@@ -44,7 +46,7 @@ function ModelOption({ row, full, update, id }: {
         value={row.initial ?? unset} disabled={noChoices} aria-describedby={reasons ? `${id}-reason` : undefined}
         onChange={event => update(event.target.value === unset ? null : event.target.value)}>
         {row.candidates.map(value => <option key={value ?? unset} value={value ?? unset}>
-          {value ?? t(row.key === 'fast' ? 'agentModels.normal' : 'agentModels.automatic')}
+          {value ?? t('agentModels.automatic')}
         </option>)}
       </NativeSelect>
     </label>

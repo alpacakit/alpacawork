@@ -28,9 +28,9 @@ const models = Object.fromEntries(codex.models.filter(model => model.id !== 'gpt
   .map(model => [model.id, used.has(model.id) ? {} : { use: false }]));
 Object.assign(models, {
   'gpt-6.3-astra': { off: ['persistent'] },
-  'gpt-6.2-sol': { effort: 'high', fast: 'ultrafast', off: ['max', 'ultra'] },
+  'gpt-6.2-sol': { effort: 'high', off: ['max', 'ultra'] },
   'gpt-6.1-terra': { off: ['fast', 'xhigh', 'max', 'ultra'] },
-  'gpt-6-luna': { effort: 'xhigh', fast: 'fast' },
+  'gpt-6-luna': { effort: 'xhigh' },
 });
 catalog.grok!.sources = { cli: 'signed_out', 'models.dev': 'unavailable' };
 const agents: Record<string, WrittenAgentSetting> = {
