@@ -7,6 +7,7 @@ import {
   modelRowNameSchema,
   modelRuleKeySchema,
   modelRuleReferenceSchema,
+  modelRuleRowSchema,
   modelRulesReadResultSchema,
   type ModelOrderKey,
   type ModelRuleKey,
@@ -25,7 +26,9 @@ import {
 } from '@/data/queries';
 import { intentKey, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
+import { AgentMark } from '@/components/ui/agent-mark';
 import { Caret } from '@/components/ui/caret';
+import { Icon } from '@/components/ui/icon';
 import { FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -34,10 +37,11 @@ import { SettingsActions } from '@/components/settings/SettingsActions';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { Description, ModelRuleEditor, summary, type EditorContext } from './ModelRuleEditor';
+import { Description, ModelRuleEditor, RowHistory, summary } from './ModelRuleEditor';
 import {
   id,
   issue,
+  removeNewWork,
   modelTable,
   parseModelSaveRefusal,
   serialize,
@@ -47,6 +51,7 @@ import {
   type Scope,
 } from './model-draft';
 import type { StackKind } from './AiStack';
+import { activeStackRows } from './ai-stack-draft';
 
 type Target = ModelOrderKey['target'];
 type Editor = NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['editor']>;
@@ -66,90 +71,23 @@ function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKe
   return key ? { key } : undefined;
 }
 
-function WorkEditor({
-  row,
-  context,
-  editor,
-  target,
-  targetLabel,
-  select,
-  preview,
-}: {
-  preview: (key: ModelOrderKey) => string;
-  row: RowDraft;
-  context: EditorContext;
-  editor: Editor;
-  target: Target;
-  targetLabel: (value: Target) => string;
-  select: (target: Target) => void;
+function ModelRowButton({ title, description, caption, open, onClick }: {
+  title: string;
+  description?: string;
+  caption?: ReactNode;
+  open: boolean;
+  onClick: () => void;
 }) {
-  const { t } = useTranslation('panels');
-  const { table, change, scopes, name } = context;
-  const scope = scopes[0] ?? null;
-  const work = row.key.work;
-  const ownWork = row.key.project === scope;
-  const order = (target: Target) => modelOrderKey(scope, work, target);
-  const targets = new Map<string, Target>();
-  for (const { key } of table.orders)
-    if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
-  if (target) targets.set(JSON.stringify(target), target);
-  const sorted = [null, ...[...targets.values()].sort((a, b) => a!.folder.localeCompare(b!.folder) || b!.kind.localeCompare(a!.kind))];
   return (
-    <>
-      {ownWork ? <Description value={row.definition.description} update={(description) =>
-        change({ ...row, definition: { ...row.definition, description } })} />
-        : row.definition.description && <p className="text-sm text-muted">{row.definition.description}</p>}
-      <div className="grid min-w-0 gap-1 rounded-lg bg-bg p-2 text-sm">
-        <span className="text-muted">{t('models.specific')}</span>
-        <NativeSelect
-          className="my-1 w-full min-w-0"
-          value=""
-          aria-label={t('models.addTarget')}
-          onChange={(event) => select(editor.targets[Number(event.target.value)]!.target)}
-        >
-          <option value="" disabled>
-            {t('models.addTarget')}
-          </option>
-          {editor.targets.map(({ target: item }, i) => (
-            <option key={i} value={i}>
-              {targetLabel(item)}
-            </option>
-          ))}
-        </NativeSelect>
-        {sorted.map((item) => {
-          const found = table.resolve(order(item));
-          return (
-            <button
-              key={JSON.stringify(item)}
-              aria-pressed={same(item, target)}
-              onClick={() => select(item)}
-              className="flex min-w-0 cursor-pointer flex-wrap items-center justify-between gap-1 rounded px-2 py-2 text-start wrap-anywhere hover:bg-hover aria-pressed:bg-line"
-            >
-              <span>
-                {item && '└ '}
-                {targetLabel(item)}
-              </span>
-              <span className="ms-auto text-end">
-                {table.isDraft(order(item)) && t('models.draft') + ' · '}
-                {preview(order(item))}
-                {found && (
-                  <span className="ms-2 text-xs text-muted">
-                    {scope && found.key.project === scope ? t('models.local') : name(found.key.project)}
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <strong className="text-sm">{targetLabel(target)}</strong>
-      <ModelRuleEditor key={id(order(target))} rule={order(target)} context={context} />
-      {ownWork && (
-        <Button variant="quiet" onClick={() => change({ ...row, definition: { ...row.definition, deleted: !row.definition.deleted } })}>
-          {t(row.definition.deleted ? 'models.restore' : 'models.deleteWork')}
-        </Button>
-      )}
-    </>
+    <button type="button" className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+      aria-expanded={open} onClick={onClick}>
+      <span className="min-w-0 wrap-anywhere">
+        <span className="font-semibold">{title}</span>
+        {description && <span className="mt-1 block text-sm text-muted">{description}</span>}
+        {caption && <span className="mt-1 block text-sm text-muted">{caption}</span>}
+      </span>
+      <Caret open={open} />
+    </button>
   );
 }
 
@@ -164,7 +102,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [scope, setScope] = useState<Scope>(null);
   const [section, expand] = useState('');
   const [target, select] = useState<Target>(null);
-  const [adding, add] = useState(false);
+  const [adding, add] = useState<{ parent: string | null } | null>(null);
+  const [filter, setFilter] = useState('');
+  const [folded, fold] = useState(new Set<string>());
+  const [definitionOpen, showDefinition] = useState(false);
+  const [showDeleted, setShowDeleted] = useState(false);
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
   const [reason, setReason] = useState('');
@@ -189,6 +131,15 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
         signal,
       ),
   });
+  const deleted = useQuery({
+    queryKey: ['model-settings', root, scope, 'deleted'],
+    enabled: showDeleted,
+    queryFn: ({ signal }) => api.request(
+      commandRoute('model/rules/list') + '?' + new URLSearchParams({ deleted: 'true', ...(scope && { project: scope }) }),
+      modelRulesReadResultSchema,
+      signal,
+    ),
+  });
   const editor = query.data?.editor;
   useEffect(() => {
     const times = query.data?.rows.flatMap((row) => (row.active?.expiresAt ? [Date.parse(row.active.expiresAt)] : [])) ?? [];
@@ -206,7 +157,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       ? t('models.all')
       : value.kind === 'folder'
         ? t('models.folder') + ' · ' + value.folder
-        : value.check + ' · ' + (editor?.targets.find((entry) => same(entry.target, value))?.text ?? value.folder);
+        : editor?.targets.find((entry) => same(entry.target, value))?.text ?? value.folder + ' / ' + value.check;
   const rulePlace = (key: ModelRuleKey) => {
     const label = key.work ? table.path(key.work) : key.kind === 'order' && key.coordinator
       ? t('agentSettings.coordinatorStack.title') : t('models.default');
@@ -230,36 +181,49 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     fail(undefined);
     attempt(false);
     setConflict(undefined);
+    add(null);
+    setName('');
     if (!uncertain) intent.reset();
   };
-  useSettingsDraft({ dirty: dirty || (adding && !!workName), busy: pending, discard });
-  const updateDrafts = (next: Map<string, Draft>) => {
+  useSettingsDraft({ dirty: dirty || (!!adding && !!workName), busy: pending, discard });
+  const updateDrafts = (next: Map<string, Draft>, draftReasons = reasons) => {
     if (!next.size) return discard();
     if (perRow && next.size === 1) {
-      setReason(reasons.get([...next.keys()][0]!) ?? '');
+      setReason(draftReasons.get([...next.keys()][0]!) ?? '');
       setSeparate(false);
     }
-    setReasons(new Map([...reasons].filter(([key]) => next.has(key))));
+    setReasons(new Map([...draftReasons].filter(([key]) => next.has(key))));
     setDrafts(next);
   };
   const change = (...changes: Draft[]) => {
     const next = new Map(drafts);
     for (const row of changes) {
       if ('order' in row && row.order.cleared && !row.base?.active) next.delete(id(row.key));
-      else if ('definition' in row && row.definition.deleted && !row.base) next.delete(id(row.key));
+      else if ('definition' in row && !row.restore && row.base?.active &&
+        JSON.stringify(row.definition) === JSON.stringify(modelRuleRowSchema.parse(row.base.active.content))) next.delete(id(row.key));
       else {
-        const previous = drafts.get(id(row.key));
-        next.set(id(row.key), previous && 'order' in previous && previous.restore && 'order' in row ? { ...row, restore: undefined } : row);
+        const prior = drafts.get(id(row.key));
+        next.set(id(row.key), 'order' in row && prior?.restore ? { ...row, restore: undefined } : row);
       }
     }
     updateDrafts(next);
     if (!conflict) fail(undefined);
   };
-  const context = { table, scopes, agents, name, change, dirty };
+  const orderSource = (key: ModelOrderKey) => key.work ? table.path(key.work) : t('models.default');
+  const context = { table, scopes, agents, name, orderSource, change, dirty };
+  const openOrder = (key: ModelOrderKey) => {
+    expand(section === sectionOf(key) && same(target, key.target) && !definitionOpen ? '' : sectionOf(key));
+    select(key.target);
+    showDefinition(false);
+  };
   const visit = (key: ModelRuleKey, field?: string) => {
     setScope(key.project);
     expand(sectionOf(key));
     select(key.kind === 'order' ? key.target : null);
+    showDefinition(key.kind === 'row');
+    setFilter('');
+    fold(new Set());
+    setShowDeleted(false);
     go({ key, field });
   };
   useEffect(() => {
@@ -275,10 +239,12 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     const more = block.querySelector<HTMLDetailsElement>('[data-details]');
     if (more && jump.field !== 'heading' && jump.field !== 'rule' && jump.field !== 'description') more.open = true;
     const field =
-      jump.field === 'heading'
+      jump.key.kind === 'row'
+        ? block.querySelector<HTMLElement>('input:not(:disabled)')
+        : jump.field === 'heading'
         ? block.closest('section')?.querySelector<HTMLElement>('h3')
         : jump.field === 'description'
-          ? block.closest('section')?.querySelector<HTMLElement>('textarea')
+          ? block.querySelector<HTMLElement>('textarea')
           : jump.field === 'rule'
             ? block.querySelector<HTMLElement>('button')
             : (block.querySelector<HTMLElement>(
@@ -359,63 +325,244 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
       </Button>
     );
   if (!editor || !profiles) return <PendingRegion pending shape="settingsAi" />;
-  const preview = (key: ModelOrderKey): string => {
-    if (table.isDraft(key)) return summary(table.resolve(key)?.rows.slice(0, 1) ?? []) || t('models.default');
+  const preview = (key: ModelOrderKey): { value: string; agent?: string } => {
+    const resolved = table.resolve(key);
+    if (table.isDraft(key) || resolved && table.isDraft(resolved.key)) {
+      const first = resolved && activeStackRows(resolved.rows, agents)[0];
+      if (first) return { value: summary([first]), agent: first.agent };
+    }
     const match = editor.previews.find((entry) => id(entry.key) === id(key));
     if (!match && key.target) {
       const source = table.resolve(key)?.key;
       return preview({ ...key, target: source?.kind === 'order' && !same(source.target, key.target) ? source.target : null });
     }
     const first = match?.first;
-    return first ? [first.effective.model || first.agent, first.effective.effort].filter(Boolean).join(' ') : t('models.unavailable');
+    return first ? {
+      value: [first.effective.model || first.agent, first.effective.effort].filter(Boolean).join(' '),
+      agent: first.agent,
+    } : { value: t('models.unavailable') };
   };
-  const panel = (key: ModelRuleKey, title: string, description: string, caption: string, body: ReactNode, status?: string) => {
-    const code = sectionOf(key),
-      open = code === section;
+  const orderCaption = (key: ModelOrderKey) => {
+    const current = table.resolve(key);
+    const status = table.isDraft(key) ? t('models.draft')
+      : scope && current && id(current.key) === id(key) ? t('models.local')
+      : current && id(current.key) !== id(key)
+        ? t('models.inherit', { name: current.key.work === key.work && same(current.key.target, key.target)
+          ? name(current.key.project) : current.key.target ? targetLabel(current.key.target) : orderSource(current.key) })
+        : undefined;
+    const unavailable = table.read(key).base?.unavailable.length;
+    const deadline = current?.state !== 'normal' && current?.until
+      ? t('models.endsOn', { date: new Date(current.until).toLocaleDateString() }) : undefined;
+    const fallback = current && activeStackRows(current.rows, agents).slice(1)
+      .map(candidate => candidate.values.model || candidate.agent).join(' · ');
+    return { status, ...preview(key), deadline, fixed: current?.fixed, unavailable, fallback };
+  };
+  const orderButton = (key: ModelOrderKey, title?: string) => {
+    const { status, value, agent, deadline, fixed, unavailable, fallback } = orderCaption(key);
     return (
-      <section key={code} className="min-w-0 border-b border-line">
-        <h3 tabIndex={-1} aria-label={title} className="font-normal">
-          <button
-            className="flex w-full min-w-0 cursor-pointer font-normal items-center justify-between gap-2 py-3 text-start hover:bg-hover"
-            aria-expanded={open}
-            onClick={() => {
-              expand(open ? '' : code);
-              select(null);
-            }}
-          >
-            <span className="min-w-0 wrap-anywhere">
-              <strong>{title}</strong> {!open && <span className="text-xs text-muted">{status}</span>}
-              {!open && (
-                <>
-                  <span className="mt-1 block text-sm text-muted">{description}</span>
-                  <span className="mt-1 block text-sm">{caption}</span>
-                </>
-              )}
-            </span>
-            <Caret open={open} />
-          </button>
+      <button type="button"
+        className="flex w-full min-w-0 cursor-pointer items-start justify-between gap-2 rounded-sm px-2 py-2 text-start hover:bg-hover aria-expanded:bg-hover narrow:min-h-11"
+        aria-expanded={section === sectionOf(key) && !definitionOpen && same(target, key.target)}
+        onClick={() => openOrder(key)}>
+        <span className="grid min-w-0 gap-0.5 wrap-anywhere">
+          {title && <span className="text-sm font-medium">{title}</span>}
+          <span className="flex min-w-0 items-start gap-1.5 text-sm">
+            {agent && <AgentMark name={agent} className="mt-0.5 size-4 flex-none" />}
+            <span className="min-w-0 font-medium">{value}</span>
+          </span>
+          {fallback && <span className="text-xs text-muted">{t('models.fallbackModels', { models: fallback })}</span>}
+          <span className="flex flex-wrap gap-x-2 text-xs text-muted">
+            {status && <span>{status}</span>}
+            {fixed && <span>{t('models.fixed')}</span>}
+            {deadline && <span>{deadline}</span>}
+            {!!unavailable && <span className="text-warn">{t('models.unavailableCandidates', { count: unavailable })}</span>}
+          </span>
+        </span>
+        <Caret open={section === sectionOf(key) && !definitionOpen && same(target, key.target)} />
+      </button>
+    );
+  };
+  const stack = (key: ModelOrderKey, title: string, description: string) => {
+    const open = section === sectionOf(key);
+    const { value, status, fallback } = orderCaption(key);
+    const caption = [status ?? (value !== t('models.unavailable') ? t('models.available') : ''), value].filter(Boolean).join(' · ');
+    return (
+      <section className="min-w-0 border-b border-line">
+        <h3 tabIndex={-1} aria-label={title}>
+          <ModelRowButton title={title} description={description}
+            caption={!open && <>{caption}{fallback && <span className="ms-2 text-xs">{t('models.fallbackModels', { models: fallback })}</span>}</>}
+            open={open} onClick={() => openOrder(key)} />
         </h3>
-        {open && <div className="grid min-w-0 gap-3 pb-4">{body}</div>}
+        {open && <div className="grid min-w-0 gap-3 px-2 pb-3"><ModelRuleEditor rule={key} context={context} /></div>}
       </section>
     );
   };
   const counts = new Map<Scope, number>();
   for (const { key } of drafts.values()) counts.set(key.project, (counts.get(key.project) ?? 0) + 1);
   const replacing = [...drafts.values()].some((row) => row.base?.active && row.base.active.state !== 'normal');
-  const invalidName = !modelRowNameSchema.safeParse(workName).success ||
-    table.works.some(row => !row.definition.parent && !row.definition.deleted && row.definition.name === workName.trim());
-  const stack = (key: ModelOrderKey, title: string, lead: string) => {
-    const value = preview(key);
-    return panel(
-      key,
-      title,
-      lead,
-      table.isDraft(key)
-        ? t('models.draft') + ' · ' + value
-        : value === t('models.unavailable')
-          ? value
-          : t('models.available') + ' · ' + value,
-      <ModelRuleEditor rule={key} context={context} />,
+  const queryText = filter.trim().toLocaleLowerCase();
+  const byParent = new Map<string | null, RowDraft[]>();
+  for (const row of table.works) {
+    const parent = row.definition.parent;
+    const siblings = byParent.get(parent) ?? [];
+    siblings.push(row);
+    byParent.set(parent, siblings);
+  }
+  const matches = (row: RowDraft) => [row.definition.name, row.definition.description]
+    .some(value => value.toLocaleLowerCase().includes(queryText));
+  const topRows = (byParent.get(null) ?? []).filter(row => matches(row) || byParent.get(row.key.work)?.some(matches));
+  const startRow = (parent: string | null) => {
+    setFilter('');
+    if (parent) fold(new Set([...folded].filter(work => work !== parent)));
+    add({ parent });
+    setName('');
+  };
+  const undoNewRow = (work: string) => {
+    const result = removeNewWork(drafts, reasons, work, editor.nextWork);
+    updateDrafts(result.drafts, result.reasons);
+    expand('');
+    add(null);
+  };
+  const addRow = (parent: string | null) => {
+    const invalidName = !modelRowNameSchema.safeParse(workName).success ||
+      (byParent.get(parent) ?? []).some(row => !row.definition.deleted && row.definition.name === workName.trim());
+    return (
+      <form className="flex min-w-0 flex-wrap items-end gap-2 py-2" onSubmit={(event) => {
+        event.preventDefault();
+        if (invalidName) return;
+        const next = Number(editor.nextWork.slice(1)) +
+          [...drafts.values()].filter(row => 'definition' in row && !row.base).length;
+        const key = { kind: 'row', project: scope, work: `W${next}` } as const;
+        change({ key, definition: { name: workName.trim(), description: '', parent, deleted: false } });
+        expand(sectionOf(key));
+        select(null);
+        showDefinition(true);
+        add(null);
+        setName('');
+      }}>
+        <label className="grid min-w-32 flex-1 gap-1 text-sm text-muted">
+          {t('models.name')}
+          <Input autoFocus maxLength={200} value={workName}
+            onChange={event => setName(event.target.value)} />
+        </label>
+        <Button type="submit" variant="outline" disabled={invalidName}>{t('models.add')}</Button>
+        <Button type="button" variant="quiet" onClick={() => { add(null); setName(''); }}>{t('models.cancel')}</Button>
+      </form>
+    );
+  };
+  const workBranch = (row: RowDraft, showChildren: boolean): ReactNode => {
+    const { work } = row.key;
+    const order = modelOrderKey(scope, work);
+    const active = section === sectionOf(order);
+    const own = row.key.project === scope;
+    const children = (byParent.get(work) ?? []).filter(child => showChildren || matches(child));
+    const targets = new Map<string, NonNullable<Target>>();
+    for (const { key } of table.orders) {
+      if (key.work === work && key.target) targets.set(JSON.stringify(key.target), key.target);
+    }
+    if (active && target) targets.set(JSON.stringify(target), target);
+    const checks = [...targets.values()].sort((a, b) => a.folder.localeCompare(b.folder) || b.kind.localeCompare(a.kind));
+    const expanded = !folded.has(work) || !!queryText;
+    const rowDirty = table.isDraft(row.key) || table.isDraft(order);
+    const definitionName = row.definition.name || t('models.name');
+    const editOrder = (item: Target) => {
+      const key = modelOrderKey(scope, work, item);
+      const available = editor.targets.filter(({ target }) => !targets.has(JSON.stringify(target)));
+      return (
+        <div className="grid min-w-0 gap-3 px-2 py-3">
+          <ModelRuleEditor key={id(key)} rule={key} context={context} />
+          {!item && !!available.length && (
+            <NativeSelect className="w-full min-w-0" aria-label={t('models.addTarget')} value=""
+              onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
+              <option value="" disabled>{t('models.addTarget')}</option>
+              {available.map(({ target }, index) => <option key={index} value={index}>{targetLabel(target)}</option>)}
+            </NativeSelect>
+          )}
+        </div>
+      );
+    };
+    return (
+      <li key={work} className="min-w-0 border-b border-line last:border-b-0">
+        <section className="min-w-0">
+          <div className="flex min-w-0 items-start gap-1">
+            {(children.length > 0 || checks.length > 0) && (
+              <Button type="button" size="bar" variant="quiet" className="my-1 flex-none"
+                aria-expanded={expanded} aria-controls={`model-children-${work}`}
+                aria-label={t(expanded ? 'models.fold' : 'models.unfold', { name: definitionName })}
+                onClick={() => {
+                  const next = new Set(folded);
+                  if (expanded) next.add(work); else next.delete(work);
+                  fold(next);
+                }} disabled={!!queryText}>
+                <Icon name={expanded ? 'down' : 'right'} className="size-4" />
+              </Button>
+            )}
+            <div className="grid min-w-0 flex-1 gap-x-2 py-1 @md/model-table:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <h3 tabIndex={-1} className="min-w-0" aria-label={definitionName}>
+                {own ? (
+                  <ModelRowButton title={definitionName} description={row.definition.description}
+                    open={active && definitionOpen} onClick={() => {
+                      expand(active && definitionOpen ? '' : sectionOf(order));
+                      select(null);
+                      showDefinition(true);
+                    }} />
+                ) : (
+                  <span className="block px-2 py-2">
+                    <span className="font-semibold">{definitionName}</span>
+                    {row.definition.description && <span className="mt-1 block text-sm text-muted">{row.definition.description}</span>}
+                  </span>
+                )}
+                {(row.definition.deleted || rowDirty && !table.isDraft(order)) && <span className="block px-2 text-xs text-muted">
+                  {t(row.definition.deleted ? 'models.deleting' : 'models.draft')}
+                </span>}
+              </h3>
+              <div className="min-w-0">{orderButton(order)}</div>
+            </div>
+          </div>
+          {active && definitionOpen && own && (
+            <div data-rule={id(row.key)} className="grid min-w-0 gap-3 px-2 pb-3">
+              <fieldset className="grid min-w-0 gap-3" disabled={row.definition.deleted || !!row.restore}>
+                <label className="grid min-w-0 gap-1 text-sm text-muted">
+                  {t('models.name')}
+                  <Input value={row.definition.name} maxLength={200} onChange={event =>
+                    change({ ...row, definition: { ...row.definition, name: event.target.value } })} />
+                </label>
+                <Description value={row.definition.description} update={description =>
+                  change({ ...row, definition: { ...row.definition, description } })} />
+              </fieldset>
+              {!row.restore && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {!row.definition.parent && !row.definition.deleted &&
+                    <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(work)}>
+                      {t('models.addChild')}
+                    </Button>}
+                  <Button type="button" variant="quiet" className="narrow:min-h-11" onClick={() => {
+                    if (!row.base) undoNewRow(work);
+                    else change({ ...row, definition: { ...row.definition, deleted: !row.definition.deleted } });
+                  }}>{t(row.definition.deleted ? 'models.undoDelete' : 'models.deleteWork')}</Button>
+                </div>
+              )}
+              {adding?.parent === work && !row.definition.deleted && addRow(work)}
+            </div>
+          )}
+          {active && !definitionOpen && !target && editOrder(null)}
+        </section>
+        <div id={`model-children-${work}`} hidden={!expanded} className="ms-3 border-s border-line ps-2 sm:ms-5 sm:ps-3">
+          {!!checks.length && (
+            <ul className="list-none p-0">
+              {checks.map(item => (
+                <li key={JSON.stringify(item)} className="min-w-0 border-t border-line">
+                  {orderButton(modelOrderKey(scope, work, item), targetLabel(item))}
+                  {active && !definitionOpen && same(target, item) && editOrder(item)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!children.length && <ul className="list-none border-t border-line p-0">
+            {children.map(child => workBranch(child, true))}
+          </ul>}
+        </div>
+      </li>
     );
   };
   const failureMessage = !failure
@@ -440,70 +587,63 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   return (
     <div ref={top} className="min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || disabled} className="min-w-0 border-0 p-0">
-        <div className="flex max-w-full gap-1 overflow-x-auto rounded-lg bg-bg p-1">
-          {[null, ...projects.map((item) => item.id)].map((project) => (
-            <Button
-              key={project ?? ''}
-              variant="quiet"
-              aria-pressed={scope === project}
-              className="shrink-0 aria-pressed:bg-line"
-              onClick={() => {
-                setScope(project);
-                expand('');
-                select(null);
-                add(false);
-                setName('');
-                top.current?.closest('[data-slot=settings-body]')?.scrollTo?.(0, 0);
-              }}
-            >
-              {name(project)}
-            </Button>
-          ))}
-        </div>
-        <p className="my-3 text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
-        {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
-        {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-b border-line py-2">
-          <h2 className="text-sm font-semibold text-muted">{t('models.works')}</h2>
-          <Button variant="outline" onClick={() => add(!adding)}>
-            {t('models.add')}
-          </Button>
-        </div>
-        {adding && (
-          <form
-            className="flex gap-2 py-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (invalidName) return;
-              const work = `W${Math.max(Number(editor.nextWork.slice(1)) - 1, 0,
-                ...[...drafts.values()].map(row => Number(row.key.work?.slice(1) ?? 0))) + 1}`;
-              const key = { kind: 'row', project: scope, work } as const;
-              change({ key, definition: { name: workName.trim(), description: '', parent: null, deleted: false } });
-              expand(sectionOf(key));
+        <div className="mb-4 grid min-w-0 gap-2">
+          <label className="grid min-w-0 gap-1 text-sm text-muted">
+            {t('models.scope')}
+            <NativeSelect className="w-full min-w-0" value={scope ?? ''} onChange={event => {
+              setScope(event.target.value || null);
+              expand('');
               select(null);
+              add(null);
               setName('');
-              add(false);
-            }}
-          >
-            <Input
-              aria-label={t('models.name')}
-              placeholder={t('models.name')}
-              value={workName}
-              maxLength={200}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Button type="submit" disabled={invalidName}>
+              setFilter('');
+              setShowDeleted(false);
+              fold(new Set());
+            }}>
+              {[null, ...projects.map(item => item.id)].map(project =>
+                <option key={project ?? ''} value={project ?? ''}>{name(project)}</option>)}
+            </NativeSelect>
+          </label>
+          <p className="text-sm text-muted">{t(scope ? 'models.projectHint' : 'models.globalHint')}</p>
+        </div>
+        {!scope && <div className="mb-5">
+          {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+        </div>}
+        <div className="@container/model-table grid min-w-0 gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold">{t('models.works')}</h2>
+              <p className="text-sm text-muted">{t('models.workGuide')}</p>
+            </div>
+            <Button type="button" variant="outline" className="narrow:min-h-11" onClick={() => startRow(null)}>
               {t('models.add')}
             </Button>
-          </form>
-        )}
-        {table.works.map(row => {
-          const key = modelOrderKey(scope, row.key.work);
-          const status = table.isDraft(row.key) || table.isDraft(key) ? t('models.draft') : '';
-          return panel(key, table.path(row.key.work), row.definition.description, preview(key),
-            <WorkEditor preview={preview} row={row} context={context} editor={editor}
-              target={target} targetLabel={targetLabel} select={select} />, status);
-        })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input type="search" aria-label={t('models.filter')} placeholder={t('models.filter')} className="min-w-36 flex-1"
+              value={filter} onChange={event => setFilter(event.target.value)} />
+            <Button type="button" variant="quiet" aria-expanded={showDeleted} className="narrow:min-h-11"
+              onClick={() => setShowDeleted(!showDeleted)}>{t('models.deleted')}</Button>
+          </div>
+          {showDeleted && (
+            <div className="grid min-w-0 gap-2 rounded-md border border-line p-2">
+              {deleted.isError ? <Button variant="ref" onClick={() => void deleted.refetch()}>{t('models.retry')}</Button> :
+                deleted.isPending ? <PendingRegion pending shape="settingsAi" /> :
+                (() => {
+                  const rows = deleted.data?.rows.filter(row => row.key.kind === 'row' && row.key.project === scope) ?? [];
+                  return rows.length ? rows.map(row =>
+                    <RowHistory key={id(row.key)} view={row} context={context} />) :
+                    <p className="text-sm text-muted">{t('models.noDeleted')}</p>;
+                })()}
+            </div>
+          )}
+          {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+          {adding?.parent === null && addRow(null)}
+          <ul className="min-w-0 list-none divide-line p-0">
+            {topRows.map(row => workBranch(row, matches(row)))}
+          </ul>
+          {queryText && !topRows.length && <p className="text-sm text-muted">{t('models.noMatch')}</p>}
+        </div>
       </fieldset>
       {actions &&
         createPortal(
@@ -527,7 +667,8 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
             <SettingsActions
               status={
                 dirty
-                  ? t('settings.status.dirtyIn', { places: [...counts].map(([project, count]) => name(project) + ' ' + count).join(' · ') })
+                  ? t('models.unsaved', { count: drafts.size }) +
+                    (counts.size > 1 ? ' · ' + [...counts].map(([project, count]) => name(project) + ' ' + count).join(' · ') : '')
                   : t('settings.status.saved')
               }
               issues={

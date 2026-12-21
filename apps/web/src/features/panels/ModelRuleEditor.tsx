@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { modelOrderKey, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState } from '@alpacawork/contract';
+import { modelOrderKey, modelRuleRowSchema, modelRulesReadResultSchema, type ModelOrderKey, type ModelRuleState,
+  type ModelRuleView, type ModelRuleKey } from '@alpacawork/contract';
 import { commandRoute } from '@alpacawork/contract/command-path';
 import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
@@ -28,6 +29,7 @@ export type EditorContext = {
   table: ReturnType<typeof modelTable>;
   scopes: Scope[];
   name: (scope: Scope) => string;
+  orderSource: (key: ModelOrderKey) => string;
   agents: AgentDraft[];
   change: (...rows: Draft[]) => void;
   dirty: boolean;
@@ -56,52 +58,75 @@ export function Description({ value, update }: { value: string; update: (text: s
   );
 }
 
-function History({ row, context }: { row: OrderDraft; context: EditorContext }) {
+function RuleHistory({ rule, latest, render }: { rule: ModelRuleKey; latest: number | undefined;
+  render: (version: NonNullable<ReturnType<typeof modelRulesReadResultSchema.parse>['history']>[number]) => React.ReactNode }) {
   const { t } = useTranslation('panels');
   const { t: changes } = useTranslation('changes');
   const root = useWorkspaceInfo((info) => info.root);
-  const key = id(row.key);
+  const key = id(rule);
   const history = useQuery({
-    queryKey: ['model-history', root, key, row.base?.latestVersion],
+    queryKey: ['model-history', root, key, latest],
     queryFn: ({ signal }) =>
       api.request(commandRoute('model/rules/get') + '?' + new URLSearchParams({ key, history: 'all' }), modelRulesReadResultSchema, signal),
   });
   return (
     <div className="grid gap-1">
-      <strong>{t('models.history')}</strong>
+      {rule.work && <span className="font-mono text-xs text-muted">{t('models.rowId', { id: rule.work })}</span>}
       {history.isError && (
         <Button variant="ref" onClick={() => history.refetch()}>
           {t('models.retry')}
         </Button>
       )}
-      {history.data?.history?.map((version) => {
-        const current =
-          version.id === row.base?.activeVersion ||
-          (!row.base?.active && 'cleared' in version.content && version.version === row.base?.latestVersion);
-        const snap = fromVersion(row.key, row.base, version);
-        return (
+      {history.data?.history?.map((version) => (
           <div key={version.id} className="border-t border-line py-2 text-sm wrap-anywhere">
-            <div>
-              v{version.version} · {new Date(version.createdAt).toLocaleString()} · {t('models.' + version.origin)}
-              {current && ' · ' + t('models.current')}
-            </div>
+            <div>v{version.version} · {new Date(version.createdAt).toLocaleString()} · {t('models.' + version.origin)}</div>
             <div className="whitespace-pre-wrap">
               {version.reason.status === 'recorded' ? version.reason.text :
                 changes(version.reason.status === 'restricted' ? 'detail.reasonRestricted' : 'detail.reasonEmpty')}
             </div>
-            <div className="text-muted">
-              {snap.order.cleared ? t('models.cleared') : summary(snap.rows) + (snap.fixed ? ' · ' + t('models.fixed') : '')}
-            </div>
-            {!current && (
-              <Button variant="ref" disabled={context.dirty} onClick={() => context.change(snap)}>
-                {t('models.restore')}
-              </Button>
-            )}
+            {render(version)}
           </div>
-        );
-      })}
+      ))}
     </div>
   );
+}
+
+function History({ row, context }: { row: OrderDraft; context: EditorContext }) {
+  const { t } = useTranslation('panels');
+  return <RuleHistory rule={row.key} latest={row.base?.latestVersion} render={version => {
+    const current = version.id === row.base?.activeVersion ||
+      (!row.base?.active && 'cleared' in version.content && version.version === row.base?.latestVersion);
+    const snap = fromVersion(row.key, row.base, version);
+    return <>
+      <p className="text-muted">
+        {snap.order.cleared ? t('models.cleared') : summary(snap.rows) + (snap.fixed ? ' · ' + t('models.fixed') : '')}
+      </p>
+      {current ? <span className="text-muted">{t('models.current')}</span> :
+        <Button variant="ref" disabled={context.dirty} onClick={() => context.change(snap)}>{t('models.restore')}</Button>}
+    </>;
+  }} />;
+}
+
+export function RowHistory({ view, context }: { view: ModelRuleView; context: EditorContext }) {
+  const { t } = useTranslation('panels');
+  const [open, setOpen] = useState(false);
+  const { key, latest, latestVersion } = view;
+  if (key.kind !== 'row' || !latest) return null;
+  const row = modelRuleRowSchema.parse(latest.content);
+  return <details className="min-w-0 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer py-2">{row.name} <span className="font-mono text-xs text-muted">{key.work}</span></summary>
+    {open && <RuleHistory rule={key} latest={latestVersion} render={version => {
+      const definition = modelRuleRowSchema.parse(version.content);
+      return <>
+        <p className="text-muted">{definition.name}</p>
+        {definition.description && <p className="text-muted">{definition.description}</p>}
+        {!definition.deleted && <Button variant="ref" disabled={context.dirty}
+          onClick={() => context.change({ key, base: view, definition, restore: version.version })}>
+          {t('models.restore')}
+        </Button>}
+      </>;
+    }} />}
+  </details>;
 }
 
 function Advanced({ row, context }: { row: OrderDraft; context: EditorContext }) {
@@ -191,7 +216,10 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
             onChange={(event) => change({ ...row, exclude: event.target.value || '[]' })}
           />
         </label>
-        {open && !!base?.latestVersion && <History row={row} context={context} />}
+        {open && !!base?.latestVersion && <div className="grid gap-2">
+          <strong>{t('models.history')}</strong>
+          <History row={row} context={context} />
+        </div>}
       </div>
     </details>
   );
@@ -199,7 +227,7 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
 
 export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; context: EditorContext }) {
   const { t } = useTranslation('panels');
-  const { table, agents, change, name } = context;
+  const { table, agents, change, name, orderSource } = context;
   const row = table.read(rule);
   const active = table.resolve(rule);
   const local = active && id(active.key) === id(rule);
@@ -244,14 +272,15 @@ export function ModelRuleEditor({ rule, context }: { rule: ModelOrderKey; contex
       {!local && !common && (rule.project || inherited || row.order.cleared) ? (
         <>
           <div className="text-sm text-muted">
-            {inherited ? t('models.inherit', { name: name(inherited.key.project) }) : t('models.default')}
+            {inherited ? t('models.inherit', { name: inherited.key.work === rule.work
+              ? name(inherited.key.project) : orderSource(inherited.key) }) : t('models.default')}
           </div>
           {inherited?.rows.map((candidate, index) => (
             <div className="flex gap-3 border-b border-line py-1 text-sm" key={candidate.id}>
               <span className="shrink-0 text-muted">
                 {index ? t('agentSettings.aiStack.fallback', { n: index }) : t('agentSettings.aiStack.first')}
               </span>
-              {candidate.agent} · {summary([candidate])}
+              <span className="min-w-0 wrap-anywhere">{candidate.agent} · {summary([candidate])}</span>
             </div>
           ))}
           <div>

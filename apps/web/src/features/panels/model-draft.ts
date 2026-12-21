@@ -45,7 +45,7 @@ export const id = (key: ModelRuleKey) => JSON.stringify(modelRuleKeySchema.parse
 export const rootOrder = (key: ModelOrderKey) => !key.project && !key.work;
 export const clearedOrder: ModelRuleOrder = { cleared: true, prefix: [], exclude: [], preferTo: [] };
 
-type Common = { base?: ModelRuleView };
+type Common = { base?: ModelRuleView; restore?: number };
 export type OrderDraft = Common & {
   key: ModelOrderKey;
   order: ModelRuleOrder;
@@ -55,7 +55,6 @@ export type OrderDraft = Common & {
   until: string;
   reviewer: StackRowDraft[];
   exclude: string;
-  restore?: number;
 };
 export type RowDraft = Common & { key: ModelRowKey; definition: ModelRuleRow };
 export type Draft = OrderDraft | RowDraft;
@@ -113,11 +112,44 @@ export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined,
   return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }), restore: version.version, state: 'normal', until: '', reviewer: [] };
 }
 
+/** New row IDs are consecutive at save time, including after canceling a draft branch. */
+export function removeNewWork(
+  drafts: Map<string, Draft>, reasons: Map<string, string>, work: string, nextWork: string,
+) {
+  const removed = new Set([work]);
+  for (const row of drafts.values()) {
+    if ('definition' in row && row.definition.parent === work) removed.add(row.key.work);
+  }
+  const kept = [...drafts].filter(([, row]) => !row.key.work || !removed.has(row.key.work));
+  const newIds = new Map<string, string>();
+  for (const [, row] of kept) {
+    if ('definition' in row && !row.base)
+      newIds.set(row.key.work, `W${Number(nextWork.slice(1)) + newIds.size}`);
+  }
+  const renamed = new Map<string, Draft>();
+  const keptReasons = new Map<string, string>();
+  for (const [old, row] of kept) {
+    const work = row.key.work;
+    const next = { ...row };
+    if (work && newIds.has(work)) next.key = { ...next.key, work: newIds.get(work)! };
+    if ('definition' in next && next.definition.parent && newIds.has(next.definition.parent)) {
+      next.definition = { ...next.definition, parent: newIds.get(next.definition.parent)! };
+    }
+    const key = id(next.key);
+    renamed.set(key, next);
+    const reason = reasons.get(old);
+    if (reason !== undefined) keptReasons.set(key, reason);
+  }
+  return { drafts: renamed, reasons: keptReasons };
+}
+
 export function serialize(row: Draft, agents: AgentDraft[]): ModelRuleEdit {
   const stamp = {
     key: row.key, expectedVersion: row.base?.latestVersion ?? 0, expectedActiveVersion: row.base?.activeVersion ?? null,
   };
-  if ('definition' in row) return modelRuleEditSchema.parse({ ...stamp, content: row.definition });
+  if ('definition' in row) return modelRuleEditSchema.parse(
+    row.restore ? { ...stamp, to: row.restore } : { ...stamp, content: row.definition },
+  );
   const orderStamp = { ...stamp, replaceTemporary: !!row.base?.active && row.base.active.state !== 'normal' };
   if (row.restore) return { ...orderStamp, to: row.restore };
   const reviewer = writeStack(row.reviewer, agents)[0];

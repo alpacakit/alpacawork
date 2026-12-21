@@ -159,7 +159,7 @@ test("work_in_use refusal names the work and reference across all 5 locales, kee
   await openModelsTab();
 
   fireEvent.click(screen.getByRole("button", { name: /^Build/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete this work type" }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete this row" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (required)" }), { target: { value: "Drop Build" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
 
