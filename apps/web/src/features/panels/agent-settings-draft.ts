@@ -4,7 +4,7 @@ import { agentSettingsSchema, agentSettingSchemaFor, agentSettingShapeSchema, ag
   compileAgentSetting, parseParamValues, resolveAgentSetting, sameSettingValues, settingAdapter, type ResolvedAgentSetting,
   type WrittenAgentSetting } from '@alpacawork/contract/agent-settings';
 import { completeOptionReferences, missingOptionParams, parseLaunchOptions, optionReferences, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
-import { selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
+import { duplicateListedAgent, selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { modelListFor, type AgentModelLists } from '@alpacawork/contract';
 import { ZodError } from 'zod';
 import { agentDraftIssueDependsOnUnreadableParam } from './agent-settings-issues';
@@ -81,11 +81,19 @@ export function editDraftParam(row: ParamRowDraft, change: Partial<Pick<ParamRow
  * What a launch of the agent offers to choose, as the contract reads it (`SelectionOffer`): the AI stacks' rows are read
  * and checked against it by the contract's own rules, as serve checks them. Null while the agent's settings do not read.
  */
-export function agentOffer(agent: AgentDraft): SelectionOffer | null {
+function compileDraftAgent(agent: AgentDraft) {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
   const adapter = draftAdapter(agent);
   const list = adapter && agent.modelLists ? modelListFor(agent.modelLists, agent.name, adapter, agent.command) : undefined;
-  return read.success ? selectionOffer(compileAgentSetting(agent.name, read.data, list)) : null;
+  return read.success ? compileAgentSetting(agent.name, read.data, list) : null;
+}
+export function agentOffer(agent: AgentDraft): SelectionOffer | null {
+  const compiled = compileDraftAgent(agent);
+  return compiled && selectionOffer(compiled);
+}
+export function duplicateAgentDraft(agent: AgentDraft, name: string, id: string): AgentDraft | null {
+  const compiled = compileDraftAgent(agent);
+  return compiled && toDraft(name, duplicateListedAgent(compiled), id, false);
 }
 export function editDraftEnv(agent: AgentDraft, env: string[]): AgentDraft {
   const { envWritten: _written, ...rest } = agent;

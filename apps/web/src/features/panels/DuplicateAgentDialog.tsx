@@ -1,0 +1,59 @@
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { commandRoute } from '@alpacawork/contract/command-path';
+import { modelRulesReadResultSchema } from '@alpacawork/contract';
+import { api } from '@/data/resources';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
+import { FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { agentDraftIssueText } from './agent-settings-issues';
+import { duplicateAgentDraft, validateAgentsDraft, type AgentDraft } from './agent-settings-draft';
+import { rulesUsingAgent } from './agent-model-draft';
+
+export function DuplicateAgentDialog({ agent, names, root, nextId, onCancel, onAdd }: {
+  agent: AgentDraft; names: readonly string[]; root?: string; nextId: () => string;
+  onCancel: () => void; onAdd: (agent: AgentDraft) => void;
+}) {
+  const { t } = useTranslation('panels');
+  const field = useId();
+  const stem = `${agent.name}-custom`;
+  const [name, setName] = useState(() => {
+    let candidate = stem;
+    for (let number = 2; names.includes(candidate); number++) candidate = `${stem}-${number}`;
+    return candidate;
+  });
+  const rules = useQuery({
+    queryKey: ['agent-duplicate-model-rules', root],
+    enabled: root !== undefined,
+    queryFn: ({ signal }) => api.request(commandRoute('model/rules/list'), modelRulesReadResultSchema, signal),
+  });
+  const count = rulesUsingAgent(rules.data?.rows ?? [], agent.name);
+  const [copyId] = useState(nextId);
+  const copy = duplicateAgentDraft(agent, name, copyId);
+  const issue = copy && validateAgentsDraft({ source: '{}', agents: [copy] })[0];
+  const error = names.includes(name) ? t('agentSettings.duplicateName', { name })
+    : !name ? t('agentModels.nameRequired') : issue ? agentDraftIssueText(issue, t, copy ?? undefined)
+    : copy ? undefined : t('agentSettings.errors.invalidValue');
+  return <Dialog open onOpenChange={open => { if (!open) onCancel(); }}>
+    <DialogContent className="narrow:bottom-(--screen-foot) narrow:top-auto narrow:mb-0 narrow:max-w-full narrow:w-full narrow:rounded-b-none">
+      <DialogHeading title={t('agentModels.duplicateTitle', { name: agent.name })}
+        description={t('agentModels.duplicateNote', { name: agent.name })} />
+      <DialogBody className="space-y-3">
+        {count > 0 && <p className="text-sm text-muted">{t('agentModels.duplicateRules', { name: agent.name, count })}</p>}
+        {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
+        <label htmlFor={field} className="block text-sm text-muted">{t('agentSettings.name')}</label>
+        <Input id={field} value={name} aria-invalid={!!error} aria-describedby={error ? `${field}-error` : undefined}
+          onChange={event => setName(event.target.value)} />
+        {error && <FieldError id={`${field}-error`}>{error}</FieldError>}
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>{t('agentModels.cancel')}</Button>
+        <Button type="button" disabled={!!error} onClick={() => { if (copy) onAdd(copy); }}>
+          {t('agentModels.duplicate')}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}

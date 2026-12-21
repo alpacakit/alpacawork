@@ -2,7 +2,7 @@ import { useSettingsFrame } from "./SettingsFrame";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, type ServerSettings } from "@alpacawork/contract";
+import { /* DEFAULT_JEV_SETTINGS, */ agentModelListsSchema, DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, type ServerSettings } from "@alpacawork/contract";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SETTING_ROW_SIZE, SettingRow } from "@/components/settings/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,9 @@ import { EnvironmentFileLine, EnvironmentFileProblems, useEnvironmentFile } from
 import { validateAgentsDraft, type AgentDraftIssue, type AgentsDraft } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { serverConfigSchema, serverAgentsYaml } from './server-agent-draft';
+import { commandRoute } from '@alpacawork/contract/command-path';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, resources } from '@/data/resources';
 import { ApiError, apiError } from "@/data/client";
 import type { Issue } from "@alpacawork/contract/problem";
 import { useAgentStatus, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
@@ -292,7 +295,20 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
   const { agentRefusals, clearAgentRefusals } = useServerDraft();
   // Read beside the form, not before it: it waits on each agent's own checks.
   const status = useAgentStatus().data;
-  const reportedContext = useServerSettings().data?.reportedContext;
+  const settings = useServerSettings().data;
+  const root = useWorkspaceInfo(info => info.root);
+  const queryClient = useQueryClient();
+  const [refresh, setRefresh] = useState({ busy: false, failed: false });
+  const refreshLists = async () => {
+    setRefresh({ busy: true, failed: false });
+    try {
+      const modelLists = await api.runWithin(commandRoute('config/refresh-models'), agentModelListsSchema, {}, 15_000);
+      queryClient.setQueryData<ServerSettings>(resources.serverSettings(root).queryKey, current => current && { ...current, modelLists });
+      setRefresh({ busy: false, failed: false });
+    } catch {
+      setRefresh({ busy: false, failed: true });
+    }
+  };
   const agentIssues = draft.agents.ok ? [...validateAgentsDraft(draft.agents.value), ...agentRefusals] : draft.agents.issues;
   return <div id="server-agents">
     {/* Initial release: keep the Decision API fields for later (with SettingSection, register and DEFAULT_JEV_SETTINGS).
@@ -315,7 +331,8 @@ function AiFields({ disabled, environmentFile }: { disabled: boolean; environmen
     */}
     <Controller name="agents" control={control} render={({ field }) => field.value.ok
       ? <AgentObservationsProvider value={status && !status.error ? status : undefined}>
-        <AgentSettings ref={field.ref} draft={field.value.value} issues={agentIssues} disabled={disabled} environmentFile={environmentFile} reportedContext={reportedContext}
+        <AgentSettings ref={field.ref} draft={field.value.value} issues={agentIssues} disabled={disabled} environmentFile={environmentFile} reportedContext={settings?.reportedContext} modelLists={settings?.modelLists}
+          root={root} refresh={{ ...refresh, refresh: () => void refreshLists() }}
           onChange={value => {
             clearAgentRefusals();
             field.onChange({ ok: true, value });
