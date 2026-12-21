@@ -988,6 +988,7 @@
     "approved": "Approved",
     "automatic": "Automatic",
     "reason": "Change reason (required)",
+    "reasonError": "Enter a reason for the change to save.",
     "retry": "Reload settings",
     "saveBlocked": "Could not start saving. Check any previous save or browser storage, then try again.",
     "workInUse": "Cannot delete work type “{{work}}” because {{place}} still uses it. Clear that reference before saving.",

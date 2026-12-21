@@ -970,6 +970,7 @@
     "approved": "已批准",
     "automatic": "自动",
     "reason": "更改原因（必填）",
+    "reasonError": "请填写更改原因后再保存。",
     "retry": "重新加载设置",
     "saveBlocked": "无法开始保存。请检查之前的保存结果或浏览器存储后重试。",
     "workInUse": "无法删除工作类型“{{work}}”，因为{{place}}仍在使用它。请先清除该引用再保存。",

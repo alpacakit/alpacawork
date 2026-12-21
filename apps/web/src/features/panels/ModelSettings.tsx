@@ -224,6 +224,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
   const [conflict, setConflict] = useState<ModelRuleKey>();
   const [jump, go] = useState<{ key: ModelRuleKey; field?: string }>();
   const top = useRef<HTMLDivElement>(null);
+  const reasonInput = useRef<HTMLInputElement>(null);
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ['model-settings', root, scope],
@@ -335,10 +336,12 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
     go(undefined);
   }, [jump, editor]);
   const issues = [...drafts.values()].map((row) => ({ key: row.key, field: issue(row, agents) })).filter((item) => item.field);
+  const missingReason = !uncertain && !reason.trim();
   const submit = async () => {
     attempt(true);
     const first = issues[0];
     if (first && !uncertain) return visit(first.key, first.field);
+    if (missingReason) return reasonInput.current?.focus();
     try {
       const send = (edit: RootSettingsEdit, opId: string, basis?: import('@/data/connection').WriteBasis) =>
         save.mutateAsync({ edit, opId, basis });
@@ -604,9 +607,11 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <label className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                 {t('models.reason')}
                 <Input
+                  ref={reasonInput}
                   className="min-w-28 flex-1"
                   disabled={pending || uncertain}
                   required
+                  aria-invalid={attempted && missingReason}
                   maxLength={200}
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
@@ -621,9 +626,9 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
                   : t('settings.status.saved')
               }
               issues={
-                (failureMessage || (attempted && issues.length > 0)) && (
+                (failureMessage || (attempted && (issues.length > 0 || missingReason))) && (
                   <FieldError className="mt-0">
-                    {failureMessage} {t('models.kept')}
+                    {failureMessage} {attempted && missingReason && t('models.reasonError')} {t('models.kept')}
                     {conflict && (
                       <Button
                         variant="ref"
@@ -662,7 +667,7 @@ export function ModelSettings({ actions, focus, request }: { actions: HTMLElemen
               <Button variant="outline" disabled={!dirty || pending || uncertain} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || (!uncertain && (!dirty || !reason.trim() || !!conflict))} onClick={submit}>
+              <Button disabled={disabled || pending || (!uncertain && (!dirty || !!conflict))} onClick={submit}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

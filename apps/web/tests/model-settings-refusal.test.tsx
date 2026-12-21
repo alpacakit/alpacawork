@@ -261,3 +261,27 @@ test("unedited unavailable rows omit the Available AI prefix while only edited r
   expect(coordinatorHeading.textContent).not.toContain("Available AI");
   expect(coordinatorHeading.textContent).toContain("No AI available");
 });
+
+test("an edit with no reason can still press Save, which points to the reason instead of sending", async () => {
+  const bodies: unknown[] = [];
+  mockModelsApi({ onSet: (body) => { bodies.push(body); return answer({ rows: [], hidden: [], changeId: "saved-3" }); } });
+
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+
+  fireEvent.click(screen.getByRole("button", { name: /^Default AI/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /Fixed order/ }));
+  const save = screen.getByRole("button", { name: /^Save$/ });
+  expect((save as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(save);
+
+  const reason = screen.getByRole("textbox", { name: "Change reason (required)" });
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Enter a reason for the change to save."));
+  expect(document.activeElement).toBe(reason);
+  expect(reason.getAttribute("aria-invalid")).toBe("true");
+  expect(bodies).toHaveLength(0);
+
+  fireEvent.change(reason, { target: { value: "Pin default" } });
+  fireEvent.click(save);
+  await waitFor(() => expect(bodies).toHaveLength(1));
+});
