@@ -14,6 +14,8 @@ import { useAllProjectCounts, useProjects } from "@/data/queries";
 import { useUnreadWaiting, useUnreadWaitingElsewhere } from "@/data/unread-waiting";
 import { HowItWorksPopup, useHowItWorksShown } from "@/features/chrome/HowItWorks";
 import { PresenceGlyph, usePresenceControls } from "@/features/chrome/PresenceMenu";
+import { commandKey } from "@/features/chrome/ProjectMenu";
+import { dismissSearch, isListSearchOpen, openSearchAndFocus } from "@/features/chrome/search-ref";
 import { countUse } from "@/features/telemetry/count";
 import { UpdateMark, useGearLabel, useOpenSettingsFromGear } from "@/features/update/UpdateView";
 import { projectDialogSurface, settingsDialogSurface } from "@/features/panels/lazy";
@@ -29,7 +31,8 @@ import { inboxTip } from "./ui/tooltip";
  * Far-left tenant rail:
  * - Top: project tiles to switch projects in one click, then "+", which opens the project-name menu's "new project".
  *   Managing a project stays in that menu.
- * - Bottom: the pin, then settings & notification status trigger opening a unified popover anchored to the rail.
+ * - Bottom: low-priority search (paired with ⌘K), the pin, then settings & notification status trigger opening a unified
+ *   popover anchored to the rail.
  *
  * Pinned, it stands beside the list. Unpinned (the start), only the window's start edge is its own: the rail comes out
  * over the list while the pointer rests on that edge or on the rail, while the keyboard's focus is in its body, while the
@@ -171,6 +174,12 @@ export const TenantRail = memo(function TenantRail() {
     return true;
   });
 
+  const closeHoverForSearch = () => {
+    setHeld(false);
+    setFocusInBody(false);
+    resetHover();
+  };
+
   const selectProject = (id: string | null) => {
     countUse("project.filter");
     useViewStore.getState().setProject(id);
@@ -269,8 +278,9 @@ export const TenantRail = memo(function TenantRail() {
         </button>
       </div>
 
-      {/* Bottom: Settings + Notification presence anchor */}
+      {/* Bottom: low-priority utilities (Search, Pin, and Settings + Notification presence) */}
       <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+        <RailSearch onOpen={closeHoverForSearch} />
         <RailPin />
         <RailSettingsControl onHoldChange={setMenuOpen} />
       </div>
@@ -330,6 +340,9 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
           </div>
         </div>
         <div data-inbox-rail-foot className="mt-auto flex flex-none flex-col items-center gap-(--inbox-sp-1) pt-(--inbox-sp-2)">
+          <div className="flex size-(--inbox-ctrl-h) items-center justify-center">
+            <Bar className="size-(--inbox-sp-4) rounded-xs" />
+          </div>
           <div data-inbox-rail-pin className="flex size-(--inbox-ctrl-h) items-center justify-center">
             <Bar className="size-(--inbox-sp-4) rounded-xs" />
           </div>
@@ -341,6 +354,33 @@ export const TenantRailSkeleton = memo(function TenantRailSkeleton() {
     </div>
   );
 });
+
+/** Low-priority task search trigger tucked into the rail footer beside pin and settings (paired with ⌘K). */
+function RailSearch({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation("ui");
+  const active = useViewStore((state) => isListSearchOpen(state, "tasks"));
+  const label = t("inbox.searchOpen");
+  return (
+    <button
+      type="button"
+      data-search-toggle=""
+      aria-label={label}
+      aria-pressed={active}
+      onClick={() => {
+        if (active) {
+          dismissSearch("tasks", { restoreFocus: true });
+          return;
+        }
+        countUse("search");
+        openSearchAndFocus(onOpen);
+      }}
+      className="flex size-(--inbox-ctrl-h) cursor-pointer items-center justify-center text-muted"
+      {...inboxTip(`${label} (${commandKey()}K)`, "right")}
+    >
+      <Icon name="search" className="size-(--inbox-sp-4)" />
+    </button>
+  );
+}
 
 /** Keeps the rail beside the list, or lets it step aside until the pointer reaches the window's edge. */
 function RailPin() {

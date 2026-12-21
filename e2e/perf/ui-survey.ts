@@ -171,7 +171,7 @@ try {
           }
           await run(`search-open-${round}`, 700, () => press(page.locator('[data-bar-menu-search]')));
         } else {
-          await run(`search-open-${round}`, 700, () => press(page.locator('[data-search-toggle]')));
+          await run(`search-open-${round}`, 700, () => page.keyboard.press('Meta+k'));
         }
         await run(`search-close-${round}`, 700, () => page.keyboard.press('Escape'));
         await page.keyboard.press('Escape'); await page.waitForTimeout(300);

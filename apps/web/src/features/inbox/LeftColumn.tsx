@@ -10,7 +10,6 @@ import { automationsFaceSurface } from "@/features/automations/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import type { HeaderLayout, HeaderPopupHandle } from "@/features/chrome/header-layout";
 import { moveMenuFocus } from "@/features/chrome/menu-move";
-import { openSearchAndFocus } from "@/features/chrome/search-ref";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { COORDINATOR_COLUMN_SLOT, CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";
@@ -26,7 +25,7 @@ import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-heig
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { CountBadge, InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
-import { ListHeader, ListSearchButton, type HeaderTrailingControls } from "./ListHeader";
+import { ListHeader, type HeaderTrailingControls } from "./ListHeader";
 import { ListPane } from "./ListPane";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
@@ -180,9 +179,8 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
   const { items, attention, anyActive } = useSecondaryViewItems();
 
   const showHistory = !layout.showHistoryInline && (back || forward);
-  const showSearch = !layout.showSearchInline;
   const showViews = !layout.showSecondaryViewsInline;
-  const canShow = layout.showOverflowMenu && (showHistory || showSearch || showViews);
+  const canShow = layout.showOverflowMenu && (showHistory || showViews);
   const isOpen = open && canShow;
   usePreloadWhenOpen(isOpen, OVERFLOW_VIEW_SURFACES);
 
@@ -281,29 +279,11 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                 </button>
               </div>
             )}
-            {showSearch && (
-              <div role="group" className={cn(showHistory && "mt-1 border-t border-line pt-1")}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-header-overflow-search=""
-                  data-header-overflow-action="search"
-                  onClick={() => {
-                    countUse("search");
-                    openSearchAndFocus(close);
-                  }}
-                  className={cn(menuRow(false), "gap-2.5 px-2.5")}
-                >
-                  <Icon name="search" className="size-4 text-muted" />
-                  <span className="min-w-0 flex-1 truncate">{t("ui:inbox.searchOpen")}</span>
-                </button>
-              </div>
-            )}
             {showViews && (
               <div
                 role="group"
                 aria-label={t("chrome:face.label")}
-                className={cn((showHistory || showSearch) && "mt-1 border-t border-line pt-1")}
+                className={cn(showHistory && "mt-1 border-t border-line pt-1")}
               >
                 {items.map((item) => (
                   <button
@@ -353,7 +333,6 @@ const DesktopHeaderTrailing = memo(function DesktopHeaderTrailing({ ready, layou
   const skeletonCount = (layout.showSecondaryViewsInline ? 3 : 0) + (layout.showInboxInline ? 1 : 0);
   return (
     <>
-      {layout.showSearchInline && DESKTOP_SEARCH_BUTTON}
       {ready ? (
         <HeaderOverflowMenu layout={layout} registerPopup={registerPopup} />
       ) : (
@@ -428,5 +407,3 @@ const LeftColumnCoordinatorSkeleton = memo(function LeftColumnCoordinatorSkeleto
     </>
   );
 });
-
-const DESKTOP_SEARCH_BUTTON = <ListSearchButton />;

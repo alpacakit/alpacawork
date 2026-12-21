@@ -160,7 +160,8 @@
   color: var(--inbox-ink);
 }
 [data-inbox] [data-inbox-settings][aria-current="page"],
-[data-inbox] [data-inbox-rail-add][aria-pressed="true"] {
+[data-inbox] [data-inbox-rail-add][aria-pressed="true"],
+[data-inbox] [data-inbox-rail-foot] [data-search-toggle][aria-pressed="true"] {
   background: var(--inbox-tint);
   color: var(--inbox-ink);
 }

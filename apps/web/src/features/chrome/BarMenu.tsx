@@ -76,22 +76,12 @@ export function BarMenu({ open, onOpenChange, present, triggerRef }: {
             ))}
           </div>
         )}
-        <div className="flex-none px-3 pb-2.5">
-          <button
-            type="button"
-            data-bar-menu-search
-            onClick={openSearchFromMenu}
-            className="flex h-control-md w-full cursor-pointer items-center gap-2 rounded-md border border-lit-line bg-field px-2.5 text-sm text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press"
-          >
-            <Icon name="search" className="size-4 flex-none" />
-            <span className="min-w-0 flex-1 truncate text-left">{searchLabel}</span>
-          </button>
-        </div>
         <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-line p-1">
           {ready ? <ProjectChoices onDone={close} focusBack={triggerRef} /> : <RegionSkeleton shape="rows" className="px-2 py-1" />}
         </div>
         <div role="menu" aria-label={t("appBar.menu")} onKeyDown={moveMenuFocus} className="flex-none border-t border-line p-1">
+          {row("search", <Icon name="search" className="size-4" />, searchLabel, openSearchFromMenu)}
           {howShown && row("how-it-works", <Icon name="info" className="size-4" />, t("howItWorks.button"), () => then(() => setHowOpen(true)))}
           {row("presence", <PresenceGlyph state={presence.state} />, t("presence.menuLabel"), () => then(() => setPresenceOpen(true)),
             <span className="flex flex-none items-center gap-1 text-sm text-soft">{short}<Icon name="right" className="size-4" /></span>)}

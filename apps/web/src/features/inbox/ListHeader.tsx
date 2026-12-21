@@ -23,13 +23,12 @@ import {
   useProjectHeaderData,
 } from "@/features/chrome/ProjectMenu";
 import { SearchField, type SearchScope } from "@/features/chrome/SearchField";
-import { dismissSearch, openSearchAndFocus } from "@/features/chrome/search-ref";
-import { countUse } from "@/features/telemetry/count";
+import { dismissSearch, isListSearchOpen } from "@/features/chrome/search-ref";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { useWidthBucket } from "@/lib/element-width";
 import { useHistoryReach } from "@/lib/history";
 import { cn } from "@/lib/utils";
-import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import { inboxTip } from "./ui/tooltip";
 
 const identityWidth = (width: number) => width;
@@ -164,10 +163,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   scope?: SearchScope;
 }) {
   const { t } = useTranslation(["chrome", "ui"]);
-  const face = useViewStore(faceOf);
-  const searchOpen = useViewStore((state) => state.searchOpen);
-  const searchShown = useViewStore(isSearchShown);
-  const open = scope === "tasks" && face === "automations" ? searchOpen : searchShown;
+  const open = useViewStore((state) => isListSearchOpen(state, scope));
   const offline = useOfflineShown();
   const { back, forward } = useHistoryReach();
   const hasHistory = back || forward;
@@ -253,7 +249,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
     if (open) header.current?.querySelector<HTMLInputElement>("[data-search-input]")?.focus();
   }, [open]);
 
-  const showTrailing = layout.showInboxInline || layout.showSearchInline || layout.showSecondaryViewsInline || layout.showOverflowMenu;
+  const showTrailing = layout.showInboxInline || layout.showSecondaryViewsInline || layout.showOverflowMenu;
   const trailingContent = showTrailing
     ? (typeof trailing === "function" ? trailing(layout, trailingControls) : trailing)
     : null;
@@ -275,6 +271,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
         const row = event.currentTarget;
         const next = event.relatedTarget as Node | null;
         if (row.contains(next)) return;
+        if (next instanceof Element && next.closest("[data-search-toggle]")) return;
         if (findContainingPopup(popupsRef.current, next)) return;
         if (row.querySelector('[data-header-action][aria-expanded="true"]')) return;
         if (!row.querySelector<HTMLInputElement>("[data-search-input]")?.value) dismissSearch(scope);
@@ -376,24 +373,3 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
     </header>
   );
 });
-
-export function ListSearchButton() {
-  const { t } = useTranslation("ui");
-  return (
-    <button
-      type="button"
-      data-inbox-icon-button
-      data-search-toggle
-      data-header-action="search"
-      onClick={() => {
-        countUse("search");
-        openSearchAndFocus();
-      }}
-      aria-label={t("inbox.searchOpen")}
-      className="flex flex-none cursor-pointer items-center justify-center"
-      {...inboxTip(t("inbox.searchOpen"))}
-    >
-      <Icon name="search" className="size-(--inbox-sp-4)" />
-    </button>
-  );
-}

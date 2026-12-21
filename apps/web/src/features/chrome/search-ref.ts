@@ -1,6 +1,22 @@
 import { flushSync } from "react-dom";
 import { faceOf, isSearchShown, useViewStore } from "@/state/view-store";
 
+type SearchViewSlice = Pick<
+  ReturnType<typeof useViewStore.getState>,
+  "automations" | "analysis" | "changes" | "searchOpen" | "query"
+>;
+
+/**
+ * Single Owner for whether a scoped list header is currently displaying its search bar:
+ * the desktop tasks header (`scope="tasks"`) stays independent of the automations filter query.
+ */
+export function isListSearchOpen(
+  state: SearchViewSlice,
+  scope: "auto" | "tasks" | "automations" = "tasks",
+): boolean {
+  return scope === "tasks" && faceOf(state) === "automations" ? state.searchOpen : isSearchShown(state);
+}
+
 /**
  * Open search synchronously inside the user gesture and move focus to its input so iOS Safari brings up its keyboard.
  * An optional `beforeOpen` callback (such as unmounting the phone menu drawer) runs in the same synchronous commit.
@@ -20,10 +36,16 @@ export function dismissSearch(scope?: string, { restoreFocus = false }: { restor
   else if (isSearchShown(view)) view.toggleSearch();
   if (restoreFocus) {
     requestAnimationFrame(() => {
-      // Desktop returns focus to the bar's search button (or overflow menu when narrow); on a phone, focus lands on ☰.
-      const opener = findVisible("[data-search-toggle]")
-        ?? findVisible("[data-header-overflow-trigger]")
-        ?? findVisible("[data-bar-menu-trigger]");
+      // Desktop returns focus to an open/pinned rail search button when visible on screen, otherwise lands on the
+      // header's project trigger so closing search never pops a closed hover rail open. On a phone, both triggers share one button.
+      const toggle = findVisible("[data-search-toggle]");
+      const visibleToggle =
+        toggle && !toggle.closest('[data-inbox-rail-mode="hover"] [data-inbox-rail]:not([data-inbox-rail-open])')
+          ? toggle
+          : null;
+      const opener = visibleToggle
+        ?? findVisible("[data-bar-menu-trigger]")
+        ?? findVisible("[data-project-trigger]");
       opener?.focus();
     });
   }

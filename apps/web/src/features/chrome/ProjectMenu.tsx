@@ -65,7 +65,7 @@ function ProjectChoiceMarks({ counts, unread, className }: { counts: ProjectCoun
 }
 
 /** ⌘ on a Mac, Ctrl elsewhere: the shortcut the menu names. */
-const commandKey = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+export const commandKey = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 /** ⌘0 shows every project, ⌘1–⌘9 the first nine (as the menu lists them). */
 export function useProjectShortcuts() {

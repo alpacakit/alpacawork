@@ -153,9 +153,15 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height and alignment at ${width}px`);
   }
 
-  // Wide shows all controls inline; narrow folds secondary controls into the overflow menu without duplicates,
-  // and the right-anchored inbox button never jumps horizontally across the fold-views <-> full boundary (e.g. 405 -> 406px).
+  // Wide and 1280px default (380px) show all primary views inline with no search button or overflow trigger;
+  // narrow folds primary views into `⋯` before dropping a readable project name to mark-only,
+  // and the right-anchored inbox button never jumps horizontally across the fold-views <-> full boundary (369 -> 370px).
   await setWidth(520);
+  await expect(overflowTrigger).toHaveCount(0);
+  await expect(header.locator("[data-search-toggle]")).toHaveCount(0);
+  await expect(header.locator('[data-face="analysis"]')).toBeVisible();
+  await setWidth(380);
+  await expect(header).toHaveAttribute("data-header-mode", "full");
   await expect(overflowTrigger).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeVisible();
   const inboxRightInset = () => header.evaluate(head => {
@@ -164,45 +170,37 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     return head.getBoundingClientRect().right - inbox.getBoundingClientRect().right;
   });
   const baseInboxInset = await inboxRightInset();
-  await setWidth(405);
+  await setWidth(369);
   await expect(header).toHaveAttribute("data-header-mode", "fold-views");
-  const inbox405 = (await header.locator('[data-face="inbox"]').boundingBox())!;
-  const inset405 = await inboxRightInset();
-  await setWidth(406);
+  const inbox369 = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const inset369 = await inboxRightInset();
+  await setWidth(370);
   await expect(header).toHaveAttribute("data-header-mode", "full");
-  const inbox406 = (await header.locator('[data-face="inbox"]').boundingBox())!;
-  const inset406 = await inboxRightInset();
-  expect(Math.abs(inset405 - baseInboxInset)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(inset406 - baseInboxInset)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(inbox406.x - inbox405.x)).toBeLessThanOrEqual(2);
+  const inbox370 = (await header.locator('[data-face="inbox"]').boundingBox())!;
+  const inset370 = await inboxRightInset();
+  expect(Math.abs(inset369 - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(inset370 - baseInboxInset)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(inbox370.x - inbox369.x)).toBeLessThanOrEqual(2);
 
-  await setWidth(360);
+  await setWidth(300);
   await expect(overflowTrigger).toBeVisible();
   await expect(header.locator('[data-face="inbox"]')).toBeVisible();
   await expect(header.locator('[data-face="analysis"]')).toHaveCount(0);
   expect(Math.abs((await inboxRightInset()) - baseInboxInset)).toBeLessThanOrEqual(0.5);
 
-  // Keyboard focus survives width transitions that remove `⋯` (360 -> 520) or promote a focused overflow item inline (300 -> 360).
+  // Keyboard focus survives width transitions that remove `⋯` (300 -> 380) and promote a focused overflow item inline.
   await overflowTrigger.click();
   const overflowMenu = page.locator("[data-header-overflow-menu]");
   await expect(overflowMenu).toBeVisible();
   await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeFocused();
-  await setWidth(520);
+  await setWidth(380);
   await expect(overflowMenu).toHaveCount(0);
   await expect(header.locator('[data-face="analysis"]')).toBeFocused();
 
   await setWidth(300);
-  await expect(overflowTrigger).toBeVisible();
-  await overflowTrigger.click();
-  await expect(overflowMenu.locator("[data-header-overflow-search]")).toBeFocused();
-  await setWidth(360);
-  await expect(overflowMenu).toHaveCount(0);
-  await expect(header.locator("[data-search-toggle]")).toBeFocused();
-
   await overflowTrigger.click();
   await expect(overflowMenu).toBeVisible();
   await expect(overflowMenu.locator('[data-header-overflow-face="analysis"]')).toBeVisible();
-  await expect(overflowMenu.locator("[data-header-overflow-search]")).toHaveCount(0);
   await overflowMenu.locator('[data-header-overflow-face="analysis"]').click();
   await expect(overflowMenu).toHaveCount(0);
   await expect(overflowTrigger).toHaveAttribute("data-active", "true");
@@ -218,14 +216,15 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectSingleRow(`single-row height with history at ${width}px`);
   }
 
-  // At 240px with history + 2 rings, history folds into the overflow menu and remains operable.
+  // At 240px with history + 2 rings, history folds into the overflow menu and remains operable; widening promotes focus back inline.
   await setWidth(240);
   await expect(header.locator("[data-history-buttons]")).toHaveCount(0);
   await overflowTrigger.click();
   await expect(overflowMenu.locator("[data-header-overflow-back]")).toBeEnabled();
-  await expect(overflowMenu.locator("[data-header-overflow-search]")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(overflowMenu.locator("[data-header-overflow-back]")).toBeFocused();
+  await setWidth(300);
   await expect(overflowMenu).toHaveCount(0);
+  await expect(header.locator("[data-history-back]")).toBeFocused();
 
   await page.context().setOffline(true);
   await expect(header.locator("[data-offline-mark]")).toBeVisible();
@@ -234,15 +233,17 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     await expectFits(`left column at ${width}px offline with two limit rings`);
     await expectSingleRow(`single-row height offline at ${width}px`);
   }
+  // Low-priority search opens from the left rail utility footer or ⌘K, stays single-row across widths,
+  // and closing it never pops a closed hover rail back open.
   for (const width of [520, 300, 260, 240]) {
     await setWidth(width);
     if (width === 520) {
-      await expect(header).toHaveAttribute("data-header-mode", "full");
-      await header.locator("[data-search-toggle]").click();
+      await page.mouse.move(5, 300);
+      await expect(page.locator("[data-inbox-rail]")).toHaveAttribute("data-inbox-rail-open", /.+/);
+      await page.locator("[data-inbox-rail-foot] [data-search-toggle]").click();
+      await page.mouse.move(700, 450);
     } else {
-      await expect(overflowTrigger).toBeVisible();
-      await overflowTrigger.click();
-      await overflowMenu.locator("[data-header-overflow-search]").click();
+      await page.keyboard.press("Meta+k");
     }
     const searchHeader = page.locator("[data-inbox-search]");
     await expect(searchHeader).toBeVisible();
@@ -259,8 +260,8 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
     expect(box!.width, `search input at ${width}px`).toBeGreaterThanOrEqual(120);
     await page.getByRole("search").getByRole("button", { name: "Close search" }).click();
     await expect(header).toBeVisible();
-    if (width === 520) await expect(header.locator("[data-search-toggle]")).toBeFocused();
-    else await expect(overflowTrigger).toBeFocused();
+    await expect(header.locator("[data-project-trigger]")).toBeFocused();
+    await expect(page.locator("[data-inbox-rail]")).not.toHaveAttribute("data-inbox-rail-open");
   }
   await page.context().setOffline(false);
 
@@ -268,7 +269,7 @@ test("history, two limit rings, and progressive overflow stay on a single deskto
   // and hands focus back into the search header (never document.body) when the limits trigger unmounts at 260px.
   await setWidth(520);
   await expect(header).toHaveAttribute("data-header-mode", "full");
-  await header.locator("[data-search-toggle]").click();
+  await page.keyboard.press("Meta+k");
   const searchHeader = page.locator("[data-inbox-search]");
   await expect(searchHeader.locator("[data-limits-agent]")).toHaveCount(2);
   await searchHeader.locator("[data-limits-trigger]").click();

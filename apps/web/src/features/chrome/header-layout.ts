@@ -23,13 +23,12 @@ export const HEADER_STOPPED_FORMS = ["full", "compact", "short", "brief"] as con
 export type HeaderStoppedForm = typeof HEADER_STOPPED_FORMS[number];
 
 /**
- * Progressive desktop layout modes from widest to narrowest:
- * - `full`: all actions inline (no `⋯` button); inbox anchored at the far right
- * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; Search, `⋯`, Inbox, and `< >` stay inline
- * - `fold-tools`: Search also folds into `⋯`; `⋯`, Inbox, and `< >` stay inline
+ * Progressive desktop layout modes from widest to narrowest (search is low-priority and lives in the left rail / ⌘K):
+ * - `full`: Analysis, Automations, Change history, and Inbox all inline (no `⋯` button); `< >` inline when history exists
+ * - `fold-views`: Analysis, Automations, and Change history fold into `⋯`; `⋯`, Inbox, and `< >` stay inline
  * - `fold-all`: `< >` also folds into `⋯`; only primary status (`Offline`, `Limits`), `⋯`, and `Inbox` stay inline
  */
-export type HeaderMode = "full" | "fold-views" | "fold-tools" | "fold-all";
+export type HeaderMode = "full" | "fold-views" | "fold-all";
 
 export type HeaderLimitsMetric =
   | { kind: "none" }
@@ -70,7 +69,6 @@ export interface HeaderLayout {
   showOfflineInline: boolean;
   /** Number of inline limit rings shown (`0` hides `LimitsMenu`; `1` shows the primary ring; `2` shows up to two). */
   limitsRingCount: 0 | 1 | 2;
-  showSearchInline: boolean;
   /** Whether the desktop `⌘ K` hint fits inside the expanded `<SearchField>` without cramping input or hiding actions. */
   showSearchShortcut: boolean;
   showSecondaryViewsInline: boolean;
@@ -103,11 +101,9 @@ export interface HeaderSpec {
   projectMenuSep: number;
   projectTileSize: ProjectTileSize;
   projectTileMarkOnlySize: ProjectTileSize;
-  /** Minimum heading room required to keep `full` (all actions inline) looking balanced. */
+  /** Minimum heading room required to keep `full` (all primary views inline) looking balanced. */
   fullModeHeadingFloor: number;
-  /** Minimum heading room required to keep `fold-views` (Search inline) looking balanced. */
-  foldViewsHeadingFloor: number;
-  /** Minimum gap cushion beyond the project mark to keep `< >` inline in `fold-tools`. */
+  /** Minimum gap cushion beyond the project mark to keep `< >` inline in `fold-views`. */
   inlineHistoryCushion: number;
   /** Preferred text room protected before spending surplus space on stopped reset text. */
   stoppedProtectText: number;
@@ -136,7 +132,6 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 112,
-    foldViewsHeadingFloor: 104,
     inlineHistoryCushion: 8,
     stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
   },
@@ -162,7 +157,6 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 0,
-    foldViewsHeadingFloor: 0,
     inlineHistoryCushion: 0,
     stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
   },
@@ -238,10 +232,7 @@ function trailingWidth(mode: HeaderMode, surface: HeaderSurface, spec: HeaderSpe
   if (surface === "phone") return spec.controlSize;
   const secondary = spec.controlSize * SECONDARY_VIEW_COUNT + spec.clusterGap * (SECONDARY_VIEW_COUNT - 1);
   if (mode === "full") {
-    return spec.controlSize + spec.clusterGap + secondary + spec.clusterGap + spec.controlSize;
-  }
-  if (mode === "fold-views") {
-    return spec.controlSize + spec.clusterGap + spec.controlSize + spec.clusterGap + spec.controlSize;
+    return secondary + spec.clusterGap + spec.controlSize;
   }
   return spec.controlSize + spec.clusterGap + spec.controlSize;
 }
@@ -270,25 +261,23 @@ function actionsTotalWidth(
 function chooseDesktopMode(input: HeaderLayoutInput, spec: HeaderSpec): HeaderMode {
   const { width, hasHistory, offline, limits, project } = input;
   const overhead = projectLabelOverhead("desktop", project.kind);
-  const readableTarget = overhead + PROJECT_LABEL_TRUNCATE_MIN;
-  const fullNeed = overhead + project.fullWidth;
-  const shortNeed = project.shortWidth !== undefined ? overhead + project.shortWidth : Infinity;
+  // Never keep secondary views inline at the cost of collapsing a readable project name down to mark-only:
+  // require enough heading room for either the configured short/full label or the single-project truncation floor.
+  const minTextRoom = project.shortWidth !== undefined
+    ? Math.min(project.fullWidth, project.shortWidth)
+    : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
+  const fullHeadingNeed = Math.max(spec.fullModeHeadingFloor, overhead + minTextRoom);
 
   const fullRemaining = width - actionsTotalWidth("full", "desktop", hasHistory, offline, limits, spec);
-  if (fullRemaining >= Math.max(spec.fullModeHeadingFloor, Math.min(fullNeed, readableTarget))) {
+  if (fullRemaining >= fullHeadingNeed) {
     return "full";
   }
 
-  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", hasHistory, offline, limits, spec);
-  if (foldViewsRemaining >= Math.max(spec.foldViewsHeadingFloor, Math.min(fullNeed, shortNeed, readableTarget))) {
+  if (!hasHistory) return "fold-views";
+
+  const foldViewsRemaining = width - actionsTotalWidth("fold-views", "desktop", true, offline, limits, spec);
+  if (foldViewsRemaining >= projectMarkOnlyWidth("desktop") + spec.inlineHistoryCushion) {
     return "fold-views";
-  }
-
-  if (!hasHistory) return "fold-tools";
-
-  const foldToolsRemaining = width - actionsTotalWidth("fold-tools", "desktop", true, offline, limits, spec);
-  if (foldToolsRemaining >= projectMarkOnlyWidth("desktop") + spec.inlineHistoryCushion) {
-    return "fold-tools";
   }
 
   return "fold-all";
@@ -374,7 +363,6 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     showHistoryInline,
     showOfflineInline,
     limitsRingCount,
-    showSearchInline: false,
     showSearchShortcut,
     showSecondaryViewsInline: false,
     showInboxInline,
@@ -411,7 +399,6 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
     showHistoryInline: input.hasHistory && (!isDesktop || mode !== "fold-all"),
     showOfflineInline: input.offline,
     limitsRingCount: fullLimitsRingCount(input.limits),
-    showSearchInline: isDesktop && (mode === "full" || mode === "fold-views"),
     showSearchShortcut: false,
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
@@ -428,7 +415,6 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
     && a.showHistoryInline === b.showHistoryInline
     && a.showOfflineInline === b.showOfflineInline
     && a.limitsRingCount === b.limitsRingCount
-    && a.showSearchInline === b.showSearchInline
     && a.showSearchShortcut === b.showSearchShortcut
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
     && a.showInboxInline === b.showInboxInline
