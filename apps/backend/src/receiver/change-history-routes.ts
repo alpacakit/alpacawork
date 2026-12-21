@@ -66,7 +66,7 @@ export function installChangeHistoryRoutes(api: Hono, options: {
         const receipt = await store.writeOperationAsync({
           opId, operation: 'change-history.restore', fingerprint: operationFingerprint(input),
         }, () => withControlTransaction(options.root, store.connection, tx => ({
-          status: 200, body: applyChangeRestore(tx, input, 'person'),
+          status: 200, body: applyChangeRestore(tx, input, options.callerIn(store.connection, c.req.raw)),
         })), () => {
           authorizeScreen(store.connection, options.callerIn(store.connection, c.req.raw));
         });

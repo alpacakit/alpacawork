@@ -99,7 +99,9 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(setup.locator("[data-setup-next]")).toBeDisabled();
     await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
     await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
-    await setup.locator('[data-setup-panel="agents"]').getByRole("textbox").fill("Use the available agent");
+    await expect(setup.locator('[data-setup-panel="agents"]').getByRole("textbox", {
+      name: "AI priority order · Change reason (optional)", exact: true,
+    })).toHaveValue("");
     await expect(setup.locator("[data-setup-next]")).toBeEnabled();
     const consent = setup.locator("[data-setup-consent] input");
     if (await consent.count()) await expect(consent).toBeChecked();
@@ -146,9 +148,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(project.locator("#project-policy")).toHaveValue("");
     if (policy) {
       await project.locator("#project-policy").fill(policy);
-      await expect(project.locator("#setup-project-reason")).toBeVisible();
-      await expect(project.locator("[data-setup-finish]")).toBeDisabled();
-      await project.locator("#setup-project-reason").fill("Use the repository guide");
+      await expect(project.getByRole("textbox", { name: "Change reason (optional)", exact: true })).toHaveValue("");
+      await expect(project.locator("[data-setup-finish]")).toBeEnabled();
     }
     await project.locator("#project-name").fill("My project");
     await project.locator("[data-setup-finish]").click();

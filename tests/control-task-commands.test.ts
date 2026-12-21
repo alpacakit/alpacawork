@@ -232,22 +232,10 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
   const f = await taskFlow(t);
   const long = 'Ask before pushing.\n'.repeat(2000);
   const values = { project_summary: 'Release planning', project_policy: long };
-  const refused = await f.commands.update({ id: f.project, values: { project_policy: 'No reason' },
-    expectedTaskHash: (await f.get(f.project)).hash }).then(() => null, (error: unknown) => error as {
-      code?: string; issues?: { path: string }[] });
-  assert.equal(refused?.code, 'invalid_input');
-  assert.equal((await f.get(f.project)).values.project_policy, undefined);
   const read = () => new DatabaseSync(controlDatabasePath(f.root), { readOnly: true });
-  {
-    const db = read();
-    try {
-      assert.equal(Number(db.prepare("SELECT count(*) AS n FROM change_history WHERE kind='project-policy'").get()!.n), 0);
-      assert.equal(Number(db.prepare('SELECT count(*) AS n FROM change_reasons').get()!.n), 0);
-    } finally { db.close(); }
-  }
-  await f.commands.update({ id: f.project, values, reason: 'Set project policy', expectedTaskHash: (await f.get(f.project)).hash });
-  // Saving the same policy changes nothing and needs no reason.
-  await f.commands.update({ id: f.project, values: { project_policy: long }, expectedTaskHash: (await f.get(f.project)).hash });
+  await f.commands.update({ id: f.project, values, reason: () => 'Set project policy', expectedTaskHash: (await f.get(f.project)).hash });
+  await f.commands.update({ id: f.project, values: { project_policy: long }, expectedTaskHash: (await f.get(f.project)).hash,
+    reason: () => assert.fail('An unchanged policy does not need a reason') });
   {
     const db = read();
     try {
@@ -255,11 +243,8 @@ test('a project\'s own values are independent of the fields its Tasks use', asyn
       assert.equal(Number(db.prepare('SELECT count(*) AS n FROM change_reasons').get()!.n), 1);
     } finally { db.close(); }
   }
-  const created = await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
-    tasks: [{ title: 'Policy project', values: { project_policy: 'Created with a policy' } }] }).then(() => null, (error: unknown) => error as { code?: string });
-  assert.equal(created?.code, 'invalid_input');
   const project = (await f.commands.create({ kind: 'project', color: '#39659b', parentId: 'P1', userRequested: null,
-    reason: 'Create the project policy', tasks: [{ title: 'Policy project', values: { project_policy: 'Created with a policy' } }] })).tasks[0]!;
+    reason: () => 'Create the project policy', tasks: [{ title: 'Policy project', values: { project_policy: 'Created with a policy' } }] })).tasks[0]!;
   const createdHistory = new DatabaseSync(controlDatabasePath(f.root), { readOnly: true });
   try {
     assert.equal(Number(createdHistory.prepare(`SELECT count(*) AS n FROM change_history h JOIN change_reasons r ON r.id=h.reason_id

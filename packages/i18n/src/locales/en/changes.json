@@ -120,9 +120,9 @@
     "loadingMore": "Loading..."
   },
   "reason": {
-    "label": "Change reason (required)",
-    "placeholder": "Reason for this change",
-    "required": "Enter a change reason."
+    "label": "Change reason (optional)",
+    "customLabel": "{{label}} (optional)",
+    "placeholder": "Reason for this change"
   },
   "empty": {
     "title": "No changes recorded yet",

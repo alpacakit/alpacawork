@@ -186,7 +186,7 @@ export function readTaskValues(db: DatabaseSync, taskIds?: readonly string[]): M
  * before stays in task_value_versions.
  */
 export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskValues, at: string = now(), changeLog: string | null = null,
-  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number }): number | null {
+  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number | null }): number | null {
   const row = db.prepare('SELECT id,kind,title FROM tasks WHERE external_id=?').get(taskId);
   if (!row) throw new Problem(PROBLEM_CODE.notFound, 'Task does not exist', { task: taskId }, { reason: { kind: 'task_does_not_exist' } });
   return writeKnownTaskValues(db, { id: String(row.id), externalId: taskId, kind: String(row.kind), title: String(row.title) },
@@ -196,7 +196,7 @@ export function writeTaskValues(db: DatabaseSync, taskId: string, values: TaskVa
 /** Applies the same value write when the enclosing Task save already has its current identity. */
 export function writeKnownTaskValues(db: DatabaseSync, task: { id: string; externalId: string; kind: string; title: string },
   values: TaskValues, at: string, changeLog: string | null = null,
-  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number }): number | null {
+  history?: { actor?: TaskActor | string | null; action?: 'restored'; changeReason?: (at: string) => number | null }): number | null {
   const previous = new Map(db.prepare('SELECT field_id,value FROM task_values WHERE task_id=?').all(task.id)
     .map(old => [String(old.field_id), String(old.value)]));
   const next = new Map(Object.entries(values).map(([field, value]) => [field, JSON.stringify(value)]));
@@ -206,7 +206,7 @@ export function writeKnownTaskValues(db: DatabaseSync, task: { id: string; exter
     if (old === value) continue;
     const isProjectPolicy = field === PROJECT_POLICY && task.kind === 'project';
     const reasonId = isProjectPolicy ? history?.changeReason?.(at) : undefined;
-    if (isProjectPolicy && reasonId === undefined) throw new Error('Project policy history requires a change reason');
+    if (isProjectPolicy && reasonId === undefined) throw new Error('Project policy history requires a reason decision');
     const versionId = replaceValue(db, task.id, field, old, value, at, changeLog);
     if (reasonId !== undefined) {
       historySeq = recordProjectPolicyHistory(db, {

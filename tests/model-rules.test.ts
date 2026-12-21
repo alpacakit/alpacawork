@@ -21,6 +21,7 @@ const say = { agent: 'claude', values: { model: 'sonnet', effort: 'high' } };
 const effort = { agent: 'claude', values: { model: 'opus', effort: 'low' } };
 const spare = { agent: 'codex', values: { model: 'gpt-6.2-sol' } };
 const configure = (shell = 'agents: {claude: {}, codex: {}, pi: {}}') => parseAgentsSettings(shell);
+const humanWrite = { actor: 'human', caller: { kind: 'human' } } as const;
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-model-rules-'));
@@ -28,7 +29,7 @@ function fixture(t: TestContext) {
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
   const model = (now = at, config = configure()) => new ModelRules(store.connection, config, now);
-  const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes));
+  const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes, humanWrite));
   return { root, project, store, model, add };
 }
 
@@ -53,13 +54,11 @@ test('model versions and their reasons commit together, with no duplicate effect
   const db = store.connection;
   const keys = [modelRootKey('*'), ruleKey(project, owner)];
   const changes = keys.map(key => ({ ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined }));
-  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { actor: 'human', reason }));
+  const save = (rows: ModelRuleEdit[], reason?: string) => store.write(() => rules.set(rows, { ...humanWrite, reason }));
   const effects = () => db.prepare(`SELECT h.before_model_version_id AS previous, h.after_model_version_id AS id,
     v.reason, r.id AS reasonId, r.operation_id AS operation, r.body FROM change_history h
     JOIN change_reasons r ON r.id=h.reason_id JOIN model_rule_versions v ON v.id=h.after_model_version_id ORDER BY h.seq`).all();
   const body = 'Private update rationale';
-  assert.throws(() => save(changes), { code: 'invalid_input' });
-  assert.throws(() => save(changes, '  '), { code: 'invalid_input' });
   assert.throws(() => save([{ ...changes[0]!, reason: body }], body), { code: 'invalid_input' });
   const receipt = save(changes, '  ' + body + '  ');
   assert.deepEqual(effects().map(row => row.id), receipt.rows.map(row => row.activeVersion));
@@ -95,6 +94,22 @@ test('model versions and their reasons commit together, with no duplicate effect
   assert.notEqual(first!.reasonId, second!.reasonId);
   assert.equal(first!.previous, receipt.rows[0]!.activeVersion);
   assert.deepEqual(read(keys[0]!)[0]!.reason, { status: 'recorded', source: 'user', text: body });
+});
+
+test('model rules can be saved and restored without a reason only by a human caller', t => {
+  const { model, store } = fixture(t);
+  const rules = model();
+  const key = modelRootKey('*');
+  const ai = { actor: 'coordinator', caller: { kind: 'coordinator', source: 'codex', conversation: 'change-order' } } as const;
+  const row = { ...edit(key, { prefix: [say], exclude: [], preferTo: [] }), reason: undefined };
+  assert.throws(() => store.write(() => rules.set([row], ai)), { code: 'invalid_input' });
+  store.write(() => rules.set([row], humanWrite));
+  store.write(() => rules.set([{ ...row, ...revision(rules, key), reason: undefined, content: { prefix: [spare], exclude: [], preferTo: [] } }], humanWrite));
+  const restore = { key, ...revision(rules, key), to: 1, reason: undefined };
+  assert.throws(() => store.write(() => rules.restore(restore, ai)), { code: 'invalid_input' });
+  store.write(() => rules.restore(restore, humanWrite));
+  assert.deepEqual(rules.get(key, undefined, undefined, true, () => true).history!.map(version => version.reason),
+    [{ status: 'missing' }, { status: 'missing' }, { status: 'missing' }]);
 });
 
 test('a parent check outranks broader child orders, and only approval of every policy source moves the work row before policy', t => {
@@ -289,7 +304,7 @@ test('a project Run previews the same workspace order the coordinator uses', asy
       edit({ kind: 'order', project: w.project, role: '*', work: null, target: null },
         { prefix: [say, 'stop'], exclude: [], preferTo: [] }),
       edit(modelRootKey('coordinator'), { prefix: [coordinator, 'stop'], exclude: [], preferTo: [] }),
-    ]));
+    ], humanWrite));
     runtime = defaultCoordinatorAiStack(store.connection, settings.config);
     assert.equal(runtime[0]?.agent, 'codex');
     assert.deepEqual(new ModelRules(store.connection, settings.config).select({ project: w.project, key }).rows, runtime);
@@ -452,7 +467,7 @@ test('expiry is evaluated at read time, and a stale effective version rejects th
   assert.equal(expired.view({ kind: 'policy', project }).latestVersion, 0);
   const restored = store.write(() => expired.restore({
     key, expectedVersion: 2, expectedActiveVersion: normal.activeVersion, to: 2, reason: 'Restore the prior order',
-  })).rows[0]!;
+  }, humanWrite)).rows[0]!;
   assert.equal(expired.view(restored.key).active?.state, 'normal');
   assert.deepEqual(expired.view(restored.key).active?.content, { prefix: [effort], exclude: [], preferTo: [] });
   assert.throws(() => store.connection.exec('UPDATE model_rule_versions SET reason=reason'), /immutable/);
@@ -482,17 +497,17 @@ test('a history read checks the requested version, and a failed restore leaves t
   assert.equal(earlier.rows[0]?.unavailable[0]?.agent, 'claude');
   assert.equal(earlier.rows[0]?.availability?.first, null);
   const restore = { key, expectedVersion: 2, expectedActiveVersion: second.activeVersion, to: 1, reason: 'Restore work order' };
-  assert.throws(() => store.write(() => removedModel.restore(restore)), /unavailable launch candidates/);
+  assert.throws(() => store.write(() => removedModel.restore(restore, humanWrite)), /unavailable launch candidates/);
   const missingCommand = model(at, configure(JSON.stringify({ agents: { claude: { command: join(root, 'missing') }, codex: {} } })));
   assert.equal(missingCommand.get(key, 1).rows[0]?.availability?.candidates[0]?.status, 'unavailable');
-  assert.throws(() => store.write(() => missingCommand.restore(restore)), /no eligible launch candidates/);
+  assert.throws(() => store.write(() => missingCommand.restore(restore, humanWrite)), /no eligible launch candidates/);
   const disabled = model(at, configure('agents: {claude: {enabled: false}, codex: {}}'));
-  assert.throws(() => store.write(() => disabled.restore(restore)), /no eligible launch candidates/);
+  assert.throws(() => store.write(() => disabled.restore(restore, humanWrite)), /no eligible launch candidates/);
   assert.equal(disabled.view(key).activeVersion, second.activeVersion);
 
   const mixed = add([{ ...edit(key, { prefix: [say, spare, 'stop'], exclude: [], preferTo: [] }),
     expectedVersion: 2, expectedActiveVersion: second.activeVersion }]).rows[0]!;
-  store.write(() => disabled.restore({ ...restore, expectedVersion: 3, expectedActiveVersion: mixed.activeVersion, to: 3 }));
+  store.write(() => disabled.restore({ ...restore, expectedVersion: 3, expectedActiveVersion: mixed.activeVersion, to: 3 }, humanWrite));
   assert.equal(disabled.view(key).unavailable[0]?.agent, 'claude');
   assert.equal(disabled.select({ project, key: owner }).rows[0]?.agent, 'codex');
 });

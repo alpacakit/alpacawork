@@ -431,7 +431,7 @@ export class TaskRepository {
    * Takes the next shared public number in this transaction and inserts the Task `document` makes for it. A task belongs to its parent if that is a project, else to its
    * parent's project; a project belongs to none.
    */
-  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings; changeReason?: (at: string) => number }): string {
+  create(kind: ControlMetadata['kind'], document: (id: string) => { meta: ControlMetadata; values: TaskValues; settings?: ProjectSettings; changeReason?: (at: string) => number | null }): string {
     const number = nextWorkspaceNumber(this.connection);
     const id = publicTaskId(kind, number), { meta, values, settings, changeReason } = document(id);
     const checkedSettings = validateTaskSettings(meta.kind, settings ?? null);
@@ -479,7 +479,7 @@ export function taskWriter(connection: DatabaseSync): TaskWriter {
  * they stay.
  */
 function saveTask(db: DatabaseSync, id: string, expectedHash: string | null, meta: ControlMetadata, previousLength: number, values?: TaskValues,
-  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number): string {
+  settings?: ProjectSettings | null, texts?: ReadonlyMap<string, string>, valueAction?: 'restored', changeReason?: (at: string) => number | null): string {
   const checkedMeta = validateControlHead(meta);
   if (meta.id !== id) throw new Problem(PROBLEM_CODE.invalidInput, 'Task identity mismatch', undefined, { reason: { kind: 'task_identity_mismatch' } });
   const row = db.prepare('SELECT id,kind,revision,settings FROM tasks WHERE external_id = ?').get(id);

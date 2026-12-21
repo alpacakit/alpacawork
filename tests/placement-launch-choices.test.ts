@@ -95,7 +95,7 @@ test('an implicit profile follows the latest work version and earlier requests k
       key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
       expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
       reason: 'Change implementation model',
-    }]).rows[0]!);
+    }], { caller: human }).rows[0]!);
   const v1 = change('large');
   const { placement } = await h.commands.placeNewResponsible({ taskId: h.task.id, expectedTaskHash: h.hash(), work: '実装' }, human);
   assert.equal(placement.profileKey, 'choice');
